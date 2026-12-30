@@ -6,7 +6,7 @@ use collections.id.items_of
 use hir.{Expr, ExprId}
 use program.adt.{adt_fields, variants}
 use program.def.DefId
-use program.ty.{Arg, TyId}
+use program.ty.TyId
 use syntax.node.NodeId
 use syntax.number_literal.NumberLiteral
 
@@ -29,7 +29,7 @@ export struct Unstated {
 export fn unstated(code: &Code, node: NodeId) -> Unstated {
     let heap = code.program.heap
     mut open = Open(code:, numbers: Vec.new(heap), by_node: Vec.new(heap))
-    let is_placed = open.said(node) == Said.Place
+    let is_placed = open.said(node) == .Place
     Unstated(numbers: open.numbers.move(), is_placed:)
 }
 
@@ -84,7 +84,7 @@ impl Open {
                 rhs:,
             ) => self.alike(&[lhs, rhs]),
             // A comparison is a `bool`, and an assignment has no value.
-            .Binary(..) | .Is(..) => Said.Type,
+            .Binary(..) | .Is(..) => .Type,
             .Field(base:, ..) => match self.name(node) {
                 .Type => self.said(base),
                 said => said,
@@ -102,9 +102,9 @@ impl Open {
             .Arm(value:, ..) => self.part(value),
             .Block(statements) => match ast.list(statements).last() {
                 Some(last) => self.part(*last),
-                None => Said.Type,
+                None => .Type,
             },
-            .Return(_) | .Break | .Continue | .Fail(_) | .Loop(_) => Said.NoValue,
+            .Return(_) | .Break | .Continue | .Fail(_) | .Loop(_) => .NoValue,
             .Name => self.name(node),
             .Char |
             .True |
@@ -119,7 +119,7 @@ impl Open {
             .ComptimeLet(..) |
             .Defer(_) |
             .ComptimeFn(..) |
-            .Error => Said.Type,
+            .Error => .Type,
             // No value is one of these.
             .File(..) |
             .Doc |
@@ -156,7 +156,7 @@ impl Open {
             .FnType(..) |
             .ExternFnType(..) |
             .MutBind(_) |
-            .Wildcard => Said.Type,
+            .Wildcard => .Type,
         }
     }
 
@@ -165,12 +165,12 @@ impl Open {
         let code = self.code
         let file = &code.program.sources.files()[code.file]
         let number = NumberLiteral.read(file.slice(code.ast().span(file.text(), literal))) else {
-            return Said.Type
+            return .Type
         }
         if number.suffix is Some(_) {
-            return Said.Type
+            return .Type
         }
-        let expr = self.expr_at(whole, |expr| expr is .Literal(_)) else { return Said.Type }
+        let expr = self.expr_at(whole, |expr| expr is .Literal(_)) else { return .Type }
         self.numbers.push(OpenNumber(node: literal, ty: code.body.hir.tables.tys[expr]))
         Said.Nothing
     }
@@ -180,8 +180,8 @@ impl Open {
         mut said = Said.Type
         for node in nodes {
             match self.part(*node) {
-                .Place => said = Said.Place,
-                .Nothing if said != Said.Place => said = Said.Nothing,
+                .Place => said = .Place,
+                .Nothing if said != .Place => said = .Nothing,
                 _ => { },
             }
         }
@@ -193,9 +193,9 @@ impl Open {
         let start = self.numbers.len()
         mut end = start
         for node in nodes {
-            if self.part(*node) == Said.Type {
+            if self.part(*node) == .Type {
                 self.numbers.truncate(start)
-                return Said.Type
+                return .Type
             }
             if end == start {
                 end = self.numbers.len()
@@ -211,11 +211,11 @@ impl Open {
         mut said = Said.NoValue
         for node in nodes {
             match self.part(*node) {
-                .Nothing => said = Said.Nothing,
-                .Place if said != Said.Nothing => said = Said.Place,
+                .Nothing => said = .Nothing,
+                .Place if said != .Nothing => said = .Place,
                 .Type => {
                     self.numbers.truncate(start)
-                    return Said.Type
+                    return .Type
                 },
                 .Place | .NoValue => { },
             }
@@ -237,7 +237,7 @@ impl Open {
     /// A variant with no fields, written as a name.
     fn name(self: &mut Self, node: NodeId) -> Said {
         let hir = &self.code.body.hir
-        let expr = self.expr_at(node, |expr| expr is .Variant(..)) else { return Said.Type }
+        let expr = self.expr_at(node, |expr| expr is .Variant(..)) else { return .Type }
         self.made(expr)
     }
 
@@ -249,18 +249,18 @@ impl Open {
         let is_stated = self.is_stated(callee)
         if self.expr_at(node, |expr| expr is .Call(..)) is Some(expr) {
             if program.types[hir.tables.tys[expr]] is .NeverTy {
-                return Said.NoValue
+                return .NoValue
             }
             if is_stated {
-                return Said.Type
+                return .Type
             }
             let (callee:, given:) = match hir.tables.exprs[expr] {
                 .Call(callee:, args:, ..) => (callee:, given: hir.tables.lists.get(args)),
-                _ => return Said.Type,
+                _ => return .Type,
             }
             let signature = match program.defs.signatures[callee] {
                 .Done(Ok(signature)) => signature,
-                _ => return Said.Type,
+                _ => return .Type,
             }
             let params = &program.types.lists[signature.params]
             mut pairs = Vec<Given>.new(program.heap)
@@ -270,7 +270,7 @@ impl Open {
             return self.of_params(node, callee, Some(signature.ret), &pairs)
         }
         let made = self.expr_at(node, |expr| expr is .Struct(_) | .Variant(..))
-        if is_stated { Said.Type } else { self.made(made else { return Said.Type }) }
+        if is_stated { Said.Type } else { self.made(made else { return .Type }) }
     }
 
     /// Whether a callee is written with what it is of, or with what its type is of.
@@ -288,12 +288,12 @@ impl Open {
         let tables = &self.code.body.hir.tables
         let def = match program.types[tables.tys[expr]] {
             .Adt(def:, args:) if !program.types.args[args].is_empty() => def,
-            _ => return Said.Type,
+            _ => return .Type,
         }
         let (fields:, inits:) = match tables.exprs[expr] {
             .Variant(variant:, inits:) => (fields: variants(program, def)[variant].fields, inits:),
-            .Struct(inits) => (fields: adt_fields(program, def) else { return Said.Type }, inits:),
-            _ => return Said.Type,
+            .Struct(inits) => (fields: adt_fields(program, def) else { return .Type }, inits:),
+            _ => return .Type,
         }
         let fields = items_of(&program.adts.fields, fields)
         mut pairs = Vec<Given>.new(program.heap)
@@ -334,16 +334,16 @@ impl Open {
         }
         mut is_placed = false
         for param in 0..program.defs.generics[def].len() {
-            let holds = |nth: usize| types.holds_param(Arg.Ty(given[nth].ty), param)
+            let holds = |nth: usize| types.holds_param(.Ty(given[nth].ty), param)
             let says = |what: Said| (0..given.len()).any(|nth| holds(nth) && said[nth].what == what)
-            if ret is Some(ret) && !types.holds_param(Arg.Ty(ret), param) || says(Said.Type) {
+            if ret is Some(ret) && !types.holds_param(.Ty(ret), param) || says(.Type) {
                 continue
             }
-            if !says(Said.Nothing) {
+            if !says(.Nothing) {
                 is_placed = true
             }
             for nth in 0..given.len() {
-                if holds(nth) && said[nth].what == Said.Nothing {
+                if holds(nth) && said[nth].what == .Nothing {
                     is_open[nth] = true
                 }
             }

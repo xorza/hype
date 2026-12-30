@@ -1,6 +1,6 @@
 use collections.id.{Run, items_of}
-use hir.{BindingId, Borrow, ExprId, Hir, PatId}
-use mir.{Captured, Local, LocalId, Operand, Place, RESULT, Rvalue, Terminator}
+use hir.{BindingId, ExprId, Hir, PatId}
+use mir.{Captured, Local, LocalId, Operand, Place, RESULT}
 use mir.body_builder.BodyBuilder
 use mir.lower.bindings.{closure_params, declare, span_of}
 use mir.lower.calls.{lower_call, lower_call_fn}
@@ -17,10 +17,9 @@ use mir.lower.values.{
 }
 use mir.lowered.{Given, Implementation, Lowered, Root}
 use program.Program
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use source.source_file.FileId
 use syntax.node.{Mutability, NodeId}
-use value.Value
 
 /// Which branches of a `comptime if` and a `comptime match` are lowered.
 @derive(Copy, Eq)
@@ -155,12 +154,12 @@ impl Lowerer {
         assert(lowerer.builder.locals.len() == lowerer.param_count + 1)
         let result = Place.whole(RESULT)
         let node = hir.tables.nodes[body]
-        lowerer.lower(heap, body, Dest.Init(result))
+        lowerer.lower(heap, body, .Init(result))
         // A function's body is a block, which ends its own; a comptime value's expression
         // ends the temporaries it is made with here.
         exit_to(&mut lowerer, 0, node)
         end_params(&mut lowerer, node)
-        lowerer.builder.end(Terminator.Return, node)
+        lowerer.builder.end(.Return, node)
         lowerer.scopes.assert_closed()
         assert(lowerer.operand_stack.is_empty())
         assert(lowerer.positions.is_empty())
@@ -199,7 +198,7 @@ impl Lowerer {
     /// Leaves the block after `expr`, where it is a call that does not come back or a place of
     /// `Never`: what is written after it is reached no other way.
     local fn stop_after_never(self: &mut Self, expr: ExprId) {
-        if self.program.types[self.ty(expr)] == TyKind.NeverTy {
+        if self.program.types[self.ty(expr)] == .NeverTy {
             self.builder.stop(self.hir.tables.nodes[expr])
         }
     }
@@ -213,9 +212,9 @@ impl Lowerer {
     local fn write_unit(self: &mut Self, dest: Dest, expr: ExprId) {
         if dest.place() is Some(place) &&
                 place.local != RESULT &&
-                self.program.types[self.ty(expr)] == TyKind.Unit {
-            let unit = Operand.Const(self.program.types.values.intern(Value.Unit))
-            self.builder.push(place, Rvalue.Use(unit), self.hir.tables.nodes[expr])
+                self.program.types[self.ty(expr)] == .Unit {
+            let unit = Operand.Const(self.program.types.values.intern(.Unit))
+            self.builder.push(place, .Use(unit), self.hir.tables.nodes[expr])
         }
     }
 
@@ -224,14 +223,14 @@ impl Lowerer {
         let hir = self.hir
         let node = hir.tables.nodes[expr]
         match hir.tables.exprs[expr] {
-            .Literal(value) => if self.program.types[self.ty(expr)] == TyKind.Unit {
+            .Literal(value) => if self.program.types[self.ty(expr)] == .Unit {
                 self.write_unit(dest, expr)
             } else if dest.place() is Some(place) {
-                self.builder.push(place, Rvalue.Use(Operand.Const(value)), node)
+                self.builder.push(place, .Use(.Const(value)), node)
             },
             .Global(..) | .Constant(..) => if dest.place() is Some(place) {
                 let data = named_data(self, expr)
-                self.builder.push(place, Rvalue.Use(Operand.Copy(data)), node)
+                self.builder.push(place, .Use(.Copy(data)), node)
             },
             // A place is read with nowhere for its value to go too: one that holds none is
             // not read, and one that is moved out of holds none after.
@@ -243,7 +242,7 @@ impl Lowerer {
                         value is .Copy(..),
                 )
                 let dest = self.place_of(dest, expr)
-                self.builder.push(dest, Rvalue.Use(value), node)
+                self.builder.push(dest, .Use(value), node)
             },
             .Let(..) | .Defer(..) => panic("a `let` and a `defer` are statements of a block"),
             .Match(scrutinees:, arms:) => {
@@ -257,7 +256,7 @@ impl Lowerer {
                 lower_call_fn(self, heap, expr, callee, hir.tables.lists.get(args), dest),
             .Function(def) => {
                 let dest = self.place_of(dest, expr)
-                self.builder.push(dest, Rvalue.Function(def), node)
+                self.builder.push(dest, .Function(def), node)
             },
             .Struct(inits) | .Variant(inits:, ..) =>
                 lower_struct(self, heap, expr, items_of(&hir.tables.inits, inits), dest),
@@ -311,18 +310,18 @@ impl Lowerer {
             .Continue => self.scopes.innermost_loop().next,
             .Return(value) => {
                 if value is Some(value) {
-                    self.lower(heap, value, Dest.Init(Place.whole(RESULT)))
+                    self.lower(heap, value, .Init(Place.whole(RESULT)))
                 }
                 leave_scopes(self, heap, 0, 0, node)
                 end_params(self, node)
-                self.builder.leave(Terminator.Return, node)
+                self.builder.leave(.Return, node)
                 return
             },
             _ => panic("another expression goes on to what is written after it"),
         }
         let around = self.scopes.innermost_loop()
         leave_scopes(self, heap, around.scopes, around.live, node)
-        self.builder.leave(Terminator.Goto(to), node)
+        self.builder.leave(.Goto(to), node)
     }
 
     /// The statements of a block, and the value of its last expression.
@@ -346,7 +345,7 @@ impl Lowerer {
                 .Defer(call) => self.scopes.put_off(call),
                 _ => {
                     let mark = self.scopes.start_statement()
-                    self.lower(heap, *statement, Dest.Discard)
+                    self.lower(heap, *statement, .Discard)
                     exit_to(self, mark, node)
                 },
             }
@@ -383,12 +382,12 @@ impl Lowerer {
         // With no `else` the block gives no value.
         self.lower(heap, then, if otherwise is Some(_) { dest } else { Dest.Discard })
         exit_to(self, mark, node)
-        self.builder.end(Terminator.Goto(join), node)
+        self.builder.end(.Goto(join), node)
         if else_block is Some(else_block) && otherwise is Some(otherwise) {
             self.builder.enter(else_block)
             self.lower(heap, otherwise, dest)
             exit_to(self, mark, node)
-            self.builder.end(Terminator.Goto(join), node)
+            self.builder.end(.Goto(join), node)
         }
         self.builder.enter(join)
         if otherwise is None {
@@ -409,7 +408,7 @@ impl Lowerer {
         let node = hir.tables.nodes[expr]
         let head = self.builder.block()
         let exit = self.builder.block()
-        self.builder.end(Terminator.Goto(head), node)
+        self.builder.end(.Goto(head), node)
         self.builder.enter(head)
         let live = self.scopes.mark()
         // Outside the loop: a `break` in the condition leaves the loop around this one.
@@ -423,7 +422,7 @@ impl Lowerer {
         let node = self.hir.tables.nodes[expr]
         let body_block = self.builder.block()
         let exit = self.builder.block()
-        self.builder.end(Terminator.Goto(body_block), node)
+        self.builder.end(.Goto(body_block), node)
         self.builder.enter(body_block)
         let around = self.scopes.around(body_block, exit, self.scopes.mark())
         self.lower_loop_body(heap, body, around, node)
@@ -434,25 +433,25 @@ impl Lowerer {
     /// what follows the loop goes to `around.exit`.
     fn lower_loop_body(self: &mut Self, heap: Heap, body: ExprId, around: Loop, node: NodeId) {
         self.scopes.enter_loop(around)
-        self.lower(heap, body, Dest.Discard)
+        self.lower(heap, body, .Discard)
         self.scopes.leave_loop()
         exit_to(self, around.live, node)
-        self.builder.end(Terminator.Goto(around.next), node)
+        self.builder.end(.Goto(around.next), node)
         self.builder.enter(around.exit)
     }
 
     /// `&pointee`.
     local fn lent_ty(self: &mut Self, pointee: TyId) -> TyId {
-        self.reference_ty(pointee, Mutability.Shared)
+        self.reference_ty(pointee, .Shared)
     }
 
     local fn reference_ty(self: &mut Self, pointee: TyId, mutability: Mutability) -> TyId {
-        self.program.types.intern(TyKind.Ref(mutability:, pointee:))
+        self.program.types.intern(.Ref(mutability:, pointee:))
     }
 
     /// Writes a shared reference to `place`, which is written at `read_node`, to `lent`.
     local fn lend_to(self: &mut Self, lent: Place, place: Place, read_node: NodeId, node: NodeId) {
         self.builder.note_read(place, read_node)
-        self.builder.push(lent, Rvalue.Ref(borrow: Borrow.Shared, place:), node)
+        self.builder.push(lent, .Ref(borrow: .Shared, place:), node)
     }
 }

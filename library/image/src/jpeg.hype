@@ -1,6 +1,6 @@
 //! JPEG, by [ITU-T T.81](https://www.w3.org/Graphics/JPEG/itu-t81.pdf) and [JFIF](https://www.w3.org/Graphics/JPEG/jfif3.pdf).
 
-use image.{Channels, Image, Samples}
+use image.{Channels, Image}
 use image_error.{ImageError, UnwritableError}
 use jpeg.colors.{SPARE, put_colors, put_pixels}
 use jpeg.file.File
@@ -19,7 +19,7 @@ export fn read(heap: Heap, bytes: &[u8], limits: &ReadLimits) -> Result<Image, I
     parts.drop()
     let upright = turn.back(heap, samples.move(), width, height, channels.count())
     let (width:, height:) = turn.size_of(width, height)
-    mut image = Image.new(width, height, channels, Samples.Bits8(upright.move()))
+    mut image = Image.new(width, height, channels, .Bits8(upright.move()))
     image.color = color.move()
     Ok(image.move())
 }

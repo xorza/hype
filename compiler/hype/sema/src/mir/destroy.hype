@@ -1,27 +1,20 @@
 use collections.id.Run
 use core.iter.DoubleEndedIterator
 use drive.check
-use hir.Borrow
-use mir.{
-    Block, BlockId, Callee, Case, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator,
-    virtual_callee,
-}
+use mir.{Block, BlockId, Callee, Case, Mir, Operand, Place, Statement, Terminator, virtual_callee}
 use program.Program
 use program.adt.{field_count, field_ty, variant_field_ty, variants_of}
-use program.def.{DefId, DefKind}
-use program.lang.LangItem
+use program.def.DefId
 use program.layouts.NO_BOUNDS
 use program.tests.{empty_program, rendered}
-use program.ty.{Arg, TyId, TyKind}
+use program.ty.TyId
 use source.source_file.file_of
-use syntax.node.{Asyncness, Mutability, NodeId}
-use syntax.number_type.IntType
+use syntax.node.NodeId
 use types.layouts.position_ty
 use types.ownership.{has_destructor, may_destroy}
 use types.solve.solve
 use types.vtable.DROP_SLOT
 use value.Value
-use value.bin_op.BinOp
 
 /// The most parts, itself among them, that the end of a part is written out for in place.
 comptime INLINE_PARTS_MAX: usize = 8
@@ -49,7 +42,7 @@ pub struct Destroyer {
 impl Destroyer {
     /// Writes out `mir`'s drops, where the program declares `Destroy`.
     pub fn run(program: &mut Program, mir: &mut Mir) {
-        let trait_def = program.lang.get(LangItem.Destroy) else { return }
+        let trait_def = program.lang.get(.Destroy) else { return }
         let name = program.symbols.intern("destroy")
         let destroy = program.members.item(trait_def, name) else {
             panic("a checked `Destroy` declares `destroy`")
@@ -67,7 +60,7 @@ impl Destroyer {
             let ty = destroyer.mir.place_ty(destroyer.program, place)
             if may_destroy(destroyer.program, ty) {
                 let first = destroyer.end(heap, place, ty, next, node)
-                destroyer.mir.blocks[block].terminator = Terminator.Goto(first)
+                destroyer.mir.blocks[block].terminator = .Goto(first)
             }
         }
     }
@@ -85,13 +78,13 @@ impl Destroyer {
         // The parts, the last first, so the first runs first.
         mut next = next
         match self.program.types[ty] {
-            .Adt(def:, ..) => if self.program.defs[def].kind == DefKind.Enum {
+            .Adt(def:, ..) => if self.program.defs[def].kind == .Enum {
                 next = self.variants(heap, place, ty, next, node)
             } else {
                 for field in (0..field_count(self.program, ty)).rev() {
                     let part = field_ty(self.program, ty, field)
                     if may_destroy(self.program, part) {
-                        let at = self.mir.project(heap, place, Projection.Field(field))
+                        let at = self.mir.project(heap, place, .Field(field))
                         next = self.end_part(heap, at, part, next, node)
                     }
                 }
@@ -99,7 +92,7 @@ impl Destroyer {
             .Tuple(..) | .Closure(..) => for field in (0..field_count(self.program, ty)).rev() {
                 let part = field_ty(self.program, ty, field)
                 if may_destroy(self.program, part) {
-                    let at = self.mir.project(heap, place, Projection.Field(field))
+                    let at = self.mir.project(heap, place, .Field(field))
                     next = self.end_part(heap, at, part, next, node)
                 }
             },
@@ -115,11 +108,11 @@ impl Destroyer {
             },
             // As many as the pointer it is behind says.
             .Slice(elem) => {
-                let usize_ty = self.program.types.intern(TyKind.Int(IntType.Usize))
+                let usize_ty = self.program.types.intern(.Int(.Usize))
                 let len = self.mir.push_local(usize_ty)
-                let first = self.values(heap, place, elem, Operand.Copy(len), next, node)
-                let read = Statement.Assign(place: len, value: Rvalue.Len(place))
-                next = self.mir.push_block(&[read], Terminator.Goto(first), node)
+                let first = self.values(heap, place, elem, .Copy(len), next, node)
+                let read = Statement.Assign(place: len, value: .Len(place))
+                next = self.mir.push_block(&[read], .Goto(first), node)
             },
             .Dyn(..) | .Fn(..) => {
                 // No table says how to end what it is of where `core` declares no `drop_in_place`.
@@ -143,7 +136,7 @@ impl Destroyer {
         if !has_destructor(self.program, def) {
             return next
         }
-        let generics = self.program.types.args.intern(&[Arg.Ty(ty)])
+        let generics = self.program.types.args.intern(&[.Ty(ty)])
         let goal = self.program.trait_ref(self.trait_def, generics)
         if solve(self.program, goal, NO_BOUNDS) is Err(_) {
             // A destructor runs for every value of its type, so the impl is told to be wrong.
@@ -152,7 +145,7 @@ impl Destroyer {
         }
         let (to:, lend:) = self.lent(place, ty)
         let callee = Callee.Item(def: self.destroy, args: generics)
-        self.call(&[lend], callee, Operand.Move(to), next, node)
+        self.call(&[lend], callee, .Move(to), next, node)
     }
 
     /// [`end`](Destroyer.end) of a part of a value, which is written out where that is short, and else a call
@@ -172,23 +165,19 @@ impl Destroyer {
             return self.end(heap, place, ty, next, node)
         }
         let (to:, lend:) = self.lent(place, ty)
-        let pointer = self.program.types.intern(
-            TyKind.Ptr(mutability: Mutability.Mutable, pointee: ty),
-        )
+        let pointer = self.program.types.intern(.Ptr(mutability: .Mutable, pointee: ty))
         let pointer = self.mir.push_local(pointer)
-        let point = Statement.Assign(place: pointer, value: Rvalue.Pointer(Operand.Move(to)))
-        let args = self.program.types.args.intern(&[Arg.Ty(ty)])
+        let point = Statement.Assign(place: pointer, value: .Pointer(.Move(to)))
+        let args = self.program.types.args.intern(&[.Ty(ty)])
         let callee = Callee.Item(def: drop_def, args:)
-        self.call(&[lend, point], callee, Operand.Copy(pointer), next, node)
+        self.call(&[lend, point], callee, .Copy(pointer), next, node)
     }
 
     /// A new local that `place`, of the type `ty`, is lent to as `&mut`, and what lends it.
     fn lent(self: &mut Self, place: Place, ty: TyId) -> (to: Place, lend: Statement) {
-        let reference = self.program.types.intern(
-            TyKind.Ref(mutability: Mutability.Mutable, pointee: ty),
-        )
+        let reference = self.program.types.intern(.Ref(mutability: .Mutable, pointee: ty))
         let to = self.mir.push_local(reference)
-        let lend = Statement.Assign(place: to, value: Rvalue.Ref(borrow: Borrow.Mutable, place:))
+        let lend = Statement.Assign(place: to, value: .Ref(borrow: .Mutable, place:))
         (to:, lend:)
     }
 
@@ -201,7 +190,7 @@ impl Destroyer {
         next: BlockId,
         node: NodeId,
     ) -> BlockId {
-        let unit = self.program.types.intern(TyKind.Unit)
+        let unit = self.program.types.intern(.Unit)
         let args = self.mir.operands.push(&[arg])
         let call = Terminator.Call(callee:, args:, dest: self.mir.push_local(unit), next:)
         self.mir.push_block(first, call, node)
@@ -210,15 +199,15 @@ impl Destroyer {
     /// The end of a value whose type a `dyn` or a `fn` hides, where `holder` says it is: the
     /// function of its table that ends one.
     fn erased(self: &mut Self, holder: Place, next: BlockId, node: NodeId) -> BlockId {
-        let unit = self.program.types.intern(TyKind.Unit)
+        let unit = self.program.types.intern(.Unit)
         let no_params = self.program.types.lists.intern(&[])
-        let callee = virtual_callee(self.program, Asyncness.Plain, no_params, unit, DROP_SLOT)
-        self.call(&[], callee, Operand.Copy(holder), next, node)
+        let callee = virtual_callee(self.program, .Plain, no_params, unit, DROP_SLOT)
+        self.call(&[], callee, .Copy(holder), next, node)
     }
 
     /// The `usize` `bits`.
     fn usize_ty(self: &mut Self, bits: u64) -> Operand {
-        let value = Value.Int(ty: IntType.Usize, bits:)
+        let value = Value.Int(ty: .Usize, bits:)
         Operand.Const(self.program.types.values.intern(value))
     }
 
@@ -239,11 +228,7 @@ impl Destroyer {
             for field in (0..fields.end() - fields.start()).rev() {
                 let part = variant_field_ty(self.program, ty, variant, field)
                 if may_destroy(self.program, part) {
-                    let at = self.mir.project(
-                        heap,
-                        place,
-                        Projection.VariantField(variant:, field:),
-                    )
+                    let at = self.mir.project(heap, place, .VariantField(variant:, field:))
                     first = self.end_part(heap, at, part, first, node)
                 }
             }
@@ -255,9 +240,9 @@ impl Destroyer {
             return next
         }
         let tag = self.mir.push_local(position_ty(self.program, ty))
-        let read = Statement.Assign(place: tag, value: Rvalue.Discriminant(place))
+        let read = Statement.Assign(place: tag, value: .Discriminant(place))
         let switch = Terminator.Switch(
-            value: Operand.Copy(tag),
+            value: .Copy(tag),
             cases: self.mir.cases.push(&cases),
             otherwise: next,
         )
@@ -275,37 +260,34 @@ impl Destroyer {
         next: BlockId,
         node: NodeId,
     ) -> BlockId {
-        let usize_ty = self.program.types.intern(TyKind.Int(IntType.Usize))
-        let bool_ty = self.program.types.intern(TyKind.Bool)
+        let usize_ty = self.program.types.intern(.Int(.Usize))
+        let bool_ty = self.program.types.intern(.Bool)
         let zero = self.usize_ty(0)
         let one = self.usize_ty(1)
         let at = self.mir.push_local(usize_ty)
         let is_below = self.mir.push_local(bool_ty)
         // The test's block is written first, with no way on yet: each other one leads there.
-        let test = self.mir.push_block(&[], Terminator.Goto(next), node)
-        let step = Statement.Assign(
-            place: at,
-            value: Rvalue.Binary(op: BinOp.Add, lhs: Operand.Copy(at), rhs: one),
-        )
-        let step = self.mir.push_block(&[step], Terminator.Goto(test), node)
-        let value = self.mir.project(heap, place, Projection.Index(at.local))
+        let test = self.mir.push_block(&[], .Goto(next), node)
+        let step = Statement.Assign(place: at, value: .Binary(op: .Add, lhs: .Copy(at), rhs: one))
+        let step = self.mir.push_block(&[step], .Goto(test), node)
+        let value = self.mir.project(heap, place, .Index(at.local))
         let body = self.end_part(heap, value, elem, step, node)
         let compare = Statement.Assign(
             place: is_below,
-            value: Rvalue.Binary(op: BinOp.Lt, lhs: Operand.Copy(at), rhs: len),
+            value: .Binary(op: .Lt, lhs: .Copy(at), rhs: len),
         )
         let start = self.mir.statements.len()
         self.mir.statements.push(compare)
         self.mir.nodes.push(node)
         let test_block = &mut self.mir.blocks[test]
         test_block.statements = Run.new(start, start + 1)
-        test_block.terminator = Terminator.Switch(
-            value: Operand.Copy(is_below),
+        test_block.terminator = .Switch(
+            value: .Copy(is_below),
             cases: self.mir.cases.push(&[Case(value: 1, target: body)]),
             otherwise: next,
         )
-        let begin = Statement.Assign(place: at, value: Rvalue.Use(zero))
-        self.mir.push_block(&[begin], Terminator.Goto(test), node)
+        let begin = Statement.Assign(place: at, value: .Use(zero))
+        self.mir.push_block(&[begin], .Goto(test), node)
     }
 }
 
@@ -324,7 +306,7 @@ fn part_count(program: &mut Program, ty: TyId, max: usize) -> usize {
 /// Adds the type of each part of a value of the type `ty` that may run a destructor to `parts`.
 fn push_parts(program: &mut Program, ty: TyId, parts: &mut Vec<TyId>) {
     let is_enum = match program.types[ty] {
-        .Adt(def:, ..) => program.defs[def].kind == DefKind.Enum,
+        .Adt(def:, ..) => program.defs[def].kind == .Enum,
         .Tuple(..) | .Closure(..) => false,
         .ArrayTy(elem:, ..) | .Slice(elem) => {
             parts.push(elem)

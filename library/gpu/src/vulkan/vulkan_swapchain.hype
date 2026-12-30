@@ -5,8 +5,8 @@ use core.mem.replace
 use device.Device
 use driver.{CommandsHandle, FRAMES_AHEAD, Frame, FrameSync, Presenter, ViewHandle}
 use format.Format
-use gpu_error.{GpuError, Lack, check}
-use picture.{Picture, Samples}
+use gpu_error.{GpuError, check}
+use picture.Picture
 use platform.surface.{Pixels, Surface}
 use platform.vulkan
 use platform.vulkan.{
@@ -125,7 +125,7 @@ impl Presenter for VulkanSwapchain {
             self.end_retired(RETIRED_MAX)?
             has_chain = self.replace_chain(size)?
         }
-        fail GpuError.Refused(vulkan.VK_ERROR_OUT_OF_DATE_KHR)
+        fail .Refused(vulkan.VK_ERROR_OUT_OF_DATE_KHR)
     }
 
     fn picture(self: &Self) -> Option<&Picture> {
@@ -223,7 +223,7 @@ impl VulkanSwapchain {
         window: Surface,
         range: ColorRange,
     ) -> Result<VulkanSwapchain, GpuError> {
-        let presenting = of.presenting else { fail GpuError.CannotPresent(Lack.Swapchain) }
+        let presenting = of.presenting else { fail .CannotPresent(.Swapchain) }
         unsafe {
             let surface = new_surface(&of, &presenting, &window)?
             match of_surface(&of, &presenting, surface, range) {
@@ -361,9 +361,9 @@ impl VulkanSwapchain {
                 minImageCount: min(max(can.minImageCount, 3), count_max),
                 imageFormat: number_of(self.format),
                 imageColorSpace: if self.format == EXTENDED_FORMAT {
-                    color_space(ColorRange.Extended)
+                    color_space(.Extended)
                 } else {
-                    color_space(ColorRange.Standard)
+                    color_space(.Standard)
                 },
                 imageExtent: extent,
                 imageArrayLayers: 1,
@@ -427,7 +427,7 @@ impl VulkanSwapchain {
                 let image = Image(
                     picture: Picture(
                         device: self.device.id(),
-                        samples: Samples.One,
+                        samples: .One,
                         view: ViewHandle(),
                         format: self.format,
                         size: Pixels(width: extent.width, height: extent.height),
@@ -578,7 +578,7 @@ unsafe fn new_surface(
             let info = vulkan.VkWin32SurfaceCreateInfoKHR(hinstance: program, hwnd: of_window)
             unsafe { (table.vkCreateWin32SurfaceKHR)(device.instance, &info, None, &mut surface) }
         },
-        _ => fail GpuError.CannotPresent(Lack.Surface),
+        _ => fail .CannotPresent(.Surface),
     }
     check(code)?
     Ok(surface)
@@ -605,7 +605,7 @@ unsafe fn of_surface(
             ),
         )?
         if is_supported == 0 {
-            fail GpuError.CannotPresent(Lack.Surface)
+            fail .CannotPresent(.Surface)
         }
         let formats = listed(device.heap, vulkan.VkSurfaceFormatKHR(), |count, to| {
             (table.vkGetPhysicalDeviceSurfaceFormatsKHR)(device.physical, surface, count, to)
@@ -617,7 +617,7 @@ unsafe fn of_surface(
         check(
             (table.vkGetPhysicalDeviceSurfaceCapabilitiesKHR)(device.physical, surface, &mut can),
         )?
-        let format = format_of(&formats, range) else { fail GpuError.CannotPresent(Lack.Format) }
+        let format = format_of(&formats, range) else { fail .CannotPresent(.Format) }
         let pace = if modes.contains(&vulkan.VK_PRESENT_MODE_MAILBOX_KHR) {
             Pace.Free
         } else if modes.contains(&vulkan.VK_PRESENT_MODE_IMMEDIATE_KHR) {
@@ -627,7 +627,7 @@ unsafe fn of_surface(
         }
         let opaque = vulkan.VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
         if can.supportedCompositeAlpha & opaque == 0 {
-            fail GpuError.CannotPresent(Lack.Opaque)
+            fail .CannotPresent(.Opaque)
         }
         let first = device.new_semaphore()?
         let second = match device.new_semaphore() {
@@ -653,11 +653,11 @@ fn format_of(formats: &[vulkan.VkSurfaceFormatKHR], range: ColorRange) -> Option
     let has = |format: Format, range: ColorRange| formats
         .iter()
         .any(|it| it.format == number_of(format) && it.colorSpace == color_space(range))
-    if range == ColorRange.Extended && has(EXTENDED_FORMAT, range) {
+    if range == .Extended && has(EXTENDED_FORMAT, range) {
         return Some(EXTENDED_FORMAT)
     }
-    for format in &[Format.Bgra8Srgb, Format.Rgba8Srgb] {
-        if has(*format, ColorRange.Standard) {
+    for format in &[Format.Bgra8Srgb, .Rgba8Srgb] {
+        if has(*format, .Standard) {
             return Some(*format)
         }
     }
@@ -678,17 +678,17 @@ test "a surface is asked for the range, and shows the standard one where it has 
         format: number_of(format),
         colorSpace:,
     )
-    let rgba = of(Format.Rgba8Srgb, srgb)
-    let bgra = of(Format.Bgra8Srgb, srgb)
-    let extended = of(Format.Rgba16Float, linear)
+    let rgba = of(.Rgba8Srgb, srgb)
+    let bgra = of(.Bgra8Srgb, srgb)
+    let extended = of(.Rgba16Float, linear)
     let all = [rgba, extended, bgra]
-    assert(format_of(&all, ColorRange.Standard) == Some(Format.Bgra8Srgb))
-    assert(format_of(&all, ColorRange.Extended) == Some(Format.Rgba16Float))
-    assert(format_of(&[rgba], ColorRange.Extended) == Some(Format.Rgba8Srgb))
+    assert(format_of(&all, .Standard) == Some(.Bgra8Srgb))
+    assert(format_of(&all, .Extended) == Some(.Rgba16Float))
+    assert(format_of(&[rgba], .Extended) == Some(.Rgba8Srgb))
     // The numbers alone, or their meaning alone, are not enough.
-    let halves = [of(Format.Rgba16Float, srgb), of(Format.Bgra8Srgb, linear)]
-    assert(format_of(&halves, ColorRange.Extended) is None)
-    assert(format_of(&halves, ColorRange.Standard) is None)
+    let halves = [of(.Rgba16Float, srgb), of(.Bgra8Srgb, linear)]
+    assert(format_of(&halves, .Extended) is None)
+    assert(format_of(&halves, .Standard) is None)
 }
 
 /// Records what changes `image` from one layout to another, after all that comes before and before all that comes after. It is run

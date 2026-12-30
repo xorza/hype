@@ -33,7 +33,7 @@ impl Show for Percent {
             if c.is_ascii_letter() || c.is_ascii_digit() || c is '-' | '.' | '_' | '~' {
                 continue
             }
-            if c == '/' && self.keep == Keep.Slashes {
+            if c == '/' && self.keep == .Slashes {
                 continue
             }
             // One inside a character ends no run.
@@ -108,8 +108,8 @@ test "a text goes into a URL and back" fn(heap: Heap) {
         (text: "😀", all: "%F0%9F%98%80", path: "%F0%9F%98%80"),
     ]
     for (text:, all:, path:) in &cases {
-        assert(String.from(heap, of(*text, Keep.Nothing)).as_str() == *all)
-        assert(String.from(heap, of(*text, Keep.Slashes)).as_str() == *path)
+        assert(String.from(heap, of(*text, .Nothing)).as_str() == *all)
+        assert(String.from(heap, of(*text, .Slashes)).as_str() == *path)
         for written in &[*all, *path] {
             assert(read(heap, *written) == Ok(String.from(heap, *text)))
         }

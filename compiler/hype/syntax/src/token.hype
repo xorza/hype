@@ -138,45 +138,45 @@ impl TokenKind {
     /// The kind of a word: its keyword, `_`, or a name.
     pub fn of_word(word: &Str) -> Self {
         match word {
-            "_" => TokenKind.Underscore,
-            "async" => TokenKind.KwAsync,
-            "await" => TokenKind.KwAwait,
-            "break" => TokenKind.KwBreak,
-            "catch" => TokenKind.KwCatch,
-            "comptime" => TokenKind.KwComptime,
-            "continue" => TokenKind.KwContinue,
-            "defer" => TokenKind.KwDefer,
-            "drop" => TokenKind.KwDrop,
-            "dyn" => TokenKind.KwDyn,
-            "effect" => TokenKind.KwEffect,
-            "else" => TokenKind.KwElse,
-            "enum" => TokenKind.KwEnum,
-            "export" => TokenKind.KwExport,
-            "extern" => TokenKind.KwExtern,
-            "fail" => TokenKind.KwFail,
-            "false" => TokenKind.KwFalse,
-            "fn" => TokenKind.KwFn,
-            "for" => TokenKind.KwFor,
-            "if" => TokenKind.KwIf,
-            "impl" => TokenKind.KwImpl,
-            "in" => TokenKind.KwIn,
-            "is" => TokenKind.KwIs,
-            "let" => TokenKind.KwLet,
-            "loop" => TokenKind.KwLoop,
-            "match" => TokenKind.KwMatch,
-            "move" => TokenKind.KwMove,
-            "mut" => TokenKind.KwMut,
-            "pub" => TokenKind.KwPub,
-            "return" => TokenKind.KwReturn,
-            "static" => TokenKind.KwStatic,
-            "struct" => TokenKind.KwStruct,
-            "trait" => TokenKind.KwTrait,
-            "true" => TokenKind.KwTrue,
-            "unsafe" => TokenKind.KwUnsafe,
-            "use" => TokenKind.KwUse,
-            "while" => TokenKind.KwWhile,
-            "with" => TokenKind.KwWith,
-            _ => TokenKind.Ident,
+            "_" => .Underscore,
+            "async" => .KwAsync,
+            "await" => .KwAwait,
+            "break" => .KwBreak,
+            "catch" => .KwCatch,
+            "comptime" => .KwComptime,
+            "continue" => .KwContinue,
+            "defer" => .KwDefer,
+            "drop" => .KwDrop,
+            "dyn" => .KwDyn,
+            "effect" => .KwEffect,
+            "else" => .KwElse,
+            "enum" => .KwEnum,
+            "export" => .KwExport,
+            "extern" => .KwExtern,
+            "fail" => .KwFail,
+            "false" => .KwFalse,
+            "fn" => .KwFn,
+            "for" => .KwFor,
+            "if" => .KwIf,
+            "impl" => .KwImpl,
+            "in" => .KwIn,
+            "is" => .KwIs,
+            "let" => .KwLet,
+            "loop" => .KwLoop,
+            "match" => .KwMatch,
+            "move" => .KwMove,
+            "mut" => .KwMut,
+            "pub" => .KwPub,
+            "return" => .KwReturn,
+            "static" => .KwStatic,
+            "struct" => .KwStruct,
+            "trait" => .KwTrait,
+            "true" => .KwTrue,
+            "unsafe" => .KwUnsafe,
+            "use" => .KwUse,
+            "while" => .KwWhile,
+            "with" => .KwWith,
+            _ => .Ident,
         }
     }
 
@@ -341,11 +341,11 @@ export struct Token { export kind: TokenKind, export start: usize }
 export comptime TokenId = Id<Token>
 
 test "a word is its keyword or a name" {
-    assert(TokenKind.of_word("fn") == TokenKind.KwFn)
-    assert(TokenKind.of_word("use") == TokenKind.KwUse)
-    assert(TokenKind.of_word("_") == TokenKind.Underscore)
+    assert(TokenKind.of_word("fn") == .KwFn)
+    assert(TokenKind.of_word("use") == .KwUse)
+    assert(TokenKind.of_word("_") == .Underscore)
     let names = ["Fn", "fns", "f", "self", "Self", "__", "_x", "type", "i32"]
     for name in &names {
-        assert(TokenKind.of_word(*name) == TokenKind.Ident)
+        assert(TokenKind.of_word(*name) == .Ident)
     }
 }

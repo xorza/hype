@@ -38,7 +38,7 @@ trait Field {
     fn shown(self: &Self) -> Shown from static {
         match self {
             comptime for v in Self.variants {
-                v(_) => Shown.Tag(v.name),
+                v(_) => .Tag(v.name),
             }
         }
     }
@@ -197,8 +197,8 @@ impl TestKind {
     /// The kind that `word` starts, which is a word there and in a condition.
     export fn of_word(word: &Str) -> Option<TestKind> {
         match word {
-            "test" => Some(TestKind.Test),
-            "bench" => Some(TestKind.Bench),
+            "test" => Some(.Test),
+            "bench" => Some(.Bench),
             _ => None,
         }
     }
@@ -705,13 +705,13 @@ test "a node is read back as it was written" fn(heap: Heap) {
         // No field, no word.
         (node: Node.Wildcard, words: 0_usize),
         // A list is two words, a token, a tag and an optional one a word each.
-        (node: Node.UsedEffect(form: EffectForm.Dyn, effect_path: NodeId.new(9)), words: 2),
-        (node: Node.Subst(value: NodeId.new(0), spec: None), words: 2),
+        (node: .UsedEffect(form: .Dyn, effect_path: NodeId.new(9)), words: 2),
+        (node: .Subst(value: NodeId.new(0), spec: None), words: 2),
         // The first token, which is not taken for none.
-        (node: Node.Subst(value: NodeId.new(0), spec: Some(TokenId.new(0))), words: 2),
-        (node: Node.If(condition: NodeId.new(1), then: NodeId.new(2), otherwise: None), words: 3),
+        (node: .Subst(value: NodeId.new(0), spec: Some(TokenId.new(0))), words: 2),
+        (node: .If(condition: NodeId.new(1), then: NodeId.new(2), otherwise: None), words: 3),
         (
-            node: Node.If(
+            node: .If(
                 condition: NodeId.new(1),
                 then: NodeId.new(2),
                 otherwise: Some(NodeId.new(0)),
@@ -719,7 +719,7 @@ test "a node is read back as it was written" fn(heap: Heap) {
             words: 3,
         ),
         (
-            node: Node.TypeParam(
+            node: .TypeParam(
                 attributes: list,
                 name: token,
                 bound: None,
@@ -727,13 +727,10 @@ test "a node is read back as it was written" fn(heap: Heap) {
             ),
             words: 5,
         ),
-        (node: Node.Dyn(ty: NodeId.new(5), marks: NO_NODES), words: 3),
+        (node: .Dyn(ty: NodeId.new(5), marks: NO_NODES), words: 3),
         // The first and the last variant of the operators.
-        (node: Node.Binary(op: BinaryOp.Mul, lhs: NodeId.new(1), rhs: NodeId.new(2)), words: 3),
-        (
-            node: Node.Binary(op: BinaryOp.ShrAssign, lhs: NodeId.new(1), rhs: NodeId.new(2)),
-            words: 3,
-        ),
+        (node: .Binary(op: .Mul, lhs: NodeId.new(1), rhs: NodeId.new(2)), words: 3),
+        (node: .Binary(op: .ShrAssign, lhs: NodeId.new(1), rhs: NodeId.new(2)), words: 3),
     ]
     for (node:, words: count) in &cases {
         mut words = Vec<u32>.new(heap)

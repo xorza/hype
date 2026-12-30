@@ -1,9 +1,8 @@
 //! One window: what the system said of it, and what its program was told.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use cursor.Cursor
 use macos.file_panel.Panel
 use macos.shared_window.SharedWindow
@@ -44,7 +43,7 @@ pub struct Wish {
     pub is_moving: bool = false,
     /// Once it is not fullscreen.
     pub is_maximized: Option<bool> = None,
-    pub minimized: Minimizing = Minimizing.No,
+    pub minimized: Minimizing = .No,
 }
 
 /// Whether the window is still to be minimized: until the system says that it will be.

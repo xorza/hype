@@ -28,7 +28,7 @@ test "a key is of the first bytes that are one, up to the fourth" {
     // The words of three tries.
     for (by_ecdh:, by_ecdsa:, words:) in &[
         (by_ecdh: ecdh.Curve.P256, by_ecdsa: ecdsa.Curve.P256, words: 3 * 4_usize),
-        (by_ecdh: ecdh.Curve.P384, by_ecdsa: ecdsa.Curve.P384, words: 3 * 6),
+        (by_ecdh: .P384, by_ecdsa: .P384, words: 3 * 6),
     ] {
         let first = with Random = after(0) { ecdh.PrivateKey.generate(*by_ecdh) }
         let fourth = with Random = after(*words) { ecdh.PrivateKey.generate(*by_ecdh) }

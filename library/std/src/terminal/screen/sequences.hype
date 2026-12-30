@@ -96,7 +96,7 @@ impl Sequences {
                 },
                 .Pressed(len:, key:, held:) => {
                     self.at += len
-                    return Some(Event.Pressed(key:, held:))
+                    return Some(.Pressed(key:, held:))
                 },
                 .Paste(len) => {
                     self.at += len
@@ -135,7 +135,7 @@ impl Sequences {
             self.bytes.push_all(&bytes[end + PASTE_END.len()..])
             let text = text_of(self.heap, &bytes[..end])
             self.pasted = None
-            return Some(Event.Pasted(text.move()))
+            return Some(.Pasted(text.move()))
         }
         if bytes.len() < PASTED_MAX + PASTE_END.len() {
             // It may have begun.
@@ -154,7 +154,7 @@ impl Sequences {
         paste.bytes.as_mut_slice().copy_within(len..all, 0)
         paste.bytes.truncate(all - len)
         paste.looked = 0
-        Some(Event.Pasted(text.move()))
+        Some(.Pasted(text.move()))
     }
 }
 
@@ -190,7 +190,7 @@ fn first_char(bytes: &[u8]) -> First {
     let len = if first < 0x80 {
         1_usize
     } else if first < 0xc2 || first > 0xf4 {
-        return First.Wrong
+        return .Wrong
     } else if first < 0xe0 {
         2
     } else if first < 0xf0 {
@@ -201,15 +201,15 @@ fn first_char(bytes: &[u8]) -> First {
     if bytes.len() < len {
         for byte in &bytes[1..] {
             if *byte & 0xc0 != 0x80 {
-                return First.Wrong
+                return .Wrong
             }
         }
-        return First.Start
+        return .Start
     }
-    let text = Str.from_bytes(&bytes[..len]) else { return First.Wrong }
+    let text = Str.from_bytes(&bytes[..len]) else { return .Wrong }
     match text.chars().next() {
-        Some(c) => First.Char(c:, len:),
-        None => First.Wrong,
+        Some(c) => .Char(c:, len:),
+        None => .Wrong,
     }
 }
 
@@ -224,7 +224,7 @@ fn is_final(byte: u8) -> bool {
 
 /// What `bytes` start with, of which there is one or more.
 fn step(bytes: &[u8], is_all: bool) -> Step {
-    let alone = Step.Pressed(len: 1, key: Key.Escape, held: Modifiers())
+    let alone = Step.Pressed(len: 1, key: .Escape, held: Modifiers())
     if bytes[0] != ESC {
         return plain(bytes, is_all)
     }
@@ -243,10 +243,10 @@ fn step(bytes: &[u8], is_all: bool) -> Step {
         byte if byte == BRACKET => sequence(bytes, is_all),
         byte if byte == LETTER_O => {
             if bytes.len() == 2 && !is_all {
-                return Step.More
+                return .More
             }
             if bytes.len() > 2 && key_of_letter(bytes[2]) is Some(key) {
-                return Step.Pressed(len: 3, key:, held: Modifiers())
+                return .Pressed(len: 3, key:, held: Modifiers())
             }
             with_alt(plain(&bytes[1..], is_all))
         },
@@ -262,10 +262,10 @@ fn with_alt(step: Step) -> Step {
             held.has_alt = true
             Step.Pressed(len: len + 1, key:, held:)
         },
-        .Nothing(len) => Step.Nothing(len + 1),
-        .TooLong(len) => Step.TooLong(len + 1),
-        .Paste(len) => Step.Paste(len + 1),
-        .More => Step.More,
+        .Nothing(len) => .Nothing(len + 1),
+        .TooLong(len) => .TooLong(len + 1),
+        .Paste(len) => .Paste(len + 1),
+        .More => .More,
     }
 }
 
@@ -276,11 +276,11 @@ fn plain(bytes: &[u8], is_all: bool) -> Step {
             Step.Pressed(len:, key:, held:)
         },
         .Start => if is_all {
-            Step.Pressed(len: bytes.len(), key: Key.Char('\u{fffd}'), held: Modifiers())
+            Step.Pressed(len: bytes.len(), key: .Char('\u{fffd}'), held: Modifiers())
         } else {
             Step.More
         },
-        .Wrong => Step.Pressed(len: 1, key: Key.Char('\u{fffd}'), held: Modifiers()),
+        .Wrong => .Pressed(len: 1, key: .Char('\u{fffd}'), held: Modifiers()),
     }
 }
 
@@ -289,13 +289,13 @@ fn key_of_char(c: char) -> (key: Key, held: Modifiers) {
     let ctrl = |key: char| (key: Key.Char(key), held: Modifiers(has_ctrl: true))
     match u32.from(c) {
         0 => ctrl(' '),
-        9 => (key: Key.Tab, held: Modifiers()),
-        13 => (key: Key.Enter, held: Modifiers()),
+        9 => (key: .Tab, held: Modifiers()),
+        13 => (key: .Enter, held: Modifiers()),
         code if code < 27 => ctrl(char.from(code + 0x60)),
-        27 => (key: Key.Escape, held: Modifiers()),
+        27 => (key: .Escape, held: Modifiers()),
         code if code < 32 => ctrl(char.from(code + 0x40)),
-        127 => (key: Key.Backspace, held: Modifiers()),
-        _ => (key: Key.Char(c), held: Modifiers()),
+        127 => (key: .Backspace, held: Modifiers()),
+        _ => (key: .Char(c), held: Modifiers()),
     }
 }
 
@@ -310,7 +310,7 @@ fn sequence(bytes: &[u8], is_all: bool) -> Step {
         return if bytes.len() == 3 {
             if is_all { Step.Nothing(3) } else { Step.More }
         } else if bytes[3] >= 0x41 && bytes[3] <= 0x45 {
-            Step.Pressed(len: 4, key: Key.F(bytes[3] - 0x40), held: Modifiers())
+            Step.Pressed(len: 4, key: .F(bytes[3] - 0x40), held: Modifiers())
         } else {
             Step.Nothing(3)
         }
@@ -320,22 +320,22 @@ fn sequence(bytes: &[u8], is_all: bool) -> Step {
         end += 1
     }
     if end > SEQUENCE_MAX {
-        return Step.TooLong(end)
+        return .TooLong(end)
     }
     if end == bytes.len() {
         return if is_all { Step.Nothing(end) } else { Step.More }
     }
     if !is_final(bytes[end]) {
-        return Step.Nothing(end)
+        return .Nothing(end)
     }
     let len = end + 1
-    let numbers = Numbers.read(&bytes[2..end]) else { return Step.Nothing(len) }
+    let numbers = Numbers.read(&bytes[2..end]) else { return .Nothing(len) }
     if bytes[end] == 0x7e && numbers.get(0, 0) == Some(200) {
-        return Step.Paste(len)
+        return .Paste(len)
     }
     match key_of_sequence(bytes[end], &numbers) {
-        Some(found) => Step.Pressed(len:, key: found.key, held: found.held),
-        None => Step.Nothing(len),
+        Some(found) => .Pressed(len:, key: found.key, held: found.held),
+        None => .Nothing(len),
     }
 }
 
@@ -418,14 +418,14 @@ fn key_of_sequence(last: u8, numbers: &Numbers) -> Option<(key: Key, held: Modif
 
 fn key_of_letter(letter: u8) -> Option<Key> {
     Some(match letter {
-        0x41 => Key.Up,
-        0x42 => Key.Down,
-        0x43 => Key.Right,
-        0x44 => Key.Left,
-        0x46 => Key.End,
-        0x48 => Key.Home,
+        0x41 => .Up,
+        0x42 => .Down,
+        0x43 => .Right,
+        0x44 => .Left,
+        0x46 => .End,
+        0x48 => .Home,
         // `P` to `S`
-        _ if letter >= 0x50 && letter <= 0x53 => Key.F(letter - 0x4f),
+        _ if letter >= 0x50 && letter <= 0x53 => .F(letter - 0x4f),
         _ => return None,
     })
 }
@@ -433,12 +433,12 @@ fn key_of_letter(letter: u8) -> Option<Key> {
 fn key_of_number(number: u32) -> Option<Key> {
     let function = |before: u32| Key.F(u8.wrapping_from(number - before))
     Some(match number {
-        1 | 7 => Key.Home,
-        2 => Key.Insert,
-        3 => Key.Delete,
-        4 | 8 => Key.End,
-        5 => Key.PageUp,
-        6 => Key.PageDown,
+        1 | 7 => .Home,
+        2 => .Insert,
+        3 => .Delete,
+        4 | 8 => .End,
+        5 => .PageUp,
+        6 => .PageDown,
         _ => {
             // As the rows of a VT220's keys were numbered, with one left out between two.
             let before = if number >= 11 && number <= 15 {
@@ -468,31 +468,31 @@ fn key_of_code(
     mut held = given
     let key = match code {
         9 => Key.Tab,
-        13 => Key.Enter,
-        27 => Key.Escape,
-        8 | 127 => Key.Backspace,
+        13 => .Enter,
+        27 => .Escape,
+        8 | 127 => .Backspace,
         // Those with no character have codes that Unicode leaves to whoever wants them.
         _ if code >= 57344 && code <= 63743 => match code - 57344 {
-            nth if nth >= 32 && nth <= 54 => Key.F(u8.wrapping_from(nth - 19)),
-            nth if nth >= 55 && nth <= 64 => Key.Char(char.from(0x30 + nth - 55)),
-            65 => Key.Char('.'),
-            66 => Key.Char('/'),
-            67 => Key.Char('*'),
-            68 => Key.Char('-'),
-            69 => Key.Char('+'),
-            70 => Key.Enter,
-            71 => Key.Char('='),
-            72 => Key.Char(','),
-            73 => Key.Left,
-            74 => Key.Right,
-            75 => Key.Up,
-            76 => Key.Down,
-            77 => Key.PageUp,
-            78 => Key.PageDown,
-            79 => Key.Home,
-            80 => Key.End,
-            81 => Key.Insert,
-            82 => Key.Delete,
+            nth if nth >= 32 && nth <= 54 => .F(u8.wrapping_from(nth - 19)),
+            nth if nth >= 55 && nth <= 64 => .Char(char.from(0x30 + nth - 55)),
+            65 => .Char('.'),
+            66 => .Char('/'),
+            67 => .Char('*'),
+            68 => .Char('-'),
+            69 => .Char('+'),
+            70 => .Enter,
+            71 => .Char('='),
+            72 => .Char(','),
+            73 => .Left,
+            74 => .Right,
+            75 => .Up,
+            76 => .Down,
+            77 => .PageUp,
+            78 => .PageDown,
+            79 => .Home,
+            80 => .End,
+            81 => .Insert,
+            82 => .Delete,
             _ => return None,
         },
         _ => {
@@ -505,8 +505,8 @@ fn key_of_code(
                 // One letter for most, and the same for what is none.
                 mut upper = c.to_upper()
                 match (first: upper.next(), more: upper.next()) {
-                    (first: Some(only), more: None) => Key.Char(only),
-                    _ => Key.Char(c),
+                    (first: Some(only), more: None) => .Char(only),
+                    _ => .Char(c),
                 }
             }
         },

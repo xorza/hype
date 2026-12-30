@@ -1,9 +1,8 @@
 //! What the system says of the wheel, and what it has for each look of the pointer.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 use cursor.Cursor
 use platform.windows.user32.{LoadCursorW, SetCursor}
 use pointer.Scroll
@@ -54,7 +53,7 @@ fn number_of(cursor: Cursor) -> Option<usize> {
 }
 
 test "a wheel says parts of a notch, down and to the right above 0" {
-    assert(scroll_of(120, false) == Scroll.Notches(x: 0.0, y: -1.0))
-    assert(scroll_of(-60, false) == Scroll.Notches(x: 0.0, y: 0.5))
-    assert(scroll_of(180, true) == Scroll.Notches(x: 1.5, y: 0.0))
+    assert(scroll_of(120, false) == .Notches(x: 0.0, y: -1.0))
+    assert(scroll_of(-60, false) == .Notches(x: 0.0, y: 0.5))
+    assert(scroll_of(180, true) == .Notches(x: 1.5, y: 0.0))
 }

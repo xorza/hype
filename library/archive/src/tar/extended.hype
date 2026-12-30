@@ -1,6 +1,6 @@
 //! What stands before a file whose head has no room for it: lines of names and values, as POSIX has them, or one text, as GNU does.
 
-use archive_error.{ArchiveError, Unsupported}
+use archive_error.ArchiveError
 use entry.text_of
 use std.time.Time
 
@@ -23,18 +23,18 @@ impl Extended {
         mut it = Extended.new()
         mut rest = lines
         while !rest.is_empty() {
-            let (key:, value:, len:) = line_of(rest) else { fail ArchiveError.Malformed(0) }
+            let (key:, value:, len:) = line_of(rest) else { fail .Malformed(0) }
             rest = &rest[len..]
             if key == "path".as_bytes() {
                 it.name = Some(text_of(heap, value, 0)?)
             } else if key == "linkpath".as_bytes() {
                 it.link = Some(text_of(heap, value, 0)?)
             } else if key == "size".as_bytes() {
-                it.size = Some(digits_of(value) else { fail ArchiveError.Malformed(0) })
+                it.size = Some(digits_of(value) else { fail .Malformed(0) })
             } else if key == "mtime".as_bytes() {
-                it.modified = Some(time_of(value) else { fail ArchiveError.Malformed(0) })
+                it.modified = Some(time_of(value) else { fail .Malformed(0) })
             } else if key.starts_with("GNU.sparse.".as_bytes()) {
-                fail ArchiveError.Unsupported(Unsupported.SparseFile)
+                fail .Unsupported(.SparseFile)
             }
         }
         Ok(it.move())

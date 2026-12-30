@@ -5,7 +5,7 @@ use collections.table.{Ids, SideTable, Table}
 use core.ops.{Index, IndexMut}
 use program.body_state.BodyState
 use program.comptime_value.Comptime
-use program.def.{Def, DefId, DefKind, Parent}
+use program.def.{Def, DefId}
 use program.generic_param.GenericParam
 use program.impl_block.{ImplBlock, ImplId}
 use program.instance.{Instance, InstanceId}
@@ -15,7 +15,7 @@ use program.running_type.RunningTy
 use program.signature.Signature
 use program.trait_ref.Bound
 use program.ty.{ArgsId, TyId}
-use syntax.node.{NodeId, Visibility}
+use syntax.node.NodeId
 use value.symbol.Symbol
 
 /// A definition has a row of each table from when it is declared: a pass assigns it, and none adds one.
@@ -116,17 +116,17 @@ impl Defs {
         assert(generics == id)
         let bounds = self.bounds.push(NO_RUN)
         assert(bounds == id)
-        let signature = self.signatures.push(Lazy.Pending)
+        let signature = self.signatures.push(.Pending)
         assert(signature == id)
-        let fields = self.struct_fields.push(Lazy.Pending)
+        let fields = self.struct_fields.push(.Pending)
         assert(fields == id)
-        let variants = self.enum_variants.push(Lazy.Pending)
+        let variants = self.enum_variants.push(.Pending)
         assert(variants == id)
-        let body = self.bodies.push(Lazy.Pending)
+        let body = self.bodies.push(.Pending)
         assert(body == id)
-        let computed = self.comptimes.push(Lazy.Pending)
+        let computed = self.comptimes.push(.Pending)
         assert(computed == id)
-        let type_name = self.type_names.push(Lazy.Pending)
+        let type_name = self.type_names.push(.Pending)
         assert(type_name == id)
         id
     }
@@ -144,7 +144,7 @@ impl Defs {
             },
             .Shape(of) => {
                 self.specialized.insert(id, of).drop()
-                self.struct_fields[id] = Lazy.Running
+                self.struct_fields[id] = .Running
             },
             .Computed(Some(owner)) => if self.specialized.get(&owner) is Some(instance) {
                 self.specialized.insert(id, *instance).drop()
@@ -157,7 +157,7 @@ impl Defs {
                 self.generics[id] = generics
                 self.bounds[id] = bounds
                 // Checked with its function, which says how it ends.
-                self.bodies[id] = Lazy.Running
+                self.bodies[id] = .Running
             },
             .Computed(None) | .Start => { },
         }
@@ -208,24 +208,24 @@ impl IndexMut<DefId> for Defs {
 test "each definition has a row of each table" fn(heap: Heap) {
     mut defs = Defs.new(heap)
     let row = Def(
-        kind: DefKind.Fn,
+        kind: .Fn,
         name: Symbol.new(0),
         module: ModuleId.new(0),
         node: NodeId.new(0),
-        visibility: Visibility.Private,
-        parent: Parent.Module,
+        visibility: .Private,
+        parent: .Module,
     )
     let item = defs.declare(row)
     defs.generics[item] = Run.new(0, 2)
     defs.bounds[item] = Run.new(0, 1)
     let (first:, second:) = (first: InstanceId.new(0), second: InstanceId.new(1))
     let of_trait = Instance(def: item, args: ArgsId.new(0))
-    let copy = defs.make(row, Made.Copy(of: first, trait_fn: Some(of_trait)))
-    let shape = defs.make(row, Made.Shape(second))
-    let computed = defs.make(row, Made.Computed(Some(shape)))
-    let of_module = defs.make(row, Made.Computed(None))
-    let closure = defs.make(row, Made.Closure(item))
-    let start = defs.make(row, Made.Start)
+    let copy = defs.make(row, .Copy(of: first, trait_fn: Some(of_trait)))
+    let shape = defs.make(row, .Shape(second))
+    let computed = defs.make(row, .Computed(Some(shape)))
+    let of_module = defs.make(row, .Computed(None))
+    let closure = defs.make(row, .Closure(item))
+    let start = defs.make(row, .Start)
     let counts = [
         defs.generics.len(),
         defs.bounds.len(),

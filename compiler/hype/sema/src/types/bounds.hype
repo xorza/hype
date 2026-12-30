@@ -4,16 +4,15 @@ use collections.id.Run
 use core.cmp.min
 use program.Program
 use program.def.DefId
-use program.goal.{Bounds, self_arg}
-use program.progress.Read
+use program.goal.self_arg
 use program.trait_ref.TraitRef
-use program.ty.{Arg, AssocTy, TyId}
+use program.ty.{AssocTy, TyId}
 use types.subst.subst_args
 
 /// `of` asked of `ty`: its other arguments are its own.
 pub fn with_self(program: &mut Program, of: TraitRef, ty: TyId) -> TraitRef {
     mut args = Vec.from_slice(program.heap, &program.types.args[of.args])
-    args[0] = Arg.Ty(ty)
+    args[0] = .Ty(ty)
     let args = program.types.args.intern(&args)
     program.trait_ref(of.def, args)
 }
@@ -69,7 +68,7 @@ pub fn supertraits_past(
 pub fn assoc_bounds(program: &mut Program, assoc: AssocTy, out: &mut Vec<TraitRef>) {
     for nth in own_assoc_bounds(program, assoc.item) {
         let bound = program.defs.predicates[nth].trait_ref
-        let args = subst_args(program, bound.args, assoc.args, Bounds.Open)
+        let args = subst_args(program, bound.args, assoc.args, .Open)
         out.push(TraitRef(def: bound.def, args:))
     }
 }
@@ -81,7 +80,7 @@ pub fn own_assoc_bounds(program: &Program, item: DefId) -> Run {
         .Trait(owner) => owner,
         _ => panic("an associated type is a trait's"),
     }
-    assert(program.has_read(Read.Bounds))
+    assert(program.has_read(.Bounds))
     let run = program.defs.bounds[item]
     // A trait with an error in its parameters is no bound of `Self`.
     Run.new(min(run.start() + program.defs.bounds[owner].len() + 1, run.end()), run.end())
@@ -89,14 +88,14 @@ pub fn own_assoc_bounds(program: &Program, item: DefId) -> Run {
 
 /// Pushes to `out` what the trait of `held` bounds its `Self` by, its arguments put in.
 fn supertraits(program: &mut Program, held: TraitRef, out: &mut Vec<TraitRef>) {
-    assert(program.has_read(Read.Supertraits))
+    assert(program.has_read(.Supertraits))
     let own = program.defs.bounds[held.def]
     for nth in own {
         let bound = program.defs.predicates[nth].trait_ref
         if !is_self(program, self_arg(program, bound)) {
             continue
         }
-        let args = subst_args(program, bound.args, held.args, Bounds.Open)
+        let args = subst_args(program, bound.args, held.args, .Open)
         out.push(TraitRef(def: bound.def, args:))
     }
 }

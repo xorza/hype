@@ -47,7 +47,7 @@ struct OpenList {
 impl ByteSink {
     /// Writes after what is in `out`.
     pub fn new(heap: Heap, out: Vec<u8>, lists: Lists) -> ByteSink {
-        let columns = if lists == Lists.ByColumns {
+        let columns = if lists == .ByColumns {
             Some(
                 Columns(
                     heap:,

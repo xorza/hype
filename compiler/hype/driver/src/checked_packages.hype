@@ -5,7 +5,7 @@ use executable
 use ir.forms.Forms
 use ir.verify.Verify
 use made.{Bodies, Made, Roots}
-use metrics.{Metrics, Stage}
+use metrics.Metrics
 use package_key.PackageKeys
 use packages.load_error.LoadError
 use packages.package_graph.PackageGraph
@@ -100,7 +100,7 @@ impl ReadPackages {
         made: &mut Made,
     ) {
         let known = Roots(known: Vec.new(heap), started: Vec.new(heap))
-        let (session:, ..) = self.move().checked(heap, graph, Bodies.Taken, &known, None, made)
+        let (session:, ..) = self.move().checked(heap, graph, .Taken, &known, None, made)
         mut told = String.new(heap)
         for warning in &grant_warnings(&session.program) {
             warning.render(session.program.sources.files(), page{Terminal}(), &mut told)
@@ -127,9 +127,9 @@ impl ReadPackages {
         if hir is Some(_) {
             drive.keep_hir(&mut session.program)
         }
-        Metrics.begin(Stage.Declare)
+        Metrics.begin(.Declare)
         read_program(&mut session.program, RUN)
-        Metrics.begin(Stage.Check)
+        Metrics.begin(.Check)
         assert(drive.check_more(&mut session.program, || false))
         Metrics.checked(&session.program)
         if hir.move() is Some(out) {

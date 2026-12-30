@@ -1,7 +1,6 @@
 //! What is wrong with files that no program holds.
 
 use collections.table.Table
-use core.cmp.Ordering
 use diagnostic.{Diagnostic, Note, Place}
 use hidden_char.Untrusted
 use location.Location
@@ -28,7 +27,7 @@ impl Report {
     /// The one error `message` about no file.
     export fn nowhere(heap: Heap, message: String) -> Report {
         mut report = Report.new(heap)
-        report.add(Diagnostic.error(heap, Place.Nowhere, message.move()))
+        report.add(Diagnostic.error(heap, .Nowhere, message.move()))
         report
     }
 
@@ -65,7 +64,7 @@ impl Report {
                     severity:,
                     message: told.move(),
                     lines: lines.move(),
-                    place: Place.File(to),
+                    place: .File(to),
                     notes: notes.move(),
                 ),
             )
@@ -81,7 +80,7 @@ impl Report {
     /// Adds an error in one of its files, in the [order](Diagnostic.order) they are told in.
     export fn add(self: &mut Self, error: Diagnostic) {
         mut at = self.errors.len()
-        while at > 0 && self.errors[at - 1].order(&error) == Ordering.Greater {
+        while at > 0 && self.errors[at - 1].order(&error) == .Greater {
             at -= 1
         }
         self.errors.insert(at, error.move())
@@ -115,8 +114,8 @@ test "errors are in the order of their places" fn(heap: Heap) {
         (message: "4", place: at(first, 2)),
         (message: "1", place: at(first, 1)),
         (message: "3", place: at(first, 2)),
-        (message: "0", place: Place.File(first)),
-        (message: "-", place: Place.Nowhere),
+        (message: "0", place: .File(first)),
+        (message: "-", place: .Nowhere),
         (message: "2", place: at(first, 1)),
     ] {
         report.add(Diagnostic.error(heap, *place, String.from(heap, *message)))

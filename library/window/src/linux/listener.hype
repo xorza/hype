@@ -1,9 +1,8 @@
 //! Who is told of the events of each object of a session.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
 use platform.linux.wayland
 use platform.linux.wayland.Dispatcher
 use platform.linux.wayland_protocol.Object

@@ -38,16 +38,16 @@ impl HashName {
     /// This hash, of nothing yet.
     pub fn start(self: Self) -> NamedDigest {
         match self {
-            .Sha224 => NamedDigest.Sha256(sha256.Digest.new224()),
-            .Sha256 => NamedDigest.Sha256(sha256.Digest.new()),
-            .Sha384 => NamedDigest.Sha512(sha512.Digest.new384()),
-            .Sha512 => NamedDigest.Sha512(sha512.Digest.new()),
-            .Sha512_224 => NamedDigest.Sha512(sha512.Digest.new512_224()),
-            .Sha512_256 => NamedDigest.Sha512(sha512.Digest.new512_256()),
-            .Sha3_224 => NamedDigest.Sha3(sha3.Digest.new224()),
-            .Sha3_256 => NamedDigest.Sha3(sha3.Digest.new256()),
-            .Sha3_384 => NamedDigest.Sha3(sha3.Digest.new384()),
-            .Sha3_512 => NamedDigest.Sha3(sha3.Digest.new512()),
+            .Sha224 => .Sha256(sha256.Digest.new224()),
+            .Sha256 => .Sha256(sha256.Digest.new()),
+            .Sha384 => .Sha512(sha512.Digest.new384()),
+            .Sha512 => .Sha512(sha512.Digest.new()),
+            .Sha512_224 => .Sha512(sha512.Digest.new512_224()),
+            .Sha512_256 => .Sha512(sha512.Digest.new512_256()),
+            .Sha3_224 => .Sha3(sha3.Digest.new224()),
+            .Sha3_256 => .Sha3(sha3.Digest.new256()),
+            .Sha3_384 => .Sha3(sha3.Digest.new384()),
+            .Sha3_512 => .Sha3(sha3.Digest.new512()),
         }
     }
 }
@@ -102,25 +102,25 @@ impl Hash for NamedDigest {
 
     fn clone(self: &Self) -> Self {
         match self {
-            .Sha256(digest) => NamedDigest.Sha256(digest.clone()),
-            .Sha512(digest) => NamedDigest.Sha512(digest.clone()),
-            .Sha3(digest) => NamedDigest.Sha3(digest.clone()),
+            .Sha256(digest) => .Sha256(digest.clone()),
+            .Sha512(digest) => .Sha512(digest.clone()),
+            .Sha3(digest) => .Sha3(digest.clone()),
         }
     }
 }
 
 test "the hash of a name is that hash" fn(heap: Heap) {
     let text = pattern(heap, 100)
-    held_to(HashName.Sha224, sha256.Digest.new224(), &text)
-    held_to(HashName.Sha256, sha256.Digest.new(), &text)
-    held_to(HashName.Sha384, sha512.Digest.new384(), &text)
-    held_to(HashName.Sha512, sha512.Digest.new(), &text)
-    held_to(HashName.Sha512_224, sha512.Digest.new512_224(), &text)
-    held_to(HashName.Sha512_256, sha512.Digest.new512_256(), &text)
-    held_to(HashName.Sha3_224, sha3.Digest.new224(), &text)
-    held_to(HashName.Sha3_256, sha3.Digest.new256(), &text)
-    held_to(HashName.Sha3_384, sha3.Digest.new384(), &text)
-    held_to(HashName.Sha3_512, sha3.Digest.new512(), &text)
+    held_to(.Sha224, sha256.Digest.new224(), &text)
+    held_to(.Sha256, sha256.Digest.new(), &text)
+    held_to(.Sha384, sha512.Digest.new384(), &text)
+    held_to(.Sha512, sha512.Digest.new(), &text)
+    held_to(.Sha512_224, sha512.Digest.new512_224(), &text)
+    held_to(.Sha512_256, sha512.Digest.new512_256(), &text)
+    held_to(.Sha3_224, sha3.Digest.new224(), &text)
+    held_to(.Sha3_256, sha3.Digest.new256(), &text)
+    held_to(.Sha3_384, sha3.Digest.new384(), &text)
+    held_to(.Sha3_512, sha3.Digest.new512(), &text)
 }
 
 @when(test)

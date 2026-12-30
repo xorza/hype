@@ -5,7 +5,6 @@
 use core.io_error.IoError
 use core.path.{is_absolute, join, name}
 use core.target
-use core.target.Os
 use env.{ArgsError, Env, VarError}
 use fs.Fs
 use fs.tests.{make_empty, write_text}
@@ -61,7 +60,7 @@ test "a folder is there until it is closed, with all in it" fn{Fs}(
         let filled = fill(heap, work.path())
         work.move().close()
         filled?
-        assert(Fs.info(SEVENTH) == Err(IoError.NotFound))
+        assert(Fs.info(SEVENTH) == Err(.NotFound))
         assert(Fs.info("build/temp/outside/kept") is Ok(_))
 
         let left = TempFolder.new_in(heap, "build/temp")?.keep()
@@ -84,11 +83,11 @@ test "a name that is taken is not taken for its own" fn{Fs}(heap: Heap) -> Resul
     with Random = HandedRandom.new(&[]) {
         match TempFolder.new_in(heap, "build/temp-taken") {
             Ok(work) => work.move().close(),
-            Err(why) => assert(why == IoError.AlreadyExists),
+            Err(why) => assert(why == .AlreadyExists),
         }
         match TempFolder.new_in(heap, "build/temp-none") {
             Ok(work) => work.move().close(),
-            Err(why) => assert(why == IoError.NotFound),
+            Err(why) => assert(why == .NotFound),
         }
     }
     assert(Fs.info("build/temp-taken/tmp-aaaaaaaaaaaaaaaa") is Ok(_))
@@ -110,7 +109,7 @@ fn place{Fs, Random}(heap: Heap, set: Set) -> Result<String, IoError> {
 
 test "it is made where the system has such" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     with Random = SeededRandom.new(1) {
-        let own = place(heap, Set.Nothing)?
+        let own = place(heap, .Nothing)?
         comptime match target.os {
             .Linux => assert(own.as_str() == "/tmp/"),
             // The user's own, below `/var/folders`.
@@ -118,22 +117,22 @@ test "it is made where the system has such" fn{Fs}(heap: Heap) -> Result<(), IoE
                 assert(own.as_str().starts_with("/var/folders/") && own.as_str().ends_with("/T/")),
             .Windows => assert(own.as_str().ends_with("\\")),
         }
-        assert(place(heap, Set.To(""))? == own)
-        assert(place(heap, Set.To("build"))? == own)
-        comptime if target.os == Os.Windows {
+        assert(place(heap, .To(""))? == own)
+        assert(place(heap, .To("build"))? == own)
+        comptime if target.os == .Windows {
             // It has variables of its own, which the system reads.
-            assert(place(heap, Set.To("C:\\"))? == own)
-            assert(place(heap, Set.NoText)? == own)
+            assert(place(heap, .To("C:\\"))? == own)
+            assert(place(heap, .NoText)? == own)
         } else {
-            assert(place(heap, Set.To("/tmp/."))?.as_str() == "/tmp/./")
-            assert(place(heap, Set.To("/none/a")) == Err(IoError.NotFound))
-            assert(place(heap, Set.NoText) == Err(IoError.NotUtf8))
+            assert(place(heap, .To("/tmp/."))?.as_str() == "/tmp/./")
+            assert(place(heap, .To("/none/a")) == Err(.NotFound))
+            assert(place(heap, .NoText) == Err(.NotUtf8))
         }
         Ok(())
     }
 }
 
-@when(target.os != Os.Windows)
+@when(target.os != .Windows)
 test "nobody else may look into it" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     with Random = SeededRandom.new(1) {
         Fs.make_folders("build")?

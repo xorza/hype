@@ -1,9 +1,8 @@
 //! What is used of `kernel32.dll`, by the names of its headers. `std` declares what it uses itself.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 
 export comptime CREATE_WAITABLE_TIMER_HIGH_RESOLUTION = 2_u32
 export comptime TIMER_ALL_ACCESS = 0x1f0003_u32

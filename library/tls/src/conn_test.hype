@@ -8,8 +8,8 @@ use client_config.ClientConfig
 use common_state.HandshakeKind
 use conn.Connection
 use core.cmp.min
-use enums.{AlertDescription, ContentType, ProtocolVersion}
-use error.{Error, InvalidMessage, PeerMisbehaved}
+use enums.{ContentType, ProtocolVersion}
+use error.{Error, PeerMisbehaved}
 use msgs.codec.{CodePoint, Codec, Reader}
 use msgs.handshake.{ClientHelloPayload, HELLO_RETRY_REQUEST_RANDOM}
 use msgs.message.PlainMessage
@@ -67,17 +67,17 @@ test "both ends agree, and each opens what the other seals" fn{Random}(heap: Hea
     let trust = cast.trust()
     let name = some(ServerName.parse("example.com"))
     with Clock = NOW {
-        for highest in &[ProtocolVersion.Tls13, ProtocolVersion.Tls12] {
+        for highest in &[ProtocolVersion.Tls13, .Tls12] {
             let by_client = ClientConfig.new(heap, &trust)
             mut by_server = cast.server("example.com", 2)
             by_server.highest = *highest
-            for kind in &[HandshakeKind.Full, HandshakeKind.Resumed] {
+            for kind in &[HandshakeKind.Full, .Resumed] {
                 mut client = Connection.client(heap, &by_client, name, &[])
                 mut server = Connection.server(heap, &by_server, &[])
                 let ends = joined(heap, &mut client, &mut server, &mut |bytes: &mut Vec<u8>| {
                     if bytes[0] == 22 && bytes[5] == 2 {
                         let is_tls13 = place_of(bytes, &IS_TLS13) is Some(_)
-                        assert(is_tls13 == (*highest == ProtocolVersion.Tls13))
+                        assert(is_tls13 == (*highest == .Tls13))
                     }
                 })
                 assert(ends.client == Ok(()))
@@ -116,8 +116,8 @@ test "a client that somebody keeps from 1.3 goes on by no older version" fn{Rand
             }
         })
         let why = PeerMisbehaved.AttemptedDowngradeToTls12WhenTls13IsSupported
-        assert(ends.client == Err(Error.PeerMisbehaved(why)))
-        assert(ends.server == Err(Error.AlertReceived(AlertDescription.IllegalParameter)))
+        assert(ends.client == Err(.PeerMisbehaved(why)))
+        assert(ends.server == Err(.AlertReceived(.IllegalParameter)))
     }
 }
 
@@ -131,7 +131,7 @@ test "a message whose records take more room than there is for it is refused" fn
         with Clock = NOW {
             mut server = Connection.server(heap, &config, &[])
             let taken = given(&mut server, &records(heap, &hello, *size))
-            assert(taken == Err(Error.InvalidMessage(InvalidMessage.HandshakePayloadTooLarge)))
+            assert(taken == Err(.InvalidMessage(.HandshakePayloadTooLarge)))
             // A fatal alert, `decode_error`.
             assert(server.sendable() == &[21, 3, 3, 0, 2, 2, 50])
         }
@@ -193,7 +193,7 @@ test "a cookie of a retry is sent back beside a session, both as long as they ma
                 assert(offer.identities[0].identity.bytes.len() == SESSION_SIZE_MAX)
             } else {
                 let why = PeerMisbehaved.IllegalHelloRetryRequestWithTooLongCookie
-                assert(taken == Err(Error.PeerMisbehaved(why)))
+                assert(taken == Err(.PeerMisbehaved(why)))
                 // `illegal_parameter`.
                 assert(client.sendable() == &[21, 3, 3, 0, 2, 2, 47])
             }
@@ -239,7 +239,7 @@ test "a client keeps of a server what it has proved" fn{Random}(heap: Heap) {
         let last = bytes.len() - 1
         bytes[last] ^= 1
     })
-    assert(broken.ends.client == Err(Error.DecryptError))
+    assert(broken.ends.client == Err(.DecryptError))
     assert(broken.group is None)
     assert(broken.has_old_session)
 }
@@ -247,8 +247,8 @@ test "a client keeps of a server what it has proved" fn{Random}(heap: Heap) {
 test "a server that echoes another session ID is refused" fn{Random}(heap: Heap) {
     // Behind a record's five bytes, four of the message, the version, 32 at random and the length.
     let other = kept(heap, &mut |bytes: &mut Vec<u8>| bytes[5 + 4 + 2 + 32 + 1] ^= 1)
-    assert(other.ends.client == Err(Error.PeerMisbehaved(PeerMisbehaved.WrongSessionIdEcho)))
-    assert(other.ends.server == Err(Error.AlertReceived(AlertDescription.IllegalParameter)))
+    assert(other.ends.client == Err(.PeerMisbehaved(.WrongSessionIdEcho)))
+    assert(other.ends.server == Err(.AlertReceived(.IllegalParameter)))
 }
 
 test "a new key for sending waits for nothing that is received" fn{Random}(heap: Heap) {
@@ -273,7 +273,7 @@ test "a new key for sending waits for nothing that is received" fn{Random}(heap:
             let payload = Vec.from_slice(heap, part)
             let version = ProtocolVersion.Tls12
             server.core.common_state.send_msg(
-                &PlainMessage(typ: ContentType.Handshake, version:, payload: payload.move()),
+                &PlainMessage(typ: .Handshake, version:, payload: payload.move()),
             )
         }
         send_part(&mut server, &ticket[..7])
@@ -306,7 +306,7 @@ test "a record of a handshake or an alert that holds nothing ends the connection
     let cast = Cast.new(heap)
     let trust = cast.trust()
     let name = some(ServerName.parse("example.com"))
-    for typ in &[ContentType.Handshake, ContentType.Alert] {
+    for typ in &[ContentType.Handshake, .Alert] {
         with Clock = NOW {
             let by_client = ClientConfig.new(heap, &trust)
             let by_server = cast.server("example.com", 2)
@@ -318,18 +318,13 @@ test "a record of a handshake or an alert that holds nothing ends the connection
 
             let common = &mut server.core.common_state
             // `send_msg` has no record for a message of nothing.
-            common.record_layer.encrypt_outgoing(
-                *typ,
-                ProtocolVersion.Tls12,
-                &[],
-                &mut common.sendable_tls.bytes,
-            )
+            common.record_layer.encrypt_outgoing(*typ, .Tls12, &[], &mut common.sendable_tls.bytes)
             // A header, the type, and 16 bytes to tell a change by.
             assert(server.sendable().len() == 5 + 1 + 16)
             let ends = joined(heap, &mut client, &mut server, &mut |_: &mut Vec<u8>| ())
-            let why = Error.InvalidMessage(InvalidMessage.InvalidEmptyPayload)
+            let why = Error.InvalidMessage(.InvalidEmptyPayload)
             assert(ends.client == Err(why))
-            let told = Error.AlertReceived(AlertDescription.UnexpectedMessage)
+            let told = Error.AlertReceived(.UnexpectedMessage)
             assert(ends.server == Err(told))
             // It stays so.
             assert(client.process() == Err(why))
@@ -393,21 +388,16 @@ fn seal(
     if padding > 0 {
         inner.push(typ.number())
         inner.resize(text.len() + padding, 0)
-        outer_typ = ContentType.Unknown(0)
+        outer_typ = .Unknown(0)
     }
-    server.core.common_state.record_layer.encrypt_outgoing(
-        outer_typ,
-        ProtocolVersion.Tls12,
-        &inner,
-        out,
-    )
+    server.core.common_state.record_layer.encrypt_outgoing(outer_typ, .Tls12, &inner, out)
 }
 
 comptime SEALED_TYPES: Array<ContentType, 4> = [
-    ContentType.ChangeCipherSpec,
-    ContentType.Alert,
-    ContentType.Handshake,
-    ContentType.ApplicationData,
+    .ChangeCipherSpec,
+    .Alert,
+    .Handshake,
+    .ApplicationData,
 ]
 
 test "whatever comes, a connection goes on or keeps its error" fn{Random}(heap: Heap) {
@@ -445,8 +435,8 @@ test "whatever comes, a connection goes on or keeps its error" fn{Random}(heap: 
         // What is sealed right says anything: a first record of each kind, a long one, and some by chance.
         for (highest:, padding:) in &[
             (highest: ProtocolVersion.Tls13, padding: 16_380_usize),
-            (highest: ProtocolVersion.Tls13, padding: 0),
-            (highest: ProtocolVersion.Tls12, padding: 0),
+            (highest: .Tls13, padding: 0),
+            (highest: .Tls12, padding: 0),
         ] {
             by_server.highest = *highest
             for typ in &SEALED_TYPES {

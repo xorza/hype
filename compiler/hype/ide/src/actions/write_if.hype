@@ -4,9 +4,8 @@ use actions.asked.Asked
 use actions.form.{Rewritten, TestForm}
 use actions.rewrite.Rewrite
 use actions.selected.has_comment
-use actions.slot.Slot
-use sema.code.tested.{Matched, TestedArm, two_arms}
-use syntax.node.{Node, NodeId}
+use sema.code.tested.{TestedArm, two_arms}
+use syntax.node.NodeId
 
 pub fn write_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
     let form = TestForm.new(asked, |node| node is .Match(..))?
@@ -34,9 +33,9 @@ pub fn write_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
         _ => (then:, otherwise:),
     }
     if ast.node(pattern) is .True | .False {
-        written.value(value, Slot.Head)
+        written.value(value, .Head)
     } else {
-        written.value(value, Slot.Tested)
+        written.value(value, .Tested)
         written.text(" is ")
         written.kept(pattern)
     }
@@ -56,14 +55,14 @@ pub fn write_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
             written.block(otherwise)
         }
     }
-    written.move().put(Node.If(condition: value, then:, otherwise: Some(otherwise)), rewrite)
+    written.move().put(.If(condition: value, then:, otherwise: Some(otherwise)), rewrite)
     Some(())
 }
 
 /// Whether the pattern of the first arm is the one to test, and not that of the second. `None` where neither may be: an `else`
 /// has no name for what it is of.
 fn tests_first(first: &TestedArm, second: &TestedArm) -> Option<bool> {
-    if !second.test.binds && first.test.matched != Matched.Any {
+    if !second.test.binds && first.test.matched != .Any {
         return Some(true)
     }
     if first.test.binds {

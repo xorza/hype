@@ -1,8 +1,8 @@
 //! Where the bindings of a body are, and where in the source their names stand for them.
 
 use core.cmp.{max, min}
-use hir.{Binding, BindingId, CaptureBy, ClosureBody, Env, ExprId, PatId, Role}
-use mir.{Captured, Local, LocalId, LocalName, Place, Projection}
+use hir.{Binding, BindingId, ClosureBody, ExprId, PatId}
+use mir.{Captured, Local, LocalId, LocalName, Place}
 use mir.lower.Lowerer
 use mir.lower.patterns.bindings_of
 use mir.lowered.{Given, GivenAs, Implementation}
@@ -28,12 +28,12 @@ local fn closure_params(lowerer: &mut Lowerer, closure: &ClosureBody) -> ExprId 
     for field in 0..captures.len() {
         let capture = &captures[field]
         mut place = Place.whole(env)
-        if closure.env != Env.Owned {
-            place = lowerer.builder.part(place, Projection.Deref)
+        if closure.env != .Owned {
+            place = lowerer.builder.part(place, .Deref)
         }
-        place = lowerer.builder.part(place, Projection.Field(field))
-        if capture.by != CaptureBy.Value {
-            place = lowerer.builder.part(place, Projection.Deref)
+        place = lowerer.builder.part(place, .Field(field))
+        if capture.by != .Value {
+            place = lowerer.builder.part(place, .Deref)
         }
         hold_elsewhere(lowerer, capture.binding, place)
         if is_named(lowerer, capture.binding) {
@@ -54,7 +54,7 @@ local fn binding_place(lowerer: &Lowerer, binding: BindingId) -> Place {
 
 /// Whether a name in the source declares a binding.
 fn is_named(lowerer: &Lowerer, binding: BindingId) -> bool {
-    lowerer.hir.tables.bindings[binding].role == Role.Named
+    lowerer.hir.tables.bindings[binding].role == .Named
 }
 
 /// Where the names of `bindings`, which one pattern declares, stand for them, up to `end`.
@@ -89,7 +89,7 @@ local fn declare(lowerer: &mut Lowerer, binding: BindingId, known: Span) -> Loca
     let Binding(name:, ty:, role:, ..) = lowerer.hir.tables.bindings[binding]
     let name = match role {
         .Pattern => LocalName.Pattern(name),
-        .Named | .Made | .Effect(..) | .Implementation(..) => LocalName.Name(name),
+        .Named | .Made | .Effect(..) | .Implementation(..) => .Name(name),
     }
     let known = is_named(lowerer, binding).then(|| known)
     let local = lowerer.builder.locals.push(Local(ty:, name: Some(name), known:))

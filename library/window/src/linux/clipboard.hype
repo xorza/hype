@@ -1,12 +1,11 @@
 //! The clipboard of a seat. Its text goes through a pipe from one program to the other, which may take its time: the loop waits
 //! for neither, and goes on with a pipe as soon as there is something to do.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.cmp.min
 use core.deque.Deque
 use core.{mem, target}
-use core.target.Os
 use event.Event
 use linux.offer.{KINDS, Offer}
 use linux.pipe.{End, File, Reading, TURN_LEN, is_later}
@@ -104,12 +103,12 @@ impl Clipboard {
         self.reading = None
         if &self.given is Some(given) {
             let text = String.from(self.heap, given.text.as_str())
-            events.push_back(Event.ClipboardRead(Some(text.move())))
+            events.push_back(.ClipboardRead(Some(text.move())))
             return
         }
         self.reading = unsafe { self.start_reading() }
         if self.reading is None {
-            events.push_back(Event.ClipboardRead(None))
+            events.push_back(.ClipboardRead(None))
         }
     }
 
@@ -133,10 +132,10 @@ impl Clipboard {
         if &mut self.reading is Some(reading) && unsafe { reading.go_on() } is Some(end) {
             let read = mem.replace(&mut self.reading, None)
             let text = match read.move() {
-                Some(read) if end == End.Whole => read.move().text(),
+                Some(read) if end == .Whole => read.move().text(),
                 _ => None,
             }
-            events.push_back(Event.ClipboardRead(text.move()))
+            events.push_back(.ClipboardRead(text.move()))
         }
         mut at = 0_usize
         while at < self.sendings.len() {
@@ -153,16 +152,16 @@ impl Sending {
     unsafe fn go_on(self: &mut Self) -> Option<End> {
         let left = &self.text.as_str().as_bytes()[self.at..]
         if left.is_empty() {
-            return Some(End.Whole)
+            return Some(.Whole)
         }
         let len = min(left.len(), TURN_LEN)
         let count = unsafe { system.write(self.pipe.number, left.as_ptr(), len) }
         if count < 0 && !is_later() {
-            return Some(End.Broken)
+            return Some(.Broken)
         }
         if count > 0 {
             self.at += usize.from(count)
         }
-        if self.at == self.text.len() { Some(End.Whole) } else { None }
+        if self.at == self.text.len() { Some(.Whole) } else { None }
     }
 }

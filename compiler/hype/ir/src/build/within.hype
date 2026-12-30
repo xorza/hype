@@ -234,7 +234,7 @@ impl Within {
                 },
                 // One that is left ends a value whose type has nothing to run.
                 .Drop(place:, ..) => if mir.projection(place).is_empty() {
-                    self.event(place.local, Does.End)
+                    self.event(place.local, .End)
                 },
                 .Return => self.uses(program, mir, Place.whole(RESULT)),
             }
@@ -251,10 +251,10 @@ impl Within {
 
     fn statement(self: &mut Self, program: &Program, mir: &Mir, statement: &mir.Statement) {
         match statement {
-            .StorageLive(local) => self.event(*local, Does.Begin),
-            .StorageDead(local) => self.event(*local, Does.End),
+            .StorageLive(local) => self.event(*local, .Begin),
+            .StorageDead(local) => self.event(*local, .End),
             .Deinit(place) => if mir.projection(*place).is_empty() {
-                self.event(place.local, Does.End)
+                self.event(place.local, .End)
             },
             .Assign(place:, value:) => {
                 let place = *place
@@ -291,7 +291,7 @@ impl Within {
                         _ => None,
                     }
                     if into is Some(member) {
-                        self.push(member, to, Does.Use, if other is Some(_) { from } else { None })
+                        self.push(member, to, .Use, if other is Some(_) { from } else { None })
                     }
                     self.operand(program, mir, operand, other)
                 }
@@ -341,7 +341,7 @@ impl Within {
 
     fn uses_bytes(self: &mut Self, bytes: Bytes) {
         if self.member_of[bytes.local.index()] is Some(member) {
-            self.push(member, bytes, Does.Use, None)
+            self.push(member, bytes, .Use, None)
         }
     }
 
@@ -368,7 +368,7 @@ impl Within {
             let block = block.index()
             for nth in self.events_of[block] {
                 let Event(member:, does:, ..) = self.events[nth]
-                if does == Does.Use {
+                if does == .Use {
                     set(self.adds.of_mut(block), member)
                 } else {
                     unset(self.adds.of_mut(block), member)
@@ -428,7 +428,7 @@ impl Within {
                 }
                 for nth in start..end {
                     let Event(member:, does:, ..) = self.events[nth]
-                    if does != Does.Use {
+                    if does != .Use {
                         unset(&mut self.now, member)
                     }
                 }

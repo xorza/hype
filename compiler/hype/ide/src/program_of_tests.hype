@@ -2,10 +2,9 @@
 
 @when(test) module
 
-use manifest.choice.Chooser
 use sema.drive.check
 use sema.program.Program
-use sema.program.package.{LibraryFrom, PackagePlace, Role}
+use sema.program.package.PackagePlace
 use source.source_file.{FileId, file_of}
 use target.platform.Target
 
@@ -29,9 +28,9 @@ impl TestProgram {
         mut program = Program.for_editor(heap, target, None)
         let place = PackagePlace(
             workspace: None,
-            role: Role.Built,
-            library: Some(LibraryFrom.Program),
-            chooser: Chooser.Root,
+            role: .Built,
+            library: Some(.Program),
+            chooser: .Root,
             release: None,
         )
         let package = program.add_package(file_of(heap, "/w/package.hon", self.manifest), place)
@@ -44,9 +43,9 @@ impl TestProgram {
         if self.has_other {
             let place = PackagePlace(
                 workspace: None,
-                role: Role.Dependency,
-                library: Some(LibraryFrom.Program),
-                chooser: Chooser.Root,
+                role: .Dependency,
+                library: Some(.Program),
+                chooser: .Root,
                 release: None,
             )
             let other = program.add_package(file_of(heap, "/other/package.hon", OTHER), place)

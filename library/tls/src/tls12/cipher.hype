@@ -93,7 +93,7 @@ impl Tls12MessageDecrypter {
     ) -> Result<MessageSpan, Error> {
         let start = self.explicit_nonce_len
         if payload.len() < start + TAG_SIZE {
-            fail Error.DecryptError
+            fail .DecryptError
         }
         let end = payload.len() - TAG_SIZE
         mut nonce = self.iv.nonce(seq)
@@ -102,10 +102,10 @@ impl Tls12MessageDecrypter {
         mut tag = Array<u8, TAG_SIZE>.filled(0)
         tag.as_mut_slice().copy_from(&payload[end..])
         self.dec_key.open(&nonce, &mut payload[start..end], &tag, &aad) catch _ {
-            fail Error.DecryptError
+            fail .DecryptError
         }
         if end - start > MAX_FRAGMENT_LEN {
-            fail Error.PeerSentOversizedRecord
+            fail .PeerSentOversizedRecord
         }
         Ok(MessageSpan(typ:, version:, start:, end:))
     }
@@ -133,11 +133,7 @@ fn make_tls12_aad(
 test "a record opens to its text, by its number, its type and its version alone" fn(heap: Heap) {
     let data = ContentType.ApplicationData
     let tls12 = ProtocolVersion.Tls12
-    for algorithm in &[
-        AeadAlgorithm.Aes128Gcm,
-        AeadAlgorithm.Aes256Gcm,
-        AeadAlgorithm.ChaCha20Poly1305,
-    ] {
+    for algorithm in &[AeadAlgorithm.Aes128Gcm, .Aes256Gcm, .ChaCha20Poly1305] {
         let shape = KeyBlockShape.of(*algorithm)
         let explicit_nonce_len = shape.explicit_nonce_len
         let key = || LessSafeKey.new(*algorithm, &AeadKey.zeros(shape.enc_key_len))
@@ -158,8 +154,8 @@ test "a record opens to its text, by its number, its type and its version alone"
             opener.decrypt(typ, version, &mut copy, seq) is Err(.DecryptError)
         }
         assert(refuses(data, tls12, 6))
-        assert(refuses(ContentType.Handshake, tls12, 5))
-        assert(refuses(data, ProtocolVersion.Tls10, 5))
+        assert(refuses(.Handshake, tls12, 5))
+        assert(refuses(data, .Tls10, 5))
         let payload = &mut record[HEADER_SIZE..]
         let span = opener.decrypt(data, tls12, payload, 5) catch _ { panic("it does not open") }
         assert(span.typ == data)

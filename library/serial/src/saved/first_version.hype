@@ -49,8 +49,8 @@ fn heroes(heap: Heap) -> Vec<Hero> {
             heap,
             [
                 Item.Potion(20),
-                Item.Map(of: String.from(heap, "north"), folds: Some(3)),
-                Item.Map(of: String.from(heap, ""), folds: None),
+                .Map(of: String.from(heap, "north"), folds: Some(3)),
+                .Map(of: String.from(heap, ""), folds: None),
             ],
         ),
         under: Some(Box.new(heap, under.move())),

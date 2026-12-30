@@ -5,14 +5,13 @@ use collections.id.items_of
 use core.cmp.{max, min}
 use file.{File, put_u16_at}
 use fixture.add
-use frame.{Caller, RegKind}
 use object.Object
-use parts.{DatumKind, Function}
+use parts.Function
 use pdb.numbers.TEXT
 use pdb.records.{RECORD_LEN_MAX, begin_record, end_at, end_record, put_number, put_signed}
 use scopes.ScopeRun
 use spans.{Piece, Span, Spans}
-use types.{Encoding, Type, TypeKind}
+use types.{Encoding, Type}
 use variable.{Address, Base, Bytes, Place, ShownSpan, Variable, VariableKind}
 
 comptime S_CONSTANT: usize = 0x1107
@@ -122,7 +121,7 @@ impl Variables {
                 pieces.first() is Some(Piece(place: .Const(bits), bytes:)) &&
                 bytes.size == size &&
                 kind is .Number(encoding) &&
-                encoding != Encoding.Float {
+                encoding != .Float {
             let start = begin_record(symbols, S_CONSTANT)
             symbols.put_u32(ty)
             put_constant(encoding, size, *bits, symbols)
@@ -260,17 +259,17 @@ impl Variables {
 /// that the program makes again wherever it reads it.
 fn said(place: Place) -> Option<Said> {
     match place {
-        .Reg(kind: .General, number:) => Some(Said.General(number)),
-        .Reg(kind: .Float, number:) => Some(Said.Float(number)),
+        .Reg(kind: .General, number:) => Some(.General(number)),
+        .Reg(kind: .Float, number:) => Some(.Float(number)),
         .At(Address(base:, offset:, loads:, load_count:)) => {
             let (base:, offset:) = match base {
                 .Reg(number) => (base: Pointer.General(number), offset:),
-                .Caller => (base: Pointer.Frame, offset: offset + FRAME_RECORD_LEN),
+                .Caller => (base: .Frame, offset: offset + FRAME_RECORD_LEN),
                 .Datum(_) | .Function(_) => return None,
             }
             match load_count {
-                0 => Some(Said.Past(base:, offset:)),
-                1 => Some(Said.Behind(base:, offset:, past: loads[0])),
+                0 => Some(.Past(base:, offset:)),
+                1 => Some(.Behind(base:, offset:, past: loads[0])),
                 _ => None,
             }
         },
@@ -331,7 +330,7 @@ impl Said {
 fn put_constant(encoding: Encoding, size: usize, bits: u64, file: &mut File) {
     let unused = 64 - 8 * u64.from(size)
     let high = bits << unused
-    if encoding == Encoding.Signed {
+    if encoding == .Signed {
         put_signed(file, i64.wrapping_from(high) >> i64.from(unused))
     } else {
         put_number(file, usize.from(high >> unused))
@@ -340,9 +339,9 @@ fn put_constant(encoding: Encoding, size: usize, bits: u64, file: &mut File) {
 
 test "a variable is told of by each place of each part" fn(heap: Heap) {
     mut object = Object.new(heap)
-    add(&mut object, "main.main", &[0, 0], Caller.OfRecord).drop()
-    let datum = object.add_datum(&[0], 1, DatumKind.ReadOnly)
-    let general = |number: u8| Place.Reg(kind: RegKind.General, number:)
+    add(&mut object, "main.main", &[0, 0], .OfRecord).drop()
+    let datum = object.add_datum(&[0], 1, .ReadOnly)
+    let general = |number: u8| Place.Reg(kind: .General, number:)
     let at = |base: Base, offset: i64, load_count: u8| {
         Place.At(Address(base:, offset:, loads: [16, 0, 0], load_count:))
     }
@@ -368,7 +367,7 @@ test "a variable is told of by each place of each part" fn(heap: Heap) {
         (
             kind: local,
             size: 8,
-            spans: Vec.from(heap, [shown(0, 64, all, at(Base.Caller, -32, 0))]),
+            spans: Vec.from(heap, [shown(0, 64, all, at(.Caller, -32, 0))]),
             flags: 0,
             places: Vec.from(
                 heap,
@@ -385,8 +384,8 @@ test "a variable is told of by each place of each part" fn(heap: Heap) {
             spans: Vec.from(
                 heap,
                 [
-                    shown(4, 8, all, Place.Reg(kind: RegKind.Float, number: 9)),
-                    shown(4, 8, high, at(Base.Reg(7), 24, 0)),
+                    shown(4, 8, all, .Reg(kind: .Float, number: 9)),
+                    shown(4, 8, high, at(.Reg(7), 24, 0)),
                 ],
             ),
             flags: 0,
@@ -402,7 +401,7 @@ test "a variable is told of by each place of each part" fn(heap: Heap) {
         (
             kind: local,
             size: 8,
-            spans: Vec.from(heap, [shown(4, 8, all, at(Base.Reg(7), 8, 1))]),
+            spans: Vec.from(heap, [shown(4, 8, all, at(.Reg(7), 8, 1))]),
             flags: 0,
             places: Vec.from(
                 heap,
@@ -413,7 +412,7 @@ test "a variable is told of by each place of each part" fn(heap: Heap) {
         (
             kind: local,
             size: 8,
-            spans: Vec.from(heap, [shown(0, 64, all, at(Base.Caller, -40, 1))]),
+            spans: Vec.from(heap, [shown(0, 64, all, at(.Caller, -40, 1))]),
             flags: 0,
             places: Vec.from(
                 heap,
@@ -427,7 +426,7 @@ test "a variable is told of by each place of each part" fn(heap: Heap) {
         (
             kind: local,
             size: 8,
-            spans: Vec.from(heap, [shown(4, 8, all, at(Base.Caller, -40, 2))]),
+            spans: Vec.from(heap, [shown(4, 8, all, at(.Caller, -40, 2))]),
             flags: 0,
             places: Vec.new(heap),
         ),
@@ -449,14 +448,14 @@ test "a variable is told of by each place of each part" fn(heap: Heap) {
         (
             kind: local,
             size: 8,
-            spans: Vec.from(heap, [shown(4, 8, all, Place.Const(1))]),
+            spans: Vec.from(heap, [shown(4, 8, all, .Const(1))]),
             flags: 0,
             places: Vec.new(heap),
         ),
         (
             kind: local,
             size: 8,
-            spans: Vec.from(heap, [shown(4, 8, all, at(Base.Datum(datum), 0, 0))]),
+            spans: Vec.from(heap, [shown(4, 8, all, at(.Datum(datum), 0, 0))]),
             flags: 0,
             places: Vec.new(heap),
         ),
@@ -471,14 +470,14 @@ test "a variable is told of by each place of each part" fn(heap: Heap) {
     }
     // One that is -7 wherever the code is.
     let ty = object.add_type("i16", 2)
-    object.describe(ty, TypeKind.Number(Encoding.Signed))
+    object.describe(ty, .Number(.Signed))
     let name = object.add_name("v")
     let low = Bytes(offset: 0, size: 2)
-    object.add_shown(&[shown(0, 0xf020, low, Place.Const(0xfff9))])
+    object.add_shown(&[shown(0, 0xf020, low, .Const(0xfff9))])
     object.add_variable(name, ty, local, None, shown_end + 1)
     object.add_return(32)
     let code = Vec.filled(heap, 0xf020, 0_u8)
-    let function = add(&mut object, "main.other", &code, Caller.OfRecord)
+    let function = add(&mut object, "main.other", &code, .OfRecord)
     let function = &object.functions[function]
 
     mut variables = Variables.new(heap)

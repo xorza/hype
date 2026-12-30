@@ -4,9 +4,8 @@
 use color.{Cicp, Color}
 use compress.crc32.Crc32
 use compress.deflate.Format
-use compress.effort.Effort
 use image.{Channels, Image}
-use image_error.{ImageError, Unsupported}
+use image_error.ImageError
 use png.chunk.{Chunk, put_chunk}
 use png.parts.SIGNATURE
 use png.{read, write}
@@ -27,7 +26,7 @@ fn start(heap: Heap, width: u8, height: u8, depth: u8, kind: u8) -> Vec<u8> {
 
 /// Adds the rows, each with its filter before it, and the end.
 fn end(heap: Heap, file: &mut Vec<u8>, rows: &[u8]) {
-    put_chunk(file, "IDAT", &Format.Zlib.pack(heap, rows, Effort.Default))
+    put_chunk(file, "IDAT", &Format.Zlib.pack(heap, rows, .Default))
     put_chunk(file, "IEND", &[])
 }
 
@@ -95,7 +94,7 @@ test "whatever comes is an error or is written again" fn(heap: Heap, pick: u8, e
     change(&mut file, &edits)
     sum_up(&mut file)
     let first = read(heap, &file, &ReadLimits(bytes_max: 1 << 20)) catch _ { return }
-    let again = picture(heap, &write(heap, &first, Effort.Fast))
+    let again = picture(heap, &write(heap, &first, .Fast))
     assert(told(heap, &again).as_str() == told(heap, &first).as_str())
 }
 
@@ -151,8 +150,8 @@ test "no room is made for what is too large, or cannot be there" fn(heap: Heap) 
     }
     for (kind:, is_interlaced:, wanted:) in &[
         (kind: GRAY, is_interlaced: 0_u8, wanted: ImageError.CutShort),
-        (kind: GRAY, is_interlaced: 1, wanted: ImageError.CutShort),
-        (kind: RGBA, is_interlaced: 1, wanted: ImageError.TooLarge),
+        (kind: GRAY, is_interlaced: 1, wanted: .CutShort),
+        (kind: RGBA, is_interlaced: 1, wanted: .TooLarge),
     ] {
         file[24] = if *kind == RGBA { 16 } else { 8 }
         file[25] = *kind
@@ -166,7 +165,7 @@ test "no room is made for what is too large, or cannot be there" fn(heap: Heap) 
 }
 
 test "parts stand in their order, and a needed one is known" fn(heap: Heap) {
-    let rows = Format.Zlib.pack(heap, &[0, 7], Effort.Fast)
+    let rows = Format.Zlib.pack(heap, &[0, 7], .Fast)
     let whole = rows.as_slice()
     // The header ends at 33. An empty chunk has 12 bytes.
     for (kinds:, wanted:) in &[
@@ -174,15 +173,12 @@ test "parts stand in their order, and a needed one is known" fn(heap: Heap) {
         (kinds: &["tEXt", "IDAT", "IEND"], wanted: None),
         (kinds: &["IDAT", "tEXt", "none", "IEND"], wanted: None),
         (kinds: &["IEND"], wanted: Some(ImageError.Malformed(33))),
-        (kinds: &["tEXt", "IHDR", "IDAT", "IEND"], wanted: Some(ImageError.Malformed(45))),
+        (kinds: &["tEXt", "IHDR", "IDAT", "IEND"], wanted: Some(.Malformed(45))),
         (
             kinds: &["IDAT", "tEXt", "IDAT", "IEND"],
-            wanted: Some(ImageError.Malformed(33 + 12 + whole.len() + 12)),
+            wanted: Some(.Malformed(33 + 12 + whole.len() + 12)),
         ),
-        (
-            kinds: &["tEXt", "Need", "IDAT", "IEND"],
-            wanted: Some(ImageError.Unsupported(Unsupported.PngChunk)),
-        ),
+        (kinds: &["tEXt", "Need", "IDAT", "IEND"], wanted: Some(.Unsupported(.PngChunk))),
     ] {
         mut file = start(heap, 1, 1, 8, GRAY)
         for kind in *kinds {
@@ -199,7 +195,7 @@ test "parts stand in their order, and a needed one is known" fn(heap: Heap) {
 }
 
 test "the data may lie in many chunks, and one more row is passed over" fn(heap: Heap) {
-    let packed = Format.Zlib.pack(heap, &[0, 1, 2, 1, 3, 4, 0, 9, 9], Effort.Default)
+    let packed = Format.Zlib.pack(heap, &[0, 1, 2, 1, 3, 4, 0, 9, 9], .Default)
     mut file = start(heap, 2, 2, 8, GRAY)
     for at in 0..packed.len() {
         put_chunk(&mut file, "IDAT", &packed.as_slice()[at..at + 1])
@@ -225,13 +221,13 @@ test "a color past the palette is black" fn(heap: Heap) {
         ),
         (
             alphas: Some((&[9_u8]).as_slice()),
-            channels: Channels.Rgba,
+            channels: .Rgba,
             wanted: &[4, 5, 6, 255, 1, 2, 3, 9, 0, 0, 0, 255],
         ),
         // More alphas than colors are none.
         (
             alphas: Some((&[9, 9, 9]).as_slice()),
-            channels: Channels.Rgb,
+            channels: .Rgb,
             wanted: &[4, 5, 6, 1, 2, 3, 0, 0, 0],
         ),
     ] {
@@ -257,12 +253,12 @@ test "one gray is clear, by the bits that it has" fn(heap: Heap) {
     put_chunk(&mut file, "tRNS", &[0xff, 0xfe])
     end(heap, &mut file, &[0, 0b0001_1011])
     let image = picture(heap, &file)
-    assert(image.channels() == Channels.GrayAlpha)
+    assert(image.channels() == .GrayAlpha)
     assert(bytes_of(&image) == &[0, 255, 85, 255, 170, 0, 255, 255])
 }
 
 test "what says most of the colors is taken, in whatever order they stand" fn(heap: Heap) {
-    let profile = Format.Zlib.pack(heap, &[5, 6, 7], Effort.Default)
+    let profile = Format.Zlib.pack(heap, &[5, 6, 7], .Default)
     mut named = Vec<u8>.from_slice(heap, &[0x61, 0, 0])
     named.push_all(&profile)
     // By 100,000 / 45,455.

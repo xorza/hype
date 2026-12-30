@@ -70,7 +70,7 @@ impl Placing {
             }
         }
         let (layout: _, offset: _) = Layout(size: start, align: 1).extend(room.layout)?
-        self.give(TakenBy.Room(room.of), start, size)
+        self.give(.Room(room.of), start, size)
         Some(start)
     }
 
@@ -83,7 +83,7 @@ impl Placing {
     fn are_apart(self: &Self, room: RoomOf, taken: TakenBy) -> bool {
         let other = match taken {
             .Room(of) => of,
-            .Given => return room == RoomOf.Local(RESULT),
+            .Given => return room == .Local(RESULT),
         }
         match room, other {
             .Local(a), .Local(b) => self.apart[a.index()].contains(b) ||

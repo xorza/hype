@@ -455,15 +455,15 @@ test "the lines of benches have their columns" fn(heap: Heap) {
     let now = one_to_ten.as_slice()
     let cases = [
         (older: Older.NotAsked, line: "a: é     5.50 ns ±64%    0 allocations\n"),
-        (older: Older.New, line: "a: é     5.50 ns ±64%    0 allocations     new\n"),
+        (older: .New, line: "a: é     5.50 ns ±64%    0 allocations     new\n"),
         (
-            older: Older.Had(now),
+            older: .Had(now),
             line:
                 "a: é     5.50 ns ±64%    0 allocations     was  5.50 ns ±64%    0 allocations     no change that shows\n",
         ),
         // (5.5 - 104.5) / 104.5, and the even one of two whole numbers as near.
         (
-            older: Older.Had(&hundreds),
+            older: .Had(&hundreds),
             line:
                 "a: é     5.50 ns ±64%    0 allocations     was   104 ns ±4%     0 allocations     -94.7%\n",
         ),
@@ -474,7 +474,7 @@ test "the lines of benches have their columns" fn(heap: Heap) {
     }
     // Two of two cells each, and one of one cell that is drawn by two characters.
     for start in &["日本 ", "abcde", "e\u{301}    "] {
-        let printed = line(heap, start.trim_end(), 5, now, Older.NotAsked)
+        let printed = line(heap, start.trim_end(), 5, now, .NotAsked)
         assert(
             printed.as_str() ==
                 String.from(heap, "${*start}    5.50 ns ±64%    0 allocations\n").as_str(),

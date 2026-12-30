@@ -86,7 +86,7 @@ impl Adts {
     pub fn start_facts(self: &mut Self, heap: Heap, def_count: usize) {
         mut must_close = Map<DefId, MustClose>.new(heap)
         for def in &self.marked_must_close {
-            must_close.insert(*def, MustClose.Marked).drop()
+            must_close.insert(*def, .Marked).drop()
         }
         self.facts = Some(
             AdtFacts(

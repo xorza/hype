@@ -17,7 +17,6 @@ use program.comptime_value.{Comptime, ComptimeValue, Constant, GlobalId, GlobalL
 use program.def.DefId
 use program.instance.Instance
 use program.kept_bodies.{BodyRows, FoundRow, KeptBodies, Named, Placed}
-use program.lazy.Lazy
 use program.package.PackageId
 use program.result_source.ResultSource
 use program.signature.{Arity, Signature}
@@ -263,7 +262,7 @@ impl Kept for char {
 
 impl Kept for BitWidth {
     fn write(self: &Self, to: &mut BodyWriter) {
-        IntType.Bits(signedness: Signedness.Unsigned, width: *self).bits().write(to)
+        IntType.Bits(signedness: .Unsigned, width: *self).bits().write(to)
     }
 
     fn read(from: &mut BodyReader) -> BitWidth {
@@ -391,7 +390,7 @@ impl Kept for Id<Node> {
 impl Kept for Id<Str> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
-        to.row(Named.Text(id), |to, program| {
+        to.row(.Text(id), |to, program| {
             let text = &program.symbols[id]
             to.number(text.len())
             to.bytes.push_all(text.as_bytes())
@@ -411,7 +410,7 @@ impl Kept for Id<Str> {
 impl Kept for PackageId {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
-        to.row(Named.Package(id), |to, program| {
+        to.row(.Package(id), |to, program| {
             let manifest = program.sources.packages[id].manifest() catch _ {
                 // It has no name, and what depends on it is not found right.
                 to.is_shared = false
@@ -432,7 +431,7 @@ impl Kept for PackageId {
 impl Kept for DefId {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
-        to.row(Named.Def(id), |to, program| {
+        to.row(.Def(id), |to, program| {
             if to.closures.position(&id) is Some(nth) {
                 to.number(0)
                 to.number(to.place)
@@ -472,7 +471,7 @@ impl Kept for DefId {
 impl Kept for TyId {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
-        to.row(Named.Ty(id), |to, program| program.types[id].write(to))
+        to.row(.Ty(id), |to, program| program.types[id].write(to))
     }
 
     fn read(from: &mut BodyReader) -> TyId {
@@ -486,7 +485,7 @@ impl Kept for TyId {
 impl Kept for Id<[TyId]> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
-        to.row(Named.Tys(id), |to, program| to.list(&program.types.lists[id]))
+        to.row(.Tys(id), |to, program| to.list(&program.types.lists[id]))
     }
 
     fn read(from: &mut BodyReader) -> Id<[TyId]> {
@@ -500,7 +499,7 @@ impl Kept for Id<[TyId]> {
 impl Kept for Id<[TupleField]> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
-        to.row(Named.Fields(id), |to, program| to.list(&program.types.tuples[id]))
+        to.row(.Fields(id), |to, program| to.list(&program.types.tuples[id]))
     }
 
     fn read(from: &mut BodyReader) -> Id<[TupleField]> {
@@ -514,7 +513,7 @@ impl Kept for Id<[TupleField]> {
 impl Kept for Id<[Arg]> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
-        to.row(Named.Args(id), |to, program| to.list(&program.types.args[id]))
+        to.row(.Args(id), |to, program| to.list(&program.types.args[id]))
     }
 
     fn read(from: &mut BodyReader) -> Id<[Arg]> {
@@ -529,7 +528,7 @@ impl Kept for Id<[Arg]> {
 impl Kept for Id<[DefId]> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
-        to.row(Named.Items(id), |to, program| to.list(&program.types.items[id]))
+        to.row(.Items(id), |to, program| to.list(&program.types.items[id]))
     }
 
     fn read(from: &mut BodyReader) -> Id<[DefId]> {
@@ -543,7 +542,7 @@ impl Kept for Id<[DefId]> {
 impl Kept for Id<[usize]> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
-        to.row(Named.Positions(id), |to, program| to.list(&program.types.positions[id]))
+        to.row(.Positions(id), |to, program| to.list(&program.types.positions[id]))
     }
 
     fn read(from: &mut BodyReader) -> Id<[usize]> {
@@ -557,7 +556,7 @@ impl Kept for Id<[usize]> {
 impl Kept for Id<[UsedEffect]> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
-        to.row(Named.Effects(id), |to, program| to.list(&program.types.effects[id]))
+        to.row(.Effects(id), |to, program| to.list(&program.types.effects[id]))
     }
 
     fn read(from: &mut BodyReader) -> Id<[UsedEffect]> {
@@ -571,7 +570,7 @@ impl Kept for Id<[UsedEffect]> {
 impl Kept for Id<[ResultSource]> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
-        to.row(Named.Sources(id), |to, program| to.list(&program.types.result_sources[id]))
+        to.row(.Sources(id), |to, program| to.list(&program.types.result_sources[id]))
     }
 
     fn read(from: &mut BodyReader) -> Id<[ResultSource]> {
@@ -585,7 +584,7 @@ impl Kept for Id<[ResultSource]> {
 impl Kept for Id<Value> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
-        to.row(Named.Value(id), |to, program| program.types.values[id].write(to))
+        to.row(.Value(id), |to, program| program.types.values[id].write(to))
     }
 
     fn read(from: &mut BodyReader) -> Id<Value> {
@@ -609,7 +608,7 @@ impl Kept for NamedId {
 impl Kept for Id<Instance> {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
-        to.row(Named.Instance(id), |to, program| program.instances[id].write(to))
+        to.row(.Instance(id), |to, program| program.instances[id].write(to))
     }
 
     fn read(from: &mut BodyReader) -> Id<Instance> {
@@ -623,7 +622,7 @@ impl Kept for Id<Instance> {
 impl Kept for GlobalId {
     fn write(self: &Self, to: &mut BodyWriter) {
         let id = *self
-        to.row(Named.Global(id), |to, program| {
+        to.row(.Global(id), |to, program| {
             let (ty:, bytes:, links:) = program.data.get(id)
             let def = match program.data.def_of(id) {
                 Some(def) => program.is_declared(def).then(|| def),
@@ -654,7 +653,7 @@ impl Kept for GlobalId {
             }
             let global = from.program.data.push(Some(def), ty, &value)
             let value = ComptimeValue.Global(global)
-            from.program.defs.comptimes[def] = Lazy.Done(Ok(Comptime(ty:, value:)))
+            from.program.defs.comptimes[def] = .Done(Ok(Comptime(ty:, value:)))
             global
         })
     }

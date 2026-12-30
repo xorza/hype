@@ -1,7 +1,7 @@
 //! The questions that wait.
 
 use core.mem.replace
-use question.{Asked, HereQuestion, Question}
+use question.{Asked, Question}
 use serial.json.value.Json
 
 /// Those whose program is not read yet, in the order they came in.
@@ -59,8 +59,8 @@ impl Queue {
 fn question(heap: Heap, id: usize, name: Option<&Str>) -> Question {
     let id = Json.Text(String.from(heap, "${id}"))
     let asked = match name {
-        Some(name) => Asked.Here(name: String.from(heap, name), what: HereQuestion.Colors),
-        None => Asked.Symbols(String.new(heap)),
+        Some(name) => Asked.Here(name: String.from(heap, name), what: .Colors),
+        None => .Symbols(String.new(heap)),
     }
     Question(id: id.move(), asked: asked.move())
 }

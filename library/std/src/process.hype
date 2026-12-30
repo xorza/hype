@@ -21,7 +21,7 @@ export struct Command {
     export vars: &[Variable] = &[],
     /// The folder it runs in: this program's where there is none.
     export folder: Option<&Str> = None,
-    export streams: Streams = Streams.Shared,
+    export streams: Streams = .Shared,
 }
 
 /// A variable of a child's environment, or one with no value, which it has none of the name of. A name that is empty, holds a
@@ -151,12 +151,12 @@ impl Child {
     /// killed, as it runs for another user by then, is given back.
     export fn stop{Processes}(self: Self) -> Result<Ended, StopError> {
         if self.processes.kill(&self.files) is Err(why) {
-            fail StopError.NotKilled(child: self.move(), why:)
+            fail .NotKilled(child: self.move(), why:)
         }
         let Child(files:, processes:) = self.move()
         match processes.wait(files.move()) {
             Ok(ended) => Ok(ended),
-            Err(why) => fail StopError.Lost(why),
+            Err(why) => fail .Lost(why),
         }
     }
 }

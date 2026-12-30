@@ -1,0 +1,7 @@
+comma num dot span Comma
+true true true true
+Span(at: 1, end: 2) Comma Some(Num(9)) Dot Num(7) Num(1)
+Num(4) Two(kind: Dot, item: 4) Of(Comma) Leaf
+Num(1) Dot Comma Dot Num(1) Num(5)
+late Num(1)
+--- status 0

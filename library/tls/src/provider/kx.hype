@@ -8,7 +8,7 @@
 use crypto.{ecdh, mlkem}
 use crypto.ecdh.Curve
 use crypto.mlkem.{DecapsulationKey, SharedKey}
-use error.{Error, PeerMisbehaved}
+use error.Error
 use msgs.enums.NamedGroup
 use provider.secret.SecretBlock
 use std.random.Random
@@ -17,22 +17,17 @@ use std.random.Random
 pub enum KxGroup { X25519MlKem768, X25519, Secp256r1, Secp384r1 }
 
 /// Those that there are, in the order they are asked for.
-pub comptime KX_GROUPS: Array<KxGroup, 4> = [
-    KxGroup.X25519MlKem768,
-    KxGroup.X25519,
-    KxGroup.Secp256r1,
-    KxGroup.Secp384r1,
-]
+pub comptime KX_GROUPS: Array<KxGroup, 4> = [.X25519MlKem768, .X25519, .Secp256r1, .Secp384r1]
 
 comptime X25519_LEN = 32_usize
 
 impl KxGroup {
     pub fn name(self: Self) -> NamedGroup {
         match self {
-            .X25519MlKem768 => NamedGroup.X25519MlKem768,
-            .X25519 => NamedGroup.X25519,
-            .Secp256r1 => NamedGroup.Secp256r1,
-            .Secp384r1 => NamedGroup.Secp384r1,
+            .X25519MlKem768 => .X25519MlKem768,
+            .X25519 => .X25519,
+            .Secp256r1 => .Secp256r1,
+            .Secp384r1 => .Secp384r1,
         }
     }
 
@@ -49,7 +44,7 @@ impl KxGroup {
     /// As `of`, for TLS 1.2, which has no group with a post-quantum half.
     pub fn of_tls12(name: NamedGroup) -> Option<KxGroup> {
         let group = KxGroup.of(name)?
-        if group == KxGroup.X25519MlKem768 { None } else { Some(group) }
+        if group == .X25519MlKem768 { None } else { Some(group) }
     }
 
     /// The groups that are preferred have a lower one. A hybrid group comes before any other, and P-384 before those that are
@@ -74,8 +69,8 @@ impl KxGroup {
         let curve = match self {
             .X25519MlKem768 => return start_and_complete_hybrid(heap, peer_pub_key),
             .X25519 => Curve.X25519,
-            .Secp256r1 => Curve.P256,
-            .Secp384r1 => Curve.P384,
+            .Secp256r1 => .P256,
+            .Secp384r1 => .P384,
         }
         let key = ecdh.PrivateKey.generate{Random}(curve)
         let secret = agree(&key, peer_pub_key)?
@@ -89,13 +84,13 @@ impl KxGroup {
             ecdh.PrivateKey.generate{Random}(curve),
         )
         match self {
-            .X25519MlKem768 => ActiveKeyExchange.Hybrid(
+            .X25519MlKem768 => .Hybrid(
                 post_quantum: Box.new(heap, DecapsulationKey.generate{Random}()),
-                classical: ecdh.PrivateKey.generate{Random}(Curve.X25519),
+                classical: ecdh.PrivateKey.generate{Random}(.X25519),
             ),
-            .X25519 => generate(Curve.X25519),
-            .Secp256r1 => generate(Curve.P256),
-            .Secp384r1 => generate(Curve.P384),
+            .X25519 => generate(.X25519),
+            .Secp256r1 => generate(.P256),
+            .Secp384r1 => generate(.P384),
         }
     }
 }
@@ -123,12 +118,12 @@ impl ActiveKeyExchange {
     pub fn group(self: &Self) -> KxGroup {
         match self {
             .Ecdh(key) => match key.public_key().curve() {
-                .X25519 => KxGroup.X25519,
-                .P256 => KxGroup.Secp256r1,
-                .P384 => KxGroup.Secp384r1,
+                .X25519 => .X25519,
+                .P256 => .Secp256r1,
+                .P384 => .Secp384r1,
                 _ => panic("no group is of another curve"),
             },
-            .Hybrid(..) => KxGroup.X25519MlKem768,
+            .Hybrid(..) => .X25519MlKem768,
         }
     }
 
@@ -140,7 +135,7 @@ impl ActiveKeyExchange {
         match self {
             .Ecdh(_) => None,
             .Hybrid(classical:, ..) =>
-                Some((group: KxGroup.X25519, pub_key: classical.public_key().as_bytes())),
+                Some((group: .X25519, pub_key: classical.public_key().as_bytes())),
         }
     }
 
@@ -153,7 +148,7 @@ impl ActiveKeyExchange {
             .Ecdh(key) => agree(key, peer_pub_key),
             .Hybrid(post_quantum:, classical:) => {
                 if peer_pub_key.len() != mlkem.CIPHERTEXT_SIZE + X25519_LEN {
-                    fail Error.PeerMisbehaved(PeerMisbehaved.InvalidKeyShare)
+                    fail .PeerMisbehaved(.InvalidKeyShare)
                 }
                 mut ciphertext = Array<u8, mlkem.CIPHERTEXT_SIZE>.filled(0)
                 ciphertext.as_mut_slice().copy_from(&peer_pub_key[..mlkem.CIPHERTEXT_SIZE])
@@ -179,14 +174,14 @@ fn start_and_complete_hybrid{Random}(
     heap: Heap,
     peer_pub_key: &[u8],
 ) -> Result<(pub_key: Vec<u8>, secret: SecretBlock), Error> {
-    let invalid = Error.PeerMisbehaved(PeerMisbehaved.InvalidKeyShare)
+    let invalid = Error.PeerMisbehaved(.InvalidKeyShare)
     if peer_pub_key.len() != mlkem.ENCAPSULATION_KEY_SIZE + X25519_LEN {
         fail invalid
     }
     mut share = Array<u8, mlkem.ENCAPSULATION_KEY_SIZE>.filled(0)
     share.as_mut_slice().copy_from(&peer_pub_key[..mlkem.ENCAPSULATION_KEY_SIZE])
     let post_quantum = mlkem.EncapsulationKey.from_bytes(&share) else { fail invalid }
-    let classical = ecdh.PrivateKey.generate{Random}(Curve.X25519)
+    let classical = ecdh.PrivateKey.generate{Random}(.X25519)
     let agreed = agree(&classical, &peer_pub_key[mlkem.ENCAPSULATION_KEY_SIZE..])?
     let (shared_key:, ciphertext:) = post_quantum.encapsulate{Random}()
     let secret = joined(&shared_key, &agreed)
@@ -197,9 +192,9 @@ fn start_and_complete_hybrid{Random}(
 
 fn agree(key: &ecdh.PrivateKey, peer: &[u8]) -> Result<SecretBlock, Error> {
     let peer = ecdh.PublicKey.from_bytes(key.public_key().curve(), peer) else {
-        fail Error.PeerMisbehaved(PeerMisbehaved.InvalidKeyShare)
+        fail .PeerMisbehaved(.InvalidKeyShare)
     }
-    let secret = key.ecdh(&peer) else { fail Error.PeerMisbehaved(PeerMisbehaved.InvalidKeyShare) }
+    let secret = key.ecdh(&peer) else { fail .PeerMisbehaved(.InvalidKeyShare) }
     Ok(SecretBlock.from_slice(secret.as_bytes()))
 }
 
@@ -242,7 +237,7 @@ test "both sides of each group have one secret, and a share that is not of the g
 test "the classical half of a hybrid share is one by itself" fn{Random}(heap: Heap) {
     let ours = KxGroup.X25519MlKem768.start(heap)
     let half = ours.hybrid_component() else { panic("it has none") }
-    assert(half.group == KxGroup.X25519)
+    assert(half.group == .X25519)
     assert(half.pub_key == &ours.pub_key(heap)[mlkem.ENCAPSULATION_KEY_SIZE..])
     let theirs = theirs_of(half.group, half.pub_key, heap)
     let secret = ours.complete_hybrid_component(&theirs.share) catch _ { panic("it is right") }
@@ -259,13 +254,13 @@ fn theirs_of{Random}(
 ) -> (share: Vec<u8>, secret: Vec<u8>) {
     let curve = match group {
         .X25519MlKem768 | .X25519 => Curve.X25519,
-        .Secp256r1 => Curve.P256,
-        .Secp384r1 => Curve.P384,
+        .Secp256r1 => .P256,
+        .Secp384r1 => .P384,
     }
     mut sent = Vec<u8>.new(heap)
     mut secret = Vec<u8>.new(heap)
     mut classical = share
-    if group == KxGroup.X25519MlKem768 {
+    if group == .X25519MlKem768 {
         mut bytes = Array<u8, mlkem.ENCAPSULATION_KEY_SIZE>.filled(0)
         bytes.as_mut_slice().copy_from(&share[..mlkem.ENCAPSULATION_KEY_SIZE])
         let key = mlkem.EncapsulationKey.from_bytes(&bytes) else { panic("it is no key") }

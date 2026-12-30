@@ -5,7 +5,6 @@
 use code.Label
 use reg.Reg
 use x86_64.assembler.X64Assembler
-use x86_64.inst.{BinaryOp, Cond, Inst}
 use x86_64.reg.{RAX, RBX, RCX}
 
 local comptime LACKING: &Str =
@@ -50,25 +49,25 @@ comptime WIDE_REGISTERS: i64 = 1 << 1 | 1 << 2
 /// `cpuid` and `xgetbv` give is lost: `rax`, `rbx`, `rcx` and `rdx`.
 local fn check(asm: &mut X64Assembler, lacking: Label) {
     ask(asm, 0)
-    asm.arith_imm(BinaryOp.Cmp, RAX, i64.from(LAST_LEAF))
-    asm.branch_if(Cond.B, lacking)
+    asm.arith_imm(.Cmp, RAX, i64.from(LAST_LEAF))
+    asm.branch_if(.B, lacking)
     for question in &QUESTIONS {
         ask(asm, question.leaf)
         has(asm, question.answer, question.bits, lacking)
     }
     asm.mov_imm(RCX, 0)
-    asm.push(Inst.Xgetbv)
+    asm.push(.Xgetbv)
     has(asm, RAX, WIDE_REGISTERS, lacking)
 }
 
 fn ask(asm: &mut X64Assembler, leaf: u64) {
     asm.mov_imm(RAX, leaf)
     asm.mov_imm(RCX, 0)
-    asm.push(Inst.Cpuid)
+    asm.push(.Cpuid)
 }
 
 fn has(asm: &mut X64Assembler, answer: Reg, bits: i64, lacking: Label) {
-    asm.arith_imm(BinaryOp.And, answer, bits)
-    asm.arith_imm(BinaryOp.Cmp, answer, bits)
-    asm.branch_if(Cond.Ne, lacking)
+    asm.arith_imm(.And, answer, bits)
+    asm.arith_imm(.Cmp, answer, bits)
+    asm.branch_if(.Ne, lacking)
 }

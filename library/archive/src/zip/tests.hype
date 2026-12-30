@@ -3,7 +3,6 @@
 
 use archive_error.ArchiveError
 use compress.adler32.Adler32
-use compress.effort.Effort
 use entry.Entry
 use std.time.Time
 use suite.{change, show}
@@ -95,11 +94,7 @@ test "what is written is what was read" fn(heap: Heap) {
     for case in PROGRAMS {
         let bytes = case.bytes(heap)
         let zip = Zip.open(heap, &bytes, 100_000) catch _ { panic("it is right") }
-        for method in &[
-            ZipMethod.Stored,
-            ZipMethod.Deflate(Effort.Default),
-            ZipMethod.Zstd(Effort.Default),
-        ] {
+        for method in &[ZipMethod.Stored, .Deflate(.Default), .Zstd(.Default)] {
             mut writer = ZipWriter.new(heap, *method)
             for nth in 0..zip.entries().len() {
                 let entry = &zip.entries()[nth]
@@ -116,11 +111,7 @@ test "what is written with nothing said of it" fn(heap: Heap) {
     let text = "text text text text text text text text"
     let entry = Entry(name: String.from(heap, "a"))
     mut lens = Vec<usize>.new(heap)
-    for method in &[
-        ZipMethod.Stored,
-        ZipMethod.Deflate(Effort.Default),
-        ZipMethod.Zstd(Effort.Default),
-    ] {
+    for method in &[ZipMethod.Stored, .Deflate(.Default), .Zstd(.Default)] {
         mut writer = ZipWriter.new(heap, *method)
         writer.add(&entry, text.as_bytes())
         let whole = writer.move().end()
@@ -133,11 +124,11 @@ test "what is written with nothing said of it" fn(heap: Heap) {
     // With a sum of its own.
     assert(lens[2] == 24)
     // One that is not shorter when it is packed is stored.
-    mut writer = ZipWriter.new(heap, ZipMethod.Deflate(Effort.Best))
+    mut writer = ZipWriter.new(heap, .Deflate(.Best))
     writer.add(&entry, "text".as_bytes())
     assert(writer.move().end().len() == 4 + 2 + 18 + 30 + 46 + 22)
     // And one with no files is its end alone.
-    assert(ZipWriter.new(heap, ZipMethod.Stored).end().len() == 22)
+    assert(ZipWriter.new(heap, .Stored).end().len() == 22)
 }
 
 test "a time is as near as a zip has it" fn(heap: Heap) {
@@ -152,7 +143,7 @@ test "a time is as near as a zip has it" fn(heap: Heap) {
         (s: 1 << 33, ns: 0, kept: 4_354_819_198),
     ] {
         let modified = Time.from_unix(*s, *ns)
-        mut writer = ZipWriter.new(heap, ZipMethod.Stored)
+        mut writer = ZipWriter.new(heap, .Stored)
         writer.add(&Entry(name: String.from(heap, "a"), modified:), "".as_bytes())
         let bytes = writer.move().end()
         let zip = Zip.open(heap, &bytes, 100_000) catch _ { panic("it is right") }
@@ -165,7 +156,7 @@ test "more files than two bytes count" fn(heap: Heap) {
         (count: 65_534_usize, end_len: 22_usize),
         (count: 65_535, end_len: 98),
     ] {
-        mut writer = ZipWriter.new(heap, ZipMethod.Stored)
+        mut writer = ZipWriter.new(heap, .Stored)
         for nth in 0..*count {
             writer.add(&Entry(name: String.from(heap, "${nth:05}")), "".as_bytes())
         }
@@ -223,7 +214,7 @@ test "whatever comes is an error or is written again" fn(heap: Heap, pick: u8, e
     }
     let zip = Zip.open(heap, &bytes, 100) catch _ { panic("it was opened") }
     mut as_tar = TarWriter.new(heap)
-    mut as_zip = ZipWriter.new(heap, ZipMethod.Deflate(Effort.Fast))
+    mut as_zip = ZipWriter.new(heap, .Deflate(.Fast))
     for nth in 0..zip.entries().len() {
         let entry = &zip.entries()[nth]
         let held = zip.read(heap, nth, 1 << 20) catch _ { panic("it was read") }
@@ -238,7 +229,7 @@ test "whatever comes is an error or is written again" fn(heap: Heap, pick: u8, e
 }
 
 test "one with more entries than are asked for is too large" fn(heap: Heap) {
-    mut writer = ZipWriter.new(heap, ZipMethod.Stored)
+    mut writer = ZipWriter.new(heap, .Stored)
     for name in &["a", "b", "c"] {
         writer.add(&Entry(name: String.from(heap, *name)), "".as_bytes())
     }

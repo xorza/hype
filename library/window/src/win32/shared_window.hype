@@ -1,11 +1,10 @@
 //! A window of the system, which is there until the last who holds it lets go: one that was closed may still be presented to.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 use placed.{end_placed, place}
-use platform.surface.{Surface, SurfaceCalls, SystemSurface}
+use platform.surface.{Surface, SurfaceCalls}
 use platform.windows.dwmapi.{DWMWA_CLOAK, DwmSetWindowAttribute}
 use platform.windows.kernel32.GetModuleHandleW
 use platform.windows.user32.{DestroyWindow, GetClientRect, RECT}
@@ -32,7 +31,7 @@ impl SharedWindow {
         unsafe {
             (*at).holders += 1
             Surface.new(
-                SystemSurface.Win32(program: GetModuleHandleW(0), window: (*at).window),
+                .Win32(program: GetModuleHandleW(0), window: (*at).window),
                 at.cast(),
                 SurfaceCalls(presented: count_picture, is_composed:, release: release_window),
             )

@@ -9,7 +9,7 @@ use sema.program.ty.TyId
 use sema.types.layouts.{field_slot, known_layout}
 use sema.value.bin_op.BinOp
 use simplify
-use variable.{Base, Bytes, Home, Mark, Named, Reach, Shown, Told, Variable}
+use variable.{Bytes, Home, Mark, Named, Reach, Shown, Told, Variable}
 
 /// A part of a parameter, and where in a slot it is stored.
 @derive(Copy)
@@ -23,13 +23,13 @@ local fn add(b: &mut Building) {
         if local.known is Some(_) {
             let place = Place.whole(id)
             if reached(b, place) is Some(at) {
-                push(b, Named.Local(id), at)
+                push(b, .Local(id), at)
             }
         }
     }
     for nth in 0..mir.captured.len() {
         if reached(b, mir.captured[nth].place) is Some(at) {
-            push(b, Named.Captured(nth), at)
+            push(b, .Captured(nth), at)
         }
     }
     let variables = &b.out.variables
@@ -70,15 +70,15 @@ fn reached(b: &Building, place: Place) -> Option<Reached> {
                 ty = field.ty
                 match reach {
                     .Own => home.offset += field.offset,
-                    .Through(offset) => reach = Reach.Through(offset + field.offset),
+                    .Through(offset) => reach = .Through(offset + field.offset),
                     .Lent(_) => return None,
                 }
             },
             .Deref => {
                 ty = program.pointee(ty)
                 reach = match reach {
-                    .Own => Reach.Through(0),
-                    .Through(offset) => Reach.Lent(offset),
+                    .Own => .Through(0),
+                    .Through(offset) => .Lent(offset),
                     .Lent(_) => return None,
                 }
             },
@@ -91,19 +91,19 @@ fn reached(b: &Building, place: Place) -> Option<Reached> {
 /// The memory of a local, by its address.
 fn home(b: &Building, address: ValueId) -> (home: Home, reach: Reach) {
     match b.out.insts[address].op {
-        .Slot(slot) => (home: Home(base: Base.Slot(slot), offset: 0), reach: Reach.Own),
+        .Slot(slot) => (home: Home(base: .Slot(slot), offset: 0), reach: .Own),
         .Int(op: BinOp.AddWrapping, lhs:, rhs:, ..) => {
             let offset = simplify.constant(b.out, rhs) else {
                 panic("a local is a known way into the frame of a run")
             }
-            (home: Home(base: Base.Value(lhs), offset:), reach: Reach.Own)
+            (home: Home(base: .Value(lhs), offset:), reach: .Own)
         },
         // What a run was lent.
         .Load(access: Access.Word, from:) => {
             let offset = u64.wrapping_from(i64.from(from.offset))
-            (home: Home(base: Base.Value(from.base), offset:), reach: Reach.Through(0))
+            (home: Home(base: .Value(from.base), offset:), reach: .Through(0))
         },
-        _ => (home: Home(base: Base.Value(address), offset: 0), reach: Reach.Own),
+        _ => (home: Home(base: .Value(address), offset: 0), reach: .Own),
     }
 }
 
@@ -127,11 +127,11 @@ local fn mark_given(b: &mut Building) {
     let end = b.out.insts.len()
     for nth in 0..b.by.given.len() {
         let Given(slot:, bytes:, value:) = b.by.given[nth]
-        mark(b, start, slot, bytes, Shown.Value(value))
+        mark(b, start, slot, bytes, .Value(value))
     }
     for nth in 0..b.by.given.len() {
         let Given(slot:, bytes:, ..) = b.by.given[nth]
-        mark(b, end, slot, bytes, Shown.Home)
+        mark(b, end, slot, bytes, .Home)
     }
 }
 
@@ -150,7 +150,7 @@ local fn mark_local(b: &mut Building, local: LocalId, shown: Shown) {
     }
     for id in b.out.variables.ids() {
         let variable = b.out.variables[id]
-        if variable.named == Named.Local(local) {
+        if variable.named == .Local(local) {
             let bytes = Bytes(offset: 0, size: variable.told())
             b.out.marks.push(Mark(before: b.out.insts.len(), variable: id, bytes:, shown:))
         }

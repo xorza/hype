@@ -6,7 +6,7 @@ use collections.id.{Id, Run}
 use core.cmp.max
 use drive.check
 use drive.frame_errors.FrameErrors
-use drive.placing.{Placing, Room, RoomOf, TakenBy}
+use drive.placing.{Placing, Room}
 use drive.reach.{ReachedOf, reached_of}
 use machine.tests.Checked
 use mir.{BlockId, Local, LocalId, Mir}
@@ -16,8 +16,8 @@ use program.def.DefId
 use program.error.instance_error.RingStep
 use program.frame.{Frame, LentCopy, Spot, Wait, WaitOf}
 use program.instance.{Instance, InstanceId}
-use program.layouts.{Filled, Lies, NO_BOUNDS}
-use program.package.{PackageId, Role}
+use program.layouts.{Lies, NO_BOUNDS}
+use program.package.PackageId
 use program.progress.Part
 use program.reported.Reported
 use program.tests.{add_package, dependent_program}
@@ -83,7 +83,7 @@ fn lay_out_again(program: &mut Program, package: PackageId, errors: &mut FrameEr
     program.frames.clear(&program.types, &mut program.layouts)
     let reached = reached_of(program, package)
     // What is wrong is among the errors.
-    let _ = Framer.new(program, Part.Built, Some(&reached), errors).lay_out(&reached.instances)
+    let _ = Framer.new(program, .Built, Some(&reached), errors).lay_out(&reached.instances)
 }
 
 /// Leaves out the frames of what is there by now, as something in it has an error and none is asked for. The packages that
@@ -257,7 +257,7 @@ impl Framer {
             },
             _ => (lies:, settled: Ok(())),
         }
-        self.program.layouts.set(&self.program.types, ty, &NO_BOUNDS, Filled.Held(fields:, lies:))
+        self.program.layouts.set(&self.program.types, ty, &NO_BOUNDS, .Held(fields:, lies:))
         settled
     }
 
@@ -344,7 +344,7 @@ impl Framer {
         mut (layout: whole, ..) = STATE.extend(result) else { fail self.too_large() }
         let apart = held.together(self.program, self.body(instance), &stays)
         mut placing = Placing.new(heap, &held, &apart, &stays)
-        placing.give(TakenBy.Given, result_offset(self.program, signature.ret), result.size)
+        placing.give(.Given, result_offset(self.program, signature.ret), result.size)
         let params = &self.program.types.lists[signature.params]
         mut given_whole = STATE
         for param in params {
@@ -358,7 +358,7 @@ impl Framer {
             let local = Mir.param(nth)
             if locals[local.index()] is Some(spot) {
                 let size = given(self.program, params[nth]).size
-                placing.give(TakenBy.Room(RoomOf.Local(local)), spot.offset, size)
+                placing.give(.Room(.Local(local)), spot.offset, size)
             }
         }
         // The largest first: a small one fits beside it more often than the other way.
@@ -441,7 +441,7 @@ impl Framer {
                 if held.lent.contains(local) || layout.size > SAVED_BYTES_MAX {
                     stays.insert(local)
                 }
-                rooms.push(Room(layout:, of: RoomOf.Local(local)))
+                rooms.push(Room(layout:, of: .Local(local)))
             }
         }
         Ok(
@@ -518,7 +518,7 @@ impl Framer {
                 ),
             )
             if room.size > 0 {
-                rooms.push(Room(layout: room, of: RoomOf.Wait(nth)))
+                rooms.push(Room(layout: room, of: .Wait(nth)))
             }
         }
         Ok(
@@ -761,8 +761,8 @@ test "of packages that are asked for together each has its own runs" fn(heap: He
     ] {
         (mut program:, package: let library) = dependent_program(heap, "fn main() { }", lib)
         let name = program.symbols.intern("lib")
-        let b = add_package(&mut program, "Package(name: \"test.b\")", Role.Built)
-        let c = add_package(&mut program, "Package(name: \"test.c\")", Role.Built)
+        let b = add_package(&mut program, "Package(name: \"test.b\")", .Built)
+        let c = add_package(&mut program, "Package(name: \"test.c\")", .Built)
         program.add_dependency(b, name, library)
         program.add_dependency(c, name, library)
         let of_second = if *has_both { b } else { c }

@@ -1,9 +1,8 @@
 //! Values of a message that another program wrote, which may be wrong in any way.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
 use linux.bus.writer.Writer
 
 /// None where a value is not there or is not what it is to be. It starts at a multiple of 8 of a message.

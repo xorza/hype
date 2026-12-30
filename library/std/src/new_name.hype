@@ -35,7 +35,7 @@ pub fn make_anew<T>{Random}(
             Err(why) => fail why,
         }
     }
-    fail IoError.AlreadyExists
+    fail .AlreadyExists
 }
 
 /// The nth 5 bits, the lowest first.
@@ -53,7 +53,7 @@ test "a name is 80 bits, and one that is taken is passed over" fn(heap: Heap) {
         let made = make_anew(heap, "a", "b-", |path| {
             asked.push(String.from(heap, path))
             if asked.len() < 3 {
-                fail IoError.AlreadyExists
+                fail .AlreadyExists
             }
             Ok(asked.len())
         })
@@ -69,7 +69,7 @@ test "what always fails is told, and at once where it is no name that is taken" 
     with Random = HandedRandom.new(&[]) {
         for (error:, tries:) in &[
             (error: IoError.AlreadyExists, tries: 100_u32),
-            (error: IoError.NoSpace, tries: 1),
+            (error: .NoSpace, tries: 1),
         ] {
             mut count = 0_u32
             let made = make_anew(heap, "", "", |_| {

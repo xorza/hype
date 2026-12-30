@@ -3,7 +3,7 @@
 use link.build_id.build_id
 use link.identity.ID_LEN
 use std.env.Env
-use std.fs.{File, Fs, OpenMode}
+use std.fs.{File, Fs}
 
 /// How much of the executable is read at once: most tell their id in as much.
 comptime PIECE_LEN: usize = 64 << 10
@@ -15,7 +15,7 @@ pub fn of_this_compiler{Env, Fs}(heap: Heap) -> Option<Array<u8, ID_LEN>> {
 }
 
 fn of_executable{Fs}(heap: Heap, path: &Str) -> Option<Array<u8, ID_LEN>> {
-    let file = File.open{Fs}(path, OpenMode.Read) catch _ { return None }
+    let file = File.open{Fs}(path, .Read) catch _ { return None }
     defer file.move().close{Fs}()
     mut start = Vec<u8>.new(heap)
     mut piece = Vec.filled(heap, PIECE_LEN, 0_u8)

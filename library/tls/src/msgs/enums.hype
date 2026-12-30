@@ -34,7 +34,7 @@ impl Codec for ClientCertificateType {
 /// RFC5246: `ClientCertificateType certificate_types<1..2^8-1>;`
 impl TlsListElement for ClientCertificateType {
     fn size_len() -> ListLength {
-        ListLength.NonZeroU8(InvalidMessage.IllegalEmptyList)
+        ListLength.NonZeroU8(.IllegalEmptyList)
     }
 }
 
@@ -65,7 +65,7 @@ impl Codec for Compression {
 /// RFC5246: `CompressionMethod compression_methods<1..2^8-1>;`
 impl TlsListElement for Compression {
     fn size_len() -> ListLength {
-        ListLength.NonZeroU8(InvalidMessage.IllegalEmptyList)
+        ListLength.NonZeroU8(.IllegalEmptyList)
     }
 }
 
@@ -205,7 +205,7 @@ impl Codec for NamedGroup {
 /// RFC8422: `NamedCurve named_curve_list<2..2^16-1>`
 impl TlsListElement for NamedGroup {
     fn size_len() -> ListLength {
-        ListLength.NonZeroU16(InvalidMessage.IllegalEmptyList)
+        ListLength.NonZeroU16(.IllegalEmptyList)
     }
 }
 
@@ -236,7 +236,7 @@ impl Codec for EcPointFormat {
 /// RFC8422: `ECPointFormat ec_point_format_list<1..2^8-1>`
 impl TlsListElement for EcPointFormat {
     fn size_len() -> ListLength {
-        ListLength.NonZeroU8(InvalidMessage.IllegalEmptyList)
+        ListLength.NonZeroU8(.IllegalEmptyList)
     }
 }
 
@@ -291,7 +291,7 @@ impl Codec for PskKeyExchangeMode {
 
 impl TlsListElement for PskKeyExchangeMode {
     fn size_len() -> ListLength {
-        ListLength.NonZeroU8(InvalidMessage.IllegalEmptyList)
+        ListLength.NonZeroU8(.IllegalEmptyList)
     }
 }
 

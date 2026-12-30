@@ -1,9 +1,8 @@
 //! Texts as Windows has them.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 
 comptime CP_UTF8 = 65001_u32
 

@@ -1,12 +1,11 @@
 //! What a handle of the driver is: an object of Metal, or a value of this driver's own.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.alloc.Alloc
 use core.mem.{align_of, size_of}
 use core.ptr.from_address
 use core.target
-use core.target.Os
 use platform.macos.objective_c.Id
 
 /// The object that a handle has the number of.

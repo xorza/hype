@@ -1,5 +1,3 @@
-use archive_error.ArchiveError
-use compress.unpack_error.UnpackError
 use core.cmp.min
 use core.mem
 use extract.ExtractLimits
@@ -78,16 +76,16 @@ impl Extractor {
         let Stream(packing:, is_done:, tar:, ..) = stream.move()
         let Tar(tree:, is_known:, is_at_end:, ..) = tar.move()
         if packing is None {
-            fail ExtractError.UnknownFormat
+            fail .UnknownFormat
         }
         if !is_done {
-            fail ExtractError.Packing(UnpackError.CutShort)
+            fail .Packing(.CutShort)
         }
         if !is_known {
-            fail ExtractError.UnknownFormat
+            fail .UnknownFormat
         }
         if !is_at_end {
-            fail ExtractError.Archive(ArchiveError.CutShort)
+            fail .Archive(.CutShort)
         }
         tree.move().end()
     }
@@ -139,7 +137,7 @@ impl Stream {
         while !is_all {
             let step = packing.step(rest) catch why {
                 close(file.move())
-                fail ExtractError.Packing(why)
+                fail .Packing(why)
             }
             rest = &rest[step.read..]
             self.is_done = step.is_done
@@ -166,7 +164,7 @@ impl Tar {
             let step = self.reader.step(rest) catch why {
                 close(file.move())
                 // What is wrong from its first byte is something else.
-                fail if why == ArchiveError.Malformed(0) {
+                fail if why == .Malformed(0) {
                     ExtractError.UnknownFormat
                 } else {
                     ExtractError.Archive(why)

@@ -4,7 +4,7 @@ use sema.program.Program
 use source.source_file.FileId
 use syntax.ast.Ast
 use syntax.node.{NO_NODES, Node, NodeId, NodeList}
-use syntax.token.{TokenId, TokenKind}
+use syntax.token.TokenId
 use syntax.tokens.token_text
 
 pub fn docs_of(node: Node) -> NodeList {
@@ -140,7 +140,7 @@ pub fn declaration(heap: Heap, ast: &Ast, text: &Str, node: NodeId, out: &mut St
     let start = match ast.list(attributes).last() {
         Some(last) => {
             mut after = ast.last_token(*last).index() + 1
-            while tokens.kind_at(after) == TokenKind.Newline {
+            while tokens.kind_at(after) == .Newline {
                 after += 1
             }
             tokens.get(TokenId.new(after)).start

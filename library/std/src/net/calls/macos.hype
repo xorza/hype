@@ -1,9 +1,8 @@
 //! The sockets of macOS, through its system library. No call waits.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use net.address.Address
 use net.calls.{Kind, Message, libsystem}
 use net.failure.Failure
@@ -34,13 +33,13 @@ comptime MESSAGE_ROOM = 65535_i32
 comptime EINVAL = 22_i32
 
 pub unsafe fn new_socket(family: Family, kind: Kind) -> Result<usize, Failure> {
-    let number = if kind == Kind.Stream { SOCK_STREAM } else { SOCK_DGRAM }
+    let number = if kind == .Stream { SOCK_STREAM } else { SOCK_DGRAM }
     unsafe {
         let socket = prepared(
             result(isize.from(libsystem.socket(i32.from(family.number()), number, 0)))?,
         )?
         // A message is longer than it may be where it is longer than this room, 9216 bytes unasked.
-        if kind == Kind.Datagram &&
+        if kind == .Datagram &&
                 set_option(socket, SOL_SOCKET, SO_SNDBUF, MESSAGE_ROOM) is Err(failure) {
             close_socket(socket)
             fail failure
@@ -78,7 +77,7 @@ pub unsafe fn set_option(
         let given = libsystem.setsockopt(i32.from(socket), level, option, &value, 4)
         // So it says of any value where the connection is gone.
         if given < 0 && *c.__error() == EINVAL {
-            fail Failure.Error(NetError.Reset)
+            fail .Error(.Reset)
         }
         done(given)
     }
@@ -98,7 +97,7 @@ pub unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result<(), Failu
         let given = libsystem.connect(i32.from(socket), to.pointer(), to.len)
         // It gave the socket the very port that it is to reach, where nobody listens then. Linux connects it with itself.
         if given < 0 && *c.__error() == EINVAL {
-            fail Failure.Error(NetError.Refused)
+            fail .Error(.Refused)
         }
         done(given)
     }
@@ -110,14 +109,14 @@ pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usize,
         let given = libsystem.accept(i32.from(socket), from.pointer(), len)
         // One that was gone before it was accepted: the next may be there.
         if given < 0 && *c.__error() == ECONNABORTED {
-            fail Failure.Again
+            fail .Again
         }
         let socket = prepared(result(isize.from(given))?)?
         // It gives such a one too, with no address, as
         // [Go](https://github.com/golang/go/blob/go1.24.0/src/internal/poll/sock_cloexec.go) has it.
         if from.len == 0 {
             close_socket(socket)
-            fail Failure.Again
+            fail .Again
         }
         Ok(socket)
     }
@@ -195,21 +194,21 @@ unsafe fn result(given: isize) -> Result<usize, Failure> {
 pub fn failure(code: i32) -> Failure {
     let error = match code {
         // `EAGAIN` and `EINPROGRESS`.
-        35 | 36 => return Failure.NotYet,
-        4 => return Failure.Again,
-        47 => return Failure.NoFamily,
+        35 | 36 => return .NotYet,
+        4 => return .Again,
+        47 => return .NoFamily,
         1 | 13 => NetError.NoPermission,
-        12 | 55 => NetError.OutOfMemory,
-        23 | 24 => NetError.TooManyOpen,
+        12 | 55 => .OutOfMemory,
+        23 | 24 => .TooManyOpen,
         // 41 is of a write that comes as the connection ends, as [libuv](https://github.com/libuv/libuv/blob/v1.x/src/unix/stream.c) has it.
-        32 | 41 | 53 | 54 | 57 => NetError.Reset,
-        40 => NetError.TooLong,
-        48 => NetError.AddressInUse,
-        49 => NetError.NotLocal,
-        50 | 51 | 64 | 65 => NetError.Unreachable,
-        60 => NetError.TimedOut,
-        61 => NetError.Refused,
-        _ => NetError.Other(code),
+        32 | 41 | 53 | 54 | 57 => .Reset,
+        40 => .TooLong,
+        48 => .AddressInUse,
+        49 => .NotLocal,
+        50 | 51 | 64 | 65 => .Unreachable,
+        60 => .TimedOut,
+        61 => .Refused,
+        _ => .Other(code),
     }
     Failure.Error(error)
 }
@@ -217,11 +216,11 @@ pub fn failure(code: i32) -> Failure {
 test "an error of the system is told by what it means" fn() {
     for (code:, error:) in &[
         (code: 12_i32, error: NetError.OutOfMemory),
-        (code: 55, error: NetError.OutOfMemory),
-        (code: 23, error: NetError.TooManyOpen),
-        (code: 24, error: NetError.TooManyOpen),
-        (code: 41, error: NetError.Reset),
-        (code: 22, error: NetError.Other(22)),
+        (code: 55, error: .OutOfMemory),
+        (code: 23, error: .TooManyOpen),
+        (code: 24, error: .TooManyOpen),
+        (code: 41, error: .Reset),
+        (code: 22, error: .Other(22)),
     ] {
         assert(failure(*code) is .Error(told) && told == *error)
     }
@@ -229,10 +228,8 @@ test "an error of the system is told by what it means" fn() {
 
 test "a socket that is to reach itself is refused" {
     unsafe {
-        let socket = new_socket(Family.V4, Kind.Stream) catch _ {
-            panic("there is room for a socket")
-        }
-        mut raw = RawAddress.of(Address.local(0), Family.V4)
+        let socket = new_socket(.V4, .Stream) catch _ { panic("there is room for a socket") }
+        mut raw = RawAddress.of(Address.local(0), .V4)
         assert(bind_socket(socket, &mut raw) is Ok(_))
         assert(local_address(socket, &mut raw) is Ok(_))
         assert(connect_to(socket, &mut raw) is Err(.Error(.Refused)))

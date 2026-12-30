@@ -67,8 +67,8 @@ impl LessSafeKey {
                 half.value.as_mut_slice().copy_from(key.as_slice())
                 LessSafeKey.Aes(AesGcm.from_128(&half.value))
             },
-            .Aes256Gcm => LessSafeKey.Aes(AesGcm.from_256(&key.buf.value)),
-            .ChaCha20Poly1305 => LessSafeKey.ChaCha20(ChaCha20Poly1305.new(&key.buf.value)),
+            .Aes256Gcm => .Aes(AesGcm.from_256(&key.buf.value)),
+            .ChaCha20Poly1305 => .ChaCha20(ChaCha20Poly1305.new(&key.buf.value)),
         }
     }
 }

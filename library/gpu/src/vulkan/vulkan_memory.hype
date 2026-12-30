@@ -80,7 +80,7 @@ unsafe fn fill(
         check((commands.vkBindBufferMemory)(device, buffer, bound, 0))?
         let of = vulkan.VkBufferDeviceAddressInfo(buffer:)
         block.address = (commands.vkGetBufferDeviceAddress)(device, &of)
-        if memory != Memory.Gpu {
+        if memory != .Gpu {
             mut mapped: *mut u8 = ptr.dangling()
             check((commands.vkMapMemory)(device, bound, 0, vulkan.VK_WHOLE_SIZE, 0, &mut mapped))?
             block.mapped = Some(mapped)
@@ -144,13 +144,13 @@ test "memory is of the first type that has what is wished, or else of one that h
     for (at:, item:) in [0_u32, LOCAL, SEEN, SEEN | CACHED].iter().enumerate() {
         types.memoryTypes[at].propertyFlags = *item
     }
-    assert(type_of(&types, 0b1111, wishes_of(Memory.Gpu)) == 1)
-    assert(type_of(&types, 0b1111, wishes_of(Memory.Upload)) == 2)
-    assert(type_of(&types, 0b1111, wishes_of(Memory.Readback)) == 3)
+    assert(type_of(&types, 0b1111, wishes_of(.Gpu)) == 1)
+    assert(type_of(&types, 0b1111, wishes_of(.Upload)) == 2)
+    assert(type_of(&types, 0b1111, wishes_of(.Readback)) == 3)
     // Not each may be used for each thing.
-    assert(type_of(&types, 0b1101, wishes_of(Memory.Gpu)) == 0)
-    assert(type_of(&types, 0b0111, wishes_of(Memory.Readback)) == 2)
+    assert(type_of(&types, 0b1101, wishes_of(.Gpu)) == 0)
+    assert(type_of(&types, 0b0111, wishes_of(.Readback)) == 2)
     // What is past the count is none.
     types.memoryTypeCount = 3
-    assert(type_of(&types, 0b1111, wishes_of(Memory.Readback)) == 2)
+    assert(type_of(&types, 0b1111, wishes_of(.Readback)) == 2)
 }

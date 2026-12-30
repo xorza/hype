@@ -1,7 +1,7 @@
 use core.cmp.min
 use function.Function
 use inst.{Access, Address, ValueId}
-use memory.{Found, Memory}
+use memory.Memory
 use simplify.constant
 
 /// A load of a word whose bytes a program reads one by one and joins by shifts and `|`, as it does where they lie in an order that it is told.
@@ -42,7 +42,7 @@ impl JoinedLoad {
             }
             let piece = Piece.of(function, value)?
             // There may be something else by now.
-            if memory.load(piece.access, piece.from) != Found.Value(piece.load) {
+            if memory.load(piece.access, piece.from) != .Value(piece.load) {
                 return None
             }
             pieces[count] = Some(piece)

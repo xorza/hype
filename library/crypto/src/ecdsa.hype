@@ -386,7 +386,7 @@ test "the vectors of RFC 6979" fn{Random}(heap: Heap) {
                 "3045022100efd9073b652e76da1b5a019c0e4a2e3fa529b035a6abb91ef67f0ed7a1f2123402203db4706c9d9f4a4fe13bb5e08ef0fab53a57dbab2061c83a35fa411c68d2ba33",
         ),
         (
-            curve: Curve.P256,
+            curve: .P256,
             d: "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
             q:
                 "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
@@ -395,7 +395,7 @@ test "the vectors of RFC 6979" fn{Random}(heap: Heap) {
                 "3046022100efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716022100f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
         ),
         (
-            curve: Curve.P256,
+            curve: .P256,
             d: "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
             q:
                 "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
@@ -404,7 +404,7 @@ test "the vectors of RFC 6979" fn{Random}(heap: Heap) {
                 "3045022100f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d383670220019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083",
         ),
         (
-            curve: Curve.P384,
+            curve: .P384,
             d:
                 "6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5",
             q:
@@ -414,7 +414,7 @@ test "the vectors of RFC 6979" fn{Random}(heap: Heap) {
                 "3065023021b13d1e013c7fa1392d03c5f99af8b30c570c6f98d4ea8e354b63a21d3daa33bde1e888e63355d92fa2b3c36d8fb2cd023100f3aa443fb107745bf4bd77cb3891674632068a10ca67e3d45db2266fa7d1feebefdc63eccd1ac42ec0cb8668a4fa0ab0",
         ),
         (
-            curve: Curve.P384,
+            curve: .P384,
             d:
                 "6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5",
             q:
@@ -433,7 +433,7 @@ test "the vectors of RFC 6979" fn{Random}(heap: Heap) {
         mut hash = sha256.Digest.new()
         hash.write(message.as_bytes())
         hash.sum(&mut digest)
-        let found = key.sign_deterministic(HashName.Sha256, &digest)
+        let found = key.sign_deterministic(.Sha256, &digest)
         assert(hex(heap, found.as_slice()).as_str() == *signature)
 
         let public_key = some(PublicKey.from_bytes(*curve, key.public_key().as_bytes()))
@@ -460,7 +460,7 @@ test "the vectors of RFC 6979" fn{Random}(heap: Heap) {
 
 test "a digest is cut at the length of the order" fn{Random}(heap: Heap) {
     let digest = pattern(heap, 64)
-    for (curve:, len:) in &[(curve: Curve.P256, len: 32_usize), (curve: Curve.P384, len: 48)] {
+    for (curve:, len:) in &[(curve: Curve.P256, len: 32_usize), (curve: .P384, len: 48)] {
         let key = PrivateKey.generate(*curve)
         let read = some(PublicKey.from_bytes(*curve, key.public_key().as_bytes()))
         assert(read == *key.public_key())
@@ -476,7 +476,7 @@ test "a digest is cut at the length of the order" fn{Random}(heap: Heap) {
 
 test "a signature of a number that is 0 or not below the order is refused" fn{Random}(heap: Heap) {
     let zero_digest = Array<u8, 32>.filled(0)
-    let key = PrivateKey.generate(Curve.P256)
+    let key = PrivateKey.generate(.P256)
     let order = P256Point.order()
     mut one = Array<u8, 32>.filled(0)
     one[31] = 1
@@ -490,12 +490,12 @@ test "a signature of a number that is 0 or not below the order is refused" fn{Ra
         assert(!key.public_key().verify(&zero_digest, encode_signature(&one, *number).as_slice()))
     }
 
-    assert(PrivateKey.from_bytes(Curve.P256, order) is None)
-    assert(PrivateKey.from_bytes(Curve.P256, &zero_digest) is None)
-    assert(PrivateKey.from_bytes(Curve.P256, &one[1..]) is None)
-    assert(PrivateKey.from_bytes(Curve.P256, &one) is Some(_))
-    assert(PublicKey.from_bytes(Curve.P256, &[0]) is None)
-    assert(PublicKey.from_bytes(Curve.P256, &[]) is None)
+    assert(PrivateKey.from_bytes(.P256, order) is None)
+    assert(PrivateKey.from_bytes(.P256, &zero_digest) is None)
+    assert(PrivateKey.from_bytes(.P256, &one[1..]) is None)
+    assert(PrivateKey.from_bytes(.P256, &one) is Some(_))
+    assert(PublicKey.from_bytes(.P256, &[0]) is None)
+    assert(PublicKey.from_bytes(.P256, &[]) is None)
 
     // A key in its short form is not read, whichever root its first byte tells.
     let q = key.public_key().as_bytes()
@@ -503,24 +503,24 @@ test "a signature of a number that is 0 or not below the order is refused" fn{Ra
     short.as_mut_slice().copy_from(&q[..33])
     for first in &[2_u8, 3] {
         short[0] = *first
-        assert(PublicKey.from_bytes(Curve.P256, &short) is None)
+        assert(PublicKey.from_bytes(.P256, &short) is None)
     }
-    assert(some(PublicKey.from_bytes(Curve.P256, q)).as_bytes() == q)
+    assert(some(PublicKey.from_bytes(.P256, q)).as_bytes() == q)
 }
 
 bench "ECDSA signs by P-256" fn{Random}(heap: Heap, bench: Bench) {
-    let key = PrivateKey.generate(Curve.P256)
+    let key = PrivateKey.generate(.P256)
     bench.move().run(|| key.sign(&[1, 2, 3]))
 }
 
 bench "ECDSA verifies by P-256" fn{Random}(heap: Heap, bench: Bench) {
-    let key = PrivateKey.generate(Curve.P256)
+    let key = PrivateKey.generate(.P256)
     let signature = key.sign(&[1, 2, 3])
     bench.move().run(|| key.public_key().verify(&[1, 2, 3], signature.as_slice()))
 }
 
 bench "ECDSA verifies by P-384" fn{Random}(heap: Heap, bench: Bench) {
-    let key = PrivateKey.generate(Curve.P384)
+    let key = PrivateKey.generate(.P384)
     let signature = key.sign(&[1, 2, 3])
     bench.move().run(|| key.public_key().verify(&[1, 2, 3], signature.as_slice()))
 }

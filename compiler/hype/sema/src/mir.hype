@@ -14,9 +14,9 @@ use program.goal.Bounds
 use program.instance.InstanceId
 use program.layouts.NO_BOUNDS
 use program.signature.Signature
-use program.ty.{ArgsId, FnTy, TyId, TyKind, TysId}
+use program.ty.{ArgsId, FnTy, TyId, TysId}
 use source.span.Span
-use syntax.node.{Asyncness, Mutability, NodeId}
+use syntax.node.{Asyncness, NodeId}
 use types.closure.{subst_fn, subst_tys}
 use types.layouts.{elem, range_ty}
 use types.ownership.is_unsized
@@ -156,7 +156,7 @@ impl Terminator {
         list: &mut Vec<Case>,
     ) -> Terminator {
         match self {
-            .Goto(target) => Terminator.Goto(numbers[target.index()]),
+            .Goto(target) => .Goto(numbers[target.index()]),
             .Switch(value:, cases:, otherwise:) => {
                 list.clear()
                 for case in &from[cases] {
@@ -169,11 +169,10 @@ impl Terminator {
                 )
             },
             .Call(callee:, args:, dest:, next:) =>
-                Terminator.Call(callee:, args:, dest:, next: numbers[next.index()]),
-            .Assert(cond:, kind:, next:) =>
-                Terminator.Assert(cond:, kind:, next: numbers[next.index()]),
-            .Drop(place:, next:) => Terminator.Drop(place:, next: numbers[next.index()]),
-            .Return => Terminator.Return,
+                .Call(callee:, args:, dest:, next: numbers[next.index()]),
+            .Assert(cond:, kind:, next:) => .Assert(cond:, kind:, next: numbers[next.index()]),
+            .Drop(place:, next:) => .Drop(place:, next: numbers[next.index()]),
+            .Return => .Return,
         }
     }
 }
@@ -497,7 +496,7 @@ impl Mir {
         mut ty = self.locals[place.local].ty
         for nth in 0..self.projection(place).len() {
             let step = self.projection(place)[nth]
-            if step == Projection.Deref && program.types[ty] is .Ptr(..) {
+            if step == .Deref && program.types[ty] is .Ptr(..) {
                 return Some(nth)
             }
             ty = Projection.ty_of(program, ty, &self.projection(place)[nth..nth + 1], &self.env)
@@ -513,14 +512,14 @@ impl Mir {
 
     /// Whether a place is what a reference or a pointer refers to, whole.
     pub fn is_behind(self: &Self, place: Place) -> bool {
-        self.projections[place.projection].last() == Some(&Projection.Deref)
+        self.projections[place.projection].last() == Some(&.Deref)
     }
 
     /// The reference or the pointer that `place` is what it refers to.
     pub fn holder(self: &mut Self, heap: Heap, place: Place) -> Place {
         let steps = &self.projections[place.projection]
         let last = steps.len() - 1
-        assert(steps[last] == Projection.Deref)
+        assert(steps[last] == .Deref)
         if last == 0 {
             return Place.whole(place.local)
         }
@@ -597,7 +596,7 @@ impl Mir {
             }
             let from = operand.place() else { panic("a reference erased is no constant") }
             if program.pointee(self.place_ty(program, from)) == ty {
-                self.statements[nth] = Statement.Assign(place: to, value: Rvalue.Use(operand))
+                self.statements[nth] = .Assign(place: to, value: .Use(operand))
             }
         }
     }
@@ -621,14 +620,13 @@ impl Mir {
             }
             let rvalue = match rvalue {
                 .Use(value) => Rvalue.Use(constant(program, value, args)),
-                .Binary(op:, lhs:, rhs:) => Rvalue.Binary(
+                .Binary(op:, lhs:, rhs:) => .Binary(
                     op:,
                     lhs: constant(program, lhs, args),
                     rhs: constant(program, rhs, args),
                 ),
-                .Unary(op:, operand:) =>
-                    Rvalue.Unary(op:, operand: constant(program, operand, args)),
-                .MulAdd(floats) => Rvalue.MulAdd(
+                .Unary(op:, operand:) => .Unary(op:, operand: constant(program, operand, args)),
+                .MulAdd(floats) => .MulAdd(
                     [
                         constant(program, floats[0], args),
                         constant(program, floats[1], args),
@@ -636,28 +634,26 @@ impl Mir {
                     ],
                 ),
                 .Convert(conversion:, operand:, to:) =>
-                    Rvalue.Convert(conversion:, operand: constant(program, operand, args), to:),
+                    .Convert(conversion:, operand: constant(program, operand, args), to:),
                 .Aggregate(ty:, fields:) =>
-                    Rvalue.Aggregate(ty: subst(program, ty, args, bounds), fields:),
-                .Repeat(ty:, value:) => Rvalue.Repeat(
+                    .Aggregate(ty: subst(program, ty, args, bounds), fields:),
+                .Repeat(ty:, value:) => .Repeat(
                     ty: subst(program, ty, args, bounds),
                     value: constant(program, value, args),
                 ),
                 .Variant(ty:, variant:, fields:) =>
-                    Rvalue.Variant(ty: subst(program, ty, args, bounds), variant:, fields:),
-                .Unsize(operand) => Rvalue.Unsize(constant(program, operand, args)),
-                .Erase(operand:, ty:) =>
-                    Rvalue.Erase(operand:, ty: subst(program, ty, args, bounds)),
-                .Own(place:, ty:) => Rvalue.Own(place:, ty: subst(program, ty, args, bounds)),
-                .Pointer(operand) => Rvalue.Pointer(constant(program, operand, args)),
-                .Cast(operand) => Rvalue.Cast(constant(program, operand, args)),
-                .Offset(step:, pointer:, count:) => Rvalue.Offset(
+                    .Variant(ty: subst(program, ty, args, bounds), variant:, fields:),
+                .Unsize(operand) => .Unsize(constant(program, operand, args)),
+                .Erase(operand:, ty:) => .Erase(operand:, ty: subst(program, ty, args, bounds)),
+                .Own(place:, ty:) => .Own(place:, ty: subst(program, ty, args, bounds)),
+                .Pointer(operand) => .Pointer(constant(program, operand, args)),
+                .Cast(operand) => .Cast(constant(program, operand, args)),
+                .Offset(step:, pointer:, count:) => .Offset(
                     step:,
                     pointer: constant(program, pointer, args),
                     count: constant(program, count, args),
                 ),
-                .Measure(measure:, ty:) =>
-                    Rvalue.Measure(measure:, ty: subst(program, ty, args, bounds)),
+                .Measure(measure:, ty:) => .Measure(measure:, ty: subst(program, ty, args, bounds)),
                 .MeasureOf(measure:, pointer:, ty:) => {
                     let ty = subst(program, ty, args, bounds)
                     if is_unsized(program, ty) {
@@ -666,21 +662,21 @@ impl Mir {
                         Rvalue.Measure(measure:, ty:)
                     }
                 },
-                .Parts(pointer:, len:) => Rvalue.Parts(
+                .Parts(pointer:, len:) => .Parts(
                     pointer: constant(program, pointer, args),
                     len: constant(program, len, args),
                 ),
-                .Distance(pointer:, origin:) => Rvalue.Distance(
+                .Distance(pointer:, origin:) => .Distance(
                     pointer: constant(program, pointer, args),
                     origin: constant(program, origin, args),
                 ),
-                .Address(operand) => Rvalue.Address(constant(program, operand, args)),
-                .FromAddress(operand) => Rvalue.FromAddress(constant(program, operand, args)),
+                .Address(operand) => .Address(constant(program, operand, args)),
+                .FromAddress(operand) => .FromAddress(constant(program, operand, args)),
                 .LendConstant(def:, args: of) =>
-                    Rvalue.LendConstant(def:, args: subst_args(program, of, args, bounds)),
+                    .LendConstant(def:, args: subst_args(program, of, args, bounds)),
                 .Ref(..) | .Discriminant(..) | .Len(..) | .Lend(..) | .Function(..) => continue,
             }
-            self.statements[nth] = Statement.Assign(place: to, value: rvalue)
+            self.statements[nth] = .Assign(place: to, value: rvalue)
         }
         for block in self.blocks.ids() {
             match &mut self.blocks[block].terminator {
@@ -688,9 +684,9 @@ impl Mir {
                     *value = constant(program, *value, args),
                 .Call(callee:, ..) => *callee = match *callee {
                     .Item(def:, args: inner) =>
-                        Callee.Item(def:, args: subst_args(program, inner, args, bounds)),
-                    .Fn(fn_ty) => Callee.Fn(subst_fn(program, fn_ty, args, bounds)),
-                    .Pointer(params:, ret:) => Callee.Pointer(
+                        .Item(def:, args: subst_args(program, inner, args, bounds)),
+                    .Fn(fn_ty) => .Fn(subst_fn(program, fn_ty, args, bounds)),
+                    .Pointer(params:, ret:) => .Pointer(
                         params: subst_tys(program, params, args, bounds),
                         ret: subst(program, ret, args, bounds),
                     ),
@@ -724,7 +720,7 @@ export fn callee_types(program: &Program, callee: Callee) -> (params: &[TyId], r
 /// The operand with the arguments `args` of a generic function put in.
 fn constant(program: &mut Program, operand: Operand, args: ArgsId) -> Operand {
     match operand {
-        .Const(value) => Operand.Const(subst_value(program, value, args)),
+        .Const(value) => .Const(subst_value(program, value, args)),
         .Copy(..) | .Move(..) => operand,
     }
 }
@@ -832,8 +828,8 @@ pub fn virtual_callee(
     ret: TyId,
     slot: usize,
 ) -> Callee {
-    let unit = program.types.intern(TyKind.Unit)
-    let first = program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: unit))
+    let unit = program.types.intern(.Unit)
+    let first = program.types.intern(.Ref(mutability: .Shared, pointee: unit))
     mut all = Vec<TyId>.new(program.heap)
     all.push(first)
     all.push_all(&program.types.lists[params])
@@ -848,16 +844,16 @@ test "the operands of a value are given in the order they are written" fn(heap: 
     let two = Operand.Move(place(2))
     let three = Operand.Const(ValueId.new(3))
     let fields = builder.operands.push(&[three, one, two])
-    builder.end(Terminator.Return, NodeId.new(0))
+    builder.end(.Return, NodeId.new(0))
     let (mir:, ..) = builder.move().finish(heap, 0, Vec.new(heap), Run.new(0, 0))
     let operands = |value: Rvalue| mir.value_operands(value).collect(heap)
-    let sum = Rvalue.Binary(op: BinOp.Add, lhs: two, rhs: one)
+    let sum = Rvalue.Binary(op: .Add, lhs: two, rhs: one)
     assert(operands(sum).as_slice() == &[two, one])
-    assert(operands(Rvalue.Aggregate(ty:, fields:)).as_slice() == &[three, one, two])
-    assert(operands(Rvalue.MulAdd([one, three, two])).as_slice() == &[one, three, two])
-    assert(operands(Rvalue.Use(three)).as_slice() == &[three])
-    assert(operands(Rvalue.Len(place(1))).is_empty())
-    assert(operands(Rvalue.Ref(borrow: Borrow.Shared, place: place(1))).is_empty())
+    assert(operands(.Aggregate(ty:, fields:)).as_slice() == &[three, one, two])
+    assert(operands(.MulAdd([one, three, two])).as_slice() == &[one, three, two])
+    assert(operands(.Use(three)).as_slice() == &[three])
+    assert(operands(.Len(place(1))).is_empty())
+    assert(operands(.Ref(borrow: .Shared, place: place(1))).is_empty())
 
     assert(Rvalue.Len(place(1)).asked_place() == Some(place(1)))
     assert(Rvalue.Use(one).asked_place() is None)

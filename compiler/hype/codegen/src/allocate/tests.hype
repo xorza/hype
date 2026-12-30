@@ -8,17 +8,15 @@ use collections.id.{Run, items_of}
 use core.cmp.max
 use core.mem.replace
 use draft.{Chosen, Draft, chosen}
-use ir.function.{BlockId, ENTRY, End, Function}
-use ir.inst.{Class, Cond, Op, ValueId}
-use ir.lanes.{Lanes, VectorOp}
-use ir.verify.{Stage, verify}
+use ir.function.{BlockId, ENTRY, Function}
+use ir.inst.{Class, ValueId}
+use ir.lanes.Lanes
+use ir.verify.verify
 use machine.Machine
-use needs.Need
 use plan.{Action, Held, Plan}
 use reg.{FpReg, Reg}
 use registers.Registers
 use select.Selected
-use sema.value.bin_op.BinOp
 use syntax.node.Linkage
 use syntax.number_type.IntType
 use target.platform.{Arch, Os}
@@ -48,79 +46,79 @@ comptime NEVER_WRITTEN: usize = 31
 /// The floats are of a class, which may be that of vectors.
 fn crowded(heap: Heap, class: Class, arch: Arch) -> Function {
     mut draft = Draft.new(heap)
-    mut params = Vec<Class>.filled(heap, 10, Class.Word)
+    mut params = Vec<Class>.filled(heap, 10, .Word)
     params.resize(20, class)
     draft.block(&params).drop()
     mut words = Vec<ValueId>.new(heap)
     mut floats = Vec<ValueId>.new(heap)
     for nth in 0..MANY {
-        let word = draft.int(BinOp.Add, ValueId.new(nth % 10), ValueId.new(nth * 3 % 10))
+        let word = draft.int(.Add, ValueId.new(nth % 10), ValueId.new(nth * 3 % 10))
         words.push(word)
         let lhs = ValueId.new(10 + nth % 10)
         floats.push(product(&mut draft, class, lhs, ValueId.new(10 + nth * 7 % 10)))
     }
     draft.jump(1, &[words[0], words[1], floats[0], floats[1]])
 
-    let first = draft.block(&[Class.Word, Class.Word, class, class])
+    let first = draft.block(&[.Word, .Word, class, class])
     let a = ValueId.new(first)
     let b = ValueId.new(first + 1)
     let x = ValueId.new(first + 2)
     let y = ValueId.new(first + 3)
-    let divided = draft.int(BinOp.Div, a, b)
-    let left = draft.int(BinOp.Rem, divided, words[2])
-    let c = draft.int(BinOp.Shl, left, words[3])
+    let divided = draft.int(.Div, a, b)
+    let left = draft.int(.Rem, divided, words[2])
+    let c = draft.int(.Shl, left, words[3])
     mut args = Vec<ValueId>.new(heap)
     args.push_all(&words)
     args.push_all(&floats)
     args.push(c)
     let call = draft.call(&args)
-    let given = draft.give(Class.Word, Op.Given(call:, nth: 0))
-    let other = draft.give(class, Op.Given(call:, nth: 1))
+    let given = draft.give(.Word, .Given(call:, nth: 0))
+    let other = draft.give(class, .Given(call:, nth: 1))
     mut sum = given
     for word in &words {
-        sum = draft.int(BinOp.Add, sum, *word)
+        sum = draft.int(.Add, sum, *word)
     }
     mut all = other
     for float in &floats {
         all = product(&mut draft, class, all, *float)
     }
-    let zero = draft.give(class, Op.Const(0))
+    let zero = draft.give(class, .Const(0))
     let last = product(&mut draft, class, all, zero)
-    let whole = draft.give(Class.Word, Op.Bits(last))
+    let whole = draft.give(.Word, .Bits(last))
     // Those that take a register of their own, each a value of the one before.
     let ty = IntType.Usize
     let told = draft.call_kernel(&[whole, a])
-    let product = draft.give(Class.Word, Op.Int(op: BinOp.Mul, ty:, lhs: told, rhs: b))
-    let swapped = draft.give(Class.Word, Op.AtomicCompareSwap(at: a, old: b, new: product))
+    let product = draft.give(.Word, .Int(op: .Mul, ty:, lhs: told, rhs: b))
+    let swapped = draft.give(.Word, .AtomicCompareSwap(at: a, old: b, new: product))
     let high = match arch {
         .X86_64 => {
-            let halves = draft.give(Class.Nothing, Op.MulWide(lhs: swapped, rhs: a))
-            let low = draft.give(Class.Word, Op.Given(call: halves, nth: 0))
-            let high = draft.give(Class.Word, Op.Given(call: halves, nth: 1))
-            draft.int(BinOp.Add, low, high)
+            let halves = draft.give(.Nothing, .MulWide(lhs: swapped, rhs: a))
+            let low = draft.give(.Word, .Given(call: halves, nth: 0))
+            let high = draft.give(.Word, .Given(call: halves, nth: 1))
+            draft.int(.Add, low, high)
         },
-        .Aarch64 => draft.give(Class.Word, Op.MulHigh(lhs: swapped, rhs: a)),
+        .Aarch64 => draft.give(.Word, .MulHigh(lhs: swapped, rhs: a)),
     }
     let lanes = Lanes.U64
-    let lhs = draft.give(Class.V128, Op.Splat(lanes:, value: high))
-    let less = draft.give(Class.V128, Op.Vector(op: VectorOp.Lt, lanes:, lhs:, rhs: lhs))
-    let whole = draft.give(Class.Word, Op.Bits(less))
-    draft.branch(Cond.Ge, sum, whole, (yes: 3, no: 2))
+    let lhs = draft.give(.V128, .Splat(lanes:, value: high))
+    let less = draft.give(.V128, .Vector(op: .Lt, lanes:, lhs:, rhs: lhs))
+    let whole = draft.give(.Word, .Bits(less))
+    draft.branch(.Ge, sum, whole, (yes: 3, no: 2))
 
     draft.block(&[]).drop()
     draft.jump(1, &[b, a, y, x])
 
     draft.block(&[]).drop()
     let values = draft.function.push_list(&[a, b, x, y])
-    draft.end(End.Return(values))
+    draft.end(.Return(values))
     draft.function.move()
 }
 
 fn product(draft: &mut Draft, class: Class, lhs: ValueId, rhs: ValueId) -> ValueId {
     if class.is_vector() {
-        return draft.give(class, Op.Vector(op: VectorOp.And, lanes: Lanes.U8, lhs:, rhs:))
+        return draft.give(class, .Vector(op: .And, lanes: .U8, lhs:, rhs:))
     }
-    draft.float(BinOp.Mul, lhs, rhs)
+    draft.float(.Mul, lhs, rhs)
 }
 
 /// Whose registers a function gives back, and with how many of each kind it is planned.
@@ -163,9 +161,9 @@ fn is_planned<M: Machine>(heap: Heap, function: &Function, by: Setting) {
         plan.actions[nth] = match action {
             .Inst(..) => continue,
             .Move(to:, ..) | .Load(to:, ..) | .Remake(to:, ..) =>
-                Action.Move(to:, from: other, class: Class.Word),
-            .Store(value:, ..) | .CopyWords(to: value, ..) => Action.Store(value:, from: other),
-            .Pass(offset:, bytes:, ..) => Action.Pass(offset:, bytes:, from: other),
+                .Move(to:, from: other, class: .Word),
+            .Store(value:, ..) | .CopyWords(to: value, ..) => .Store(value:, from: other),
+            .Pass(offset:, bytes:, ..) => .Pass(offset:, bytes:, from: other),
         }
         if check(heap, function, &selected, &registers, &plan) is Ok(_) {
             panic("with ${count} registers, step ${nth} may bring anything")
@@ -187,17 +185,17 @@ fn is_planned<M: Machine>(heap: Heap, function: &Function, by: Setting) {
         // A result in another register than its instruction gives it in.
         if needs.result is Some(_) && plan.given[nth] is Some(to) {
             plan.given[nth] = Some(other)
-            let fault: Result<(), Fault> = Err(Fault.WrongResult(value))
+            let fault: Result<(), Fault> = Err(.WrongResult(value))
             assert(check(heap, function, &selected, &registers, &plan) == fault)
             plan.given[nth] = Some(to)
         }
         // A value that is read from a register that its instruction loses before.
         let own = selected.insts[nth].inputs.own()
         for at in 0..own.len() {
-            if needs.operands[at] == Need.Any && needs.lost.iter().next() is Some(lost) {
+            if needs.operands[at] == .Any && needs.lost.iter().next() is Some(lost) {
                 let from = plan.reads[nth][at]
                 plan.reads[nth][at] = Some(lost)
-                let fault: Result<(), Fault> = Err(Fault.Overwritten(at: value, value: own[at]))
+                let fault: Result<(), Fault> = Err(.Overwritten(at: value, value: own[at]))
                 assert(check(heap, function, &selected, &registers, &plan) == fault)
                 plan.reads[nth][at] = from
             }
@@ -208,34 +206,34 @@ fn is_planned<M: Machine>(heap: Heap, function: &Function, by: Setting) {
     let (first:, second:) = (first: plan.held[start], second: plan.held[start + 1])
     plan.held[start] = Held(reg: first.reg, value: second.value)
     plan.held[start + 1] = Held(reg: second.reg, value: first.value)
-    let fault: Result<(), Fault> = Err(Fault.WrongStart(second.value))
+    let fault: Result<(), Fault> = Err(.WrongStart(second.value))
     assert(check(heap, function, &selected, &registers, &plan) == fault)
     plan.held[start] = first
     plan.held[start + 1] = second
     let (value:, offset:) = plan.came_on_stack[0]
     plan.came_on_stack[0] = (value:, offset: offset + 8)
-    let fault: Result<(), Fault> = Err(Fault.WrongStart(value))
+    let fault: Result<(), Fault> = Err(.WrongStart(value))
     assert(check(heap, function, &selected, &registers, &plan) == fault)
     plan.came_on_stack.remove(0).drop()
     assert(check(heap, function, &selected, &registers, &plan) == fault)
 }
 
 test "a plan has each value where it is read" fn(heap: Heap) {
-    for class in &[Class.F64, Class.V128] {
-        is_planned_crowded<X64Assembler>(heap, *class, Arch.X86_64, &[Os.Linux, Os.Windows])
-        is_planned_crowded<A64Assembler>(heap, *class, Arch.Aarch64, &[Os.Linux, Os.Macos])
+    for class in &[Class.F64, .V128] {
+        is_planned_crowded<X64Assembler>(heap, *class, .X86_64, &[.Linux, .Windows])
+        is_planned_crowded<A64Assembler>(heap, *class, .Aarch64, &[.Linux, .Macos])
     }
 }
 
 fn is_planned_crowded<M: Machine>(heap: Heap, class: Class, arch: Arch, systems: &[Os]) {
     let function = crowded(heap, class, arch)
-    if verify(heap, &function, Stage.Finished) is Err(fault) {
+    if verify(heap, &function, .Finished) is Err(fault) {
         panic("${fault}")
     }
     for system in systems {
         let Registers(general:, floats:, ..) = M.registers(heap, *system)
         for count in 4..max(general.len(), floats.len()) + 1 {
-            for linkage in &[Linkage.Own, Linkage.Extern] {
+            for linkage in &[Linkage.Own, .Extern] {
                 let by = Setting(system: *system, linkage: *linkage, count:)
                 is_planned<M>(heap, &function, by)
             }
@@ -245,19 +243,19 @@ fn is_planned_crowded<M: Machine>(heap: Heap, class: Class, arch: Arch, systems:
 
 /// Which step of a plan an instruction is.
 fn nth_of(plan: &Plan, value: ValueId) -> usize {
-    let nth = plan.actions.iter().position(|it| *it == Action.Inst(value))
+    let nth = plan.actions.iter().position(|it| *it == .Inst(value))
     nth else { panic("each is written") }
 }
 
 test "a scratch register holds nothing over an instruction" fn(heap: Heap) {
     mut draft = Draft.new(heap)
-    draft.block(&[Class.Word, Class.Word]).drop()
+    draft.block(&[.Word, .Word]).drop()
     let (lhs:, rhs:) = (lhs: ValueId.new(0), rhs: ValueId.new(1))
-    let sum = draft.int(BinOp.Add, lhs, rhs)
-    let twice = draft.int(BinOp.Add, sum, rhs)
+    let sum = draft.int(.Add, lhs, rhs)
+    let twice = draft.int(.Add, sum, rhs)
     let values = draft.function.push_list(&[twice])
-    draft.end(End.Return(values))
-    let by = Setting(system: Os.Linux, linkage: Linkage.Own, count: MANY)
+    draft.end(.Return(values))
+    let by = Setting(system: .Linux, linkage: .Own, count: MANY)
     let Planned(registers:, selected:, plan:) = planned<X64Assembler>(heap, &draft.function, by)
     mut plan = plan.move()
     let from = plan.reads[twice.index()][1] else { panic("it is read from a register") }
@@ -266,43 +264,43 @@ test "a scratch register holds nothing over an instruction" fn(heap: Heap) {
     let actions = plan.blocks[0]
     plan.blocks[0] = Run.new(actions.start(), actions.end() + 1)
     // Right before the one that reads it, and before the one ahead of that.
-    let copy = Action.Move(to: scratch, from:, class: Class.Word)
+    let copy = Action.Move(to: scratch, from:, class: .Word)
     let nth = nth_of(&plan, twice)
     plan.actions.insert(nth, copy)
     assert(check(heap, &draft.function, &selected, &registers, &plan) == Ok(()))
     plan.actions.remove(nth).drop()
     plan.actions.insert(nth_of(&plan, sum), copy)
-    let fault: Result<(), Fault> = Err(Fault.Misread(at: twice, value: rhs))
+    let fault: Result<(), Fault> = Err(.Misread(at: twice, value: rhs))
     assert(check(heap, &draft.function, &selected, &registers, &plan) == fault)
 }
 
 test "a function that C calls gives back each register it writes" fn(heap: Heap) {
-    let called = |system: Os| Setting(system:, linkage: Linkage.Extern, count: MANY)
+    let called = |system: Os| Setting(system:, linkage: .Extern, count: MANY)
     mut draft = Draft.new(heap)
-    draft.block(&[Class.V128, Class.V128]).drop()
+    draft.block(&[.V128, .V128]).drop()
     let (lhs:, rhs:) = (lhs: ValueId.new(0), rhs: ValueId.new(1))
-    let less = draft.give(Class.V128, Op.Vector(op: VectorOp.Lt, lanes: Lanes.U64, lhs:, rhs:))
+    let less = draft.give(.V128, .Vector(op: .Lt, lanes: .U64, lhs:, rhs:))
     let values = draft.function.push_list(&[less])
-    draft.end(End.Return(values))
+    draft.end(.Return(values))
     // `xmm15` is on the way of any instruction, and this one asks for another besides.
-    let Planned(plan:, ..) = planned<X64Assembler>(heap, &draft.function, called(Os.Windows))
+    let Planned(plan:, ..) = planned<X64Assembler>(heap, &draft.function, called(.Windows))
     assert(
         plan.saved_floats.as_slice() ==
             &[AnyReg.float(FpReg(number: 14)), AnyReg.float(FpReg(number: 15))],
     )
-    let Planned(plan:, ..) = planned<X64Assembler>(heap, &draft.function, called(Os.Linux))
+    let Planned(plan:, ..) = planned<X64Assembler>(heap, &draft.function, called(.Linux))
     assert(plan.saved_floats.is_empty())
 
     // A call that does not return loses nothing, and is passed what it takes in `rdi` and `rsi`.
     mut draft = Draft.new(heap)
-    draft.block(&[Class.Word, Class.Word]).drop()
+    draft.block(&[.Word, .Word]).drop()
     draft.call(&[ValueId.new(1), ValueId.new(0)]).drop()
-    draft.end(End.Stop)
-    let Planned(plan:, ..) = planned<X64Assembler>(heap, &draft.function, called(Os.Windows))
+    draft.end(.Stop)
+    let Planned(plan:, ..) = planned<X64Assembler>(heap, &draft.function, called(.Windows))
     assert(
         plan.saved.as_slice() == &[AnyReg.general(Reg(number: 6)), AnyReg.general(Reg(number: 7))],
     )
-    let Planned(plan:, ..) = planned<X64Assembler>(heap, &draft.function, called(Os.Linux))
+    let Planned(plan:, ..) = planned<X64Assembler>(heap, &draft.function, called(.Linux))
     assert(plan.saved.is_empty())
 }
 
@@ -310,17 +308,17 @@ test "a function that C calls gives back each register it writes" fn(heap: Heap)
 /// read by the second block that returns.
 test "a plan is refused for the first step that brings something else" fn(heap: Heap) {
     mut draft = Draft.new(heap)
-    draft.block(&[Class.Word, Class.Word, Class.V128]).drop()
+    draft.block(&[.Word, .Word, .V128]).drop()
     let (a:, b:, vector:) = (a: ValueId.new(0), b: ValueId.new(1), vector: ValueId.new(2))
-    let sum = draft.int(BinOp.Add, a, b)
-    draft.branch(Cond.Lt, a, sum, (yes: 1, no: 2))
+    let sum = draft.int(.Add, a, b)
+    draft.branch(.Lt, a, sum, (yes: 1, no: 2))
     draft.block(&[]).drop()
     let values = draft.function.push_list(&[sum])
-    draft.end(End.Return(values))
+    draft.end(.Return(values))
     draft.block(&[]).drop()
     let values = draft.function.push_list(&[b, vector])
-    draft.end(End.Return(values))
-    let by = Setting(system: Os.Linux, linkage: Linkage.Own, count: MANY)
+    draft.end(.Return(values))
+    let by = Setting(system: .Linux, linkage: .Own, count: MANY)
     let Planned(registers:, selected:, plan: of) = planned<X64Assembler>(heap, &draft.function, by)
     mut plan = of.move()
     let is_refused = |plan: &Plan, fault: Fault| {
@@ -330,26 +328,26 @@ test "a plan is refused for the first step that brings something else" fn(heap: 
 
     let from = plan.ends[0][0]
     plan.ends[0][0] = Some(other)
-    is_refused(&plan, Fault.MisreadAtEnd(block: BlockId.new(0), value: a))
+    is_refused(&plan, .MisreadAtEnd(block: BlockId.new(0), value: a))
     plan.ends[0][0] = from
 
     let given = plan.given[sum.index()]
     plan.given[sum.index()] = None
-    is_refused(&plan, Fault.NoRegister(sum))
+    is_refused(&plan, .NoRegister(sum))
     plan.given[sum.index()] = given
 
     let nth = plan.starts[1].start()
     let held = plan.held[nth]
     assert(held.value == sum)
     plan.held[nth] = Held(reg: other, value: sum)
-    is_refused(&plan, Fault.WrongWay(from: BlockId.new(0), to: BlockId.new(1), value: sum))
+    is_refused(&plan, .WrongWay(from: BlockId.new(0), to: BlockId.new(1), value: sum))
     plan.held[nth] = held
 
     // In the place of the sum, a step for each of those left.
     let nth = nth_of(&plan, sum)
     let to = registers.general[0]
-    plan.actions[nth] = Action.Load(to:, value: a)
-    is_refused(&plan, Fault.NotInMemory(a))
+    plan.actions[nth] = .Load(to:, value: a)
+    is_refused(&plan, .NotInMemory(a))
     let reg_of = |plan: &Plan, value: ValueId| {
         for held in items_of(&plan.held, plan.starts[0]) {
             if held.value == value {
@@ -358,10 +356,10 @@ test "a plan is refused for the first step that brings something else" fn(heap: 
         }
         panic("the function begins with it in a register")
     }
-    plan.actions[nth] = Action.Move(to:, from: reg_of(&plan, a), class: Class.V128)
-    is_refused(&plan, Fault.WrongClass(a))
-    plan.actions[nth] = Action.Move(to:, from: reg_of(&plan, vector), class: Class.V128)
-    is_refused(&plan, Fault.WrongClass(vector))
+    plan.actions[nth] = .Move(to:, from: reg_of(&plan, a), class: .V128)
+    is_refused(&plan, .WrongClass(a))
+    plan.actions[nth] = .Move(to:, from: reg_of(&plan, vector), class: .V128)
+    is_refused(&plan, .WrongClass(vector))
 }
 
 /// Holds which values are in a register as the loop of a function begins, by the numbers of the registers, planned with
@@ -376,19 +374,19 @@ test "a plan is refused for the first step that brings something else" fn(heap: 
 /// ```
 fn enters(heap: Heap, has_call: bool, count: usize, expected: &[usize]) {
     mut draft = Draft.new(heap)
-    draft.block(&[Class.Word, Class.Word, Class.Word]).drop()
+    draft.block(&[.Word, .Word, .Word]).drop()
     draft.jump(1, &[])
     draft.block(&[]).drop()
     if has_call {
         draft.call(&[]).drop()
     }
-    draft.branch(Cond.Lt, ValueId.new(0), ValueId.new(0), (yes: 2, no: 3))
+    draft.branch(.Lt, ValueId.new(0), ValueId.new(0), (yes: 2, no: 3))
     draft.block(&[]).drop()
     draft.jump(1, &[])
     draft.block(&[]).drop()
     let values = draft.function.push_list(&[ValueId.new(1), ValueId.new(2)])
-    draft.end(End.Return(values))
-    let by = Setting(system: Os.Linux, linkage: Linkage.Own, count:)
+    draft.end(.Return(values))
+    let by = Setting(system: .Linux, linkage: .Own, count:)
     let Planned(registers:, plan:, ..) = planned<X64Assembler>(heap, &draft.function, by)
     let held = items_of(&plan.held, plan.starts[1])
     assert(held.len() == expected.len())

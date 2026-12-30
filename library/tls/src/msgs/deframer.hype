@@ -2,7 +2,6 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/deframer/mod.rs
 
-use enums.{ContentType, ProtocolVersion}
 use error.InvalidMessage
 use msgs.message.{HEADER_SIZE, MessageSpan, OpaqueMessageHeader, read_opaque_message_header}
 
@@ -25,8 +24,8 @@ test "a record is none before all of it was received" {
         assert(next_record(&record[..len], 0) is Ok(None))
     }
     let found = next_record(&record, 0)
-    assert(found is Ok(Some(message)) && message.typ == ContentType.ApplicationData)
-    assert(found is Ok(Some(message)) && message.version == ProtocolVersion.Tls12)
+    assert(found is Ok(Some(message)) && message.typ == .ApplicationData)
+    assert(found is Ok(Some(message)) && message.version == .Tls12)
     assert(found is Ok(Some(message)) && message.start == 5 && message.end == 6)
     assert(next_record(&record, 6) is Ok(None))
 }
@@ -36,9 +35,9 @@ test "a record follows another" {
         0x16, 0x03, 0x01, 0x00, 0x01, 0x00, 0x17, 0x03, 0x03, 0x00, 0x01, 0x00,
     ]
     let first = next_record(&records, 0)
-    assert(first is Ok(Some(message)) && message.typ == ContentType.Handshake && message.end == 6)
+    assert(first is Ok(Some(message)) && message.typ == .Handshake && message.end == 6)
     let second = next_record(&records, 6)
-    assert(second is Ok(Some(message)) && message.typ == ContentType.ApplicationData)
+    assert(second is Ok(Some(message)) && message.typ == .ApplicationData)
     assert(second is Ok(Some(message)) && message.end == 12)
 }
 
@@ -49,11 +48,11 @@ test "what starts no record is refused as soon as it is seen" {
             Err(e) => e,
         }
     }
-    assert(error(&[0xff]) == InvalidMessage.InvalidContentType)
-    assert(error(&[0x16, 0x02, 0x03]) == InvalidMessage.UnknownProtocolVersion)
+    assert(error(&[0xff]) == .InvalidContentType)
+    assert(error(&[0x16, 0x02, 0x03]) == .UnknownProtocolVersion)
     // 2^14 and 2 KB is one too many.
-    assert(error(&[0x16, 0x03, 0x03, 0x48, 0x00]) == InvalidMessage.MessageTooLarge)
+    assert(error(&[0x16, 0x03, 0x03, 0x48, 0x00]) == .MessageTooLarge)
     assert(next_record(&[0x16, 0x03, 0x03, 0x47, 0xff], 0) is Ok(None))
-    assert(error(&[0x16, 0x03, 0x03, 0x00, 0x00]) == InvalidMessage.InvalidEmptyPayload)
+    assert(error(&[0x16, 0x03, 0x03, 0x00, 0x00]) == .InvalidEmptyPayload)
     assert(next_record(&[0x17, 0x03, 0x03, 0x00, 0x00], 0) is Ok(Some(_)))
 }

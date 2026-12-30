@@ -113,7 +113,7 @@ impl Tasks {
         left: &mut async fn() -> A + Send,
         right: &mut async fn() -> B + Send,
     ) -> (left: A, right: B) {
-        run_both(left, right, Until.BothEnd).await()
+        run_both(left, right, .BothEnd).await()
     }
 
     /// As `join`, but the first to end has the other stopped: what that waits for gives an error at once, and
@@ -122,7 +122,7 @@ impl Tasks {
         left: &mut async fn() -> A + Send,
         right: &mut async fn() -> B + Send,
     ) -> (left: A, right: B) {
-        run_both(left, right, Until.OneEnds).await()
+        run_both(left, right, .OneEnds).await()
     }
 
     /// Runs `job` with each item that `next` gives, each run a task of its own, until that is `None` and

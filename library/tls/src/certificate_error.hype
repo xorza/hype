@@ -4,7 +4,6 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/webpki/mod.rs
 
 use core.target
-use core.target.Os
 use std.time.Time
 use verification.system
 use webpki.error.Error
@@ -54,21 +53,21 @@ export enum CertificateError {
 impl CertificateError {
     pub fn of(error: Error) -> CertificateError {
         match error {
-            .BadDer | .BadDerTime | .TrailingData => CertificateError.BadEncoding,
-            .CertNotValidYet(not_before:, ..) => CertificateError.NotValidYet(not_before),
-            .CertExpired(not_after:, ..) => CertificateError.Expired(Some(not_after)),
-            .InvalidCertValidity => CertificateError.Expired(None),
-            .UnknownIssuer => CertificateError.UnknownIssuer,
-            .CertNotValidForName => CertificateError.NotValidForName,
+            .BadDer | .BadDerTime | .TrailingData => .BadEncoding,
+            .CertNotValidYet(not_before:, ..) => .NotValidYet(not_before),
+            .CertExpired(not_after:, ..) => .Expired(Some(not_after)),
+            .InvalidCertValidity => .Expired(None),
+            .UnknownIssuer => .UnknownIssuer,
+            .CertNotValidForName => .NotValidForName,
 
-            .InvalidSignatureForPublicKey => CertificateError.BadSignature,
-            .UnsupportedSignatureAlgorithm => CertificateError.UnsupportedSignatureAlgorithm,
+            .InvalidSignatureForPublicKey => .BadSignature,
+            .UnsupportedSignatureAlgorithm => .UnsupportedSignatureAlgorithm,
             .UnsupportedSignatureAlgorithmForPublicKey =>
-                CertificateError.UnsupportedSignatureAlgorithmForPublicKey,
+                .UnsupportedSignatureAlgorithmForPublicKey,
 
-            .RequiredEkuNotFound => CertificateError.InvalidPurpose,
+            .RequiredEkuNotFound => .InvalidPurpose,
 
-            _ => CertificateError.Other(error),
+            _ => .Other(error),
         }
     }
 }
@@ -103,7 +102,7 @@ impl Show for CertificateError {
 test "an error of the system has the number that its documents have" fn(heap: Heap) {
     // `CERT_E_CHAINING` is -2146762486 as a signed number, and stands as 0x800b010a everywhere.
     let shown = String.from(heap, CertificateError.System(i32.wrapping_from(0x800b_010a_u32)))
-    let number = if target.os == Os.Windows { "0x800b010a" } else { "-2146762486" }
+    let number = if target.os == .Windows { "0x800b010a" } else { "-2146762486" }
     let expected = String.from(heap, "the system refuses the certificate, with the error ${number}")
     assert(shown.as_str() == expected.as_str())
 }

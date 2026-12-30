@@ -4,7 +4,6 @@ use core.cmp.min
 use core.iter.IntoIterator
 use core.sync.Atomic
 use host.host
-use manifest.choice.Chooser
 use manifest.library.Library
 use one_thread.OneThread
 use packages.held_library.held_files
@@ -12,7 +11,6 @@ use packages.listed_fs.ListedFs
 use packages.load_error.LoadError
 use packages.package_graph.PackageGraph
 use packages.package_texts.{ModuleText, PackageText, PackageTexts}
-use packages.reader.Reader
 use sema.program.Program
 use sema.program.diagnostics.diagnostics
 use sema.program.package.{LibraryFrom, PackageId, PackagePlace, Role}
@@ -107,9 +105,9 @@ fn declare{Fs}(
             .Node(node) => package_place(heap, program, graph, node, &mut workspaces),
             .Held(_) => PackagePlace(
                 workspace: None,
-                role: Role.Dependency,
-                library: Some(LibraryFrom.Compiler),
-                chooser: Chooser.Root,
+                role: .Dependency,
+                library: Some(.Compiler),
+                chooser: .Root,
                 release: None,
             ),
         }
@@ -189,7 +187,7 @@ fn share{Fs}(
         let workspace = &graph.workspaces[place]
         let stated = workspace.stated() else { continue }
         for dependency in stated.with_options(heap) {
-            if Library.labelled(graph.label(dependency)) == Some(Library.Std) {
+            if Library.labelled(graph.label(dependency)) == Some(.Std) {
                 continue
             }
             let name = graph.shared_name{Fs}(workspace, dependency) else { continue }
@@ -249,7 +247,7 @@ test "the files of a program are in the order its packages need each other" fn{
         )
         mut program = Program.new(heap, host())
         let loaded = with Fs = &listed {
-            match PackageGraph.asked{Fs}(heap, "w/app", Reader.Command) {
+            match PackageGraph.asked{Fs}(heap, "w/app", .Command) {
                 Ok(mut graph) => load(heap, &mut program, &mut graph),
                 Err(error) => Err(error.move()),
             }
@@ -263,7 +261,7 @@ test "the files of a program are in the order its packages need each other" fn{
                 }
                 assert(manifest.name().text.as_str() == "mona.app")
                 let held = held_files(heap)
-                let std_count = held.iter().filter(|file| file.library == Library.Std).count()
+                let std_count = held.iter().filter(|file| file.library == .Std).count()
                 mut held_count = 0_usize
                 for id in program.sources.files().ids() {
                     let name = program.sources.files()[id].name()
@@ -326,9 +324,7 @@ test "a program is the same whichever thread parses each file" fn{
     let told = || {
         mut program = Program.new(heap, host())
         with Fs = &listed {
-            mut graph = PackageGraph.asked{Fs}(heap, "app", Reader.Command) catch _ {
-                panic("it is one")
-            }
+            mut graph = PackageGraph.asked{Fs}(heap, "app", .Command) catch _ { panic("it is one") }
             let roots = load(heap, &mut program, &mut graph) catch _ { panic("it is one") }
             assert(roots.len() == 1)
         }

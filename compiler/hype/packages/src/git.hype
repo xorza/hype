@@ -15,7 +15,7 @@ use release_error.ReleaseError
 use std.env.Env
 use std.fs.Fs
 use std.lossy
-use std.process.{Child, Command, Ended, Processes, Streams, Variable, find_program}
+use std.process.{Child, Command, Ended, Processes, Variable, find_program}
 
 /// The most bytes of files that are taken from a repository, and of what `git` lists of one.
 comptime BYTES_MAX: usize = 0x400_0000
@@ -116,9 +116,9 @@ impl Git {
     pub fn find{Env, Fs}(heap: Heap) -> Result<Git, LoadError> {
         let program = match find_program{Env, Fs}(heap, "git") {
             Ok(program) => program.move(),
-            Err(_) => fail LoadError.Variable(String.from(heap, "PATH")),
+            Err(_) => fail .Variable(String.from(heap, "PATH")),
         }
-        let program = program.move() else { fail LoadError.NoGit }
+        let program = program.move() else { fail .NoGit }
         Ok(
             Git(
                 heap:,
@@ -139,7 +139,7 @@ impl Git {
         at: At,
     ) -> Result<CommitFiles, ReleaseError> {
         self.make(scratch)?
-        self.fetch(scratch, repository, &[at], Extent.Files)?
+        self.fetch(scratch, repository, &[at], .Files)?
         let commit = match at {
             .Commit(commit) => commit,
             .Tag(_) => self.tagged(scratch, at)?,
@@ -165,7 +165,7 @@ impl Git {
         let given = self.asked(scratch, &["rev-parse", "--verify", "--quiet", &revision])?
         let id = Str.from_bytes(&given) else ""
         Ok(CommitId.new(id.trim()) else {
-            fail ReleaseError.Git(String.from(self.heap, "`git rev-parse` prints no commit"))
+            fail .Git(String.from(self.heap, "`git rev-parse` prints no commit"))
         })
     }
 
@@ -179,14 +179,14 @@ impl Git {
         other: CommitId,
     ) -> Result<bool, ReleaseError> {
         self.make(scratch)?
-        self.fetch(scratch, repository, &[At.Commit(other), At.Commit(commit)], Extent.History)?
+        self.fetch(scratch, repository, &[.Commit(other), .Commit(commit)], .History)?
         let other = String.from(self.heap, other)
         let commit = String.from(self.heap, commit)
         let given = self.run(scratch, &["merge-base", "--is-ancestor", &other, &commit])?
         match given.ended {
             .Exited(0) => Ok(true),
             .Exited(1) => Ok(false),
-            _ => fail ReleaseError.Git(given.error.move()),
+            _ => fail .Git(given.error.move()),
         }
     }
 
@@ -268,11 +268,11 @@ impl Git {
             return Ok(())
         }
         if !is_refused(heap, &given.error, commits) {
-            fail ReleaseError.Git(given.error.move())
+            fail .Git(given.error.move())
         }
         // A server may give no commit by its name, and then it is looked for in all there is.
         args.truncate(common)
-        if extent == Extent.History {
+        if extent == .History {
             args.push(COMMITS_ALONE)
         }
         args.push(repository.as_str())
@@ -299,7 +299,7 @@ impl Git {
             fail if error is .TooManyNames { ReleaseError.TooLarge } else { error.move() }
         }
         if !given.is_well() {
-            fail ReleaseError.Git(given.error.move())
+            fail .Git(given.error.move())
         }
         push_contents(self.heap, &given.output, listed, files)
     }
@@ -312,7 +312,7 @@ impl Git {
     ) -> Result<Vec<u8>, ReleaseError> {
         let given = self.run(scratch, args)?
         if !given.is_well() {
-            fail ReleaseError.Git(given.error.move())
+            fail .Git(given.error.move())
         }
         Ok(given.output.move())
     }
@@ -356,7 +356,7 @@ impl Git {
             program: &self.program,
             args: &all,
             vars: &vars,
-            streams: Streams.Read(input),
+            streams: .Read(input),
         )
         output_of(heap, &command, len_max)
     }
@@ -381,7 +381,7 @@ fn output_of{Processes}(
             Ok(.Output(count)) => {
                 if count > len_max - output.len() {
                     end(child.move())
-                    fail ReleaseError.TooManyNames
+                    fail .TooManyNames
                 }
                 output.push_all(&room[..count])
             },
@@ -418,7 +418,7 @@ fn last_lines(text: &[u8], len_max: usize) -> &[u8] {
 
 impl Given {
     fn is_well(self: &Self) -> bool {
-        self.ended == Ended.Exited(0)
+        self.ended == .Exited(0)
     }
 }
 
@@ -439,7 +439,7 @@ fn listed_in(heap: Heap, output: &[u8]) -> Result<Vec<Listed>, ReleaseError> {
         let line = Str.from_bytes(line) else {
             let line = lossy.shown(heap, line)
             let (after: path, ..) = line.as_str().split_once('\t') else { continue }
-            fail ReleaseError.NameNotText(String.from(heap, path))
+            fail .NameNotText(String.from(heap, path))
         }
         let (before: about, after: path) = line.split_once('\t') else { continue }
         mut words = about.split_whitespace()
@@ -451,7 +451,7 @@ fn listed_in(heap: Heap, output: &[u8]) -> Result<Vec<Listed>, ReleaseError> {
             continue
         }
         if !names.add(path) {
-            fail ReleaseError.FileName(String.from(heap, path))
+            fail .FileName(String.from(heap, path))
         }
         words.next().drop()
         let object = words.next() else ""
@@ -474,20 +474,18 @@ fn push_contents(
     }
     mut left = output
     for file in listed {
-        let end = left.iter().position(|byte| *byte == 0x0a) else { fail ReleaseError.GitListing }
+        let end = left.iter().position(|byte| *byte == 0x0a) else { fail .GitListing }
         let line = Str.from_bytes(&left[..end]) else ""
-        let (before: object, after: size) = line.split_once(" blob ") else {
-            fail ReleaseError.GitListing
-        }
-        let size = usize.parse(size) catch _ { fail ReleaseError.GitListing }
+        let (before: object, after: size) = line.split_once(" blob ") else { fail .GitListing }
+        let size = usize.parse(size) catch _ { fail .GitListing }
         // Each is less than the bound before it is added, so none overflows.
         if size >= BYTES_MAX - len {
-            fail ReleaseError.TooLarge
+            fail .TooLarge
         }
         len += size
         let start = end + 1
         if object != file.object.as_str() || left.len() - start <= size {
-            fail ReleaseError.GitListing
+            fail .GitListing
         }
         files.push(
             ContentFile(
@@ -517,18 +515,13 @@ fn is_set{Env}(name: &Str) -> bool {
 test "a command that prints more than is read of it is ended" fn{Env, Fs, Processes}(heap: Heap) {
     let git = Git.find(heap) catch _ { panic("these tests need `git`") }
     let args = ["--version"]
-    let command = Command(program: &git.program, args: &args, vars: &[], streams: Streams.Read(&[]))
+    let command = Command(program: &git.program, args: &args, vars: &[], streams: .Read(&[]))
     let given = output_of(heap, &command, 4096) catch _ { panic("it ends well") }
     assert(given.output.as_slice().starts_with("git version".as_bytes()))
     let len = given.output.len()
     assert(output_of(heap, &command, len) is Ok(_))
     assert(output_of(heap, &command, len - 1) is Err(.TooManyNames))
-    let missing = Command(
-        program: "build/no-such-git",
-        args: &args,
-        vars: &[],
-        streams: Streams.Read(&[]),
-    )
+    let missing = Command(program: "build/no-such-git", args: &args, vars: &[], streams: .Read(&[]))
     match output_of(heap, &missing, 0) {
         Err(.NotRun(program:, cause: .NotFound)) => assert(program.as_str() == "build/no-such-git"),
         _ => panic("there is none"),
@@ -643,7 +636,7 @@ test "a commit is refused by an error that names it" fn(heap: Heap) {
     let id = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
     let commit = CommitId.new(id) else { panic("40 digits") }
     let tag = Version.of_tag("v1.0.0") else { panic("a version") }
-    let commits = [At.Tag(tag), At.Commit(commit)]
+    let commits = [At.Tag(tag), .Commit(commit)]
     for refusal in &[
         "fatal: remote error: upload-pack: not our ref ",
         "error: Server does not allow request for unadvertised object ",

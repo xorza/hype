@@ -1,4 +1,3 @@
-use error.Form
 use portable_name.is_device
 use reader.Reader
 use syntax.node.NodeId
@@ -51,7 +50,7 @@ impl PackageName {
 impl Written for PackageName {
     fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
         let heap = reader.heap
-        reader.read_text(value, Form.Name, |text| PackageName.new(heap, text))
+        reader.read_text(value, .Name, |text| PackageName.new(heap, text))
     }
 }
 

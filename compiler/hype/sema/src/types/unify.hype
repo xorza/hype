@@ -66,7 +66,7 @@ impl Holes {
 /// may be anything, `a_count` and `b_count` of them.
 pub fn overlaps(program: &Program, a: ArgsId, a_count: usize, b: ArgsId, b_count: usize) -> bool {
     mut holes = Holes.new(program.heap, a_count, b_count)
-    let of = Sides(program:, a: Side.A, b: Side.B)
+    let of = Sides(program:, a: .A, b: .B)
     let a = &program.types.args[a]
     let b = &program.types.args[b]
     a.len() == b.len() &&
@@ -82,14 +82,14 @@ pub fn overlaps(program: &Program, a: ArgsId, a_count: usize, b: ArgsId, b_count
 /// where an argument is put in for a parameter does from one that writes the argument.
 pub fn is_written_alike(program: &Program, a: TyId, b: TyId, count: usize) -> bool {
     mut holes = Holes.new(program.heap, count, count)
-    let of = Sides(program:, a: Side.A, b: Side.B)
-    if !of.unify(Arg.Ty(a), Arg.Ty(b), &mut holes, 0) {
+    let of = Sides(program:, a: .A, b: .B)
+    if !of.unify(.Ty(a), .Ty(b), &mut holes, 0) {
         return false
     }
     // Each parameter stands for itself alone.
     for nth in 0..count {
         if holes.a[nth] is Some(bound) &&
-                (bound.side != Side.B || param_index(program, bound.arg) != Some(nth)) {
+                (bound.side != .B || param_index(program, bound.arg) != Some(nth)) {
             return false
         }
     }
@@ -173,7 +173,7 @@ impl Sides {
                 holes,
                 inner,
             ) &&
-                of.unify(Arg.Value(len), Arg.Value(other_len), holes, inner),
+                of.unify(.Value(len), .Value(other_len), holes, inner),
             .Slice(elem), .Slice(other) => of.unify_tys(elem, other, holes, inner),
             .Fn(fn_ty), .Fn(other) => {
                 let params = &program.types.lists[fn_ty.params]
@@ -206,7 +206,7 @@ impl Sides {
     }
 
     fn unify_tys(self: Self, a: TyId, b: TyId, holes: &mut Holes, depth: usize) -> bool {
-        self.unify(Arg.Ty(a), Arg.Ty(b), holes, depth)
+        self.unify(.Ty(a), .Ty(b), holes, depth)
     }
 
     /// Unifies the arguments of one definition.

@@ -1,10 +1,9 @@
 //! The sockets of Linux, through its system calls. No call waits.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.cmp.min
 use core.target
-use core.target.Os
 use intrinsics.syscall
 use net.calls.{Kind, Message}
 use net.failure.Failure
@@ -46,7 +45,7 @@ comptime MSG_NOSIGNAL = 0x4000_usize
 comptime MSG_TRUNC = 0x20_usize
 
 pub unsafe fn new_socket(family: Family, kind: Kind) -> Result<usize, Failure> {
-    let kind = if kind == Kind.Stream { SOCK_STREAM } else { SOCK_DGRAM }
+    let kind = if kind == .Stream { SOCK_STREAM } else { SOCK_DGRAM }
     result(unsafe { syscall(SOCKET, usize.from(family.number()), kind | FLAGS, 0, 0, 0, 0) })
 }
 
@@ -87,7 +86,7 @@ pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usize,
     match -given {
         // Of the connection and not of who takes it, which is gone, `ECONNABORTED`, or lost its way before it was accepted, as
         // [`accept(2)`](https://man7.org/linux/man-pages/man2/accept.2.html) lists them. The next may be there.
-        103 | 64 | 71 | 92 | 95 | 100 | 101 | 112 | 113 => fail Failure.Again,
+        103 | 64 | 71 | 92 | 95 | 100 | 101 | 112 | 113 => fail .Again,
         _ => result(given),
     }
 }
@@ -174,7 +173,7 @@ pub unsafe fn link_of(name: &Str) -> Result<Option<u32>, NetError> {
     let at = asked.as_mut_slice().as_mut_ptr().address()
     unsafe {
         // Any socket will do.
-        let socket = new_socket(Family.V4, Kind.Datagram)?
+        let socket = new_socket(.V4, .Datagram)?
         let given = syscall(IOCTL, socket, SIOCGIFINDEX, at, 0, 0, 0)
         close_socket(socket)
         if given == ENODEV {
@@ -203,20 +202,20 @@ fn result(given: isize) -> Result<usize, Failure> {
 pub fn failure(code: i32) -> Failure {
     let error = match code {
         // `EAGAIN` and `EINPROGRESS`.
-        11 | 115 => return Failure.NotYet,
-        4 => return Failure.Again,
-        97 => return Failure.NoFamily,
+        11 | 115 => return .NotYet,
+        4 => return .Again,
+        97 => return .NoFamily,
         1 | 13 => NetError.NoPermission,
-        12 | 105 => NetError.OutOfMemory,
-        23 | 24 => NetError.TooManyOpen,
-        32 | 103 | 104 | 107 => NetError.Reset,
-        90 => NetError.TooLong,
-        98 => NetError.AddressInUse,
-        99 => NetError.NotLocal,
-        100 | 101 | 112 | 113 => NetError.Unreachable,
-        110 => NetError.TimedOut,
-        111 => NetError.Refused,
-        _ => NetError.Other(code),
+        12 | 105 => .OutOfMemory,
+        23 | 24 => .TooManyOpen,
+        32 | 103 | 104 | 107 => .Reset,
+        90 => .TooLong,
+        98 => .AddressInUse,
+        99 => .NotLocal,
+        100 | 101 | 112 | 113 => .Unreachable,
+        110 => .TimedOut,
+        111 => .Refused,
+        _ => .Other(code),
     }
     Failure.Error(error)
 }
@@ -224,10 +223,10 @@ pub fn failure(code: i32) -> Failure {
 test "an error of the system is told by what it means" fn() {
     for (code:, error:) in &[
         (code: 12_i32, error: NetError.OutOfMemory),
-        (code: 105, error: NetError.OutOfMemory),
-        (code: 23, error: NetError.TooManyOpen),
-        (code: 24, error: NetError.TooManyOpen),
-        (code: 22, error: NetError.Other(22)),
+        (code: 105, error: .OutOfMemory),
+        (code: 23, error: .TooManyOpen),
+        (code: 24, error: .TooManyOpen),
+        (code: 22, error: .Other(22)),
     ] {
         assert(failure(*code) is .Error(told) && told == *error)
     }

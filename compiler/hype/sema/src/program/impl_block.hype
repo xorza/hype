@@ -3,7 +3,7 @@ use program.def.DefId
 use program.lazy.Lazy
 use program.module.ModuleId
 use program.trait_ref.TraitRef
-use program.ty.{Arg, ArgsId, TyId, TyKind}
+use program.ty.{ArgsId, TyId, TyKind}
 use program.types.{NO_ARGS, Types}
 use syntax.node.{Mutability, NodeId, Safety}
 
@@ -68,16 +68,16 @@ impl OwnerRef {
     pub fn of(ty: TyId, types: &mut Types) -> Option<Self> {
         let (owner:, args:) = match types[ty] {
             .Adt(def:, args:) => (owner: Owner.Adt(def), args:),
-            .Bool | .Char | .Float(..) => (owner: Owner.Builtin(ty), args: NO_ARGS),
-            .Int(..) => (owner: Owner.Integer, args: types.args.intern(&[Arg.Ty(ty)])),
+            .Bool | .Char | .Float(..) => (owner: .Builtin(ty), args: NO_ARGS),
+            .Int(..) => (owner: .Integer, args: types.args.intern(&[.Ty(ty)])),
             .ArrayTy(elem:, len:) => {
-                let args = types.args.intern(&[Arg.Ty(elem), Arg.Value(len)])
-                (owner: Owner.ArrayTy, args:)
+                let args = types.args.intern(&[.Ty(elem), .Value(len)])
+                (owner: .ArrayTy, args:)
             },
-            .Slice(elem) => (owner: Owner.Slice, args: types.args.intern(&[Arg.Ty(elem)])),
-            .StrTy => (owner: Owner.StrTy, args: NO_ARGS),
+            .Slice(elem) => (owner: .Slice, args: types.args.intern(&[.Ty(elem)])),
+            .StrTy => (owner: .StrTy, args: NO_ARGS),
             .Ptr(mutability:, pointee:) =>
-                (owner: Owner.Ptr(mutability), args: types.args.intern(&[Arg.Ty(pointee)])),
+                (owner: .Ptr(mutability), args: types.args.intern(&[.Ty(pointee)])),
             _ => return None,
         }
         Some(OwnerRef(owner:, args:))
@@ -89,8 +89,8 @@ impl OwnerRef {
             .Adt(def) => TyKind.Adt(def:, args:),
             .Builtin(ty) => return ty,
             .Integer => return first_ty(types, args),
-            .StrTy => TyKind.StrTy,
-            .Slice => TyKind.Slice(first_ty(types, args)),
+            .StrTy => .StrTy,
+            .Slice => .Slice(first_ty(types, args)),
             .ArrayTy => {
                 let len = match types.args[args][1] {
                     .Value(len) => len,
@@ -98,7 +98,7 @@ impl OwnerRef {
                 }
                 TyKind.ArrayTy(elem: first_ty(types, args), len:)
             },
-            .Ptr(mutability) => TyKind.Ptr(mutability:, pointee: first_ty(types, args)),
+            .Ptr(mutability) => .Ptr(mutability:, pointee: first_ty(types, args)),
             .Effect(..) => panic("an effect is no type"),
         }
         types.intern(kind)

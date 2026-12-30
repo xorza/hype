@@ -135,11 +135,11 @@ impl Symbols {
     /// What a name of a function's code is in the object.
     fn resolve(self: &mut Self, program: &Program, names: &Names, named: Named) -> SymbolRef {
         SymbolRef.Datum(match named {
-            .Function(item) => return SymbolRef.Function(self.function(item)),
-            .Moved => return SymbolRef.Moved,
+            .Function(item) => return .Function(self.function(item)),
+            .Moved => return .Moved,
             .Import(name:, library:) => {
                 let library = library.map(|library| names.text_of(library))
-                return SymbolRef.Import(self.import(names.text_of(name), library))
+                return .Import(self.import(names.text_of(name), library))
             },
             .Line(key:, line:) => self.line(key, names.text_of(line)),
             .Text(text) => self.told(names.text_of(text)),
@@ -194,7 +194,7 @@ impl Symbols {
                     let place = self.place(program, call.place)
                     ScopeKind.Call(InlinedCall(function: inlinee, place:))
                 },
-                None => ScopeKind.Block,
+                None => .Block,
             }
             self.object.add_scope(Scope(kind:, above: in_object(first, scope.above))).drop()
         }
@@ -257,12 +257,12 @@ impl Symbols {
     /// named it before something of the code was left out.
     fn base(self: &Self, name: Name) -> Option<Base> {
         Some(match name {
-            .Function(instance) => Base.Function(*self.functions.get(&Item.Instance(instance))?),
-            .Text(id) => Base.Datum(*self.texts.get(&id)?),
-            .Global(id) => Base.Datum(*self.globals.get(&id)?),
-            .Table(id) => Base.Datum(*self.tables.get(&id)?),
-            .HeapState(_) => Base.Datum(self.heap_state?),
-            .StartData => Base.Datum(self.start_data?),
+            .Function(instance) => .Function(*self.functions.get(&Item.Instance(instance))?),
+            .Text(id) => .Datum(*self.texts.get(&id)?),
+            .Global(id) => .Datum(*self.globals.get(&id)?),
+            .Table(id) => .Datum(*self.tables.get(&id)?),
+            .HeapState(_) => .Datum(self.heap_state?),
+            .StartData => .Datum(self.start_data?),
             .Import(..) | .ThreadEntry(..) | .FaultEntry(..) | .SignalReturn => return None,
         })
     }
@@ -325,7 +325,7 @@ impl Symbols {
         self.line.resize(LINE_LEN_SIZE, 0)
         put_u32_at(&mut self.line, 0, u32.from(line.len()))
         self.line.push_all(line.as_bytes())
-        self.object.add_datum(&self.line, 1, DatumKind.ReadOnly)
+        self.object.add_datum(&self.line, 1, .ReadOnly)
     }
 
     /// The text of a string literal: one datum, however many places name it.
@@ -334,7 +334,7 @@ impl Symbols {
             return *datum
         }
         let bytes = program.text(text).as_bytes()
-        let datum = self.object.add_datum(bytes, 1, DatumKind.ReadOnly)
+        let datum = self.object.add_datum(bytes, 1, .ReadOnly)
         self.texts.insert(text, datum).drop()
         datum
     }
@@ -403,14 +403,14 @@ impl Symbols {
             file.pad_to(usize.from(TABLE_ROOM))
             file.put_u64(usize.from(room_offset(program, program.tables[table].ty)))
         }
-        let datum = self.object.add_datum(&file.bytes, 8, DatumKind.ReadOnly)
+        let datum = self.object.add_datum(&file.bytes, 8, .ReadOnly)
         mut targets = Vec<DataTarget>.new(self.heap)
         for instance in instances {
-            targets.push(DataTarget.Distance(self.function(Item.Instance(*instance))))
+            targets.push(.Distance(self.function(.Instance(*instance))))
         }
         // Of a trait that this one's builds on, so no table leads back to itself.
         for upcast in &upcasts {
-            targets.push(DataTarget.DatumDistance(self.table(program, *upcast)))
+            targets.push(.DatumDistance(self.table(program, *upcast)))
         }
         for nth in 0..targets.len() {
             let offset = usize.from(slot_offset(nth))
@@ -448,7 +448,7 @@ impl Symbols {
 
     fn zeros(self: &mut Self, size: usize, align: usize) -> DatumId {
         let zeros = Vec.filled(self.heap, size, 0_u8)
-        self.object.add_datum(&zeros, align, DatumKind.Writable)
+        self.object.add_datum(&zeros, align, .Writable)
     }
 }
 
@@ -458,7 +458,7 @@ fn in_object(first: usize, scope: Option<Id<CodeScope>>) -> Option<Id<Scope>> {
 }
 
 test "what names no library is of the system's, also where another names that" fn(heap: Heap) {
-    mut symbols = Symbols.new(heap, Os.Windows)
+    mut symbols = Symbols.new(heap, .Windows)
     let first = symbols.import("GetLastError", None)
     assert(symbols.import("GetLastError", Some(KERNEL32)) == first)
     assert(symbols.import("GetLastError", Some("ntdll.dll")) != first)

@@ -1,9 +1,8 @@
 //! What is used of `imm32.dll`, by which methods of input write, by the names of its header.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 use windows.user32.{POINT, RECT}
 
 export comptime ATTR_TARGET_CONVERTED = 1_u8

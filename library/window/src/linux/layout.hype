@@ -1,10 +1,9 @@
 //! What the keys of a person's layout give, by libxkbcommon.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.ops.Destroy
 use core.target
-use core.target.Os
 use keyboard.{Key, KeyPress, KeyState, Modifiers}
 use linux.keys.{code_of, key_of}
 use platform.linux.{system, xkbcommon}

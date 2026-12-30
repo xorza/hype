@@ -3,9 +3,9 @@
 
 use formatter.expression.value
 use formatter.item.file
-use formatter.list.{Brackets, Items, comma_list}
+use formatter.list.comma_list
 use gap.Gap
-use layout.{GroupKind, Layout, Mark, Op}
+use layout.{Layout, Mark, Op}
 use source.span.Span
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
@@ -53,7 +53,7 @@ impl Formatter {
             _ => panic("a root is a `File` or a `Hon`"),
         }
         formatter.last_comments()
-        assert(formatter.kind() == TokenKind.Eof)
+        assert(formatter.kind() == .Eof)
         let Formatter(layout:, ..) = formatter.move()
         layout
     }
@@ -75,7 +75,7 @@ impl Formatter {
     fn reach(self: &mut Self, index: usize) {
         let tokens = self.ast.tokens()
         mut index = index
-        while tokens.kind_at(index) == TokenKind.Newline {
+        while tokens.kind_at(index) == .Newline {
             index += 1
         }
         self.next = TokenId.new(index)
@@ -91,7 +91,7 @@ impl Formatter {
     pub fn take_any(self: &mut Self) {
         self.comments()
         let span = self.ast.tokens().span(self.text, self.next)
-        self.layout.push(Op.Text(span))
+        self.layout.push(.Text(span))
         self.pass()
     }
 
@@ -100,7 +100,7 @@ impl Formatter {
         self.comments()
         let span = self.ast.tokens().span(self.text, self.next)
         let written = self.text[span.start()..span.end()].trim_ascii().len()
-        self.layout.push(Op.Text(Span.new(span.start(), span.start() + written)))
+        self.layout.push(.Text(Span.new(span.start(), span.start() + written)))
         self.pass()
     }
 
@@ -136,32 +136,32 @@ impl Formatter {
     /// Writes the next token, a comma, right after what is before it: a comment between them stands
     /// after it.
     pub fn comma(self: &mut Self) {
-        assert(self.kind() == TokenKind.Comma)
-        self.layout.push(Op.Token(TokenKind.Comma))
+        assert(self.kind() == .Comma)
+        self.layout.push(.Token(.Comma))
         self.skip_comma()
     }
 
     /// Goes past a comma that is not written as it stands.
     pub fn skip_comma(self: &mut Self) {
-        if self.kind() == TokenKind.Comma {
+        if self.kind() == .Comma {
             self.reach(self.next.index() + 1)
         }
     }
 
     /// Writes the word that a name of a pattern has, or the brackets around several.
     pub fn binding_word(self: &mut Self) {
-        self.eat_word(TokenKind.KwLet)
-        self.eat_word(TokenKind.KwMut)
+        self.eat_word(.KwLet)
+        self.eat_word(.KwMut)
     }
 
     pub fn space(self: &mut Self) {
-        self.layout.push(Op.Space)
+        self.layout.push(.Space)
     }
 
     /// Writes the comment that stands on the line of the last token.
     pub fn trailing(self: &mut Self) {
         if self.gap.take_trailing() is Some(comment) {
-            self.layout.push(Op.Trailing(comment.at))
+            self.layout.push(.Trailing(comment.at))
         }
     }
 
@@ -171,8 +171,8 @@ impl Formatter {
         self.trailing()
         loop {
             let comment = self.gap.take() else { break }
-            self.layout.push(Op.Comment(comment.at))
-            self.layout.push(Op.Hard(self.gap.is_blank_next()))
+            self.layout.push(.Comment(comment.at))
+            self.layout.push(.Hard(self.gap.is_blank_next()))
         }
     }
 
@@ -185,7 +185,7 @@ impl Formatter {
                 return false
             }
             before -= 1
-            if tokens.kind_at(before) != TokenKind.Newline {
+            if tokens.kind_at(before) != .Newline {
                 break
             }
         }
@@ -199,8 +199,8 @@ impl Formatter {
         mut is_blank = self.gap.is_blank_next()
         loop {
             let comment = self.gap.take() else { break }
-            self.layout.push(Op.Hard(is_blank))
-            self.layout.push(Op.Comment(comment.at))
+            self.layout.push(.Hard(is_blank))
+            self.layout.push(.Comment(comment.at))
             is_blank = self.gap.is_blank_next()
         }
     }
@@ -213,14 +213,14 @@ impl Formatter {
             self.space()
             return
         }
-        self.layout.push(Op.Hard(self.gap.is_blank_next()))
+        self.layout.push(.Hard(self.gap.is_blank_next()))
     }
 
     /// A line end the group around it may take, else a space or nothing.
     pub fn line(self: &mut Self, is_spaced: bool) {
         self.trailing()
         if !self.is_in_subst {
-            self.layout.push(Op.Line(is_spaced:, is_blank: false))
+            self.layout.push(.Line(is_spaced:, is_blank: false))
         } else if is_spaced {
             self.space()
         }
@@ -230,7 +230,7 @@ impl Formatter {
     /// they leave it on one line.
     pub fn open(self: &mut Self) -> Mark {
         self.comments()
-        self.layout.open(GroupKind.Whole)
+        self.layout.open(.Whole)
     }
 
     pub fn close(self: &mut Self, mark: Mark, tail: Option<Mark>) {
@@ -238,7 +238,7 @@ impl Formatter {
     }
 
     pub fn indent(self: &mut Self) {
-        self.layout.push(Op.Indent(1))
+        self.layout.push(.Indent(1))
     }
 
     /// A list that is written anew, up to `closer`: `count` items, each by `item`, a comma and `gap` between two.
@@ -249,25 +249,25 @@ impl Formatter {
         closer: TokenKind,
         item: &fn(&mut Self, usize),
     ) {
-        let group = self.layout.open(GroupKind.Whole)
-        self.layout.push(Op.Indent(1))
-        self.layout.push(Op.Line(is_spaced: false, is_blank: false))
+        let group = self.layout.open(.Whole)
+        self.layout.push(.Indent(1))
+        self.layout.push(.Line(is_spaced: false, is_blank: false))
         for nth in 0..count {
             if nth > 0 {
-                self.layout.push(Op.Token(TokenKind.Comma))
+                self.layout.push(.Token(.Comma))
                 self.layout.push(gap)
             }
             item(self, nth)
         }
-        self.layout.push(Op.CommaIfBroken)
-        self.layout.push(Op.Dedent(1))
-        self.layout.push(Op.Line(is_spaced: false, is_blank: false))
+        self.layout.push(.CommaIfBroken)
+        self.layout.push(.Dedent(1))
+        self.layout.push(.Line(is_spaced: false, is_blank: false))
         self.layout.close(group, None)
-        self.layout.push(Op.Token(closer))
+        self.layout.push(.Token(closer))
     }
 
     pub fn dedent(self: &mut Self) {
-        self.layout.push(Op.Dedent(1))
+        self.layout.push(.Dedent(1))
     }
 }
 
@@ -276,7 +276,7 @@ fn hon(f: &mut Formatter, id: NodeId) {
     match f.node(id) {
         .Call(callee:, args:, ..) if !f.ast.list(args).is_empty() => {
             value(f, callee)
-            comma_list(f, TokenKind.LParen, args, Brackets.Lines, Items.Argument).drop()
+            comma_list(f, .LParen, args, .Lines, .Argument).drop()
         },
         _ => value(f, id),
     }

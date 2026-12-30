@@ -5,7 +5,6 @@ use args.arg.Arg
 use args.args.Args
 use core.mem.replace
 use core.target
-use core.target.Os
 use pad_hand
 use platform.linux.wayland_protocol.WlSurface
 use std.env.Env
@@ -13,13 +12,11 @@ use std.out.Out
 use std.terminal.Terminal
 use std.threads.Threads
 use text_hand
-use window.cursor.Cursor
 use window.desktop.Desktop
 use window.desktop_error.DesktopError
-use window.feature.Feature
 use window.file_dialog.{FileDialog, FileDialogKind, FileFilter}
 use window.geometry.Points
-use window.keyboard.{KeyPress, KeyState, Modifiers}
+use window.keyboard.{KeyPress, Modifiers}
 use window.macos.menu_bar
 use window.macos.menu_bar.{Menu, MenuChoice, MenuItem, MenuKey}
 use window.pointer.Place
@@ -54,20 +51,20 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
             ),
         )?
         defer window.move().close(session)
-        Out.print("Cursors ${session.has(Feature.Cursors)}")
-        Out.print("PointerWarp ${session.has(Feature.PointerWarp)}")
-        Out.print("Clipboard ${session.has(Feature.Clipboard)}")
-        Out.print("TextInput ${session.has(Feature.TextInput)}")
-        Out.print("DroppedFiles ${session.has(Feature.DroppedFiles)}")
+        Out.print("Cursors ${session.has(.Cursors)}")
+        Out.print("PointerWarp ${session.has(.PointerWarp)}")
+        Out.print("Clipboard ${session.has(.Clipboard)}")
+        Out.print("TextInput ${session.has(.TextInput)}")
+        Out.print("DroppedFiles ${session.has(.DroppedFiles)}")
         if asked.pads {
-            Out.print("Gamepads ${session.has(Feature.Gamepads)}")
+            Out.print("Gamepads ${session.has(.Gamepads)}")
             session.listen_to_pads()
         }
         if asked.menus {
             show_menus(session, false)
         }
         if asked.dialogs is Some(_) {
-            Out.print("FileDialogs ${session.has(Feature.FileDialogs)}")
+            Out.print("FileDialogs ${session.has(.FileDialogs)}")
         }
         let waker = session.waker()
         mut is_woken = false
@@ -125,7 +122,7 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
                 .Key(press:, ..) => {
                     let KeyPress(state:, key:, shortcut:, code:, modifiers:, ..) = *press
                     Out.print("Key ${state} ${key} ${shortcut} ${code} ${modifiers}")
-                    if state == KeyState.Pressed && code is .Function(number) {
+                    if state == .Pressed && code is .Function(number) {
                         if asked.two && number == 2 {
                             if replace(&mut second, None) is Some(second) {
                                 second.move().close(session)
@@ -136,7 +133,7 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
                             ask_files(number, folder, &window, session)
                             return Ok(())
                         }
-                        comptime if target.os == Os.Windows {
+                        comptime if target.os == .Windows {
                             if asked.pads {
                                 let result = pad_hand.obey(heap, number, &mut pad)
                                 if result < 0 {
@@ -211,7 +208,7 @@ fn tell_with{Out}(modifiers: Modifiers, what: String) {
 
 /// As one does that presents before it is told to draw. No picture comes with it.
 fn present_at_once(window: &Window, session: &mut Session) {
-    comptime if target.os == Os.Linux {
+    comptime if target.os == .Linux {
         if window.surface(session).system() is .Wayland(surface:, ..) {
             unsafe { WlSurface(proxy: surface).commit() }
         }
@@ -228,14 +225,14 @@ fn ask_files(number: u32, folder: &Str, window: &Window, session: &mut Session) 
         FileFilter(name: "All é", extensions: &[]),
     ]
     let dialog = match number {
-        1 => FileDialog(kind: FileDialogKind.Open, title: "Which é?", filters: &filters, folder:),
-        2 => FileDialog(kind: FileDialogKind.OpenMany, folder:),
+        1 => FileDialog(kind: .Open, title: "Which é?", filters: &filters, folder:),
+        2 => FileDialog(kind: .OpenMany, folder:),
         3 => {
             let kind = FileDialogKind.Save("a b.png")
             FileDialog(kind: kind.move(), title: "Where?", filters: &filters[..1], folder:)
         },
-        5 => FileDialog(kind: FileDialogKind.Folder, folder:, filters: &filters),
-        6 => FileDialog(kind: FileDialogKind.OpenMany),
+        5 => FileDialog(kind: .Folder, folder:, filters: &filters),
+        6 => FileDialog(kind: .OpenMany),
         _ => return,
     }
     window.ask_files(session, &dialog)
@@ -243,16 +240,16 @@ fn ask_files(number: u32, folder: &Str, window: &Window, session: &mut Session) 
 
 /// Menus of two depths, and one of nothing but what `is_changed` says.
 fn show_menus(session: &mut Session, is_changed: bool) {
-    comptime if target.os == Os.Macos {
+    comptime if target.os == .Macos {
         let deep = [
             MenuItem.Choice(MenuChoice(id: 3, title: "é", is_checked: true)),
-            MenuItem.Choice(MenuChoice(id: 4, title: "Not now", is_enabled: false)),
+            .Choice(MenuChoice(id: 4, title: "Not now", is_enabled: false)),
         ]
         let file = [
             MenuItem.Choice(MenuChoice(id: 1, title: "Open", key: Some(MenuKey(key: 'o')))),
-            MenuItem.Line,
-            MenuItem.Under(Menu(title: "More", items: &deep)),
-            MenuItem.Choice(
+            .Line,
+            .Under(Menu(title: "More", items: &deep)),
+            .Choice(
                 MenuChoice(
                     id: 2,
                     title: "Change",
@@ -277,8 +274,8 @@ fn show_menus(session: &mut Session, is_changed: bool) {
 
 fn obey{Out}(heap: Heap, number: u32, window: &Window, session: &mut Session) {
     match number {
-        1 => window.set_cursor(session, Cursor.Text),
-        2 => window.set_cursor(session, Cursor.Hidden),
+        1 => window.set_cursor(session, .Text),
+        2 => window.set_cursor(session, .Hidden),
         3 => window.warp_pointer(session, Place(x: 10.5, y: 20.0)),
         5 => {
             mut text = String.new(heap)

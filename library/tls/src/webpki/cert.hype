@@ -30,20 +30,20 @@ pub struct Cert {
 
 impl Cert {
     pub fn for_trust_anchor(cert_der: &[u8]) -> Result<Cert, Error> {
-        Cert.from_input(cert_der, UnknownExtensionPolicy.IgnoreCritical)
+        Cert.from_input(cert_der, .IgnoreCritical)
     }
 
     pub fn from_der(cert_der: &[u8]) -> Result<Cert, Error> {
-        Cert.from_input(cert_der, UnknownExtensionPolicy.Strict)
+        Cert.from_input(cert_der, .Strict)
     }
 
     fn from_input(cert_der: &[u8], ext_policy: UnknownExtensionPolicy) -> Result<Cert, Error> {
         mut outer = Reader.new(cert_der)
         // limited to SEQUENCEs of size 2^16 or less.
-        mut signed = der.nested(&mut outer, der.SEQUENCE, Error.TrailingData)?
+        mut signed = der.nested(&mut outer, der.SEQUENCE, .TrailingData)?
         let signed_data = SignedData.from_der(&mut signed)?
-        signed.end(Error.TrailingData)?
-        outer.end(Error.TrailingData)?
+        signed.end(.TrailingData)?
+        outer.end(.TrailingData)?
 
         mut tbs = Reader.new(signed_data.value)
         version3(&mut tbs)?
@@ -52,7 +52,7 @@ impl Cert {
 
         let signature = der.expect_tag(&mut tbs, der.SEQUENCE)?
         if signature != signed_data.algorithm {
-            fail Error.SignatureAlgorithmMismatch
+            fail .SignatureAlgorithmMismatch
         }
 
         let issuer = der.expect_tag(&mut tbs, der.SEQUENCE)?
@@ -87,24 +87,20 @@ impl Cert {
         // - https://github.com/golang/go/issues/52319
         // - https://github.com/openssl/openssl/issues/20877
         if !tbs.at_end() {
-            mut tagged = der.nested(
-                &mut tbs,
-                der.CONTEXT_SPECIFIC_CONSTRUCTED_3,
-                Error.TrailingData,
-            )?
-            mut extensions = der.nested(&mut tagged, der.SEQUENCE, Error.TrailingData)?
+            mut tagged = der.nested(&mut tbs, der.CONTEXT_SPECIFIC_CONSTRUCTED_3, .TrailingData)?
+            mut extensions = der.nested(&mut tagged, der.SEQUENCE, .TrailingData)?
             while !extensions.at_end() {
-                mut extension = der.nested(&mut extensions, der.SEQUENCE, Error.TrailingData)?
+                mut extension = der.nested(&mut extensions, der.SEQUENCE, .TrailingData)?
                 cert = remember_cert_extension(
                     cert,
                     &Extension.from_der(&mut extension)?,
                     ext_policy,
                 )?
-                extension.end(Error.TrailingData)?
+                extension.end(.TrailingData)?
             }
-            tagged.end(Error.TrailingData)?
+            tagged.end(.TrailingData)?
         }
-        tbs.end(Error.TrailingData)?
+        tbs.end(.TrailingData)?
         Ok(cert)
     }
 }
@@ -112,17 +108,13 @@ impl Cert {
 // mozilla::pkix supports v1, v2, v3, and v4, including both the implicit (correct) and explicit (incorrect) encoding of v1.
 // We allow only v3.
 fn version3(input: &mut Reader) -> Result<(), Error> {
-    mut tagged = der.nested(
-        input,
-        der.CONTEXT_SPECIFIC_CONSTRUCTED_0,
-        Error.UnsupportedCertVersion,
-    )?
+    mut tagged = der.nested(input, der.CONTEXT_SPECIFIC_CONSTRUCTED_0, .UnsupportedCertVersion)?
     let version = der.read_u8(&mut tagged)?
     if version != 2 {
         // v3
-        fail Error.UnsupportedCertVersion
+        fail .UnsupportedCertVersion
     }
-    tagged.end(Error.UnsupportedCertVersion)
+    tagged.end(.UnsupportedCertVersion)
 }
 
 pub fn lenient_certificate_serial_number(input: &mut Reader) -> Result<(), Error> {
@@ -152,10 +144,10 @@ fn remember_cert_extension(
 
     if extension.id == &SCT_LIST_OID {
         if cert.has_scts {
-            fail Error.ExtensionValueInvalid
+            fail .ExtensionValueInvalid
         }
         der.expect_tag(&mut value, der.OCTET_STRING)?.drop()
-        value.end(Error.BadDer)?
+        value.end(.BadDer)?
         cert.has_scts = true
         return Ok(cert)
     }
@@ -183,7 +175,7 @@ fn remember_cert_extension(
     // The extension value has already been set, indicating that we encountered it more than once in our serialized data.
     // That's invalid!
     if is_there {
-        fail Error.ExtensionValueInvalid
+        fail .ExtensionValueInvalid
     }
     let contents = if id == 15 {
         // Unlike the other extensions we remember KU is a BitString and not a Sequence.
@@ -192,7 +184,7 @@ fn remember_cert_extension(
         // All other remembered certificate extensions are wrapped in a Sequence.
         der.expect_tag(&mut value, der.SEQUENCE)?
     }
-    value.end(Error.BadDer)?
+    value.end(.BadDer)?
     match id {
         15 => cert.has_key_usage = true,
         17 => cert.subject_alt_name = Some(contents),

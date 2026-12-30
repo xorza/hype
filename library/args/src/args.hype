@@ -91,10 +91,8 @@ export trait Args {
 pub fn args_of_env{Env}(heap: Heap, about: &About) -> Result<&[&Str], Stop> {
     match Env.args() {
         Ok(args) => if args.is_empty() { Ok(args) } else { Ok(&args[1..]) },
-        Err(error) => fail Stop.Wrong(
-            error: UsageError.NotUtf8(error.index),
-            command: String.from(heap, about.name),
-        ),
+        Err(error) =>
+            fail .Wrong(error: .NotUtf8(error.index), command: String.from(heap, about.name)),
     }
 }
 
@@ -150,7 +148,7 @@ fn field_of<T: Value>(heap: Heap, parts: &mut Parts) -> Result<Option<T>, UsageE
         Err(nth) => {
             mut takes = String.new(heap)
             T.takes(&mut Writer.new(|part| takes.append(part)))
-            fail UsageError.WrongValue(
+            fail .WrongValue(
                 name: String.from(heap, &parts.shape.parts[at]),
                 takes: takes.move(),
                 text: String.from(heap, texts[nth]),

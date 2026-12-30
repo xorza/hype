@@ -9,20 +9,18 @@ use check.name.named_before_dot
 use check.pending.Inferred
 use check.traits.{no_method, trait_candidates, trait_method_of_type}
 use hir.ExprId
-use program.audience.{Audience, sees}
+use program.audience.sees
 use program.def.DefId
-use program.error.{FieldsOwner, SemaError}
-use program.error.resolve_error.{ArgOf, ResolveError}
+use program.error.FieldsOwner
 use program.impl_block.{Owner, OwnerRef}
 use program.reported.Reported
-use program.ty.{Arg, ArgsId, NO_MARKS, TyId, TyKind, VarKind}
+use program.ty.{ArgsId, NO_MARKS, TyId, TyKind}
 use program.types.NO_ARGS
 use resolve.{MarkedArg, Named, types}
 use resolve.types.{array_ty, param_before_dot}
 use syntax.node.NodeId
 use syntax.number_type.IntType
 use syntax.token.TokenId
-use value.ValueTy
 use value.symbol.Symbol
 
 /// The struct or enum that stands at `base`, before the dot of a callee, where a type
@@ -37,7 +35,7 @@ local fn type_before_dot(
         if ty == checker.error {
             return Some(Err(checker.names.assert_reported()))
         }
-        return Some(Ok((before: BeforeDot.Param(ty), stated: StatedArgs.Unstated)))
+        return Some(Ok((before: .Param(ty), stated: .Unstated)))
     }
     let (named:, stated: written) = named_before_dot(checker, base)?
     Some(match named {
@@ -93,7 +91,7 @@ fn args_before_dot(
         .Slice | .Ptr(..) => panic("a slice and a pointer have no name before a dot"),
         .Effect(..) => if written.first() is Some(_) {
             let at = checker.names.at(base)
-            fail checker.names.error(SemaError.Resolve(ResolveError.NotGeneric(at)))
+            fail checker.names.error(.Resolve(.NotGeneric(at)))
         } else {
             Ok(NO_ARGS)
         },
@@ -135,27 +133,27 @@ local fn constant_of(
 
 /// The argument that the type `ty` is to the block of every integer.
 local fn integer_args(checker: &mut Checker, ty: IntType) -> StatedArgs {
-    let ty = checker.names.intern(TyKind.Int(ty))
-    StatedArgs.Own(checker.names.program.types.args.intern(&[Arg.Ty(ty)]))
+    let ty = checker.names.intern(.Int(ty))
+    StatedArgs.Own(checker.names.program.types.args.intern(&[.Ty(ty)]))
 }
 
 /// Whose blocks hold what is named after `named` and a dot: `None` of what has no block.
 local fn owner_named(checker: &mut Checker, named: Named) -> Option<Owner> {
     let kind = match named {
         .Def(def) => return match checker.names.program.defs[def].kind {
-            .Struct | .Enum => Some(Owner.Adt(def)),
-            .Effect => Some(Owner.Effect(def)),
+            .Struct | .Enum => Some(.Adt(def)),
+            .Effect => Some(.Effect(def)),
             _ => None,
         },
-        .Builtin(.ArrayTy) => return Some(Owner.ArrayTy),
-        .Builtin(.StrTy) => return Some(Owner.StrTy),
-        .Builtin(.Number(.Int(_))) => return Some(Owner.Integer),
+        .Builtin(.ArrayTy) => return Some(.ArrayTy),
+        .Builtin(.StrTy) => return Some(.StrTy),
+        .Builtin(.Number(.Int(_))) => return Some(.Integer),
         .Builtin(.Number(.Float(ty))) => TyKind.Float(ty),
-        .Builtin(.Bool) => TyKind.Bool,
-        .Builtin(.Char) => TyKind.Char,
+        .Builtin(.Bool) => .Bool,
+        .Builtin(.Char) => .Char,
         .Builtin(_) | .Module(..) | .Variant(..) => return None,
     }
-    Some(Owner.Builtin(checker.names.intern(kind)))
+    Some(.Builtin(checker.names.intern(kind)))
 }
 
 /// The type of the values and their number of the `Array` at `base`, before the function `name`:
@@ -168,30 +166,28 @@ fn array_args(
 ) -> Result<ArgsId, Reported> {
     let symbol = checker.names.symbol(name)
     let program = &*checker.names.program
-    let own = program.members.of_type(Owner.ArrayTy, symbol)
+    let own = program.members.of_type(.ArrayTy, symbol)
     let ty = match written, own {
         .Own(args), _ => return Ok(args),
         .Unstated, Some(def) => {
             let types = &mut checker.names.program.types
-            let elem = checker.body.infer.fresh(VarKind.Any, types)
-            let len = checker.body.infer.fresh_value(ValueTy.Int(IntType.Usize), &mut types.values)
-            let args = types.args.intern(&[Arg.Ty(elem), Arg.Value(len)])
+            let elem = checker.body.infer.fresh(.Any, types)
+            let len = checker.body.infer.fresh_value(.Int(.Usize), &mut types.values)
+            let args = types.args.intern(&[.Ty(elem), .Value(len)])
             checker.body.pending.inferred.push(Inferred(def:, args:, node: base))
             let at = checker.names.at(base)
-            checker.body.pending.held.push(
-                MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:),
-            )
+            checker.body.pending.held.push(MarkedArg(ty: elem, of: .Element, marks: NO_MARKS, at:))
             return Ok(args)
         },
         _, _ => {
             let written = written.first().map(|written| written.args)
-            array_ty(&mut checker.names, written, Audience.Module, base)
+            array_ty(&mut checker.names, written, .Module, base)
         },
     }
     let ty = checker.names.in_instance(ty)
     match checker.kind(ty) {
         .ArrayTy(elem:, len:) if elem != checker.error =>
-            Ok(checker.names.program.types.args.intern(&[Arg.Ty(elem), Arg.Value(len)])),
+            Ok(checker.names.program.types.args.intern(&[.Ty(elem), .Value(len)])),
         _ => fail checker.names.assert_reported(),
     }
 }
@@ -212,9 +208,9 @@ local fn function_of_effect(
     }
     if written.first() is Some(_) {
         let at = checker.names.at(node)
-        return Some(Err(checker.names.error(SemaError.Resolve(ResolveError.NotGeneric(at)))))
+        return Some(Err(checker.names.error(.Resolve(.NotGeneric(at)))))
     }
-    Some(own_method(checker, owner, FieldsOwner.Def(effect_def), NO_ARGS, method, node))
+    Some(own_method(checker, owner, .Def(effect_def), NO_ARGS, method, node))
 }
 
 /// Whether `symbol` is a function of the type `ty` itself, `owner`, for the module being checked:

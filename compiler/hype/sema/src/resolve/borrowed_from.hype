@@ -4,9 +4,7 @@
 use collections.id.Id
 use program.adt_region.surely_refers
 use program.def.DefId
-use program.error.SemaError
-use program.error.borrow_error.{BorrowError, FromWhy}
-use program.error.resolve_error.ResolveError
+use program.error.borrow_error.FromWhy
 use program.module.ModuleId
 use program.reported.Reported
 use program.result_source.{NO_SOURCES, ResultSource, sources_meant}
@@ -72,15 +70,13 @@ local fn named_sources(
                 let nodes = Vec<NodeId>.new(resolver.program.heap)
                 return Ok(Some(NamedSources(sources: NO_SOURCES, nodes: nodes.move())))
             },
-            .Static => fail resolver.error(
-                SemaError.Borrow(BorrowError.From(why: FromWhy.StaticBeside, at:)),
-            ),
+            .Static => fail resolver.error(.Borrow(.From(why: .StaticBeside, at:))),
             .Inner(param) => (node: param, names_inner: true),
             _ => (node: written, names_inner: false),
         }
         let position = position_of(resolver, params, node) else {
             let name = resolver.symbol(resolver.first_token(node))
-            fail resolver.error(SemaError.Borrow(BorrowError.From(why: FromWhy.NoParam(name), at:)))
+            fail resolver.error(.Borrow(.From(why: .NoParam(name), at:)))
         }
         let token = resolver.first_token(node)
         if position >= params.names.len() {
@@ -91,10 +87,10 @@ local fn named_sources(
         }
         if named.iter().find(|each| each.source.param() == position) is Some(first) {
             let first = resolver.at(first.node)
-            fail resolver.error(SemaError.Resolve(ResolveError.WrittenTwice(at:, first:)))
+            fail resolver.error(.Resolve(.WrittenTwice(at:, first:)))
         }
         if refused(resolver, params, node, names_inner, position) is Some(why) {
-            fail resolver.error(SemaError.Borrow(BorrowError.From(why:, at:)))
+            fail resolver.error(.Borrow(.From(why:, at:)))
         }
         let source = if names_inner {
             ResultSource.Inner(position)
@@ -145,16 +141,16 @@ fn refused(
     if position >= params.names.len() {
         let effect_def = params.effects[position - params.names.len()]
         return if names_inner {
-            Some(FromWhy.InnerEffect(effect_def))
+            Some(.InnerEffect(effect_def))
         } else if is_shared_effect(resolver.program, effect_def) {
             None
         } else {
-            Some(FromWhy.Effect(effect_def))
+            Some(.Effect(effect_def))
         }
     }
     let is_self = position == 0 && resolver.token_text(resolver.first_token(node)) == "self"
-    if is_self && params.of == FromOf.Operation {
-        return Some(FromWhy.Implementation)
+    if is_self && params.of == .Operation {
+        return Some(.Implementation)
     }
     match resolver.program.types[params.tys[position]] {
         .Ref(..) | .Error => None,
@@ -181,10 +177,10 @@ local fn held_sources(
     let whole = resolver.at_run(resolver.nth(from, 0), resolver.nth(from, from.len() - 1))
     let (why:, at:) = match fault {
         .NoResult => (why: FromWhy.NoResult, at: whole),
-        .NoReference(nth:, ty:) => (why: FromWhy.NoReference(ty), at: resolver.at(nodes[nth])),
-        .Known => (why: FromWhy.Known, at: whole),
+        .NoReference(nth:, ty:) => (why: .NoReference(ty), at: resolver.at(nodes[nth])),
+        .Known => (why: .Known, at: whole),
     }
-    fail resolver.error(SemaError.Borrow(BorrowError.From(why:, at:)))
+    fail resolver.error(.Borrow(.From(why:, at:)))
 }
 
 /// Reports a declaration of the parameters `params`, of the types `tys`, and the result `returned`, which
@@ -213,9 +209,7 @@ local fn reports_several(
     }
     let sources = program.types.result_sources.intern(&sure)
     let file = resolver.scope.file
-    resolver
-        .error(SemaError.Borrow(BorrowError.SeveralSources(file:, params:, ret:, sources:)))
-        .drop()
+    resolver.error(.Borrow(.SeveralSources(file:, params:, ret:, sources:))).drop()
     true
 }
 
@@ -240,7 +234,7 @@ local fn fn_from(
         let sources = &resolver.program.types.result_sources[sources]
         if !sources.iter().any(|source| source.param() == nth) {
             let at = resolver.at_token(name)
-            fail resolver.error(SemaError.Borrow(BorrowError.From(why: FromWhy.Unnamed, at:)))
+            fail resolver.error(.Borrow(.From(why: .Unnamed, at:)))
         }
     }
     let module = resolver.scope.module
@@ -253,12 +247,12 @@ local fn fn_from(
             )
         }
         let written = OpenFn(params: types.params, ret: types.ret, from:)
-        return Ok(FnSources.Open(resolver.program.types.open_fns.intern(written)))
+        return Ok(.Open(resolver.program.types.open_fns.intern(written)))
     }
     let written = DeclaredTypes.of_fn(&tys[..names.len()], types.ret)
     let sources = held_sources(resolver, returned.from, named.move(), written)?
     reports_several(resolver, params, types.params, returned, sources).drop()
-    Ok(FnSources.Settled(sources))
+    Ok(.Settled(sources))
 }
 
 /// Tells what is wrong with the `fn` types that the declarations write, `written`.

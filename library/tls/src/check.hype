@@ -7,7 +7,7 @@ use msgs.message.Message
 
 pub fn inappropriate_message(message: &Message) -> Error {
     match &message.payload {
-        .Handshake(parsed:, ..) => Error.InappropriateHandshakeMessage(parsed.handshake_type()),
-        _ => Error.InappropriateMessage(message.content_type()),
+        .Handshake(parsed:, ..) => .InappropriateHandshakeMessage(parsed.handshake_type()),
+        _ => .InappropriateMessage(message.content_type()),
     }
 }

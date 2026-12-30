@@ -1,7 +1,7 @@
 //! Values that are read from `.hon`.
 
 use core.number.{Parse, parse_digits}
-use cursor.{Cursor, Rules, is_digit}
+use cursor.{Cursor, is_digit}
 use name.TypeName
 use read_error.{Kind, ReadError, ReadErrorKind}
 use source.{Found, Source, Tag}
@@ -27,7 +27,7 @@ struct Written {
 impl HonSource {
     pub fn new(heap: Heap, text: &Str) -> HonSource {
         HonSource(
-            cursor: Cursor.new(heap, text, Rules.Hon),
+            cursor: Cursor.new(heap, text, .Hon),
             plain: String.new(heap),
             bare: Vec.new(heap),
         )
@@ -45,7 +45,7 @@ impl HonSource {
             }
             let c = text[at..].chars().next() else { continue }
             if c.is_hidden() && !text[at..].starts_with("\r\n") {
-                fail ReadError.new(self.cursor.heap, ReadErrorKind.Hidden, at)
+                fail ReadError.new(self.cursor.heap, .Hidden, at)
             }
         }
         Ok(())
@@ -59,11 +59,7 @@ impl HonSource {
     fn other(self: &Self, expected: Kind) -> ReadError {
         let starts_value = self.cursor.peek() is Some(byte) &&
             (is_word(byte) || byte is 0x22 | 0x27 | 0x28 | 0x2d | 0x5b)
-        if starts_value {
-            self.cursor.error(ReadErrorKind.WrongKind(expected))
-        } else {
-            self.cursor.broken()
-        }
+        if starts_value { self.cursor.error(.WrongKind(expected)) } else { self.cursor.broken() }
     }
 
     /// The name that is next, and empty where none is.
@@ -115,7 +111,7 @@ impl HonSource {
 
     /// The type that is next is not `name`.
     fn other_type(self: &Self, name: &TypeName) -> ReadError {
-        let error = self.other(Kind.TypeName)
+        let error = self.other(.TypeName)
         if error.kind() is .WrongKind(_) {
             error.move().expecting(self.cursor.heap, name.own)
         } else {
@@ -167,7 +163,7 @@ impl HonSource {
         } else {
             self.digits_of(10)?
             if self.plain.len() > 1 && self.plain.as_str().starts_with("0") {
-                fail ReadError.new(self.cursor.heap, ReadErrorKind.Malformed, at)
+                fail ReadError.new(self.cursor.heap, .Malformed, at)
             }
             if self.cursor.eat(0x2e) {
                 is_whole = false
@@ -191,9 +187,9 @@ impl HonSource {
 
     /// Reads a whole number: how far it is from zero.
     fn whole(self: &mut Self) -> Result<(written: Written, magnitude: u64), ReadError> {
-        let written = self.number(Kind.WholeNumber)?
+        let written = self.number(.WholeNumber)?
         if !written.is_whole {
-            let kind = ReadErrorKind.WrongKind(Kind.WholeNumber)
+            let kind = ReadErrorKind.WrongKind(.WholeNumber)
             fail ReadError.new(self.cursor.heap, kind, written.at)
         }
         let magnitude = parse_digits(&self.plain, written.base) catch _ {
@@ -203,14 +199,14 @@ impl HonSource {
     }
 
     fn past_range(self: &Self, written: Written) -> ReadError {
-        ReadError.new(self.cursor.heap, ReadErrorKind.OutOfRange, written.at)
+        ReadError.new(self.cursor.heap, .OutOfRange, written.at)
     }
 
     /// Reads a number that may have a point.
     fn decimal(self: &mut Self) -> Result<Written, ReadError> {
-        let written = self.number(Kind.Number)?
+        let written = self.number(.Number)?
         if written.base != 10 {
-            fail ReadError.new(self.cursor.heap, ReadErrorKind.Malformed, written.at)
+            fail ReadError.new(self.cursor.heap, .Malformed, written.at)
         }
         Ok(written)
     }
@@ -294,7 +290,7 @@ impl HonSource {
             fail self.cursor.broken()
         }
         let c = if value <= max { char.checked_from(value) } else { None }
-        Ok(c else { fail ReadError.new(self.cursor.heap, ReadErrorKind.Malformed, start) })
+        Ok(c else { fail ReadError.new(self.cursor.heap, .Malformed, start) })
     }
 }
 
@@ -323,16 +319,14 @@ impl Source for HonSource {
         } else if self.eat_name("false") {
             Ok(false)
         } else {
-            fail self.other(Kind.Bool)
+            fail self.other(.Bool)
         }
     }
 
     fn byte(self: &mut Self) -> Result<u8, ReadError> {
         let at = self.at()
         let value = self.unsigned()?
-        Ok(u8.checked_from(value) else {
-            fail ReadError.new(self.cursor.heap, ReadErrorKind.OutOfRange, at)
-        })
+        Ok(u8.checked_from(value) else { fail ReadError.new(self.cursor.heap, .OutOfRange, at) })
     }
 
     fn unsigned(self: &mut Self) -> Result<u64, ReadError> {
@@ -374,7 +368,7 @@ impl Source for HonSource {
     fn character(self: &mut Self) -> Result<char, ReadError> {
         self.cursor.skip_space()
         if !self.cursor.eat(0x27) {
-            fail self.other(Kind.Char)
+            fail self.other(.Char)
         }
         let c = self.quoted(0x27)?
         let c = c else { fail self.cursor.broken() }
@@ -387,7 +381,7 @@ impl Source for HonSource {
     fn text(self: &mut Self) -> Result<String, ReadError> {
         self.cursor.skip_space()
         if !self.cursor.eat(0x22) {
-            fail self.other(Kind.Text)
+            fail self.other(.Text)
         }
         self.plain.clear()
         loop {
@@ -411,9 +405,9 @@ impl Source for HonSource {
     }
 
     fn digits(self: &mut Self) -> Result<String, ReadError> {
-        let written = self.number(Kind.Number)?
+        let written = self.number(.Number)?
         if written.base != 10 {
-            fail ReadError.new(self.cursor.heap, ReadErrorKind.Malformed, written.at)
+            fail ReadError.new(self.cursor.heap, .Malformed, written.at)
         }
         let sign = if written.is_negative { "-" } else { "" }
         Ok(String.from(self.cursor.heap, "${sign}${self.plain.as_str()}"))
@@ -425,7 +419,7 @@ impl Source for HonSource {
     }
 
     fn list(self: &mut Self) -> Result<usize, ReadError> {
-        self.open(0x5b, Kind.List)?
+        self.open(0x5b, .List)?
         Ok(0)
     }
 
@@ -460,7 +454,7 @@ impl Source for HonSource {
         self.cursor.skip_space()
         let found = self.peek_name()
         if name.own.is_empty() {
-            return self.open(0x28, Kind.Nothing)
+            return self.open(0x28, .Nothing)
         }
         if !is_type(name, found) {
             fail self.other_type(name)
@@ -491,7 +485,7 @@ impl Source for HonSource {
             fail self.cursor.broken()
         }
         let place = place_of(name) else {
-            let error = ReadError.new(self.cursor.heap, ReadErrorKind.Unknown, at)
+            let error = ReadError.new(self.cursor.heap, .Unknown, at)
             fail error.move().in_field(self.cursor.heap, name)
         }
         self.label(name)?
@@ -507,9 +501,9 @@ impl Source for HonSource {
         self.cursor.skip_space()
         let found = self.peek_name()
         if found.is_empty() {
-            fail self.other(Kind.Variant)
+            fail self.other(.Variant)
         }
-        let place = place_of(found) else { fail self.cursor.error(ReadErrorKind.Unknown) }
+        let place = place_of(found) else { fail self.cursor.error(.Unknown) }
         self.cursor.at += found.len()
         Ok(Found(place:, tag_at: None, is_wrapped: false))
     }

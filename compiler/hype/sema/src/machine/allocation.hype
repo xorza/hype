@@ -69,12 +69,12 @@ impl Buffer {
     /// Has `len` bytes: those there stay, and each new one is not set.
     local fn resize(self: &mut Self, len: usize) {
         self.bytes.resize(len, 0)
-        self.marks.resize(len, Mark.Unset)
+        self.marks.resize(len, .Unset)
     }
 
     local fn unset(self: &mut Self, run: Run) {
         for mark in &mut self.marks[run.start()..run.end()] {
-            *mark = Mark.Unset
+            *mark = .Unset
         }
     }
 
@@ -83,7 +83,7 @@ impl Buffer {
         mut left = bits
         for nth in run {
             self.bytes[nth] = u8.from(left & 0xff)
-            self.marks[nth] = Mark.Number
+            self.marks[nth] = .Number
             left = left >> 8
         }
     }
@@ -93,7 +93,7 @@ impl Buffer {
         for nth in 0..run.len() {
             let byte = first + nth
             self.bytes[run.start() + nth] = u8.wrapping_from(word >> 8 * u64.from(byte))
-            self.marks[run.start() + nth] = Mark.OfPointer(u3.from(byte))
+            self.marks[run.start() + nth] = .OfPointer(u3.from(byte))
         }
     }
 
@@ -111,7 +111,7 @@ impl Buffer {
         match marks {
             Some(marks) => to.copy_from(marks),
             None => for mark in to {
-                *mark = Mark.Number
+                *mark = .Number
             },
         }
     }

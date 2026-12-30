@@ -7,7 +7,7 @@ use function.{Function, Origin, Slot, SlotPlace}
 use inst.ValueId
 use live.Live
 use pieces.{Piece, Pieces}
-use variable.{Base, Bytes, Home, Mark, Reach, Shown, Told, Variable}
+use variable.{Bytes, Home, Mark, Shown, Told, Variable}
 use writer.Writer
 
 pub struct Tracker {
@@ -61,24 +61,24 @@ impl Tracker {
         self.addresses.clear()
         self.next.clear()
         self.of_slot.refill(old.slots.len(), None)
-        self.addresses.resize(old.variables.len(), Known.Nothing)
+        self.addresses.resize(old.variables.len(), .Nothing)
         for mark in &old.marks {
             let known = &mut self.addresses[mark.variable.index()]
             if mark.shown is .Address(slot:, offset:) {
                 let at = SlotPlace(slot:, offset:)
                 *known = match *known {
-                    .One(other) if other != at => Known.Several,
-                    .Several => Known.Several,
-                    _ => Known.One(at),
+                    .One(other) if other != at => .Several,
+                    .Several => .Several,
+                    _ => .One(at),
                 }
-            } else if mark.shown != Shown.Nowhere {
-                *known = Known.Several
+            } else if mark.shown != .Nowhere {
+                *known = .Several
             }
         }
         for id in old.variables.ids() {
             mut variable = old.variables[id]
             mut is_settled = false
-            if variable.reach != Reach.Own &&
+            if variable.reach != .Own &&
                     variable.home is None &&
                     self.addresses[id.index()] is .One(at) {
                 variable = variable.reached(at.slot, at.offset)
@@ -133,7 +133,7 @@ impl Tracker {
         for left in pieces.left(slot) {
             if left.common(told) is Some(Bytes(offset:, size:)) {
                 let bytes = Bytes(offset: offset - home.offset, size:)
-                writer.mark(mark.variable, bytes, Shown.Home)
+                writer.mark(mark.variable, bytes, .Home)
             }
         }
     }
@@ -162,7 +162,7 @@ impl Tracker {
             },
             .Copy(to:, size:, ..) if !live.has(old, id) => {
                 let at = old.slot_place(to) else { return }
-                self.tell(at.slot, Bytes(offset: at.offset, size:), Shown.Nowhere, writer)
+                self.tell(at.slot, Bytes(offset: at.offset, size:), .Nowhere, writer)
             },
             _ => { },
         }
@@ -171,7 +171,7 @@ impl Tracker {
     /// Says that a piece is a value from here on.
     pub fn hold(self: &Self, piece: Piece, value: ValueId, writer: &mut Writer) {
         let bytes = Bytes(offset: piece.offset, size: piece.access.bytes())
-        self.tell(piece.slot, bytes, Shown.Value(value), writer)
+        self.tell(piece.slot, bytes, .Value(value), writer)
     }
 
     fn tell(self: &Self, slot: Id<Slot>, bytes: Bytes, shown: Shown, writer: &mut Writer) {
@@ -196,12 +196,11 @@ impl Tracker {
         if made(old, value) is Some(shown) {
             return shown
         }
-        let value = now[value.index()] else { return Shown.Nowhere }
+        let value = now[value.index()] else { return .Nowhere }
         match made(&writer.out, value) {
-            Some(.Address(slot:, offset:)) =>
-                Shown.Address(slot: self.slots[slot.index()], offset:),
+            Some(.Address(slot:, offset:)) => .Address(slot: self.slots[slot.index()], offset:),
             Some(shown) => shown,
-            None => Shown.Value(value),
+            None => .Value(value),
         }
     }
 
@@ -227,8 +226,7 @@ impl Tracker {
             }
             if variable.home is Some(Home(base:, offset:)) {
                 variable.home = match base {
-                    .Slot(slot) =>
-                        slots[slot.index()].map(|slot| Home(base: Base.Slot(slot), offset:)),
+                    .Slot(slot) => slots[slot.index()].map(|slot| Home(base: .Slot(slot), offset:)),
                     .Value(value) =>
                         now[value.index()].map(|value| based(&writer.out, value, offset)),
                     .Name(_) => variable.home,
@@ -248,7 +246,7 @@ impl Tracker {
             while lost < writer.lost.len() && writer.lost[lost].block == id {
                 mut mark = out.marks[writer.lost[lost].mark]
                 mark.before = out.blocks[id].insts.start()
-                mark.shown = Shown.Nowhere
+                mark.shown = .Nowhere
                 self.settle(mark, start, slots, out)
                 lost += 1
             }
@@ -273,8 +271,8 @@ impl Tracker {
         mark.variable = self.numbers[mark.variable.index()] else { return }
         match mark.shown {
             .Address(slot:, offset:) => mark.shown = match slots[slot.index()] {
-                Some(slot) => Shown.Address(slot:, offset:),
-                None => Shown.Nowhere,
+                Some(slot) => .Address(slot:, offset:),
+                None => .Nowhere,
             },
             .Home if out.variables[mark.variable].home is None => return,
             _ => { },
@@ -310,12 +308,12 @@ impl Tracker {
 /// What a value is that is made again wherever it is read, or an address in a slot.
 fn made(function: &Function, value: ValueId) -> Option<Shown> {
     match function.insts[value].op {
-        .Const(bits) => Some(Shown.Const(bits)),
-        .Name(name) => Some(Shown.Name(name)),
-        .Undefined => Some(Shown.Nowhere),
+        .Const(bits) => Some(.Const(bits)),
+        .Name(name) => Some(.Name(name)),
+        .Undefined => Some(.Nowhere),
         _ => {
             let SlotPlace(slot:, offset:) = function.slot_place(value)?
-            Some(Shown.Address(slot:, offset:))
+            Some(.Address(slot:, offset:))
         },
     }
 }
@@ -324,8 +322,8 @@ fn made(function: &Function, value: ValueId) -> Option<Shown> {
 fn based(function: &Function, value: ValueId, offset: u64) -> Home {
     match made(function, value) {
         Some(.Address(slot:, offset: past)) =>
-            Home(base: Base.Slot(slot), offset: past.wrapping_add(offset)),
-        Some(.Name(name)) => Home(base: Base.Name(name), offset:),
-        _ => Home(base: Base.Value(value), offset:),
+            Home(base: .Slot(slot), offset: past.wrapping_add(offset)),
+        Some(.Name(name)) => Home(base: .Name(name), offset:),
+        _ => Home(base: .Value(value), offset:),
     }
 }

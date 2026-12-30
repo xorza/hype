@@ -2,7 +2,7 @@
 //! the first by a path, so a link that another program puts in a folder's place leads it nowhere.
 
 use core.io_error.IoError
-use platform.contract.{Links, Wanted}
+use platform.contract.Wanted
 use platform.folders
 use platform.folders.{Names, OpenFolder}
 
@@ -94,7 +94,7 @@ impl Removal {
                 Ok(folder) => self.levels[at].folder = Some(folder),
                 Err(.NotFound) => return self.forget(at),
                 // Since it was listed, a file or a link took its place.
-                Err(.NotAFolder) if at > 0 => return match self.remove(at, Wanted.File) {
+                Err(.NotAFolder) if at > 0 => return match self.remove(at, .File) {
                     Ok(_) | Err(.NotFound) => self.forget(at),
                     Err(why) => self.let_stay(at, why),
                 },
@@ -106,7 +106,7 @@ impl Removal {
 
     fn open(self: &Self, at: usize) -> Result<OpenFolder, IoError> {
         if at == 0 {
-            return unsafe { OpenFolder.open(self.path, Links.Itself) }
+            return unsafe { OpenFolder.open(self.path, .Itself) }
         }
         let folder = self.folder(at - 1)
         unsafe { folder.open_below(self.name(self.levels[at].name)) }
@@ -133,7 +133,7 @@ impl Removal {
                 Err(why) => return self.pass(why),
             }
             if !entry.is_folder {
-                match unsafe { folder.remove(entry.name, Wanted.File) } {
+                match unsafe { folder.remove(entry.name, .File) } {
                     Ok(_) | Err(.NotFound) => {
                         self.levels[at].has_removed = true
                         continue
@@ -159,7 +159,7 @@ impl Removal {
             // Both are opened by the names that lead to them.
             return self.close(at)
         } else {
-            self.remove(at, Wanted.Folder)
+            self.remove(at, .Folder)
         }
         let level = &mut self.levels[at]
         match removed {

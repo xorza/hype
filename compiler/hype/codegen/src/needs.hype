@@ -49,7 +49,7 @@ impl Needs {
     pub fn any() -> Self {
         Needs(
             loaded: None,
-            operands: [Need.Any, Need.Any, Need.Any],
+            operands: [.Any, .Any, .Any],
             passed: NO_RUN,
             result: None,
             lost: NO_REGS,

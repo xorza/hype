@@ -310,7 +310,7 @@ def check_pin(editors: Path, root: Path, grammar: Path) -> int:
 
 def compiler_words(syntax: Path) -> set[str]:
     """The words `TokenKind.of_word` takes for no name: the keywords and `_`."""
-    words = quoted((syntax / "src/token.hype").read_text(), "fn of_word", "_ => TokenKind.Ident")
+    words = quoted((syntax / "src/token.hype").read_text(), "fn of_word", "_ => .Ident")
     assert "fn" in words and "_" in words, "of_word was read"
     return words
 

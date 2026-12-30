@@ -2,7 +2,6 @@
 
 use core.number.Parse
 use core.target
-use core.target.Os
 use net.address.{Ip, LOCAL_V4, LOCAL_V6}
 use net.names.addresses.Addresses
 use net.names.{resolver, system}
@@ -19,9 +18,9 @@ local async unsafe fn resolve(heap: Heap, name: &Str) -> Result<Vec<Ip>, NetErro
         return Ok(Vec.from(heap, [ip]))
     }
     if !is_name(name) {
-        fail NetError.NameNotFound
+        fail .NameNotFound
     }
-    let ips = comptime if target.os == Os.Linux {
+    let ips = comptime if target.os == .Linux {
         with Tasks = SystemTasks() { unsafe { resolver.resolve(heap, name).await()? } }
     } else {
         if is_local(name) { Addresses.of(&LOCAL) } else { unsafe { system.resolve(name).await()? } }

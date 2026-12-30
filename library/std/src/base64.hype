@@ -163,7 +163,7 @@ fn first_wrong(all: &[u8], alphabet: Alphabet) -> usize {
         if value(at) is Some(_) {
             continue
         }
-        if alphabet == Alphabet.Url || all[at] != FILL || at % 4 < 2 {
+        if alphabet == .Url || all[at] != FILL || at % 4 < 2 {
             return at
         }
         if has_more(at) {
@@ -178,7 +178,7 @@ fn first_wrong(all: &[u8], alphabet: Alphabet) -> usize {
         // Nothing goes on after them.
         return end
     }
-    if alphabet == Alphabet.Url && has_more(all.len()) {
+    if alphabet == .Url && has_more(all.len()) {
         return all.len() - 1
     }
     if all.len() % 4 != 0 {

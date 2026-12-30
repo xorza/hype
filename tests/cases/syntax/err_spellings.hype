@@ -58,6 +58,20 @@ fn blocks() {
     let l = b || if c { d } else { e }
 }
 
+// A variant with no enum before it starts no statement: a line that starts with it goes on with the one before.
+fn variants() -> Kind {
+    let a = if b { .Red } else { .Blue(1) }
+    let c = match d {
+        .Red => .Blue(1),
+        _ => .Red,
+    }
+    let e = || .Red
+    if a == .Red { return .Red }
+    f(.Red, x else .Red)
+
+    .Red
+}
+
 fn parens() {
     if (a) { }
     if (a == b) { }

@@ -51,28 +51,28 @@ impl Message {
         mut r = Reader.init(heap, plain.payload)
         let payload = match plain.typ {
             .ApplicationData => MessagePayload.ApplicationData(plain.payload),
-            .Alert => MessagePayload.Alert(AlertMessagePayload.read(&mut r)?),
-            .Handshake => MessagePayload.Handshake(
+            .Alert => .Alert(AlertMessagePayload.read(&mut r)?),
+            .Handshake => .Handshake(
                 parsed: HandshakePayload.read_version(&mut r, plain.version)?,
                 encoded: plain.payload,
             ),
             .ChangeCipherSpec => {
                 if plain.payload != &[1] {
-                    fail InvalidMessage.InvalidCcs
+                    fail .InvalidCcs
                 }
                 MessagePayload.ChangeCipherSpec
             },
-            _ => fail InvalidMessage.InvalidContentType,
+            _ => fail .InvalidContentType,
         }
         Ok(Message(version: plain.version, payload: payload.move()))
     }
 
     pub fn content_type(self: &Self) -> ContentType {
         match &self.payload {
-            .Alert(_) => ContentType.Alert,
-            .Handshake(..) => ContentType.Handshake,
-            .ChangeCipherSpec => ContentType.ChangeCipherSpec,
-            .ApplicationData(_) => ContentType.ApplicationData,
+            .Alert(_) => .Alert,
+            .Handshake(..) => .Handshake,
+            .ChangeCipherSpec => .ChangeCipherSpec,
+            .ApplicationData(_) => .ApplicationData,
         }
     }
 
@@ -99,7 +99,7 @@ impl InboundPlainMessage {
     /// We passthrough ChangeCipherSpec messages in the deframer without decrypting them. Note: this is prior to the record
     /// layer, so is unencrypted. See third paragraph of section 5 in RFC8446.
     pub fn is_valid_ccs(self: &Self) -> bool {
-        self.typ == ContentType.ChangeCipherSpec && self.payload == &[1]
+        self.typ == .ChangeCipherSpec && self.payload == &[1]
     }
 }
 
@@ -123,8 +123,8 @@ impl PlainMessage {
         description: AlertDescription,
     ) -> PlainMessage {
         PlainMessage(
-            typ: ContentType.Alert,
-            version: ProtocolVersion.Tls12,
+            typ: .Alert,
+            version: .Tls12,
             payload: AlertMessagePayload(level:, description:).get_encoding(heap),
         )
     }
@@ -134,23 +134,15 @@ impl PlainMessage {
         version: ProtocolVersion,
         parsed: &HandshakePayload,
     ) -> PlainMessage {
-        PlainMessage(typ: ContentType.Handshake, version:, payload: parsed.get_encoding(heap))
+        PlainMessage(typ: .Handshake, version:, payload: parsed.get_encoding(heap))
     }
 
     pub fn build_change_cipher_spec(heap: Heap) -> PlainMessage {
-        PlainMessage(
-            typ: ContentType.ChangeCipherSpec,
-            version: ProtocolVersion.Tls12,
-            payload: Vec.from(heap, [1]),
-        )
+        PlainMessage(typ: .ChangeCipherSpec, version: .Tls12, payload: Vec.from(heap, [1]))
     }
 
     pub fn build_key_update(heap: Heap, request: KeyUpdateRequest) -> PlainMessage {
-        PlainMessage.build_handshake(
-            heap,
-            ProtocolVersion.Tls13,
-            &HandshakePayload.KeyUpdate(request),
-        )
+        PlainMessage.build_handshake(heap, .Tls13, &.KeyUpdate(request))
     }
 }
 
@@ -195,7 +187,7 @@ pub fn read_opaque_message_header(
     let typ = ContentType.of(bytes[0])
     // Don't accept any new content-types.
     if typ is .Unknown(_) {
-        fail InvalidMessage.InvalidContentType
+        fail .InvalidContentType
     }
     if bytes.len() < 3 {
         return Ok(None)
@@ -203,7 +195,7 @@ pub fn read_opaque_message_header(
     let version = ProtocolVersion.of(u16_at(bytes, 1))
     // Accept only versions 0x03XX for any XX.
     if version is .Unknown(v) && v & 0xff00 != 0x0300 {
-        fail InvalidMessage.UnknownProtocolVersion
+        fail .UnknownProtocolVersion
     }
     if bytes.len() < HEADER_SIZE {
         return Ok(None)
@@ -212,12 +204,12 @@ pub fn read_opaque_message_header(
     // Reject undersize messages
     //  implemented per section 5.1 of RFC8446 (TLSv1.3)
     //              per section 6.2.1 of RFC5246 (TLSv1.2)
-    if typ != ContentType.ApplicationData && len == 0 {
-        fail InvalidMessage.InvalidEmptyPayload
+    if typ != .ApplicationData && len == 0 {
+        fail .InvalidEmptyPayload
     }
     // Reject oversize messages
     if len >= MAX_PAYLOAD {
-        fail InvalidMessage.MessageTooLarge
+        fail .MessageTooLarge
     }
     Ok(Some(OpaqueMessageHeader(typ:, version:, len: usize.from(len))))
 }

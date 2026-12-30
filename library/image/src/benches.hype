@@ -1,8 +1,7 @@
 //! How long the picture of a camera takes, 12 million pixels in color, as it is held upright and on its side.
 @when(bench) module
 
-use compress.effort.Effort
-use image.{Channels, Image, Samples}
+use image.Image
 use jpeg
 use png
 use png.chunk.put_chunk
@@ -31,7 +30,7 @@ fn photo(heap: Heap) -> Image {
             }
         }
     }
-    Image.new(u32.from(WIDTH), u32.from(HEIGHT), Channels.Rgb, Samples.Bits8(samples.move()))
+    Image.new(u32.from(WIDTH), u32.from(HEIGHT), .Rgb, .Bits8(samples.move()))
 }
 
 fn read_jpeg(heap: Heap, bench: Bench, is_on_its_side: bool) {
@@ -55,7 +54,7 @@ bench "a JPEG on its side is read" fn(heap: Heap, bench: Bench) {
 }
 
 fn read_png(heap: Heap, bench: Bench, is_on_its_side: bool) {
-    mut file = png.write(heap, &photo(heap), Effort.Fast)
+    mut file = png.write(heap, &photo(heap), .Fast)
     if is_on_its_side {
         // Before the end, of 12 bytes.
         file.truncate(file.len() - 12)

@@ -1,6 +1,4 @@
-use edit_error.EditError
 use load_error.LoadError
-use manifest.choice.conflict.Conflict
 use manifest.dependency.Dependency
 use manifest.package.{MANIFEST_FILE, Manifest}
 use manifest.release.Origin
@@ -9,7 +7,6 @@ use manifest.root_rules.RootRules
 use manifest.workspace.WORKSPACE_FILE
 use package_files.exists
 use package_graph.{PackageGraph, Stated}
-use reader.Reader
 use releases.Releases
 use std.clock.Clock
 use std.env.Env
@@ -29,26 +26,26 @@ export struct Listing {
 impl Listing {
     /// Reads those of the package or the workspace in `folder`.
     export fn read{Fs}(heap: Heap, folder: &Str) -> Result<Listing, LoadError> {
-        mut graph = PackageGraph.asked(heap, folder, Reader.Command)?
+        mut graph = PackageGraph.asked(heap, folder, .Command)?
         let (here:, workspace:) = match graph.asked_workspace {
             Some(place) => (here: Stated.Workspace(place), workspace: Some(place)),
             None => {
                 let node = graph.roots[0]
                 let (at:, shown:) = graph.nodes[node].folder.file(heap, MANIFEST_FILE)
                 if !exists(heap, &at)? {
-                    fail LoadError.Edit(path: shown.move(), cause: EditError.NoManifest)
+                    fail .Edit(path: shown.move(), cause: .NoManifest)
                 }
                 graph.require(node)?
-                (here: Stated.Package(node), workspace: graph.nodes[node].workspace)
+                (here: .Package(node), workspace: graph.nodes[node].workspace)
             },
         }
         mut files = Vec<Stated>.new(heap)
         if workspace is Some(workspace) {
-            files.push(Stated.Workspace(workspace))
+            files.push(.Workspace(workspace))
         }
         for member in &graph.members(workspace)? {
             graph.require(*member)?
-            files.push(Stated.Package(*member))
+            files.push(.Package(*member))
         }
         Ok(Listing(graph: graph.move(), here:, files: files.move()))
     }
@@ -117,9 +114,9 @@ impl Listing {
         }
         if origin.at is .Tag(version) && manifest.version() != Some(version) {
             let name = String.from(heap, manifest.name().text.as_str())
-            fail LoadError.Conflict(
+            fail .Conflict(
                 root: String.from(heap, by),
-                conflict: Conflict.OtherVersion(
+                conflict: .OtherVersion(
                     name: name.move(),
                     at: origin.at,
                     found: manifest.version(),

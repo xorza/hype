@@ -27,7 +27,7 @@ pub fn anchor_from_trusted_cert(cert: &[u8]) -> Result<TrustAnchor, Error> {
     // a version 1 certificate if parsing a v3 one fails for its version.
     let cert = Cert.for_trust_anchor(cert) catch error {
         if error is .UnsupportedCertVersion {
-            return Ok(extract_trust_anchor_from_v1_cert_der(cert) catch _ { fail Error.BadDer })
+            return Ok(extract_trust_anchor_from_v1_cert_der(cert) catch _ { fail .BadDer })
         }
         fail error
     }
@@ -51,9 +51,9 @@ pub fn is_authority(cert: &[u8]) -> bool {
 fn extract_trust_anchor_from_v1_cert_der(cert_der: &[u8]) -> Result<TrustAnchor, Error> {
     // X.509 Certificate: https://tools.ietf.org/html/rfc5280#section-4.1.
     mut outer = Reader.new(cert_der)
-    mut signed = der.nested(&mut outer, der.SEQUENCE, Error.TrailingData)?
+    mut signed = der.nested(&mut outer, der.SEQUENCE, .TrailingData)?
     // X.509 TBSCertificate: https://tools.ietf.org/html/rfc5280#section-4.1.
-    mut tbs = der.nested(&mut signed, der.SEQUENCE, Error.TrailingData)?
+    mut tbs = der.nested(&mut signed, der.SEQUENCE, .TrailingData)?
 
     // The version number field does not appear in v1 certificates.
     lenient_certificate_serial_number(&mut tbs)?
@@ -63,13 +63,13 @@ fn extract_trust_anchor_from_v1_cert_der(cert_der: &[u8]) -> Result<TrustAnchor,
     skip(&mut tbs, der.SEQUENCE)? // validity.
     let subject = der.expect_tag(&mut tbs, der.SEQUENCE)?
     let spki = der.expect_tag(&mut tbs, der.SEQUENCE)?
-    tbs.end(Error.TrailingData)?
+    tbs.end(.TrailingData)?
 
     // read and discard signatureAlgorithm + signature
     skip(&mut signed, der.SEQUENCE)?
     skip(&mut signed, der.BIT_STRING)?
-    signed.end(Error.TrailingData)?
-    outer.end(Error.TrailingData)?
+    signed.end(.TrailingData)?
+    outer.end(.TrailingData)?
     Ok(TrustAnchor(subject:, subject_public_key_info: spki, name_constraints: None))
 }
 

@@ -32,12 +32,7 @@ let page = answer.body.read_all{Clock, Net, Random, Tasks}(heap, 1_000_000).awai
   piece, while another task may read the answer:
 
   ```
-  let exchange = client.start{Clock, Net, Random, Tasks}(
-      Method.Post,
-      &url,
-      &headers,
-      Length.Unknown,
-  ).await()?
+  let exchange = client.start{Clock, Net, Random, Tasks}(.Post, &url, &headers, .Unknown).await()?
   defer exchange.move().close{Net}()
   exchange.write{Clock, Net, Random, Tasks}(piece).await()?
   exchange.finish{Clock, Net, Tasks}().await()?
@@ -50,15 +45,14 @@ let page = answer.body.read_all{Clock, Net, Random, Tasks}(heap, 1_000_000).awai
 - **An answer that two programs could read apart is an error**, as one with two lengths, or a length beside chunks, and so is one longer than the
   limits.
 - **No header is sent that the program did not give**, but for `host` and those that tell a body's length. Some servers want a `user-agent`.
-- **`ClientLimits(packing: Packing.Any)` asks for a packed answer**, and `get` and `send` give what was packed. The answer then tells no length.
+- **`ClientLimits(packing: .Any)` asks for a packed answer**, and `get` and `send` give what was packed. The answer then tells no length.
 
 A server is one call, which runs its last argument with each request:
 
 ```
 use http.limits.ServerLimits
-use http.server.{Listener, serve}
+use http.server.serve
 use http.status.Status
-use http.transport.Over
 use std.net.address.Address
 use tls.certified_key.CertifiedKey
 use tls.server_config.ServerConfig
@@ -71,8 +65,8 @@ let signals = Signals.listen()
 defer signals.move().close{Signals}()
 serve{Clock, Net, Random, Tasks}(
     heap,
-    Listener.Tcp(&listener),
-    Over.Tls(&config),
+    .Tcp(&listener),
+    .Tls(&config),
     ServerLimits(),
     async || signals.wait{Signals}().await().drop(),
     async |request| match request.path() {

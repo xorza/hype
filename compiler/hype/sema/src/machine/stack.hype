@@ -1,7 +1,7 @@
 //! The locals of the calls that run.
 
 use collections.id.Run
-use machine.allocation.{Buffer, Mark, Slot, SlotId}
+use machine.allocation.{Buffer, Slot, SlotId}
 use program.limits.STACK_BYTES_MAX
 use value.layout.Layout
 
@@ -123,13 +123,13 @@ test "a call ends its own locals, and one that has none ends nothing" fn(heap: H
     stack.leave(1)
     assert(stack.enter() == Ok(1))
     assert(stack.push(of_bytes(2), 3) == Ok(SlotId.new(1)))
-    assert(stack.buffer.marks[..4].iter().all(|mark| *mark == Mark.Number))
-    assert(stack.buffer.marks[4..].iter().all(|mark| *mark == Mark.Unset))
+    assert(stack.buffer.marks[..4].iter().all(|mark| *mark == .Number))
+    assert(stack.buffer.marks[4..].iter().all(|mark| *mark == .Unset))
     // One renewed is unset alone.
     stack.buffer.put(Run.new(4, 6), 0x0605)
     stack.renew(SlotId.new(0), 4)
-    assert(stack.buffer.marks[..4].iter().all(|mark| *mark == Mark.Unset))
-    assert(stack.buffer.marks[4..].iter().all(|mark| *mark == Mark.Number))
+    assert(stack.buffer.marks[..4].iter().all(|mark| *mark == .Unset))
+    assert(stack.buffer.marks[4..].iter().all(|mark| *mark == .Number))
     assert(stack.slots[0].life == 4)
     assert(stack.slots[1].life == 3)
 }

@@ -2,12 +2,9 @@
 
 use program.Program
 use program.def.DefId
-use program.error.SemaError
-use program.error.trait_error.TraitError
 use program.goal.self_arg
 use program.impl_block.{ImplBlock, ImplId}
 use program.impl_index.{Head, ImplIndex}
-use program.lang.LangItem
 use program.trait_ref.TraitRef
 use program.ty.{TyId, TyKind}
 use resolve.Resolver
@@ -29,14 +26,14 @@ pub fn coherence(resolver: &mut Resolver) {
         if !is_placed(resolver, header, block) {
             let at = resolver.program.header_location(block)
             let trait_at = resolver.program.def_location(header.def)
-            resolver.error(SemaError.Trait(TraitError.ImplOrphan(at:, trait_at:))).drop()
+            resolver.error(.Trait(.ImplOrphan(at:, trait_at:))).drop()
             continue
         }
         let row = resolver.program.defs.impl_generics[block]
         let is_whole = names_each_param(resolver, header.args, row)
         if is_whole && overlaps_builtin(resolver.program, header, row.len()) {
             let at = resolver.program.header_location(block)
-            resolver.error(SemaError.Trait(TraitError.ImplOfBuiltin(at))).drop()
+            resolver.error(.Trait(.ImplOfBuiltin(at))).drop()
             continue
         }
         if is_whole {
@@ -48,7 +45,7 @@ pub fn coherence(resolver: &mut Resolver) {
         if first_overlapped(resolver.program, &index, *def, *block) is Some(first) {
             let at = resolver.program.header_location(*block)
             let first = resolver.program.header_location(first)
-            resolver.error(SemaError.Trait(TraitError.ImplOverlap(at:, first:))).drop()
+            resolver.error(.Trait(.ImplOverlap(at:, first:))).drop()
         }
     }
     resolver.program.solver.set_impls(resolver.program.heap, index.move())
@@ -82,7 +79,7 @@ fn first_overlapped(
     }
     // Those of its head and those for any type are each in order.
     mut first: Option<ImplId> = None
-    for others in &[index.at_head(def, head), index.at_head(def, Head.Any)] {
+    for others in &[index.at_head(def, head), index.at_head(def, .Any)] {
         for other in *others {
             if *other >= block || first is Some(found) && *other > found {
                 break
@@ -99,8 +96,8 @@ fn first_overlapped(
 /// Reports each impl of `IntoIterator` that fits a type with an impl of `Iterator`, which the
 /// language makes an iterator by itself.
 fn converted_iterators(resolver: &mut Resolver) {
-    let iterator = resolver.program.lang.get(LangItem.Iterator) else { return }
-    let into_iterator = resolver.program.lang.get(LangItem.IntoIterator) else { return }
+    let iterator = resolver.program.lang.get(.Iterator) else { return }
+    let into_iterator = resolver.program.lang.get(.IntoIterator) else { return }
     let iterators = headers_of(resolver, iterator)
     mut refused = Vec<ImplId>.new(resolver.program.heap)
     for (block:, header:) in headers_of(resolver, into_iterator) {
@@ -110,9 +107,7 @@ fn converted_iterators(resolver: &mut Resolver) {
             if overlaps(resolver.program, header.args, count, iterated.args, other_count) {
                 let at = resolver.program.header_location(block)
                 let iterator_at = resolver.program.header_location(*other)
-                resolver
-                    .error(SemaError.Trait(TraitError.IteratorConverted(at:, iterator_at:)))
-                    .drop()
+                resolver.error(.Trait(.IteratorConverted(at:, iterator_at:))).drop()
                 refused.push(block)
                 break
             }

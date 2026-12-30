@@ -1,15 +1,14 @@
 //! The FSEvents of macOS, which tell of a folder and all below it by a function that a queue of `libdispatch` calls.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.ptr.from_address
 use core.{slice, target}
 use core.sync.Mutex
-use core.target.Os
 use platform.{c, memory, posix}
 use tasks.Stopped
 use tasks.bell.{Bell, wait_outside}
-use tasks.task.{Caller, this_task}
+use tasks.task.this_task
 use watch.{Below, WatchError, Where}
 
 unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" let kCFTypeArrayCallBacks: u8
@@ -110,7 +109,7 @@ local unsafe fn start(heap: Heap, root: &Str, below: Below) -> Result<usize, Wat
             fail WatchError.from(posix.error(*c.__error()))
         }
         if words[16] & MNT_LOCAL == 0 {
-            fail WatchError.NotTold
+            fail .NotTold
         }
         let pages = memory.map(PAGES_SIZE, 16384) else {
             panic("no memory is left to watch a folder")
@@ -136,7 +135,7 @@ local unsafe fn start(heap: Heap, root: &Str, below: Below) -> Result<usize, Wat
         FSEventStreamSetDispatchQueue((*watched).stream, (*watched).queue)
         if FSEventStreamStart((*watched).stream) == 0 {
             end_unstarted(watched)
-            fail WatchError.TooMany
+            fail .TooMany
         }
         Ok(watched.address())
     }
@@ -193,7 +192,7 @@ extern fn told(
                 told.add(root, text_at(paths.add(nth).read()), flags.add(nth).read())
             }
             if told.len > 0 || told.is_lost {
-                told.bell.ring(Caller.Other)
+                told.bell.ring(.Other)
             }
         })
     }
@@ -213,7 +212,7 @@ impl Told {
     /// Notes where to look, of a path from the disk's root.
     unsafe fn add(self: &mut Self, root: &Str, path: &[u8], flags: u32) {
         if flags & ROOT_CHANGED != 0 {
-            return unsafe { self.put(Where.Itself, &[]) }
+            return unsafe { self.put(.Itself, &[]) }
         }
         if !path.starts_with(root.as_bytes()) {
             // It lost what it had to tell of the whole disk.
@@ -229,7 +228,7 @@ impl Told {
         while !below.is_empty() && below[below.len() - 1] == 0x2f {
             below = &below[..below.len() - 1]
         }
-        if self.below == Below.Unwatched && below.contains(&0x2f) {
+        if self.below == .Unwatched && below.contains(&0x2f) {
             return
         }
         let is_whole = flags & (IS_LOST | IS_NEW) != 0 &&
@@ -246,7 +245,7 @@ impl Told {
         }
         unsafe {
             let at = self.bytes.add(self.len)
-            at.write(if place == Where.AllBelow { 1 } else { 0 })
+            at.write(if place == .AllBelow { 1 } else { 0 })
             slice.from_parts_mut(at.add(1), path.len()).copy_from(path)
             at.add(path.len() + 1).write(0)
         }
@@ -268,7 +267,7 @@ local unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
     unsafe {
         (*at(number)).told.lock(|told| unsafe {
             if told.is_lost {
-                give("", Where.AllBelow)
+                give("", .AllBelow)
             } else {
                 mut rest = slice.from_parts(told.bytes, told.len)
                 while !rest.is_empty() {
@@ -278,7 +277,7 @@ local unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
                     // One that is no text is an error of the list.
                     match Str.from_bytes(path) {
                         Some(path) => give(path, place),
-                        None => give("", Where.AllBelow),
+                        None => give("", .AllBelow),
                     }
                 }
             }
@@ -341,6 +340,6 @@ fn kept_of(heap: Heap, below: Below, paths: &[&Str]) -> String {
 test "of one file nothing below its folder is noted" fn(heap: Heap) {
     let paths = ["/top/ab", "/top/c/d", "/top/e/"]
     // Each a mark, its bytes and a zero.
-    assert(kept_of(heap, Below.Unwatched, &paths).as_str() == "*.. *. ")
-    assert(kept_of(heap, Below.Watched, &paths).as_str() == "*.. *... *. ")
+    assert(kept_of(heap, .Unwatched, &paths).as_str() == "*.. *. ")
+    assert(kept_of(heap, .Watched, &paths).as_str() == "*.. *... *. ")
 }

@@ -6,7 +6,6 @@ use ide.file_kind.FileKind
 use lsp.document.Homed
 use made.Made
 use made.known_proofs.KnownProofs
-use manifest.offered.ManifestFile
 use manifest.source_folder.FOLDER
 use package_key.PackageKeys
 use packages.folder.Folder
@@ -47,7 +46,7 @@ pub fn home{Fs}(heap: Heap, path: &Str, reader: Reader) -> Option<Homed> {
         .Manifest(_) => parent(path)?,
         .Hon => return None,
     }
-    if kind == FileKind.Manifest(ManifestFile.Workspace) {
+    if kind == .Manifest(.Workspace) {
         return Some(Homed(folder: String.from(heap, above), kind:))
     }
     let folder = Folder.of_real(heap, String.from(heap, above))

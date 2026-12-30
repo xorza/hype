@@ -120,9 +120,9 @@ impl From<NetError> for HttpError {
 impl From<TlsError> for HttpError {
     fn from(error: TlsError) -> HttpError {
         match error {
-            .Tls(error) => HttpError.Tls(error),
-            .Net(error) => HttpError.Net(error),
-            .CutOff => HttpError.CutOff,
+            .Tls(error) => .Tls(error),
+            .Net(error) => .Net(error),
+            .CutOff => .CutOff,
             _ => unreachable(),
         }
     }
@@ -130,7 +130,7 @@ impl From<TlsError> for HttpError {
 
 impl From<TimedOut> for HttpError {
     fn from(_timed_out: TimedOut) -> HttpError {
-        HttpError.Net(NetError.TimedOut)
+        HttpError.Net(.TimedOut)
     }
 }
 
@@ -143,8 +143,8 @@ impl From<Malformed> for HttpError {
 impl From<ChannelError> for HttpError {
     fn from(error: ChannelError) -> HttpError {
         match error {
-            .Stopped => HttpError.Net(NetError.Stopped),
-            .TimedOut => HttpError.Net(NetError.TimedOut),
+            .Stopped => .Net(.Stopped),
+            .TimedOut => .Net(.TimedOut),
             // A turn is a channel that nobody closes.
             _ => unreachable(),
         }
@@ -202,15 +202,12 @@ impl Show for Malformed {
 
 test "a request that is refused has one status in both versions" {
     for (error:, status:) in &[
-        (error: HttpError.TooLong(Part.FirstLine), status: Some(Status.URI_TOO_LONG)),
-        (error: HttpError.TooLong(Part.Headers), status: Some(Status.HEADERS_TOO_LARGE)),
-        (error: HttpError.Malformed(Malformed.UnknownMethod), status: Some(Status.NOT_IMPLEMENTED)),
-        (
-            error: HttpError.Malformed(Malformed.UnknownExpectation),
-            status: Some(Status.EXPECTATION_FAILED),
-        ),
-        (error: HttpError.Malformed(Malformed.BadChunk), status: None),
-        (error: HttpError.CutOff, status: None),
+        (error: HttpError.TooLong(.FirstLine), status: Some(Status.URI_TOO_LONG)),
+        (error: .TooLong(.Headers), status: Some(Status.HEADERS_TOO_LARGE)),
+        (error: .Malformed(.UnknownMethod), status: Some(Status.NOT_IMPLEMENTED)),
+        (error: .Malformed(.UnknownExpectation), status: Some(Status.EXPECTATION_FAILED)),
+        (error: .Malformed(.BadChunk), status: None),
+        (error: .CutOff, status: None),
     ] {
         assert(error.refusal() == *status)
     }

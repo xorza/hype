@@ -26,8 +26,8 @@ impl Http {
     /// The way of the request at `place`, which is 0 where there is but one.
     pub fn way(self: &Self, place: usize) -> Way {
         match self {
-            .One(http) => Way.One(http),
-            .Two(http) => Way.Two(http:, place:),
+            .One(http) => .One(http),
+            .Two(http) => .Two(http:, place:),
         }
     }
 

@@ -71,9 +71,9 @@ test "what is made of a type's number is known" fn(heap: Heap) {
     assert(ids.asked() == 3)
     ids.runs(first)
     assert(ids.asked() == 4)
-    ids.note_value(ComptimeOf.Def(second))
-    ids.names(ComptimeOf.Def(first))
+    ids.note_value(.Def(second))
+    ids.names(.Def(first))
     assert(ids.asked() == 4)
-    ids.names(ComptimeOf.Def(second))
+    ids.names(.Def(second))
     assert(ids.asked() == 5)
 }

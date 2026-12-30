@@ -5,15 +5,10 @@ use collections.id.Run
 use program.Program
 use program.adt.{adt_fields, fields}
 use program.def.DefId
-use program.defs.Made
-use program.error.SemaError
-use program.error.instance_error.InstanceError
 use program.instance.Instance
-use program.lazy.Lazy
-use program.progress.Read
 use program.reported.Reported
 use program.shape.{Shape, ShapeRegions}
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use resolve.{Resolver, derived}
 use types.named_values.settle_fields
 use types.subst.is_concrete
@@ -43,19 +38,19 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result<DefId, Reported> {
             },
             .Running | .Pending => {
                 let at = program.def_location(def)
-                fail program.report(SemaError.Instance(InstanceError.ShapeCycle(ty:, at:)))
+                fail program.report(.Instance(.ShapeCycle(ty:, at:)))
             },
         }
     }
     settle_fields(program, def)
     // One that holds itself has a field that is an error, and would have no end.
     let declared = adt_fields(program, def) else { fail program.assert_reported() }
-    if fields(program, declared).iter().any(|field| program.types[field.ty] == TyKind.Error) {
+    if fields(program, declared).iter().any(|field| program.types[field.ty] == .Error) {
         fail program.assert_reported()
     }
-    assert(program.has_read(Read.Structs))
+    assert(program.has_read(.Structs))
     let instance = program.instances.name(Instance(def:, args:))
-    let shape = program.make_def(program.defs[def], Made.Shape(instance))
+    let shape = program.make_def(program.defs[def], .Shape(instance))
     let regions = ShapeRegions(positions: Vec.new(program.heap), of_field: Vec.new(program.heap))
     program.adts.shapes.insert(ty, Shape(def: shape, regions: regions.move())).drop()
     let start = program.told.errors().len()
@@ -69,7 +64,7 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result<DefId, Reported> {
         Err(reported) => Err(reported),
     }
     program.told.in_instance(instance, start)
-    program.defs.struct_fields[shape] = Lazy.Done(fields)
+    program.defs.struct_fields[shape] = .Done(fields)
     match fields {
         Ok(_) => Ok(shape),
         Err(reported) => fail reported,

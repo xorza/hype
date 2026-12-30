@@ -1,9 +1,8 @@
 //! A request on Windows is a call of a function, on a thread the system starts for it.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 use platform.kernel32
 use runtime
 use tasks.scheduler.Scheduler

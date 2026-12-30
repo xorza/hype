@@ -1,12 +1,10 @@
 //! The keyboard, as the windows are told of it.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
-use event.Event
 use inbox.{Inbox, ToldKey}
-use keyboard.{Key, KeyPress, KeyState, Modifiers, NamedKey}
+use keyboard.{Key, KeyPress, KeyState, Modifiers}
 use platform.windows.user32
 use platform.windows.user32.{
     GetAsyncKeyState, GetKeyState, GetKeyboardLayout, MSG, MapVirtualKeyExW, PeekMessageW,
@@ -62,7 +60,7 @@ impl KeyMessage {
     }
 
     fn is_up(self: Self) -> bool {
-        self.state == KeyState.Released
+        self.state == .Released
     }
 
     /// The number of the key that tells left from right, where there are two.
@@ -126,7 +124,7 @@ impl Keyboard {
             return
         }
         if message.key == VK_PROCESSKEY {
-            if inbox.keys() is Some(keys) && message.state == KeyState.Pressed {
+            if inbox.keys() is Some(keys) && message.state == .Pressed {
                 keys.give_away(message.scan)
             }
             return
@@ -136,16 +134,16 @@ impl Keyboard {
             for scan in &[SCAN_SHIFT_LEFT, SCAN_SHIFT_RIGHT] {
                 let is_up = unsafe { !is_held(side_of_shift(*scan)) }
                 if is_up {
-                    let of_up = KeyMessage(key: VK_SHIFT, scan: *scan, state: KeyState.Released)
+                    let of_up = KeyMessage(key: VK_SHIFT, scan: *scan, state: .Released)
                     self.tell(of_up, inbox)
                 }
             }
             return
         }
         // Windows keeps to itself that this one goes down.
-        let is_print_screen = named_of(message.key) == Some(NamedKey.PrintScreen)
+        let is_print_screen = named_of(message.key) == Some(.PrintScreen)
         if message.is_up() && is_print_screen && !was_told(inbox, message.scan) {
-            let of_down = KeyMessage(key: message.key, scan: message.scan, state: KeyState.Pressed)
+            let of_down = KeyMessage(key: message.key, scan: message.scan, state: .Pressed)
             self.tell(of_down, inbox)
         }
         self.tell(message, inbox)
@@ -154,7 +152,7 @@ impl Keyboard {
     fn tell(self: &mut Self, message: KeyMessage, inbox: &mut Inbox) {
         let KeyMessage(key:, scan:, state:, ..) = message
         // One that is held to change what others do does not repeat.
-        if state == KeyState.Repeated && is_modifier(key) {
+        if state == .Repeated && is_modifier(key) {
             return
         }
         let ToldKey(window:, state:) = inbox.take_key(scan, state) else { return }
@@ -162,7 +160,7 @@ impl Keyboard {
         let caps_lock = unsafe { GetKeyState(i32.from(VK_CAPITAL)) } & 1 != 0
         let level = Level(shift: modifiers.shift, alt_graph: self.has_alt_graph, caps_lock:)
         let is_alt_graph = key == VK_MENU && scan & EXTENDED != 0 && self.has_alt_graph
-        let alt_graph = Key.Named(NamedKey.AltGraph)
+        let alt_graph = Key.Named(.AltGraph)
         let press = KeyPress(
             state:,
             key: if is_alt_graph { alt_graph } else { self.layout.key(key, &level) },
@@ -173,7 +171,7 @@ impl Keyboard {
         if is_alt_graph && message.is_up() {
             self.has_alt_graph = false
         }
-        inbox.events.push_back(Event.Key(window:, press:))
+        inbox.events.push_back(.Key(window:, press:))
     }
 
     /// What is held beside the key of `message`, which counts itself as it goes up and not as it goes down.
@@ -209,7 +207,7 @@ impl Keyboard {
         let scan = u32.wrapping_from(lparam) >> 16 & 0x1ff
         // One that is held from before types no more than it is told. A program that types may say no key.
         if scan != 0 &&
-                state_of(lparam) == KeyState.Repeated &&
+                state_of(lparam) == .Repeated &&
                 inbox.keys() is Some(keys) &&
                 !keys.is_here(scan) {
             return
@@ -226,14 +224,14 @@ impl Keyboard {
             character(unit, 0)
         }
         let typed = typed else { return }
-        let none = KeyMessage(key: 0, scan: 0, state: KeyState.Pressed)
+        let none = KeyMessage(key: 0, scan: 0, state: .Pressed)
         let Modifiers(control:, alt:, logo:, ..) = self.modifiers(none)
         // Enter, Backspace and their like are keys, and a shortcut types nothing.
         if typed.is_control() || control || alt || logo {
             return
         }
         let text = String.from(self.heap, typed)
-        inbox.events.push_back(Event.Text(window:, text: text.move()))
+        inbox.events.push_back(.Text(window:, text: text.move()))
     }
 }
 

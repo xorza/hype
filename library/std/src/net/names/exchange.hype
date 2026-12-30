@@ -1,15 +1,14 @@
 //! One question to one server of names, over the network.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use clock.Duration
 use core.target
-use core.target.Os
 use net.{Net, TcpListener, UdpSocket, readiness, socket}
-use net.address.{Address, Ip}
+use net.address.Address
 use net.names.addresses.Addresses
 use net.names.message
-use net.names.message.{MESSAGE_MAX, Question, Record, Reply}
+use net.names.message.{MESSAGE_MAX, Question, Reply}
 use net.names.servers.Server
 use net.net_error.NetError
 use net.raw_address.RawAddress
@@ -57,7 +56,7 @@ impl SystemExchange {
             read_whole(source, &mut answer).await()?
             match message.read_answer(&answer, question, into) {
                 // What it had no room for here is nowhere else.
-                .Other | .Cut => Ok(Reply.Failed),
+                .Other | .Cut => Ok(.Failed),
                 reply => Ok(reply),
             }
         }
@@ -108,7 +107,7 @@ async unsafe fn read_whole(source: *mut Source, into: &mut [u8]) -> Result<(), N
     while at < into.len() {
         let len = unsafe { readiness.read(source, &mut into[at..]).await()? }
         if len == 0 {
-            fail NetError.Reset
+            fail .Reset
         }
         at += len
     }
@@ -177,7 +176,7 @@ test "a server is asked over UDP, and over TCP where its answer is cut" async fn
         ).await()
             .drop(),
         async || for name in &["here", "c", &long] {
-            let question = Question.new(heap, 7, *name, Record.V4, true)
+            let question = Question.new(heap, 7, *name, .V4, true)
             mut ips = Addresses.new()
             let exchange = SystemExchange.new(heap)
             // On a machine that is busy an answer may take long, but not so long.
@@ -185,8 +184,8 @@ test "a server is asked over UDP, and over TCP where its answer is cut" async fn
                 Duration.from_s(5),
                 async || exchange.ask(server, &question, &mut ips).await(),
             ).await()
-            assert(given == Ok(Reply.Given))
-            assert(ips.as_slice() == &[Ip.V4([192, 0, 2, 1])])
+            assert(given == Ok(.Given))
+            assert(ips.as_slice() == &[.V4([192, 0, 2, 1])])
         },
     ).await()
         .drop()
@@ -195,8 +194,8 @@ test "a server is asked over UDP, and over TCP where its answer is cut" async fn
 
 test "a server that is not there is an error" async fn(heap: Heap) {
     let nobody = Server(address: Address.local(1), scope: 0)
-    let question = Question.new(heap, 7, "a", Record.V4, true)
+    let question = Question.new(heap, 7, "a", .V4, true)
     mut ips = Addresses.new()
     let given = SystemExchange.new(heap).ask(nobody, &question, &mut ips).await()
-    assert(given == Err(NetError.Refused))
+    assert(given == Err(.Refused))
 }

@@ -12,7 +12,7 @@ use form.Form
 use json.value.Json
 use lists.Lists
 use name.Was
-use read_error.{ReadError, ReadErrorKind}
+use read_error.ReadError
 use saved
 use shapes.{Shape, Shapes}
 use sink.Sink
@@ -24,7 +24,7 @@ struct Row { id: u8, name: String }
 
 /// `value` as either way of lists has it is read as `expected`, a value of another type.
 fn becomes<T: Encode, U: Decode + Eq + Show>(heap: Heap, value: &T, expected: &U) {
-    for lists in &[Lists.ByRows, Lists.ByColumns] {
+    for lists in &[Lists.ByRows, .ByColumns] {
         let bytes = saved.write(heap, value, *lists)
         let read: U = saved.read(heap, &bytes) catch error { panic("${error}") }
         if read != *expected {
@@ -47,12 +47,12 @@ test "a file is its head, its schema and what `packed` writes" fn(heap: Heap) {
         bytes.push_all(*part)
     }
     bytes.push_all(&[1, 7, 1, 120])
-    assert(saved.write(heap, &rows, Lists.ByRows) == bytes)
+    assert(saved.write(heap, &rows, .ByRows) == bytes)
     // By columns, two of them, of 1 and of 2 bytes.
     bytes[5] = 1
     bytes.truncate(bytes.len() - 4)
     bytes.push_all(&[1, 2, 1, 2, 7, 1, 120])
-    assert(saved.write(heap, &rows, Lists.ByColumns) == bytes)
+    assert(saved.write(heap, &rows, .ByColumns) == bytes)
 }
 
 test "what is written comes back" fn(heap: Heap) {
@@ -60,11 +60,11 @@ test "what is written comes back" fn(heap: Heap) {
     let under = Tree(value: 2, next: None, under: Vec.new(heap))
     let next = Tree(value: 3, next: None, under: Vec.from(heap, [under.move()]))
     let tree = Tree(value: 1, next: Some(Box.new(heap, next.move())), under: Vec.new(heap))
-    let bytes = saved.write(heap, &tree, Lists.ByRows)
+    let bytes = saved.write(heap, &tree, .ByRows)
     let read: Result<Tree, ReadError> = saved.read(heap, &bytes)
     assert(read == Ok(tree.move()))
-    let json = Json.List(Vec.from(heap, [Json.Null, Json.Bool(true)]))
-    let bytes = saved.write(heap, &json, Lists.ByColumns)
+    let json = Json.List(Vec.from(heap, [Json.Null, .Bool(true)]))
+    let bytes = saved.write(heap, &json, .ByColumns)
     let read: Result<Json, ReadError> = saved.read(heap, &bytes)
     assert(read == Ok(json.move()))
 }
@@ -106,7 +106,7 @@ test "a field is added, taken out, moved and renamed" fn(heap: Heap) {
         lost: Some(lost.move()),
         place:,
         kept: 9,
-        passed: OldItem.Potion(power: 1, is_strong: true),
+        passed: .Potion(power: 1, is_strong: true),
     )
     let name = String.from(heap, "Ann")
     let new = New(kept: 9, name: name.move(), lives: 3, level: 300, more: None, place:)
@@ -195,17 +195,17 @@ test "a number is wider, and what was always there is optional" fn(heap: Heap) {
 test "a number fits another where that holds each of its values" {
     let forms = [
         Form.Unsigned(8),
-        Form.Unsigned(16),
-        Form.Unsigned(32),
-        Form.Unsigned(64),
-        Form.Signed(8),
-        Form.Signed(16),
-        Form.Signed(32),
-        Form.Signed(64),
-        Form.Float(32),
-        Form.Float(64),
-        Form.Bool,
-        Form.Char,
+        .Unsigned(16),
+        .Unsigned(32),
+        .Unsigned(64),
+        .Signed(8),
+        .Signed(16),
+        .Signed(32),
+        .Signed(64),
+        .Float(32),
+        .Float(64),
+        .Bool,
+        .Char,
     ]
     // A row for what was written, with 1 where it fits the type of the column.
     let fits = [
@@ -243,17 +243,17 @@ enum NewItem {
 test "a variant is added, moved and renamed, and one that is gone is an error where it is" fn(
     heap: Heap,
 ) {
-    let old = Vec.from(heap, [OldItem.Key, OldItem.Potion(power: 7, is_strong: true), OldItem.Bow])
+    let old = Vec.from(heap, [OldItem.Key, .Potion(power: 7, is_strong: true), .Bow])
     let new = Vec.from(
         heap,
-        [NewItem.Opener, NewItem.Potion(is_strong: true, power: 7, color: None), NewItem.Bow(None)],
+        [NewItem.Opener, .Potion(is_strong: true, power: 7, color: None), .Bow(None)],
     )
     becomes(heap, &old, &new)
-    let list = [OldItem.Key, OldItem.Scroll(String.from(heap, "a"))]
-    let bytes = saved.write(heap, &list.as_slice(), Lists.ByRows)
+    let list = [OldItem.Key, .Scroll(String.from(heap, "a"))]
+    let bytes = saved.write(heap, &list.as_slice(), .ByRows)
     let read: Result<Vec<NewItem>, ReadError> = saved.read(heap, &bytes)
     let error = error_of(read.move())
-    assert(error.kind() == ReadErrorKind.Unknown)
+    assert(error.kind() == .Unknown)
     assert(error.path() == "[1]")
     // Its place, then a length and a letter.
     assert(error.at() == bytes.len() - 3)
@@ -273,7 +273,7 @@ struct HeldDeeper<T> { of: T }
 
 fn is_not<T: Encode, U: Decode>(heap: Heap, value: T, text: &Str) {
     let holder = Holder<T>(a: 1, deep: Vec.from(heap, [Deeper(of: value.move())]))
-    let bytes = saved.write(heap, &holder, Lists.ByColumns)
+    let bytes = saved.write(heap, &holder, .ByColumns)
     let read: Result<Held<U>, ReadError> = saved.read(heap, &bytes)
     let error = error_of(read.move())
     assert(error.path() == "deep[].of")
@@ -307,13 +307,13 @@ struct First { a: u8 }
 struct Second { b: u8 }
 
 test "a field that was not there and has no default is an error where a value is" fn(heap: Heap) {
-    let bytes = saved.write(heap, &[First(a: 1)].as_slice(), Lists.ByRows)
+    let bytes = saved.write(heap, &[First(a: 1)].as_slice(), .ByRows)
     let read: Result<Vec<Second>, ReadError> = saved.read(heap, &bytes)
     let error = error_of(read.move())
-    assert(error.kind() == ReadErrorKind.Missing)
+    assert(error.kind() == .Missing)
     assert(error.path() == "[0].b")
     let none = Vec<First>.new(heap)
-    let bytes = saved.write(heap, &none, Lists.ByRows)
+    let bytes = saved.write(heap, &none, .ByRows)
     let read: Result<Vec<Second>, ReadError> = saved.read(heap, &bytes)
     assert(read is Ok(_))
 }
@@ -351,7 +351,7 @@ test "a type that writes itself has the shape of what it writes" fn(heap: Heap) 
 
 test "a length of 128 or more takes two bytes in a schema" fn(heap: Heap) {
     let many = Array<bool, 300>.filled(true)
-    let bytes = saved.write(heap, &many, Lists.ByRows)
+    let bytes = saved.write(heap, &many, .ByRows)
     // 7 bytes: two types, a `bool`, an array of the first of 300, and the second. 300 is 128 + 300 % 64, and 300 / 64.
     assert(&bytes.as_slice()[5..14] == &[0, 7, 2, 0, 15, 0, 172, 4, 1])
     let read: Result<Array<bool, 300>, ReadError> = saved.read(heap, &bytes)
@@ -386,7 +386,7 @@ fn all(heap: Heap) -> All {
         g: Ok('é'),
         h: Vec.from(heap, [0.5]),
         i: -300,
-        j: Json.Bool(true),
+        j: .Bool(true),
     )
 }
 
@@ -394,7 +394,7 @@ fn all(heap: Heap) -> All {
 struct OneOfAll { i: i32 }
 
 test "every type comes back, and is passed where its field is gone" fn(heap: Heap) {
-    let bytes = saved.write(heap, &all(heap), Lists.ByRows)
+    let bytes = saved.write(heap, &all(heap), .ByRows)
     let read: Result<All, ReadError> = saved.read(heap, &bytes)
     assert(read == Ok(all(heap)))
     becomes(heap, &all(heap), &OneOfAll(i: -300))
@@ -404,26 +404,26 @@ test "every type comes back, and is passed where its field is gone" fn(heap: Hea
 }
 
 test "what is no such file is told as none" fn(heap: Heap) {
-    let bytes = saved.write(heap, &7_u8, Lists.ByRows)
+    let bytes = saved.write(heap, &7_u8, .ByRows)
     // Its head, a schema of 3 bytes, which is one type, a `u8`, and the first of them, and 7.
     assert(bytes.as_slice() == &[0x93, 72, 83, 86, 1, 0, 3, 1, 1, 0, 7])
     for at in 0..6_usize {
         mut other = Vec.from_slice(heap, &bytes)
         other[at] = 9
         let read: Result<u8, ReadError> = saved.read(heap, &other)
-        assert(error_of(read.move()) == ReadError.new(heap, ReadErrorKind.OtherFormat, at))
+        assert(error_of(read.move()) == ReadError.new(heap, .OtherFormat, at))
     }
     let read: Result<u8, ReadError> = saved.read(heap, "{\"a\": 1}".as_bytes())
-    assert(error_of(read.move()) == ReadError.new(heap, ReadErrorKind.OtherFormat, 0))
+    assert(error_of(read.move()) == ReadError.new(heap, .OtherFormat, 0))
 }
 
 /// No part of what `value` is as bytes is a `U`, and what else they may be is no panic.
 fn is_held<T: Encode, U: Decode>(heap: Heap, value: &T) {
-    for lists in &[Lists.ByRows, Lists.ByColumns] {
+    for lists in &[Lists.ByRows, .ByColumns] {
         mut bytes = saved.write(heap, value, *lists)
         for len in 0..bytes.len() {
             let read: Result<U, ReadError> = saved.read(heap, &bytes.as_slice()[..len])
-            assert(error_of(read.move()).kind() == ReadErrorKind.CutShort)
+            assert(error_of(read.move()).kind() == .CutShort)
         }
         for at in 0..bytes.len() {
             let was = bytes[at]

@@ -1,11 +1,10 @@
 //! What a method of input says of a seat, by `zwp_text_input_v3`.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.cmp.{max, min}
 use core.deque.Deque
 use core.{mem, target}
-use core.target.Os
 use event.Event
 use geometry.Points
 use linux.text_cut.is_boundary
@@ -118,14 +117,14 @@ impl TextInput {
             self.end_composing(events)
         }
         if before > 0 || after > 0 {
-            events.push_back(Event.DeleteAround(window:, before:, after:))
+            events.push_back(.DeleteAround(window:, before:, after:))
         }
         if !text.is_empty() {
-            events.push_back(Event.Text(window:, text: text.move()))
+            events.push_back(.Text(window:, text: text.move()))
         }
         if !composing.is_empty() {
             self.is_composing = true
-            events.push_back(Event.Composing(window:, text: composing.move(), caret:))
+            events.push_back(.Composing(window:, text: composing.move(), caret:))
         }
     }
 
@@ -148,7 +147,7 @@ impl TextInput {
 
     fn end_composing(self: &mut Self, events: &mut Deque<Event>) {
         if self.is_composing && self.focus is Some(window) {
-            events.push_back(Event.Composing(window:, text: String.new(self.heap), caret: None))
+            events.push_back(.Composing(window:, text: String.new(self.heap), caret: None))
         }
         self.is_composing = false
     }
@@ -346,19 +345,16 @@ test "a text area is told again only where it is another" fn(heap: Heap) {
             around: text.map(|text| Around(text:, caret: Caret(start: 1, end:))),
         )
     }
-    let kept = KeptArea.new(heap, &of(1.0, 3.0, Some("ab"), 2, TextPurpose.Text))
+    let kept = KeptArea.new(heap, &of(1.0, 3.0, Some("ab"), 2, .Text))
     // The compositor is told of whole points.
-    assert(kept.is_of(&of(1.5, 2.5, Some("ab"), 2, TextPurpose.Text)))
-    assert(!kept.is_of(&of(2.0, 3.0, Some("ab"), 2, TextPurpose.Text)))
-    assert(!kept.is_of(&of(1.0, 3.5, Some("ab"), 2, TextPurpose.Text)))
-    assert(!kept.is_of(&of(1.0, 3.0, Some("ac"), 2, TextPurpose.Text)))
-    assert(!kept.is_of(&of(1.0, 3.0, Some("ab"), 1, TextPurpose.Text)))
-    assert(!kept.is_of(&of(1.0, 3.0, None, 2, TextPurpose.Text)))
-    assert(!kept.is_of(&of(1.0, 3.0, Some("ab"), 2, TextPurpose.Url)))
-    assert(
-        KeptArea.new(heap, &of(1.0, 3.0, None, 0, TextPurpose.Pin))
-            .is_of(&of(1.0, 3.0, None, 0, TextPurpose.Pin)),
-    )
+    assert(kept.is_of(&of(1.5, 2.5, Some("ab"), 2, .Text)))
+    assert(!kept.is_of(&of(2.0, 3.0, Some("ab"), 2, .Text)))
+    assert(!kept.is_of(&of(1.0, 3.5, Some("ab"), 2, .Text)))
+    assert(!kept.is_of(&of(1.0, 3.0, Some("ac"), 2, .Text)))
+    assert(!kept.is_of(&of(1.0, 3.0, Some("ab"), 1, .Text)))
+    assert(!kept.is_of(&of(1.0, 3.0, None, 2, .Text)))
+    assert(!kept.is_of(&of(1.0, 3.0, Some("ab"), 2, .Url)))
+    assert(KeptArea.new(heap, &of(1.0, 3.0, None, 0, .Pin)).is_of(&of(1.0, 3.0, None, 0, .Pin)))
 }
 
 test "the text around a caret is cut to what the protocol takes" fn(heap: Heap) {

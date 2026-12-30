@@ -1,5 +1,4 @@
 use core.target
-use core.target.Os
 use env.Env
 
 /// The colors that a stream shows.
@@ -16,23 +15,23 @@ export enum Colors {
 }
 
 /// What a terminal shows that `TERM` tells nothing of: on Windows no terminal sets it.
-local comptime UNTOLD: Colors = if target.os == Os.Windows { Colors.All } else { Colors.Plain }
+local comptime UNTOLD: Colors = if target.os == .Windows { Colors.All } else { Colors.Plain }
 
 impl Colors {
     /// What the variables say of a stream. One that is empty is as one that is not set.
     local fn of{Env}(is_terminal: bool, untold: Colors) -> Colors {
         if set("NO_COLOR") is Some(_) {
-            return Colors.Plain
+            return .Plain
         }
         let is_forced = set("FORCE_COLOR") is Some(_)
         if !is_forced && !is_terminal {
-            return Colors.Plain
+            return .Plain
         }
         let shown = match set("TERM") {
             None => untold,
-            Some("dumb") => Colors.Plain,
+            Some("dumb") => .Plain,
             Some(term) => match set("COLORTERM") {
-                Some("truecolor") | Some("24bit") => Colors.All,
+                Some("truecolor") | Some("24bit") => .All,
                 _ => if term.ends_with("-direct") {
                     Colors.All
                 } else if term.contains("256color") {
@@ -42,7 +41,7 @@ impl Colors {
                 },
             },
         }
-        if is_forced && shown == Colors.Plain { Colors.Sixteen } else { shown }
+        if is_forced && shown == .Plain { Colors.Sixteen } else { shown }
     }
 }
 

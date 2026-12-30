@@ -4,15 +4,14 @@
 
 use collections.id.Id
 use ir.function.{BlockId, End, Function, Origin}
-use ir.inst.{Callee, Class, Cond, Inst, Op, Test, ValueId}
+use ir.inst.{Class, Cond, Inst, Op, Test, ValueId}
 use machine.Machine
 use registers.Registers
 use select
 use select.Selected
 use sema.program.Program
 use sema.value.bin_op.BinOp
-use syntax.node.{Linkage, NodeId}
-use syntax.number_type.IntType
+use syntax.node.NodeId
 use target.platform.Target
 
 /// A function as it is written, a value at a time.
@@ -39,7 +38,7 @@ impl Draft {
 
     pub fn jump(self: &mut Self, to: usize, args: &[ValueId]) {
         let args = self.function.push_list(args)
-        self.end(End.Jump(to: BlockId.new(to), args:))
+        self.end(.Jump(to: BlockId.new(to), args:))
     }
 
     pub fn branch(
@@ -50,7 +49,7 @@ impl Draft {
         to: (yes: usize, no: usize),
     ) {
         let test = Test(cond:, lhs:, rhs:)
-        self.end(End.Branch(test:, yes: BlockId.new(to.yes), no: BlockId.new(to.no)))
+        self.end(.Branch(test:, yes: BlockId.new(to.yes), no: BlockId.new(to.no)))
     }
 
     pub fn give(self: &mut Self, class: Class, op: Op) -> ValueId {
@@ -58,22 +57,22 @@ impl Draft {
     }
 
     pub fn int(self: &mut Self, op: BinOp, lhs: ValueId, rhs: ValueId) -> ValueId {
-        self.give(Class.Word, Op.Int(op:, ty: IntType.Isize, lhs:, rhs:))
+        self.give(.Word, .Int(op:, ty: .Isize, lhs:, rhs:))
     }
 
     pub fn float(self: &mut Self, op: BinOp, lhs: ValueId, rhs: ValueId) -> ValueId {
-        self.give(Class.F64, Op.Float(op:, lhs:, rhs:))
+        self.give(.F64, .Float(op:, lhs:, rhs:))
     }
 
     /// Of a kernel's function, whose number is the first.
     pub fn call_kernel(self: &mut Self, args: &[ValueId]) -> ValueId {
         let args = self.function.push_list(args)
-        self.give(Class.Word, Op.Syscall(args:, run: None))
+        self.give(.Word, .Syscall(args:, run: None))
     }
 
     pub fn call(self: &mut Self, args: &[ValueId]) -> ValueId {
         let args = self.function.push_list(args)
-        self.give(Class.Nothing, Op.Call(callee: Callee.Function(Id.new(0)), args:))
+        self.give(.Nothing, .Call(callee: .Function(Id.new(0)), args:))
     }
 }
 
@@ -87,7 +86,7 @@ pub fn chosen<M: Machine>(heap: Heap, function: &Function, registers: Registers)
         panic("the compiler names the target")
     })
     mut selected = Selected.new(heap)
-    let target = select.Target(program: &program, registers: &registers, linkage: Linkage.Own)
+    let target = select.Target(program: &program, registers: &registers, linkage: .Own)
     selected.select(&M.new(heap), target, function)
     Chosen(registers: registers.move(), selected: selected.move())
 }

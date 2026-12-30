@@ -38,7 +38,7 @@ enum Rest {
 
 impl Writer {
     pub fn new(heap: Heap, pace: Pace) -> Writer {
-        Writer(pace: pace.move(), out: Vec.new(heap), rest: Rest.Nothing, is_silent: false)
+        Writer(pace: pace.move(), out: Vec.new(heap), rest: .Nothing, is_silent: false)
     }
 
     /// Writes the start of a request with the first of its body, `PIECE_MAX` bytes at most, all of which goes out at once.
@@ -66,8 +66,8 @@ impl Writer {
         }
         put_text(&mut self.out, "\r\n")
         self.rest = match head.length {
-            .Known(count) => Rest.Length(count),
-            .Unknown => Rest.Chunks,
+            .Known(count) => .Length(count),
+            .Unknown => .Chunks,
         }
         self.put(first)?
         self.flush(transport).await()
@@ -75,7 +75,7 @@ impl Writer {
 
     /// Says that a request came, so its answer goes out next.
     pub fn await_answer{Clock}(self: &mut Self, to: Method, version: Version) {
-        self.rest = Rest.Answer(to:, version:)
+        self.rest = .Answer(to:, version:)
         self.pace.restart()
     }
 
@@ -111,16 +111,16 @@ impl Writer {
         self.out.clear()
         put_shown(&mut self.out, "HTTP/1.1 ${head.status} ${head.status.reason()}\r\n")
         put_headers(&mut self.out, head.headers)
-        let shape = head.shape(method == Method.Head)
+        let shape = head.shape(method == .Head)
         if &shape.date is Some(date) {
             put_shown(&mut self.out, "date: ${date}\r\n")
         }
         self.is_silent = shape.is_silent
         self.rest = match shape.length {
-            .Known(count) => Rest.Length(count),
+            .Known(count) => .Length(count),
             // One who speaks 1.0 does not know of chunks.
-            .Unknown if version == Version.V10 && shape.says_length => Rest.ToEnd,
-            .Unknown => Rest.Chunks,
+            .Unknown if version == .V10 && shape.says_length => .ToEnd,
+            .Unknown => .Chunks,
         }
         if shape.says_length && !(self.rest is .ToEnd) {
             self.put_length(shape.length)
@@ -170,7 +170,7 @@ impl Writer {
         match self.rest {
             .Nothing | .Length(0) => (),
             .Length(_) if self.is_silent => (),
-            .Length(_) => fail HttpError.BodyLength,
+            .Length(_) => fail .BodyLength,
             .Answer(..) => panic("an answer starts before it ends"),
             .Failed(error) => fail error,
             .Chunks if !self.is_silent => {
@@ -183,7 +183,7 @@ impl Writer {
             },
             .Chunks | .ToEnd => (),
         }
-        self.rest = Rest.Nothing
+        self.rest = .Nothing
         self.is_silent = false
         Ok(())
     }
@@ -223,9 +223,9 @@ impl Writer {
             .Failed(error) => fail error,
         }
         if u64.from(count) > left {
-            fail HttpError.BodyLength
+            fail .BodyLength
         }
-        self.rest = Rest.Length(left - u64.from(count))
+        self.rest = .Length(left - u64.from(count))
         Ok(())
     }
 
@@ -243,7 +243,7 @@ impl Writer {
     /// Lets nothing go out behind what went out in part.
     fn fail_by(self: &mut Self, result: Result<(), HttpError>) {
         if result is .Err(error) {
-            self.rest = Rest.Failed(error)
+            self.rest = .Failed(error)
         }
     }
 }

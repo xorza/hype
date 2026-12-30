@@ -115,70 +115,76 @@ err_spellings.hype:52:31: error: nothing goes on after the `}` of an expression:
 err_spellings.hype:53:18: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
     let h = { i }?
                  ^
-err_spellings.hype:62:8: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:63:20: error: a line that starts with `.` goes on with the one before, so no statement starts with one: a variant there is written with its enum, as `Shape.Circle`
+    let a = if b { .Red } else { .Blue(1) }
+                   ^
+err_spellings.hype:63:34: error: a line that starts with `.` goes on with the one before, so no statement starts with one: a variant there is written with its enum, as `Shape.Circle`
+    let a = if b { .Red } else { .Blue(1) }
+                                 ^
+err_spellings.hype:76:8: error: these parentheses hold nothing apart: leave them out
     if (a) { }
        ^
-err_spellings.hype:63:8: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:77:8: error: these parentheses hold nothing apart: leave them out
     if (a == b) { }
        ^
-err_spellings.hype:64:11: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:78:11: error: these parentheses hold nothing apart: leave them out
     while (a) { }
           ^
-err_spellings.hype:65:9: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:79:9: error: these parentheses hold nothing apart: leave them out
     for (x) in (xs) { }
         ^
-err_spellings.hype:65:16: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:79:16: error: these parentheses hold nothing apart: leave them out
     for (x) in (xs) { }
                ^
-err_spellings.hype:66:11: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:80:11: error: these parentheses hold nothing apart: leave them out
     match (a), b { (1), (.Some(y)) => 2, _ if (c) => 3 }
           ^
-err_spellings.hype:66:20: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:80:20: error: these parentheses hold nothing apart: leave them out
     match (a), b { (1), (.Some(y)) => 2, _ if (c) => 3 }
                    ^
-err_spellings.hype:66:25: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:80:25: error: these parentheses hold nothing apart: leave them out
     match (a), b { (1), (.Some(y)) => 2, _ if (c) => 3 }
                         ^
-err_spellings.hype:66:47: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:80:47: error: these parentheses hold nothing apart: leave them out
     match (a), b { (1), (.Some(y)) => 2, _ if (c) => 3 }
                                               ^
-err_spellings.hype:67:9: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:81:9: error: these parentheses hold nothing apart: leave them out
     let (d) = ((e))
         ^
-err_spellings.hype:67:15: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:81:15: error: these parentheses hold nothing apart: leave them out
     let (d) = ((e))
               ^
-err_spellings.hype:68:12: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:82:12: error: these parentheses hold nothing apart: leave them out
     let g: (u8) = (h)
            ^
-err_spellings.hype:72:14: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:86:14: error: these parentheses hold nothing apart: leave them out
     let i = |(x)| x
              ^
-err_spellings.hype:73:17: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:87:17: error: these parentheses hold nothing apart: leave them out
     let j = |x: (i32), y: &(dyn A + Send)| x
                 ^
-err_spellings.hype:78:5: error: a loop with no condition is `loop { … }`
+err_spellings.hype:92:5: error: a loop with no condition is `loop { … }`
     while true { }
     ^^^^^
-err_spellings.hype:83:9: error: a variable is declared by `mut` alone, as `mut n = 1`
+err_spellings.hype:97:9: error: a variable is declared by `mut` alone, as `mut n = 1`
     let mut a = 1
         ^^^
-err_spellings.hype:84:9: error: a variable is declared by `mut` alone, as `mut n = 1`
+err_spellings.hype:98:9: error: a variable is declared by `mut` alone, as `mut n = 1`
     let mut (b, c) = d
         ^^^
-err_spellings.hype:91:17: error: one expression after `=>` takes no braces, as `.Red => return None`
+err_spellings.hype:105:17: error: one expression after `=>` takes no braces, as `.Red => return None`
         .One => { return 1 },
                 ^
-err_spellings.hype:92:17: error: one expression after `=>` takes no braces, as `.Red => return None`
+err_spellings.hype:106:17: error: one expression after `=>` takes no braces, as `.Red => return None`
         .Two => { b = 2 },
                 ^
-err_spellings.hype:93:19: error: one expression after `=>` takes no braces, as `.Red => return None`
+err_spellings.hype:107:19: error: one expression after `=>` takes no braces, as `.Red => return None`
         .Three => {
                   ^
-err_spellings.hype:97:18: error: one expression after `=>` takes no braces, as `.Red => return None`
+err_spellings.hype:111:18: error: one expression after `=>` takes no braces, as `.Red => return None`
         .Four => { { d } },
                  ^
-err_spellings.hype:106:32: error: one expression after `=>` takes no braces, as `.Red => return None`
+err_spellings.hype:120:32: error: one expression after `=>` takes no braces, as `.Red => return None`
         .Ten => match j { _ => { k } },
                                ^
 
@@ -595,6 +601,60 @@ File
                 otherwise: Block
                   statements:
                     Name e
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=variants
+      ret: Name Kind
+      body: Block
+        statements:
+          Let
+            pattern: Name a
+            value: If
+              condition: Name b
+              then: Block
+                statements:
+                  VariantName name=Red
+              otherwise: Block
+                statements:
+                  Call
+                    callee: VariantName name=Blue
+                    args:
+                      Int 1
+          Let
+            pattern: Name c
+            value: Match
+              scrutinees:
+                Name d
+              arms:
+                Arm
+                  patterns:
+                    VariantName name=Red
+                  value: Call
+                    callee: VariantName name=Blue
+                    args:
+                      Int 1
+                Arm
+                  patterns:
+                    Wildcard _
+                  value: VariantName name=Red
+          Let
+            pattern: Name e
+            value: Closure asyncness=Plain capture=ByRef
+              body: VariantName name=Red
+          If
+            condition: Binary op=Eq
+              lhs: Name a
+              rhs: VariantName name=Red
+            then: Block
+              statements:
+                Return
+                  value: VariantName name=Red
+          Field name=Red
+            base: Call
+              callee: Name f
+              args:
+                VariantName name=Red
+                Else
+                  value: Name x
+                  otherwise: VariantName name=Red
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=parens
       body: Block
         statements:

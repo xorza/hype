@@ -1,17 +1,15 @@
 //! What AppKit calls: an `NSView` that is all of a window but its title bar, the window's delegate too, and the program's
 //! delegate.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.mem.replace
 use core.target
-use core.target.Os
-use event.Event
 use keyboard.{KeyState, Modifiers}
 use macos.cursors.cursor_of
 use macos.{drag, menu, menu_bar, pad_devices}
 use macos.drag.Over
-use macos.frame.{Frame, Minimizing}
+use macos.frame.Frame
 use macos.keyboard.{KeyMessage, modifiers_of}
 use macos.session_state.State
 use macos.text_input.TypedKey
@@ -302,16 +300,16 @@ unsafe fn held_with(asked: &EventMethods, event: Id) -> Modifiers {
 unsafe fn button_of(asked: &EventMethods, event: Id) -> Button {
     let kind = unsafe { (asked.type.call)(event, asked.type.name) }
     if kind == app_kit.NSEventTypeLeftMouseDown || kind == app_kit.NSEventTypeLeftMouseUp {
-        return Button.Left
+        return .Left
     }
     if kind == app_kit.NSEventTypeRightMouseDown || kind == app_kit.NSEventTypeRightMouseUp {
-        return Button.Right
+        return .Right
     }
     match unsafe { (asked.buttonNumber.call)(event, asked.buttonNumber.name) } {
-        2 => Button.Middle,
-        3 => Button.Back,
-        4 => Button.Forward,
-        number => Button.Other(u32.wrapping_from(number)),
+        2 => .Middle,
+        3 => .Back,
+        4 => .Forward,
+        number => .Other(u32.wrapping_from(number)),
     }
 }
 
@@ -389,7 +387,7 @@ extern fn key_down(view: Id, _name: Selector, event: Id) {
         if input.number == 0 || flags & app_kit.NSEventModifierFlagCommand != 0 {
             (*state).keyboard.tell(message, press, inbox)
             if (*state).keyboard.type_key(message, press) is Some(text) {
-                inbox.events.push_back(Event.Text(window: id, text: text.move()))
+                inbox.events.push_back(.Text(window: id, text: text.move()))
             }
             return
         }
@@ -422,7 +420,7 @@ extern fn key_up(view: Id, _name: Selector, event: Id) {
     unsafe {
         let state = state_of(view) else { return }
         let message = message_of(state, event)
-        (*state).keyboard.tell(message, KeyState.Released, &mut (*state).inbox)
+        (*state).keyboard.tell(message, .Released, &mut (*state).inbox)
     }
 }
 
@@ -614,7 +612,7 @@ extern fn keys_went(view: Id, _name: Selector, _note: Id) {
 extern fn will_minimize(view: Id, _name: Selector, _note: Id) {
     unsafe {
         if state_of(view) is Some(state) && frame_of(state, view) is Some(frame) {
-            frame.wish.minimized = Minimizing.No
+            frame.wish.minimized = .No
         }
     }
 }
@@ -633,7 +631,7 @@ extern fn minimize_again(view: Id, _name: Selector, _none: Id) {
         let frame = frame_of(state, view) else { return }
         let id = frame.id
         if frame.wish.minimized is .Waiting(ask_count) {
-            frame.wish.minimized = Minimizing.Asked(ask_count)
+            frame.wish.minimized = .Asked(ask_count)
             State.grant(state, id)
         }
     }
@@ -658,7 +656,7 @@ extern fn files_came(view: Id, _name: Selector, info: Id) -> usize {
         }
         let place = State.place_of(state, view, drag.location(&(*state).methods, info))
         (*state).dragged = Some(Over(window:, place:))
-        (*state).inbox.events.push_back(Event.FilesOver(window:, place:))
+        (*state).inbox.events.push_back(.FilesOver(window:, place:))
         NSDragOperationCopy
     }
 }
@@ -671,7 +669,7 @@ extern fn files_moved(view: Id, _name: Selector, info: Id) -> usize {
         let place = State.place_of(state, view, drag.location(&(*state).methods, info))
         if place != before {
             (*state).dragged = Some(Over(window:, place:))
-            (*state).inbox.events.push_back(Event.FilesOver(window:, place:))
+            (*state).inbox.events.push_back(.FilesOver(window:, place:))
         }
         NSDragOperationCopy
     }
@@ -681,7 +679,7 @@ extern fn files_left(view: Id, _name: Selector, _info: Id) {
     unsafe {
         let state = state_of(view) else { return }
         if replace(&mut (*state).dragged, None) is Some(over) {
-            (*state).inbox.events.push_back(Event.FilesLeft(over.window))
+            (*state).inbox.events.push_back(.FilesLeft(over.window))
         }
     }
 }
@@ -692,11 +690,11 @@ extern fn files_dropped(view: Id, _name: Selector, info: Id) -> bool {
         let Over(window:, ..) = replace(&mut (*state).dragged, None) else { return false }
         let paths = drag.paths((*state).heap, &(*state).methods, info)
         if paths.is_empty() {
-            (*state).inbox.events.push_back(Event.FilesLeft(window))
+            (*state).inbox.events.push_back(.FilesLeft(window))
             return false
         }
         let place = State.place_of(state, view, drag.location(&(*state).methods, info))
-        (*state).inbox.events.push_back(Event.FilesDropped(window:, place:, paths: paths.move()))
+        (*state).inbox.events.push_back(.FilesDropped(window:, place:, paths: paths.move()))
         true
     }
 }
@@ -761,7 +759,7 @@ extern fn menu_chosen(delegate: Id, _name: Selector, item: Id) {
         let state = state_of(delegate) else { return }
         let tag = (*state).methods.menu.tag
         let id = u32.wrapping_from((tag.call)(item, tag.name))
-        (*state).inbox.events.push_back(Event.MenuChosen(id))
+        (*state).inbox.events.push_back(.MenuChosen(id))
     }
 }
 
@@ -788,7 +786,7 @@ extern fn pad_went(delegate: Id, _name: Selector, note: Id) {
 extern fn screens_changed(delegate: Id, _name: Selector, _note: Id) {
     unsafe {
         if state_of(delegate) is Some(state) {
-            (*state).inbox.events.push_back(Event.MonitorsChanged)
+            (*state).inbox.events.push_back(.MonitorsChanged)
         }
     }
 }

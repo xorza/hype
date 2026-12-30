@@ -5,12 +5,9 @@ use gpu.buffer.Buffer
 use gpu.commands.{DepthTarget, Region, Targets}
 use gpu.compute_pipeline.ComputePipeline
 use gpu.data.{Address, GpuData}
-use gpu.format.Format
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
-use gpu.memory.Memory
-use gpu.pipeline.Compare
-use gpu.sampler.{Filter, SamplerIndex, SamplerOptions, Wrap}
+use gpu.sampler.{SamplerIndex, SamplerOptions}
 use gpu.shader.Shader
 use gpu.table.TEXTURES_MAX
 use gpu.texture.{Shape, Texture, TextureIndex, TextureOptions, levels_of}
@@ -67,7 +64,7 @@ fn see{Gpu}(
     looks: &[Look],
     want: &[Array<f32, 4>],
 ) -> Result<(), GpuError> {
-    let seen: Buffer<Array<f32, 4>> = bench.buffer(looks.len(), Memory.Gpu)?
+    let seen: Buffer<Array<f32, 4>> = bench.buffer(looks.len(), .Gpu)?
     bench.run(|commands| {
         let root = LookRoot(looks: commands.give(looks), seen: seen.address())
         commands.dispatch(pipeline, &root, [u32.from(looks.len()), 1, 1])
@@ -88,7 +85,7 @@ fn see{Gpu}(
 fn copies{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     let options = TextureOptions(
         label: "copied",
-        format: Format.Rgba8,
+        format: .Rgba8,
         size: Pixels(width: 4, height: 3),
         levels: 2,
     )
@@ -112,23 +109,17 @@ fn copies{Gpu}(bench: &Bench) -> Result<(), GpuError> {
 fn reads_flat{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuError> {
     let options = TextureOptions(
         label: "flat",
-        format: Format.Rgba16Float,
+        format: .Rgba16Float,
         size: Pixels(width: 2, height: 2),
     )
     let texture = Texture.new(bench.device, options)?
     // The upper row is red and green, the lower one blue and white.
     bench.run(|commands| commands.write_texture(&texture, &Region(), &[RED, GREEN, BLUE, WHITE]))?
-    let nearest = SamplerIndex.new(bench.device, &SamplerOptions(filter: Filter.Nearest))?
+    let nearest = SamplerIndex.new(bench.device, &SamplerOptions(filter: .Nearest))?
     let linear = SamplerIndex.new(bench.device, &SamplerOptions())?
-    let repeated = SamplerIndex.new(
-        bench.device,
-        &SamplerOptions(filter: Filter.Nearest, wrap: Wrap.Repeat),
-    )?
-    let mirrored = SamplerIndex.new(
-        bench.device,
-        &SamplerOptions(filter: Filter.Nearest, wrap: Wrap.Mirror),
-    )?
-    let again = SamplerIndex.new(bench.device, &SamplerOptions(filter: Filter.Nearest))?
+    let repeated = SamplerIndex.new(bench.device, &SamplerOptions(filter: .Nearest, wrap: .Repeat))?
+    let mirrored = SamplerIndex.new(bench.device, &SamplerOptions(filter: .Nearest, wrap: .Mirror))?
+    let again = SamplerIndex.new(bench.device, &SamplerOptions(filter: .Nearest))?
     same("one sampler for all alike", &[again.number], &[nearest.number])
     let index = texture.index()
     let at = |reader: SamplerIndex, x: f32, y: f32| Look(
@@ -169,16 +160,16 @@ fn reads_flat{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuError
 
 /// Of one pixel, of which there are as many as `shape` says.
 fn of_one(label: &Str, shape: Shape) -> TextureOptions {
-    TextureOptions(label:, format: Format.R32Float, size: Pixels(width: 1, height: 1), shape:)
+    TextureOptions(label:, format: .R32Float, size: Pixels(width: 1, height: 1), shape:)
 }
 
 /// One pixel in each layer, side or depth, which is as red as its number says.
 fn reads_shapes{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuError> {
-    let nearest = SamplerIndex.new(bench.device, &SamplerOptions(filter: Filter.Nearest))?
+    let nearest = SamplerIndex.new(bench.device, &SamplerOptions(filter: .Nearest))?
     let linear = SamplerIndex.new(bench.device, &SamplerOptions())?
-    let layered = Texture.new(bench.device, of_one("layered", Shape.Layers(3)))?
-    let cube = Texture.new(bench.device, of_one("cube", Shape.Cube))?
-    let volume = Texture.new(bench.device, of_one("volume", Shape.Volume(2)))?
+    let layered = Texture.new(bench.device, of_one("layered", .Layers(3)))?
+    let cube = Texture.new(bench.device, of_one("cube", .Cube))?
+    let volume = Texture.new(bench.device, of_one("volume", .Volume(2)))?
     bench.run(|commands| {
         for shape in &[
             (texture: &layered, count: 3_u32),
@@ -235,10 +226,10 @@ fn makes_levels{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuErr
     same("levels", &[levels_of(size)], &[3])
     let options = TextureOptions(
         label: "small and smaller",
-        format: Format.Rgba8,
+        format: .Rgba8,
         size:,
         levels: levels_of(size),
-        shape: Shape.Layers(2),
+        shape: .Layers(2),
     )
     let texture = Texture.new(bench.device, options)?
     bench.run(|commands| {
@@ -265,10 +256,10 @@ fn makes_levels{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuErr
         bench.device,
         TextureOptions(
             label: "a volume and smaller",
-            format: Format.Rgba8,
+            format: .Rgba8,
             size: Pixels(width: 2, height: 2),
             levels: 2,
-            shape: Shape.Volume(2),
+            shape: .Volume(2),
         ),
     )?
     bench.run(|commands| {
@@ -284,7 +275,7 @@ fn makes_levels{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuErr
         bench.device,
         TextureOptions(
             label: "bright and dark",
-            format: Format.Rgba16Float,
+            format: .Rgba16Float,
             size: Pixels(width: 2, height: 1),
             levels: 2,
         ),
@@ -314,7 +305,7 @@ fn reads_blocks{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuErr
     // 6 pixels are two blocks, of which the second one is there in part.
     let options = TextureOptions(
         label: "in blocks",
-        format: Format.Bc1,
+        format: .Bc1,
         size: Pixels(width: 6, height: 4),
     )
     let texture = Texture.new(bench.device, options)?
@@ -325,7 +316,7 @@ fn reads_blocks{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuErr
         commands.write_texture(&texture, &Region(size: Some(Pixels(width: 4, height: 4))), &red)
         commands.write_texture(&texture, &Region(left: 4), &blue)
     })?
-    let nearest = SamplerIndex.new(bench.device, &SamplerOptions(filter: Filter.Nearest))?
+    let nearest = SamplerIndex.new(bench.device, &SamplerOptions(filter: .Nearest))?
     let at = |x: f32| Look(
         texture: texture.index(),
         reader: nearest,
@@ -339,7 +330,7 @@ fn reads_blocks{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuErr
 fn compares_depths{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuError> {
     let options = TextureOptions(
         label: "depths",
-        format: Format.Depth32,
+        format: .Depth32,
         size: Pixels(width: 2, height: 2),
         is_drawn_to: true,
     )
@@ -348,8 +339,8 @@ fn compares_depths{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), Gpu
         let depth = DepthTarget(picture: texture.picture(0, 0), clear: Some(0.5))
         commands.draw_pass(&Targets(depth: Some(depth)), |_| { })
     })?
-    let less = SamplerIndex.new(bench.device, &SamplerOptions(compare: Some(Compare.Less)))?
-    let greater = SamplerIndex.new(bench.device, &SamplerOptions(compare: Some(Compare.Greater)))?
+    let less = SamplerIndex.new(bench.device, &SamplerOptions(compare: Some(.Less)))?
+    let greater = SamplerIndex.new(bench.device, &SamplerOptions(compare: Some(.Greater)))?
     let at = |reader: SamplerIndex, depth: f32| Look(
         texture: texture.index(),
         reader:,
@@ -373,11 +364,7 @@ fn compares_depths{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), Gpu
 /// More than the table of textures holds are made one after another. What each leaves is had back while nothing is submitted, though
 /// the first of them began what makes all of them ready.
 pub fn has_room_again(bench: &Bench) -> Result<(), GpuError> {
-    let options = TextureOptions(
-        label: "let go of",
-        format: Format.R8,
-        size: Pixels(width: 1, height: 1),
-    )
+    let options = TextureOptions(label: "let go of", format: .R8, size: Pixels(width: 1, height: 1))
     for _ in 0..TEXTURES_MAX + 1 {
         Texture.new(bench.device, options)?.drop()
     }
@@ -388,7 +375,7 @@ fn paints{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     let paint = ComputePipeline.new(bench.device, unsafe { Shader.new(&shaders.PAINT_COMP) })?
     let options = TextureOptions(
         label: "painted",
-        format: Format.Rgba8,
+        format: .Rgba8,
         size: Pixels(width: 8, height: 8),
         is_written: true,
     )

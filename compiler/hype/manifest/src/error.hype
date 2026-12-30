@@ -1,4 +1,4 @@
-use source.diagnostic.{Diagnostic, Place, Severity}
+use source.diagnostic.Diagnostic
 use source.location.Location
 use source.source_file.FileId
 use source.span.Span
@@ -133,9 +133,9 @@ impl ManifestError {
             .DuplicatePackage(at) => (message: "this package is listed twice", at:),
         }
         Diagnostic(
-            severity: Severity.Error,
+            severity: .Error,
             message: String.from(heap, message),
-            place: Place.Span(Location(file:, span: at)),
+            place: .Span(Location(file:, span: at)),
             notes: Vec.new(heap),
         )
     }

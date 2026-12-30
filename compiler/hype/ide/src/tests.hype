@@ -12,7 +12,6 @@ use sema.program.diagnostics.diagnostics
 use source.location.Location
 use source.page.Page
 use source.span.Span
-use syntax.token.TokenKind
 
 fn append_places(program: &Program, places: &[Location], out: &mut String) {
     for place in places {
@@ -33,7 +32,7 @@ fn declared(program: &Program) -> String {
     mut out = String.new(program.heap)
     mut line = 0_usize
     for token in tokens.ids() {
-        if tokens.get(token).kind != TokenKind.Ident {
+        if tokens.get(token).kind != .Ident {
             continue
         }
         let at = tokens.span(source.text(), token)

@@ -25,7 +25,6 @@ use packages.given_fs.{GivenFs, given_files}
 use packages.load_error.LoadError
 use packages.{package_files, programs}
 use packages.package_graph.PackageGraph
-use packages.reader.Reader
 use packages.streams.{page, print_all, tell, tell_report}
 use sema.mir.dump.dump_mir
 use source.page.Page
@@ -41,8 +40,7 @@ use std.process.Processes
 use std.terminal.Terminal
 use std.threads.Threads
 use std.usage.Usage
-use syntax.ast.{Ast, Unreadable}
-use syntax.node.TestKind
+use syntax.ast.Ast
 use syntax.syntax_errors.render_errors
 use target.platform.Target
 use testing.{bench_run, test_run}
@@ -193,8 +191,8 @@ fn check{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     made: &mut Made,
 ) -> u8 {
     mut form = String.new(heap)
-    let hir = (dump == Some(Dump.Hir)).then(|| &mut form)
-    mut graph = match PackageGraph.asked{Fs}(heap, package, Reader.Command) {
+    let hir = (dump == Some(.Hir)).then(|| &mut form)
+    mut graph = match PackageGraph.asked{Fs}(heap, package, .Command) {
         Ok(graph) => graph.move(),
         Err(error) => return not_read(heap, error.move()),
     }
@@ -211,18 +209,18 @@ fn check{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
         .map(|root| root.move().map(|root| root.move().proof.move()))
         .collect(heap)
     let known = Roots(known: known.move(), started: Vec.new(heap))
-    let packages = packages
-        .move()
-        .check(heap, &graph, Bodies.Taken, &known, hir.move(), made) else { return FAILURE }
+    let packages = packages.move().check(heap, &graph, .Taken, &known, hir.move(), made) else {
+        return FAILURE
+    }
     made.keep_roots(&packages.keys, &packages.session.program, &[])
     if packages.is_silent {
         made.keep_right(&packages.keys)
     }
     let CheckedPackages(session:, roots:, ..) = packages.move()
-    if dump == Some(Dump.Mir) {
+    if dump == Some(.Mir) {
         dump_mir(&session.program, &mut form)
     }
-    if dump == Some(Dump.Ir) {
+    if dump == Some(.Ir) {
         // Those of each package with a program.
         for nth in 0..roots.len() {
             let entry = session.program.entry(roots[nth]) else { continue }
@@ -230,7 +228,7 @@ fn check{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
                 heap,
                 &session.program,
                 entry,
-                Verify.Every,
+                .Every,
                 &mut Forms.unshared(heap),
             ) {
                 Ok(functions) => functions.dump(&session.program, &mut form),
@@ -251,7 +249,7 @@ fn check{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
 /// Prints what the manifest of the current folder does not allow the packages that it has now. Where they cannot be read, as
 /// where the folder has no `src` yet, nothing is known of that, and the next command tells what is in the way.
 fn tell_missing_grants{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(heap: Heap) {
-    mut graph = PackageGraph.asked{Fs}(heap, ".", Reader.Command) catch _ { return }
+    mut graph = PackageGraph.asked{Fs}(heap, ".", .Command) catch _ { return }
     mut made = Made.open(heap)
     if ReadPackages.read(heap, &mut graph, host(), None, &made) is Ok(packages) {
         packages.move().tell_missing_grants(heap, &graph, &mut made)
@@ -283,7 +281,7 @@ fn build{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     verify: Verify,
     made: &mut Made,
 ) -> u8 {
-    match PackageGraph.asked{Fs}(heap, folder, Reader.Command) {
+    match PackageGraph.asked{Fs}(heap, folder, .Command) {
         Ok(graph) => build_programs(heap, graph.move(), target, output, verify, made),
         Err(error) => not_read(heap, error.move()),
     }
@@ -331,7 +329,7 @@ fn build_package{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     made: &mut Made,
 ) -> Option<String> {
     let folder = graph.nodes[node].folder.copy(heap)
-    mut alone = PackageGraph.of_package{Fs}(heap, folder.copy(heap), Reader.Command)
+    mut alone = PackageGraph.of_package{Fs}(heap, folder.copy(heap), .Command)
     // What is wrong with it is told after what is wrong with the package.
     let output = match output {
         Some(output) => Ok(path.slashed(heap, output)),
@@ -342,14 +340,14 @@ fn build_package{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
         return None
     }
     // One that was built before says nothing of what this compiler makes.
-    let is_built = verify == Verify.Skip &&
+    let is_built = verify == .Skip &&
         &output is Ok(output) &&
         made.program(&packages.keys, 0, output) is Some(_)
     if !is_built || !made.is_right(&packages.keys) {
         // So that a build that takes them is held to this one.
         let bodies = match verify {
             .Every => Bodies.Checked,
-            .Skip => Bodies.Taken,
+            .Skip => .Taken,
         }
         // It is checked whatever is known of it, as the order in which its bodies are is that of what is built.
         let known = Roots(known: Vec.new(heap), started: Vec.new(heap))
@@ -387,7 +385,7 @@ fn run{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     args: &[&Str],
     made: &mut Made,
 ) -> u8 {
-    let graph = PackageGraph.asked{Fs}(heap, folder, Reader.Command)
+    let graph = PackageGraph.asked{Fs}(heap, folder, .Command)
     mut graph = match graph.move() {
         Ok(graph) => graph.move(),
         Err(error) => return not_read(heap, error.move()),
@@ -396,7 +394,7 @@ fn run{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
         Ok(node) => node,
         Err(error) => return not_read(heap, error.move()),
     }
-    let output = build_package(heap, &mut graph, node, host(), None, Verify.Skip, made) else {
+    let output = build_package(heap, &mut graph, node, host(), None, .Skip, made) else {
         return FAILURE
     }
     match executable.run(heap, &output, args) {
@@ -417,7 +415,7 @@ fn test{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     options: TestOptions,
     made: &mut Made,
 ) -> u8 {
-    let found = FoundTests.find(heap, folder, only, TestKind.Test, Some(options), made) else {
+    let found = FoundTests.find(heap, folder, only, .Test, Some(options), made) else {
         return FAILURE
     }
     mut found = found.move()
@@ -447,9 +445,7 @@ fn bench{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     against: Option<&Str>,
     made: &mut Made,
 ) -> u8 {
-    let found = FoundTests.find(heap, folder, only, TestKind.Bench, None, made) else {
-        return FAILURE
-    }
+    let found = FoundTests.find(heap, folder, only, .Bench, None, made) else { return FAILURE }
     mut found = found.move()
     // Nothing is written before the older build has told what it has.
     let older = match against {
@@ -474,7 +470,7 @@ fn bench{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
 /// Prints the tree of each file, after what is wrong with it.
 fn syntax{Fs, Out, Terminal}(heap: Heap, files: &[&Str]) -> u8 {
     for path in files {
-        let source = match package_files.read{Fs}(heap, String.from(heap, *path), Reader.Command) {
+        let source = match package_files.read{Fs}(heap, String.from(heap, *path), .Command) {
             Ok(source) => source.move(),
             Err(error) => return not_read(heap, error.move()),
         }
@@ -492,7 +488,7 @@ fn describe(heap: Heap, source: SourceFile, is_hon: bool, page: Page, out: &mut 
     let text = source.text()
     let ast = if is_hon { Ast.parse_hon(heap, text) } else { Ast.parse(heap, text) }
     // An editor leaves out what cannot be read, and tells the same errors.
-    assert(is_hon || Ast.parse_as(heap, text, Unreadable.LeftOut).errors() == ast.errors())
+    assert(is_hon || Ast.parse_as(heap, text, .LeftOut).errors() == ast.errors())
     mut files = Table<SourceFile>.new(heap)
     let file = files.push(source.move())
     render_errors(heap, &ast, &files, file, page, out)

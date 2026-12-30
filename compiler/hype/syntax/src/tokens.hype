@@ -82,7 +82,7 @@ impl Tokens {
     /// Where the token is in `text`, the text these tokens were lexed from.
     export fn span(self: &Self, text: &Str, id: TokenId) -> Span {
         let token = self.get(id)
-        if token.kind == TokenKind.Eof {
+        if token.kind == .Eof {
             return Span.new(token.start, token.start)
         }
         Span.new(token.start, Lexer.token_end(text, token, self.start_at(id.index() + 1)))
@@ -98,7 +98,7 @@ export fn token_text(tokens: &Tokens, text: &Str, id: TokenId) -> &Str from text
 /// Whether the token `id` of `tokens` is the word `local`. It is one before a declaration alone, and elsewhere
 /// a name.
 pub fn is_local(tokens: &Tokens, text: &Str, id: TokenId) -> bool {
-    tokens.kind_at(id.index()) == TokenKind.Ident &&
+    tokens.kind_at(id.index()) == .Ident &&
         tokens.kind_at(id.index() + 1).starts_declaration() &&
         token_text(tokens, text, id) == "local"
 }

@@ -25,7 +25,7 @@ impl FileKind {
 
     /// Whether it is written in the one style. A program lays out its own data as it likes.
     export fn has_style(self: Self) -> bool {
-        self != FileKind.Hon
+        self != .Hon
     }
 
     export fn parse(self: Self, heap: Heap, text: &Str) -> Ast {

@@ -16,7 +16,6 @@ use packages.listing.Listing
 use packages.load_error.LoadError
 use packages.package_files.replace
 use packages.package_graph.{PackageGraph, Stated}
-use packages.reader.Reader
 use packages.releases.Releases
 use packages.streams.print_all
 use source.hidden_char.Untrusted
@@ -51,14 +50,14 @@ pub fn add{Clock, Env, Fs, Out, Processes}(heap: Heap, wanted: Wanted) -> Result
             free(heap, &listing, label, by)?
         }
     }
-    mut releases = Releases.new(heap, Reader.Command)
+    mut releases = Releases.new(heap, .Command)
     let at = match wanted.at {
         Some(at) => at,
         None => match releases.newest{Clock, Env, Fs, Processes}(&wanted.repository, by)? {
-            Some(version) => At.Tag(version),
+            Some(version) => .Tag(version),
             None => {
                 let repository = String.from(heap, wanted.repository.as_str())
-                fail refused(heap, by, EditError.NoVersion(repository.move()))
+                fail refused(heap, by, .NoVersion(repository.move()))
             },
         },
     }
@@ -145,11 +144,7 @@ fn package_folder{Fs}(
     }
     if folders.len() > 1 {
         let repository = String.from(heap, address)
-        fail refused(
-            heap,
-            by,
-            EditError.Several(repository: repository.move(), folders: folders.move()),
-        )
+        fail refused(heap, by, .Several(repository: repository.move(), folders: folders.move()))
     }
     // With none, that is told of the root.
     Ok(folders.pop() else String.new(heap))
@@ -183,7 +178,7 @@ fn shared_label{Fs}(
     let here = listing.here
     if label_of(heap, listing, here, name)? is Some(label) {
         let name = String.from(heap, name)
-        fail refused(heap, by, EditError.Known(label: label.move(), name: name.move()))
+        fail refused(heap, by, .Known(label: label.move(), name: name.move()))
     }
     // The first of the files is the workspace's.
     if listing.files[0] != here && listing.files[0] is .Workspace(_) {
@@ -195,7 +190,7 @@ fn shared_label{Fs}(
     }
     free(heap, listing, label, by)?
     if Library.named(name) is Some(_) {
-        fail refused(heap, by, EditError.Library)
+        fail refused(heap, by, .Library)
     }
     named(heap, label, by)?
     Ok(None)
@@ -204,10 +199,10 @@ fn shared_label{Fs}(
 /// Holds that `label` is a name for a dependency.
 fn named(heap: Heap, label: &Str, by: &Str) -> Result<(), LoadError> {
     if Library.labelled(label) is Some(_) {
-        fail refused(heap, by, EditError.Library)
+        fail refused(heap, by, .Library)
     }
     if !is_name(label) {
-        fail refused(heap, by, EditError.NoName(String.from(heap, label)))
+        fail refused(heap, by, .NoName(String.from(heap, label)))
     }
     Ok(())
 }
@@ -221,7 +216,7 @@ fn free(heap: Heap, listing: &Listing, label: &Str, by: &Str) -> Result<(), Load
         !is_beside && listing.has_label(*file, label)
     })
     if is_taken {
-        fail refused(heap, by, EditError.Taken(String.from(heap, label)))
+        fail refused(heap, by, .Taken(String.from(heap, label)))
     }
     Ok(())
 }

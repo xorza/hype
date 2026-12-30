@@ -10,7 +10,7 @@ use std.env.Env
 use std.fs.Fs
 use std.input.In
 use std.net.Net
-use std.net.address.{Address, Ip}
+use std.net.address.Address
 use std.out.Out
 use std.random.Random
 use std.tasks.Tasks
@@ -76,7 +76,7 @@ async fn ask{Clock, Net, Out, Random, Tasks}(
     server_name: ServerName,
     input: &Str,
 ) -> Result<(), TlsError> {
-    let tcp = Net.connect_to(Address(ip: Ip.V4([127, 0, 0, 1]), port:)).await() catch _ {
+    let tcp = Net.connect_to(Address(ip: .V4([127, 0, 0, 1]), port:)).await() catch _ {
         panic("cannot connect")
     }
     let stream = TlsStream.connect{Clock, Net, Random, Tasks}(

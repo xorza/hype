@@ -2,7 +2,7 @@
 
 use names.{declared_at, def_of, named, places_of}
 use sema.program.Program
-use sema.program.def.{DefId, DefKind, Parent}
+use sema.program.def.{DefId, Parent}
 use sema.program.member_key.NodeKey
 use sema.program.package.PackageId
 use sema.program.package_proof.package_of_file
@@ -35,7 +35,7 @@ pub fn with_its_kin(program: &Program, meaning: Meaning) -> Set<Meaning> {
 /// Instances of one function are of one node.
 fn push_node(program: &Program, def: DefId, kin: &mut Set<Meaning>) {
     let node = NodeKey(file: program.def_file(def), node: program.defs[def].node)
-    kin.insert(Meaning.Declared(node)).drop()
+    kin.insert(.Declared(node)).drop()
 }
 
 /// The item of a trait that a node declares, there or in an impl.
@@ -45,7 +45,7 @@ fn trait_item(program: &Program, node: NodeKey) -> Option<DefId> {
     let trait_def = item_trait(program, def)?
     for item in program.defs.ids() {
         if program.defs[item].name == of.name &&
-                program.defs[item].parent == Parent.Trait(trait_def) &&
+                program.defs[item].parent == .Trait(trait_def) &&
                 item_trait(program, item) is Some(_) {
             return Some(item)
         }
@@ -56,7 +56,7 @@ fn trait_item(program: &Program, node: NodeKey) -> Option<DefId> {
 /// The trait that `def` is an item of, there or in an impl. A `comptime` in the body of one has its parent, and is none.
 fn item_trait(program: &Program, def: DefId) -> Option<DefId> {
     let of = program.defs[def]
-    if of.kind == DefKind.Comptime { None } else { trait_of(program, of.parent) }
+    if of.kind == .Comptime { None } else { trait_of(program, of.parent) }
 }
 
 /// The trait whose item is declared in `parent`.

@@ -2,7 +2,7 @@
 
 use syntax.ast.Ast
 use syntax.node.NodeId
-use syntax.token.{TokenId, TokenKind}
+use syntax.token.TokenId
 use syntax.tokens.token_text
 
 /// What a `use` names: the names of the path before the last dot, and those after it.
@@ -17,7 +17,7 @@ pub fn used_names(heap: Heap, ast: &Ast, item: NodeId) -> Option<UsedNames> {
     let tokens = ast.tokens()
     mut module = Vec<TokenId>.new(heap)
     for at in ast.first_token(path).index()..=ast.last_token(path).index() {
-        if tokens.kind_at(at) == TokenKind.Ident {
+        if tokens.kind_at(at) == .Ident {
             module.push(TokenId.new(at))
         }
     }

@@ -8,7 +8,7 @@ use effort.Effort
 use packed.{fed, taken}
 use samples.{grain_of, log_of, noise_of}
 
-comptime EFFORTS: Array<Effort, 3> = [Effort.Fast, Effort.Default, Effort.Best]
+comptime EFFORTS: Array<Effort, 3> = [.Fast, .Default, .Best]
 
 fn is_kept(heap: Heap, format: Format, bytes: &[u8], effort: Effort) -> bool {
     let packed = format.pack(heap, bytes, effort)
@@ -19,7 +19,7 @@ test "what is packed is what is read, however long it is" fn(heap: Heap) {
     let noise = noise_of(heap, 300)
     let log = log_of(heap, 10)
     for effort in &EFFORTS {
-        for format in &[Format.Raw, Format.Zlib, Format.Gzip] {
+        for format in &[Format.Raw, .Zlib, .Gzip] {
             for len in 0..300_usize {
                 assert(is_kept(heap, *format, &noise.as_slice()[..len], *effort))
                 assert(is_kept(heap, *format, &log.as_slice()[..len], *effort))
@@ -40,7 +40,7 @@ test "copies of every length from every short distance are read back" fn(heap: H
         }
     }
     for effort in &EFFORTS {
-        assert(is_kept(heap, Format.Zlib, &bytes, *effort))
+        assert(is_kept(heap, .Zlib, &bytes, *effort))
     }
 }
 
@@ -51,8 +51,8 @@ test "a copy comes from 32768 bytes before and not from one more" fn(heap: Heap)
         mut bytes = Vec<u8>.from_slice(heap, &word)
         bytes.resize(32_768 + nth, 0)
         bytes.push_all(&word)
-        let packed = Format.Raw.pack(heap, &bytes, Effort.Best)
-        assert(is_kept(heap, Format.Raw, &bytes, Effort.Best))
+        let packed = Format.Raw.pack(heap, &bytes, .Best)
+        assert(is_kept(heap, .Raw, &bytes, .Best))
         lens[nth] = packed.len()
     }
     // The word is written twice where it is one too far.
@@ -65,11 +65,11 @@ test "a copy comes from as far away wherever the room is full" fn(heap: Heap) {
     for _ in 0..12_u32 {
         bytes.push_all(&turn)
     }
-    let packed = Format.Raw.pack(heap, &bytes, Effort.Default)
+    let packed = Format.Raw.pack(heap, &bytes, .Default)
     // All but the first turn are copies.
     assert(packed.len() < 36_000)
     for size in &[1_usize, 1_000_000] {
-        mut unpacker = Unpacker.new(heap, Format.Raw)
+        mut unpacker = Unpacker.new(heap, .Raw)
         let whole = fed(
             heap,
             &packed,
@@ -86,7 +86,7 @@ test "what has no shorter form is stored" fn(heap: Heap) {
         let packed = Format.Raw.pack(heap, &bytes, *effort)
         // Three bits and four bytes for each block, which has up to 16384 steps of a byte each.
         assert(packed.len() <= 150_000 + 10 * 5)
-        assert(is_kept(heap, Format.Raw, &bytes, *effort))
+        assert(is_kept(heap, .Raw, &bytes, *effort))
     }
 }
 
@@ -102,7 +102,7 @@ test "it is as small as what zlib makes, and smaller the more effort it takes" f
             let len = Format.Zlib.pack(heap, bytes, EFFORTS[nth]).len()
             // Within one in a hundred of its size.
             assert(len * 100 <= lens[nth] * 101)
-            assert(is_kept(heap, Format.Gzip, bytes, EFFORTS[nth]))
+            assert(is_kept(heap, .Gzip, bytes, EFFORTS[nth]))
         }
     }
 }
@@ -110,8 +110,8 @@ test "it is as small as what zlib makes, and smaller the more effort it takes" f
 test "what stands around it says the effort" fn(heap: Heap) {
     for (effort:, zlib:, gzip:) in &[
         (effort: Effort.Fast, zlib: 0x01_u8, gzip: 4_u8),
-        (effort: Effort.Default, zlib: 0x9c, gzip: 0),
-        (effort: Effort.Best, zlib: 0xda, gzip: 2),
+        (effort: .Default, zlib: 0x9c, gzip: 0),
+        (effort: .Best, zlib: 0xda, gzip: 2),
     ] {
         // Nothing is a block of the fixed code that ends.
         let zlib_file = Format.Zlib.pack(heap, &[], *effort)

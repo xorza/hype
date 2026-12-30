@@ -1,7 +1,7 @@
 //! How the GPU draws.
 
 use core.ops.Destroy
-use device.{Device, Garbage}
+use device.Device
 use driver.PipelineHandle
 use format.Format
 use gpu_error.GpuError
@@ -44,11 +44,11 @@ export struct DrawPipelineOptions {
     export colors: &[Format],
     /// What it does with the picture of depths that a pass has. None is for a pass without one.
     export depth: Option<Depth> = None,
-    export blend: Blend = Blend.Replace,
+    export blend: Blend = .Replace,
     /// Which side of a triangle is not drawn, if either. It is seen from its front where its corners go around against the clock.
     export cull: Option<Side> = None,
     /// Of the pictures it draws to.
-    export samples: Samples = Samples.One,
+    export samples: Samples = .One,
 }
 
 /// What is drawn of a pixel, by how far away it is.
@@ -59,7 +59,7 @@ export struct Depth {
     export compare: Compare,
     /// Whether it is there afterwards, to be compared with.
     export is_written: bool,
-    export format: Format = Format.Depth32,
+    export format: Format = .Depth32,
 }
 
 /// How the first of two numbers has to be to the second.
@@ -96,7 +96,7 @@ pub struct Formats {
 
 impl Formats {
     pub fn none() -> Formats {
-        Formats(count: 0, formats: Array.filled(Format.Rgba8), depth: None, samples: Samples.One)
+        Formats(count: 0, formats: Array.filled(Format.Rgba8), depth: None, samples: .One)
     }
 
     pub fn push(self: &mut Self, format: Format) {
@@ -121,10 +121,10 @@ impl DrawPipeline {
             if !traits.is_drawn_to || format.is_depth() {
                 panic("no pass has colors in `${*format}`, as the pipeline `${options.label}`")
             }
-            if options.blend != Blend.Replace && !traits.is_blended {
+            if options.blend != .Replace && !traits.is_blended {
                 panic("nothing is blended in `${*format}`, as by the pipeline `${options.label}`")
             }
-            if options.samples != Samples.One && !traits.has_samples {
+            if options.samples != .One && !traits.has_samples {
                 panic(
                     "nothing in `${*format}` has several samples, as for the pipeline `${options.label}`",
                 )
@@ -141,7 +141,7 @@ impl DrawPipeline {
             formats.depth = Some(depth.format)
         }
         let is_of_meshes = options.geometry is .Meshes(..)
-        if is_of_meshes && !device.has(GpuFeature.MeshShaders) {
+        if is_of_meshes && !device.has(.MeshShaders) {
             panic(
                 "the pipeline `${options.label}` is of meshes, and the device has no ${GpuFeature.MeshShaders}",
             )
@@ -153,6 +153,6 @@ impl DrawPipeline {
 
 impl Destroy for DrawPipeline {
     fn destroy(self: &mut Self) {
-        self.device.retire(Garbage.Pipeline(self.handle))
+        self.device.retire(.Pipeline(self.handle))
     }
 }

@@ -5,7 +5,6 @@ use decode.Decode
 use encode.Encode
 use hon
 use json
-use layout.Layout
 use lists.Lists
 use packed
 use saved
@@ -96,35 +95,35 @@ fn read_packed<T: Encode + Decode>(heap: Heap, bench: Bench, value: &T, lists: L
 }
 
 bench "10,000 lines of a log to `packed` by rows" fn(heap: Heap, bench: Bench) {
-    write_packed(heap, bench.move(), &lines(heap), Lists.ByRows)
+    write_packed(heap, bench.move(), &lines(heap), .ByRows)
 }
 
 bench "10,000 lines of a log from `packed` by rows" fn(heap: Heap, bench: Bench) {
-    read_packed(heap, bench.move(), &lines(heap), Lists.ByRows)
+    read_packed(heap, bench.move(), &lines(heap), .ByRows)
 }
 
 bench "10,000 lines of a log to `packed` by columns" fn(heap: Heap, bench: Bench) {
-    write_packed(heap, bench.move(), &lines(heap), Lists.ByColumns)
+    write_packed(heap, bench.move(), &lines(heap), .ByColumns)
 }
 
 bench "10,000 lines of a log from `packed` by columns" fn(heap: Heap, bench: Bench) {
-    read_packed(heap, bench.move(), &lines(heap), Lists.ByColumns)
+    read_packed(heap, bench.move(), &lines(heap), .ByColumns)
 }
 
 bench "125,000 triangles to `packed`" fn(heap: Heap, bench: Bench) {
-    write_packed(heap, bench.move(), &mesh(heap), Lists.ByRows)
+    write_packed(heap, bench.move(), &mesh(heap), .ByRows)
 }
 
 bench "125,000 triangles from `packed`" fn(heap: Heap, bench: Bench) {
-    read_packed(heap, bench.move(), &mesh(heap), Lists.ByRows)
+    read_packed(heap, bench.move(), &mesh(heap), .ByRows)
 }
 
 bench "1,500,000 floats to `packed`" fn(heap: Heap, bench: Bench) {
-    write_packed(heap, bench.move(), &Vec.filled(heap, 1_500_000, 1.5_f32), Lists.ByRows)
+    write_packed(heap, bench.move(), &Vec.filled(heap, 1_500_000, 1.5_f32), .ByRows)
 }
 
 bench "1,500,000 floats from `packed`" fn(heap: Heap, bench: Bench) {
-    read_packed(heap, bench.move(), &Vec.filled(heap, 1_500_000, 1.5_f32), Lists.ByRows)
+    read_packed(heap, bench.move(), &Vec.filled(heap, 1_500_000, 1.5_f32), .ByRows)
 }
 
 /// A later `Line`: `identity` is gone, `status` is wider and stands first, and `referrer` is new.
@@ -144,13 +143,13 @@ bench "10,000 lines of a log to `saved`" fn(heap: Heap, bench: Bench) {
     mut out = Vec<u8>.new(heap)
     bench.move().run(|| {
         out.clear()
-        saved.write_to(heap, &list, Lists.ByRows, &mut out)
+        saved.write_to(heap, &list, .ByRows, &mut out)
         out.len()
     })
 }
 
 fn read_saved<T: Decode>(heap: Heap, bench: Bench) {
-    let bytes = saved.write(heap, &lines(heap), Lists.ByRows)
+    let bytes = saved.write(heap, &lines(heap), .ByRows)
     bench.move().run(|| {
         let read: Vec<T> = saved.read(heap, &bytes) catch _ { panic("it is one") }
         read.move()
@@ -170,7 +169,7 @@ bench "one line of a log to `saved` and back" fn(heap: Heap, bench: Bench) {
     mut out = Vec<u8>.new(heap)
     bench.move().run(|| {
         out.clear()
-        saved.write_to(heap, &one, Lists.ByRows, &mut out)
+        saved.write_to(heap, &one, .ByRows, &mut out)
         let read: Line = saved.read(heap, &out) catch _ { panic("it is one") }
         read.move()
     })
@@ -178,11 +177,11 @@ bench "one line of a log to `saved` and back" fn(heap: Heap, bench: Bench) {
 
 bench "10,000 lines of a log to `text`" fn(heap: Heap, bench: Bench) {
     let list = lines(heap)
-    bench.move().run(|| hon.write(heap, &list, Layout.OneLine))
+    bench.move().run(|| hon.write(heap, &list, .OneLine))
 }
 
 bench "10,000 lines of a log from `text`" fn(heap: Heap, bench: Bench) {
-    let written = hon.write(heap, &lines(heap), Layout.OneLine)
+    let written = hon.write(heap, &lines(heap), .OneLine)
     bench.move().run(|| {
         let read: Vec<Line> = hon.read(heap, &written) catch _ { panic("it is one") }
         read.move()
@@ -191,11 +190,11 @@ bench "10,000 lines of a log from `text`" fn(heap: Heap, bench: Bench) {
 
 bench "10,000 lines of a log to JSON" fn(heap: Heap, bench: Bench) {
     let list = lines(heap)
-    bench.move().run(|| json.write(heap, &list, Layout.OneLine))
+    bench.move().run(|| json.write(heap, &list, .OneLine))
 }
 
 bench "10,000 lines of a log from JSON" fn(heap: Heap, bench: Bench) {
-    let text = json.write(heap, &lines(heap), Layout.OneLine) catch _ { panic("it is finite") }
+    let text = json.write(heap, &lines(heap), .OneLine) catch _ { panic("it is finite") }
     bench.move().run(|| {
         let read: Vec<Line> = json.read(heap, &text) catch _ { panic("it is one") }
         read.move()

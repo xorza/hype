@@ -344,6 +344,9 @@ static void message(const Syntax *s, Problem problem, Buffer *out) {
             "`.await()` stands right after the call it waits for, as `fetch(url).await()`",
         [ERR_CHAINED_COMPARISON] = "comparisons do not chain: put one of them in parentheses",
         [ERR_LET_MUT] = "a variable is declared by `mut` alone, as `mut n = 1`",
+        [ERR_VARIANT_FIRST] =
+            ("a line that starts with `.` goes on with the one before, so no statement starts with "
+             "one: a variant there is written with its enum, as `Shape.Circle`"),
         [ERR_NAME_WITHOUT_WORD] =
             "a new name takes a `let` or a `mut`, before it or before the brackets around it",
         [ERR_SECOND_WORD] =

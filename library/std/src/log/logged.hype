@@ -127,7 +127,7 @@ impl<T: Logged> Logged for Option<T> {
     fn logged(self: &Self) -> LogValue {
         match self {
             Some(value) => value.logged(),
-            None => LogValue.Nothing,
+            None => .Nothing,
         }
     }
 }

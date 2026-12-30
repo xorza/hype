@@ -8,20 +8,18 @@ use args.about.About
 use args.arg.Arg
 use args.args.Args
 use compress.deflate.Format
-use compress.effort.Effort
 use http.error.HttpError
 use http.headers.Headers
-use http.length.Length
 use http.limits.ServerLimits
 use http.request.Request
-use http.server.{Listener, serve}
+use http.server.serve
 use http.status.Status
 use http.transport.Over
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
 use std.net.Net
-use std.net.address.{Address, Ip}
+use std.net.address.Address
 use std.out.Out
 use std.random.Random
 use std.signals.Signals
@@ -29,7 +27,7 @@ use std.tasks.Tasks
 use std.terminal.Terminal
 use support.files.{certified, read_file}
 use tls.authorities.Authorities
-use tls.server_config.{ClientCertificate, ServerConfig}
+use tls.server_config.ServerConfig
 
 comptime BODY_MAX = 100_000_000_usize
 comptime NUMBER_COUNT = 400_000_u32
@@ -62,23 +60,23 @@ async fn main{Clock, Env, Fs, Net, Out, Random, Signals, Tasks, Terminal}(heap: 
         if &asked.trusted is Some(trusted) {
             mut authorities = Authorities.new(heap)
             authorities.add_der(&read_file{Fs}(heap, trusted)) catch _ { panic("no authority") }
-            of_tls.ask_certificate(authorities.move(), ClientCertificate.Required)
+            of_tls.ask_certificate(authorities.move(), .Required)
         }
         config = Some(of_tls.move())
     }
     let over = match config.as_ref() {
         Some(config) => Over.Tls(config),
-        None => Over.Tcp,
+        None => .Tcp,
     }
 
     let signals = Signals.listen()
-    let listener = Net.listen(Address(ip: Ip.V4([127, 0, 0, 1]), port: 0)) catch why {
+    let listener = Net.listen(Address(ip: .V4([127, 0, 0, 1]), port: 0)) catch why {
         panic("${why}")
     }
     Out.print("${listener.address().port}")
     let result = serve{Clock, Net, Random, Tasks}(
         heap,
-        Listener.Tcp(&listener),
+        .Tcp(&listener),
         over,
         ServerLimits(),
         async || signals.wait{Signals}().await().drop(),
@@ -125,7 +123,7 @@ async fn answer{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Resu
             }
             request.answer_headers.add("content-encoding", "gzip") catch _ { panic("it is one") }
             let text = numbers(heap)
-            let packed = Format.Gzip.pack(heap, text.as_str().as_bytes(), Effort.Fast)
+            let packed = Format.Gzip.pack(heap, text.as_str().as_bytes(), .Fast)
             request.move().answer{Clock, Net, Random, Tasks}(Status.OK, &packed).await()
         },
         "/redirect" => {
@@ -167,7 +165,7 @@ fn numbers(heap: Heap) -> String {
 }
 
 async fn echo{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Result<(), HttpError> {
-    let reply = request.move().start{Clock, Net, Random, Tasks}(Status.OK, Length.Unknown).await()?
+    let reply = request.move().start{Clock, Net, Random, Tasks}(Status.OK, .Unknown).await()?
     defer reply.move().close{Net}()
     mut room = Vec.filled(heap, 10_000, 0_u8)
     mut sum = 0_usize

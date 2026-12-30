@@ -97,7 +97,7 @@ local fn rules_of(program: &Program, package: PackageId) -> Result<&RootRules, R
 impl Package {
     /// Whether it is what is asked for, and not there for another alone.
     export fn is_built(self: &Self) -> bool {
-        self.place.role == Role.Built
+        self.place.role == .Built
     }
 
     pub fn is_proven(self: &Self) -> bool {

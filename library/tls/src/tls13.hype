@@ -4,8 +4,8 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/tls13.rs
 
 use crypto.aead.{Aead, TAG_SIZE}
-use enums.{CipherSuite, ContentType, ProtocolVersion}
-use error.{Error, PeerMisbehaved}
+use enums.{CipherSuite, ContentType}
+use error.Error
 use msgs.codec.CodePoint
 use msgs.message.{HEADER_SIZE, MAX_FRAGMENT_LEN, MessageSpan, encode_header}
 use provider.cipher.{AeadAlgorithm, AeadKey, Iv, LessSafeKey}
@@ -17,17 +17,17 @@ pub enum Tls13CipherSuite { Aes256GcmSha384, Aes128GcmSha256, ChaCha20Poly1305Sh
 
 /// Those that there are, in the order they are offered.
 pub comptime TLS13_CIPHER_SUITES: Array<Tls13CipherSuite, 3> = [
-    Tls13CipherSuite.Aes256GcmSha384,
-    Tls13CipherSuite.Aes128GcmSha256,
-    Tls13CipherSuite.ChaCha20Poly1305Sha256,
+    .Aes256GcmSha384,
+    .Aes128GcmSha256,
+    .ChaCha20Poly1305Sha256,
 ]
 
 impl Tls13CipherSuite {
     pub fn suite(self: Self) -> CipherSuite {
         match self {
-            .Aes256GcmSha384 => CipherSuite.Tls13Aes256GcmSha384,
-            .Aes128GcmSha256 => CipherSuite.Tls13Aes128GcmSha256,
-            .ChaCha20Poly1305Sha256 => CipherSuite.Tls13Chacha20Poly1305Sha256,
+            .Aes256GcmSha384 => .Tls13Aes256GcmSha384,
+            .Aes128GcmSha256 => .Tls13Aes128GcmSha256,
+            .ChaCha20Poly1305Sha256 => .Tls13Chacha20Poly1305Sha256,
         }
     }
 
@@ -43,16 +43,16 @@ impl Tls13CipherSuite {
 
     pub fn hash(self: Self) -> HashAlgorithm {
         match self {
-            .Aes256GcmSha384 => HashAlgorithm.Sha384,
-            .Aes128GcmSha256 | .ChaCha20Poly1305Sha256 => HashAlgorithm.Sha256,
+            .Aes256GcmSha384 => .Sha384,
+            .Aes128GcmSha256 | .ChaCha20Poly1305Sha256 => .Sha256,
         }
     }
 
     pub fn aead(self: Self) -> AeadAlgorithm {
         match self {
-            .Aes256GcmSha384 => AeadAlgorithm.Aes256Gcm,
-            .Aes128GcmSha256 => AeadAlgorithm.Aes128Gcm,
-            .ChaCha20Poly1305Sha256 => AeadAlgorithm.ChaCha20Poly1305,
+            .Aes256GcmSha384 => .Aes256Gcm,
+            .Aes128GcmSha256 => .Aes128Gcm,
+            .ChaCha20Poly1305Sha256 => .ChaCha20Poly1305,
         }
     }
 }
@@ -64,7 +64,7 @@ impl Tls13MessageEncrypter {
     /// Writes the record that `payload` is sent in to the end of `out`.
     pub fn encrypt(self: &Self, typ: ContentType, payload: &[u8], seq: u64, out: &mut Vec<u8>) {
         let total_len = payload.len() + 1 + TAG_SIZE
-        let aad = encode_header(ContentType.ApplicationData, ProtocolVersion.Tls12, total_len)
+        let aad = encode_header(.ApplicationData, .Tls12, total_len)
         out.reserve(HEADER_SIZE + total_len)
         out.push_all(&aad)
         let start = out.len()
@@ -84,14 +84,14 @@ impl Tls13MessageDecrypter {
     pub fn decrypt(self: &Self, payload: &mut [u8], seq: u64) -> Result<MessageSpan, Error> {
         let total_len = payload.len()
         if total_len < TAG_SIZE {
-            fail Error.DecryptError
+            fail .DecryptError
         }
-        let aad = encode_header(ContentType.ApplicationData, ProtocolVersion.Tls12, total_len)
+        let aad = encode_header(.ApplicationData, .Tls12, total_len)
         let len = total_len - TAG_SIZE
         mut tag = Array<u8, TAG_SIZE>.filled(0)
         tag.as_mut_slice().copy_from(&payload[len..])
         self.dec_key.open(&self.iv.nonce(seq), &mut payload[..len], &tag, &aad) catch _ {
-            fail Error.DecryptError
+            fail .DecryptError
         }
         into_tls13_unpadded_message(&payload[..len])
     }
@@ -100,19 +100,19 @@ impl Tls13MessageDecrypter {
 /// For TLS1.3 (only), checks the length of the payload is valid and removes the padding.
 fn into_tls13_unpadded_message(payload: &[u8]) -> Result<MessageSpan, Error> {
     if payload.len() > MAX_FRAGMENT_LEN + 1 {
-        fail Error.PeerSentOversizedRecord
+        fail .PeerSentOversizedRecord
     }
     let (typ:, len:) = unpad_tls13_payload(payload)
-    if typ == ContentType.Unknown(0) {
-        fail Error.PeerMisbehaved(PeerMisbehaved.IllegalTlsInnerPlaintext)
+    if typ == .Unknown(0) {
+        fail .PeerMisbehaved(.IllegalTlsInnerPlaintext)
     }
-    if typ == ContentType.ChangeCipherSpec {
-        fail Error.PeerMisbehaved(PeerMisbehaved.IllegalMiddleboxChangeCipherSpec)
+    if typ == .ChangeCipherSpec {
+        fail .PeerMisbehaved(.IllegalMiddleboxChangeCipherSpec)
     }
     if len > MAX_FRAGMENT_LEN {
-        fail Error.PeerSentOversizedRecord
+        fail .PeerSentOversizedRecord
     }
-    Ok(MessageSpan(typ:, version: ProtocolVersion.Tls13, start: 0, end: len))
+    Ok(MessageSpan(typ:, version: .Tls13, start: 0, end: len))
 }
 
 /// `v` is a message payload, immediately post-decryption.  This function removes zero padding bytes, until a non-zero byte
@@ -127,7 +127,7 @@ fn unpad_tls13_payload(p: &[u8]) -> (typ: ContentType, len: usize) {
             return (typ: ContentType.of(p[len]), len:)
         }
     }
-    (typ: ContentType.Unknown(0), len:)
+    (typ: .Unknown(0), len:)
 }
 
 /// Constructs the signature message specified in section 4.4.3 of RFC8446.
@@ -176,7 +176,7 @@ test "a record opens to its text, with its padding off, and only by its number" 
         let sealer = Tls13MessageEncrypter(enc_key: key(AeadKey.zeros(suite.aead().key_len())), iv:)
         let opener = Tls13MessageDecrypter(dec_key: key(AeadKey.zeros(suite.aead().key_len())), iv:)
         mut record = Vec<u8>.new(heap)
-        sealer.encrypt(ContentType.Handshake, &[1, 2, 3, 0, 0], 5, &mut record)
+        sealer.encrypt(.Handshake, &[1, 2, 3, 0, 0], 5, &mut record)
         // The text, its type and the tag: 5 + 1 + 16.
         assert(&record[..HEADER_SIZE] == &[23, 3, 3, 0, 22])
         assert(record.len() == HEADER_SIZE + 22)
@@ -185,8 +185,8 @@ test "a record opens to its text, with its padding off, and only by its number" 
         assert(opener.decrypt(&mut other, 6) is Err(.DecryptError))
         let payload = &mut record[HEADER_SIZE..]
         let span = opener.decrypt(payload, 5) catch _ { panic("it does not open") }
-        assert(span.typ == ContentType.Handshake)
-        assert(span.version == ProtocolVersion.Tls13)
+        assert(span.typ == .Handshake)
+        assert(span.version == .Tls13)
         assert(&payload[span.start..span.end] == &[1, 2, 3, 0, 0])
         assert(opener.decrypt(&mut Array<u8, 15>.filled(0), 0) is Err(.DecryptError))
     }
@@ -197,7 +197,7 @@ test "the type of a record is its last byte that is not zero, and its text is no
 ) {
     let read = |payload: &[u8]| into_tls13_unpadded_message(payload)
     let span = read(&[9, 0, 23, 0, 0, 0]) catch _ { panic("it is right") }
-    assert(span.typ == ContentType.ApplicationData)
+    assert(span.typ == .ApplicationData)
     assert(span.start == 0)
     assert(span.end == 2)
     assert(read(&[]) is Err(.PeerMisbehaved(.IllegalTlsInnerPlaintext)))

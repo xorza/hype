@@ -1,20 +1,18 @@
 //! Textures, the views by which passes draw to them, and samplers.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use driver.{ImageHandle, ImageNeeds, MemoryHandle, SamplerHandle, ViewHandle}
 use gpu_error.GpuError
 use metal.metal_driver.MetalDriver
 use metal.metal_handles
 use metal.metal_handles.{number_of_object, object, value_at}
 use metal.metal_numbers.{comparison, count_of, number_of}
-use picture.Samples
 use platform.macos.metal
 use platform.macos.objective_c.{Id, NSRange, class, objc_release, objc_retain}
 use sampler.SamplerOptions
-use texture.{Shape, Texture, TextureOptions}
+use texture.{Texture, TextureOptions}
 
 /// A texture, which Metal makes where its memory is and not before.
 @derive(Copy)
@@ -26,15 +24,14 @@ pub unsafe fn new_image(
 ) -> Result<ImageHandle, GpuError> {
     let set = &driver.methods.descriptor
     let (kind:, depth:) = match options.shape {
-        .Flat if options.samples != Samples.One =>
-            (kind: metal.MTLTextureType2DMultisample, depth: 1_u32),
+        .Flat if options.samples != .One => (kind: metal.MTLTextureType2DMultisample, depth: 1_u32),
         .Flat => (kind: metal.MTLTextureType2D, depth: 1),
         .Layers(_) => (kind: metal.MTLTextureType2DArray, depth: 1),
         .Cube => (kind: metal.MTLTextureTypeCube, depth: 1),
         .Volume(depth) => (kind: metal.MTLTextureType3D, depth:),
     }
     // Of a cube Metal counts the cubes.
-    let layers = if options.shape == Shape.Cube { 1 } else { options.shape.layers() }
+    let layers = if options.shape == .Cube { 1 } else { options.shape.layers() }
     mut usage = metal.MTLTextureUsageShaderRead
     if options.is_drawn_to {
         usage |= metal.MTLTextureUsageRenderTarget
@@ -86,7 +83,7 @@ pub unsafe fn place_image(
         let heap = object(memory.number)
         image.texture = (new.call)(heap, new.name, image.options, usize.from(offset))
         if image.texture.number == 0 {
-            fail GpuError.OutOfMemory
+            fail .OutOfMemory
         }
     }
     Ok(())
@@ -125,7 +122,7 @@ pub unsafe fn new_flat_view(
     layer: u32,
 ) -> Result<ViewHandle, GpuError> {
     // As each of several samples is.
-    if texture.shape == Shape.Flat && texture.levels() == 1 {
+    if texture.shape == .Flat && texture.levels() == 1 {
         return Ok(unsafe { new_view(texture) })
     }
     let new = driver.methods.resource.newTextureViewWithPixelFormat_textureType_levels_slices_
@@ -140,7 +137,7 @@ pub unsafe fn new_flat_view(
         )
     }
     if view.number == 0 {
-        fail GpuError.OutOfMemory
+        fail .OutOfMemory
     }
     Ok(ViewHandle(number: number_of_object(view)))
 }
@@ -187,7 +184,7 @@ pub unsafe fn new_sampler(
         let sampler = (new.call)(driver.device, new.name, info)
         objc_release(info)
         if sampler.number == 0 {
-            fail GpuError.OutOfMemory
+            fail .OutOfMemory
         }
         Ok(SamplerHandle(number: number_of_object(sampler)))
     }

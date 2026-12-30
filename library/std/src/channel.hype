@@ -98,7 +98,7 @@ impl<T, A: Alloc> Channel<T, A> {
                 wait_in_line(|| self.state.lock(|state| unsafe { state.senders.poll(at) })).await()?
             }
             if (*at).value is Some(_) {
-                fail ChannelError.Closed
+                fail .Closed
             }
         }
         Ok(())
@@ -108,7 +108,7 @@ impl<T, A: Alloc> Channel<T, A> {
     /// `defer` and a task that was stopped put back with it what they took out.
     export fn try_send(self: &Self, value: T) -> Result<(), T> {
         mut value = Some(value.move())
-        self.state.lock(|state| unsafe { state.try_send(&mut value, Caller.Other) })
+        self.state.lock(|state| unsafe { state.try_send(&mut value, .Other) })
         match value.move() {
             Some(value) => fail value.move(),
             None => Ok(()),
@@ -133,7 +133,7 @@ impl<T, A: Alloc> Channel<T, A> {
             }
             match replace(&mut (*at).value, None) {
                 Some(value) => Ok(value.move()),
-                None => fail ChannelError.Closed,
+                None => fail .Closed,
             }
         }
     }
@@ -141,7 +141,7 @@ impl<T, A: Alloc> Channel<T, A> {
     /// The next value, if one is there now: of those in it, or of who waits to put one in. `None` where there is none, closed or
     /// not. It waits for nothing, as `try_send`.
     export fn try_receive(self: &Self) -> Option<T> {
-        self.state.lock(|state| unsafe { state.try_receive(Caller.Other) })
+        self.state.lock(|state| unsafe { state.try_receive(.Other) })
     }
 
     /// Has it take no more values: who waits to put one in is given `Closed`, and so is who waits to take
@@ -150,8 +150,8 @@ impl<T, A: Alloc> Channel<T, A> {
         self.state.lock(|state| {
             state.is_closed = true
             unsafe {
-                state.senders.end_all(Caller.Other)
-                state.receivers.end_all(Caller.Other)
+                state.senders.end_all(.Other)
+                state.receivers.end_all(.Other)
             }
         })
     }

@@ -8,7 +8,6 @@ use program.instance.Instance
 use program.instances.MadeInstance
 use program.names.{args_text, def_path, instance_path, ty_name, typed_value_text}
 use program.types.NO_ARGS
-use syntax.node.Asyncness
 use value.int
 use value.int.Number
 
@@ -132,7 +131,7 @@ fn dump(mir: &Mir, program: &Program, out: &mut String) {
                         out.append(" = ${word} ${instance_path(program, instance)}(")
                     },
                     None, .Virtual(asyncness:, slot:, ..) => {
-                        let word = if asyncness == Asyncness.Async { "await" } else { "call" }
+                        let word = if asyncness == .Async { "await" } else { "call" }
                         out.append(" = ${word} slot ${slot} of ")
                         dump_operand(mir, program, args[0], out)
                         out.append('(')

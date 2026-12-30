@@ -1,6 +1,6 @@
 use collections.id.Id
 use collections.interner.StrInterner
-use dependency.{Dependency, Source, StatedBy}
+use dependency.Dependency
 use error.{Form, ManifestError}
 use files
 use folder_path.{is_inward, within}
@@ -39,7 +39,7 @@ export struct Member {
 impl Entry for Member {
     fn read_entry(reader: &mut Reader, name: Id<Str>, field: &NamedField) -> Option<Self> {
         let heap = reader.heap
-        let path = reader.read_text(field.value, Form.Member, |text| {
+        let path = reader.read_text(field.value, .Member, |text| {
             (text == ROOT || is_inward(text)).then(|| String.from(heap, text))
         })?
         Some(Member(name:, at: field.name_at, path: path.move()))
@@ -85,15 +85,15 @@ impl Workspace {
             dependencies.push(
                 Dependency(
                     name: member.name,
-                    source: Source.Folder(String.from(heap, member.path.as_str())),
-                    stated_by: StatedBy.Itself,
+                    source: .Folder(String.from(heap, member.path.as_str())),
+                    stated_by: .Itself,
                     at: member.at,
                 ),
             )
         }
         for one in from_elsewhere.move() {
             if members.iter().any(|member| member.name == one.name) {
-                reader.error(ManifestError.MemberName(one.at))
+                reader.error(.MemberName(one.at))
             }
             dependencies.push(one.move())
         }
@@ -167,7 +167,7 @@ fn each_folder_once(reader: &mut Reader, dependencies: &[Dependency]) {
             },
         }
         if !is_new {
-            reader.error(ManifestError.DuplicateFolder(one.at))
+            reader.error(.DuplicateFolder(one.at))
         }
     }
 }

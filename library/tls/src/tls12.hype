@@ -25,41 +25,41 @@ pub enum SuiteAuth { Ecdsa, Rsa }
 
 /// Those that there are, in the order they are offered.
 pub comptime TLS12_CIPHER_SUITES: Array<Tls12CipherSuite, 6> = [
-    Tls12CipherSuite(auth: SuiteAuth.Ecdsa, aead: AeadAlgorithm.Aes256Gcm),
-    Tls12CipherSuite(auth: SuiteAuth.Ecdsa, aead: AeadAlgorithm.Aes128Gcm),
-    Tls12CipherSuite(auth: SuiteAuth.Ecdsa, aead: AeadAlgorithm.ChaCha20Poly1305),
-    Tls12CipherSuite(auth: SuiteAuth.Rsa, aead: AeadAlgorithm.Aes256Gcm),
-    Tls12CipherSuite(auth: SuiteAuth.Rsa, aead: AeadAlgorithm.Aes128Gcm),
-    Tls12CipherSuite(auth: SuiteAuth.Rsa, aead: AeadAlgorithm.ChaCha20Poly1305),
+    Tls12CipherSuite(auth: .Ecdsa, aead: .Aes256Gcm),
+    Tls12CipherSuite(auth: .Ecdsa, aead: .Aes128Gcm),
+    Tls12CipherSuite(auth: .Ecdsa, aead: .ChaCha20Poly1305),
+    Tls12CipherSuite(auth: .Rsa, aead: .Aes256Gcm),
+    Tls12CipherSuite(auth: .Rsa, aead: .Aes128Gcm),
+    Tls12CipherSuite(auth: .Rsa, aead: .ChaCha20Poly1305),
 ]
 
 comptime TLS12_ECDSA_SCHEMES: Array<SignatureScheme, 3> = [
-    SignatureScheme.Ed25519,
-    SignatureScheme.EcdsaNistp384Sha384,
-    SignatureScheme.EcdsaNistp256Sha256,
+    .Ed25519,
+    .EcdsaNistp384Sha384,
+    .EcdsaNistp256Sha256,
 ]
 
 comptime TLS12_RSA_SCHEMES: Array<SignatureScheme, 6> = [
-    SignatureScheme.RsaPssSha512,
-    SignatureScheme.RsaPssSha384,
-    SignatureScheme.RsaPssSha256,
-    SignatureScheme.RsaPkcs1Sha512,
-    SignatureScheme.RsaPkcs1Sha384,
-    SignatureScheme.RsaPkcs1Sha256,
+    .RsaPssSha512,
+    .RsaPssSha384,
+    .RsaPssSha256,
+    .RsaPkcs1Sha512,
+    .RsaPkcs1Sha384,
+    .RsaPkcs1Sha256,
 ]
 
 impl Tls12CipherSuite {
     pub fn suite(self: Self) -> CipherSuite {
         match self.auth {
             .Ecdsa => match self.aead {
-                .Aes256Gcm => CipherSuite.TlsEcdheEcdsaWithAes256GcmSha384,
-                .Aes128Gcm => CipherSuite.TlsEcdheEcdsaWithAes128GcmSha256,
-                .ChaCha20Poly1305 => CipherSuite.TlsEcdheEcdsaWithChacha20Poly1305Sha256,
+                .Aes256Gcm => .TlsEcdheEcdsaWithAes256GcmSha384,
+                .Aes128Gcm => .TlsEcdheEcdsaWithAes128GcmSha256,
+                .ChaCha20Poly1305 => .TlsEcdheEcdsaWithChacha20Poly1305Sha256,
             },
             .Rsa => match self.aead {
-                .Aes256Gcm => CipherSuite.TlsEcdheRsaWithAes256GcmSha384,
-                .Aes128Gcm => CipherSuite.TlsEcdheRsaWithAes128GcmSha256,
-                .ChaCha20Poly1305 => CipherSuite.TlsEcdheRsaWithChacha20Poly1305Sha256,
+                .Aes256Gcm => .TlsEcdheRsaWithAes256GcmSha384,
+                .Aes128Gcm => .TlsEcdheRsaWithAes128GcmSha256,
+                .ChaCha20Poly1305 => .TlsEcdheRsaWithChacha20Poly1305Sha256,
             },
         }
     }
@@ -76,8 +76,8 @@ impl Tls12CipherSuite {
 
     pub fn hash(self: Self) -> HashAlgorithm {
         match self.aead {
-            .Aes256Gcm => HashAlgorithm.Sha384,
-            .Aes128Gcm | .ChaCha20Poly1305 => HashAlgorithm.Sha256,
+            .Aes256Gcm => .Sha384,
+            .Aes128Gcm | .ChaCha20Poly1305 => .Sha256,
         }
     }
 
@@ -247,7 +247,7 @@ test "the secrets of a connection are of all that each is made of" {
         server: HelloRandom(bytes: Array.filled(2)),
     )
     let shared = SecretBlock.from_slice(&Array<u8, 32>.filled(3))
-    let suite = Tls12CipherSuite(auth: SuiteAuth.Rsa, aead: AeadAlgorithm.Aes128Gcm)
+    let suite = Tls12CipherSuite(auth: .Rsa, aead: .Aes128Gcm)
     let secrets = ConnectionSecrets.from_key_exchange(&shared, None, randoms, suite)
     assert(
         secrets.master_secret.as_slice() ==
@@ -270,11 +270,11 @@ test "the secrets of a connection are of all that each is made of" {
             ],
     )
     assert(
-        secrets.verify_data(&hash, Side.Client) ==
+        secrets.verify_data(&hash, .Client) ==
             [0x6a, 0x63, 0xf4, 0x99, 0x6f, 0xf1, 0x10, 0x97, 0x8e, 0x58, 0xd6, 0x8c],
     )
     assert(
-        secrets.verify_data(&hash, Side.Server) ==
+        secrets.verify_data(&hash, .Server) ==
             [0xf5, 0x74, 0x96, 0x92, 0xbf, 0xaf, 0x71, 0x34, 0xfa, 0xb9, 0x93, 0xfd],
     )
 
@@ -299,7 +299,7 @@ test "what one side seals the other opens, and not that side itself" fn(heap: He
         assert(Tls12CipherSuite.of(suite.suite()) == Some(*suite))
         let shared = SecretBlock.from_slice(&Array<u8, 32>.filled(3))
         let secrets = ConnectionSecrets.from_key_exchange(&shared, None, randoms, *suite)
-        for side in &[Side.Client, Side.Server] {
+        for side in &[Side.Client, .Server] {
             mut record = Vec<u8>.new(heap)
             secrets.encrypter(*side).encrypt(data, version, &[1, 2], 0, &mut record)
             let opens = |opener: Side| {

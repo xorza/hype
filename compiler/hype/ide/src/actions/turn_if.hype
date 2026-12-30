@@ -3,9 +3,8 @@
 use actions.asked.Asked
 use actions.form.{Rewritten, TestForm}
 use actions.rewrite.Rewrite
-use actions.slot.Slot
-use sema.code.tested.{Binding, guards_alike}
-use syntax.node.{NodeId, UnaryOp}
+use sema.code.tested.guards_alike
+use syntax.node.NodeId
 
 pub fn turn_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
     let form = TestForm.new(asked, |node| node is .If(otherwise: Some(_), ..))?
@@ -14,7 +13,7 @@ pub fn turn_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
         .If(condition:, then:, otherwise: Some(otherwise)) => (condition:, then:, otherwise:),
         _ => return None,
     }
-    if !(ast.node(otherwise) is .Block(_)) || !guards_alike(form.code, condition, Binding.Lost) {
+    if !(ast.node(otherwise) is .Block(_)) || !guards_alike(form.code, condition, .Lost) {
         return None
     }
     mut written = Rewritten.new(&form)
@@ -31,7 +30,7 @@ pub fn turn_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
 /// Writes what holds where `condition` does not.
 fn negate(form: &TestForm, condition: NodeId, written: &mut Rewritten) {
     match form.ast().node(condition) {
-        .Unary(op: .Not, operand:) => written.value(operand, Slot.Head),
+        .Unary(op: .Not, operand:) => written.value(operand, .Head),
         .Binary(op: .Eq, lhs:, rhs:) => {
             written.kept(lhs)
             written.text(" != ")
@@ -44,7 +43,7 @@ fn negate(form: &TestForm, condition: NodeId, written: &mut Rewritten) {
         },
         _ => {
             written.text("!")
-            written.value(condition, Slot.Prefixed(UnaryOp.Not))
+            written.value(condition, .Prefixed(.Not))
         },
     }
 }

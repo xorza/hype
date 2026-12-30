@@ -3,12 +3,9 @@
 use program.{Program, adt}
 use program.adt.adt_fields
 use program.adt_region.{AdtRegion, Variance, is_in_doubt, regions_of_type}
-use program.error.SemaError
-use program.error.marker_error.MarkerError
 use program.generic_param.{BY_VALUE, ExactParam, Held}
 use program.trait_ref.Bound
 use program.ty.{AssocTy, DynTy, FnTy, ParamTy, TyId}
-use syntax.node.Mutability
 use types.regions.hides
 
 /// Finds the own region of each struct and enum whose declaration writes a reference, once
@@ -79,7 +76,7 @@ pub fn find_held_params(program: &mut Program, marked: &[ExactParam]) {
     hold_all_params(program)
     for ExactParam(param:, at:) in marked {
         if is_known[*param] && program.defs.generic_params[*param].held.invariant {
-            program.report(SemaError.Marker(MarkerError.ExactAlready(*at))).drop()
+            program.report(.Marker(.ExactAlready(*at))).drop()
         }
     }
     for ExactParam(param:, ..) in marked {
@@ -169,7 +166,7 @@ fn hold_params(program: &mut Program, start: usize, ty: TyId, held: Held) -> boo
             let held = Held(
                 by_value: false,
                 lent: held.lent || is_reference,
-                invariant: held.invariant || mutability == Mutability.Mutable,
+                invariant: held.invariant || mutability == .Mutable,
                 is_used: held.is_used,
             )
             hold_params(program, start, pointee, held)
@@ -243,7 +240,7 @@ fn hold_params(program: &mut Program, start: usize, ty: TyId, held: Held) -> boo
 /// its argument's are beside the struct's own.
 fn field_region(program: &Program, ty: TyId) -> Option<AdtRegion> {
     mut variance: Option<Variance> = None
-    regions_of_type(program, ty, Variance.Covariant, |each| {
+    regions_of_type(program, ty, .Covariant, |each| {
         variance = Some(match variance {
             Some(found) => found.or(each.variance),
             None => each.variance,

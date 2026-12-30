@@ -1,11 +1,10 @@
 //! What the library asks of macOS, through its system library, which is the only way to it.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.io_error.IoError
 use core.ptr.from_address
 use core.target
-use core.target.Os
 use fs.FileInfo
 use intrinsics.thread_entry
 use platform.buffer.{SIZE, new_buffer}
@@ -92,7 +91,7 @@ local unsafe fn open_at(folder: i32, path: &[u8], flags: i32, mode: u16) -> Resu
 
 local unsafe fn stat_at(folder: i32, path: &[u8], links: Links) -> Result<Stat, IoError> {
     let path = posix.zero_ended(path)
-    let flags = if links == Links.Itself { AT_SYMLINK_NOFOLLOW } else { 0 }
+    let flags = if links == .Itself { AT_SYMLINK_NOFOLLOW } else { 0 }
     mut buffer = new_buffer()
     let into = buffer.as_mut_slice().as_mut_ptr()
     unsafe {
@@ -190,7 +189,7 @@ local unsafe fn executable(into: &mut Vec<u8>) -> Result<(), IoError> {
     mut size = u32.from(SIZE)
     // It says so where the path does not fit.
     if unsafe { c._NSGetExecutablePath(buffer.as_mut_slice().as_mut_ptr(), &mut size) } != 0 {
-        fail IoError.InvalidPath
+        fail .InvalidPath
     }
     into.push_all(posix.text_in(&buffer, 0))
     Ok(())
@@ -250,7 +249,7 @@ local fn entry_in(entries: &[u8]) -> RawEntry {
 
 local unsafe fn unlink_at(folder: i32, path: &[u8], what: Wanted) -> Result<(), IoError> {
     let path = posix.zero_ended(path)
-    let flags = if what == Wanted.Folder { AT_REMOVEDIR } else { 0 }
+    let flags = if what == .Folder { AT_REMOVEDIR } else { 0 }
     unsafe { done(c.unlinkat(folder, path.as_slice().as_ptr(), flags)) }
 }
 

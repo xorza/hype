@@ -155,14 +155,14 @@ impl AesGcm {
             }
             self.cipher.encrypt_8(&mut masks)
             let stride = &mut text[at..]
-            if way == Way.Open {
+            if way == .Open {
                 sum = self.after_8(sum, stride)
             }
             for i in 0..8_usize {
                 let block = &mut stride[i * BLOCK_SIZE..]
                 (Simd<u8, 16>.load(block) ^ masks[i]).store(block)
             }
-            if way == Way.Seal {
+            if way == .Seal {
                 sum = self.after_8(sum, stride)
             }
             at += STRIDE
@@ -171,13 +171,13 @@ impl AesGcm {
             let end = min(text.len(), at + BLOCK_SIZE)
             counter = counter.wrapping_add(NEXT_BLOCK)
             let mask = self.cipher.encrypt(counter_block(counter)).to_array()
-            if way == Way.Open {
+            if way == .Open {
                 sum = self.times_h(sum ^ number(loaded(&text[at..end])))
             }
             for i in at..end {
                 text[i] ^= mask[i - at]
             }
-            if way == Way.Seal {
+            if way == .Seal {
                 sum = self.times_h(sum ^ number(loaded(&text[at..end])))
             }
             at = end
@@ -195,7 +195,7 @@ impl Aead for AesGcm {
     ) -> Array<u8, TAG_SIZE> {
         assert(!is_too_long(text.len()))
         let sum = self.authenticated(Simd.filled(0), additional_data)
-        let sum = self.crypt(Way.Seal, sum, nonce, text)
+        let sum = self.crypt(.Seal, sum, nonce, text)
         self.finished(sum, nonce, text.len(), additional_data.len())
     }
 
@@ -212,7 +212,7 @@ impl Aead for AesGcm {
             fail OpenError()
         }
         let sum = self.authenticated(Simd.filled(0), additional_data)
-        let sum = self.crypt(Way.Open, sum, nonce, text)
+        let sum = self.crypt(.Open, sum, nonce, text)
         let expected_tag = self.finished(sum, nonce, text.len(), additional_data.len())
         // We decrypt and authenticate concurrently, so we overwrite the text in the event of a tag mismatch.
         if !constant_time_compare(tag, &expected_tag) {

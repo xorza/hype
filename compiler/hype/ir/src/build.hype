@@ -6,7 +6,7 @@ use build.{convert, float, variables}
 use build.variables.Given
 use build.wait.{end_run, start_run, wait, wait_at, wait_block_count}
 use build.within.{Made, Within}
-use c_rules.{CRules, Way}
+use c_rules.CRules
 use collections.groups.Groups
 use collections.id.{Id, NO_RUN, Run}
 use core.cmp.{max, min}
@@ -20,7 +20,6 @@ use name.{Name, TABLE_ALIGN, TABLE_SIZE, slot_offset}
 use sema.mir
 use sema.mir.{LocalId, Mir, Operand, Place, RESULT, Rvalue, callee_types}
 use sema.program.Program
-use sema.program.def.DefKind
 use sema.program.frame.Frame
 use sema.program.instance.InstanceId
 use sema.program.ty.TyId
@@ -32,15 +31,15 @@ use sema.types.vtable.{upcast_slot, vtable}
 use sema.value.bin_op.BinOp
 use sema.value.int
 use sema.value.panic_kind.PanicKind
-use sema.value.scalar.{CHAR_NUMBER, PAIR_SECOND, Repr, Scalar, bits_of, scalar_of}
+use sema.value.scalar.{CHAR_NUMBER, PAIR_SECOND, Scalar, bits_of, scalar_of}
 use sema.value.spare.Spare
 use sema.value.tag.{HiddenTag, Tag, TagValue}
 use sema.value.un_op.UnOp
 use signature.add_params
 use simplify.needed
 use syntax.node.{Linkage, NodeId}
-use syntax.number_type.{BitWidth, IntType, Signedness}
-use variable.{Bytes, Shown, Variable}
+use syntax.number_type.{BitWidth, IntType}
+use variable.{Bytes, Variable}
 
 /// Where the `Mir` starts.
 comptime FIRST: mir.BlockId = mir.ENTRY
@@ -283,7 +282,7 @@ impl Building {
         let params = program.signature_types(self.instance).params
         let linkage = self.linkage()
         let result = mir.locals[RESULT].ty
-        let is_result_apart = self.by.leaves.passed(program, linkage, Way.Returned, result) is
+        let is_result_apart = self.by.leaves.passed(program, linkage, .Returned, result) is
             .Apart(..)
         self.by.classes.clear()
         let types = (params:, ret: result)
@@ -294,7 +293,7 @@ impl Building {
         if !is_result_apart {
             self.result = Some(ValueId.new(0))
             // Who calls a run to go on gives where the frame is, and C may reach the memory by another pointer.
-            self.out.has_result = linkage == Linkage.Own && self.frame is None
+            self.out.has_result = linkage == .Own && self.frame is None
             next = 1
         }
         {
@@ -318,7 +317,7 @@ impl Building {
                 continue
             }
             let passed = params[local.index() - 1]
-            match self.by.leaves.passed(program, linkage, Way.Given, passed) {
+            match self.by.leaves.passed(program, linkage, .Given, passed) {
                 .ByAddress => {
                     self.by.homes.push(Where.at(ValueId.new(next)))
                     next += 1
@@ -338,7 +337,7 @@ impl Building {
                         let bytes = Bytes(offset: leaf.offset, size: leaf.access.bytes())
                         mut value = ValueId.new(next)
                         self.by.given.push(Given(slot:, bytes:, value:))
-                        if linkage == Linkage.Extern {
+                        if linkage == .Extern {
                             value = from_c(self, leaf.access, value)
                         }
                         self.store_at(home, leaf.offset, leaf.access, value)
@@ -346,7 +345,7 @@ impl Building {
                     }
                     // An effect's implementation of no bytes is passed no address: the reference is
                     // to where one could be.
-                    if leaves.is_empty() && repr(program, ty) == Repr.Scalar(Scalar.Pointer) {
+                    if leaves.is_empty() && repr(program, ty) == .Scalar(.Pointer) {
                         self.write_nowhere(home, ty)
                     }
                 },
@@ -360,13 +359,13 @@ impl Building {
         }
         variables.add(self)
         variables.mark_given(self)
-        self.end(End.Jump(to: self.target(FIRST), args: NO_RUN))
+        self.end(.Jump(to: self.target(FIRST), args: NO_RUN))
     }
 
     /// Writes a reference of the type `ty` to a value of no bytes: an address one could be at.
     pub fn write_nowhere(self: &mut Self, home: ValueId, ty: TyId) {
         let align = self.word(known_layout(self.program, self.program.pointee(ty)).align)
-        self.store_at(home, 0, Access.Word, align)
+        self.store_at(home, 0, .Word, align)
     }
 
     /// The statements of a block, and its end.
@@ -381,7 +380,7 @@ impl Building {
             // A local has its memory for the whole call.
             match mir.statements[nth] {
                 .Assign(place:, value:) => {
-                    if value is .Function(def) && self.program.defs[def].kind == DefKind.ExternFn {
+                    if value is .Function(def) && self.program.defs[def].kind == .ExternFn {
                         held_to_library(self, def)?
                     }
                     self.written_at(mir.nodes[nth])
@@ -390,10 +389,10 @@ impl Building {
                 .StorageLive(local) => {
                     if self.frame is Some(_) {
                         // Its home holds nothing yet in a run that went on from a wait before it.
-                        variables.mark_whole(self, self.by.homes[local.index()].base, Shown.Home)
+                        variables.mark_whole(self, self.by.homes[local.index()].base, .Home)
                     } else if self.by.within.made(local) is Some(_) {
                         // It may be gone since the turn before.
-                        variables.mark_local(self, local, Shown.Home)
+                        variables.mark_local(self, local, .Home)
                     }
                     self.begin(local)
                 },
@@ -414,7 +413,7 @@ impl Building {
                     let test = match switched {
                         .Variant(read) => self.variant_test(read, usize.from(cases[nth].value)),
                         .Number(value) =>
-                            Test(cond: Cond.Eq, lhs: value, rhs: self.word(cases[nth].value)),
+                            Test(cond: .Eq, lhs: value, rhs: self.word(cases[nth].value)),
                     }
                     let is_last = nth + 1 == cases.len()
                     // The next case's block is the one written next.
@@ -423,7 +422,7 @@ impl Building {
                     } else {
                         BlockId.new(self.out.blocks.len())
                     }
-                    self.end(End.Branch(test:, yes: self.target(cases[nth].target), no:))
+                    self.end(.Branch(test:, yes: self.target(cases[nth].target), no:))
                     if !is_last {
                         self.out.start_block(&[], self.origin).drop()
                     }
@@ -436,7 +435,7 @@ impl Building {
                 }
                 call_any(self, callee, mir.operands(args), dest)?
                 if way_count(self.program, mir, block) == 0 {
-                    self.end(End.Stop)
+                    self.end(.Stop)
                 } else {
                     self.goto(next)
                 }
@@ -444,7 +443,7 @@ impl Building {
             .Assert(cond:, kind:, next:) => {
                 let cond = self.scalar(cond).value
                 let zero = self.word(0)
-                self.check(Test(cond: Cond.Ne, lhs: cond, rhs: zero), kind)
+                self.check(Test(cond: .Ne, lhs: cond, rhs: zero), kind)
                 self.goto(next)
             },
             .Return => self.returned(),
@@ -462,7 +461,7 @@ impl Building {
                 self.by.within.begins_alone(local) {
             let size = known_layout(self.program, ty).size
             let at = self.past(base, offset)
-            self.push(Op.Fresh(at:, size:), Class.Nothing).drop()
+            self.push(.Fresh(at:, size:), .Nothing).drop()
         }
     }
 
@@ -491,26 +490,26 @@ impl Building {
 
     pub fn goto(self: &mut Self, block: mir.BlockId) {
         let to = self.target(block)
-        self.end(End.Jump(to:, args: NO_RUN))
+        self.end(.Jump(to:, args: NO_RUN))
     }
 
     pub fn word(self: &mut Self, bits: u64) -> ValueId {
-        self.push(Op.Const(bits), Class.Word)
+        self.push(.Const(bits), .Word)
     }
 
     /// An operator of two words that wraps.
     pub fn int(self: &mut Self, op: BinOp, lhs: ValueId, rhs: ValueId) -> ValueId {
-        self.push(Op.Int(op:, ty: IntType.Usize, lhs:, rhs:), Class.Word)
+        self.push(.Int(op:, ty: .Usize, lhs:, rhs:), .Word)
     }
 
     fn compare(self: &mut Self, cond: Cond, lhs: ValueId, rhs: ValueId) -> ValueId {
-        self.push(Op.Compare(Test(cond:, lhs:, rhs:)), Class.Word)
+        self.push(.Compare(Test(cond:, lhs:, rhs:)), .Word)
     }
 
     /// `count` values of `stride` bytes, in bytes.
     fn bytes_of(self: &mut Self, count: ValueId, stride: u64) -> ValueId {
         let stride = self.word(stride)
-        self.int(BinOp.MulWrapping, count, stride)
+        self.int(.MulWrapping, count, stride)
     }
 
     /// The address of memory for a value of the type.
@@ -521,7 +520,7 @@ impl Building {
 
     pub fn slot_of(self: &mut Self, size: u64, align: u64) -> ValueId {
         let slot = self.out.slots.push(Slot(size:, align:))
-        self.push(Op.Slot(slot), Class.Word)
+        self.push(.Slot(slot), .Word)
     }
 
     /// `offset` bytes past `base`, as a load or a store takes it.
@@ -538,17 +537,17 @@ impl Building {
             return base
         }
         let offset = self.word(offset)
-        self.int(BinOp.AddWrapping, base, offset)
+        self.int(.AddWrapping, base, offset)
     }
 
     pub fn load_at(self: &mut Self, base: ValueId, offset: u64, access: Access) -> ValueId {
         let from = self.address(base, offset)
-        self.push(Op.Load(access:, from:), access.class())
+        self.push(.Load(access:, from:), access.class())
     }
 
     pub fn store_at(self: &mut Self, base: ValueId, offset: u64, access: Access, value: ValueId) {
         let to = self.address(base, offset)
-        self.push(Op.Store(access:, to:, value:), Class.Nothing).drop()
+        self.push(.Store(access:, to:, value:), .Nothing).drop()
     }
 
     /// Where a place is. Each index is inside what it indexes, as the `Assert` before it holds.
@@ -576,9 +575,9 @@ impl Building {
                 },
                 .Deref => {
                     let len = is_pair(program, at.ty).then(
-                        || self.load_at(at.base, at.offset + PAIR_SECOND, Access.Word),
+                        || self.load_at(at.base, at.offset + PAIR_SECOND, .Word),
                     )
-                    let base = self.load_at(at.base, at.offset, Access.Word)
+                    let base = self.load_at(at.base, at.offset, .Word)
                     at = At(base:, offset: 0, len:, ty: program.pointee(at.ty))
                 },
                 .Index(index) => {
@@ -590,7 +589,7 @@ impl Building {
                     let elem = elem(program, at.ty)
                     let start = self.position(start)
                     let end = self.position(end)
-                    let len = self.int(BinOp.SubWrapping, end, start)
+                    let len = self.int(.SubWrapping, end, start)
                     at = At(
                         base: self.advance(at, start, elem),
                         offset: 0,
@@ -606,14 +605,14 @@ impl Building {
     /// What the local of an index holds.
     fn position(self: &mut Self, local: LocalId) -> ValueId {
         let Where(base:, offset:) = self.by.homes[local.index()]
-        self.load_at(base, offset, Access.Word)
+        self.load_at(base, offset, .Word)
     }
 
     /// The address `index` values of the type `elem` past a place.
     fn advance(self: &mut Self, at: At, index: ValueId, elem: TyId) -> ValueId {
         let base = self.pointer(at)
         let bytes = self.bytes_of(index, stride(self.program, elem))
-        self.int(BinOp.AddWrapping, base, bytes)
+        self.int(.AddWrapping, base, bytes)
     }
 
     /// The address of a place.
@@ -637,9 +636,9 @@ impl Building {
                 let scalar = scalar_of(value)
                 let class = match Access.of(scalar) {
                     Some(access) => access.class(),
-                    None => Class.Word,
+                    None => .Word,
                 }
-                Read(value: self.push(Op.Const(bits_of(value)), class), scalar:)
+                Read(value: self.push(.Const(bits_of(value)), class), scalar:)
             },
             .Copy(place) | .Move(place) => {
                 let at = self.place(place)
@@ -662,7 +661,7 @@ impl Building {
             .Const(..) => self.scalar(operand).value,
             .Copy(place) | .Move(place) => {
                 let at = self.place(place)
-                self.load_at(at.base, at.offset, Access.Word)
+                self.load_at(at.base, at.offset, .Word)
             },
         }
     }
@@ -670,8 +669,8 @@ impl Building {
     /// Both words of an operand that is a reference to a `dyn` or a `fn`, or a `fn`.
     pub fn pair(self: &mut Self, operand: Operand) -> (first: ValueId, second: ValueId) {
         let at = self.operand_place(operand)
-        let first = self.load_at(at.base, at.offset, Access.Word)
-        (first:, second: self.load_at(at.base, at.offset + PAIR_SECOND, Access.Word))
+        let first = self.load_at(at.base, at.offset, .Word)
+        (first:, second: self.load_at(at.base, at.offset + PAIR_SECOND, .Word))
     }
 
     /// Adds each leaf of an operand to the values.
@@ -679,7 +678,7 @@ impl Building {
         match operand {
             .Const(value) => match self.program.value(value) {
                 .Text(text) => {
-                    let value = self.push(Op.Name(Name.Text(text)), Class.Word)
+                    let value = self.push(.Name(.Text(text)), .Word)
                     self.by.values.push(value)
                     let value = self.word(self.program.text_len(text))
                     self.by.values.push(value)
@@ -741,7 +740,7 @@ impl Building {
         // What was made where it goes is there.
         if to.base == from.base && to.offset == from.offset {
             if operand is .Move(place) {
-                variables.mark_local(self, place.local, Shown.Nowhere)
+                variables.mark_local(self, place.local, .Nowhere)
             }
             return
         }
@@ -771,7 +770,7 @@ impl Building {
         let to = self.pointer(to)
         let from = self.pointer(from)
         let size = known_layout(self.program, ty).size
-        self.push(Op.Copy(to:, from:, size:), Class.Nothing).drop()
+        self.push(.Copy(to:, from:, size:), .Nothing).drop()
     }
 
     /// Writes a scalar to a place.
@@ -802,8 +801,8 @@ impl Building {
                     at == to &&
                     access == Access.of_tag(spare.scalar) {
                 let number = self.word(as_held(spare.scalar, spare.first))
-                let test = Test(cond: Cond.Ne, lhs: value, rhs: number)
-                self.push(Op.Holds(test), Class.Nothing).drop()
+                let test = Test(cond: .Ne, lhs: value, rhs: number)
+                self.push(.Holds(test), .Nothing).drop()
                 return
             }
         }
@@ -812,9 +811,7 @@ impl Building {
     /// What a switch on `value` tests. It takes the hidden tag last read, whose variant's position nothing
     /// but the switch may read.
     fn switched(self: &mut Self, value: Operand) -> Switched {
-        let read = replace(&mut self.hidden, None) else {
-            return Switched.Number(self.scalar(value).value)
-        }
+        let read = replace(&mut self.hidden, None) else { return .Number(self.scalar(value).value) }
         assert(value.place() is Some(place) && place.local == read.position)
         Switched.Variant(read)
     }
@@ -824,36 +821,33 @@ impl Building {
         let HiddenRead(tag:, held:, ..) = read
         if tag.number(variant) is Some(number) {
             let number = self.word(as_held(tag.spare.scalar, number))
-            return Test(cond: Cond.Eq, lhs: held, rhs: number)
+            return Test(cond: .Eq, lhs: held, rhs: number)
         }
         // The holder, whose scalar is none of the numbers of the others.
         let first = self.word(as_held(tag.spare.scalar, tag.spare.first))
         if tag.variant_count == 2 {
-            return Test(cond: Cond.Ne, lhs: held, rhs: first)
+            return Test(cond: .Ne, lhs: held, rhs: first)
         }
-        mut nth = self.int(BinOp.SubWrapping, held, first)
+        mut nth = self.int(.SubWrapping, held, first)
         // Those taken may go on past the greatest number with a sign, from where the scalar is held as
         // one below zero.
         if tag.spare.scalar is .Int(ty) && ty.is_signed() {
-            let ty = IntType.Bits(
-                signedness: Signedness.Unsigned,
-                width: tag_width(tag.spare.scalar),
-            )
-            nth = self.push(Op.Extend(ty:, value: nth), Class.Word)
+            let ty = IntType.Bits(signedness: .Unsigned, width: tag_width(tag.spare.scalar))
+            nth = self.push(.Extend(ty:, value: nth), .Word)
         }
         let others = self.word(u64.from(tag.variant_count) - 1)
-        Test(cond: Cond.BelowEq, lhs: others, rhs: nth)
+        Test(cond: .BelowEq, lhs: others, rhs: nth)
     }
 
     /// Writes a value of two words to a place, as a reference or a pair of numbers is.
     pub fn write_pair(self: &mut Self, to: Place, first: ValueId, second: ValueId) {
         let to = self.place(to)
-        self.store_at(to.base, to.offset, Access.Word, first)
-        self.store_at(to.base, to.offset + PAIR_SECOND, Access.Word, second)
+        self.store_at(to.base, to.offset, .Word, first)
+        self.store_at(to.base, to.offset + PAIR_SECOND, .Word, second)
     }
 
     fn table(self: &mut Self, ty: TyId, of: TyId) -> ValueId {
-        self.push(Op.Name(Name.Table(vtable(self.program, ty, of))), Class.Word)
+        self.push(.Name(.Table(vtable(self.program, ty, of))), .Word)
     }
 
     /// What an operand that is a reference or a pointer points to.
@@ -889,7 +883,7 @@ impl Building {
             mut end = whole
             end.offset += written
             let to = self.pointer(end)
-            self.push(Op.Copy(to:, from:, size: next), Class.Nothing).drop()
+            self.push(.Copy(to:, from:, size: next), .Nothing).drop()
             written += next
         }
     }
@@ -897,7 +891,7 @@ impl Building {
     fn assign(self: &mut Self, place: Place, value: Rvalue) {
         let program = self.program
         let mir = self.mir
-        let usize_scalar = Scalar.Int(IntType.Usize)
+        let usize_scalar = Scalar.Int(.Usize)
         match value {
             .Use(operand) => self.write(place, 0, mir.place_ty(program, place), operand),
             .Aggregate(ty:, fields:) => {
@@ -925,8 +919,8 @@ impl Building {
             },
             .LendConstant(..) => panic("a body that runs names what each constant computed"),
             .Lend(global) => {
-                let value = self.push(Op.Name(Name.Global(global)), Class.Word)
-                self.write_scalar(place, Scalar.Pointer, value)
+                let value = self.push(.Name(.Global(global)), .Word)
+                self.write_scalar(place, .Pointer, value)
             },
             .Discriminant(of) => {
                 let at = self.place(of)
@@ -983,7 +977,7 @@ impl Building {
                 } else {
                     let is_whole = mir.projection(lent).last() is Some(.Deref)
                     let pointer = if is_whole { self.pointer(at) } else { self.lent(at) }
-                    self.write_scalar(place, Scalar.Pointer, pointer)
+                    self.write_scalar(place, .Pointer, pointer)
                 }
             },
             .Len(of) => {
@@ -999,8 +993,8 @@ impl Building {
                     // The table there is as far from this one as the slot says.
                     Some(slot) => {
                         let (first:, second:) = self.pair(operand)
-                        let distance = self.load_at(second, slot_offset(slot), Access.I32)
-                        (first:, second: self.int(BinOp.AddWrapping, second, distance))
+                        let distance = self.load_at(second, slot_offset(slot), .I32)
+                        (first:, second: self.int(.AddWrapping, second, distance))
                     },
                     None => {
                         let first = self.first_word(operand)
@@ -1022,7 +1016,7 @@ impl Building {
                     self.write(place, 0, ty, operand)
                 } else {
                     let value = self.first_word(operand)
-                    self.write_scalar(place, Scalar.Pointer, value)
+                    self.write_scalar(place, .Pointer, value)
                 }
             },
             .Function(def) => {
@@ -1032,8 +1026,8 @@ impl Building {
                 } else {
                     Name.Function(called)
                 }
-                let value = self.push(Op.Name(name), Class.Word)
-                self.write_scalar(place, Scalar.Pointer, value)
+                let value = self.push(.Name(name), .Word)
+                self.write_scalar(place, .Pointer, value)
             },
             .Parts(pointer:, len:) => {
                 let pointer = self.scalar(pointer).value
@@ -1050,7 +1044,7 @@ impl Building {
                 let pointer = self.scalar(pointer).value
                 let origin = self.scalar(origin).value
                 let value = self.distance(pointer, origin, stride)
-                self.write_scalar(place, Scalar.Int(IntType.Isize), value)
+                self.write_scalar(place, .Int(.Isize), value)
             },
             .Offset(step:, pointer:, count:) => {
                 let stride = stride(program, self.pointee_of(pointer))
@@ -1059,19 +1053,19 @@ impl Building {
                 let bytes = self.bytes_of(count, stride)
                 let op = match step {
                     .Forward => BinOp.AddWrapping,
-                    .Back => BinOp.SubWrapping,
+                    .Back => .SubWrapping,
                 }
                 let value = self.int(op, pointer, bytes)
-                self.write_scalar(place, Scalar.Pointer, value)
+                self.write_scalar(place, .Pointer, value)
             },
             .MeasureOf(measure:, pointer:, ty:) => {
                 let at = self.operand_place(pointer)
-                let second = self.load_at(at.base, at.offset + PAIR_SECOND, Access.Word)
+                let second = self.load_at(at.base, at.offset + PAIR_SECOND, .Word)
                 let value = match second_word(program, ty), measure {
                     .Count(elem), .Size => self.bytes_of(second, elem.size),
                     .Count(elem), .Align => self.word(elem.align),
-                    .Table, .Size => self.load_at(second, TABLE_SIZE, Access.Word),
-                    .Table, .Align => self.load_at(second, TABLE_ALIGN, Access.Word),
+                    .Table, .Size => self.load_at(second, TABLE_SIZE, .Word),
+                    .Table, .Align => self.load_at(second, TABLE_ALIGN, .Word),
                 }
                 self.write_scalar(place, usize_scalar, value)
             },
@@ -1099,9 +1093,9 @@ impl Building {
     /// of it is 1 in 64 bits. Of values of no bytes it is undefined, so it is any number.
     fn distance(self: &mut Self, pointer: ValueId, origin: ValueId, stride: u64) -> ValueId {
         if stride == 0 {
-            return self.push(Op.Undefined, Class.Word)
+            return self.push(.Undefined, .Word)
         }
-        mut value = self.int(BinOp.SubWrapping, pointer, origin)
+        mut value = self.int(.SubWrapping, pointer, origin)
         mut odd = stride
         mut twos = 0_u64
         while odd % 2 == 0 {
@@ -1110,14 +1104,11 @@ impl Building {
         }
         if twos > 0 {
             let twos = self.word(twos)
-            value = self.push(
-                Op.Int(op: BinOp.Shr, ty: IntType.Isize, lhs: value, rhs: twos),
-                Class.Word,
-            )
+            value = self.push(.Int(op: .Shr, ty: .Isize, lhs: value, rhs: twos), .Word)
         }
         if odd > 1 {
             let inverse = self.word(inverse(odd))
-            value = self.int(BinOp.MulWrapping, value, inverse)
+            value = self.int(.MulWrapping, value, inverse)
         }
         value
     }
@@ -1127,13 +1118,13 @@ impl Building {
         let ty = match lhs.scalar {
             .Int(ty) => ty,
             .Char => CHAR_NUMBER,
-            .Bool | .Pointer => IntType.Usize,
+            .Bool | .Pointer => .Usize,
             .Float(ty) => {
-                if Cond.of(op, Signedness.Signed) is Some(cond) {
+                if Cond.of(op, .Signed) is Some(cond) {
                     let by = float.computed(self, ty)
                     let lhs = float.converted(self, lhs.value, ty, by)
                     let rhs = float.converted(self, rhs, ty, by)
-                    return Read(value: self.compare(cond, lhs, rhs), scalar: Scalar.Bool)
+                    return Read(value: self.compare(cond, lhs, rhs), scalar: .Bool)
                 }
                 let value = float.binary(self, op, ty, lhs.value, rhs)
                 return Read(value:, scalar: lhs.scalar)
@@ -1141,18 +1132,18 @@ impl Building {
             .Unit => panic("no operator takes nothing"),
         }
         if Cond.of(op, ty.signedness()) is Some(cond) {
-            return Read(value: self.compare(cond, lhs.value, rhs), scalar: Scalar.Bool)
+            return Read(value: self.compare(cond, lhs.value, rhs), scalar: .Bool)
         }
         if needed(op, ty) is Some((cond:, number:, kind:)) {
             let number = self.word(number)
             self.check(Test(cond:, lhs: rhs, rhs: number), kind)
         }
-        let value = self.push(Op.Int(op:, ty:, lhs: lhs.value, rhs:), Class.Word)
+        let value = self.push(.Int(op:, ty:, lhs: lhs.value, rhs:), .Word)
         Read(value:, scalar: lhs.scalar)
     }
 
     fn check(self: &mut Self, test: Test, kind: PanicKind) {
-        self.push(Op.Check(test:, kind:), Class.Nothing).drop()
+        self.push(.Check(test:, kind:), .Nothing).drop()
     }
 
     fn unary(self: &mut Self, op: UnOp, operand: Read) -> ValueId {
@@ -1160,30 +1151,30 @@ impl Building {
             // As a difference from zero, which overflows where the negation does.
             .Neg, .Int(ty) => {
                 let zero = self.word(0)
-                self.push(Op.Int(op: BinOp.Sub, ty:, lhs: zero, rhs: operand.value), Class.Word)
+                self.push(.Int(op: .Sub, ty:, lhs: zero, rhs: operand.value), .Word)
             },
             .Neg | .Sqrt | .Floor | .Ceil | .Trunc, .Float(ty) =>
                 float.unary(self, op, ty, operand.value),
-            .CountOnes, .Int(_) => self.push(Op.Count(op:, value: operand.value), Class.Word),
+            .CountOnes, .Int(_) => self.push(.Count(op:, value: operand.value), .Word),
             .LeadingZeros, .Int(ty) => {
-                let count = self.push(Op.Count(op:, value: operand.value), Class.Word)
+                let count = self.push(.Count(op:, value: operand.value), .Word)
                 let above = self.word(64 - ty.bits())
-                self.int(BinOp.SubWrapping, count, above)
+                self.int(.SubWrapping, count, above)
             },
             // A one past the bits of the type ends the count of zero there.
             .TrailingZeros, .Int(ty) => {
                 let end = self.word(if ty.bits() < 64 { 1_u64 << ty.bits() } else { 0 })
-                let value = self.int(BinOp.BitOr, operand.value, end)
-                self.push(Op.Count(op:, value:), Class.Word)
+                let value = self.int(.BitOr, operand.value, end)
+                self.push(.Count(op:, value:), .Word)
             },
             // Every bit of the type changes, and those above stay an extension.
             .Not, .Int(ty) => {
                 let ones = self.word(int.extend(ty, 0xffff_ffff_ffff_ffff))
-                self.push(Op.Int(op: BinOp.BitXor, ty:, lhs: operand.value, rhs: ones), Class.Word)
+                self.push(.Int(op: .BitXor, ty:, lhs: operand.value, rhs: ones), .Word)
             },
             .Not, .Bool => {
                 let zero = self.word(0)
-                self.compare(Cond.Eq, operand.value, zero)
+                self.compare(.Eq, operand.value, zero)
             },
             _, _ => panic("the operator takes no such scalar"),
         }
@@ -1198,10 +1189,10 @@ impl Building {
         let home = self.by.homes[RESULT.index()].base
         let ty = self.mir.locals[RESULT].ty
         let linkage = self.linkage()
-        let values = match self.by.leaves.passed(self.program, linkage, Way.Returned, ty) {
+        let values = match self.by.leaves.passed(self.program, linkage, .Returned, ty) {
             .Apart(leaves) => {
                 let start = self.by.values.len()
-                read_passed(self, linkage, Operand.Copy(Place.whole(RESULT)), ty, leaves)
+                read_passed(self, linkage, .Copy(Place.whole(RESULT)), ty, leaves)
                 self.listed(start)
             },
             // When nothing more reads what is there.
@@ -1222,7 +1213,7 @@ impl Building {
                 }
             },
         }
-        self.end(End.Return(values))
+        self.end(.Return(values))
     }
 
     /// The values from `start` on as a run of the function's list, taken away here.
@@ -1266,7 +1257,7 @@ fn as_held(scalar: Scalar, number: u64) -> u64 {
     match scalar {
         .Int(ty) => {
             let width = tag_width(scalar)
-            int.extend(IntType.Bits(signedness: ty.signedness(), width:), number)
+            int.extend(.Bits(signedness: ty.signedness(), width:), number)
         },
         _ => number,
     }

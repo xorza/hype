@@ -53,7 +53,7 @@ pub fn all_text<A: Alloc>(
 ) -> Result<String<A>, IoError> {
     match String.from_bytes(all_bytes(alloc.move(), expected, read)?) {
         Some(text) => Ok(text.move()),
-        None => fail IoError.NotUtf8,
+        None => fail .NotUtf8,
     }
 }
 

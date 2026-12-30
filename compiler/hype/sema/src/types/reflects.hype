@@ -2,7 +2,7 @@
 
 use core.path.name
 use program.Program
-use program.def.{DefId, Parent}
+use program.def.DefId
 use program.generic_param.GenericParam
 use program.instance.{Instance, specialized}
 use program.module.ModuleId
@@ -32,7 +32,7 @@ pub fn reflects(program: &Program, def: DefId) -> bool {
     }
     let params = program.defs.generics[def]
     let params = &program.defs.generic_params[params.start()..params.end()]
-    let has_self = program.defs[def].parent != Parent.Module
+    let has_self = program.defs[def].parent != .Module
     let named = ParamsNamed(program:, ast:, text:, params:, has_self:)
     mut open = Vec.from(program.heap, [body])
     loop {

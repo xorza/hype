@@ -7,7 +7,6 @@ use packages.package_texts.PackageTexts
 use sema.program.Program
 use sema.program.diagnostics.diagnostics
 use sema.program.package.PackageId
-use source.diagnostic.Severity
 use source.page.Page
 use std.clock.Clock
 use std.env.Env
@@ -61,7 +60,7 @@ impl Session {
         mut error_count = 0_usize
         for diagnostic in diagnostics(&self.program) {
             diagnostic.render(self.program.sources.files(), page, out)
-            if diagnostic.severity == Severity.Error {
+            if diagnostic.severity == .Error {
                 error_count += 1
             }
         }

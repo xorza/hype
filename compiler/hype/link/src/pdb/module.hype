@@ -95,7 +95,7 @@ impl Module {
             end_symbol(&mut symbols, start, S_END)
             // Where a symbol is has 32 bits, of which one function takes less than half.
             if symbols.len() >> 31 != 0 {
-                fail LinkError.TooLarge
+                fail .TooLarge
             }
         }
         let lines = lines(heap, object, names)

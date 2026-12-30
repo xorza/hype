@@ -1,12 +1,10 @@
 //! A lang item's shape, and a type of one, as an error tells it.
 
 use collections.id.Id
-use program.def.DefKind
 use program.fn_shape.FnText
 use program.lang.LangItem
 use program.lang_operator.LangOperator
 use program.lang_shapes.{LangField, LangShapes, LangTy}
-use syntax.node.Mutability
 use value.symbol.Symbol
 
 /// Writes a type as what has the parameters `names` declares it.
@@ -44,7 +42,7 @@ pub fn write_ty(shapes: &LangShapes, ty: Id<LangTy>, names: &[Symbol], out: &mut
         },
         .Named(name) | .Any(name) => out.put(shapes.text(name)),
         .Pointer(mutability:, pointee:) => {
-            out.put(if mutability == Mutability.Mutable { "*mut " } else { "*" })
+            out.put(if mutability == .Mutable { "*mut " } else { "*" })
             write_ty(shapes, pointee, names, out)
         },
         .Alike(pointee) => {
@@ -152,7 +150,7 @@ impl Show for LangShape {
     fn show(self: &Self, out: &mut Writer) {
         let LangShape(shapes:, item:) = *self
         out.write("`${shapes.name(item)}")
-        if shapes.kind(item) == DefKind.Fn {
+        if shapes.kind(item) == .Fn {
             return out.write("` is the function `${FnText.new(shapes, shapes.function(item))}`")
         }
         let params = shapes.params(item)
@@ -187,77 +185,71 @@ test "a shape is told from its parts" fn(heap: Heap) {
                 "`Option<T>` has the variants `Some`, with one field of type `T`, and `None`, with none",
         ),
         (
-            item: LangItem.ResultTy,
+            item: .ResultTy,
             shape:
                 "`Result<T, E>` has the variants `Ok`, with one field of type `T`, and `Err`, with one field of type `E`",
         ),
-        (item: LangItem.Copy, shape: "`Copy` is a trait with no item"),
+        (item: .Copy, shape: "`Copy` is a trait with no item"),
         (
-            item: LangItem.Destroy,
+            item: .Destroy,
             shape: "`Destroy` is a trait with the function `destroy(self: &mut Self)`",
         ),
         (
-            item: LangItem.Add,
+            item: .Add,
             shape:
                 "`Add<Rhs>` is a trait with the associated type `Output` and the function `add(self: Self, rhs: Rhs) -> Self.Output`, and any other item is a function with a default",
         ),
+        (item: .Range, shape: "`Range<T>` is a struct with the fields `start: T` and `end: T`"),
+        (item: .Simd, shape: "`Simd<T, N>` is a struct with the fields `parts: Array<T, N>`"),
+        (item: .Heap, shape: "`Heap` is a struct with the fields `private: ()`"),
         (
-            item: LangItem.Range,
-            shape: "`Range<T>` is a struct with the fields `start: T` and `end: T`",
-        ),
-        (
-            item: LangItem.Simd,
-            shape: "`Simd<T, N>` is a struct with the fields `parts: Array<T, N>`",
-        ),
-        (item: LangItem.Heap, shape: "`Heap` is a struct with the fields `private: ()`"),
-        (
-            item: LangItem.RuntimeFree,
+            item: .RuntimeFree,
             shape:
                 "`runtime_free` is the function `fn runtime_free(state: *mut S, pointer: *mut u8, size: usize, align: usize)`",
         ),
         (
-            item: LangItem.Os,
+            item: .Os,
             shape:
                 "`Os` has the variants `Linux`, with none, `Macos`, with none, and `Windows`, with none",
         ),
         (
-            item: LangItem.Box,
+            item: .Box,
             shape: "`Box<T, A>` is a struct with the fields `pointer: *mut T` and `alloc: A`",
         ),
-        (item: LangItem.Shared, shape: "`Shared<T>` is a struct with the fields `value: T`"),
+        (item: .Shared, shape: "`Shared<T>` is a struct with the fields `value: T`"),
         (
-            item: LangItem.Writer,
+            item: .Writer,
             shape:
                 "`Writer` is a struct with the fields `sink: &mut fn(&Str)` and `is_inside: bool`",
         ),
         (
-            item: LangItem.Hash,
+            item: .Hash,
             shape:
                 "`Hash` is a trait with the function `hash(self: &Self, into: &mut Hasher)`, and any other item is a function with a default",
         ),
-        (item: LangItem.FmtTy, shape: "`Fmt` is a struct with the fields `pieces: &[Piece]`"),
+        (item: .FmtTy, shape: "`Fmt` is a struct with the fields `pieces: &[Piece]`"),
         (
-            item: LangItem.Piece,
+            item: .Piece,
             shape:
                 "`Piece` has the variants `Text`, with `value: &Str` and `width: usize`, `Signed`, with `value: i64`, `width: usize` and `fill: Fill`, `Unsigned`, with `value: u64`, `width: usize` and `fill: Fill`, `Hex`, with `value: u64`, `width: usize` and `fill: Fill`, `F16`, with `value: f32`, `width: usize` and `fill: Fill`, `F32`, with `value: f32`, `width: usize` and `fill: Fill`, `F64`, with `value: f64`, `width: usize` and `fill: Fill`, `Fixed`, with `value: f64`, `width: usize`, `fill: Fill` and `precision: usize`, `Bool`, with `value: bool` and `width: usize`, `Char`, with `value: char` and `width: usize`, and `Value`, with `value: &dyn Show`",
         ),
         (
-            item: LangItem.Iterator,
+            item: .Iterator,
             shape:
                 "`Iterator` is a trait with the associated type `Item` and the function `next(self: &mut Self) -> Option<Self.Item>`",
         ),
         (
-            item: LangItem.Ord,
+            item: .Ord,
             shape:
                 "`Ord` is a trait with the function `cmp(self: &Self, other: &Self) -> Ordering`, the function `lt(self: &Self, other: &Self) -> bool`, the function `le(self: &Self, other: &Self) -> bool`, the function `gt(self: &Self, other: &Self) -> bool` and the function `ge(self: &Self, other: &Self) -> bool`, and any other item is a function with a default",
         ),
         (
-            item: LangItem.IndexMut,
+            item: .IndexMut,
             shape:
                 "`IndexMut<Idx>` is a trait with the function `index_mut(self: &mut Self, index: Idx) -> &mut Self.Output`",
         ),
         (
-            item: LangItem.View,
+            item: .View,
             shape:
                 "`View` is a trait with the associated type `Of` and the function `view(self: &Self) -> &Self.Of`",
         ),

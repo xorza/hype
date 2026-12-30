@@ -8,17 +8,15 @@ use destination
 use executable
 use host.host
 use ir.forms.Forms
-use ir.verify.Verify
 use metrics.Metrics
 use packages.package_graph.PackageGraph
-use packages.reader.Reader
 use packages.whole_file
 use sema.drive
 use session.Session
 use source.page.Page
 use std.clock.Clock
 use std.env.Env
-use std.fs.{Fs, OpenMode}
+use std.fs.Fs
 use std.out.Out
 use std.process.Processes
 use std.threads.Threads
@@ -60,12 +58,12 @@ fn built{Clock, Env, Fs, Metrics, Out, Processes, Threads}(
         (name: "src/main.hype", text: PROGRAM),
     ] {
         let path = String.from(heap, "${folder}/${*name}")
-        let written = whole_file.write{Clock, Fs}(heap, &path, text.as_bytes(), OpenMode.Write)
+        let written = whole_file.write{Clock, Fs}(heap, &path, text.as_bytes(), .Write)
         if written is Err(cause) {
             panic("${path}: ${cause}")
         }
     }
-    mut graph = match PackageGraph.asked{Fs}(heap, folder, Reader.Command) {
+    mut graph = match PackageGraph.asked{Fs}(heap, folder, .Command) {
         Ok(graph) => graph.move(),
         Err(_) => panic("it is one"),
     }
@@ -89,7 +87,7 @@ fn built{Clock, Env, Fs, Metrics, Out, Processes, Threads}(
         &session.program,
         tests.entry,
         &output,
-        Verify.Skip,
+        .Skip,
         &mut forms,
     ) catch error {
         error.render(heap, &session.program, Page(), &mut told)
@@ -119,7 +117,7 @@ test "a case is made of the numbers that it is handed" fn{
     heap: Heap,
 ) -> Result<(), IoError> {
     let folder = "build/protocol-tests"
-    let executable = built(heap, folder, TestKind.Test)
+    let executable = built(heap, folder, .Test)
     let place = TestPlace(executable: &executable, folder: ".")
     let handed = |numbers: &Numbers| {
         let args = ["main: a list", "numbers"]
@@ -158,7 +156,7 @@ test "a bench tells its name and what a turn of it found" fn{
     heap: Heap,
 ) -> Result<(), IoError> {
     let folder = "build/protocol-benches"
-    let executable = built(heap, folder, TestKind.Bench)
+    let executable = built(heap, folder, .Bench)
     let names = written(heap, &executable, &[])
     let names = told(&names).collect(heap)
     assert(names.as_slice() == &["main: a block", "main: nothing"])

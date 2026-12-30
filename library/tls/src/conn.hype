@@ -7,15 +7,15 @@ use certificate_error.CertificateError
 use client.common.Sessions
 use client.hs.ClientHelloInput
 use client_config.ClientConfig
-use common_state.{CommonState, HandshakeKind, Side}
+use common_state.{CommonState, HandshakeKind}
 use enums.{AlertDescription, ContentType, ProtocolVersion}
-use error.{Error, InvalidMessage, PeerMisbehaved, alert_of_message}
+use error.{Error, alert_of_message}
 use msgs.deframer.buffers.{BufferProgress, DeframerVecBuffer, MAX_HANDSHAKE_SIZE}
 use msgs.deframer.handshake.HandshakeDeframer
 use msgs.deframer.next_record
 use msgs.message.{InboundPlainMessage, Message, MessageSpan}
 use provider.cipher.{AeadKey, Iv, LessSafeKey}
-use record_layer.{MessageDecrypter, MessageEncrypter, RecordLayer}
+use record_layer.RecordLayer
 use server.hs.{ExpectClientHello, ServerState}
 use server_config.ServerConfig
 use server_name.ServerName
@@ -201,7 +201,7 @@ impl<S: Handler> ConnectionCore<S> {
         mut at = buffer_progress.processed
         loop {
             let found = next_record(buffer, at) catch e {
-                fail self.handle_deframe_error(Error.InvalidMessage(e))
+                fail self.handle_deframe_error(.InvalidMessage(e))
             }
             let record = found else {
                 let passed_over = at - buffer_progress.processed
@@ -209,9 +209,7 @@ impl<S: Handler> ConnectionCore<S> {
                 buffer_progress.add_discard(passed_over)
                 // The records of a message may take more room than it does, and what they leave is not to be had anew before its end.
                 if !self.hs_deframer.is_aligned() && buffer.len() >= MAX_HANDSHAKE_SIZE {
-                    fail self.handle_deframe_error(
-                        Error.InvalidMessage(InvalidMessage.HandshakePayloadTooLarge),
-                    )
+                    fail self.handle_deframe_error(.InvalidMessage(.HandshakePayloadTooLarge))
                 }
                 return Ok(None)
             }
@@ -222,20 +220,18 @@ impl<S: Handler> ConnectionCore<S> {
                 let opened = self.open(buffer, record)? else {
                     // Failed decryption during trial decryption is not allowed to be interleaved with partial handshake data.
                     if !self.hs_deframer.is_aligned() {
-                        fail Error.PeerMisbehaved(
-                            PeerMisbehaved.RejectedEarlyDataInterleavedWithHandshakeMessage,
-                        )
+                        fail .PeerMisbehaved(.RejectedEarlyDataInterleavedWithHandshakeMessage)
                     }
                     continue
                 }
                 opened
             }
 
-            if !self.hs_deframer.is_aligned() && message.typ != ContentType.Handshake {
+            if !self.hs_deframer.is_aligned() && message.typ != .Handshake {
                 // "Handshake messages MUST NOT be interleaved with other record types.  That is, if a handshake message is
                 // split over two or more records, there MUST NOT be any other records between them."
                 // https://www.rfc-editor.org/rfc/rfc8446#section-5.1
-                fail Error.PeerMisbehaved(PeerMisbehaved.MessageInterleavedWithHandshakeMessage)
+                fail .PeerMisbehaved(.MessageInterleavedWithHandshakeMessage)
             }
 
             if message.start < message.end {
@@ -247,13 +243,13 @@ impl<S: Handler> ConnectionCore<S> {
                 // https://www.rfc-editor.org/rfc/rfc8446#section-5.4
                 if message.typ is .Handshake | .Alert {
                     fail self.common_state.send_fatal_alert(
-                        AlertDescription.UnexpectedMessage,
-                        Error.InvalidMessage(InvalidMessage.InvalidEmptyPayload),
+                        .UnexpectedMessage,
+                        .InvalidMessage(.InvalidEmptyPayload),
                     )
                 }
                 if self.seen_consecutive_empty_fragments ==
                         ALLOWED_CONSECUTIVE_EMPTY_FRAGMENTS_MAX {
-                    fail Error.PeerMisbehaved(PeerMisbehaved.TooManyEmptyFragments)
+                    fail .PeerMisbehaved(.TooManyEmptyFragments)
                 }
                 self.seen_consecutive_empty_fragments += 1
             }
@@ -262,7 +258,7 @@ impl<S: Handler> ConnectionCore<S> {
             buffer_progress.add_processed(processed)
 
             // do an end-run around the handshake deframer for all non-handshake messages, as it needs to be aligned
-            if message.typ != ContentType.Handshake {
+            if message.typ != .Handshake {
                 buffer_progress.add_discard(processed)
                 return Ok(Some(message))
             }
@@ -275,7 +271,7 @@ impl<S: Handler> ConnectionCore<S> {
                 buffer_progress.processed,
             )
             self.hs_deframer.coalesce(buffer) catch e {
-                fail self.handle_deframe_error(Error.InvalidMessage(e))
+                fail self.handle_deframe_error(.InvalidMessage(e))
             }
             self.common_state.aligned_handshake = self.hs_deframer.is_aligned()
 
@@ -318,7 +314,7 @@ impl<S: Handler> ConnectionCore<S> {
         ) catch e { fail self.handle_deframe_error(e) }
         let opened = opened else { return Ok(None) }
         if opened.want_close_before_decrypt {
-            self.common_state.send_close_notify(Error.EncryptError)
+            self.common_state.send_close_notify(.EncryptError)
         }
         let text = opened.plaintext
         Ok(
@@ -336,13 +332,12 @@ impl<S: Handler> ConnectionCore<S> {
     fn handle_deframe_error(self: &mut Self, error: Error) -> Error {
         let alert = match error {
             .InvalidMessage(_) => AlertDescription.DecodeError,
-            .PeerSentOversizedRecord => AlertDescription.RecordOverflow,
+            .PeerSentOversizedRecord => .RecordOverflow,
             .DecryptError => {
                 self.state.handle_decrypt_error()
                 AlertDescription.BadRecordMac
             },
-            .PeerMisbehaved(.IllegalMiddleboxChangeCipherSpec) =>
-                AlertDescription.UnexpectedMessage,
+            .PeerMisbehaved(.IllegalMiddleboxChangeCipherSpec) => .UnexpectedMessage,
             _ => return error,
         }
         self.common_state.send_fatal_alert(alert, error)
@@ -351,15 +346,15 @@ impl<S: Handler> ConnectionCore<S> {
     fn process_msg{Clock, Random}(self: &mut Self, msg: &InboundPlainMessage) -> Result<(), Error> {
         let common = &mut self.common_state
         // Drop CCS messages during handshake in TLS1.3
-        if msg.typ == ContentType.ChangeCipherSpec &&
+        if msg.typ == .ChangeCipherSpec &&
                 !common.may_receive_application_data &&
                 common.is_tls13() {
             if !msg.is_valid_ccs() {
                 // "An implementation which receives any other change_cipher_spec value or which receives a protected
                 // change_cipher_spec record MUST abort the handshake with an "unexpected_message" alert."
                 fail common.send_fatal_alert(
-                    AlertDescription.UnexpectedMessage,
-                    Error.PeerMisbehaved(PeerMisbehaved.IllegalMiddleboxChangeCipherSpec),
+                    .UnexpectedMessage,
+                    .PeerMisbehaved(.IllegalMiddleboxChangeCipherSpec),
                 )
             }
             return common.received_tls13_change_cipher_spec()
@@ -367,7 +362,7 @@ impl<S: Handler> ConnectionCore<S> {
 
         // Now we can fully parse the message payload.
         let msg = Message.read(common.heap, msg) catch e {
-            fail common.send_fatal_alert(alert_of_message(e), Error.InvalidMessage(e))
+            fail common.send_fatal_alert(alert_of_message(e), .InvalidMessage(e))
         }
 
         // For alerts, we have separate logic.
@@ -382,7 +377,7 @@ impl<S: Handler> ConnectionCore<S> {
 
         let handled = self.state.handle(common, msg.move())
         if handled is Err(e) && e is .InappropriateMessage(_) | .InappropriateHandshakeMessage(_) {
-            common.send_fatal_alert(AlertDescription.UnexpectedMessage, e).drop()
+            common.send_fatal_alert(.UnexpectedMessage, e).drop()
         }
         handled
     }
@@ -401,13 +396,13 @@ impl<S: Handler> ConnectionCore<S> {
         }
         let count = self.common_state.received_plaintext.read(into)
         if count > 0 {
-            return Ok(ReadOutcome.Read(count))
+            return Ok(.Read(count))
         }
         processed?
         if self.common_state.has_received_close_notify {
-            Ok(ReadOutcome.Finished)
+            Ok(.Finished)
         } else {
-            Ok(ReadOutcome.NeedsMore(self.is_in_handshake_message()))
+            Ok(.NeedsMore(self.is_in_handshake_message()))
         }
     }
 
@@ -420,13 +415,13 @@ impl<S: Handler> ConnectionCore<S> {
     ) -> Result<(), Error> {
         assert(label.len() <= LABEL_LEN_MAX)
         self.check_error()?
-        let traffic = self.state.traffic() else { fail Error.HandshakeNotComplete }
+        let traffic = self.state.traffic() else { fail .HandshakeNotComplete }
         match traffic {
             // It has no difference between none and an empty one.
             .Tls13(traffic) => traffic.export_keying_material(output, label, context else &[]),
             .Tls12(secrets) if secrets.extended_ms =>
                 secrets.export_keying_material(output, label, context),
-            .Tls12(_) => fail Error.ExporterUnavailable,
+            .Tls12(_) => fail .ExporterUnavailable,
         }
         return Ok(())
     }
@@ -457,7 +452,7 @@ impl<S: Handler> ConnectionCore<S> {
             traffic.send_key_update_request(&mut self.common_state)
             return Ok(())
         }
-        fail Error.HandshakeNotComplete
+        fail .HandshakeNotComplete
     }
 }
 
@@ -478,10 +473,10 @@ impl Connection {
         server_name: ServerName,
         protocols: &[&Str],
     ) -> Connection from config {
-        mut common_state = CommonState.new(heap, Side.Client, protocols)
+        mut common_state = CommonState.new(heap, .Client, protocols)
         let state = ClientHelloInput.new(heap, server_name, config)
             .start_handshake(&mut common_state)
-        Connection.new(heap, State.Client(state.move()), common_state.move())
+        Connection.new(heap, .Client(state.move()), common_state.move())
     }
 
     /// The side of a server, which waits for the hello of a client. The first of `protocols` that the client offers is spoken, and a
@@ -492,11 +487,7 @@ impl Connection {
         protocols: &[&Str],
     ) -> Connection from config {
         let state = ServerState.ExpectClientHello(ExpectClientHello.new(heap, config))
-        Connection.new(
-            heap,
-            State.Server(state.move()),
-            CommonState.new(heap, Side.Server, protocols),
-        )
+        Connection.new(heap, .Server(state.move()), CommonState.new(heap, .Server, protocols))
     }
 
     fn new(heap: Heap, state: State, common_state: CommonState) -> Connection {
@@ -579,7 +570,7 @@ impl Connection {
 
     /// Says to the other side that no more comes. What is written after that is an error, `Finished`.
     export fn finish(self: &mut Self) {
-        self.core.common_state.send_close_notify(Error.Finished)
+        self.core.common_state.send_close_notify(.Finished)
     }
 
     /// Which sort of handshake there was, once `is_handshaking` is no more.
@@ -623,18 +614,13 @@ test "a message in parts is whole after a record that is passed over" fn{Random}
     let name = ServerName.parse("example.com") else { panic("no name") }
     mut connection = with Clock = At(unix_s: 0) { Connection.client(heap, &config, name, &[]) }
     let records = &mut connection.core.common_state.record_layer
-    records.set_message_decrypter(
-        MessageDecrypter.Tls13(Tls13MessageDecrypter(dec_key: key(), iv:)),
-    )
+    records.set_message_decrypter(.Tls13(Tls13MessageDecrypter(dec_key: key(), iv:)))
     records.start_trial_decryption(1000)
 
     mut sender = RecordLayer.new()
     mut bytes = Vec.filled(heap, 5 + 20, 0_u8)
     (&mut bytes[..5]).copy_from(&[23, 3, 3, 0, 20])
-    sender.set_message_encrypter(
-        MessageEncrypter.Tls13(Tls13MessageEncrypter(enc_key: key(), iv:)),
-        10,
-    )
+    sender.set_message_encrypter(.Tls13(Tls13MessageEncrypter(enc_key: key(), iv:)), 10)
     // The update of a key, of which one byte is alone.
     sender.encrypt_outgoing(typ, version, &[24], &mut bytes)
     let first_end = bytes.len()

@@ -1,9 +1,8 @@
 //! The system's dialogs for files. One holds the thread until the person is done with it, and calls the windows' function meanwhile.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 use file_dialog.FileDialog
 use platform.windows.ole32.{
     CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree, IID_IOleWindow, IOleWindow, S_OK,

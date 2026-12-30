@@ -28,7 +28,7 @@ impl HeldKeys {
             .Pressed => {
                 self.here.set(key, true)
                 self.told.set(key, true)
-                Some(KeyState.Pressed)
+                Some(.Pressed)
             },
             .Repeated => {
                 if !self.here.has(key) {
@@ -43,7 +43,7 @@ impl HeldKeys {
                 let was_told = self.told.has(key)
                 self.here.set(key, false)
                 self.told.set(key, false)
-                if was_told { Some(KeyState.Released) } else { None }
+                if was_told { Some(.Released) } else { None }
             },
         }
     }
@@ -89,19 +89,19 @@ test "a key is news from when it is pressed until it is up" {
     // The last that there is, whose neighbors stay as they are.
     for key in &[0_u32, 63, 64, 767] {
         // Held from before.
-        assert(keys.take(*key, KeyState.Repeated) is None)
-        assert(keys.take(*key, KeyState.Released) is None)
-        assert(keys.take(*key, KeyState.Pressed) == Some(KeyState.Pressed))
+        assert(keys.take(*key, .Repeated) is None)
+        assert(keys.take(*key, .Released) is None)
+        assert(keys.take(*key, .Pressed) == Some(.Pressed))
         assert(keys.is_told(*key))
         assert(!keys.is_told(*key ^ 1))
-        assert(keys.take(*key, KeyState.Repeated) == Some(KeyState.Repeated))
+        assert(keys.take(*key, .Repeated) == Some(.Repeated))
         // A system may keep it to itself that the key went up.
-        assert(keys.take(*key, KeyState.Pressed) == Some(KeyState.Pressed))
-        assert(keys.take(*key, KeyState.Released) == Some(KeyState.Released))
-        assert(keys.take(*key, KeyState.Released) is None)
+        assert(keys.take(*key, .Pressed) == Some(.Pressed))
+        assert(keys.take(*key, .Released) == Some(.Released))
+        assert(keys.take(*key, .Released) is None)
         assert(!keys.is_here(*key))
     }
-    assert(keys.take(KEYS_MAX, KeyState.Pressed) is None)
+    assert(keys.take(KEYS_MAX, .Pressed) is None)
     assert(!keys.is_told(KEYS_MAX))
 }
 
@@ -110,13 +110,13 @@ test "a key that a method of input took is pressed once that is done with it" {
     keys.give_away(14)
     assert(keys.is_here(14))
     assert(!keys.is_told(14))
-    assert(keys.take(14, KeyState.Repeated) == Some(KeyState.Pressed))
-    assert(keys.take(14, KeyState.Repeated) == Some(KeyState.Repeated))
-    assert(keys.take(14, KeyState.Released) == Some(KeyState.Released))
+    assert(keys.take(14, .Repeated) == Some(.Pressed))
+    assert(keys.take(14, .Repeated) == Some(.Repeated))
+    assert(keys.take(14, .Released) == Some(.Released))
     // One that goes up before that is none of the program's.
     keys.give_away(14)
-    assert(keys.take(14, KeyState.Released) is None)
-    assert(keys.take(14, KeyState.Repeated) is None)
+    assert(keys.take(14, .Released) is None)
+    assert(keys.take(14, .Repeated) is None)
     keys.give_away(KEYS_MAX)
     assert(!keys.is_here(KEYS_MAX))
 }

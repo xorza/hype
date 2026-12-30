@@ -76,14 +76,14 @@ impl Input {
         while self.scanned < bytes.len() {
             if bytes[self.scanned] == LF {
                 if self.scanned == 0 || bytes[self.scanned - 1] != CR {
-                    fail LineError.BareEnd
+                    fail .BareEnd
                 }
                 return Ok(true)
             }
             self.scanned += 1
         }
         if bytes.len() == self.room.len() {
-            fail LineError.TooLong
+            fail .TooLong
         }
         Ok(false)
     }
@@ -151,10 +151,10 @@ test "a line is given once its end has come" fn(heap: Heap) {
 test "a line too long, or that ends in half an end, is refused" fn(heap: Heap) {
     mut input = Input.new(heap, 6)
     put(&mut input, "abcde\r")
-    assert(input.has_line() == Err(LineError.TooLong))
+    assert(input.has_line() == Err(.TooLong))
     for text in &["ab\n", "\n", "a\n\r\n"] {
         mut input = Input.new(heap, 6)
         put(&mut input, *text)
-        assert(input.has_line() == Err(LineError.BareEnd))
+        assert(input.has_line() == Err(.BareEnd))
     }
 }

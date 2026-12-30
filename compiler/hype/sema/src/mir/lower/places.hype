@@ -2,10 +2,10 @@
 
 use hir.ExprId
 use mir.{LocalId, Place, Projection}
-use mir.lower.{Dest, Lowerer}
+use mir.lower.Lowerer
 use mir.lower.bindings.binding_place
 use mir.lower.bounds.{check_again, check_step, range_of}
-use mir.lower.late_places.{Since, put_off, reach_last}
+use mir.lower.late_places.{put_off, reach_last}
 use mir.lower.operands.{is_inert, is_read, named_data}
 use mir.lower.scopes.temp
 
@@ -14,11 +14,11 @@ fn place_named(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Place {
         .Binding(binding) => binding_place(lowerer, binding),
         .Field(base:, field:) => {
             let base = place_here(lowerer, heap, base)
-            lowerer.builder.part(base, Projection.Field(field))
+            lowerer.builder.part(base, .Field(field))
         },
         .Deref(reference) => {
             let reference = place_here(lowerer, heap, reference)
-            lowerer.builder.part(reference, Projection.Deref)
+            lowerer.builder.part(reference, .Deref)
         },
         .Index(base:, index:) => {
             let base = place_here(lowerer, heap, base)
@@ -48,7 +48,7 @@ fn place_named(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Place {
                 return named_data(lowerer, expr)
             }
             let value = temp(lowerer, lowerer.ty(expr), lowerer.hir.tables.nodes[expr])
-            lowerer.lower(heap, expr, Dest.Init(value))
+            lowerer.lower(heap, expr, .Init(value))
             value
         },
     }
@@ -59,7 +59,7 @@ fn place_named(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Place {
 /// into. Nothing comes past where one of `Never` is read.
 local fn lower_place(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Place {
     if put_off(lowerer, heap, expr) is Some(late) {
-        return reach_last(lowerer, late, Since.Nothing)
+        return reach_last(lowerer, late, .Nothing)
     }
     place_here(lowerer, heap, expr)
 }
@@ -75,6 +75,6 @@ local fn place_here(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Place {
 /// assigns to after it.
 local fn lower_position(lowerer: &mut Lowerer, heap: Heap, position: ExprId) -> LocalId {
     let place = temp(lowerer, lowerer.ty(position), lowerer.hir.tables.nodes[position])
-    lowerer.lower(heap, position, Dest.Init(place))
+    lowerer.lower(heap, position, .Init(place))
     place.local
 }

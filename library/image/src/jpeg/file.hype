@@ -68,30 +68,30 @@ impl File {
                 at += 1
             }
             if at == bytes.len() {
-                fail ImageError.CutShort
+                fail .CutShort
             }
             let marker = bytes[at]
             at += 1
             if at - start < 2 || marker == 0 {
-                fail ImageError.Malformed(start)
+                fail .Malformed(start)
             }
             match marker {
                 0xd9 => return reader.end(start),
                 // They stand alone, and say nothing. Some writers put a restart behind the last data too.
                 0x01 => continue,
                 _ if marker >= 0xd0 && marker <= 0xd7 => continue,
-                0xd8 => fail ImageError.Malformed(start),
+                0xd8 => fail .Malformed(start),
                 _ => (),
             }
             if bytes.len() - at < 2 {
-                fail ImageError.CutShort
+                fail .CutShort
             }
             let len = usize.from(number(&bytes[at..]))
             if len < 2 {
-                fail ImageError.Malformed(start)
+                fail .Malformed(start)
             }
             if bytes.len() - at < len {
-                fail ImageError.CutShort
+                fail .CutShort
             }
             let data = &bytes[at + 2..at + len]
             at += len
@@ -127,7 +127,7 @@ impl Reader {
                 data.len() == 2
             },
             0xc0 | 0xc1 | 0xc2 => return self.start(start, marker == 0xc2, data),
-            _ if marker >= 0xc3 && marker <= 0xcf => fail ImageError.Unsupported(
+            _ if marker >= 0xc3 && marker <= 0xcf => fail .Unsupported(
                 if marker == 0xc9 || marker == 0xca || marker == 0xcc {
                     Unsupported.JpegArithmetic
                 } else {
@@ -161,7 +161,7 @@ impl Reader {
             _ => true,
         }
         if !is_right {
-            fail ImageError.Malformed(start)
+            fail .Malformed(start)
         }
         Ok(())
     }
@@ -225,21 +225,21 @@ impl Reader {
         data: &[u8],
     ) -> Result<(), ImageError> {
         if self.frame is Some(_) || data.len() < 6 || data.len() != 6 + usize.from(data[5]) * 3 {
-            fail ImageError.Malformed(start)
+            fail .Malformed(start)
         }
         let height = u32.from(number(&data[1..]))
         let width = u32.from(number(&data[3..]))
         if width == 0 {
-            fail ImageError.Malformed(start)
+            fail .Malformed(start)
         }
         if data[0] != 8 {
-            fail ImageError.Unsupported(Unsupported.JpegBits)
+            fail .Unsupported(.JpegBits)
         }
         if height == 0 {
-            fail ImageError.Unsupported(Unsupported.JpegLateHeight)
+            fail .Unsupported(.JpegLateHeight)
         }
         if data[5] != 1 && data[5] != 3 {
-            fail ImageError.Unsupported(Unsupported.JpegColors)
+            fail .Unsupported(.JpegColors)
         }
         mut frame = Frame(
             width:,
@@ -254,7 +254,7 @@ impl Reader {
             let across = u32.from(part[1] >> 4)
             let down = u32.from(part[1] & 15)
             if across == 0 || across > 4 || down == 0 || down > 4 || part[2] > 3 {
-                fail ImageError.Malformed(start)
+                fail .Malformed(start)
             }
             frame.parts.push(Component.new(self.heap, part[0], across, down, part[2]))
         }
@@ -263,12 +263,12 @@ impl Reader {
         if frame.parts
             .iter()
             .any(|part| frame.across % part.across != 0 || frame.down % part.down != 0) {
-            fail ImageError.Unsupported(Unsupported.JpegSampling)
+            fail .Unsupported(.JpegSampling)
         }
         self.hold(&frame)?
         // A block takes a bit at the least.
         if blocks / 8 > self.bytes.len() {
-            fail ImageError.CutShort
+            fail .CutShort
         }
         frame.make_room()
         self.frame = Some(frame.move())
@@ -278,20 +278,20 @@ impl Reader {
     /// Holds what the picture takes against the limit, by what is known of how it is turned.
     fn hold(self: &Self, frame: &Frame) -> Result<(), ImageError> {
         if frame.bytes_held(self.turn != UPRIGHT) > self.limits.bytes_max {
-            fail ImageError.TooLarge
+            fail .TooLarge
         }
         Ok(())
     }
 
     fn color(self: &Self) -> Color {
         if self.profile_count == 0 || self.profile.len() != usize.from(self.profile_count) {
-            return Color.Unsaid
+            return .Unsaid
         }
         mut whole = Vec<u8>.new(self.heap)
         for nth in 0..self.profile_count {
             // One that is there twice stands for one that is not.
             let part = self.profile.iter().position(|part| part.nth == nth + 1) else {
-                return Color.Unsaid
+                return .Unsaid
             }
             whole.push_all(&self.bytes[self.profile[part].start..self.profile[part].end])
         }
@@ -300,11 +300,11 @@ impl Reader {
 
     /// Reads a scan, whose bits start at `at`, and gives where they end.
     fn scan(self: &mut Self, start: usize, data: &[u8], at: usize) -> Result<usize, ImageError> {
-        let frame = self.frame.as_mut() else { fail ImageError.Malformed(start) }
-        let scan = scan_of(self.heap, frame, data) else { fail ImageError.Malformed(start) }
+        let frame = self.frame.as_mut() else { fail .Malformed(start) }
+        let scan = scan_of(self.heap, frame, data) else { fail .Malformed(start) }
         self.scan_count += 1
         if self.scan_count > self.limits.scans_max {
-            fail ImageError.TooLarge
+            fail .TooLarge
         }
         for part in &scan.parts {
             let component = &mut frame.parts[part.component]
@@ -312,7 +312,7 @@ impl Reader {
                 component.steps = self.steps[usize.from(component.table)]
             }
             if component.steps is None {
-                fail ImageError.Malformed(start)
+                fail .Malformed(start)
             }
             // Each bit comes once, and the high ones first.
             for nth in scan.first..scan.last + 1 {
@@ -321,7 +321,7 @@ impl Reader {
                 } else {
                     u8.from(scan.before)
                 } {
-                    fail ImageError.Malformed(start)
+                    fail .Malformed(start)
                 }
                 component.missing[nth] = u8.from(scan.after)
             }
@@ -336,16 +336,16 @@ impl Reader {
     }
 
     fn end(self: &mut Self, start: usize) -> Result<File, ImageError> {
-        mut frame = replace(&mut self.frame, None) else { fail ImageError.Malformed(start) }
+        mut frame = replace(&mut self.frame, None) else { fail .Malformed(start) }
         for part in &frame.parts {
             if part.steps is None {
-                fail ImageError.Malformed(start)
+                fail .Malformed(start)
             }
         }
         // Exif may stand behind the frame.
         self.hold(&frame)?
         if frame.is_progressive {
-            finish(self.heap, &mut frame) else { fail ImageError.Malformed(start) }
+            finish(self.heap, &mut frame) else { fail .Malformed(start) }
         }
         let is_named_rgb = frame.parts.len() == 3 &&
             frame.parts[0].id == 0x52 &&

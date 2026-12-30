@@ -1,9 +1,8 @@
 //! What a person has at hand: a keyboard, a pointer and a touchscreen, each while it is plugged in.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.{mem, target}
-use core.target.Os
 use cursor.Cursor
 use inbox.Inbox
 use linux.data_device.DataDevice

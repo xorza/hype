@@ -5,12 +5,11 @@ use names.{FileNames, declared_at}
 use sema.program.Program
 use sema.program.diagnostics.diagnostics
 use sema.program.record.NameUse
-use source.diagnostic.Severity
 use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
 use syntax.error.SyntaxError
-use syntax.token.{TokenId, TokenKind}
+use syntax.token.TokenId
 use syntax.tokens.Tokens
 
 /// What the names of a file are to stand for, once it is written in another form. Its places are those it has now, as a
@@ -67,8 +66,8 @@ impl Standing {
                     mut errors = Vec<SyntaxError>.new(program.heap)
                     let tokens = Tokens.lex(program.heap, text, &mut errors)
                     for token in tokens.ids() {
-                        if tokens.kind_at(token.index()) == TokenKind.Ident {
-                            self.names.push(Expected.Free)
+                        if tokens.kind_at(token.index()) == .Ident {
+                            self.names.push(.Free)
                         }
                     }
                 },
@@ -78,10 +77,10 @@ impl Standing {
                         declared.push(*place)
                     }
                     let from = Place(file: *file, start: name.start())
-                    self.names.push(Expected.Kept(from:, declared: declared.move()))
+                    self.names.push(.Kept(from:, declared: declared.move()))
                 },
-                .Declares(name) => self.names.push(Expected.Declares(*name)),
-                .Reads(name) => self.names.push(Expected.Reads(*name)),
+                .Declares(name) => self.names.push(.Declares(*name)),
+                .Reads(name) => self.names.push(.Reads(*name)),
                 .Kept(file:, at:) => {
                     let tokens = program.sources.ast(*file).tokens()
                     mut nth = tokens.at(at.start()).index()
@@ -91,7 +90,7 @@ impl Standing {
                             break
                         }
                         // The first may be before it, where that starts with a space.
-                        if start >= at.start() && tokens.kind_at(nth) == TokenKind.Ident {
+                        if start >= at.start() && tokens.kind_at(nth) == .Ident {
                             self.keep(known, *file, start)
                         }
                         nth += 1
@@ -102,9 +101,7 @@ impl Standing {
     }
 
     fn keep(self: &mut Self, known: &mut Known, file: FileId, start: usize) {
-        self.names.push(
-            Expected.Kept(from: Place(file:, start:), declared: known.declared(file, start)),
-        )
+        self.names.push(.Kept(from: Place(file:, start:), declared: known.declared(file, start)))
     }
 
     /// Where a name of `after`, the program with the file in its other form, stands for another thing, if one does.
@@ -163,7 +160,7 @@ impl Standing {
         }
         for one in diagnostics(after) {
             let at = match one.place {
-                .Span(at) if at.file == file && one.severity == Severity.Error => at.span,
+                .Span(at) if at.file == file && one.severity == .Error => at.span,
                 _ => continue,
             }
             let first = starts.as_slice().count_before(|start| *start < at.start())
@@ -230,7 +227,7 @@ fn name_starts(heap: Heap, ast: &Ast, text: &Str) -> Vec<usize> {
             next += 1
         }
         let is_used = next < lines.len() && lines[next].start() <= start
-        if !is_used && ast.tokens().kind_at(token.index()) == TokenKind.Ident {
+        if !is_used && ast.tokens().kind_at(token.index()) == .Ident {
             starts.push(start)
         }
     }

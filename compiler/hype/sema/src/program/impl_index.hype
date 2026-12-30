@@ -48,17 +48,17 @@ struct Key { def: DefId, head: Head }
 impl Head {
     pub fn of(program: &Program, ty: TyId) -> Head {
         match program.types[ty] {
-            .Param(_) => Head.Any,
-            .Adt(def:, ..) => Head.Adt(def),
-            .Tuple(_) => Head.Tuple,
-            .ArrayTy(..) => Head.ArrayTy,
-            .Slice(_) => Head.Slice,
-            .Ref(mutability:, ..) => Head.Ref(mutability),
-            .Ptr(mutability:, ..) => Head.Ptr(mutability),
-            .Dyn(dyn_ty) => Head.Dyn(dyn_ty.def),
-            .Fn(_) => Head.Fn,
-            .ExternFn(..) => Head.ExternFn,
-            .Closure(ClosureTy(def:, ..)) => Head.Closure(def),
+            .Param(_) => .Any,
+            .Adt(def:, ..) => .Adt(def),
+            .Tuple(_) => .Tuple,
+            .ArrayTy(..) => .ArrayTy,
+            .Slice(_) => .Slice,
+            .Ref(mutability:, ..) => .Ref(mutability),
+            .Ptr(mutability:, ..) => .Ptr(mutability),
+            .Dyn(dyn_ty) => .Dyn(dyn_ty.def),
+            .Fn(_) => .Fn,
+            .ExternFn(..) => .ExternFn,
+            .Closure(ClosureTy(def:, ..)) => .Closure(def),
             .Bool |
             .Char |
             .Int(_) |
@@ -68,7 +68,7 @@ impl Head {
             .StrTy |
             .Assoc(_) |
             .Infer(_) |
-            .Error => Head.Itself(ty),
+            .Error => .Itself(ty),
         }
     }
 }
@@ -134,7 +134,7 @@ impl ImplIndex {
     /// The impls of the trait `def` that may be for a type of `head`: its own, then those for any.
     pub fn of_head(self: &Self, def: DefId, head: Head) -> OfHead {
         let own: &[ImplId] = if head is .Any { &[] } else { self.at_head(def, head) }
-        OfHead(own:, any: self.at_head(def, Head.Any), next: 0)
+        OfHead(own:, any: self.at_head(def, .Any), next: 0)
     }
 }
 
@@ -185,14 +185,14 @@ test "an impl is found by what its type is outermost, and one for any type by ea
     )
     assert(u8_head is .Itself(_))
     assert(blocks(named, u8_head).as_slice() == &[all[0].block])
-    assert(blocks(named, Head.Adt(own("A"))).as_slice() == &[all[1].block])
-    assert(blocks(named, Head.Adt(own("C"))).as_slice() == &[all[2].block, all[3].block])
-    assert(blocks(named, Head.Ref(Mutability.Shared)).as_slice() == &[all[4].block])
-    assert(blocks(named, Head.Ref(Mutability.Mutable)).is_empty())
-    assert(blocks(named, Head.Adt(own("B"))).is_empty())
+    assert(blocks(named, .Adt(own("A"))).as_slice() == &[all[1].block])
+    assert(blocks(named, .Adt(own("C"))).as_slice() == &[all[2].block, all[3].block])
+    assert(blocks(named, .Ref(.Shared)).as_slice() == &[all[4].block])
+    assert(blocks(named, .Ref(.Mutable)).is_empty())
+    assert(blocks(named, .Adt(own("B"))).is_empty())
     let any = impls.of_trait(every)
     assert(any.len() == 1)
-    for head in &[Head.Any, u8_head, Head.Adt(own("B"))] {
+    for head in &[Head.Any, u8_head, .Adt(own("B"))] {
         assert(blocks(every, *head).as_slice() == &[any[0].block])
     }
     assert(impls.rows().iter().all(|row| impls.has(row.block)))

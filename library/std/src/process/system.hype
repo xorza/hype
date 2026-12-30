@@ -19,7 +19,7 @@ impl Processes for SystemProcesses {
                 },
                 .Read(input) => {
                     if input.len() > INPUT_BYTES_MAX {
-                        fail IoError.InvalidArgument
+                        fail .InvalidArgument
                     }
                     children.input_of(input)?
                 },
@@ -66,7 +66,7 @@ impl Processes for SystemProcesses {
                 if until is Some(until) {
                     let left = until.ns - clock.now_ns()
                     if left <= 0 {
-                        return Ok(ChildRead.Late)
+                        return Ok(.Late)
                     }
                     left_ns = Some(left)
                 }
@@ -82,14 +82,14 @@ impl Processes for SystemProcesses {
                 } else if ready.is_output && child.output is Some(output) {
                     let count = children.read_pipe(output, into)?
                     if count > 0 {
-                        return Ok(ChildRead.Output(count))
+                        return Ok(.Output(count))
                     }
                     files.close(output)
                     child.output = None
                 } else if ready.is_error && child.error is Some(error) {
                     let count = children.read_pipe(error, into)?
                     if count > 0 {
-                        return Ok(ChildRead.Error(count))
+                        return Ok(.Error(count))
                     }
                     files.close(error)
                     child.error = None
@@ -116,16 +116,16 @@ fn read_rest(child: &mut ChildFiles, rest: Rest, into: &mut [u8]) -> Result<Chil
         // They are in the pipe, and nobody else reads it.
         assert(count > 0)
         child.rest = Some(Rest(output: rest.output - count, error: rest.error))
-        return Ok(ChildRead.Output(count))
+        return Ok(.Output(count))
     }
     if rest.error > 0 && child.error is Some(error) {
         let wanted = min(rest.error, into.len())
         let count = unsafe { children.read_pipe(error, &mut into[..wanted]) }?
         assert(count > 0)
         child.rest = Some(Rest(output: 0, error: rest.error - count))
-        return Ok(ChildRead.Error(count))
+        return Ok(.Error(count))
     }
-    Ok(ChildRead.Ended)
+    Ok(.Ended)
 }
 
 /// How many bytes a pipe holds: none where it was closed.

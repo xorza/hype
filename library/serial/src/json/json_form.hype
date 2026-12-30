@@ -1,6 +1,5 @@
 use encode.Encode
 use json
-use layout.Layout
 use sink.Sink
 use std.log.Record
 use std.log.log_form.LogForm
@@ -29,7 +28,7 @@ impl LogForm for JsonForm {
             text: String.from(heap, record.text),
             fields: LineFields(heap:, of: record.fields),
         )
-        let line = json.write(heap, &line, Layout.OneLine) catch _ {
+        let line = json.write(heap, &line, .OneLine) catch _ {
             panic("a float that is none of JSON's is a text here")
         }
         out.put(&line)

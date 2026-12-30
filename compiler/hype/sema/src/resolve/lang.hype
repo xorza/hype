@@ -5,21 +5,19 @@ use program.{Program, adt}
 use program.adt.{adt_fields, fields, variants}
 use program.builtin.Builtin
 use program.def.DefId
-use program.error.SemaError
-use program.error.lang_error.{LangError, LangUse}
+use program.error.lang_error.LangUse
 use program.fn_shape.{FnKind, FnShape, Within, is_shape}
 use program.impl_block.Owner
 use program.lang.LangItem
 use program.lang_operator.LangOperator
 use program.reported.Reported
 use program.signature.Signature
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use program.types.NO_ARGS
 use resolve.{Resolver, signatures}
 use resolve.adts.enum_variants
 use resolve.signatures.signature
 use source.location.Location
-use syntax.node.Mutability
 use syntax.token.TokenId
 use types.ownership.is_unsized
 
@@ -33,7 +31,7 @@ pub fn lang_def(
 ) -> Result<DefId, Reported> {
     match resolver.program.lang.get(item) {
         Some(def) => Ok(def),
-        None => fail resolver.error(SemaError.Lang(LangError.LangMissing(item:, by:, at:))),
+        None => fail resolver.error(.Lang(.LangMissing(item:, by:, at:))),
     }
 }
 
@@ -46,7 +44,7 @@ fn is_lang_struct(resolver: &Resolver, item: LangItem, def: DefId) -> bool {
     let fields = adt.fields(program, fields)
     let stated = shapes.fields(item)
     // The parts a `Simd` has are the one number among the parameters.
-    let has_params = if item == LangItem.Simd {
+    let has_params = if item == .Simd {
         let params = items_of(&program.defs.generic_params, program.defs.generics[def])
         params.len() == 2 && params[0].kind is .Ty(..) && params[1].kind is .Value(..)
     } else {
@@ -57,7 +55,7 @@ fn is_lang_struct(resolver: &Resolver, item: LangItem, def: DefId) -> bool {
     }
     for nth in 0..fields.len() {
         if &program.symbols[fields[nth].name] != shapes.text(stated[nth].name) ||
-                !is_shape(program, Within.Item, fields[nth].ty, shapes.ty(stated[nth].ty)) {
+                !is_shape(program, .Item, fields[nth].ty, shapes.ty(stated[nth].ty)) {
             return false
         }
     }
@@ -85,7 +83,7 @@ pub fn is_lang_variant(resolver: &Resolver, token: TokenId) -> bool {
 /// `comptime` value may run while others are read.
 pub fn drop_in_place(resolver: &mut Resolver) {
     let name = resolver.program.symbols.intern("drop_in_place")
-    let owner = Owner.Ptr(Mutability.Mutable)
+    let owner = Owner.Ptr(.Mutable)
     if resolver.program.members.method(&resolver.program.defs, owner, name) is Some(def) {
         // An error in it is reported.
         let _ = signature(resolver, def)
@@ -105,7 +103,7 @@ pub fn lang_shapes(resolver: &mut Resolver) {
                 Ok(signature) => {
                     let shape = resolver.program.lang_shapes.function(item)
                     Ok(
-                        is_declared(resolver.program, def, signature, shape, Within.Item) &&
+                        is_declared(resolver.program, def, signature, shape, .Item) &&
                             agrees(resolver, item, signature),
                     )
                 },
@@ -124,7 +122,7 @@ pub fn lang_shapes(resolver: &mut Resolver) {
             Ok(true) => { },
             Ok(false) => {
                 let at = resolver.program.def_location(def)
-                wrong = Some(resolver.error(SemaError.Lang(LangError.LangShape(item:, at:))))
+                wrong = Some(resolver.error(.Lang(.LangShape(item:, at:))))
             },
             Err(reported) => wrong = Some(reported),
         }
@@ -132,9 +130,9 @@ pub fn lang_shapes(resolver: &mut Resolver) {
     // What a number is shown, read and hashed by, which has the traits with no impl.
     let listed = [
         (given: LangItem.Show, needed: LangItem.ShowPiece, by: LangUse.Show),
-        (given: LangItem.Parse, needed: LangItem.ParseError, by: LangUse.Parse),
-        (given: LangItem.Parse, needed: LangItem.ParseNumber, by: LangUse.Parse),
-        (given: LangItem.Hash, needed: LangItem.HashNumber, by: LangUse.Hash),
+        (given: .Parse, needed: .ParseError, by: .Parse),
+        (given: .Parse, needed: .ParseNumber, by: .Parse),
+        (given: .Hash, needed: .HashNumber, by: .Hash),
     ]
     for (given:, needed:, by:) in &listed {
         if resolver.program.lang.get(*given) is Some(given) {
@@ -185,11 +183,11 @@ local fn is_declared(
 fn agrees(resolver: &mut Resolver, item: LangItem, signature: Signature) -> bool {
     match item {
         // What the heap keeps.
-        .RuntimeFree => match first_param(resolver, LangItem.RuntimeAlloc) {
+        .RuntimeFree => match first_param(resolver, .RuntimeAlloc) {
             Some(state) => resolver.program.types.lists[signature.params].first() == Some(&state),
             None => true,
         },
-        .NextCase | .MadeValue => match resolver.program.lang.get(LangItem.TestCases) {
+        .NextCase | .MadeValue => match resolver.program.lang.get(.TestCases) {
             Some(cases) => match signatures.signature(resolver, cases) {
                 Ok(cases) => {
                     let program = &*resolver.program
@@ -240,7 +238,7 @@ fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result<
         }
         let shape = declared.function else { continue }
         let signature = signature(resolver, found)?
-        if !is_declared(resolver.program, found, signature, &shape, Within.Trait) {
+        if !is_declared(resolver.program, found, signature, &shape, .Trait) {
             return Ok(false)
         }
     }
@@ -262,7 +260,7 @@ fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result<
 
 /// The `&mut Hasher` that `Hash.hash` of the library takes. That of a trait that takes something else is told of there.
 fn hashed_into(resolver: &mut Resolver) -> Option<TyId> {
-    let def = resolver.program.lang.get(LangItem.Hash)?
+    let def = resolver.program.lang.get(.Hash)?
     let name = resolver.program.symbols.find("hash")?
     let hash = resolver.program.members.item(def, name)?
     let signature = signature(resolver, hash) catch _ { return None }
@@ -273,8 +271,8 @@ fn hashed_into(resolver: &mut Resolver) -> Option<TyId> {
     // As the function the compiler calls is given.
     let program = &*resolver.program
     let shapes = &program.lang_shapes
-    let into = shapes.fields_at(shapes.function(LangItem.HashNumber).params)[1]
-    is_shape(program, Within.Item, params[1], shapes.ty(into.ty)).then(|| params[1])
+    let into = shapes.fields_at(shapes.function(.HashNumber).params)[1]
+    is_shape(program, .Item, params[1], shapes.ty(into.ty)).then(|| params[1])
 }
 
 /// Whether the enum `def`, whose variants are read, has the shape of the lang item
@@ -297,7 +295,7 @@ fn is_lang_enum(resolver: &Resolver, item: LangItem, def: DefId) -> bool {
         for at in 0..fields.len() {
             let name = shapes.text(shape[at].name)
             if !name.is_empty() && &program.symbols[fields[at].name] != name ||
-                    !is_shape(program, Within.Item, fields[at].ty, shapes.ty(shape[at].ty)) {
+                    !is_shape(program, .Item, fields[at].ty, shapes.ty(shape[at].ty)) {
                 return false
             }
         }
@@ -308,7 +306,7 @@ fn is_lang_enum(resolver: &Resolver, item: LangItem, def: DefId) -> bool {
 /// Whether `ty` is the library's enum `item`, of the shape the compiler builds it by.
 local fn is_read_enum(resolver: &mut Resolver, item: LangItem, ty: TyId) -> bool {
     let def = resolver.program.lang.get(item) else { return false }
-    resolver.program.types[ty] == TyKind.Adt(def:, args: NO_ARGS) &&
+    resolver.program.types[ty] == .Adt(def:, args: NO_ARGS) &&
         enum_variants(resolver, def) is Ok(_) &&
         is_lang_enum(resolver, item, def)
 }

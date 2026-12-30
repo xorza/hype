@@ -10,7 +10,7 @@ use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
 use syntax.node.Mutability
-use syntax.token.{TokenId, TokenKind}
+use syntax.token.TokenId
 use syntax.tokens.Tokens
 
 /// The name that `offset` is in, or right after, and what it stands for: two things where it is short for
@@ -26,7 +26,7 @@ pub fn named(program: &Program, file: FileId, offset: usize) -> Option<Named> {
     }
     mut meanings = Vec<Meaning>.new(program.heap)
     for name in names_of(program, file)? {
-        if name.start == at.start() && name.meaning != Meaning.Undeclared {
+        if name.start == at.start() && name.meaning != .Undeclared {
             meanings.push(name.meaning)
         }
     }
@@ -75,14 +75,14 @@ impl FileNames {
 fn name_token(ast: &Ast, offset: usize) -> Option<TokenId> {
     let tokens = ast.tokens()
     let token = tokens.at(offset)
-    if tokens.get(token).kind == TokenKind.Ident {
+    if tokens.get(token).kind == .Ident {
         return Some(token)
     }
     if tokens.get(token).start != offset || token.index() == 0 {
         return None
     }
     let before = TokenId.new(token.index() - 1)
-    (tokens.get(before).kind == TokenKind.Ident).then(|| before)
+    (tokens.get(before).kind == .Ident).then(|| before)
 }
 
 /// Where each thing that is meant at `offset` is declared: the name of it, or the start of a module.
@@ -214,11 +214,11 @@ pub fn places_of(program: &Program, file: FileId, meant: &Set<Meaning>, places: 
 /// The colon after a name that is short for a field and what it holds, or is taken apart to: `Point(x:)`.
 pub fn colon_of_short(tokens: &Tokens, name: TokenId) -> Option<TokenId> {
     let colon = name.index() + 1
-    if tokens.kind_at(colon) != TokenKind.Colon {
+    if tokens.kind_at(colon) != .Colon {
         return None
     }
     mut after = colon + 1
-    while tokens.kind_at(after) == TokenKind.Newline {
+    while tokens.kind_at(after) == .Newline {
         after += 1
     }
     (tokens.kind_at(after) is .Comma | .RParen).then(|| TokenId.new(colon))

@@ -8,7 +8,7 @@ export struct TextArea {
     /// The upper left corner of the caret in the window, and its size: what is offered to the person is shown beside it.
     export place: Place,
     export size: Points,
-    export purpose: TextPurpose = TextPurpose.Text,
+    export purpose: TextPurpose = .Text,
     /// Without it nothing is changed that is typed already, as a word that is corrected.
     export around: Option<Around> = None,
 }

@@ -4,7 +4,7 @@
 
 use error.{SyntaxError, SyntaxErrorKind}
 use source.span.Span
-use token.{TokenId, TokenKind}
+use token.TokenId
 use tokens.{Tokens, token_text}
 
 /// Holds `text` to the tokens `expected`, each its kind and its text, all but the closing `Eof`,
@@ -28,7 +28,7 @@ fn lexes_with(heap: Heap, text: &Str, expected: &[&Str], wrong: &[SyntaxError]) 
         wanted.append("${line}\n")
     }
     assert(found.as_str() == wanted.as_str())
-    assert(tokens.kind_at(last) == TokenKind.Eof)
+    assert(tokens.kind_at(last) == .Eof)
     assert(tokens.get(TokenId.new(last)).start == text.len())
 
     assert(errors.len() == wrong.len())
@@ -272,7 +272,7 @@ test "a line end closes a statement after a token that can end one" fn(heap: Hea
         let tokens = lex_right(heap, &String.from(heap, "${ender}\nx"))
         assert(count_newlines(&tokens) == 1)
         // Before the `x` and the `Eof`.
-        assert(tokens.kind_at(tokens.count() - 3) == TokenKind.Newline)
+        assert(tokens.kind_at(tokens.count() - 3) == .Newline)
     }
 
     let openers = [
@@ -317,7 +317,7 @@ test "a line end closes a statement after a token that can end one" fn(heap: Hea
 fn count_newlines(tokens: &Tokens) -> usize {
     mut count = 0_usize
     for at in 0..tokens.count() {
-        if tokens.kind_at(at) == TokenKind.Newline {
+        if tokens.kind_at(at) == .Newline {
             count += 1
         }
     }
@@ -554,34 +554,29 @@ test "what is wrong in a block" fn(heap: Heap) {
         heap,
         "x = \"\n  a\n\ny",
         &["Ident x", "Eq =", "BlockStart \"", "Newline \n", "Ident y"],
-        &[error(SyntaxErrorKind.UnterminatedBlock, 4, 5)],
+        &[error(.UnterminatedBlock, 4, 5)],
     )
-    lexes_with(
-        heap,
-        "\"\n  a",
-        &["BlockStart \""],
-        &[error(SyntaxErrorKind.UnterminatedBlock, 0, 1)],
-    )
-    lexes_with(heap, "\"", &["BlockStart \""], &[error(SyntaxErrorKind.UnterminatedBlock, 0, 1)])
+    lexes_with(heap, "\"\n  a", &["BlockStart \""], &[error(.UnterminatedBlock, 0, 1)])
+    lexes_with(heap, "\"", &["BlockStart \""], &[error(.UnterminatedBlock, 0, 1)])
     // A quote less far in closes it, and so does one behind other white space.
     lexes_with(
         heap,
         "  \"\n    a\n \"",
         &["BlockStart \"", "BlockText a", "BlockEnd \""],
-        &[error(SyntaxErrorKind.UnterminatedBlock, 2, 3)],
+        &[error(.UnterminatedBlock, 2, 3)],
     )
     lexes_with(
         heap,
         "\t\"\n\t\ta\n \"",
         &["BlockStart \"", "BlockText a", "BlockEnd \""],
-        &[error(SyntaxErrorKind.UnterminatedBlock, 1, 2)],
+        &[error(.UnterminatedBlock, 1, 2)],
     )
     // A tab is not the spaces of the first line.
     lexes_with(
         heap,
         "\"\n  a\n\t\tb\n\"",
         &["BlockStart \"", "BlockText a", "BlockLine \n", "BlockText b", "BlockEnd \""],
-        &[error(SyntaxErrorKind.BlockIndent, 8, 9)],
+        &[error(.BlockIndent, 8, 9)],
     )
     // A substitution cut by its line, from its `${`, and one with a string in it.
     lexes_with(
@@ -599,7 +594,7 @@ test "what is wrong in a block" fn(heap: Heap) {
             "SubstClose }",
             "BlockEnd \"",
         ],
-        &[error(SyntaxErrorKind.UnterminatedSubst, 3, 6)],
+        &[error(.UnterminatedSubst, 3, 6)],
     )
 }
 
@@ -608,21 +603,11 @@ test "three quotes are one mistake" fn(heap: Heap) {
         heap,
         "\"\"\"\na\n\"\"\"",
         &["Invalid \"\"\"\na\n\"\"\""],
-        &[error(SyntaxErrorKind.TripleQuotes, 0, 3)],
+        &[error(.TripleQuotes, 0, 3)],
     )
-    lexes_with(
-        heap,
-        "\"\"\"a\"\"\"",
-        &["Invalid \"\"\"a\"\"\""],
-        &[error(SyntaxErrorKind.TripleQuotes, 0, 3)],
-    )
+    lexes_with(heap, "\"\"\"a\"\"\"", &["Invalid \"\"\"a\"\"\""], &[error(.TripleQuotes, 0, 3)])
     // With none below that close it, only they are.
-    lexes_with(
-        heap,
-        "\"\"\"\nb",
-        &["Invalid \"\"\"", "Ident b"],
-        &[error(SyntaxErrorKind.TripleQuotes, 0, 3)],
-    )
+    lexes_with(heap, "\"\"\"\nb", &["Invalid \"\"\"", "Ident b"], &[error(.TripleQuotes, 0, 3)])
 }
 
 test "documentation is a token a line" fn(heap: Heap) {
@@ -636,7 +621,7 @@ test "documentation is a token a line" fn(heap: Heap) {
         heap,
         "x /// a\n//! b",
         &["Ident x", "Newline \n"],
-        &[error(SyntaxErrorKind.DocAfterCode, 2, 7), error(SyntaxErrorKind.ModuleDocBelow, 8, 13)],
+        &[error(.DocAfterCode, 2, 7), error(.ModuleDocBelow, 8, 13)],
     )
 }
 
@@ -646,7 +631,7 @@ test "what is wrong in a string" fn(heap: Heap) {
         heap,
         "\"a\\q }.\\x9\"",
         &["StrStart \"", "StrText a\\q }.\\x9", "StrEnd \""],
-        &[error(SyntaxErrorKind.UnknownEscape, 2, 4), error(SyntaxErrorKind.InvalidEscape, 7, 10)],
+        &[error(.UnknownEscape, 2, 4), error(.InvalidEscape, 7, 10)],
     )
 }
 
@@ -671,7 +656,7 @@ test "a substitution holds strings that hold more" fn(heap: Heap) {
             "SubstClose }",
             "StrEnd \"",
         ],
-        &[error(SyntaxErrorKind.TripleQuotes, 8, 11)],
+        &[error(.TripleQuotes, 8, 11)],
     )
     // Those on the lines below close nothing of the line they are on.
     lexes_with(
@@ -687,9 +672,9 @@ test "a substitution holds strings that hold more" fn(heap: Heap) {
             "Invalid \"\"\"",
         ],
         &[
-            error(SyntaxErrorKind.UnterminatedString, 0, 6),
-            error(SyntaxErrorKind.TripleQuotes, 3, 6),
-            error(SyntaxErrorKind.TripleQuotes, 9, 12),
+            error(.UnterminatedString, 0, 6),
+            error(.TripleQuotes, 3, 6),
+            error(.TripleQuotes, 9, 12),
         ],
     )
 }
@@ -752,7 +737,7 @@ test "a string open at its line end is cut there" fn(heap: Heap) {
         heap,
         "\"a\\\nb",
         &["StrStart \"", "StrText a\\", "Newline \n", "Ident b"],
-        &[error(kind, 0, 3), error(SyntaxErrorKind.UnknownEscape, 2, 3)],
+        &[error(kind, 0, 3), error(.UnknownEscape, 2, 3)],
     )
 }
 
@@ -761,18 +746,18 @@ test "character literals" fn(heap: Heap) {
     for text in &texts {
         lexes(heap, *text, &[&String.from(heap, "Char ${text}")])
     }
-    lexes_with(heap, "''", &["Char ''"], &[error(SyntaxErrorKind.NotOneChar, 0, 2)])
-    lexes_with(heap, "'ab'", &["Char 'ab'"], &[error(SyntaxErrorKind.NotOneChar, 0, 4)])
-    lexes_with(heap, "'a\\n'", &["Char 'a\\n'"], &[error(SyntaxErrorKind.NotOneChar, 0, 5)])
-    lexes_with(heap, "'\\q'", &["Char '\\q'"], &[error(SyntaxErrorKind.UnknownEscape, 1, 3)])
-    lexes_with(heap, "'a", &["Char 'a"], &[error(SyntaxErrorKind.UnterminatedChar, 0, 2)])
-    lexes_with(heap, "'", &["Char '"], &[error(SyntaxErrorKind.UnterminatedChar, 0, 1)])
+    lexes_with(heap, "''", &["Char ''"], &[error(.NotOneChar, 0, 2)])
+    lexes_with(heap, "'ab'", &["Char 'ab'"], &[error(.NotOneChar, 0, 4)])
+    lexes_with(heap, "'a\\n'", &["Char 'a\\n'"], &[error(.NotOneChar, 0, 5)])
+    lexes_with(heap, "'\\q'", &["Char '\\q'"], &[error(.UnknownEscape, 1, 3)])
+    lexes_with(heap, "'a", &["Char 'a"], &[error(.UnterminatedChar, 0, 2)])
+    lexes_with(heap, "'", &["Char '"], &[error(.UnterminatedChar, 0, 1)])
     // Open at its line end: the next line is untouched.
     lexes_with(
         heap,
         "'a + b\nc",
         &["Char 'a + b", "Newline \n", "Ident c"],
-        &[error(SyntaxErrorKind.UnterminatedChar, 0, 6)],
+        &[error(.UnterminatedChar, 0, 6)],
     )
 }
 
@@ -782,10 +767,7 @@ test "a wrong number is one token with one error" fn(heap: Heap) {
         heap,
         "let x = 5u8 + 0x1_f32 + 2_px",
         &["KwLet let", "Ident x", "Eq =", "Int 5u8", "Plus +", "Int 0x1_f32", "Plus +", "Int 2_px"],
-        &[
-            error(SyntaxErrorKind.SuffixWithoutUnderscore, 9, 11),
-            error(SyntaxErrorKind.UnknownSuffix, 26, 28),
-        ],
+        &[error(.SuffixWithoutUnderscore, 9, 11), error(.UnknownSuffix, 26, 28)],
     )
     has_kinds(
         heap,
@@ -799,14 +781,14 @@ test "characters that start no token are one invalid token" fn(heap: Heap) {
         heap,
         "a # b",
         &["Ident a", "Invalid #", "Ident b"],
-        &[error(SyntaxErrorKind.InvalidCharacter('#'), 2, 3)],
+        &[error(.InvalidCharacter('#'), 2, 3)],
     )
     // "日" and "本" are three bytes each: the run is bytes 4..11.
     lexes_with(
         heap,
         "x = 日本; y",
         &["Ident x", "Eq =", "Invalid 日本;", "Ident y"],
-        &[error(SyntaxErrorKind.InvalidCharacter('日'), 4, 11)],
+        &[error(.InvalidCharacter('日'), 4, 11)],
     )
     for c in &['#', '$', ';', '\\', '`', '~', 'é', '\u{a0}'] {
         let text = String.from(heap, "${c}")
@@ -815,12 +797,7 @@ test "characters that start no token are one invalid token" fn(heap: Heap) {
         lexes_with(heap, &text, &[&expected], &[error(kind, 0, text.len())])
     }
     // It is no token that ends a statement.
-    lexes_with(
-        heap,
-        "#\na",
-        &["Invalid #", "Ident a"],
-        &[error(SyntaxErrorKind.InvalidCharacter('#'), 0, 1)],
-    )
+    lexes_with(heap, "#\na", &["Invalid #", "Ident a"], &[error(.InvalidCharacter('#'), 0, 1)])
 }
 
 test "what nobody sees is told of and passed over" fn(heap: Heap) {
@@ -837,7 +814,7 @@ test "what nobody sees is told of and passed over" fn(heap: Heap) {
         (text: "a\rb", c: '\r', end: 2),
     ]
     for case in &between {
-        let errors = [error(SyntaxErrorKind.Hidden(case.c), 1, case.end)]
+        let errors = [error(.Hidden(case.c), 1, case.end)]
         lexes_with(heap, case.text, &letters, &errors)
     }
     lexes_with(heap, "a\tb", &letters, &[])
@@ -846,13 +823,13 @@ test "what nobody sees is told of and passed over" fn(heap: Heap) {
         (text: "// \u{2066}\u{2069}", first: '\u{2066}', last: '\u{2069}'),
     ]
     for case in &ends {
-        let first = error(SyntaxErrorKind.Hidden(case.first), 3, 6)
-        let last = error(SyntaxErrorKind.Hidden(case.last), 6, 9)
+        let first = error(.Hidden(case.first), 3, 6)
+        let last = error(.Hidden(case.last), 6, 9)
         lexes_with(heap, case.text, &[], &[first, last])
     }
     // Their neighbours are seen, or turn nothing.
     lexes_with(heap, "// \u{2029}\u{202f}\u{2065}\u{206a}\u{a0}", &[], &[])
-    let text = error(SyntaxErrorKind.Hidden('\u{202e}'), 1, 4)
+    let text = error(.Hidden('\u{202e}'), 1, 4)
     lexes_with(heap, "\"\u{202e}\"", &["StrStart \"", "StrText \u{202e}", "StrEnd \""], &[text])
     lexes_with(heap, "'\\u{202e}'", &["Char '\\u{202e}'"], &[])
 }

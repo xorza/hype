@@ -4,14 +4,14 @@
 
 use certified_key.CertifiedKey
 use check.inappropriate_message
-use common_state.{CommonState, HandshakeFlight, HandshakeKind}
+use common_state.{CommonState, HandshakeFlight}
 use core.mem.replace
-use enums.{AlertDescription, CipherSuite, ProtocolVersion, SignatureScheme}
-use error.{Error, InvalidMessage, PeerIncompatible, PeerMisbehaved}
+use enums.{AlertDescription, SignatureScheme}
+use error.Error
 use hash_hs.HandshakeHash
 use msgs.base.{NonEmpty, Payload, PayloadU16, PayloadU8}
 use msgs.codec.Codec
-use msgs.enums.{ClientCertificateType, Compression}
+use msgs.enums.ClientCertificateType
 use msgs.handshake.{
     CertificateChain, CertificateRequestPayload, ClientHelloPayload, DigitallySignedStruct,
     HandshakePayload, HelloRandom, NewSessionTicketPayload, ServerEcdhParams, ServerHelloPayload,
@@ -21,7 +21,7 @@ use msgs.message.Message
 use msgs.persist.ServerSessionValue
 use provider.kx.{ActiveKeyExchange, KxGroup}
 use server.hs.{Chosen, is_same_host, process_extensions}
-use server_config.{ClientAuth, ClientCertificate, ServerConfig}
+use server_config.{ClientAuth, ServerConfig}
 use state.{Handler, Traffic}
 use std.clock.Clock
 use std.random.Random
@@ -52,7 +52,7 @@ impl Tls12State {
         if self is .ExpectTraffic(traffic) {
             return traffic.handle(common, m.move())
         }
-        *self = match replace(self, Tls12State.Failed) {
+        *self = match replace(self, .Failed) {
             .ExpectCertificate(state) => state.move().handle(common, m.move())?,
             .ExpectClientKx(state) => state.move().handle(common, &m)?,
             .ExpectCertificateVerify(state) => state.move().handle(common, &m)?,
@@ -109,22 +109,16 @@ pub fn handle_client_hello{Clock, Random}(
 
     // "If the extension is not empty, the server MUST abort the handshake" - RFC5746 3.6
     if exts.renegotiation_info.as_ref() is Some(info) && !info.bytes.is_empty() {
-        fail common.misbehaved(
-            AlertDescription.HandshakeFailure,
-            PeerMisbehaved.RenegotiationInfoInFirstHandshake,
-        )
+        fail common.misbehaved(.HandshakeFailure, .RenegotiationInfoInFirstHandshake)
     }
 
     // RFC 7919 and RFC 8422 say that a list without the uncompressed form is refused, and that none stands for it.
     if exts.ec_point_formats is Some(formats) && !formats.uncompressed {
-        fail common.send_fatal_alert(
-            illegal,
-            Error.PeerIncompatible(PeerIncompatible.UncompressedEcPointsRequired),
-        )
+        fail common.send_fatal_alert(illegal, .PeerIncompatible(.UncompressedEcPointsRequired))
     }
 
     mut server_random = HelloRandom.new()
-    if config.highest == ProtocolVersion.Tls13 {
+    if config.highest == .Tls13 {
         // So a client that speaks it too was kept from it by somebody.
         (&mut server_random.bytes[24..]).copy_from(&DOWNGRADE_SENTINEL)
     }
@@ -151,16 +145,16 @@ pub fn handle_client_hello{Clock, Random}(
     let Chosen(group:, certified:, sni:, signature_schemes:) = chosen.move()
     let scheme = certified.key.choose_scheme(&signature_schemes) else {
         fail common.send_fatal_alert(
-            AlertDescription.HandshakeFailure,
-            Error.PeerIncompatible(PeerIncompatible.NoSignatureSchemesInCommon),
+            .HandshakeFailure,
+            .PeerIncompatible(.NoSignatureSchemesInCommon),
         )
     }
-    common.handshake_kind = Some(HandshakeKind.Full)
+    common.handshake_kind = Some(.Full)
 
     // A session whose secret is not of its whole handshake is not to be gone on with, by RFC 7627 5.3, so there is none.
     let send_ticket = using_ems && exts.session_ticket is Some(_)
     mut transcript = transcript.move()
-    mut flight = HandshakeFlight.new(heap, ProtocolVersion.Tls12)
+    mut flight = HandshakeFlight.new(heap, .Tls12)
     let hello = server_hello(
         common,
         client_hello,
@@ -173,7 +167,7 @@ pub fn handle_client_hello{Clock, Random}(
     )?
     flight.add(&mut transcript, &hello)
     let certs = clone_chain(heap, &certified.cert)
-    flight.add(&mut transcript, &HandshakePayload.Certificate(certs.move()))
+    flight.add(&mut transcript, &.Certificate(certs.move()))
     let server_kx = emit_server_kx(
         &mut flight,
         &mut transcript,
@@ -186,7 +180,7 @@ pub fn handle_client_hello{Clock, Random}(
     if config.client_auth.as_ref() is Some(client_auth) {
         emit_certificate_req(&mut flight, &mut transcript, common, client_auth)
     }
-    flight.add(&mut transcript, &HandshakePayload.ServerHelloDone)
+    flight.add(&mut transcript, &.ServerHelloDone)
     flight.move().finish(common)
 
     let hs = Handshake(
@@ -200,9 +194,9 @@ pub fn handle_client_hello{Clock, Random}(
         send_ticket:,
     )
     if config.client_auth.as_ref() is Some(client_auth) {
-        Ok(Tls12State.ExpectCertificate(ExpectCertificate(hs: hs.move(), client_auth:)))
+        Ok(.ExpectCertificate(ExpectCertificate(hs: hs.move(), client_auth:)))
     } else {
-        Ok(Tls12State.ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: None)))
+        Ok(.ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: None)))
     }
 }
 
@@ -228,10 +222,7 @@ fn start_resumption(
 ) -> Result<Tls12State, Error> from config {
     let using_ems = client_hello.extensions.extended_master_secret_request is Some(_)
     if !using_ems {
-        fail common.misbehaved(
-            AlertDescription.IllegalParameter,
-            PeerMisbehaved.ResumptionAttemptedWithVariedEms,
-        )
+        fail common.misbehaved(.IllegalParameter, .ResumptionAttemptedWithVariedEms)
     }
     mut transcript = transcript.move()
     // There is no other ticket: this one counts for as long as it was to, so that no secret is of use for longer.
@@ -255,10 +246,10 @@ fn start_resumption(
         extended_ms: true,
     )
     common.peer_certificates = client_cert_chain.move()
-    common.handshake_kind = Some(HandshakeKind.Resumed)
+    common.handshake_kind = Some(.Resumed)
     emit_ccs_and_finished(common, &mut transcript, &secrets)
     Ok(
-        Tls12State.ExpectCcs(
+        .ExpectCcs(
             Ending(
                 config:,
                 transcript: transcript.move(),
@@ -284,7 +275,7 @@ fn server_hello(
     mut extensions = process_extensions(common, client_hello, is_resumed)?
     // Renegotiation. (We don't do reneg at all, but would support the secure version if we did.)
     let secure_reneg_offered = client_hello.extensions.renegotiation_info is Some(_) ||
-        client_hello.cipher_suites.as_slice().contains(&CipherSuite.TlsEmptyRenegotiationInfoScsv)
+        client_hello.cipher_suites.as_slice().contains(&.TlsEmptyRenegotiationInfoScsv)
     if secure_reneg_offered {
         extensions.renegotiation_info = Some(PayloadU8.new(Vec.new(common.heap)))
     }
@@ -297,13 +288,13 @@ fn server_hello(
         extensions.extended_master_secret_ack = Some(())
     }
     Ok(
-        HandshakePayload.ServerHello(
+        .ServerHello(
             ServerHelloPayload(
-                legacy_version: ProtocolVersion.Tls12,
+                legacy_version: .Tls12,
                 random:,
                 session_id:,
                 cipher_suite: suite.suite(),
-                compression_method: Compression.Null,
+                compression_method: .Null,
                 extensions: extensions.move(),
             ),
         ),
@@ -326,14 +317,14 @@ fn emit_server_kx{Random}(
     )
     let message = signed_server_kx(common.heap, randoms, &params)
     let sig = certified.key.sign(common.heap, scheme, &message) else {
-        fail common.send_fatal_alert(AlertDescription.InternalError, Error.SigningFailed)
+        fail common.send_fatal_alert(.InternalError, .SigningFailed)
     }
     let skx = ServerKeyExchange(
         params: params.move(),
         dss: DigitallySignedStruct.new(scheme, sig.move()),
     )
     let skx = Payload(bytes: skx.get_encoding(common.heap))
-    flight.add(transcript, &HandshakePayload.ServerKeyExchange(skx.move()))
+    flight.add(transcript, &.ServerKeyExchange(skx.move()))
     Ok(kx.move())
 }
 
@@ -344,14 +335,11 @@ fn emit_certificate_req(
     client_auth: &ClientAuth,
 ) {
     let request = CertificateRequestPayload(
-        certtypes: Vec.from(
-            common.heap,
-            [ClientCertificateType.RsaSign, ClientCertificateType.EcdsaSign],
-        ),
+        certtypes: Vec.from(common.heap, [ClientCertificateType.RsaSign, .EcdsaSign]),
         sigschemes: Vec.from_slice(common.heap, &SUPPORTED_VERIFY_SCHEMES),
         canames: client_auth.authorities.root_hint_subjects(common.heap),
     )
-    flight.add(transcript, &HandshakePayload.CertificateRequest(request.move()))
+    flight.add(transcript, &.CertificateRequest(request.move()))
 }
 
 // --- Process client's Certificate for client auth ---
@@ -375,23 +363,16 @@ impl ExpectCertificate {
 
         // If we can't determine if the auth is mandatory, abort
         if cert_chain.is_empty() {
-            if client_auth.need == ClientCertificate.Required {
-                fail common.send_fatal_alert(
-                    AlertDescription.CertificateRequired,
-                    Error.NoCertificatesPresented,
-                )
+            if client_auth.need == .Required {
+                fail common.send_fatal_alert(.CertificateRequired, .NoCertificatesPresented)
             }
             hs.transcript.take_messages().drop()
-            return Ok(Tls12State.ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: None)))
+            return Ok(.ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: None)))
         }
         client_auth.authorities.verify_client(common.heap, &cert_chain, Clock.time()) catch error {
-            fail common.send_cert_verify_error_alert(Error.InvalidCertificate(error))
+            fail common.send_cert_verify_error_alert(.InvalidCertificate(error))
         }
-        Ok(
-            Tls12State.ExpectClientKx(
-                ExpectClientKx(hs: hs.move(), client_cert: Some(cert_chain.move())),
-            ),
-        )
+        Ok(.ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: Some(cert_chain.move()))))
     }
 }
 
@@ -423,13 +404,10 @@ impl ExpectClientKx {
         // Complete key agreement, and set up encryption with the resulting premaster secret.
         let peer = PayloadU8<NonEmpty>.read_bytes(common.heap, &client_kx.bytes)
         let peer = peer.move() catch _ {
-            fail common.send_fatal_alert(
-                AlertDescription.DecodeError,
-                Error.InvalidMessage(InvalidMessage.MissingKeyExchange),
-            )
+            fail common.send_fatal_alert(.DecodeError, .InvalidMessage(.MissingKeyExchange))
         }
         let shared = server_kx.complete(&peer.bytes) catch error {
-            fail common.send_fatal_alert(AlertDescription.IllegalParameter, error)
+            fail common.send_fatal_alert(.IllegalParameter, error)
         }
         let secrets = ConnectionSecrets.from_key_exchange(&shared, ems_seed, randoms, suite)
         let ending = Ending(
@@ -442,11 +420,11 @@ impl ExpectClientKx {
         )
         match client_cert.move() {
             Some(client_cert) => Ok(
-                Tls12State.ExpectCertificateVerify(
+                .ExpectCertificateVerify(
                     ExpectCertificateVerify(ending: ending.move(), client_cert: client_cert.move()),
                 ),
             ),
-            None => Ok(Tls12State.ExpectCcs(ending.move())),
+            None => Ok(.ExpectCcs(ending.move())),
         }
     }
 }
@@ -469,7 +447,7 @@ impl ExpectCertificateVerify {
         }
         common.peer_certificates = Some(client_cert.move())
         ending.transcript.add(encoded)
-        Ok(Tls12State.ExpectCcs(ending.move()))
+        Ok(.ExpectCcs(ending.move()))
     }
 }
 
@@ -499,7 +477,7 @@ impl Ending {
             emit_ccs_and_finished(common, &mut ending.transcript, &ending.secrets)
         }
         common.start_traffic()
-        Ok(Tls12State.ExpectTraffic(Traffic.Tls12(ending.secrets.move())))
+        Ok(.ExpectTraffic(.Tls12(ending.secrets.move())))
     }
 
     fn emit_ticket{Clock, Random}(self: &mut Self, common: &mut CommonState) {
@@ -520,6 +498,6 @@ impl Ending {
             lifetime_hint: TICKET_LIFETIME_S,
             ticket: PayloadU16.new(ticket.move()),
         )
-        emit(common, &mut self.transcript, &HandshakePayload.NewSessionTicket(payload.move()))
+        emit(common, &mut self.transcript, &.NewSessionTicket(payload.move()))
     }
 }

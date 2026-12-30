@@ -1,11 +1,10 @@
 //! Lists of draws that the GPU reads. Metal has no draw of as many as a number in a buffer says, so before the pass a compute shader
 //! writes each draw to a buffer of commands, which the pass then runs.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.cmp.max
 use core.{mem, target}
-use core.target.Os
 use data.GpuData
 use driver.{Indices, ListPlaces}
 use gpu_error.GpuError
@@ -206,14 +205,14 @@ impl IndirectDraws {
                 self.allocator = (new.call)(driver.device, new.name)
                 self.arguments = driver.new_arguments()
                 if self.allocator.number == 0 || self.arguments.number == 0 {
-                    fail GpuError.OutOfMemory
+                    fail .OutOfMemory
                 }
             }
             if self.used == self.buffers.len() {
                 let new = device.newCommandBuffer
                 let buffer = (new.call)(driver.device, new.name)
                 if buffer.number == 0 {
-                    fail GpuError.OutOfMemory
+                    fail .OutOfMemory
                 }
                 self.buffers.push(buffer)
             }

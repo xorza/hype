@@ -1,14 +1,12 @@
 //! Asks for the addresses of a name on Linux, where an executable holds no outside code that would.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use clock.Duration
 use core.marker.Sync
 use core.mem.replace
 use core.sync.Mutex
 use core.target
-use core.target.Os
-use fs.OpenMode
 use net.address.{Address, Ip}
 use net.calls.linux
 use net.names
@@ -60,7 +58,7 @@ local async unsafe fn resolve{Tasks}(heap: Heap, name: &Str) -> Result<Addresses
 /// a file it had no room to open for an empty one would give the name another address.
 unsafe fn read_file(heap: Heap, path: &Str) -> Result<Vec<u8>, NetError> {
     unsafe {
-        let read = match files.open(path, OpenMode.Read) {
+        let read = match files.open(path, .Read) {
             Ok(file) => {
                 defer files.close(file)
                 all_bytes(heap, 0, |into| unsafe { files.read(file, into) })
@@ -72,7 +70,7 @@ unsafe fn read_file(heap: Heap, path: &Str) -> Result<Vec<u8>, NetError> {
             Err(.NotFound | .NoPermission | .NotAFolder | .IsAFolder) => Ok(Vec.new(heap)),
             Err(.Other(code)) => match linux.failure(code) {
                 .Error(error) => fail error,
-                _ => fail NetError.Other(code),
+                _ => fail .Other(code),
             },
             Err(why) => panic("a file is read with no such error: ${why}"),
         }
@@ -85,7 +83,7 @@ test "a file that is not there is empty, and one that cannot be read is an error
             assert(read_file(heap, *path) == Ok(Vec.new(heap)))
         }
         // Nothing is at the first address of a program, which is `EIO`.
-        assert(read_file(heap, "/proc/self/mem") == Err(NetError.Other(5)))
+        assert(read_file(heap, "/proc/self/mem") == Err(.Other(5)))
     }
 }
 
@@ -153,9 +151,9 @@ async fn look_up<E: Exchange + Sync>{Tasks}(
         match ask_both(heap, servers, exchange, &whole).await()? {
             .Known(ips) => if !ips.is_empty() { return Ok(ips) },
             // A name nobody could be asked about may be there.
-            .Failed => error = NetError.NoAnswer,
+            .Failed => error = .NoAnswer,
             .Silent => {
-                error = NetError.NoAnswer
+                error = .NoAnswer
                 is_silent = true
             },
         }
@@ -172,8 +170,8 @@ async fn ask_both<E: Exchange + Sync>{Tasks}(
     name: &Str,
 ) -> Result<Asked, NetError> {
     let (left:, right:) = Tasks.join(
-        async || ask(heap, servers, exchange, name, Record.V6).await(),
-        async || ask(heap, servers, exchange, name, Record.V4).await(),
+        async || ask(heap, servers, exchange, name, .V6).await(),
+        async || ask(heap, servers, exchange, name, .V4).await(),
     ).await()
     let left = left?
     let right = right?
@@ -181,12 +179,12 @@ async fn ask_both<E: Exchange + Sync>{Tasks}(
         .Known(v6), .Known(v4) => {
             mut ips = v6
             ips.add_all(v4.as_slice())
-            Ok(Asked.Known(ips))
+            Ok(.Known(ips))
         },
         .Known(ips), other => Ok(if ips.is_empty() { other } else { Asked.Known(ips) }),
         other, .Known(ips) => Ok(if ips.is_empty() { other } else { Asked.Known(ips) }),
-        .Failed, .Failed => Ok(Asked.Failed),
-        _, _ => Ok(Asked.Silent),
+        .Failed, .Failed => Ok(.Failed),
+        _, _ => Ok(.Silent),
     }
 }
 
@@ -212,10 +210,10 @@ async fn ask<E: Exchange + Sync>{Tasks}(
                     async || exchange.ask(*server, &question, &mut ips).await(),
                 ).await()
                 match given {
-                    Ok(.Given | .NoName) => return Ok(Asked.Known(ips)),
+                    Ok(.Given | .NoName) => return Ok(.Known(ips)),
                     Ok(.NoSize) => continue,
                     Ok(_) => has_failed = true,
-                    Err(.Stopped) => fail NetError.Stopped,
+                    Err(.Stopped) => fail .Stopped,
                     Err(why) if why is .TooManyOpen | .OutOfMemory | .AddressInUse => fail why,
                     // It is silent, or there is no way to it.
                     Err(_) => (),
@@ -254,11 +252,11 @@ impl Exchange for Scripted {
         into: &mut Addresses,
     ) -> Result<Reply, NetError> {
         let nth = u8.from(server.scope)
-        let kind = if question.record == Record.V6 { "v6" } else { "v4" }
+        let kind = if question.record == .V6 { "v6" } else { "v4" }
         let size = if question.has_size { "" } else { " bare" }
         let name = question.name(self.heap)
         self.asked.lock(|asked| asked.push(String.from(self.heap, "${nth} ${name} ${kind}${size}")))
-        mut said = Said.Reply(Reply.NoName)
+        mut said = Said.Reply(.NoName)
         for one in self.says {
             if one.server == nth && name.as_str() == one.name && one.record == question.record {
                 said = one.said
@@ -267,17 +265,17 @@ impl Exchange for Scripted {
         match said {
             .Ip(last) => {
                 into.add(ip_of(question.record, last))
-                Ok(Reply.Given)
+                Ok(.Given)
             },
             .Reply(.NoSize) if !question.has_size => {
                 into.add(ip_of(question.record, 99))
-                Ok(Reply.Given)
+                Ok(.Given)
             },
             .Reply(reply) => Ok(reply),
             .Error(error) => fail error,
             .Silence => {
                 with Tasks = SystemTasks() {
-                    Tasks.sleep(Duration.from_s(1000)).await() catch _ { fail NetError.Stopped }
+                    Tasks.sleep(Duration.from_s(1000)).await() catch _ { fail .Stopped }
                 }
                 panic("nobody waits so long")
             },
@@ -288,8 +286,8 @@ impl Exchange for Scripted {
 @when(test)
 fn ip_of(record: Record, last: u8) -> Ip {
     match record {
-        .V4 => Ip.V4([192, 0, 2, last]),
-        .V6 => Ip.V6([0x20, 1, 0xd, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, last]),
+        .V4 => .V4([192, 0, 2, last]),
+        .V6 => .V6([0x20, 1, 0xd, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, last]),
     }
 }
 
@@ -386,21 +384,21 @@ test "the first name that has addresses gives them, those of IPv6 first" fn{Rand
         dots: 5,
         search: &ENDS,
         says: &[
-            Line(server: 1, name: "x.b.test", record: Record.V4, said: Said.Ip(1)),
-            Line(server: 1, name: "x.b.test", record: Record.V6, said: Said.Ip(2)),
-            Line(server: 1, name: "y.a.test", record: Record.V4, said: Said.Ip(3)),
+            Line(server: 1, name: "x.b.test", record: .V4, said: .Ip(1)),
+            Line(server: 1, name: "x.b.test", record: .V6, said: .Ip(2)),
+            Line(server: 1, name: "y.a.test", record: .V4, said: .Ip(3)),
             // A server that fails for one kind leaves what it said of the other.
-            Line(server: 1, name: "y.a.test", record: Record.V6, said: Said.Reply(Reply.Failed)),
-            Line(server: 1, name: "z.a.test", record: Record.V6, said: Said.Reply(Reply.Failed)),
+            Line(server: 1, name: "y.a.test", record: .V6, said: .Reply(.Failed)),
+            Line(server: 1, name: "z.a.test", record: .V6, said: .Reply(.Failed)),
         ],
     )
     let (given:, asked:, ..) = looked_up(heap, "x", &asking)
     let ips = given.move() catch why { panic("${why}") }
-    assert(ips.as_slice() == &[ip_of(Record.V6, 2), ip_of(Record.V4, 1)])
+    assert(ips.as_slice() == &[ip_of(.V6, 2), ip_of(.V4, 1)])
     assert_asked(&asked, "4", &["1 x.a.test v4", "1 x.b.test v4"])
     let (given:, ..) = looked_up(heap, "y", &asking)
     let ips = given.move() catch why { panic("${why}") }
-    assert(ips.as_slice() == &[ip_of(Record.V4, 3)])
+    assert(ips.as_slice() == &[ip_of(.V4, 3)])
     // A name that nobody could tell of may be there, and the others are asked for all the same.
     let (given:, asked:, ..) = looked_up(heap, "z", &asking)
     assert(given is Err(.NoAnswer))
@@ -409,18 +407,18 @@ test "the first name that has addresses gives them, those of IPv6 first" fn{Rand
 
 test "the next server is asked where one does not say" fn{Random, Tasks}(heap: Heap) {
     for (said:, took_s:) in &[
-        (said: Said.Reply(Reply.Failed), took_s: 0_i64),
-        (said: Said.Error(NetError.Refused), took_s: 0),
-        (said: Said.Silence, took_s: 5),
+        (said: Said.Reply(.Failed), took_s: 0_i64),
+        (said: .Error(.Refused), took_s: 0),
+        (said: .Silence, took_s: 5),
     ] {
         let says = [
-            Line(server: 1, name: "a.b", record: Record.V4, said: *said),
-            Line(server: 2, name: "a.b", record: Record.V4, said: Said.Ip(1)),
+            Line(server: 1, name: "a.b", record: .V4, said: *said),
+            Line(server: 2, name: "a.b", record: .V4, said: .Ip(1)),
         ]
         let asking = Asking(count: 3, dots: 1, search: &[], says: &says)
         let (given:, asked:, took_s: took) = looked_up(heap, "a.b", &asking)
         let ips = given.move() catch why { panic("${why}") }
-        assert(ips.as_slice() == &[ip_of(Record.V4, 1)])
+        assert(ips.as_slice() == &[ip_of(.V4, 1)])
         assert(took == *took_s)
         assert_asked(&asked, "4", &["1 a.b v4", "2 a.b v4"])
     }
@@ -432,8 +430,8 @@ test "where this machine has no room to ask, the name is not said to have no ans
 }(
     heap: Heap,
 ) {
-    for error in &[NetError.TooManyOpen, NetError.OutOfMemory, NetError.AddressInUse] {
-        let says = [Line(server: 1, name: "a.b", record: Record.V4, said: Said.Error(*error))]
+    for error in &[NetError.TooManyOpen, .OutOfMemory, .AddressInUse] {
+        let says = [Line(server: 1, name: "a.b", record: .V4, said: .Error(*error))]
         let asking = Asking(count: 2, dots: 1, search: &ENDS, says: &says)
         let (given:, asked:, ..) = looked_up(heap, "a.b", &asking)
         assert(given is Err(why) && why == *error)
@@ -448,19 +446,19 @@ test "a server that does not understand is asked again with no word of the room"
         count: 2,
         dots: 1,
         search: &[],
-        says: &[Line(server: 1, name: "a.b", record: Record.V4, said: Said.Reply(Reply.NoSize))],
+        says: &[Line(server: 1, name: "a.b", record: .V4, said: .Reply(.NoSize))],
     )
     let (given:, asked:, ..) = looked_up(heap, "a.b", &asking)
     let ips = given.move() catch why { panic("${why}") }
-    assert(ips.as_slice() == &[ip_of(Record.V4, 99)])
+    assert(ips.as_slice() == &[ip_of(.V4, 99)])
     assert_asked(&asked, "4", &["1 a.b v4", "1 a.b v4 bare"])
 }
 
 test "servers that are silent are not waited for with each end" fn{Random, Tasks}(heap: Heap) {
     mut says = Vec<Line>.new(heap)
     for name in &["example.org.a.test", "example.org"] {
-        for record in &[Record.V4, Record.V6] {
-            says.push(Line(server: 1, name: *name, record: *record, said: Said.Silence))
+        for record in &[Record.V4, .V6] {
+            says.push(Line(server: 1, name: *name, record: *record, said: .Silence))
         }
     }
     // Twice 5 s for a name with an end, and as long for it as it is.

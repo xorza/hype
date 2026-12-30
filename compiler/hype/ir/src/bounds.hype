@@ -4,7 +4,7 @@
 use collections.id.Id
 use core.cmp.{max, min}
 use function.{Function, Origin}
-use inst.{Access, Address, Class, Cond, Inst, Op, Test, ValueId}
+use inst.{Address, Cond, Inst, Op, Test, ValueId}
 use sema.value.bin_op.BinOp
 use sema.value.int
 use simplify.{bound, largest_word}
@@ -120,7 +120,7 @@ impl KnownBounds {
         let most = largest_word(ty)
         match op {
             // Where no run comes, a word may be known to be more than its type holds.
-            .Add | .AddWrapping if op == BinOp.Add || fits(a.most, b.most, most) =>
+            .Add | .AddWrapping if op == .Add || fits(a.most, b.most, most) =>
                 if b.least <= most && a.least <= most - b.least {
                     let least = a.least + b.least
                     self.narrow(
@@ -139,7 +139,7 @@ impl KnownBounds {
                 let bounds = Bounds(least: a.least - less, most: a.most - less)
                 self.narrow(function, value, bounds)
             },
-            .Sub | .SubWrapping if op == BinOp.Sub || a.least >= b.most => if a.most >= b.least {
+            .Sub | .SubWrapping if op == .Sub || a.least >= b.most => if a.most >= b.least {
                 let least = if a.least > b.most { a.least - b.most } else { 0 }
                 self.narrow(function, value, Bounds(least:, most: a.most - b.least))
                 self.narrow(function, lhs, Bounds(least: b.least, most: ALL.most))
@@ -159,7 +159,7 @@ impl KnownBounds {
             .BitXor =>
                 self.narrow(function, value, Bounds(least: 0, most: ones_over(a.most | b.most))),
             // Where no run comes, a word may be known to be more than its type holds.
-            .Mul | .MulWrapping if op == BinOp.Mul || product_fits(a.most, b.most, most) =>
+            .Mul | .MulWrapping if op == .Mul || product_fits(a.most, b.most, most) =>
                 if product_fits(a.least, b.least, most) {
                     let a_most = if b.least > 0 { min(a.most, most / b.least) } else { a.most }
                     let is_known = product_fits(a_most, b.most, most)
@@ -187,7 +187,7 @@ impl KnownBounds {
         let a = self.of(function, test.lhs)
         let b = self.of(function, test.rhs)
         match test.cond {
-            .Eq | .Ne => (a.most < b.least || b.most < a.least).then(|| test.cond == Cond.Ne),
+            .Eq | .Ne => (a.most < b.least || b.most < a.least).then(|| test.cond == .Ne),
             .Below => decided(a, b),
             .AboveEq => not(decided(a, b)),
             .Above => decided(b, a),
@@ -254,18 +254,18 @@ impl Tried {
     fn new(heap: Heap) -> Self {
         mut function = Function.new(heap)
         let origin = Id<Origin>.new(0)
-        let base = function.insts.push(Inst(op: Op.Param, class: Class.Word, origin:))
-        let load = Op.Load(access: Access.U8, from: Address.of(base))
-        let byte = function.insts.push(Inst(op: load, class: Class.Word, origin:))
+        let base = function.insts.push(Inst(op: .Param, class: .Word, origin:))
+        let load = Op.Load(access: .U8, from: Address.of(base))
+        let byte = function.insts.push(Inst(op: load, class: .Word, origin:))
         Tried(function: function.move(), known: KnownBounds.new(heap), byte:)
     }
 
     fn push(self: &mut Self, op: Op) -> ValueId {
-        self.function.insts.push(Inst(op:, class: Class.Word, origin: Id.new(0)))
+        self.function.insts.push(Inst(op:, class: .Word, origin: Id.new(0)))
     }
 
     fn learn(self: &mut Self, cond: Cond, number: u64) {
-        let rhs = self.push(Op.Const(number))
+        let rhs = self.push(.Const(number))
         self.known.learn(&self.function, Test(cond:, lhs: self.byte, rhs:))
     }
 
@@ -292,7 +292,7 @@ fn all_of(bytes: Bounds, gives: &fn(u64) -> Option<u64>) -> Option<Bounds> {
 }
 
 test "a test bounds a byte as far as it says" fn(heap: Heap) {
-    let conds = [Cond.Eq, Cond.Ne, Cond.Below, Cond.BelowEq, Cond.Above, Cond.AboveEq]
+    let conds = [Cond.Eq, .Ne, .Below, .BelowEq, .Above, .AboveEq]
     mut tried = Tried.new(heap)
     let byte = tried.byte
     assert(tried.of(byte) == BYTES)
@@ -309,8 +309,8 @@ test "a test bounds a byte as far as it says" fn(heap: Heap) {
             })
             // A test is known where every byte that is left says the same.
             for other in &[0_u64, 1, 6, 7, 8, 254, 255] {
-                let rhs = tried.push(Op.Const(*other))
-                let test = Test(cond: Cond.Below, lhs: byte, rhs:)
+                let rhs = tried.push(.Const(*other))
+                let test = Test(cond: .Below, lhs: byte, rhs:)
                 let expected = if now.most < *other {
                     Some(true)
                 } else if now.least >= *other {
@@ -325,7 +325,7 @@ test "a test bounds a byte as far as it says" fn(heap: Heap) {
         }
     }
     // Of signed numbers nothing is learned, as those below zero are the largest words.
-    tried.learn(Cond.Lt, 7)
+    tried.learn(.Lt, 7)
     assert(tried.of(byte) == BYTES)
 }
 
@@ -335,18 +335,18 @@ test "what an operator gives is bounded by what it is given" fn(heap: Heap) {
     let ty = int.named("u8")
     let ops = [
         BinOp.Add,
-        BinOp.AddWrapping,
-        BinOp.Sub,
-        BinOp.SubWrapping,
-        BinOp.Mul,
-        BinOp.MulWrapping,
-        BinOp.Div,
-        BinOp.Rem,
-        BinOp.Shl,
-        BinOp.Shr,
-        BinOp.BitAnd,
-        BinOp.BitOr,
-        BinOp.BitXor,
+        .AddWrapping,
+        .Sub,
+        .SubWrapping,
+        .Mul,
+        .MulWrapping,
+        .Div,
+        .Rem,
+        .Shl,
+        .Shr,
+        .BitAnd,
+        .BitOr,
+        .BitXor,
     ]
     let given = [
         BYTES,
@@ -363,17 +363,17 @@ test "what an operator gives is bounded by what it is given" fn(heap: Heap) {
                     continue
                 }
                 let start = tried.known.len()
-                tried.learn(Cond.AboveEq, given.least)
-                tried.learn(Cond.BelowEq, given.most)
-                let rhs = tried.push(Op.Const(*number))
-                let is_below = Test(cond: Cond.Below, lhs: byte, rhs:)
+                tried.learn(.AboveEq, given.least)
+                tried.learn(.BelowEq, given.most)
+                let rhs = tried.push(.Const(*number))
+                let is_below = Test(cond: .Below, lhs: byte, rhs:)
                 let fits = match *op {
                     .Add => tried.known.sum_fits(&tried.function, ty, byte, rhs),
                     .Sub => tried.known.holds(&tried.function, is_below) == Some(false),
                     .Mul => tried.known.product_fits(&tried.function, ty, byte, rhs),
                     _ => false,
                 }
-                let value = tried.push(Op.Int(op: *op, ty:, lhs: byte, rhs:))
+                let value = tried.push(.Int(op: *op, ty:, lhs: byte, rhs:))
                 tried.known.learn_int(&tried.function, value)
                 let words = all_of(*given, |byte| match op.eval_int(ty, byte, *number) {
                     Ok(word) => Some(word),
@@ -401,9 +401,9 @@ test "what an operator gives is bounded by what it is given" fn(heap: Heap) {
         }
     }
     // No byte is as large, so no run comes here, and nothing more is known whatever is added.
-    tried.learn(Cond.Above, 300)
-    let rhs = tried.push(Op.Const(300))
-    let value = tried.push(Op.Int(op: BinOp.Add, ty:, lhs: byte, rhs:))
+    tried.learn(.Above, 300)
+    let rhs = tried.push(.Const(300))
+    let value = tried.push(.Int(op: .Add, ty:, lhs: byte, rhs:))
     tried.known.learn_int(&tried.function, value)
     assert(tried.of(byte) == BYTES)
 }

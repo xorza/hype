@@ -3,7 +3,7 @@
 use program.Program
 use program.comptime_value.Comptime
 use program.goal.Bounds
-use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, TupleField, TyId, TyKind}
+use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, TupleField, TyId}
 use program.types.NO_ARGS
 use types.closure.{subst_fn, subst_tys}
 use types.named_values.def_named
@@ -29,34 +29,34 @@ pub fn subst(program: &mut Program, ty: TyId, args: ArgsId, bounds: Bounds) -> T
         },
         .Adt(def:, args: inner) => {
             let inner = subst_args(program, inner, args, bounds)
-            program.types.intern(TyKind.Adt(def:, args: inner))
+            program.types.intern(.Adt(def:, args: inner))
         },
         .Closure(ClosureTy(def:, args: inner)) => {
             let args = subst_args(program, inner, args, bounds)
-            program.types.intern(TyKind.Closure(ClosureTy(def:, args:)))
+            program.types.intern(.Closure(ClosureTy(def:, args:)))
         },
         .Fn(fn_ty) => {
             let fn_ty = subst_fn(program, fn_ty, args, bounds)
-            program.types.intern(TyKind.Fn(fn_ty))
+            program.types.intern(.Fn(fn_ty))
         },
         .ExternFn(params:, ret:) => {
             let params = subst_tys(program, params, args, bounds)
             let ret = subst(program, ret, args, bounds)
-            program.types.intern(TyKind.ExternFn(params:, ret:))
+            program.types.intern(.ExternFn(params:, ret:))
         },
         .Ref(mutability:, pointee:) => {
             let pointee = subst(program, pointee, args, bounds)
-            if program.types[pointee] == TyKind.Error {
+            if program.types[pointee] == .Error {
                 return pointee
             }
-            program.types.intern(TyKind.Ref(mutability:, pointee:))
+            program.types.intern(.Ref(mutability:, pointee:))
         },
         .Ptr(mutability:, pointee:) => {
             let pointee = subst(program, pointee, args, bounds)
-            if program.types[pointee] == TyKind.Error {
+            if program.types[pointee] == .Error {
                 return pointee
             }
-            program.types.intern(TyKind.Ptr(mutability:, pointee:))
+            program.types.intern(.Ptr(mutability:, pointee:))
         },
         .Tuple(fields) => {
             mut substituted = Vec<TupleField>.new(program.heap)
@@ -70,23 +70,23 @@ pub fn subst(program: &mut Program, ty: TyId, args: ArgsId, bounds: Bounds) -> T
         },
         .ArrayTy(elem:, len:) => {
             let elem = subst(program, elem, args, bounds)
-            if program.types[elem] == TyKind.Error {
+            if program.types[elem] == .Error {
                 return elem
             }
             let len = subst_value(program, len, args)
-            program.types.intern(TyKind.ArrayTy(elem:, len:))
+            program.types.intern(.ArrayTy(elem:, len:))
         },
         .Slice(elem) => {
             let elem = subst(program, elem, args, bounds)
-            if program.types[elem] == TyKind.Error {
+            if program.types[elem] == .Error {
                 return elem
             }
-            program.types.intern(TyKind.Slice(elem))
+            program.types.intern(.Slice(elem))
         },
         .Dyn(dyn_ty) => {
             let args = subst_args(program, dyn_ty.args, args, bounds)
             let DynTy(def:, stated:, threads:, ..) = dyn_ty
-            program.types.intern(TyKind.Dyn(DynTy(def:, args:, stated:, threads:)))
+            program.types.intern(.Dyn(DynTy(def:, args:, stated:, threads:)))
         },
         .Bool | .Char | .Int(..) | .Float(..) | .Unit | .NeverTy | .StrTy | .Infer(..) | .Error =>
             ty,
@@ -103,8 +103,8 @@ pub fn subst_args(program: &mut Program, inner: ArgsId, args: ArgsId, bounds: Bo
     substituted.reserve(count)
     for nth in 0..count {
         substituted.push(match program.types.args[inner][nth] {
-            .Ty(ty) => Arg.Ty(subst(program, ty, args, bounds)),
-            .Value(value) => Arg.Value(subst_value(program, value, args)),
+            .Ty(ty) => .Ty(subst(program, ty, args, bounds)),
+            .Value(value) => .Value(subst_value(program, value, args)),
         })
     }
     program.types.args.intern(&substituted)

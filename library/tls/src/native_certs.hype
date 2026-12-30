@@ -6,8 +6,8 @@
 
 use core.io_error.IoError
 use core.path.join
-use pki_types.pem.{SectionKind, SliceIter}
-use std.fs.{File, FileKind, Fs, OpenMode}
+use pki_types.pem.SliceIter
+use std.fs.{File, Fs}
 use webpki.test_pki.{Params, Party, authority, certificate, extension, pem}
 use webpki.trust_anchor.is_authority
 
@@ -60,19 +60,19 @@ fn load_pem_certs_from_dir{Fs}(heap: Heap, dir: &Str, out: &mut CertificateResul
     }
     for name in names.move() {
         let name = name.move() catch _ {
-            out.failed(IoError.NotUtf8)
+            out.failed(.NotUtf8)
             continue
         }
         let path = join(heap, dir, &name)
         // `openssl rehash` used to create this directory uses symlinks, and what is at the path is what they lead to.
         let info = Fs.info(&path) catch error {
             // A dangling symlink is no error.
-            if error != IoError.NotFound {
+            if error != .NotFound {
                 out.failed(error)
             }
             continue
         }
-        if info.kind != FileKind.File {
+        if info.kind != .File {
             continue
         }
         for cert in load_pem_certs(heap, &path, out) {
@@ -92,7 +92,7 @@ fn load_pem_certs{Fs}(heap: Heap, path: &Str, out: &mut CertificateResult) -> Ve
         return certs
     }
     for section in SliceIter.new(heap, &text) {
-        if section.move() is Ok(section) && section.kind == SectionKind.Certificate {
+        if section.move() is Ok(section) && section.kind == .Certificate {
             certs.push(section.der.move())
         }
     }
@@ -100,7 +100,7 @@ fn load_pem_certs{Fs}(heap: Heap, path: &Str, out: &mut CertificateResult) -> Ve
 }
 
 fn read{Fs}(heap: Heap, path: &Str) -> Result<Vec<u8>, IoError> {
-    let file = File.open{Fs}(path, OpenMode.Read)?
+    let file = File.open{Fs}(path, .Read)?
     defer file.move().close{Fs}()
     file.read_all{Fs}(heap)
 }
@@ -189,13 +189,13 @@ test "each certificate of a file and of folders is found once" fn{Fs}(
     // A folder is there, and no file to read.
     let unread = load_native_certs(heap, &[dir], &[])
     assert(unread.certs.is_empty())
-    assert(unread.error == Some(IoError.IsAFolder))
+    assert(unread.error == Some(.IsAFolder))
     Fs.remove_all(heap, "build/tls-native-certs")
 }
 
 @when(test)
 fn write{Fs}(path: &Str, texts: &[&Str]) -> Result<(), IoError> {
-    let file = File.open{Fs}(path, OpenMode.Write)?
+    let file = File.open{Fs}(path, .Write)?
     defer file.move().close{Fs}()
     for text in texts {
         file.write{Fs}(text.as_bytes())?

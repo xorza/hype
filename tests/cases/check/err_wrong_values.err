@@ -73,7 +73,7 @@ src/main.hype:22:30: error: each field is written with its name, as `x: 0`, and 
 src/main.hype:23:28: error: the field `x` is written twice
     let twice = (x: 1_i32, x: 2_i32)
                            ^
-src/main.hype:24:17: error: `.Circle` leaves out the enum, as a pattern alone may: a value is written with it, as `Shape.Circle`
+src/main.hype:24:17: error: nothing here states the enum of `.Circle`: it is written with it, as `Shape.Circle`
     let short = .Circle(missing, ..)
                 ^^^^^^^
 src/main.hype:24:25: error: `missing` is not declared
@@ -82,7 +82,7 @@ src/main.hype:24:25: error: `missing` is not declared
 src/main.hype:24:34: error: `..` stands for the fields a pattern leaves out, and this is none
     let short = .Circle(missing, ..)
                                  ^^
-src/main.hype:25:17: error: `.Circle` leaves out the enum, as a pattern alone may: a value is written with it, as `Shape.Circle`
+src/main.hype:25:17: error: nothing here states the enum of `.Circle`: it is written with it, as `Shape.Circle`
     let named = .Circle(x: missing, absent)
                 ^^^^^^^
 src/main.hype:25:28: error: `missing` is not declared

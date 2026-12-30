@@ -2,9 +2,8 @@
 
 use code.{Code, is_place}
 use collections.id.items_of
-use hir.{Arm, ExprId, Pat, PatId}
+use hir.{Arm, ExprId, PatId}
 use program.adt.variants_of
-use program.ty.TyKind
 use program.variant.Variant
 use syntax.node.NodeId
 use types.ownership.acts_at_end
@@ -108,7 +107,7 @@ export fn guards_alike(code: &Code, node: NodeId, bound: Binding) -> bool {
         }
         is_checked = true
         if hir.tables.exprs[expr] is .Is(scrutinee:, pat:, ..) {
-            let is_lost = bound == Binding.Lost && test(code, pat).binds
+            let is_lost = bound == .Lost && test(code, pat).binds
             if ends_there(code, scrutinee) || is_lost {
                 return false
             }
@@ -168,8 +167,8 @@ fn fallible(code: &Code, scrutinee: ExprId) -> Option<Fallible> {
     let program = code.program
     match program.types[code.body.hir.tables.tys[scrutinee]] {
         .Adt(def:, ..) => match program.lang.item_of(def) {
-            Some(.OptionTy) => Some(Fallible.OptionTy),
-            Some(.ResultTy) => Some(Fallible.ResultTy),
+            Some(.OptionTy) => Some(.OptionTy),
+            Some(.ResultTy) => Some(.ResultTy),
             _ => None,
         },
         _ => None,
@@ -187,11 +186,11 @@ fn tested_arm(code: &Code, arm: Arm) -> Option<TestedArm> {
     let gives_bound = match hir.tables.exprs[given], hir.tables.pats[pat] {
         .Binding(binding), .Variant(fields:, ..) => {
             let fields = hir.tables.pat_lists.get(fields)
-            fields.len() == 1 && hir.tables.pats[fields[0]] == Pat.Binding(binding)
+            fields.len() == 1 && hir.tables.pats[fields[0]] == .Binding(binding)
         },
         _, _ => false,
     }
-    let gives_nothing = code.program.types[hir.tables.tys[value]] == TyKind.NeverTy
+    let gives_nothing = code.program.types[hir.tables.tys[value]] == .NeverTy
     Some(TestedArm(test: test(code, pat), gives_bound:, gives_nothing:))
 }
 

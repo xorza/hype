@@ -2,7 +2,7 @@
 
 use program.Program
 use program.brought.{Brought, named}
-use program.def.{Def, DefId, DefKind}
+use program.def.{Def, DefId}
 use program.diagnostics.broken_names
 use program.used_effect.operation_of
 use source.diagnostic.Diagnostic
@@ -71,29 +71,29 @@ export fn missing(program: &Program, file: FileId, within: Span) -> Vec<Missing>
             .Resolve(.Unresolved(at)) => (at:, what: What.Used(named(program, at))),
             .Pattern(.NonExhaustive(at:, ..)) => {
                 let arms = record.missing_arms.get(at) else { continue }
-                (at:, what: What.Arms(arms))
+                (at:, what: .Arms(arms))
             },
-            .Check(.MethodOfUnnamed(at:, traits:, ..)) => (at:, what: What.Used(traits)),
+            .Check(.MethodOfUnnamed(at:, traits:, ..)) => (at:, what: .Used(traits)),
             .Trait(.ImplItemMissing(at:, declared:)) => {
-                if program.defs[declared].kind != DefKind.Fn {
+                if program.defs[declared].kind != .Fn {
                     continue
                 }
-                (at:, what: What.Functions(Vec.from(program.heap, [declared])))
+                (at:, what: .Functions(Vec.from(program.heap, [declared])))
             },
             .Check(.MissingField(at:, ..)) => {
                 let fields = record.missing_fields.get(at) else { continue }
-                (at:, what: What.Fields(fields))
+                (at:, what: .Fields(fields))
             },
             .Effect(.EffectUndeclared(effect_def: used, user: .Function(user), at:, ..)) => {
                 let user = declaring(program, user, used) else { continue }
-                (at:, what: What.Effect(used:, user:))
+                (at:, what: .Effect(used:, user:))
             },
             .Effect(.EffectUnnamed(effects:, at:, ..)) => {
                 let used = program.types.effects[effects].iter().map(|used| used.def)
-                (at:, what: What.CallEffects(used.move().collect(program.heap)))
+                (at:, what: .CallEffects(used.move().collect(program.heap)))
             },
-            .Check(.NotAwaited(at:, ..)) => (at:, what: What.Await),
-            .Place(.NotMutable(at:, declared:, ..)) => (at:, what: What.Mut(declared.span)),
+            .Check(.NotAwaited(at:, ..)) => (at:, what: .Await),
+            .Place(.NotMutable(at:, declared:, ..)) => (at:, what: .Mut(declared.span)),
             _ => continue,
         }
         let is_here = at.file == file &&
@@ -143,7 +143,7 @@ fn declaring(program: &Program, user: DefId, effect_def: DefId) -> Option<DefId>
         user = outer
     }
     let Def(kind:, name:, parent:, ..) = program.defs[user]
-    if kind != DefKind.Fn {
+    if kind != .Fn {
         return None
     }
     let declared = match parent {

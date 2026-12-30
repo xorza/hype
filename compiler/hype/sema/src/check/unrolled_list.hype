@@ -2,7 +2,6 @@
 
 use check.Checker
 use check.comptime_value.{Picked, picked}
-use check.flow.LoopFrame
 use check.reflection.{each_turn, holds_items}
 use core.mem.replace
 use program.condition.ConditionId
@@ -59,7 +58,7 @@ impl UnrolledList {
                     let around = replace(&mut checker.names.scope.known, known)
                     for (name:, local:) in &self.names.as_slice()[names..names + name_count] {
                         checker.names.scope.declare_local(*name, *local)
-                        checker.flow.loops.push(LoopFrame.Unrolled)
+                        checker.flow.loops.push(.Unrolled)
                     }
                     work.item(checker, node)
                     for _ in 0..name_count {
@@ -96,7 +95,7 @@ impl UnrolledList {
                     self.add(checker, mark, body)
                 })
                 match turns {
-                    Ok(_) => self.steps.push(Step.LoopEnd),
+                    Ok(_) => self.steps.push(.LoopEnd),
                     Err(_) => self.is_whole = false,
                 }
             },
@@ -105,7 +104,7 @@ impl UnrolledList {
                 checker.names.scope.names_from(mark, &mut self.names)
                 let name_count = self.names.len() - names
                 let known = checker.names.scope.known
-                self.steps.push(Step.Item(node:, names:, name_count:, known:))
+                self.steps.push(.Item(node:, names:, name_count:, known:))
             },
         }
     }
@@ -128,9 +127,9 @@ impl UnrolledList {
             checker.names.scope.known = known
             // What is wrong there is told, and the list is whole without it.
             let is_whole = self.is_whole
-            self.steps.push(Step.LeftStart)
+            self.steps.push(.LeftStart)
             self.add(checker, mark, items)
-            self.steps.push(Step.LeftEnd)
+            self.steps.push(.LeftEnd)
             self.is_whole = is_whole
         }
         if taken is Some((node: items, known:)) {

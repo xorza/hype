@@ -1,10 +1,9 @@
 //! The windows of Windows' desktop.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.ops.Destroy
 use core.target
-use core.target.Os
 use cursor.Cursor
 use desktop_error.DesktopError
 use event.Event
@@ -74,7 +73,7 @@ fn new_session(heap: Heap) -> Result<Win32Windows, DesktopError> {
         }
         let clock = Clock.new() catch code {
             DestroyWindow(own).drop()
-            fail DesktopError.Refused(code)
+            fail .Refused(code)
         }
         mut now = 0_i64
         kernel32.QueryPerformanceCounter(&mut now).drop()
@@ -230,7 +229,7 @@ impl Windows for Win32Windows {
                 SetCurrentProcessExplicitAppUserModelID(app.as_slice().as_ptr()).drop()
             }
             if options.takes_files {
-                (*state).start_ole() catch code { fail DesktopError.Refused(code) }
+                (*state).start_ole() catch code { fail .Refused(code) }
             }
             let handle = new_window(heap, options.title, user32.WS_OVERLAPPEDWINDOW, Some(state))
             if handle == 0 {
@@ -245,7 +244,7 @@ impl Windows for Win32Windows {
                 shared: SharedWindow.new(heap, handle),
                 dpi:,
                 least: options.size_min,
-                cursor: Cursor.Default,
+                cursor: .Default,
                 text_area: None,
                 drops: None,
                 state: WindowState(),
@@ -270,7 +269,7 @@ impl Windows for Win32Windows {
                     Ok(drops) => (*state).window_mut(id).drops = Some(drops),
                     Err(code) => {
                         self.close(id)
-                        fail DesktopError.Refused(code)
+                        fail .Refused(code)
                     },
                 }
             }
@@ -441,7 +440,7 @@ impl Windows for Win32Windows {
                 PostMessageW((*state).own, message_alarm.WM_FILES, 0, 0).drop()
             } else {
                 let paths = Vec<String>.new((*state).heap)
-                (*state).inbox.events.push_back(Event.FilesChosen(window:, paths: paths.move()))
+                (*state).inbox.events.push_back(.FilesChosen(window:, paths: paths.move()))
             }
         }
     }
@@ -515,9 +514,9 @@ test "a window takes the place that Windows proposes for another scale but where
     let size = Pixels(width: u32.from(content.right), height: u32.from(content.bottom))
     for (at:, item: event) in [
         Event.Focused(window:, is_focused: true),
-        Event.Redraw(window),
-        Event.Resized(window:, size:, scale: 1.5),
-        Event.Redraw(window),
+        .Redraw(window),
+        .Resized(window:, size:, scale: 1.5),
+        .Redraw(window),
     ]
         .iter()
         .enumerate() {

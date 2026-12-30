@@ -5,7 +5,7 @@
 use core.marker.{Send, Sync}
 use limits.ServerLimits
 use request.Request
-use server.{Listener, serve}
+use server.serve
 use std.channel.Channel
 use std.clock.{Clock, Duration}
 use std.net.{Net, TcpListener}
@@ -16,10 +16,10 @@ use std.tasks.world.{Weather, World}
 use transport.Over
 
 /// Where the names `a` and `b` lead to.
-pub comptime HOME: Ip = Ip.V4([192, 0, 2, 1])
+pub comptime HOME: Ip = .V4([192, 0, 2, 1])
 
 /// An address that never answers.
-pub comptime SILENT: Ip = Ip.V4([192, 0, 2, 9])
+pub comptime SILENT: Ip = .V4([192, 0, 2, 9])
 
 /// All that goes over one connection does in the second that the world starts at.
 pub comptime CALM: Weather = Weather(delay_max: Duration.from_ms(1), cuts_max: 0, losses_max: 0)
@@ -61,7 +61,7 @@ pub async fn served{Clock, Net, Random, Tasks}(
     let both = Tasks.join(
         async || serve(
             heap,
-            Listener.Tcp(listener),
+            .Tcp(listener),
             over,
             limits,
             async || stop.receive().await().drop(),

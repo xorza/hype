@@ -65,7 +65,7 @@ impl Lexer {
         mut lexer = Lexer(
             text:,
             pos: 0,
-            mode: Mode.Code,
+            mode: .Code,
             is_cut: false,
             whole: Some(Whole(enclosing: Vec.new(heap), errors:)),
         )
@@ -75,7 +75,7 @@ impl Lexer {
         loop {
             match lexer.mode {
                 .Text(.Line(open)) => if lexer.is_at_line_end() {
-                    lexer.cut(Quoted.Line(open), open, lexer.pos)
+                    lexer.cut(.Line(open), open, lexer.pos)
                     continue
                 },
                 .Text(..) => { },
@@ -92,11 +92,11 @@ impl Lexer {
                     }
                     if passed is Some(line_end) &&
                             (lexer.is_cut || ends_statement(&tokens) && !lexer.continues_line()) {
-                        tokens.push(TokenKind.Newline, line_end)
+                        tokens.push(.Newline, line_end)
                     }
                     lexer.is_cut = false
                     if lexer.is_at_end() {
-                        tokens.push(TokenKind.Eof, text.len())
+                        tokens.push(.Eof, text.len())
                         lexer.sort_errors()
                         return tokens
                     }
@@ -152,17 +152,17 @@ impl Lexer {
                 return start + 1,
             .SubstOpen => return start + 2,
             .BlockLine => return if scan.is_at(text, start, '\r') { start + 2 } else { start + 1 },
-            .StrText => Mode.Text(Quoted.Line(0)),
-            .FmtSpec => Mode.Subst(Subst(of: Quoted.Line(0), open: 0)),
+            .StrText => Mode.Text(.Line(0)),
+            .FmtSpec => .Subst(Subst(of: .Line(0), open: 0)),
             .Invalid => {
                 // Where three quotes look for others depends on the text that they are in.
                 text = &text[..next]
                 Mode.Code
             },
-            _ => Mode.Code,
+            _ => .Code,
         }
         mut lexer = Lexer(text:, pos: start, mode:, is_cut: false, whole: None)
-        if token.kind == TokenKind.BlockText {
+        if token.kind == .BlockText {
             lexer.text_run(|lexer| lexer.is_at_block_line_end())
             return lexer.pos
         }
@@ -216,14 +216,14 @@ impl Lexer {
         }
         match outer.of {
             .Line(quote) => {
-                self.error(SyntaxErrorKind.UnterminatedString, quote, line_end)
-                self.mode = Mode.Code
+                self.error(.UnterminatedString, quote, line_end)
+                self.mode = .Code
                 self.is_cut = true
             },
             .Block(within) => {
                 let end = block.line_text_end(self.text, line_end)
-                self.error(SyntaxErrorKind.UnterminatedSubst, outer.open, end)
-                self.mode = Mode.Text(outer.of)
+                self.error(.UnterminatedSubst, outer.open, end)
+                self.mode = .Text(outer.of)
                 self.pos = within.settled(self.text, end)
             },
         }
@@ -244,7 +244,7 @@ impl Lexer {
         }
         let error = if !self.is_blank(line) {
             SyntaxErrorKind.DocAfterCode
-        } else if kind == TokenKind.ModuleDoc && is_past_module_docs(tokens) {
+        } else if kind == .ModuleDoc && is_past_module_docs(tokens) {
             SyntaxErrorKind.ModuleDocBelow
         } else {
             return false
@@ -274,9 +274,9 @@ impl Lexer {
         if !self.is_at(0, '/') || !self.is_at(1, '/') {
             None
         } else if self.is_at(2, '!') {
-            Some(TokenKind.ModuleDoc)
+            Some(.ModuleDoc)
         } else if self.is_at(2, '/') && !self.is_at(3, '/') {
-            Some(TokenKind.Doc)
+            Some(.Doc)
         } else {
             None
         }
@@ -324,7 +324,7 @@ impl Lexer {
             } else if block.opens_at(self.text, self.pos) {
                 self.block()
             } else {
-                self.mode = Mode.Text(Quoted.Line(self.pos))
+                self.mode = .Text(.Line(self.pos))
                 self.pos += 1
                 TokenKind.StrStart
             },
@@ -348,7 +348,7 @@ impl Lexer {
         let start = self.pos
         let reach = if self.mode is .Code { Reach.Lines } else { Reach.Line }
         self.pos = block.triple_end(self.text, start, reach)
-        self.error(SyntaxErrorKind.TripleQuotes, start, start + block.TRIPLE.len())
+        self.error(.TripleQuotes, start, start + block.TRIPLE.len())
         TokenKind.Invalid
     }
 
@@ -357,11 +357,11 @@ impl Lexer {
         let open = self.pos
         let opened = Block.open(self.text, open)
         if !(opened is .Closed(_)) {
-            self.error(SyntaxErrorKind.UnterminatedBlock, open, open + 1)
+            self.error(.UnterminatedBlock, open, open + 1)
         }
         match opened {
             .Closed(within) | .Misplaced(within) => {
-                self.mode = Mode.Text(Quoted.Block(within))
+                self.mode = .Text(.Block(within))
                 self.pos = within.line_start(self.text, block.line_break(self.text, open) + 1)
                 self.check_block_line(within)
             },
@@ -378,17 +378,17 @@ impl Lexer {
         assert(self.pos <= within.close)
         if self.pos == within.close {
             self.pos += 1
-            self.mode = Mode.Code
-            return TokenKind.BlockEnd
+            self.mode = .Code
+            return .BlockEnd
         }
         if self.is_at_block_line_end() {
             let line_end = if self.is_at(0, '\r') { self.pos + 1 } else { self.pos }
             self.pos = within.line_start(self.text, line_end + 1)
             self.check_block_line(within)
-            return TokenKind.BlockLine
+            return .BlockLine
         }
         if self.is_at_subst() {
-            return self.open_subst(Quoted.Block(within))
+            return self.open_subst(.Block(within))
         }
         self.text_run(|lexer| lexer.is_at_block_line_end())
         self.pos = within.settled(self.text, self.pos)
@@ -404,21 +404,21 @@ impl Lexer {
     fn check_block_line(self: &mut Self, within: Block) {
         let is_text = self.pos != within.close && !self.is_at_block_line_end()
         if is_text && !within.is_indented(self.text, self.pos) {
-            self.error(SyntaxErrorKind.BlockIndent, self.pos, self.line_end(self.pos))
+            self.error(.BlockIndent, self.pos, self.line_end(self.pos))
         }
     }
 
     fn string_piece(self: &mut Self, open: usize) -> TokenKind {
         if self.is_at(0, '"') {
             self.pos += 1
-            self.mode = Mode.Code
+            self.mode = .Code
             if &mut self.whole is Some(whole) && whole.enclosing.pop() is Some(outer) {
-                self.mode = Mode.Subst(outer)
+                self.mode = .Subst(outer)
             }
-            return TokenKind.StrEnd
+            return .StrEnd
         }
         if self.is_at_subst() {
-            return self.open_subst(Quoted.Line(open))
+            return self.open_subst(.Line(open))
         }
         self.text_run(|lexer| lexer.is_at_line_end() || lexer.is_at(0, '"'))
         TokenKind.StrText
@@ -442,7 +442,7 @@ impl Lexer {
     }
 
     fn open_subst(self: &mut Self, of: Quoted) -> TokenKind {
-        self.mode = Mode.Subst(Subst(of:, open: self.pos))
+        self.mode = .Subst(Subst(of:, open: self.pos))
         self.pos += 2
         TokenKind.SubstOpen
     }
@@ -456,12 +456,12 @@ impl Lexer {
             Some('}') => {
                 if within.brace_count == 0 {
                     self.pos += 1
-                    self.mode = Mode.Text(within.of)
+                    self.mode = .Text(within.of)
                     match within.of {
                         .Block(block) => self.pos = block.settled(self.text, self.pos),
                         .Line(..) => { },
                     }
-                    return TokenKind.SubstClose
+                    return .SubstClose
                 }
                 now.brace_count -= 1
             },
@@ -473,11 +473,11 @@ impl Lexer {
                     self.pos,
                     |byte| !(byte is '\n' | '\r' | '}' | '"'),
                 )
-                return TokenKind.FmtSpec
+                return .FmtSpec
             },
             _ => { },
         }
-        self.mode = Mode.Subst(now)
+        self.mode = .Subst(now)
         self.code()
     }
 
@@ -490,7 +490,7 @@ impl Lexer {
         if &mut self.whole is Some(whole) {
             whole.enclosing.push(within)
         }
-        self.mode = Mode.Text(Quoted.Line(self.pos))
+        self.mode = .Text(.Line(self.pos))
         self.pos += 1
         TokenKind.StrStart
     }
@@ -524,7 +524,7 @@ impl Lexer {
         }
         self.pos = scan.end_while(self.text, start, |byte| !starts_token_or_blank(byte))
         let first = self.text[start..].chars().next() else { panic("a token starts in the text") }
-        self.error(SyntaxErrorKind.InvalidCharacter(first), start, self.pos)
+        self.error(.InvalidCharacter(first), start, self.pos)
         TokenKind.Invalid
     }
 
@@ -535,13 +535,13 @@ impl Lexer {
         mut count = 0_usize
         loop {
             if self.is_at_line_end() {
-                self.error(SyntaxErrorKind.UnterminatedChar, start, self.pos)
+                self.error(.UnterminatedChar, start, self.pos)
                 break
             }
             if self.is_at(0, '\'') {
                 self.pos += 1
                 if count != 1 {
-                    self.error(SyntaxErrorKind.NotOneChar, start, self.pos)
+                    self.error(.NotOneChar, start, self.pos)
                 }
                 break
             }
@@ -569,7 +569,7 @@ fn ends_statement(tokens: &Tokens) -> bool {
 /// Whether something stands above that is no documentation of the module.
 fn is_past_module_docs(tokens: &Tokens) -> bool {
     match tokens.last_kind() {
-        Some(kind) => kind != TokenKind.ModuleDoc,
+        Some(kind) => kind != .ModuleDoc,
         None => false,
     }
 }
@@ -597,68 +597,68 @@ impl Mark {
     fn of(first: char, second: char, third: char) -> Option<Mark> {
         let is_eq = second == '='
         match first {
-            '(' => one(TokenKind.LParen),
-            ')' => one(TokenKind.RParen),
-            '[' => one(TokenKind.LBracket),
-            ']' => one(TokenKind.RBracket),
-            '{' => one(TokenKind.LBrace),
-            '}' => one(TokenKind.RBrace),
-            ',' => one(TokenKind.Comma),
-            ':' => one(TokenKind.Colon),
-            '@' => one(TokenKind.At),
-            '?' => one(TokenKind.Question),
+            '(' => one(.LParen),
+            ')' => one(.RParen),
+            '[' => one(.LBracket),
+            ']' => one(.RBracket),
+            '{' => one(.LBrace),
+            '}' => one(.RBrace),
+            ',' => one(.Comma),
+            ':' => one(.Colon),
+            '@' => one(.At),
+            '?' => one(.Question),
             '.' => if second != '.' {
-                one(TokenKind.Dot)
+                one(.Dot)
             } else if third == '=' {
-                three(TokenKind.DotDotEq)
+                three(.DotDotEq)
             } else if third == '.' {
-                three(TokenKind.DotDotDot)
+                three(.DotDotDot)
             } else {
-                two(TokenKind.DotDot)
+                two(.DotDot)
             },
             '=' => if is_eq {
-                two(TokenKind.EqEq)
+                two(.EqEq)
             } else if second == '>' {
-                two(TokenKind.FatArrow)
+                two(.FatArrow)
             } else {
-                one(TokenKind.Eq)
+                one(.Eq)
             },
-            '!' => if is_eq { two(TokenKind.BangEq) } else { one(TokenKind.Bang) },
+            '!' => if is_eq { two(.BangEq) } else { one(.Bang) },
             '<' => if second == '<' {
-                if third == '=' { three(TokenKind.ShlEq) } else { two(TokenKind.Shl) }
+                if third == '=' { three(.ShlEq) } else { two(.Shl) }
             } else if is_eq {
-                two(TokenKind.LtEq)
+                two(.LtEq)
             } else {
-                one(TokenKind.Lt)
+                one(.Lt)
             },
             // Two may close two lists of types, so the parser reads the operators that begin with one.
-            '>' => one(TokenKind.Gt),
-            '+' => if is_eq { two(TokenKind.PlusEq) } else { one(TokenKind.Plus) },
+            '>' => one(.Gt),
+            '+' => if is_eq { two(.PlusEq) } else { one(.Plus) },
             '-' => if second == '>' {
-                two(TokenKind.Arrow)
+                two(.Arrow)
             } else if is_eq {
-                two(TokenKind.MinusEq)
+                two(.MinusEq)
             } else {
-                one(TokenKind.Minus)
+                one(.Minus)
             },
-            '*' => if is_eq { two(TokenKind.StarEq) } else { one(TokenKind.Star) },
-            '/' => if is_eq { two(TokenKind.SlashEq) } else { one(TokenKind.Slash) },
-            '%' => if is_eq { two(TokenKind.PercentEq) } else { one(TokenKind.Percent) },
+            '*' => if is_eq { two(.StarEq) } else { one(.Star) },
+            '/' => if is_eq { two(.SlashEq) } else { one(.Slash) },
+            '%' => if is_eq { two(.PercentEq) } else { one(.Percent) },
             '&' => if second == '&' {
-                two(TokenKind.AmpAmp)
+                two(.AmpAmp)
             } else if is_eq {
-                two(TokenKind.AmpEq)
+                two(.AmpEq)
             } else {
-                one(TokenKind.Amp)
+                one(.Amp)
             },
             '|' => if second == '|' {
-                two(TokenKind.PipePipe)
+                two(.PipePipe)
             } else if is_eq {
-                two(TokenKind.PipeEq)
+                two(.PipeEq)
             } else {
-                one(TokenKind.Pipe)
+                one(.Pipe)
             },
-            '^' => if is_eq { two(TokenKind.CaretEq) } else { one(TokenKind.Caret) },
+            '^' => if is_eq { two(.CaretEq) } else { one(.Caret) },
             _ => None,
         }
     }

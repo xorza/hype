@@ -11,7 +11,7 @@ use source.hidden_char.BYTE_ORDER_MARK
 use source.page.Page
 use source.source_file.SourceFile
 use std.clock.Clock
-use std.fs.{File, FileKind, Fs, OpenMode}
+use std.fs.{File, Fs}
 use whole_file
 
 /// How deep folders nest under `src`: more than a package has.
@@ -40,7 +40,7 @@ impl ModuleFile {
 /// Holds that the folder at `path` is not too deep, whose way down from the package's `src` is `inner`.
 fn nests(heap: Heap, path: &Str, inner: &Str) -> Result<(), LoadError> {
     if inner.split('/').count() > FOLDER_DEPTH_MAX {
-        fail LoadError.TooDeep(String.from(heap, path))
+        fail .TooDeep(String.from(heap, path))
     }
     Ok(())
 }
@@ -61,7 +61,7 @@ impl OpenFolder {
         // The system lists a name as the disk has it.
         let is_link = parent(&real) != Some(&self.real) || name(&real) != Some(entry)
         if is_link {
-            fail LoadError.Link(String.from(heap, path))
+            fail .Link(String.from(heap, path))
         }
         Ok(real.move())
     }
@@ -127,7 +127,7 @@ export fn exists{Fs}(heap: Heap, path: &Str) -> Result<bool, LoadError> {
         Ok(_) => Ok(true),
         // What is no folder holds no file.
         Err(.NotFound | .NotAFolder) => Ok(false),
-        Err(cause) => fail LoadError.Io(path: String.from(heap, path), cause:),
+        Err(cause) => fail .Io(path: String.from(heap, path), cause:),
     }
 }
 
@@ -146,7 +146,7 @@ fn source_folder{Fs}(heap: Heap, package: &Str) -> Result<OpenFolder, LoadError>
     // Some systems find a folder by a name in letters of another size.
     let is_link = parent(&real) != Some(&above) || !(name(&real) else "").eq_ignoring_case(FOLDER)
     if is_link {
-        fail LoadError.Link(path.move())
+        fail .Link(path.move())
     }
     Ok(OpenFolder(path: path.move(), real: real.move(), inner: String.new(heap)))
 }
@@ -169,7 +169,7 @@ export fn modules{Fs}(heap: Heap, package: &Str) -> Result<Vec<ModuleFile>, Load
                 if is_passed_over(shown) {
                     continue
                 }
-                fail LoadError.Name(join(heap, &folder.path, shown))
+                fail .Name(join(heap, &folder.path, shown))
             }
             if is_passed_over(&entry) {
                 continue
@@ -177,7 +177,7 @@ export fn modules{Fs}(heap: Heap, package: &Str) -> Result<Vec<ModuleFile>, Load
             let path = join(heap, &folder.path, &entry)
             let info = of_path(heap, &path, Fs.info(&path))?
             let below = join(heap, &folder.inner, &entry)
-            if info.kind == FileKind.Folder {
+            if info.kind == .Folder {
                 nests(heap, &path, &below)?
                 let real = folder.real_path_in(heap, &entry, &path)?
                 inner.push(OpenFolder(path: path.move(), real: real.move(), inner: below.move()))
@@ -226,19 +226,19 @@ export fn unmarked(text: &Str) -> &Str {
 export fn source(heap: Heap, path: String, text: String) -> Result<SourceFile, LoadError> {
     match SourceFile.new(heap, String.from(heap, path.as_str()), text.move()) {
         Ok(file) => Ok(file.move()),
-        Err(cause) => fail LoadError.Source(path: path.move(), cause:),
+        Err(cause) => fail .Source(path: path.move(), cause:),
     }
 }
 
 export fn read_text{Fs}(heap: Heap, path: &Str) -> Result<String, IoError> {
-    let file = File.open{Fs}(path, OpenMode.Read)?
+    let file = File.open{Fs}(path, .Read)?
     defer file.move().close{Fs}()
     file.read_text{Fs}(heap)
 }
 
 /// What the file `path` holds, whether or not that is text.
 pub fn read_bytes{Fs}(heap: Heap, path: &Str) -> Result<Vec<u8>, IoError> {
-    let file = File.open{Fs}(path, OpenMode.Read)?
+    let file = File.open{Fs}(path, .Read)?
     defer file.move().close{Fs}()
     file.read_all{Fs}(heap)
 }
@@ -252,7 +252,7 @@ export fn replace{Clock, Fs}(
 ) -> Result<(), LoadError> {
     let is_written = of_path(heap, path, whole_file.replace(heap, path, before, text))?
     if !is_written {
-        fail LoadError.WrittenSince(String.from(heap, path))
+        fail .WrittenSince(String.from(heap, path))
     }
     Ok(())
 }
@@ -262,7 +262,7 @@ test "a file that another program wrote is left as it is" fn{Clock, Fs}(
 ) -> Result<(), IoError> {
     let path = "build/written-since"
     Fs.make_folders("build")?
-    let file = File.open{Fs}(path, OpenMode.Write)?
+    let file = File.open{Fs}(path, .Write)?
     let is_written = file.write{Fs}("theirs".as_bytes())
     file.move().close{Fs}()
     is_written?

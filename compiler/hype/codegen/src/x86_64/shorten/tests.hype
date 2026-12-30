@@ -3,7 +3,6 @@
 use any_reg.AnyReg
 use code.Code
 use collections.id.Id
-use link.relocation.RelocationKind
 use rows.CodePlace
 use x86_64.inst.Cond
 use x86_64.reg.RBX
@@ -55,9 +54,9 @@ test "a branch that grows has the next one grow" fn(heap: Heap) {
     let (first:, second:) = (first: code.label(), second: code.label())
     // From the first one 124 bytes, the second one and 1 byte: 127 with a short one, and 131 with one that is long. The second goes 128
     // bytes on.
-    stretches.branch(&mut code, Some(Cond.E), first)
+    stretches.branch(&mut code, Some(.E), first)
     code.bytes.resize(code.here() + 124, 0x90)
-    stretches.branch(&mut code, Some(Cond.O), second)
+    stretches.branch(&mut code, Some(.O), second)
     code.bytes.push(0x90)
     code.bind(first)
     code.bytes.resize(code.here() + 127, 0x90)
@@ -78,14 +77,14 @@ test "what was held is held where it is now" fn(heap: Heap) {
     let (head:, end:) = (head: code.label(), end: code.label())
     code.row(row(2))
     // Written at 1 to 7, and at 1 to 3 once it is short.
-    stretches.branch(&mut code, Some(Cond.E), end)
+    stretches.branch(&mut code, Some(.E), end)
     // Written up to 16, as it is then.
     stretches.align_loop(&mut code)
     code.bind(head)
     code.row(row(3))
     // A call, at 16 to 21.
     code.bytes.push_all(&[0xe8, 0, 0, 0, 0])
-    code.link(17, RelocationKind.Rel32, Id.new(4))
+    code.link(17, .Rel32, Id.new(4))
     // At 21 to 26, and to 23. Then one that goes nowhere, at 26 to 31, and is gone.
     stretches.branch(&mut code, None, head)
     code.row(row(4))
@@ -133,7 +132,7 @@ test "what fills up before a loop is as long as the branches before it leave" fn
         mut code = Code.new(heap)
         mut stretches = Stretches.new(heap)
         let head = code.label()
-        stretches.branch(&mut code, Some(Cond.E), head)
+        stretches.branch(&mut code, Some(.E), head)
         code.bytes.resize(6 + *before, 0x90)
         stretches.align_loop(&mut code)
         code.bind(head)

@@ -6,14 +6,14 @@ use core.marker.Sync
 use core.mem
 use core.ops.Destroy
 use data.{Address, GpuData}
-use device.{Device, Garbage}
+use device.Device
 use draw_pass.{DrawPass, Index}
 use driver.{
     CommandsHandle, Draws, Driver, FrameSync, Indices, MeshShape, PassPart, RayPlaces, RayShape,
     TexturePart,
 }
 use gpu_error.GpuError
-use memory.{BufferPlace, Memory}
+use memory.BufferPlace
 use picture.{Picture, Samples}
 use pipeline.Formats
 use platform.surface.Pixels
@@ -118,7 +118,7 @@ impl Commands {
                 ticket: device.begin(),
                 is_submitted: false,
                 frame: None,
-                order: Order.InTurn,
+                order: .InTurn,
                 parts: Vec.new(device.heap),
             ),
         )
@@ -134,7 +134,7 @@ impl Commands {
     export fn overlap(self: &mut Self, record: fn(&mut Commands)) {
         let before = self.order
         if before is Order.InTurn {
-            self.order = Order.Overlapping(false)
+            self.order = .Overlapping(false)
         }
         record(self)
         self.order = before
@@ -142,11 +142,11 @@ impl Commands {
 
     /// Draws to pictures of one size: `draw` says what.
     export fn draw_pass(self: &mut Self, targets: &Targets, draw: fn(&mut DrawPass)) {
-        let (formats:, size:) = self.begin_pass(targets, Draws.Here)
+        let (formats:, size:) = self.begin_pass(targets, .Here)
         let commands = self.handle()
         mut pass = DrawPass.new(self.device, &mut self.recording, formats, size)
         draw(&mut pass)
-        unsafe { self.driver().end_pass(commands, Draws.Here) }
+        unsafe { self.driver().end_pass(commands, .Here) }
     }
 
     /// As `draw_pass`, whose draws `count` calls of `draw` record on several threads at once, each with its number. What they draw
@@ -158,7 +158,7 @@ impl Commands {
         draw: &fn(usize, &mut DrawPass) + Sync,
     ) {
         let device = self.device
-        let (formats:, size:) = self.begin_pass(targets, Draws.InParts)
+        let (formats:, size:) = self.begin_pass(targets, .InParts)
         mut parts = Vec<Part>.new(device.heap)
         for nth in 0..count {
             match device.take_recorder() {
@@ -183,7 +183,7 @@ impl Commands {
             }
             self.parts.push(recorder.move())
         }
-        unsafe { self.driver().end_pass(self.handle(), Draws.InParts) }
+        unsafe { self.driver().end_pass(self.handle(), .InParts) }
     }
 
     /// Runs `pipeline` in `groups` along x, y and z, of which its shader says how large one is and reads `root` as its push constants.
@@ -241,7 +241,7 @@ impl Commands {
         vertices.check_for(self.device, usize.from(part.first_vertex), usize.from(part.vertices))
         indices.check_for(self.device, usize.from(part.first_index), usize.from(part.triangles) * 3)
         let shape = MeshShape(vertices: part.vertices, triangles: part.triangles, hits:)
-        let scratch = self.scratch(&RayShape.Mesh(shape)) else { return }
+        let scratch = self.scratch(&.Mesh(shape)) else { return }
         let places = RayPlaces(
             vertices: vertices.place_of(usize.from(part.first_vertex)),
             stride: u64.from(stride),
@@ -272,7 +272,7 @@ impl Commands {
             }
         }
         let count = u32.from(instances.len())
-        let scratch = self.scratch(&RayShape.Scene(count)) else { return }
+        let scratch = self.scratch(&.Scene(count)) else { return }
         let driver = self.device.driver
         let size = driver.ray_scene_size(instances.len())
         let from = self.recording.write(
@@ -288,10 +288,10 @@ impl Commands {
     /// Memory for the driver to build something of `shape` in, until these commands are done.
     fn scratch(self: &mut Self, shape: &RayShape) -> Option<BufferPlace> {
         let size = unsafe { self.driver().ray_needs(shape) }.scratch
-        match self.device.take_buffer(size, Memory.Gpu) {
+        match self.device.take_buffer(size, .Gpu) {
             Ok(scratch) => {
                 // These commands were begun before, so it is there as long as they are.
-                self.device.retire(Garbage.Buffer(scratch.place))
+                self.device.retire(.Buffer(scratch.place))
                 Some(scratch)
             },
             Err(error) => {
@@ -411,7 +411,7 @@ impl Commands {
             .InTurn => self.wait_for_all_before(),
             .Overlapping(has_waited) => if !has_waited {
                 self.wait_for_all_before()
-                self.order = Order.Overlapping(true)
+                self.order = .Overlapping(true)
             },
         }
     }
@@ -458,7 +458,7 @@ impl Commands {
             formats.push(picture.format)
             self.add_target(picture, size, samples)
             if color.means is Some(means) {
-                if samples == Samples.One {
+                if samples == .One {
                     panic("a picture of one sample a pixel has no means of them")
                 }
                 if !picture.format.is_blended() {
@@ -467,7 +467,7 @@ impl Commands {
                 if means.format != picture.format {
                     panic("the means of a picture are of its own format")
                 }
-                self.add_target(means, size, Samples.One)
+                self.add_target(means, size, .One)
             }
         }
         if targets.depth is Some(depth) {
@@ -519,9 +519,9 @@ impl Commands {
         let number = device.submit(Some((handle:, ticket: commands.ticket)), sync)?
         commands.is_submitted = true
         let recorder = mem.replace(&mut commands.recording.recorder, Recorder.none(device))
-        device.retire(Garbage.Recorder(recorder.move()))
+        device.retire(.Recorder(recorder.move()))
         while commands.parts.pop() is Some(part) {
-            device.retire(Garbage.Recorder(part.move()))
+            device.retire(.Recorder(part.move()))
         }
         Ok(number)
     }
@@ -579,7 +579,7 @@ export comptime GROUPS_MAX = 65_535_u32
 fn part_of(device: &Device, texture: &Texture, region: &Region) -> (part: TexturePart, len: usize) {
     let Region(level:, layer:, left:, top:, size:) = *region
     device.check_own(texture.device.id(), texture.label)
-    if texture.samples != Samples.One {
+    if texture.samples != .One {
         panic(
             "`${texture.label}` has several samples, which are not copied: a pass gives their means",
         )

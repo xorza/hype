@@ -34,11 +34,11 @@ test "a value in the language's syntax is an expression to its parser" fn(heap: 
         level: -9_223_372_036_854_775_808,
         health: [0.1, 1e30, -1.0 / 0.0, 0.0 / 0.0],
         mark: '\'',
-        items: Vec.from(heap, [Item.Key, Item.Potion(1e-300), map.move()]),
+        items: Vec.from(heap, [Item.Key, .Potion(1e-300), map.move()]),
         scores: scores.move(),
         none: (),
     )
-    for layout in &[Layout.OneLine, Layout.Pretty] {
+    for layout in &[Layout.OneLine, .Pretty] {
         let written = hon.write(heap, &save, *layout)
         let ast = Ast.parse_hon(heap, &written)
         for error in ast.errors() {

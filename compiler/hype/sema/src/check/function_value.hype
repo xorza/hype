@@ -3,28 +3,25 @@
 use check.Checker
 use check.call.stated_by_call
 use check.captures.ClosureFrame
-use check.closure.{EnvBy, Taken, async_unstated, closure_value, fn_taken}
+use check.closure.{Taken, async_unstated, closure_value, fn_taken}
 use check.effects.{enter_effect, hold_in_force, pass_effects}
 use check.expect.{Expect, StatedArgs}
-use check.fit.{Unified, Unify, given, is_error_taken, settled_given, taken, takes_and_returns}
+use check.fit.{given, is_error_taken, settled_given, taken, takes_and_returns}
 use check.generic_args.{declared, forget_args, forget_ty, item_args}
 use check.pending.PutOff
 use check.traits.oblige
 use collections.id.Run
-use hir.{Env, Expr, ExprId, is_misread}
+use hir.{Expr, ExprId, is_misread}
 use program.def.DefId
-use program.error.SemaError
-use program.error.check_error.CheckError
-use program.error.effect_error.EffectCallee
 use program.result_source.ResultSource
-use program.signature.{Arity, Signature}
-use program.ty.{ArgsId, FnHead, FnSources, FnTy, NO_THREADS, ThreadMarks, TyId, TyKind, VarKind}
+use program.signature.Signature
+use program.ty.{ArgsId, FnHead, FnTy, NO_THREADS, ThreadMarks, TyId}
 use program.types.NO_POSITIONS
 use program.used_effect.{
     effect_of_pair, effect_pair, fn_written_count, passed_effect, passed_effects, written_count,
 }
 use resolve.signatures.signature
-use syntax.node.{Asyncness, Capture, Linkage, Mutability, NodeId, Safety}
+use syntax.node.NodeId
 
 /// A function, `def`, named where a value is, with the arguments `written` after its name, as what `expect` states of a `&fn`, a `&mut fn`
 /// and a `fn`, or as a value of its own type: a closure that captures nothing and calls it.
@@ -47,20 +44,20 @@ local fn function_value(
     if stated is None && signature.holds_error(&checker.names.program.types) {
         return checker.error_expr(node)
     }
-    if stated is None && checker.names.program.linkage(def) == Linkage.Extern {
+    if stated is None && checker.names.program.linkage(def) == .Extern {
         return extern_fn_value(checker, def, signature, written, node)
     }
     if expect.ty() is Some(ty) && checker.kind(ty) is .ExternFn(..) {
         let at = checker.names.at(node)
-        checker.names.error(SemaError.Check(CheckError.OwnFnValue(at))).drop()
+        checker.names.error(.Check(.OwnFnValue(at))).drop()
         return checker.error_expr(node)
     }
-    if signature.safety == Safety.Unsafe {
+    if signature.safety == .Unsafe {
         let at = checker.names.at(node)
-        checker.names.error(SemaError.Check(CheckError.UnsafeFnValue(at))).drop()
+        checker.names.error(.Check(.UnsafeFnValue(at))).drop()
         return checker.error_expr(node)
     }
-    if stated is None && signature.asyncness == Asyncness.Async {
+    if stated is None && signature.asyncness == .Async {
         return async_unstated(checker, node)
     }
     let generics = item_args(checker, def, written, node) catch _ {
@@ -78,20 +75,20 @@ local fn function_value(
     let taken = stated else {
         mut fn_ty = written_fn(checker, found, count)
         if is_lent_by_effects {
-            fn_ty.ret = checker.body.infer.fresh(VarKind.Any, &mut checker.names.program.types)
+            fn_ty.ret = checker.body.infer.fresh(.Any, &mut checker.names.program.types)
         }
-        Taken(env: Env.Shared, fn_ty:, ty: None)
+        Taken(env: .Shared, fn_ty:, ty: None)
     }
     let expected_count = fn_written_count(checker.names.program, taken.fn_ty.params)
     let expected = written_fn(checker, taken.fn_ty, expected_count)
     let written = written_fn(checker, found, count)
-    let unified = takes_and_returns(checker, written, expected, Unify.Bind)
-    if unified == Unified.Other {
+    let unified = takes_and_returns(checker, written, expected, .Bind)
+    if unified == .Other {
         forget_args(checker, generics)
         let found = own_ty(checker, def, signature, found, generics)
         return other_fn(checker, found, taken.fn_ty, node)
     }
-    if unified == Unified.Open {
+    if unified == .Open {
         // What the types take and return alone is compared again.
         let written = FnTy(
             head: expected.head,
@@ -101,8 +98,8 @@ local fn function_value(
             given_params: expected.given_params,
         )
         let put_off = PutOff(
-            found: checker.names.intern(TyKind.Fn(written)),
-            expected: checker.names.intern(TyKind.Fn(expected)),
+            found: checker.names.intern(.Fn(written)),
+            expected: checker.names.intern(.Fn(expected)),
             at: checker.names.at(node),
         )
         checker.body.pending.put_off.push(put_off)
@@ -121,8 +118,8 @@ local fn function_value(
         first,
         signature.asyncness,
         taken.env,
-        EnvBy.Place,
-        Capture.ByRef,
+        .Place,
+        .ByRef,
     )
     if is_misread(checker.names.program, def) {
         // What is wrong with it may be why nothing states one.
@@ -133,8 +130,8 @@ local fn function_value(
     for nth in 0..count {
         let ty = checker.names.program.types.lists[written.params][nth]
         let name = checker.names.param_name(def, nth)
-        let binding = checker.made_binding(token, name, ty, Mutability.Shared)
-        let arg = checker.push(Expr.Binding(binding), ty, node)
+        let binding = checker.made_binding(token, name, ty, .Shared)
+        let arg = checker.push(.Binding(binding), ty, node)
         checker.walk.stack.push(arg)
     }
     let in_force = checker.walk.in_force.len()
@@ -164,9 +161,9 @@ fn extern_fn_value(
     written: StatedArgs,
     node: NodeId,
 ) -> ExprId {
-    if signature.arity == Arity.Variadic {
+    if signature.arity == .Variadic {
         let at = checker.names.at(node)
-        checker.names.error(SemaError.Check(CheckError.VariadicValue(at))).drop()
+        checker.names.error(.Check(.VariadicValue(at))).drop()
         return checker.error_expr(node)
     }
     let generics = item_args(checker, def, written, node) catch _ {
@@ -175,15 +172,15 @@ fn extern_fn_value(
     for nth in 0..checker.names.program.types.effects[signature.effects].len() {
         let used = checker.names.program.types.effects[signature.effects][nth]
         // What the function is stays known where the effect is not in force.
-        hold_in_force(checker, used.def, EffectCallee.Function(def), node).drop()
+        hold_in_force(checker, used.def, .Function(def), node).drop()
     }
     let ty = extern_ty(checker, signature, generics)
-    checker.push(Expr.Function(def), ty, node)
+    checker.push(.Function(def), ty, node)
 }
 
 fn extern_ty(checker: &mut Checker, signature: Signature, generics: ArgsId) -> TyId {
     let Signature(params:, ret:, ..) = signature
-    let ty = checker.names.intern(TyKind.ExternFn(params:, ret:))
+    let ty = checker.names.intern(.ExternFn(params:, ret:))
     declared(checker, ty, generics)
 }
 
@@ -196,7 +193,7 @@ fn own_ty(
     generics: ArgsId,
 ) -> TyId {
     match checker.names.program.linkage(def) {
-        .Own => checker.names.intern(TyKind.Fn(fn_ty)),
+        .Own => checker.names.intern(.Fn(fn_ty)),
         .Extern => extern_ty(checker, signature, generics),
     }
 }
@@ -231,17 +228,13 @@ fn fn_of(
     let params = program.types.lists.intern(&params)
     let sources = program.types.result_sources.intern(&sources)
     let fn_ty = FnTy(
-        head: FnHead(
-            asyncness: signature.asyncness,
-            result_from: FnSources.Settled(sources),
-            threads:,
-        ),
+        head: FnHead(asyncness: signature.asyncness, result_from: .Settled(sources), threads:),
         params:,
         ret: signature.ret,
         given: signature.given,
         given_params: NO_POSITIONS,
     )
-    let ty = checker.names.intern(TyKind.Fn(fn_ty))
+    let ty = checker.names.intern(.Fn(fn_ty))
     let ty = declared(checker, ty, generics)
     match checker.kind(ty) {
         .Fn(fn_ty) => fn_ty,
@@ -257,14 +250,14 @@ local fn other_fn(checker: &mut Checker, found: TyId, expected: FnTy, node: Node
         _ => panic("a function is of the type of one"),
     }
     let is_count_same = found_count == fn_written_count(checker.names.program, expected.params)
-    let expected = checker.names.intern(TyKind.Fn(expected))
+    let expected = checker.names.intern(.Fn(expected))
     // Beside one that is reported nothing says that the two are not of one type, but for how many each
     // takes.
     if is_count_same && checker.names.program.types.facts(found).holds_error {
         return checker.error_expr(node)
     }
     let at = checker.names.at(node)
-    checker.names.error(SemaError.Check(CheckError.Mismatch(expected:, found:, at:))).drop()
+    checker.names.error(.Check(.Mismatch(expected:, found:, at:))).drop()
     checker.error_expr(node)
 }
 
@@ -292,7 +285,7 @@ fn borrows_within(checker: &Checker, signature: Signature, fn_ty: FnTy) -> bool 
             }),
         }
         let param = param else { return false }
-        if !(said.contains(&ResultSource.Param(param)) || said.contains(&source.at(param))) {
+        if !(said.contains(&.Param(param)) || said.contains(&source.at(param))) {
             return false
         }
     }
@@ -324,7 +317,7 @@ fn written_fn(checker: &mut Checker, fn_ty: FnTy, count: usize) -> FnTy {
     FnTy(
         head: FnHead(
             asyncness: fn_ty.head.asyncness,
-            result_from: FnSources.Settled(program.types.result_sources.intern(&sources)),
+            result_from: .Settled(program.types.result_sources.intern(&sources)),
             threads: fn_ty.head.threads,
         ),
         params: program.types.lists.intern(&written),

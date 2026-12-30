@@ -1,6 +1,5 @@
 //! The types that are being read, each as something first named it.
 
-use core.cmp.Ordering
 use program.def.DefId
 use source.location.Location
 
@@ -36,7 +35,7 @@ pub fn circle_of(running: &[RunningTy], of: LazyTy) -> &[RunningTy] {
 pub fn first_declared(circle: &[RunningTy]) -> RunningTy {
     mut first = circle[0]
     for other in circle {
-        if other.at.order(first.at) == Ordering.Less {
+        if other.at.order(first.at) == .Less {
             first = *other
         }
     }

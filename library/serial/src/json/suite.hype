@@ -7,7 +7,7 @@
 use json
 use json.value.Json
 use layout.Layout
-use read_error.{ReadError, ReadErrorKind}
+use read_error.ReadError
 
 test "what the suite takes is read, and comes back as it was" fn(heap: Heap) {
     let texts = [
@@ -118,7 +118,7 @@ test "what the suite takes is read, and comes back as it was" fn(heap: Heap) {
     assert(texts.len() == 103)
     for text in &texts {
         let value: Json = json.read(heap, *text) catch error { panic("${*text}: ${error}") }
-        for layout in &[Layout.OneLine, Layout.Pretty] {
+        for layout in &[Layout.OneLine, .Pretty] {
             let again = json.write(heap, &value, *layout) catch _ {
                 panic("a number that is read is finite")
             }
@@ -336,7 +336,7 @@ test "what the suite refuses is refused" fn(heap: Heap) {
         match read.move() {
             Ok(_) => panic("it is taken"),
             Err(error) => {
-                assert(error.kind() == ReadErrorKind.TooDeep)
+                assert(error.kind() == .TooDeep)
                 assert(error.at() == *at)
             },
         }

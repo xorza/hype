@@ -38,10 +38,10 @@ impl Loader {
         let found = comptime match target.os {
             .Linux =>
                 unsafe { dynamic_library.find("libvulkan.so.1\0", "vkGetInstanceProcAddr\0") },
-            .Macos => fail LoadError.NotSupported,
+            .Macos => fail .NotSupported,
             .Windows => unsafe { system_library.find("vulkan-1.dll\0", "vkGetInstanceProcAddr\0") },
         }
-        let address = found else { fail LoadError.NoVulkan }
+        let address = found else { fail .NoVulkan }
         Ok(Loader(instance_command: unsafe { as_function(address) }))
     }
 
@@ -80,9 +80,7 @@ fn function<F>(
     command: &fn(*u8) -> Option<*u8>,
 ) -> Result<F, LoadError> from name {
     let ended = String.from(heap, "${name}\0")
-    let address = command(ended.as_str().as_bytes().as_ptr()) else {
-        fail LoadError.NoCommand(name)
-    }
+    let address = command(ended.as_str().as_bytes().as_ptr()) else { fail .NoCommand(name) }
     // With no `Ok`, the type asked for would be the `Result`.
     Ok(unsafe { as_function(address) })
 }

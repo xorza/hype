@@ -10,7 +10,7 @@ use mir.lowered.Given
 use program.adt.captures
 use program.adt_region.region_count
 use program.error.SemaError
-use program.error.borrow_error.{BorrowError, Ended, Lent, Outlived}
+use program.error.borrow_error.{Ended, Lent, Outlived}
 use program.ty.TupleField
 use source.location.Location
 use syntax.node.NodeId
@@ -155,7 +155,7 @@ local fn ended_while_lent(borrowck: &Borrowck, at: Point, place: Place, loan: Lo
 /// The error of the value in no place that `loan` lends, which ends at `at` while a raw pointer made of the
 /// reference is kept.
 local fn kept_past_end(borrowck: &Borrowck, at: Point, loan: LoanId) -> SemaError {
-    ended(borrowck, at, borrowck.solved.loans[loan].place, loan, Outlived.Pointer)
+    ended(borrowck, at, borrowck.solved.loans[loan].place, loan, .Pointer)
 }
 
 fn ended(
@@ -177,9 +177,7 @@ fn ended(
     }
     let is_uncopied = borrowck.of.lowered.uncopied.contains(&place.local)
     let uncopied = is_uncopied.then(|| borrowck.of.mir.locals[place.local].ty)
-    SemaError.Borrow(
-        BorrowError.EndedWhileLent(lent: lent_of(borrowck, loan), ended:, outlived:, uncopied:),
-    )
+    SemaError.Borrow(.EndedWhileLent(lent: lent_of(borrowck, loan), ended:, outlived:, uncopied:))
 }
 
 /// The node a use of a place is written as.

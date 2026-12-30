@@ -1,9 +1,8 @@
 //! What is used of the kernel's devices of input, by the names of `linux/input.h`, `linux/input-event-codes.h` and `sys/inotify.h`.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
 
 export unsafe extern "libc.so.6" fn open(path: *u8, flags: i32) -> i32
 /// Below 0 where it fails. What `argument` points to is told by `request`.

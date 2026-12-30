@@ -40,14 +40,14 @@ impl Target {
         let (before: arch, after: os) = name.split_once('-')?
         let arch = match arch {
             "aarch64" => Arch.Aarch64,
-            "x86_64" => Arch.X86_64,
+            "x86_64" => .X86_64,
             _ => return None,
         }
         let (os:, libc:) = match os {
             "linux" => (os: Os.Linux, libc: Libc.Usual),
-            "linux-musl" => (os: Os.Linux, libc: Libc.Musl),
-            "macos" => (os: Os.Macos, libc: Libc.Usual),
-            "windows" => (os: Os.Windows, libc: Libc.Usual),
+            "linux-musl" => (os: .Linux, libc: .Musl),
+            "macos" => (os: .Macos, libc: .Usual),
+            "windows" => (os: .Windows, libc: .Usual),
             _ => return None,
         }
         Some(Target(arch:, os:, libc:))
@@ -57,7 +57,7 @@ impl Target {
     /// glibc under that name, where musl
     /// [reads `$ORIGIN`](https://github.com/kraj/musl/blob/v1.2.5/ldso/dynlink.c#L899) in the folders it looks in alone.
     export fn library_name(self: Self, library: &Str) -> LibraryName from library {
-        if self.libc == Libc.Musl && library.rfind('/') is Some(at) {
+        if self.libc == .Musl && library.rfind('/') is Some(at) {
             let folder = &library[..at]
             if folder.contains('$') {
                 return LibraryName(name: &library[at + 1..], folder: Some(folder))
@@ -69,7 +69,7 @@ impl Target {
     /// The path of what starts a program that loads a library, which each C library for Linux fixes. `None` where
     /// the system is another.
     export fn loader(self: Self) -> Option<&Str> {
-        if self.os != Os.Linux {
+        if self.os != .Linux {
             return None
         }
         Some(match self.libc {
@@ -101,7 +101,7 @@ impl Show for Target {
             .Macos => "macos",
             .Windows => "windows",
         })
-        if self.libc == Libc.Musl {
+        if self.libc == .Musl {
             out.put("-musl")
         }
     }

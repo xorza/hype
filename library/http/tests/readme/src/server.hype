@@ -1,7 +1,6 @@
 use http.limits.ServerLimits
-use http.server.{Listener, serve}
+use http.server.serve
 use http.status.Status
-use http.transport.Over
 use problem.Problem
 use std.clock.Clock
 use std.net.Net
@@ -25,8 +24,8 @@ export async fn run{Clock, Net, Random, Signals, Tasks}(
     defer signals.move().close{Signals}()
     serve{Clock, Net, Random, Tasks}(
         heap,
-        Listener.Tcp(&listener),
-        Over.Tls(&config),
+        .Tcp(&listener),
+        .Tls(&config),
         ServerLimits(),
         async || signals.wait{Signals}().await().drop(),
         async |request| match request.path() {

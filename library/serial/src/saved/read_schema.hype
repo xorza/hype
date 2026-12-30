@@ -2,8 +2,8 @@
 
 use decode.Decode
 use packed.byte_source.ByteSource
-use read_error.{ReadError, ReadErrorKind}
-use schema.{MADE, Made, Member, Node, PLAIN, Schema}
+use read_error.ReadError
+use schema.{MADE, Member, Node, PLAIN, Schema}
 use shapes.Shape
 use source.Source
 
@@ -42,15 +42,15 @@ impl ReadSchema {
             read.places.push(at)
             let mark = usize.from(from.byte()?)
             if PLAIN.as_slice().get(mark) is Some(form) {
-                read.nodes.push(Node.Plain(*form))
+                read.nodes.push(.Plain(*form))
                 continue
             }
             let made = MADE.as_slice().get(mark - PLAIN.len()) else {
-                fail ReadError.new(heap, ReadErrorKind.Malformed, at)
+                fail ReadError.new(heap, .Malformed, at)
             }
             read.nodes.push(match made {
-                .Maybe => Node.Maybe(below(&mut from, nth)?),
-                .List => Node.List(below(&mut from, nth)?),
+                .Maybe => .Maybe(below(&mut from, nth)?),
+                .List => .List(below(&mut from, nth)?),
                 .Row => {
                     let of = below(&mut from, nth)?
                     Node.Row(of:, len: usize.decode(&mut from)?)
@@ -67,7 +67,7 @@ impl ReadSchema {
                         let of = Shape(at: below(&mut from, count)?)
                         read.members.push(Member(name:, was: "", of:))
                     }
-                    if *made == Made.Fields {
+                    if *made == .Fields {
                         Node.Fields(start:, len:)
                     } else {
                         Node.Variants(start:, len:)
@@ -89,7 +89,7 @@ impl ReadSchema {
         if node is .Variants(start:, len:) {
             for member in &self.members[start..start + len] {
                 if !(self.nodes[member.of.at] is .Fields(..)) {
-                    fail ReadError.new(heap, ReadErrorKind.Malformed, self.places[at])
+                    fail ReadError.new(heap, .Malformed, self.places[at])
                 }
             }
         }
@@ -102,7 +102,7 @@ fn below(from: &mut ByteSource, end: usize) -> Result<usize, ReadError> {
     let at = from.at()
     let place = usize.decode(from)?
     if place >= end {
-        fail ReadError.new(from.heap(), ReadErrorKind.Malformed, at)
+        fail ReadError.new(from.heap(), .Malformed, at)
     }
     Ok(place)
 }

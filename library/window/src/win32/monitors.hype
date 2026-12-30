@@ -1,10 +1,9 @@
 //! The monitors that the desktop is on.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.mem.size_of
 use core.target
-use core.target.Os
 use monitor.{Monitor, MonitorId}
 use platform.surface.Pixels
 use platform.windows.user32

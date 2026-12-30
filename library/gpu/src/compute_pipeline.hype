@@ -1,7 +1,7 @@
 //! What the GPU computes.
 
 use core.ops.Destroy
-use device.{Device, Garbage}
+use device.Device
 use driver.PipelineHandle
 use gpu_error.GpuError
 use shader.Shader
@@ -22,6 +22,6 @@ impl ComputePipeline {
 
 impl Destroy for ComputePipeline {
     fn destroy(self: &mut Self) {
-        self.device.retire(Garbage.Pipeline(self.handle))
+        self.device.retire(.Pipeline(self.handle))
     }
 }

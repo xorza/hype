@@ -11,13 +11,12 @@ use hir.dump.dump
 use mir.{Mir, keep_mir}
 use mir.dataflow.{CheckedMoves, Dataflow, MovedUse, Unclosed}
 use mir.elaborate.Elaborator
-use mir.lower.{Branches, Lowerer}
+use mir.lower.Lowerer
 use mir.lowered.Root
 use mir.move_paths.MovePaths
 use mir.prepare.prepare
 use program.def.DefId
 use program.error.SemaError
-use program.error.place_error.PlaceError
 use program.instance.Instance
 use program.record.CheckedBody
 use program.signature.Signature
@@ -134,7 +133,7 @@ fn lower_checked(
     let env = checker.names.scope.env
     let program = &mut *checker.names.program
     let file = program.def_file(def)
-    let lowered = Lowerer.run(program, file, hir, root, env, Branches.All)
+    let lowered = Lowerer.run(program, file, hir, root, env, .All)
     if prepare(program, &lowered.mir, def) is Err(_) {
         return None
     }
@@ -160,7 +159,7 @@ fn lower_checked(
             borrow_errors.is_empty() {
         let (mir:, flow:) = if lowered.has_unchosen {
             // What no `comptime` chooses has nothing wrong with it, and is left out.
-            let chosen = Lowerer.run(program, file, hir, root, env, Branches.Chosen)
+            let chosen = Lowerer.run(program, file, hir, root, env, .Chosen)
             let flow = MovePaths.has_ends(program.heap, &chosen.mir)
                 .then(|| Dataflow.run(program.heap, &chosen.mir))
             (mir: chosen.mir.move(), flow: flow.move())
@@ -174,14 +173,12 @@ fn lower_checked(
     }
     for (node:, ty:) in destroyed_moves.move() {
         let at = checker.names.at(node)
-        checker.names.error(SemaError.Place(PlaceError.MoveOutOfDestroyed(ty:, at:))).drop()
+        checker.names.error(.Place(.MoveOutOfDestroyed(ty:, at:))).drop()
     }
     for MovedUse(used:, moved:, is_of_earlier_turn:) in moved_uses.move() {
         let at = checker.names.at(used)
         let moved = checker.names.at(moved)
-        checker.names
-            .error(SemaError.Place(PlaceError.UseAfterMove(at:, moved:, is_of_earlier_turn:)))
-            .drop()
+        checker.names.error(.Place(.UseAfterMove(at:, moved:, is_of_earlier_turn:))).drop()
     }
     for Unclosed(name:, ended:) in unclosed.move() {
         // A scope ends at its last token, `}`.
@@ -192,7 +189,7 @@ fn lower_checked(
             },
             _ => checker.names.at(ended),
         }
-        checker.names.error(SemaError.Place(PlaceError.NotClosed(name:, at:))).drop()
+        checker.names.error(.Place(.NotClosed(name:, at:))).drop()
     }
     for error in borrow_errors.move() {
         checker.names.error(error).drop()

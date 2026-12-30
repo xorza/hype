@@ -95,14 +95,14 @@ test "a place is counted in both encodings" fn(heap: Heap) {
     for one in &places {
         let utf8 = Position(line: one.line, character: one.utf8)
         let utf16 = Position(line: one.line, character: one.utf16)
-        assert(position(&file, one.offset, Encoding.Utf8) == utf8)
-        assert(position(&file, one.offset, Encoding.Utf16) == utf16)
-        assert(offset(&file, utf8, Encoding.Utf8) == one.offset)
-        assert(offset(&file, utf16, Encoding.Utf16) == one.offset)
+        assert(position(&file, one.offset, .Utf8) == utf8)
+        assert(position(&file, one.offset, .Utf16) == utf16)
+        assert(offset(&file, utf8, .Utf8) == one.offset)
+        assert(offset(&file, utf16, .Utf16) == one.offset)
     }
     // Inside a character, after a line's end, and after the last line.
-    assert(position(&file, 5, Encoding.Utf16) == Position(line: 0, character: 2))
-    assert(offset(&file, Position(line: 0, character: 3), Encoding.Utf16) == 3)
-    assert(offset(&file, Position(line: 0, character: 99), Encoding.Utf16) == 8)
-    assert(offset(&file, Position(line: 9, character: 0), Encoding.Utf16) == 11)
+    assert(position(&file, 5, .Utf16) == Position(line: 0, character: 2))
+    assert(offset(&file, Position(line: 0, character: 3), .Utf16) == 3)
+    assert(offset(&file, Position(line: 0, character: 99), .Utf16) == 8)
+    assert(offset(&file, Position(line: 9, character: 0), .Utf16) == 11)
 }

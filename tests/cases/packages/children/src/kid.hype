@@ -4,16 +4,15 @@ use core.io_error.IoError
 use core.number.Parse
 use core.ptr.dangling
 use core.target
-use core.target.Os
 use std.clock.{Clock, Duration}
 use std.env.Env
-use std.fs.{File, Fs, OpenMode}
+use std.fs.{File, Fs}
 use std.input.In
-use std.log.{Level, Log, Record}
+use std.log.{Log, Record}
 use std.log.line_log.LineLog
 use std.log.log_form.LogForm
 use std.out.Out
-use std.process.{Child, Command, Ended, Processes, Variable}
+use std.process.{Child, Command, Processes, Variable}
 use std.terminal.Terminal
 use std.time.Time
 
@@ -47,25 +46,25 @@ pub fn kid{Clock, Env, Fs, In, Log, Out, Processes, Terminal}(
         },
         "without" => {
             // The name of a variable is in any case on Windows.
-            let path = if target.os == Os.Windows { "pAtH" } else { "PATH" }
+            let path = if target.os == .Windows { "pAtH" } else { "PATH" }
             let vars = [Variable(name: path, value: None), Variable(name: "HYPE_B", value: None)]
             mut names = ["vars", "PATH", "", "", ""]
             for at in 1..args.len() {
                 names[at + 1] = args[at]
             }
             let child = Child.start{Processes}(&Command(program: this, args: &names, vars: &vars))?
-            assert(child.move().wait{Processes}()? == Ended.Exited(0))
+            assert(child.move().wait{Processes}()? == .Exited(0))
         },
         "log" => {
             Log.info("asked", (path: "/a b", took_ms: 1.5_f32))
             Log.debug("off", ())
-            with Log = LineLog.new{Terminal}(Level.Debug) {
+            with Log = LineLog.new{Terminal}(.Debug) {
                 Log.debug("lines", (bytes: 5_u8))
-                with Log = LineLog.new{Terminal}(Level.Error) {
+                with Log = LineLog.new{Terminal}(.Error) {
                     Log.warn("off", ())
                     Log.error("last", ())
                 }
-                with Log = LineLog.in_form(Level.Info, &Short()) { Log.info("in a form", ()) }
+                with Log = LineLog.in_form(.Info, &Short()) { Log.info("in a form", ()) }
             }
         },
         "status" => return Ok(status_of(args[1])),
@@ -82,7 +81,7 @@ pub fn kid{Clock, Env, Fs, In, Log, Out, Processes, Terminal}(
             mut room = [0_u8, 0, 0, 0]
             let count = In.read(&mut room)?
             // The files a process has open are in a folder, but on Windows.
-            let seven = match File.open{Fs}("/dev/fd/7", OpenMode.Read) {
+            let seven = match File.open{Fs}("/dev/fd/7", .Read) {
                 Ok(file) => {
                     file.move().close{Fs}()
                     "there"
@@ -93,7 +92,7 @@ pub fn kid{Clock, Env, Fs, In, Log, Out, Processes, Terminal}(
         },
         "bare" => {
             // With no streams it reads and writes nothing, and no file it opens is one of them.
-            let file = File.open{Fs}("bare", OpenMode.Write)?
+            let file = File.open{Fs}("bare", .Write)?
             defer file.move().close{Fs}()
             Out.print("out")
             Out.write_error("error".as_bytes())?
@@ -134,7 +133,7 @@ pub fn kid{Clock, Env, Fs, In, Log, Out, Processes, Terminal}(
 }
 
 fn crash() {
-    comptime if target.os == Os.Windows {
+    comptime if target.os == .Windows {
         // As one that touches no page ends, less the report the system would write of it for seconds.
         unsafe { ExitProcess(0xc0000005) }
     } else {

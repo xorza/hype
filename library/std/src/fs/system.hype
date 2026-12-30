@@ -5,7 +5,6 @@ use core.path
 use fs.{FileInfo, Fs, NotUtf8Name, OpenMode}
 use lossy.shown
 use platform.{contract, files, folders}
-use platform.contract.Links
 use platform.folders.{Names, OpenFolder}
 use platform.remove_tree.remove_tree
 use time.Time
@@ -71,7 +70,7 @@ impl Fs for SystemFs {
     ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError> {
         mut names = Vec<Result<String, NotUtf8Name>>.new(heap)
         unsafe {
-            let folder = OpenFolder.open(path, Links.Followed)?
+            let folder = OpenFolder.open(path, .Followed)?
             defer folder.close()
             mut entries = Names.new(folder)
             while entries.next()? is Some(entry) {
@@ -136,7 +135,7 @@ pub fn real_path_of(heap: Heap, path: &Str) -> Result<String, IoError> {
 pub fn path_of(bytes: Vec<u8>) -> Result<String, IoError> {
     match String.from_bytes(bytes.move()) {
         Some(path) => Ok(path.move()),
-        None => fail IoError.NotUtf8,
+        None => fail .NotUtf8,
     }
 }
 

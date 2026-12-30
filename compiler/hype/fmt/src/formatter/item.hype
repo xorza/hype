@@ -1,10 +1,10 @@
-use formatter.{Formatter, Place}
+use formatter.Formatter
 use formatter.derives.{when, write_attributes}
 use formatter.expression.{block, expression, statement, value}
-use formatter.list.{Brackets, Items, between, comma_items, comma_list, empty, end_list, start_list}
+use formatter.list.{between, comma_items, comma_list, empty, end_list, start_list}
 use formatter.run_line.RunLine
 use formatter.use_run.{UseLine, use_run}
-use layout.{GroupKind, Mark, Op}
+use layout.{GroupKind, Mark}
 use syntax.node.{NO_NODES, NodeId, NodeList, Visibility}
 use syntax.token.TokenKind
 use used_names.used_names
@@ -28,7 +28,7 @@ local fn file(f: &mut Formatter, docs: NodeList, when: Option<NodeId>, items: No
 fn write_when_module(f: &mut Formatter, marker: NodeId) {
     when(f, marker)
     f.space()
-    f.take(TokenKind.Ident)
+    f.take(.Ident)
 }
 
 /// The items of a file, each from a line of its own, and each run of `use` in order.
@@ -75,7 +75,7 @@ fn write_items(f: &mut Formatter, items: NodeList) {
 fn write_docs(f: &mut Formatter, docs: NodeList) {
     for _ in f.ast.list(docs) {
         f.doc()
-        f.layout.push(Op.Hard(false))
+        f.layout.push(.Hard(false))
     }
 }
 
@@ -88,7 +88,7 @@ fn inline_attributes(f: &mut Formatter, attributes: NodeList) {
 }
 
 local fn attribute(f: &mut Formatter, attribute: NodeId) {
-    f.take(TokenKind.At)
+    f.take(.At)
     match f.node(attribute) {
         .Attribute(inner) => value(f, inner),
         _ => panic("a list of attributes holds nothing else"),
@@ -117,53 +117,53 @@ local fn item(f: &mut Formatter, id: NodeId) {
             let mark = f.open()
             write_visibility(f, visibility)
             write_words(f)
-            f.word(TokenKind.KwFn)
-            f.take(TokenKind.Ident)
+            f.word(.KwFn)
+            f.take(.Ident)
             write_generics(f, generics)
             effects_and_params(f, used_effects, params, variadic is Some(_))
             returned(f, ret, from)
             f.close(mark, None)
             if body is Some(body) {
                 f.space()
-                block(f, body, Place.Statement).drop()
+                block(f, body, .Statement).drop()
             }
         },
         .Test(docs:, attributes:, when:, params:, ret:, used_effects:, body:, ..) => {
             write_docs(f, docs)
             write_attributes(f, attributes, when)
             let mark = f.open()
-            f.word(TokenKind.Ident)
-            f.take(TokenKind.StrStart)
-            f.take(TokenKind.StrText)
-            f.take(TokenKind.StrEnd)
+            f.word(.Ident)
+            f.take(.StrStart)
+            f.take(.StrText)
+            f.take(.StrEnd)
             if f.kind() is .KwAsync | .KwFn {
                 f.space()
-                f.eat_word(TokenKind.KwAsync)
-                f.take(TokenKind.KwFn)
+                f.eat_word(.KwAsync)
+                f.take(.KwFn)
                 effects_and_params(f, used_effects, params, false)
             }
             returned(f, ret, NO_NODES)
             f.close(mark, None)
             f.space()
-            block(f, body, Place.Statement).drop()
+            block(f, body, .Statement).drop()
         },
         .Struct(docs:, attributes:, when:, visibility:, generics:, members:, ..) => {
-            type_head(f, docs, attributes, when, visibility, TokenKind.KwStruct, generics)
+            type_head(f, docs, attributes, when, visibility, .KwStruct, generics)
             f.space()
             write_members(f, members)
         },
         .Enum(docs:, attributes:, when:, visibility:, generics:, variants:, ..) => {
-            type_head(f, docs, attributes, when, visibility, TokenKind.KwEnum, generics)
+            type_head(f, docs, attributes, when, visibility, .KwEnum, generics)
             f.space()
-            comma_list(f, TokenKind.LBrace, variants, Brackets.Braces, Items.Variant).drop()
+            comma_list(f, .LBrace, variants, .Braces, .Variant).drop()
         },
         .Trait(docs:, attributes:, when:, visibility:, generics:, bounds:, items:, ..) => {
-            type_head(f, docs, attributes, when, visibility, TokenKind.KwTrait, generics)
+            type_head(f, docs, attributes, when, visibility, .KwTrait, generics)
             annotation(f, bounds)
             item_body(f, items)
         },
         .Effect(docs:, attributes:, when:, visibility:, items:, ..) => {
-            type_head(f, docs, attributes, when, visibility, TokenKind.KwEffect, NO_NODES)
+            type_head(f, docs, attributes, when, visibility, .KwEffect, NO_NODES)
             item_body(f, items)
         },
         .Impl(
@@ -179,15 +179,15 @@ local fn item(f: &mut Formatter, id: NodeId) {
         ) => {
             write_docs(f, docs)
             write_attributes(f, attributes, when)
-            f.eat_word(TokenKind.KwUnsafe)
-            f.take(TokenKind.KwImpl)
+            f.eat_word(.KwUnsafe)
+            f.take(.KwImpl)
             write_generics(f, generics)
             effects(f, used_effects)
             f.space()
             if implemented is Some(implemented) {
                 value(f, implemented)
                 f.space()
-                f.word(TokenKind.KwFor)
+                f.word(.KwFor)
             }
             value(f, ty)
             item_body(f, items)
@@ -195,32 +195,32 @@ local fn item(f: &mut Formatter, id: NodeId) {
         .AssocType(docs:, attributes:, bounds:, ty:, ..) => {
             write_docs(f, docs)
             write_attributes(f, attributes, None)
-            f.word(TokenKind.Ident)
-            f.take(TokenKind.Ident)
+            f.word(.Ident)
+            f.take(.Ident)
             annotation(f, bounds)
             if ty is Some(ty) {
                 f.space()
-                f.word(TokenKind.Eq)
+                f.word(.Eq)
                 value(f, ty)
             }
         },
         .Use(path:, names:) => {
-            f.word(TokenKind.KwUse)
+            f.word(.KwUse)
             value(f, path)
             if !names.is_empty() {
-                f.take(TokenKind.Dot)
-                comma_list(f, TokenKind.LBrace, names, Brackets.Filled, Items.UsedName).drop()
+                f.take(.Dot)
+                comma_list(f, .LBrace, names, .Filled, .UsedName).drop()
             }
         },
         .ComptimeLet(docs:, attributes:, when:, visibility:, ty:, value: inner, ..) => {
             write_docs(f, docs)
             write_attributes(f, attributes, when)
             write_visibility(f, visibility)
-            f.word(TokenKind.KwComptime)
-            f.take(TokenKind.Ident)
+            f.word(.KwComptime)
+            f.take(.Ident)
             annotation(f, ty)
             f.space()
-            assigned(f, TokenKind.Eq, inner).drop()
+            assigned(f, .Eq, inner).drop()
         },
         .ExternLet(docs:, attributes:, when:, visibility:, ty:, ..) => {
             write_docs(f, docs)
@@ -229,10 +229,10 @@ local fn item(f: &mut Formatter, id: NodeId) {
             write_words(f)
             f.take_any()
             f.space()
-            f.take(TokenKind.Ident)
+            f.take(.Ident)
             annotation(f, Some(ty))
         },
-        _ => statement(f, id, Place.Statement),
+        _ => statement(f, id, .Statement),
     }
 }
 
@@ -242,10 +242,10 @@ fn write_words(f: &mut Formatter) {
     while !(f.kind() is .KwFn | .KwLet | .KwMut) {
         f.take_any()
         f.space()
-        if f.kind() == TokenKind.StrStart {
-            f.take(TokenKind.StrStart)
-            f.take(TokenKind.StrText)
-            f.take(TokenKind.StrEnd)
+        if f.kind() == .StrStart {
+            f.take(.StrStart)
+            f.take(.StrText)
+            f.take(.StrEnd)
             f.space()
         }
     }
@@ -255,9 +255,9 @@ fn write_words(f: &mut Formatter) {
 fn write_visibility(f: &mut Formatter, visibility: Visibility) {
     match visibility {
         .Private => { },
-        .Exported => f.word(TokenKind.KwExport),
-        .Package => f.word(TokenKind.KwPub),
-        .Parent => f.word(TokenKind.Ident),
+        .Exported => f.word(.KwExport),
+        .Package => f.word(.KwPub),
+        .Parent => f.word(.Ident),
     }
 }
 
@@ -274,16 +274,16 @@ fn type_head(
     write_docs(f, docs)
     write_attributes(f, attributes, when)
     write_visibility(f, visibility)
-    f.eat_word(TokenKind.KwUnsafe)
+    f.eat_word(.KwUnsafe)
     f.word(keyword)
-    f.take(TokenKind.Ident)
+    f.take(.Ident)
     write_generics(f, generics)
 }
 
 /// `: ty`, or nothing.
 local fn annotation(f: &mut Formatter, ty: Option<NodeId>) {
     if ty is Some(ty) {
-        f.word(TokenKind.Colon)
+        f.word(.Colon)
         value(f, ty)
     }
 }
@@ -291,22 +291,22 @@ local fn annotation(f: &mut Formatter, ty: Option<NodeId>) {
 /// The items of an `impl`, a `trait` or an `effect` in their braces, a line each at least.
 fn item_body(f: &mut Formatter, items: NodeList) {
     f.space()
-    f.take(TokenKind.LBrace)
+    f.take(.LBrace)
     if f.ast.list(items).is_empty() {
-        empty(f, Brackets.Lines)
+        empty(f, .Lines)
         return
     }
-    let mark = f.layout.open(GroupKind.Whole)
-    start_list(f, Brackets.Lines)
+    let mark = f.layout.open(.Whole)
+    start_list(f, .Lines)
     write_items(f, items)
-    end_list(f, Brackets.Lines)
+    end_list(f, .Lines)
     f.close(mark, None)
-    f.take(TokenKind.RBrace)
+    f.take(.RBrace)
 }
 
 fn write_generics(f: &mut Formatter, generics: NodeList) {
     if !f.ast.list(generics).is_empty() {
-        comma_list(f, f.kind(), generics, Brackets.Tight, Items.GenericParam).drop()
+        comma_list(f, f.kind(), generics, .Tight, .GenericParam).drop()
     }
 }
 
@@ -314,17 +314,17 @@ local fn generic_param(f: &mut Formatter, param: NodeId) -> Option<Mark> {
     match f.node(param) {
         .TypeParam(attributes:, bound:, default:, ..) => {
             inline_attributes(f, attributes)
-            f.take(TokenKind.Ident)
+            f.take(.Ident)
             annotation(f, bound)
             if default is Some(default) {
                 f.space()
-                f.word(TokenKind.Eq)
+                f.word(.Eq)
                 value(f, default)
             }
         },
         .ValueParam(ty:, ..) => {
-            f.word(TokenKind.KwComptime)
-            f.take(TokenKind.Ident)
+            f.word(.KwComptime)
+            f.take(.Ident)
             annotation(f, Some(ty))
         },
         _ => panic("a list of generic parameters holds nothing else"),
@@ -342,8 +342,8 @@ fn effects_and_params(
 ) {
     let is_empty = f.ast.list(params).is_empty() && !is_variadic
     if is_empty && !used_effects.is_empty() {
-        f.take(TokenKind.LBrace)
-        comma_items(f, used_effects, Brackets.Tight, Items.Effect).drop()
+        f.take(.LBrace)
+        comma_items(f, used_effects, .Tight, .Effect).drop()
         f.take_any()
     } else {
         effects(f, used_effects)
@@ -353,30 +353,30 @@ fn effects_and_params(
 
 /// The parameters of a function, whose line ends are its signature's.
 fn write_params(f: &mut Formatter, params: NodeList, is_variadic: bool) {
-    f.take(TokenKind.LParen)
+    f.take(.LParen)
     if f.ast.list(params).is_empty() && !is_variadic {
-        empty(f, Brackets.Tight)
+        empty(f, .Tight)
         return
     }
     if is_variadic {
-        start_list(f, Brackets.Tight)
+        start_list(f, .Tight)
         for one in f.ast.list(params) {
             param(f, *one).drop()
             f.comma()
-            between(f, Brackets.Tight)
+            between(f, .Tight)
         }
-        f.take(TokenKind.DotDotDot)
+        f.take(.DotDotDot)
         f.skip_comma()
-        end_list(f, Brackets.Tight)
+        end_list(f, .Tight)
     } else {
-        comma_items(f, params, Brackets.Tight, Items.Param).drop()
+        comma_items(f, params, .Tight, .Param).drop()
     }
-    f.take(TokenKind.RParen)
+    f.take(.RParen)
 }
 
 local fn param(f: &mut Formatter, param: NodeId) -> Option<Mark> {
-    f.eat_word(TokenKind.KwMut)
-    f.take(TokenKind.Ident)
+    f.eat_word(.KwMut)
+    f.take(.Ident)
     match f.node(param) {
         .Param(ty:, ..) => annotation(f, Some(ty)),
         _ => panic("a list of parameters holds nothing else"),
@@ -388,20 +388,20 @@ local fn param(f: &mut Formatter, param: NodeId) -> Option<Mark> {
 local fn returned(f: &mut Formatter, ret: Option<NodeId>, from: NodeList) {
     if ret is Some(ret) {
         f.space()
-        f.word(TokenKind.Arrow)
+        f.word(.Arrow)
         value(f, ret)
     }
     match f.ast.list(from).len() {
         0 => { },
         1 => {
             f.space()
-            f.word(TokenKind.Ident)
+            f.word(.Ident)
             borrowed_name(f, f.ast.list(from)[0])
         },
         _ => {
             f.space()
-            f.word(TokenKind.Ident)
-            comma_list(f, TokenKind.LParen, from, Brackets.Tight, Items.BorrowedName).drop()
+            f.word(.Ident)
+            comma_list(f, .LParen, from, .Tight, .BorrowedName).drop()
         },
     }
 }
@@ -410,21 +410,21 @@ local fn returned(f: &mut Formatter, ret: Option<NodeId>, from: NodeList) {
 local fn borrowed_name(f: &mut Formatter, id: NodeId) {
     f.take_any()
     if f.node(id) is .Inner(..) {
-        f.take(TokenKind.LParen)
-        f.take(TokenKind.Ident)
-        f.take(TokenKind.RParen)
+        f.take(.LParen)
+        f.take(.Ident)
+        f.take(.RParen)
     }
 }
 
 /// `{Fs, dyn Net}`, where there are any here.
 local fn effects(f: &mut Formatter, used_effects: NodeList) {
     if !used_effects.is_empty() {
-        comma_list(f, TokenKind.LBrace, used_effects, Brackets.Tight, Items.Effect).drop()
+        comma_list(f, .LBrace, used_effects, .Tight, .Effect).drop()
     }
 }
 
 local fn used_effect(f: &mut Formatter, used: NodeId) -> Option<Mark> {
-    f.eat_word(TokenKind.KwDyn)
+    f.eat_word(.KwDyn)
     match f.node(used) {
         .UsedEffect(effect_path:, ..) => value(f, effect_path),
         _ => panic("a list of effects holds nothing else"),
@@ -434,7 +434,7 @@ local fn used_effect(f: &mut Formatter, used: NodeId) -> Option<Mark> {
 
 /// The fields of a struct or a variant in their braces.
 fn write_members(f: &mut Formatter, members: NodeList) {
-    comma_list(f, TokenKind.LBrace, members, Brackets.Braces, Items.Member).drop()
+    comma_list(f, .LBrace, members, .Braces, .Member).drop()
 }
 
 /// A field, or a `comptime` block of more of them.
@@ -448,9 +448,9 @@ local fn member(f: &mut Formatter, member: NodeId) -> Option<Mark> {
             annotation(f, Some(ty))
             let default = default else { return None }
             f.space()
-            assigned(f, TokenKind.Eq, default)
+            assigned(f, .Eq, default)
         },
-        _ => expression(f, member, Place.Value),
+        _ => expression(f, member, .Value),
     }
 }
 
@@ -461,9 +461,9 @@ local fn variant(f: &mut Formatter, variant: NodeId) -> Option<Mark> {
     }
     write_docs(f, docs)
     inline_attributes(f, attributes)
-    f.take(TokenKind.Ident)
-    if f.kind() == TokenKind.LParen {
-        comma_list(f, TokenKind.LParen, fields, Brackets.Tight, Items.Member).drop()
+    f.take(.Ident)
+    if f.kind() == .LParen {
+        comma_list(f, .LParen, fields, .Tight, .Member).drop()
     }
     None
 }
@@ -471,7 +471,7 @@ local fn variant(f: &mut Formatter, variant: NodeId) -> Option<Mark> {
 /// `= value`, from the `=` or the `=>`.
 local fn assigned(f: &mut Formatter, sign: TokenKind, value: NodeId) -> Option<Mark> {
     f.take(sign)
-    let kind = if sign == TokenKind.FatArrow { GroupKind.Arm } else { GroupKind.Head }
+    let kind = if sign == .FatArrow { GroupKind.Arm } else { GroupKind.Head }
     assigned_value(f, kind, value)
 }
 
@@ -482,12 +482,12 @@ local fn assigned_value(f: &mut Formatter, kind: GroupKind, value: NodeId) -> Op
     let is_block = f.node(value) is .Block(_) && !is_commented
     if f.is_in_subst || is_block {
         f.space()
-        return expression(f, value, Place.Value)
+        return expression(f, value, .Value)
     }
     let mark = f.layout.open(kind)
     f.indent()
     f.line(true)
-    let tail = expression(f, value, Place.Value)
+    let tail = expression(f, value, .Value)
     f.dedent()
     f.close(mark, if has_head(f, value) { tail } else { None })
     if is_commented {

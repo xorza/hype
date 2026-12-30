@@ -4,12 +4,9 @@ use collections.id.{Run, items_of}
 use dwarf.frames.number
 use file.File
 use fixture.add
-use frame.{Caller, RegKind}
 use object.Object
-use parts.DatumKind
 use placed.{Addresses, Placed, datum_address, lay_out_data}
 use spans.{Piece, Span}
-use target.platform.Arch
 use variable.{Address, Base, Bytes, Place}
 
 comptime DW_OP_ADDR: u8 = 0x03
@@ -103,7 +100,7 @@ fn put_address(placed: Placed, address: Address, file: &mut File) {
     let Address(base:, offset:, loads:, load_count:) = address
     match base {
         .Reg(reg) => {
-            file.put_u8(DW_OP_BREG0 + u8.wrapping_from(number(placed.arch, RegKind.General, reg)))
+            file.put_u8(DW_OP_BREG0 + u8.wrapping_from(number(placed.arch, .General, reg)))
             file.put_sleb(offset)
         },
         .Caller => {
@@ -169,9 +166,9 @@ local fn put_list(
 
 test "a place is an expression" fn(heap: Heap) {
     mut object = Object.new(heap)
-    add(&mut object, "main.main", &[0, 0], Caller.OfRecord).drop()
-    let function = add(&mut object, "main.other", &[0, 0], Caller.OfRecord)
-    let datum = object.add_datum(&[1, 2, 3, 4], 4, DatumKind.ReadOnly)
+    add(&mut object, "main.main", &[0, 0], .OfRecord).drop()
+    let function = add(&mut object, "main.other", &[0, 0], .OfRecord)
+    let datum = object.add_datum(&[1, 2, 3, 4], 4, .ReadOnly)
     let data = lay_out_data(heap, &object)
     let addrs = Addresses(
         text: 0x1000,
@@ -181,31 +178,31 @@ test "a place is an expression" fn(heap: Heap) {
         slots: &[],
         moved: None,
     )
-    let placed = Placed(object: &object, arch: Arch.X86_64, data: &data, addrs:)
+    let placed = Placed(object: &object, arch: .X86_64, data: &data, addrs:)
     let plain = |base: Base, offset: i64| Address(base:, offset:, loads: [0, 0, 0], load_count: 0)
-    let loaded = Address(base: Base.Caller, offset: -8, loads: [0, 16, -8], load_count: 3)
+    let loaded = Address(base: .Caller, offset: -8, loads: [0, 16, -8], load_count: 3)
     let all = Bytes(offset: 0, size: 8)
     let cases = [
         // `rbx` is DWARF's 3, `xmm1` its 18.
-        (place: Place.Reg(kind: RegKind.General, number: 3), expected: Vec.from(heap, [0x53_u8])),
-        (place: Place.Reg(kind: RegKind.Float, number: 1), expected: Vec.from(heap, [0x62])),
-        (place: Place.At(plain(Base.Caller, -32)), expected: Vec.from(heap, [0x91, 0x60])),
+        (place: Place.Reg(kind: .General, number: 3), expected: Vec.from(heap, [0x53_u8])),
+        (place: .Reg(kind: .Float, number: 1), expected: Vec.from(heap, [0x62])),
+        (place: .At(plain(.Caller, -32)), expected: Vec.from(heap, [0x91, 0x60])),
         // `rdi` is its 5.
-        (place: Place.At(plain(Base.Reg(7), 24)), expected: Vec.from(heap, [0x75, 24])),
-        (place: Place.Address(plain(Base.Caller, 8)), expected: Vec.from(heap, [0x91, 8, 0x9f])),
-        (place: Place.Const(31), expected: Vec.from(heap, [0x4f, 0x9f])),
-        (place: Place.Const(300), expected: Vec.from(heap, [0x10, 0xac, 0x02, 0x9f])),
+        (place: .At(plain(.Reg(7), 24)), expected: Vec.from(heap, [0x75, 24])),
+        (place: .Address(plain(.Caller, 8)), expected: Vec.from(heap, [0x91, 8, 0x9f])),
+        (place: .Const(31), expected: Vec.from(heap, [0x4f, 0x9f])),
+        (place: .Const(300), expected: Vec.from(heap, [0x10, 0xac, 0x02, 0x9f])),
         // From -8 on: what is there, what is 16 past that, and what is 8 before.
         (
-            place: Place.At(loaded),
+            place: .At(loaded),
             expected: Vec.from(heap, [0x91, 0x78, 6, 6, 0x23, 16, 6, 0x11, 0x78, 0x22]),
         ),
         (
-            place: Place.At(plain(Base.Datum(datum), 2)),
+            place: .At(plain(.Datum(datum), 2)),
             expected: Vec.from(heap, [3, 2, 0x20, 0, 0, 0, 0, 0, 0]),
         ),
         (
-            place: Place.Address(plain(Base.Function(function), 0)),
+            place: .Address(plain(.Function(function), 0)),
             expected: Vec.from(heap, [3, 2, 0x10, 0, 0, 0, 0, 0, 0, 0x9f]),
         ),
     ]
@@ -217,11 +214,8 @@ test "a place is an expression" fn(heap: Heap) {
     // Of 32 bytes the second word, and four of the last: a piece of no place for each that is gone.
     mut file = File.new(heap)
     let pieces = [
-        Piece(bytes: Bytes(offset: 8, size: 8), place: Place.Const(1)),
-        Piece(
-            bytes: Bytes(offset: 24, size: 4),
-            place: Place.Reg(kind: RegKind.General, number: 0),
-        ),
+        Piece(bytes: Bytes(offset: 8, size: 8), place: .Const(1)),
+        Piece(bytes: Bytes(offset: 24, size: 4), place: .Reg(kind: .General, number: 0)),
     ]
     put(placed, &pieces, 32, &mut file)
     let expected = [0x93_u8, 8, 0x31, 0x9f, 0x93, 8, 0x93, 8, 0x50, 0x93, 4]
@@ -239,9 +233,9 @@ test "a list of places is of the code from its function on once it is long" fn(h
         slots: &[],
         moved: None,
     )
-    let placed = Placed(object: &object, arch: Arch.X86_64, data: &data, addrs:)
+    let placed = Placed(object: &object, arch: .X86_64, data: &data, addrs:)
     let bytes = Bytes(offset: 0, size: 8)
-    let pieces = [Piece(bytes:, place: Place.Const(1)), Piece(bytes:, place: Place.Const(2))]
+    let pieces = [Piece(bytes:, place: .Const(1)), Piece(bytes:, place: .Const(2))]
     let spans = [
         Span(start: 0, end: 4, pieces: Run.new(0, 1)),
         Span(start: 4, end: 6, pieces: Run.new(1, 2)),

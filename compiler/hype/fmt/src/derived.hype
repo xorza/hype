@@ -2,7 +2,7 @@
 
 use syntax.ast.Ast
 use syntax.node.{NodeId, NodeList}
-use syntax.token.{TokenId, TokenKind}
+use syntax.token.TokenId
 use syntax.tokens.token_text
 
 /// The traits `attribute` names, where it is a `@derive(…)` of names alone.
@@ -25,7 +25,7 @@ pub fn path_text(heap: Heap, ast: &Ast, text: &Str, path: NodeId) -> String {
     let tokens = ast.tokens()
     mut joined = String.new(heap)
     for at in ast.first_token(path).index()..=ast.last_token(path).index() {
-        if tokens.kind_at(at) != TokenKind.Newline {
+        if tokens.kind_at(at) != .Newline {
             joined.append(token_text(tokens, text, TokenId.new(at)))
         }
     }

@@ -1,9 +1,8 @@
 //! The functions of macOS's system library the library calls, by the names C has them under.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 
 pub unsafe extern fn __error() -> *mut i32
 local unsafe extern fn _NSGetExecutablePath(into: *mut u8, size: *mut u32) -> i32

@@ -98,7 +98,7 @@ fn mul_wide(a: u64, b: u64) -> (high: u64, low: u64) {
 export fn parse_digits(text: &Str, base: u32) -> Result<u64, ParseError> {
     assert(base >= 2 && base <= 36)
     if text.is_empty() {
-        fail ParseError.Empty
+        fail .Empty
     }
     digits_from(text, 0, base)
 }
@@ -106,7 +106,7 @@ export fn parse_digits(text: &Str, base: u32) -> Result<u64, ParseError> {
 /// The number whose digits start at `start` of `text` and end with it.
 fn digits_from(text: &Str, start: usize, base: u32) -> Result<u64, ParseError> {
     if start == text.len() {
-        fail ParseError.NotANumber(start)
+        fail .NotANumber(start)
     }
     let max = 0xffff_ffff_ffff_ffff_u64
     let base_wide = u64.from(base)
@@ -118,9 +118,7 @@ fn digits_from(text: &Str, start: usize, base: u32) -> Result<u64, ParseError> {
     let bytes = text.as_bytes()
     for at in start..bytes.len() {
         // Each digit is a byte, and no byte of another character is one.
-        let digit = u64.from(char.from(bytes[at]).digit(base) else {
-            fail ParseError.NotANumber(at)
-        })
+        let digit = u64.from(char.from(bytes[at]).digit(base) else { fail .NotANumber(at) })
         // The rest may still be no digits.
         if fits && (value < value_max || value == value_max && digit <= digit_max) {
             value = value * base_wide + digit
@@ -129,7 +127,7 @@ fn digits_from(text: &Str, start: usize, base: u32) -> Result<u64, ParseError> {
         }
     }
     if !fits {
-        fail ParseError.OutOfRange
+        fail .OutOfRange
     }
     Ok(value)
 }
@@ -137,7 +135,7 @@ fn digits_from(text: &Str, start: usize, base: u32) -> Result<u64, ParseError> {
 /// The bits of the `f16` nearest to the number that is the whole of `text`, as `parse` reads it.
 export fn parse_f16_bits(text: &Str) -> Result<u16, ParseError> {
     if text.is_empty() {
-        fail ParseError.Empty
+        fail .Empty
     }
     let (is_negative:, start:) = sign_of(text)
     let sign = if is_negative { 1_u16 << 15 } else { 0 }
@@ -154,7 +152,7 @@ fn sign_of(text: &Str) -> (is_negative: bool, start: usize) {
 @lang(parse_number)
 fn parse_number<T>(text: &Str) -> Result<T, ParseError> {
     if text.is_empty() {
-        fail ParseError.Empty
+        fail .Empty
     }
     let (is_negative:, start:) = sign_of(text)
     comptime if T.name == "f16" {
@@ -168,18 +166,18 @@ fn parse_number<T>(text: &Str) -> Result<T, ParseError> {
     } else {
         let is_signed = T.checked_from(-1_i64) is Some(_)
         if is_negative && !is_signed {
-            fail ParseError.NotANumber(0)
+            fail .NotANumber(0)
         }
         let magnitude = digits_from(text, start, 10)?
         if !is_negative {
-            return Ok(T.checked_from(magnitude) else { fail ParseError.OutOfRange })
+            return Ok(T.checked_from(magnitude) else { fail .OutOfRange })
         }
         // The smallest `i64` has no positive one of its size.
         if magnitude > 1_u64 << 63 {
-            fail ParseError.OutOfRange
+            fail .OutOfRange
         }
         let value = i64.wrapping_from(0_u64.wrapping_sub(magnitude))
-        Ok(T.checked_from(value) else { fail ParseError.OutOfRange })
+        Ok(T.checked_from(value) else { fail .OutOfRange })
     }
 }
 
@@ -204,15 +202,15 @@ test "the largest float and the smallest end half way to the next" fn(heap: Heap
         "179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497792"
     let below =
         "179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497791"
-    assert(f64.parse(middle) == Err(ParseError.OutOfRange))
+    assert(f64.parse(middle) == Err(.OutOfRange))
     assert(f64.parse(below) == Ok(1.7976931348623157e308_f64))
-    assert(f64.parse("1e309") == Err(ParseError.OutOfRange))
-    assert(f64.parse("1e310") == Err(ParseError.OutOfRange))
-    assert(f64.parse("-1e99999999999999999999") == Err(ParseError.OutOfRange))
+    assert(f64.parse("1e309") == Err(.OutOfRange))
+    assert(f64.parse("1e310") == Err(.OutOfRange))
+    assert(f64.parse("-1e99999999999999999999") == Err(.OutOfRange))
     assert(f32.parse("3.4028235e38") == Ok(3.4028235e38_f32))
-    assert(f32.parse("340282356779733661637539395458142568448") == Err(ParseError.OutOfRange))
+    assert(f32.parse("340282356779733661637539395458142568448") == Err(.OutOfRange))
     assert(f32.parse("340282356779733661637539395458142568447") == Ok(3.4028235e38_f32))
-    assert(f32.parse("1e39") == Err(ParseError.OutOfRange))
+    assert(f32.parse("1e39") == Err(.OutOfRange))
 
     // The smallest with its first bit, and the largest without.
     assert(f64.parse("2.2250738585072014e-308") == Ok(float.f64_of(0x0010_0000_0000_0000)))
@@ -249,10 +247,10 @@ test "an `f16` is rounded once" {
     assert(parse_f16_bits("inf") == Ok(0x7c00))
     assert(parse_f16_bits("-inf") == Ok(0xfc00))
     assert(parse_f16_bits("NaN") == Ok(0x7e00))
-    assert(parse_f16_bits("") == Err(ParseError.Empty))
+    assert(parse_f16_bits("") == Err(.Empty))
     // The largest is 65504, and from 65520 on 65536 would be as near.
     assert(parse_f16_bits("65519.99") == Ok(0x7bff))
-    assert(parse_f16_bits("65520") == Err(ParseError.OutOfRange))
+    assert(parse_f16_bits("65520") == Err(.OutOfRange))
     // 2^-25, half the smallest, is as near to zero, and what is just past it is not.
     assert(parse_f16_bits("2.98023223876953125e-8") == Ok(0))
     assert(parse_f16_bits("2.98023223876953126e-8") == Ok(1))
@@ -306,8 +304,8 @@ test "the largest number of 64 bits is read in each base" {
         (base: 36, largest: "3w5e11264sgsf", past: "3w5e11264sgsg", longer: "3w5e11264sgsf0"),
     ] {
         assert(parse_digits(*largest, *base) == Ok(0xffff_ffff_ffff_ffff))
-        assert(parse_digits(*past, *base) == Err(ParseError.OutOfRange))
-        assert(parse_digits(*longer, *base) == Err(ParseError.OutOfRange))
+        assert(parse_digits(*past, *base) == Err(.OutOfRange))
+        assert(parse_digits(*longer, *base) == Err(.OutOfRange))
     }
     // One digit less in front is one that fits.
     assert(parse_digits("18446744073709551609", 10) == Ok(0xffff_ffff_ffff_fff9))

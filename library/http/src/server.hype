@@ -7,7 +7,6 @@ use h1.connection.Connection
 use h2.mux.Mux
 use h2.session.HELD_COUNT_MAX
 use headers.Headers
-use length.Length
 use limits.ServerLimits
 use request.Request
 use status.Status
@@ -155,13 +154,11 @@ async fn next{Clock, Net, Random, Tasks}(heap: Heap, http: &Connection) -> Optio
         return None
     }
     match http.request().await() {
-        Ok(asked) => Some(Request.new(Way.One(http), asked.move(), Headers.new(heap))),
+        Ok(asked) => Some(Request.new(.One(http), asked.move(), Headers.new(heap))),
         Err(error) => {
             if status_of(error) is Some(status) {
                 http.end_soon()
-                http
-                    .reply(status, &Headers.new(heap), Length.Known(0), "".as_bytes()).await()
-                    .drop()
+                http.reply(status, &Headers.new(heap), .Known(0), "".as_bytes()).await().drop()
                 http.finish(None).await().drop()
             }
             None

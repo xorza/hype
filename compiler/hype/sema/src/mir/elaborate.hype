@@ -5,17 +5,17 @@ use collections.table.Table
 use core.iter.DoubleEndedIterator
 use core.mem.replace
 use mir.{
-    Block, BlockId, Case, ENTRY, Local, LocalId, Mir, Operand, Place, Projection, Rvalue, Statement,
+    Block, BlockId, Case, ENTRY, Local, LocalId, Mir, Place, Projection, Rvalue, Statement,
     Terminator,
 }
 use mir.dataflow.{Dataflow, State, may_hold, may_lack}
 use mir.move_paths.{Effect, MovePath, MovePathId, effects_at}
 use program.Program
 use program.adt.{field_count, field_ty_in, is_enum}
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use syntax.node.NodeId
 use types.ownership.needs_drop
-use value.{Value, ValueId}
+use value.ValueId
 
 /// Decides each drop lowering wrote, where a scope ends and where a place is assigned to, from
 /// what the place may hold there, as rustc elaborates drops: the drop stays where the place
@@ -80,9 +80,9 @@ struct Added {
 impl Elaborator {
     /// The body with every drop decided.
     pub fn run(program: &mut Program, mir: Mir, flow: &Dataflow) -> Mir {
-        let on = program.types.values.intern(Value.Bool(true))
-        let off = program.types.values.intern(Value.Bool(false))
-        let bool_ty = program.types.intern(TyKind.Bool)
+        let on = program.types.values.intern(.Bool(true))
+        let off = program.types.values.intern(.Bool(false))
+        let bool_ty = program.types.intern(.Bool)
         let block_count = mir.blocks.len()
         mut elaborator = Elaborator(
             program:,
@@ -184,7 +184,7 @@ impl Elaborator {
                 continue
             }
             let place = self.field(place, field)
-            if paths.field(path, Projection.Field(field)) is Some(inner) {
+            if paths.field(path, .Field(field)) is Some(inner) {
                 self.decide_path(inner, place, field_ty, state)
             } else if holds {
                 if lacks {
@@ -200,7 +200,7 @@ impl Elaborator {
     fn field(self: &mut Self, of: Place, field: usize) -> Place {
         self.projection.clear()
         self.projection.push_all(self.mir.projection(of))
-        self.projection.push(Projection.Field(field))
+        self.projection.push(.Field(field))
         Place(local: of.local, projection: self.mir.projections.push(&self.projection))
     }
 
@@ -214,8 +214,8 @@ impl Elaborator {
         for inner in self.flow.paths.with_inner(path) {
             if self.flag(inner) is Some(flag) {
                 let flag = Place.whole(flag)
-                let value = Rvalue.Use(Operand.Const(value))
-                self.statements.push(Statement.Assign(place: flag, value:))
+                let value = Rvalue.Use(.Const(value))
+                self.statements.push(.Assign(place: flag, value:))
                 self.nodes.push(node)
             }
         }
@@ -280,7 +280,7 @@ impl Elaborator {
                 }
             }
             if results[slot] is Some(dest) {
-                self.follow(Effect.Write(dest), node)
+                self.follow(.Write(dest), node)
             }
             for at in self.mir.points_of(id) {
                 effects_at(&self.mir, at, &mut effects)
@@ -356,7 +356,7 @@ impl Elaborator {
         }
         let cleared = if has_flag { path } else { None }
         mut after = if cleared is Some(_) {
-            self.add(Added(cleared:, terminator: Terminator.Goto(next), node:))
+            self.add(Added(cleared:, terminator: .Goto(next), node:))
         } else {
             next
         }
@@ -371,11 +371,7 @@ impl Elaborator {
                     let flag = flag else { panic("a path a step reads the flag of has one") }
                     let dropped = self.add(Added(cleared: None, terminator: ends, node:))
                     let cases = self.cases.push(&[Case(value: 0, target: after)])
-                    Terminator.Switch(
-                        value: Operand.Copy(Place.whole(flag)),
-                        cases:,
-                        otherwise: dropped,
-                    )
+                    Terminator.Switch(value: .Copy(Place.whole(flag)), cases:, otherwise: dropped)
                 },
             }
             if nth == steps.start() {

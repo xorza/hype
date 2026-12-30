@@ -4,7 +4,6 @@ use core.cmp.{max, min}
 use core.sync.Mutex
 use error.HttpError
 use std.clock.{Clock, Duration, Instant}
-use std.net.net_error.NetError
 use std.tasks.Tasks
 
 /// How long it is waited before a rate is asked for, as by
@@ -77,7 +76,7 @@ impl Pace {
             mut is_stopped = false
             let result = Tasks.timeout(self.left(start, going, Clock.now()), async || {
                 let result = job().await()
-                is_stopped = (&result) is .Err(error) && *error == HttpError.Net(NetError.Stopped)
+                is_stopped = (&result) is .Err(error) && *error == .Net(.Stopped)
                 result
             }).await()
             let may_go_on = is_stopped && is_late(&result)
@@ -105,7 +104,7 @@ impl Pace {
 comptime GOING_MAX = 65_536_usize
 
 pub fn is_late<T>(result: &Result<T, HttpError>) -> bool {
-    result is .Err(error) && *error == HttpError.Net(NetError.TimedOut)
+    result is .Err(error) && *error == .Net(.TimedOut)
 }
 
 impl Measured {

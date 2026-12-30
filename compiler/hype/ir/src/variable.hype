@@ -91,9 +91,9 @@ pub fn word_variable(nth: usize) -> Variable {
     Variable(
         instance: Id.new(0),
         call: None,
-        named: Named.Captured(nth),
+        named: .Captured(nth),
         size: 8,
-        reach: Reach.Own,
+        reach: .Own,
         home: None,
     )
 }
@@ -118,13 +118,13 @@ impl Bytes {
 impl Variable {
     /// How many bytes the home and the marks tell of.
     export fn told(self: Self) -> u64 {
-        if self.reach == Reach.Own { self.size } else { ADDRESS_SIZE }
+        if self.reach == .Own { self.size } else { ADDRESS_SIZE }
     }
 
     /// Which of those are among the bytes `written` of a slot, and what they are where those are `shown`.
     pub fn in_slot(self: Self, slot: Id<Slot>, written: Bytes, shown: Shown) -> Option<Told> {
         let home = self.home?
-        if home.base != Base.Slot(slot) {
+        if home.base != .Slot(slot) {
             return None
         }
         let common = written.common(Bytes(offset: home.offset, size: self.told()))?
@@ -140,11 +140,11 @@ impl Variable {
         let (reach:, past:) = match self.reach {
             .Own => return self,
             .Through(past) => (reach: Reach.Own, past:),
-            .Lent(past) => (reach: Reach.Through(0), past:),
+            .Lent(past) => (reach: .Through(0), past:),
         }
         mut variable = self
         variable.reach = reach
-        variable.home = Some(Home(base: Base.Slot(slot), offset: offset + past))
+        variable.home = Some(Home(base: .Slot(slot), offset: offset + past))
         variable
     }
 }
@@ -158,7 +158,7 @@ fn within(home: Home, reach: Reach) -> Variable {
 
 test "a write to a slot is told of the bytes of a variable that it writes" {
     let slot = Id<Slot>.new(1)
-    let variable = within(Home(base: Base.Slot(slot), offset: 8), Reach.Own)
+    let variable = within(Home(base: .Slot(slot), offset: 8), .Own)
     let value = Shown.Value(ValueId.new(5))
     let gone = Shown.Nowhere
     // The variable is the bytes 8 to 32 of its slot.
@@ -170,12 +170,7 @@ test "a write to a slot is told of the bytes of a variable that it writes" {
         (from: 4, size: 8, shown: value, told: Some((offset: 0, size: 4, shown: gone))),
         // And the first ones.
         (from: 28, size: 8, shown: value, told: Some((offset: 20, size: 4, shown: value))),
-        (
-            from: 0,
-            size: 64,
-            shown: Shown.Home,
-            told: Some((offset: 0, size: 24, shown: Shown.Home)),
-        ),
+        (from: 0, size: 64, shown: .Home, told: Some((offset: 0, size: 24, shown: .Home))),
         (from: 32, size: 8, shown: value, told: None),
     ]
     for (from:, size:, shown:, told:) in &cases {
@@ -187,20 +182,20 @@ test "a write to a slot is told of the bytes of a variable that it writes" {
     }
     assert(variable.in_slot(Id.new(0), Bytes(offset: 8, size: 8), value) is None)
     // One reached by an address is told of by the 8 bytes of that.
-    let through = within(Home(base: Base.Slot(slot), offset: 8), Reach.Through(16))
+    let through = within(Home(base: .Slot(slot), offset: 8), .Through(16))
     assert(through.in_slot(slot, Bytes(offset: 16, size: 8), value) is None)
 }
 
 test "a variable is in the slot its address is known to be in" {
-    let from = Home(base: Base.Value(ValueId.new(3)), offset: 0)
+    let from = Home(base: .Value(ValueId.new(3)), offset: 0)
     let slot = Id<Slot>.new(1)
-    let through = within(from, Reach.Through(16)).reached(slot, 8)
-    assert(through.reach == Reach.Own)
-    assert(through.home == Some(Home(base: Base.Slot(slot), offset: 24)))
+    let through = within(from, .Through(16)).reached(slot, 8)
+    assert(through.reach == .Own)
+    assert(through.home == Some(Home(base: .Slot(slot), offset: 24)))
     // What is there is an address itself.
-    let lent = within(from, Reach.Lent(16)).reached(slot, 8)
-    assert(lent.reach == Reach.Through(0))
-    assert(lent.home == Some(Home(base: Base.Slot(slot), offset: 24)))
-    let own = within(from, Reach.Own)
+    let lent = within(from, .Lent(16)).reached(slot, 8)
+    assert(lent.reach == .Through(0))
+    assert(lent.home == Some(Home(base: .Slot(slot), offset: 24)))
+    let own = within(from, .Own)
     assert(own.reached(slot, 8) == own)
 }

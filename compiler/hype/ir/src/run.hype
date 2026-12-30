@@ -102,7 +102,7 @@ impl Running {
         loop {
             let block = self.function.blocks[at]
             if left <= block.insts.len() {
-                return Ended.OutOfSteps
+                return .OutOfSteps
             }
             left -= block.insts.len() + 1
             assert(self.given.len() == block.params.len())
@@ -113,7 +113,7 @@ impl Running {
             for nth in block.insts {
                 mark = self.show(Run.new(mark, block.marks.end()), nth)
                 let inst = self.function.insts[ValueId.new(nth)]
-                let bits = self.inst(heap, inst) catch kind { return Ended.Panicked(kind) }
+                let bits = self.inst(heap, inst) catch kind { return .Panicked(kind) }
                 self.values[nth] = bits
             }
             self.show(Run.new(mark, block.marks.end()), block.insts.end()).drop()
@@ -126,9 +126,9 @@ impl Running {
                 .Branch(test:, yes:, no:) => if self.holds(test) { yes } else { no },
                 .Return(values) => {
                     self.read(values)
-                    return Ended.Returned(Vec.from_slice(heap, &self.given))
+                    return .Returned(Vec.from_slice(heap, &self.given))
                 },
-                .Stop => return Ended.Stopped,
+                .Stop => return .Stopped,
             }
         }
     }

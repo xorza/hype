@@ -1,6 +1,6 @@
 //! What is found of a test that fails in one of its cases: which it is, and the least that fails as it does.
 
-use case_search.{CaseSearch, Numbers, Stop, Tried}
+use case_search.{CaseSearch, Numbers, Tried}
 use core.cmp.{max, min}
 use core.io_error.IoError
 use core.number.Parse
@@ -44,7 +44,7 @@ impl CaseTest {
         let case = match self.alone(heap) {
             Ok(Some(alone)) => return self.smaller(heap, alone.move(), left),
             Ok(None) => FailedCase.Unsteady,
-            Err(cause) => FailedCase.NotFound(cause),
+            Err(cause) => .NotFound(cause),
         }
         TestEnd.Ran(outcome: first.move(), case: Some(case))
     }
@@ -159,12 +159,12 @@ impl Tries {
         mut numbers = Numbers.of_case(heap, self.test.seed, nth)
         match self.run(heap, &[numbers.copy(heap)]) {
             .Fails(_) => { },
-            .Passes => return CaseEnd.NotRepeated,
-            .Stopped(why) => return CaseEnd.Stopped(why),
+            .Passes => return .NotRepeated,
+            .Stopped(why) => return .Stopped(why),
         }
         match CaseSearch.run(heap, &mut numbers, width, |tried| self.run(heap, tried)) {
-            Ok(_) => CaseEnd.Least,
-            Err(why) => CaseEnd.Stopped(why),
+            Ok(_) => .Least,
+            Err(why) => .Stopped(why),
         }
     }
 
@@ -209,10 +209,10 @@ impl Tries {
         })
         self.is_cut = self.is_cut || is_cut.load()
         if first.move().into_value() is Some(FirstEnd(nth:, ended:)) {
-            self.least = ended.move() catch cause { return Tried.Stopped(Stop.NotRun(cause)) }
-            return Tried.Fails(nth)
+            self.least = ended.move() catch cause { return .Stopped(.NotRun(cause)) }
+            return .Fails(nth)
         }
-        if is_late.load() { Tried.Stopped(Stop.TimeUp) } else { Tried.Passes }
+        if is_late.load() { Tried.Stopped(.TimeUp) } else { Tried.Passes }
     }
 
     /// Runs the test with the numbers of the try `nth`, for as long as those before `wanted` are.
@@ -230,27 +230,27 @@ impl Tries {
             if now >= self.until {
                 Some(TryStop.TimeUp)
             } else if nth > wanted.load() {
-                Some(TryStop.Unwanted)
+                Some(.Unwanted)
             } else if now >= own_end {
-                Some(TryStop.TooLong)
+                Some(.TooLong)
             } else {
                 None
             }
         }
         if stops(now) is Some(why) {
-            return Ok(Try.Stopped(why))
+            return Ok(.Stopped(why))
         }
         mut run = Run.start(heap, self.test.place, &[self.test.name, "numbers"], &input)?
         loop {
             let asked = min(now + Duration.from_ms(ASKED_MS), min(self.until, own_end))
             match run.move().read(Some(asked))? {
-                .Ended(outcome) => return Ok(Try.Ended(outcome.move())),
+                .Ended(outcome) => return Ok(.Ended(outcome.move())),
                 .Late(same) => run = same.move(),
             }
             now = Clock.now()
             if stops(now) is Some(why) {
                 run.move().stop()
-                return Ok(Try.Stopped(why))
+                return Ok(.Stopped(why))
             }
         }
     }
@@ -302,7 +302,7 @@ fn scripted(
     started: usize,
     command: &Command,
 ) -> Result<ChildScript, IoError> from static {
-    let exited = |status: u32| Ok(ChildScript(ended: Some(Ended.Exited(status))))
+    let exited = |status: u32| Ok(ChildScript(ended: Some(.Exited(status))))
     assert(command.args[0] == "a")
     if command.args[1] == "numbers" {
         let is_high = match first_number(command) {
@@ -310,21 +310,21 @@ fn scripted(
             None => false,
         }
         return match script {
-            .NotStarted => fail IoError.NoSpace,
+            .NotStarted => fail .NoSpace,
             .Hangs => Ok(ChildScript(ended: None)),
             .Other => exited(4),
             .Loops if !is_high => Ok(ChildScript(ended: None)),
             .Steady | .Loops | .Unsteady | .Lost => exited(if is_high { 3 } else { 0 }),
         }
     }
-    if script == Failure.Lost && started == 2 {
-        fail IoError.NotFound
+    if script == .Lost && started == 2 {
+        fail .NotFound
     }
     assert(command.args[1] == "7")
     let first = u64.parse(command.args[2]) catch _ { panic("a number") }
     let end = u64.parse(command.args[3]) catch _ { panic("a number") }
     let is_there = first <= 37 && 37 < end
-    let is_steady = end - first > 1 || script != Failure.Unsteady
+    let is_steady = end - first > 1 || script != .Unsteady
     exited(if is_there && is_steady { 3 } else { 0 })
 }
 
@@ -339,7 +339,7 @@ struct CaseRuns {
 impl Script for CaseRuns {
     fn child(self: &Self, command: &Command) -> Result<ChildScript, IoError> from static {
         let does = scripted(self.script, self.started.add(1), command)?
-        if command.args[1] == "numbers" && does.ended == Some(Ended.Exited(3)) {
+        if command.args[1] == "numbers" && does.ended == Some(.Exited(3)) {
             let number = first_number(command) else 0
             self.least.lock(|least| *least = min(*least, number))
         }
@@ -370,22 +370,18 @@ test "the case that fails is found, and made smaller where it fails again" fn{Th
         width: 3,
     )
     let found = |end: CaseEnd, is_cut: bool| FailedCase.Found(nth: 37, count: 100, end:, is_cut:)
-    let no_space = CaseEnd.Stopped(Stop.NotRun(IoError.NoSpace))
+    let no_space = CaseEnd.Stopped(.NotRun(.NoSpace))
     // An hour, but where it is waited for.
     let hour = 3_600_000_000_000_i64
     let cases = [
-        (script: Failure.Steady, left: hour, case: found(CaseEnd.Least, false)),
-        (script: Failure.Loops, left: hour, case: found(CaseEnd.Least, true)),
-        (script: Failure.Unsteady, left: hour, case: FailedCase.Unsteady),
-        (script: Failure.Other, left: hour, case: found(CaseEnd.NotRepeated, false)),
-        (script: Failure.Hangs, left: hour, case: found(CaseEnd.NotRepeated, true)),
-        (
-            script: Failure.Hangs,
-            left: 500_000_000,
-            case: found(CaseEnd.Stopped(Stop.TimeUp), false),
-        ),
-        (script: Failure.NotStarted, left: hour, case: found(no_space, false)),
-        (script: Failure.Lost, left: hour, case: FailedCase.NotFound(IoError.NotFound)),
+        (script: Failure.Steady, left: hour, case: found(.Least, false)),
+        (script: .Loops, left: hour, case: found(.Least, true)),
+        (script: .Unsteady, left: hour, case: .Unsteady),
+        (script: .Other, left: hour, case: found(.NotRepeated, false)),
+        (script: .Hangs, left: hour, case: found(.NotRepeated, true)),
+        (script: .Hangs, left: 500_000_000, case: found(.Stopped(.TimeUp), false)),
+        (script: .NotStarted, left: hour, case: found(no_space, false)),
+        (script: .Lost, left: hour, case: .NotFound(.NotFound)),
     ]
     for one in &cases {
         let (script:, left:, case:) = *one
@@ -399,7 +395,7 @@ test "the case that fails is found, and made smaller where it fails again" fn{Th
         mut left = Duration(ns: left)
         let tail = || Tail.new(heap)
         // It is told by its status which failure is given back: that of all the cases, or that of one.
-        let first = Outcome(ended: Ended.Exited(9), output: tail(), error: tail())
+        let first = Outcome(ended: .Exited(9), output: tail(), error: tail())
         let end = {
             with Clock = &clock {
                 with Processes = &children { test.find(heap, first.move(), &mut left) }
@@ -409,11 +405,11 @@ test "the case that fails is found, and made smaller where it fails again" fn{Th
             .Ran(case: Some(given), outcome:) => {
                 assert(given == case)
                 let is_of_one = case is .Found(..)
-                assert(outcome.ended == Ended.Exited(if is_of_one { 3 } else { 9 }))
+                assert(outcome.ended == .Exited(if is_of_one { 3 } else { 9 }))
             },
             _ => panic("the test ran and failed"),
         }
-        assert((left.ns == 0) == (case == found(CaseEnd.Stopped(Stop.TimeUp), false)))
+        assert((left.ns == 0) == (case == found(.Stopped(.TimeUp), false)))
         if case is .Found(end: .Least, ..) {
             children.script.least.lock(|least| assert(*least == 10))
         }
@@ -429,7 +425,7 @@ impl Script for Statuses {
     fn child(self: &Self, command: &Command) -> Result<ChildScript, IoError> from static {
         let number = first_number(command) else 0
         if number == 5 {
-            fail IoError.NoSpace
+            fail .NoSpace
         }
         let ended = if number == 3 { None } else { Some(Ended.Exited(u32.wrapping_from(number))) }
         // The second ends after the first where both run, so what it ends has begun.
@@ -444,19 +440,19 @@ test "what is after a try that fails is ended, and what is before it is waited f
     heap: Heap,
 ) {
     let second = Duration.from_s(1)
-    let not_run = Tried.Stopped(Stop.NotRun(IoError.NoSpace))
+    let not_run = Tried.Stopped(.NotRun(.NoSpace))
     let cases = Vec<(numbers: Vec<u64>, tried: Tried)>.from(
         heap,
         [
-            (numbers: Vec.from(heap, [0, 1, 3]), tried: Tried.Fails(1)),
-            (numbers: Vec.from(heap, [0, 1, 5]), tried: Tried.Fails(1)),
+            (numbers: Vec.from(heap, [0, 1, 3]), tried: .Fails(1)),
+            (numbers: Vec.from(heap, [0, 1, 5]), tried: .Fails(1)),
             // Whether the one that was not started fails nobody knows, so the one after it is not the first.
             (
                 numbers: Vec.from(heap, [0, 0, 5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3]),
                 tried: not_run,
             ),
             (numbers: Vec.from(heap, [0, 5, 0, 5]), tried: not_run),
-            (numbers: Vec.from(heap, [0, 0]), tried: Tried.Passes),
+            (numbers: Vec.from(heap, [0, 0]), tried: .Passes),
         ],
     )
     for (numbers:, tried:) in &cases {
@@ -476,7 +472,7 @@ test "what is after a try that fails is ended, and what is before it is waited f
             ),
             until: start + second,
             longest: second,
-            least: Outcome(ended: Ended.Exited(1), output: Tail.new(heap), error: Tail.new(heap)),
+            least: Outcome(ended: .Exited(1), output: Tail.new(heap), error: Tail.new(heap)),
             is_cut: false,
         )
         with Processes = &children {

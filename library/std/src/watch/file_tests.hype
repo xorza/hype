@@ -5,13 +5,12 @@
 use clock.{Clock, Duration}
 use core.io_error.IoError
 use core.target
-use core.target.Os
 use fs.Fs
 use fs.tests.{make_empty, write_text}
 use platform.{files, folders}
-use process.{Child, Command, Ended, Processes, Streams}
+use process.{Child, Command, Processes}
 use tasks.Tasks
-use watch.{Watch, WatchError, WatchOptions, Watches}
+use watch.{Watch, WatchOptions, Watches}
 use watch.tests.text_of
 
 /// Holds what is told next to `wanted`. All of it was done before, so it is told at once.
@@ -29,7 +28,7 @@ async fn expect_nothing{Clock, Tasks, Watches}(heap: Heap, watch: &mut Watch) {
     let told = Tasks.timeout(Duration.from_ms(150), async || watch.next(heap).await()).await()
     match told.move() {
         Ok(changes) => assert(text_of(heap, &changes).as_str() == ""),
-        Err(why) => assert(why == WatchError.TimedOut),
+        Err(why) => assert(why == .TimedOut),
     }
 }
 
@@ -108,12 +107,12 @@ test "a file is told of whatever is in its place" async fn{Clock, Fs, Tasks, Wat
     make_empty(heap, "build/watch/one")?
     write_text("build/watch/one/a", "1")?
     // What a link leads to is watched, by the name that was given. On Windows few may make one to a file.
-    let path = comptime if target.os == Os.Windows {
+    let path = comptime if target.os == .Windows {
         "build/watch/one/a"
     } else {
         "build/watch/one/link"
     }
-    comptime if target.os != Os.Windows {
+    comptime if target.os != .Windows {
         unsafe { folders.make_folder_link(path, "a") }?
     }
     mut watch = start(heap, path, &[]).await()
@@ -138,7 +137,7 @@ test "more than the system keeps is found by looking at all" async fn{Clock, Fs,
     defer watch.move().close()
     write_text("build/watch/many/a", "1")?
     // Four events each. Linux keeps 16,384, and Windows 4,096 of so short a name.
-    let rounds = comptime if target.os == Os.Linux { 4500_u32 } else { 1200 }
+    let rounds = comptime if target.os == .Linux { 4500_u32 } else { 1200 }
     for _ in 0..rounds {
         Fs.rename("build/watch/many/a", "build/watch/many/b")?
         Fs.rename("build/watch/many/b", "build/watch/many/a")?
@@ -163,14 +162,14 @@ test "a folder that is taken away is gone" async fn{Clock, Fs, Tasks, Watches}(
 
 /// Has nobody read a folder, or has it be read again.
 fn shut{Processes}(folder: &Str, is_shut: bool) -> Result<(), IoError> {
-    comptime if target.os == Os.Windows {
+    comptime if target.os == .Windows {
         // To everybody, by the number that stands for them in each language.
         let deny = [folder, "/deny", "*S-1-1-0:(RD)"]
         let allow = [folder, "/remove:d", "*S-1-1-0"]
         let args = if is_shut { deny.as_slice() } else { &allow }
         let program = "C:/Windows/System32/icacls.exe"
-        let child = Child.start(&Command(program:, args:, streams: Streams.Read(&[])))?
-        assert(child.move().wait()? == Ended.Exited(0))
+        let child = Child.start(&Command(program:, args:, streams: .Read(&[])))?
+        assert(child.move().wait()? == .Exited(0))
     } else {
         unsafe { files.set_mode_of(folder, if is_shut { 0 } else { 0o700 }) }
     }
@@ -203,7 +202,7 @@ test "a folder that cannot be read is told of, and again once it can" async fn{
             watch.move().close()
             panic("nobody may read it")
         },
-        Err(why) => assert(why == WatchError.Io(IoError.NoPermission)),
+        Err(why) => assert(why == .Io(.NoPermission)),
     }
     mut watch = start(heap, "build/watch/shut", &[]).await()
     defer watch.move().close()
@@ -219,7 +218,7 @@ test "a folder that cannot be read is told of, and again once it can" async fn{
 }
 
 // macOS makes no such file.
-@when(target.os != Os.Macos)
+@when(target.os != .Macos)
 test "a name that is no text is told of its folder, and the rest goes on" async fn{
     Clock,
     Fs,
@@ -247,15 +246,15 @@ test "what is not there or tells nothing is not watched" async fn{Tasks, Watches
             watch.move().close()
             panic("there is nothing to watch")
         },
-        Err(why) => assert(why == WatchError.NotFound),
+        Err(why) => assert(why == .NotFound),
     }
-    comptime if target.os == Os.Linux {
+    comptime if target.os == .Linux {
         match Watch.start(heap, "/proc/self", WatchOptions()).await() {
             Ok(watch) => {
                 watch.move().close()
                 panic("the kernel tells nothing there")
             },
-            Err(why) => assert(why == WatchError.NotTold),
+            Err(why) => assert(why == .NotTold),
         }
     }
 }

@@ -5,10 +5,8 @@ use mir.{Mir, Operand, Place}
 use program.Program
 use program.adt.{field_ty_in, variant_field_ty_in}
 use program.def.DefId
-use program.error.SemaError
-use program.error.instance_error.InstanceError
 use program.reported.Reported
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use types.fill.{fill, is_broken}
 use types.layouts.{elem, has_reported, layout, range_ty}
 use types.subst.is_concrete
@@ -102,7 +100,7 @@ fn prepare_ty(
     })
     if !is_said {
         let at = program.def_location(def)
-        program.report(SemaError.Instance(InstanceError.ValueTooLarge(ty:, at:))).drop()
+        program.report(.Instance(.ValueTooLarge(ty:, at:))).drop()
     }
     Ok(())
 }
@@ -147,9 +145,9 @@ fn prepare_place(
                 variant_field_ty_in(program, ty, variant, field, &mir.env),
             .Index(..) => elem(program, ty),
             .Range(..) => {
-                if program.types[ty] != TyKind.StrTy {
+                if program.types[ty] != .StrTy {
                     let elem = elem(program, ty)
-                    program.types.intern(TyKind.Slice(elem)).drop()
+                    program.types.intern(.Slice(elem)).drop()
                 }
                 range_ty(program, ty)
             },

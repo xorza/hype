@@ -18,17 +18,17 @@ use std.hex
 pub struct Wire { heap: Heap, encoder: Encoder, decoder: Decoder }
 
 comptime KINDS: Array<(name: &Str, kind: Kind), 11> = [
-    (name: "DATA", kind: Kind.Data),
-    (name: "HEADERS", kind: Kind.Headers),
-    (name: "PRIORITY", kind: Kind.Priority),
-    (name: "RESET", kind: Kind.Reset),
-    (name: "SETTINGS", kind: Kind.Settings),
-    (name: "PUSH", kind: Kind.PushPromise),
-    (name: "PING", kind: Kind.Ping),
-    (name: "GOAWAY", kind: Kind.GoAway),
-    (name: "WINDOW", kind: Kind.WindowUpdate),
-    (name: "CONTINUATION", kind: Kind.Continuation),
-    (name: "UNKNOWN", kind: Kind.Unknown),
+    (name: "DATA", kind: .Data),
+    (name: "HEADERS", kind: .Headers),
+    (name: "PRIORITY", kind: .Priority),
+    (name: "RESET", kind: .Reset),
+    (name: "SETTINGS", kind: .Settings),
+    (name: "PUSH", kind: .PushPromise),
+    (name: "PING", kind: .Ping),
+    (name: "GOAWAY", kind: .GoAway),
+    (name: "WINDOW", kind: .WindowUpdate),
+    (name: "CONTINUATION", kind: .Continuation),
+    (name: "UNKNOWN", kind: .Unknown),
 ]
 
 impl Wire {

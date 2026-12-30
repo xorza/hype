@@ -1,12 +1,11 @@
 //! A method of input within the program, which writes as one that a person installed does: by the Text Services Framework, which
 //! `imm32` tells the window of. So nothing is turned on for the account, and nobody types.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.alloc.Alloc
 use core.mem.{align_of, size_of}
 use core.target
-use core.target.Os
 use platform.windows.imm32.{ImmGetContext, ImmReleaseContext}
 use platform.windows.ole32
 use platform.windows.ole32.{CLSCTX_INPROC_SERVER, CoCreateInstance, GUID}

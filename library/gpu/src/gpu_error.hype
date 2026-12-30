@@ -42,10 +42,10 @@ export enum Lack {
 impl GpuError {
     pub fn of_load(error: LoadError) -> GpuError {
         match error {
-            .NoVulkan => GpuError.NoVulkan,
-            .NoCommand(_) => GpuError.NoCommand,
+            .NoVulkan => .NoVulkan,
+            .NoCommand(_) => .NoCommand,
             // It is given on macOS alone, whose driver is of Metal.
-            .NotSupported => GpuError.NoVulkan,
+            .NotSupported => .NoVulkan,
         }
     }
 

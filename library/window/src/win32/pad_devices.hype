@@ -1,13 +1,12 @@
 //! Gamepads by GameInput, which calls on threads of its own. There no more is done than to raise an alarm, and the rest is by the loop.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.deque.Deque
 use core.mem.replace
 use core.ptr.from_address
 use core.sync.Mutex
 use core.target
-use core.target.Os
 use event.Event
 use pad.PadId
 use pads.{PadReading, Pads}

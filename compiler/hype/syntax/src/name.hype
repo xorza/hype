@@ -10,7 +10,7 @@ export fn is_name(text: &Str) -> bool {
     is_word(first) &&
         !first.is_ascii_digit() &&
         end_while(text, 0, is_word) == text.len() &&
-        TokenKind.of_word(text) == TokenKind.Ident
+        TokenKind.of_word(text) == .Ident
 }
 
 test "a name is one word and no keyword" {

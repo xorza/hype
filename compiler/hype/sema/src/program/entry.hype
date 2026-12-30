@@ -19,8 +19,8 @@ pub enum Entry {
 impl Entry {
     pub fn of_test(kind: TestKind) -> Entry {
         match kind {
-            .Test => Entry.Test,
-            .Bench => Entry.Bench,
+            .Test => .Test,
+            .Bench => .Bench,
         }
     }
 }

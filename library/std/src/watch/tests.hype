@@ -9,7 +9,6 @@ use core.ordered_map.OrderedMap
 use core.path.join
 use core.sync.Mutex
 use core.target
-use core.target.Os
 use fs.{FileInfo, FileKind, Seen}
 use random.Random
 use tasks.{Stopped, Tasks}
@@ -51,7 +50,7 @@ enum Trouble {
 }
 
 /// The number of "too many open files".
-comptime SHORTAGE = if target.os == Os.Windows { 4_i32 } else { 24 }
+comptime SHORTAGE = if target.os == .Windows { 4_i32 } else { 24 }
 
 impl State {
     /// Why what is at `path` may not be looked at, by the folders above it.
@@ -59,8 +58,8 @@ impl State {
         for (key: folder, value: trouble) in &self.troubles {
             if path.strip_prefix(folder.as_str()) is Some(rest) && rest.starts_with("/") {
                 match *trouble {
-                    .Shut => fail IoError.NoPermission,
-                    .Shortage => fail IoError.Other(SHORTAGE),
+                    .Shut => fail .NoPermission,
+                    .Shortage => fail .Other(SHORTAGE),
                     .Unlisted | .OddName => { },
                 }
             }
@@ -83,7 +82,7 @@ impl Disk {
             is_ended: false,
         )
         let disk = Disk(heap:, state: Mutex.new(state.move()), called: Channel.new(heap, 1))
-        disk.put("top", FileKind.Folder, 0)
+        disk.put("top", .Folder, 0)
         disk.move()
     }
 
@@ -153,9 +152,9 @@ impl Watches for OnDisk {
         let below = join(self.disk.heap, "top", folder)
         let path = if folder.is_empty() { "top" } else { &below }
         self.disk.state.lock(|state| {
-            let seen = state.files.get(path) else { fail WatchError.NotFound }
+            let seen = state.files.get(path) else { fail .NotFound }
             if state.troubles.get(path) is Some(.Unlisted) {
-                fail WatchError.Io(IoError.NoPermission)
+                fail .Io(.NoPermission)
             }
             let file = seen.file
             state.watched.insert(String.from(self.disk.heap, folder), file).drop()
@@ -199,7 +198,7 @@ impl Watches for OnDisk {
             state.trouble_of(path)?
             match state.files.get(path) {
                 Some(seen) => Ok(*seen),
-                None => fail IoError.NotFound,
+                None => fail .NotFound,
             }
         })
     }
@@ -225,7 +224,7 @@ impl Watches for OnDisk {
                 give(name, seen)
             }
             if state.troubles.get(path) is Some(.OddName) {
-                fail IoError.NotUtf8
+                fail .NotUtf8
             }
             Ok(())
         })
@@ -274,8 +273,8 @@ struct Step { ms: i64, act: Act }
 impl Disk {
     fn act(self: &Self, act: &Act) {
         match *act {
-            .File(path:, size:) => self.put(path, FileKind.File, size),
-            .Folder(path) => self.put(path, FileKind.Folder, 0),
+            .File(path:, size:) => self.put(path, .File, size),
+            .Folder(path) => self.put(path, .Folder, 0),
             .Write(path:, size:) => self.write(path, size),
             .Remove(path) => self.remove(path),
             .Move(from:, to:) => self.move_to(from, to),
@@ -286,9 +285,9 @@ impl Disk {
                 }
             }),
             .Stale => self.state.lock(|state| state.is_stale = true),
-            .Tell(path) => self.tell(path, Where.Itself),
-            .TellBelow(path) => self.tell(path, Where.AllBelow),
-            .TellGone => self.tell("", Where.Gone),
+            .Tell(path) => self.tell(path, .Itself),
+            .TellBelow(path) => self.tell(path, .AllBelow),
+            .TellGone => self.tell("", .Gone),
         }
     }
 }
@@ -341,23 +340,23 @@ fn run{Random, Tasks}(
 
 test "each path is told once, by what the disk has" fn{Random, Tasks}(heap: Heap) {
     let disk = Disk.new(heap)
-    disk.act(&Act.File(path: "top/b", size: 1))
-    disk.act(&Act.File(path: "top/c", size: 1))
-    disk.act(&Act.File(path: "top/d", size: 1))
+    disk.act(&.File(path: "top/b", size: 1))
+    disk.act(&.File(path: "top/c", size: 1))
+    disk.act(&.File(path: "top/d", size: 1))
     let steps = [
-        Step(ms: 100, act: Act.File(path: "top/a", size: 0)),
-        Step(ms: 100, act: Act.Tell("a")),
-        Step(ms: 100, act: Act.Remove("top/b")),
-        Step(ms: 100, act: Act.Tell("b")),
-        Step(ms: 100, act: Act.Write(path: "top/c", size: 2)),
-        Step(ms: 100, act: Act.Tell("c")),
-        Step(ms: 100, act: Act.Tell("c")),
+        Step(ms: 100, act: .File(path: "top/a", size: 0)),
+        Step(ms: 100, act: .Tell("a")),
+        Step(ms: 100, act: .Remove("top/b")),
+        Step(ms: 100, act: .Tell("b")),
+        Step(ms: 100, act: .Write(path: "top/c", size: 2)),
+        Step(ms: 100, act: .Tell("c")),
+        Step(ms: 100, act: .Tell("c")),
         // It is what it was.
-        Step(ms: 100, act: Act.Tell("d")),
+        Step(ms: 100, act: .Tell("d")),
         // It was made and is gone, and another is in the place of a file.
-        Step(ms: 300, act: Act.Tell("none")),
-        Step(ms: 400, act: Act.File(path: "top/a", size: 0)),
-        Step(ms: 400, act: Act.Tell("a")),
+        Step(ms: 300, act: .Tell("none")),
+        Step(ms: 400, act: .File(path: "top/a", size: 0)),
+        Step(ms: 400, act: .Tell("a")),
     ]
     let wanted = ["150 +top/a -top/b ~top/c ", "450 ~top/a "]
     run(heap, &disk, "top", &[], &steps, &wanted)
@@ -366,19 +365,17 @@ test "each path is told once, by what the disk has" fn{Random, Tasks}(heap: Heap
 test "a change waits for 50 ms of quiet, and for 500 at most" fn{Random, Tasks}(heap: Heap) {
     let disk = Disk.new(heap)
     mut steps = Vec<Step>.new(heap)
-    steps.push(Step(ms: 10, act: Act.File(path: "top/a", size: 0)))
-    steps.push(Step(ms: 10, act: Act.Tell("a")))
-    steps.push(Step(ms: 59, act: Act.File(path: "top/b", size: 0)))
-    steps.push(Step(ms: 59, act: Act.Tell("b")))
-    steps.push(Step(ms: 109, act: Act.File(path: "top/c", size: 0)))
-    steps.push(Step(ms: 109, act: Act.Tell("c")))
+    steps.push(Step(ms: 10, act: .File(path: "top/a", size: 0)))
+    steps.push(Step(ms: 10, act: .Tell("a")))
+    steps.push(Step(ms: 59, act: .File(path: "top/b", size: 0)))
+    steps.push(Step(ms: 59, act: .Tell("b")))
+    steps.push(Step(ms: 109, act: .File(path: "top/c", size: 0)))
+    steps.push(Step(ms: 109, act: .Tell("c")))
     // From here on something changes each 40 ms.
-    steps.push(Step(ms: 1000, act: Act.File(path: "top/d", size: 0)))
+    steps.push(Step(ms: 1000, act: .File(path: "top/d", size: 0)))
     for nth in 0..20_i64 {
-        steps.push(
-            Step(ms: 1000 + 40 * nth, act: Act.Write(path: "top/d", size: u64.from(nth + 1))),
-        )
-        steps.push(Step(ms: 1000 + 40 * nth, act: Act.Tell("d")))
+        steps.push(Step(ms: 1000 + 40 * nth, act: .Write(path: "top/d", size: u64.from(nth + 1))))
+        steps.push(Step(ms: 1000 + 40 * nth, act: .Tell("d")))
     }
     let wanted = ["109 +top/a +top/b ", "159 +top/c ", "1500 +top/d ", "1810 ~top/d "]
     run(heap, &disk, "top", &[], &steps, &wanted)
@@ -386,26 +383,26 @@ test "a change waits for 50 ms of quiet, and for 500 at most" fn{Random, Tasks}(
 
 test "a folder is told with all in it, as it comes and as it goes" fn{Random, Tasks}(heap: Heap) {
     let disk = Disk.new(heap)
-    disk.act(&Act.Folder("top/old"))
-    disk.act(&Act.File(path: "top/old/a", size: 0))
-    disk.act(&Act.File(path: "top/old-er", size: 0))
+    disk.act(&.Folder("top/old"))
+    disk.act(&.File(path: "top/old/a", size: 0))
+    disk.act(&.File(path: "top/old-er", size: 0))
     let steps = [
         // Moved: the folder has the number that it had.
-        Step(ms: 100, act: Act.Move(from: "top/old", to: "top/new")),
-        Step(ms: 100, act: Act.Move(from: "top/old/a", to: "top/new/a")),
-        Step(ms: 100, act: Act.TellBelow("new")),
-        Step(ms: 100, act: Act.Tell("old")),
+        Step(ms: 100, act: .Move(from: "top/old", to: "top/new")),
+        Step(ms: 100, act: .Move(from: "top/old/a", to: "top/new/a")),
+        Step(ms: 100, act: .TellBelow("new")),
+        Step(ms: 100, act: .Tell("old")),
         // One in its place, which is no change of the folder.
-        Step(ms: 200, act: Act.Remove("top/new/a")),
-        Step(ms: 200, act: Act.Folder("top/new")),
-        Step(ms: 200, act: Act.File(path: "top/new/b", size: 0)),
-        Step(ms: 200, act: Act.Tell("new")),
+        Step(ms: 200, act: .Remove("top/new/a")),
+        Step(ms: 200, act: .Folder("top/new")),
+        Step(ms: 200, act: .File(path: "top/new/b", size: 0)),
+        Step(ms: 200, act: .Tell("new")),
         // A file in its place is.
-        Step(ms: 300, act: Act.Remove("top/new/b")),
-        Step(ms: 300, act: Act.File(path: "top/new", size: 0)),
-        Step(ms: 300, act: Act.Tell("new")),
-        Step(ms: 400, act: Act.Remove("top/new")),
-        Step(ms: 400, act: Act.Tell("new")),
+        Step(ms: 300, act: .Remove("top/new/b")),
+        Step(ms: 300, act: .File(path: "top/new", size: 0)),
+        Step(ms: 300, act: .Tell("new")),
+        Step(ms: 400, act: .Remove("top/new")),
+        Step(ms: 400, act: .Tell("new")),
     ]
     let wanted = [
         "150 +top/new +top/new/a -top/old -top/old/a ",
@@ -420,20 +417,20 @@ test "a folder is told with all in it, as it comes and as it goes" fn{Random, Ta
 
 test "where the system lost what it had to tell, all is looked at" fn{Random, Tasks}(heap: Heap) {
     let disk = Disk.new(heap)
-    disk.act(&Act.Folder("top/a"))
-    disk.act(&Act.File(path: "top/a/b", size: 0))
+    disk.act(&.Folder("top/a"))
+    disk.act(&.File(path: "top/a/b", size: 0))
     let steps = [
-        Step(ms: 0, act: Act.Write(path: "top/a/b", size: 1)),
-        Step(ms: 0, act: Act.File(path: "top/a/c", size: 0)),
+        Step(ms: 0, act: .Write(path: "top/a/b", size: 1)),
+        Step(ms: 0, act: .File(path: "top/a/c", size: 0)),
         // Of what is in it each change is told by itself.
-        Step(ms: 100, act: Act.Tell("a")),
-        Step(ms: 100, act: Act.Tell("")),
-        Step(ms: 200, act: Act.TellBelow("")),
+        Step(ms: 100, act: .Tell("a")),
+        Step(ms: 100, act: .Tell("")),
+        Step(ms: 200, act: .TellBelow("")),
         // A folder that tells other sizes than its files have is not believed.
-        Step(ms: 300, act: Act.Stale),
-        Step(ms: 300, act: Act.TellBelow("")),
-        Step(ms: 400, act: Act.Write(path: "top/a/c", size: 1)),
-        Step(ms: 400, act: Act.TellBelow("")),
+        Step(ms: 300, act: .Stale),
+        Step(ms: 300, act: .TellBelow("")),
+        Step(ms: 400, act: .Write(path: "top/a/c", size: 1)),
+        Step(ms: 400, act: .TellBelow("")),
     ]
     let wanted = ["250 ~top/a/b +top/a/c ", "450 ~top/a/c "]
     run(heap, &disk, "top", &[], &steps, &wanted)
@@ -443,18 +440,18 @@ test "what is skipped is not looked into, and nobody waits for its quiet" fn{Ran
     heap: Heap,
 ) {
     let disk = Disk.new(heap)
-    disk.act(&Act.Folder("top/a"))
-    disk.act(&Act.Folder("top/a/build"))
-    disk.act(&Act.File(path: "top/a/build/x", size: 0))
+    disk.act(&.Folder("top/a"))
+    disk.act(&.Folder("top/a/build"))
+    disk.act(&.File(path: "top/a/build/x", size: 0))
     let steps = [
-        Step(ms: 100, act: Act.File(path: "top/build", size: 0)),
-        Step(ms: 100, act: Act.Tell("build")),
-        Step(ms: 120, act: Act.Write(path: "top/a/build/x", size: 1)),
-        Step(ms: 120, act: Act.Tell("a/build/x")),
-        Step(ms: 200, act: Act.Folder("top/b")),
-        Step(ms: 200, act: Act.Folder("top/b/build")),
-        Step(ms: 200, act: Act.File(path: "top/b/build/y", size: 0)),
-        Step(ms: 200, act: Act.TellBelow("b")),
+        Step(ms: 100, act: .File(path: "top/build", size: 0)),
+        Step(ms: 100, act: .Tell("build")),
+        Step(ms: 120, act: .Write(path: "top/a/build/x", size: 1)),
+        Step(ms: 120, act: .Tell("a/build/x")),
+        Step(ms: 200, act: .Folder("top/b")),
+        Step(ms: 200, act: .Folder("top/b/build")),
+        Step(ms: 200, act: .File(path: "top/b/build/y", size: 0)),
+        Step(ms: 200, act: .TellBelow("b")),
     ]
     let wanted = ["150 +top/build ", "250 +top/b +top/b/build "]
     run(heap, &disk, "top", &["build"], &steps, &wanted)
@@ -463,33 +460,33 @@ test "what is skipped is not looked into, and nobody waits for its quiet" fn{Ran
 
 test "a file is watched by its folder" fn{Random, Tasks}(heap: Heap) {
     let disk = Disk.new(heap)
-    disk.act(&Act.File(path: "top/a", size: 0))
-    disk.act(&Act.File(path: "top/b", size: 0))
+    disk.act(&.File(path: "top/a", size: 0))
+    disk.act(&.File(path: "top/b", size: 0))
     let steps = [
-        Step(ms: 100, act: Act.File(path: "top/a", size: 0)),
-        Step(ms: 100, act: Act.TellBelow("a")),
-        Step(ms: 120, act: Act.Write(path: "top/b", size: 1)),
-        Step(ms: 120, act: Act.Tell("b")),
-        Step(ms: 200, act: Act.Remove("top/a")),
-        Step(ms: 200, act: Act.Tell("a")),
-        Step(ms: 300, act: Act.File(path: "top/a", size: 0)),
-        Step(ms: 300, act: Act.TellBelow("")),
+        Step(ms: 100, act: .File(path: "top/a", size: 0)),
+        Step(ms: 100, act: .TellBelow("a")),
+        Step(ms: 120, act: .Write(path: "top/b", size: 1)),
+        Step(ms: 120, act: .Tell("b")),
+        Step(ms: 200, act: .Remove("top/a")),
+        Step(ms: 200, act: .Tell("a")),
+        Step(ms: 300, act: .File(path: "top/a", size: 0)),
+        Step(ms: 300, act: .TellBelow("")),
         // A folder in its place is another, and what is in that is not told.
-        Step(ms: 400, act: Act.Folder("top/a")),
-        Step(ms: 400, act: Act.File(path: "top/a/x", size: 0)),
-        Step(ms: 400, act: Act.TellBelow("a")),
-        Step(ms: 420, act: Act.Write(path: "top/a/x", size: 1)),
-        Step(ms: 420, act: Act.Tell("a/x")),
+        Step(ms: 400, act: .Folder("top/a")),
+        Step(ms: 400, act: .File(path: "top/a/x", size: 0)),
+        Step(ms: 400, act: .TellBelow("a")),
+        Step(ms: 420, act: .Write(path: "top/a/x", size: 1)),
+        Step(ms: 420, act: .Tell("a/x")),
         // What is wrong with its folder is told of the file.
-        Step(ms: 500, act: Act.Trouble(path: "top", trouble: Some(Trouble.Shut))),
-        Step(ms: 500, act: Act.Tell("a")),
-        Step(ms: 600, act: Act.Trouble(path: "top", trouble: None)),
-        Step(ms: 600, act: Act.Tell("")),
-        Step(ms: 700, act: Act.Trouble(path: "top", trouble: Some(Trouble.Shut))),
-        Step(ms: 700, act: Act.Remove("top/a")),
-        Step(ms: 700, act: Act.Tell("a")),
-        Step(ms: 800, act: Act.Trouble(path: "top", trouble: None)),
-        Step(ms: 800, act: Act.Tell("")),
+        Step(ms: 500, act: .Trouble(path: "top", trouble: Some(.Shut))),
+        Step(ms: 500, act: .Tell("a")),
+        Step(ms: 600, act: .Trouble(path: "top", trouble: None)),
+        Step(ms: 600, act: .Tell("")),
+        Step(ms: 700, act: .Trouble(path: "top", trouble: Some(.Shut))),
+        Step(ms: 700, act: .Remove("top/a")),
+        Step(ms: 700, act: .Tell("a")),
+        Step(ms: 800, act: .Trouble(path: "top", trouble: None)),
+        Step(ms: 800, act: .Tell("")),
     ]
     let wanted = [
         "150 ~top/a ",
@@ -514,13 +511,13 @@ test "a folder that is gone is told with all in it, and then only that" fn{Rando
     ]
     // It is there no more, another is in its place, or the system says that it tells no more.
     let ways = [
-        [Step(ms: 100, act: Act.Remove("top")), Step(ms: 100, act: Act.Tell(""))],
-        [Step(ms: 100, act: Act.Folder("top")), Step(ms: 100, act: Act.Tell("a"))],
-        [Step(ms: 90, act: Act.File(path: "top/b", size: 0)), Step(ms: 100, act: Act.TellGone)],
+        [Step(ms: 100, act: .Remove("top")), Step(ms: 100, act: .Tell(""))],
+        [Step(ms: 100, act: .Folder("top")), Step(ms: 100, act: .Tell("a"))],
+        [Step(ms: 90, act: .File(path: "top/b", size: 0)), Step(ms: 100, act: .TellGone)],
     ]
     for steps in &ways {
         let disk = Disk.new(heap)
-        disk.act(&Act.File(path: "top/a", size: 0))
+        disk.act(&.File(path: "top/a", size: 0))
         run(heap, &disk, "top", &[], steps, &after)
     }
 }
@@ -528,48 +525,48 @@ test "a folder that is gone is told with all in it, and then only that" fn{Rando
 test "what cannot be read is told once, and the rest goes on" fn{Random, Tasks}(heap: Heap) {
     let disk = Disk.new(heap)
     for folder in &["top/a", "top/a/in", "top/b", "top/c"] {
-        disk.act(&Act.Folder(*folder))
+        disk.act(&.Folder(*folder))
     }
     for path in &["top/a/in/y", "top/a/x", "top/b/z", "top/c/v", "top/c/w"] {
-        disk.act(&Act.File(path: *path, size: 0))
+        disk.act(&.File(path: *path, size: 0))
     }
-    disk.act(&Act.Trouble(path: "top/b", trouble: Some(Trouble.Unlisted)))
-    disk.act(&Act.Trouble(path: "top/c", trouble: Some(Trouble.OddName)))
+    disk.act(&.Trouble(path: "top/b", trouble: Some(.Unlisted)))
+    disk.act(&.Trouble(path: "top/c", trouble: Some(.OddName)))
     let steps = [
-        Step(ms: 100, act: Act.Trouble(path: "top/a", trouble: Some(Trouble.Shut))),
-        Step(ms: 100, act: Act.Remove("top/a/x")),
-        Step(ms: 100, act: Act.Write(path: "top/a/in/y", size: 1)),
-        Step(ms: 100, act: Act.Tell("a/x")),
-        Step(ms: 100, act: Act.File(path: "top/d", size: 0)),
-        Step(ms: 100, act: Act.Tell("d")),
+        Step(ms: 100, act: .Trouble(path: "top/a", trouble: Some(.Shut))),
+        Step(ms: 100, act: .Remove("top/a/x")),
+        Step(ms: 100, act: .Write(path: "top/a/in/y", size: 1)),
+        Step(ms: 100, act: .Tell("a/x")),
+        Step(ms: 100, act: .File(path: "top/d", size: 0)),
+        Step(ms: 100, act: .Tell("d")),
         // It is told already, and what is listed no more is not gone for that.
-        Step(ms: 200, act: Act.Tell("a/x")),
-        Step(ms: 200, act: Act.TellBelow("")),
+        Step(ms: 200, act: .Tell("a/x")),
+        Step(ms: 200, act: .TellBelow("")),
         // Of a folder that does not name all, what is gone and what came is told.
-        Step(ms: 300, act: Act.Remove("top/c/v")),
-        Step(ms: 300, act: Act.File(path: "top/c/u", size: 0)),
-        Step(ms: 300, act: Act.TellBelow("c")),
-        Step(ms: 400, act: Act.Trouble(path: "top/a", trouble: None)),
-        Step(ms: 400, act: Act.Tell("a")),
-        Step(ms: 400, act: Act.Trouble(path: "top/b", trouble: None)),
-        Step(ms: 400, act: Act.Tell("b")),
+        Step(ms: 300, act: .Remove("top/c/v")),
+        Step(ms: 300, act: .File(path: "top/c/u", size: 0)),
+        Step(ms: 300, act: .TellBelow("c")),
+        Step(ms: 400, act: .Trouble(path: "top/a", trouble: None)),
+        Step(ms: 400, act: .Tell("a")),
+        Step(ms: 400, act: .Trouble(path: "top/b", trouble: None)),
+        Step(ms: 400, act: .Tell("b")),
         // One that was read is watched on.
-        Step(ms: 500, act: Act.Trouble(path: "top/b", trouble: Some(Trouble.Unlisted))),
-        Step(ms: 500, act: Act.TellBelow("b")),
-        Step(ms: 600, act: Act.Write(path: "top/b/z", size: 1)),
-        Step(ms: 600, act: Act.Tell("b/z")),
+        Step(ms: 500, act: .Trouble(path: "top/b", trouble: Some(.Unlisted))),
+        Step(ms: 500, act: .TellBelow("b")),
+        Step(ms: 600, act: .Write(path: "top/b/z", size: 1)),
+        Step(ms: 600, act: .Tell("b/z")),
         // Its trouble is another.
-        Step(ms: 700, act: Act.Trouble(path: "top/b", trouble: Some(Trouble.OddName))),
-        Step(ms: 700, act: Act.Tell("b")),
-        Step(ms: 800, act: Act.Remove("top/b/z")),
-        Step(ms: 800, act: Act.Remove("top/b")),
-        Step(ms: 800, act: Act.Tell("b")),
+        Step(ms: 700, act: .Trouble(path: "top/b", trouble: Some(.OddName))),
+        Step(ms: 700, act: .Tell("b")),
+        Step(ms: 800, act: .Remove("top/b/z")),
+        Step(ms: 800, act: .Remove("top/b")),
+        Step(ms: 800, act: .Tell("b")),
         // Another folder in the place of one, that nobody may read.
-        Step(ms: 900, act: Act.Remove("top/c/u")),
-        Step(ms: 900, act: Act.Remove("top/c/w")),
-        Step(ms: 900, act: Act.Folder("top/c")),
-        Step(ms: 900, act: Act.Trouble(path: "top/c", trouble: Some(Trouble.Unlisted))),
-        Step(ms: 900, act: Act.TellBelow("c")),
+        Step(ms: 900, act: .Remove("top/c/u")),
+        Step(ms: 900, act: .Remove("top/c/w")),
+        Step(ms: 900, act: .Folder("top/c")),
+        Step(ms: 900, act: .Trouble(path: "top/c", trouble: Some(.Unlisted))),
+        Step(ms: 900, act: .TellBelow("c")),
     ]
     let wanted = [
         "50 !top/b (permission denied) !top/c (not UTF-8) ",
@@ -589,10 +586,10 @@ test "what cannot be read is told once, and the rest goes on" fn{Random, Tasks}(
 test "after an error the same is looked at again" fn{Random, Tasks}(heap: Heap) {
     let disk = Disk.new(heap)
     let steps = [
-        Step(ms: 100, act: Act.File(path: "top/a", size: 0)),
-        Step(ms: 100, act: Act.Trouble(path: "top", trouble: Some(Trouble.Shortage))),
-        Step(ms: 100, act: Act.Tell("a")),
-        Step(ms: 170, act: Act.Trouble(path: "top", trouble: None)),
+        Step(ms: 100, act: .File(path: "top/a", size: 0)),
+        Step(ms: 100, act: .Trouble(path: "top", trouble: Some(.Shortage))),
+        Step(ms: 100, act: .Tell("a")),
+        Step(ms: 170, act: .Trouble(path: "top", trouble: None)),
     ]
     let shortage = String.from(heap, "150 system error ${SHORTAGE}")
     let wanted = [shortage.as_str(), "200 +top/a "]
@@ -615,8 +612,8 @@ test "a call that is stopped loses nothing" fn{Random, Tasks}(heap: Heap) {
                         watch_it.next(heap).await()
                     }).await()
                     assert(told is Err(.TimedOut))
-                    disk.act(&Act.File(path: "top/a", size: 0))
-                    disk.act(&Act.Tell("a"))
+                    disk.act(&.File(path: "top/a", size: 0))
+                    disk.act(&.Tell("a"))
                 }
                 let told = watch_it.next(heap).await() catch _ { panic("nothing ended it") }
                 assert(text_of(heap, &told).as_str() == "+top/a ")
@@ -628,25 +625,25 @@ test "a call that is stopped loses nothing" fn{Random, Tasks}(heap: Heap) {
 
 test "more paths than a watch holds are too many, until there are fewer" fn{Watches}(heap: Heap) {
     let disk = Disk.new(heap)
-    disk.act(&Act.File(path: "top/a", size: 0))
+    disk.act(&.File(path: "top/a", size: 0))
     with Watches = OnDisk(disk: &disk) {
         // The root and two more.
         mut tree = Tree.new(heap, "top", None, &[], 3)
-        tree.ask("", Where.AllBelow).drop()
+        tree.ask("", .AllBelow).drop()
         assert(tree.compare(Watches, 7) == Ok(()))
-        disk.act(&Act.File(path: "top/b", size: 0))
-        tree.ask("b", Where.Itself).drop()
+        disk.act(&.File(path: "top/b", size: 0))
+        tree.ask("b", .Itself).drop()
         assert(tree.compare(Watches, 7) == Ok(()))
-        disk.act(&Act.File(path: "top/c", size: 0))
+        disk.act(&.File(path: "top/c", size: 0))
         for (path:, place:) in [
             (path: "c", place: Where.Itself),
-            (path: "", place: Where.AllBelow),
+            (path: "", place: .AllBelow),
         ].iter() {
             tree.ask(*path, *place).drop()
-            assert(tree.compare(Watches, 7) == Err(WatchError.TooMany))
+            assert(tree.compare(Watches, 7) == Err(.TooMany))
         }
-        disk.act(&Act.Remove("top/a"))
-        tree.ask("a", Where.Itself).drop()
+        disk.act(&.Remove("top/a"))
+        tree.ask("a", .Itself).drop()
         assert(tree.compare(Watches, 7) == Ok(()))
         mut told = String.new(heap)
         while tree.next_change() is Some(change) {
@@ -654,8 +651,8 @@ test "more paths than a watch holds are too many, until there are fewer" fn{Watc
         }
         assert(told.as_str() == "a Removed b Created c Created ")
         // As many are held where the root does not name all.
-        disk.act(&Act.Trouble(path: "top", trouble: Some(Trouble.OddName)))
-        tree.ask("", Where.AllBelow).drop()
+        disk.act(&.Trouble(path: "top", trouble: Some(.OddName)))
+        tree.ask("", .AllBelow).drop()
         assert(tree.compare(Watches, 7) == Ok(()))
     }
 }
@@ -666,21 +663,21 @@ test "of a root that is gone no trouble is told, and what is told is not looked 
     heap: Heap,
 ) {
     let disk = Disk.new(heap)
-    disk.act(&Act.File(path: "top/a", size: 0))
+    disk.act(&.File(path: "top/a", size: 0))
     with Watches = OnDisk(disk: &disk) {
         mut tree = Tree.new(heap, "top", None, &[], 100)
-        tree.ask("", Where.AllBelow).drop()
+        tree.ask("", .AllBelow).drop()
         assert(tree.compare(Watches, 7) == Ok(()))
-        disk.act(&Act.Trouble(path: "top", trouble: Some(Trouble.Shut)))
+        disk.act(&.Trouble(path: "top", trouble: Some(.Shut)))
         // The root, `a`, the root to list it, and `a` that it does not name. Then the root and `a` alone.
         for looks in &[4_usize, 2] {
             let before = disk.looks()
-            tree.ask("a", Where.Itself).drop()
+            tree.ask("a", .Itself).drop()
             assert(tree.compare(Watches, 7) == Ok(()))
             assert(disk.looks() - before == *looks)
         }
-        disk.act(&Act.Remove("top"))
-        tree.ask("", Where.Itself).drop()
+        disk.act(&.Remove("top"))
+        tree.ask("", .Itself).drop()
         assert(tree.compare(Watches, 7) == Ok(()))
         mut told = String.new(heap)
         while tree.next_change() is Some(change) {
@@ -694,16 +691,16 @@ test "where more places are told than are kept, all is looked at" fn{Watches}(he
     let disk = Disk.new(heap)
     with Watches = OnDisk(disk: &disk) {
         mut tree = Tree.new(heap, "top", None, &[], 100)
-        tree.ask("", Where.AllBelow).drop()
+        tree.ask("", .AllBelow).drop()
         assert(tree.compare(Watches, 7) == Ok(()))
-        disk.act(&Act.File(path: "top/a", size: 0))
+        disk.act(&.File(path: "top/a", size: 0))
         for (count:, looks:) in [
             (count: 4096_u32, looks: 4097_usize),
             (count: 4097, looks: 2),
         ].iter() {
             let before = disk.looks()
             for nth in 0..*count {
-                tree.ask(&String.from(heap, "none${nth}"), Where.Itself).drop()
+                tree.ask(&String.from(heap, "none${nth}"), .Itself).drop()
             }
             assert(tree.compare(Watches, 7) == Ok(()))
             assert(disk.looks() - before == *looks)

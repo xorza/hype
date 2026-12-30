@@ -4,13 +4,13 @@
 use color.{Cicp, Color}
 use compress.deflate.Format
 use compress.effort.Effort
-use image.{Channels, Image, Samples}
-use png.chunk.{Chunk, ChunkKind}
+use image.{Channels, Image}
+use png.chunk.Chunk
 use png.{read, write}
 use png.suite.SUITE
 use read_limits.ReadLimits
 
-comptime EFFORTS: Array<Effort, 3> = [Effort.Fast, Effort.Default, Effort.Best]
+comptime EFFORTS: Array<Effort, 3> = [.Fast, .Default, .Best]
 
 fn is_same(a: &Image, b: &Image) -> bool {
     let is_same = match a.samples(), b.samples() {
@@ -30,7 +30,7 @@ fn raw_of(heap: Heap, image: &Image, effort: Effort) -> Vec<u8> {
     let file = write(heap, image, effort)
     mut at = 8_usize
     while Chunk.read(&file, at) is Ok(chunk) {
-        if chunk.kind == ChunkKind.Data {
+        if chunk.kind == .Data {
             return Format.Zlib.unpack(heap, chunk.data, 1_000_000) catch _ {
                 panic("it was packed")
             }
@@ -52,7 +52,7 @@ test "every picture of PngSuite is written and read back" fn(heap: Heap) {
 }
 
 test "pictures of every width and kind are read back" fn(heap: Heap) {
-    for channels in &[Channels.Gray, Channels.GrayAlpha, Channels.Rgb, Channels.Rgba] {
+    for channels in &[Channels.Gray, .GrayAlpha, .Rgb, .Rgba] {
         for width in 1..40_u32 {
             let count = usize.from(width) * 3 * channels.count()
             mut narrow = Vec<u8>.new(heap)
@@ -61,8 +61,8 @@ test "pictures of every width and kind are read back" fn(heap: Heap) {
                 narrow.push(u8.wrapping_from(nth * nth))
                 wide.push(u16.wrapping_from(nth * 2_477))
             }
-            let narrow = Image.new(width, 3, *channels, Samples.Bits8(narrow.move()))
-            let wide = Image.new(width, 3, *channels, Samples.Bits16(wide.move()))
+            let narrow = Image.new(width, 3, *channels, .Bits8(narrow.move()))
+            let wide = Image.new(width, 3, *channels, .Bits16(wide.move()))
             for effort in &EFFORTS {
                 assert(is_same(&read_back(heap, &narrow, *effort), &narrow))
                 assert(is_same(&read_back(heap, &wide, *effort), &wide))
@@ -94,10 +94,10 @@ test "each row has the filter that leaves the least" fn(heap: Heap) {
     // Nothing is least as it stands, and the first of those that leave as little is taken.
     samples.resize(80, 0)
     wanted.resize(84, 0)
-    let image = Image.new(20, 4, Channels.Gray, Samples.Bits8(samples.move()))
-    let raw = raw_of(heap, &image, Effort.Default)
+    let image = Image.new(20, 4, .Gray, .Bits8(samples.move()))
+    let raw = raw_of(heap, &image, .Default)
     assert(raw.as_slice() == wanted.as_slice())
-    let fast = raw_of(heap, &image, Effort.Fast)
+    let fast = raw_of(heap, &image, .Fast)
     for y in 0..4_usize {
         assert(fast[y * 21] == 4)
     }
@@ -106,22 +106,22 @@ test "each row has the filter that leaves the least" fn(heap: Heap) {
 test "what the colors are is written" fn(heap: Heap) {
     let icc = Vec<u8>.from_slice(heap, &[1, 2, 3, 4])
     let coded = Cicp(primaries: 9, transfer: 16, matrix: 0, is_full_range: true)
-    mut image = Image.new(1, 1, Channels.Gray, Samples.Bits8(Vec.from_slice(heap, &[7])))
-    assert(read_back(heap, &image, Effort.Default).color is Color.Unsaid)
-    image.color = Color.Srgb
-    assert(read_back(heap, &image, Effort.Default).color is Color.Srgb)
+    mut image = Image.new(1, 1, .Gray, .Bits8(Vec.from_slice(heap, &[7])))
+    assert(read_back(heap, &image, .Default).color is Color.Unsaid)
+    image.color = .Srgb
+    assert(read_back(heap, &image, .Default).color is Color.Srgb)
     // 100,000 / 2.2 is 45,455 to the nearest.
-    image.color = Color.Gamma(2.2)
+    image.color = .Gamma(2.2)
     assert(
-        read_back(heap, &image, Effort.Default).color is Color.Gamma(power) &&
+        read_back(heap, &image, .Default).color is Color.Gamma(power) &&
             power == 100_000.0 / 45_455.0,
     )
-    image.color = Color.Profile(icc.move())
-    let profiled = read_back(heap, &image, Effort.Default)
+    image.color = .Profile(icc.move())
+    let profiled = read_back(heap, &image, .Default)
     assert(match &profiled.color {
         .Profile(icc) => icc.as_slice() == &[1, 2, 3, 4],
         _ => false,
     })
-    image.color = Color.Coded(coded)
-    assert(read_back(heap, &image, Effort.Default).color is Color.Coded(cicp) && cicp == coded)
+    image.color = .Coded(coded)
+    assert(read_back(heap, &image, .Default).color is Color.Coded(cicp) && cicp == coded)
 }

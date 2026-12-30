@@ -1,6 +1,5 @@
 //! What the constants of the instances of a program compute, and which values wait on which as they are computed.
 
-use core.cmp.Ordering
 use program.comptime_value.{Comptime, ComptimeOf}
 use program.def.DefId
 use program.instance.InstanceId
@@ -91,7 +90,7 @@ impl Comptimes {
     pub fn hold(self: &mut Self, circular: Circular) {
         for held in &mut self.held {
             if held.def == circular.def {
-                if circular.at.order(held.at) == Ordering.Less {
+                if circular.at.order(held.at) == .Less {
                     held.at = circular.at
                 }
                 return

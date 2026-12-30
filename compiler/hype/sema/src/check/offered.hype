@@ -3,23 +3,21 @@
 use check.Checker
 use check.before_dot.{may_call, type_before_dot}
 use check.construct.fields_len
-use check.expect.{Expect, FieldsOf, StatedArgs}
+use check.expect.FieldsOf
 use check.generic_args.{declared, forget_args, item_args}
 use check.name.module_before_dot
 use check.place.{box_get, place}
 use check.resolved.{behind_references, resolved}
-use check.traits.{Sought, is_in_scope, traits_of}
+use check.traits.{is_in_scope, traits_of}
 use hir.ExprId
 use program.adt
 use program.adt.{is_enum, variant_fields}
 use program.audience.sees
 use program.cursor.{CursorSlot, OfferedField, OfferedFunction}
-use program.def.{DefId, DefKind}
-use program.error.SemaError
-use program.error.resolve_error.ResolveError
+use program.def.DefId
 use program.impl_block.{Owner, OwnerRef}
 use program.member_key.NodeKey
-use program.ty.{ArgsId, TyId, TyKind}
+use program.ty.{ArgsId, TyId}
 use program.used_effect.written_count
 use resolve.adts
 use resolve.signatures.signature
@@ -39,9 +37,9 @@ enum On {
 /// Says what may stand after the dot of `base`, where the cursor is, at `name`.
 local fn after_dot(checker: &mut Checker, base: NodeId, name: TokenId, node: NodeId) -> ExprId {
     let at = checker.names.at_token(name)
-    checker.names.error(SemaError.Resolve(ResolveError.NotInModule(at))).drop()
+    checker.names.error(.Resolve(.NotInModule(at))).drop()
     if module_before_dot(checker, base) is Some(module) {
-        checker.names.program.offer(CursorSlot.Module(module)).drop()
+        checker.names.program.offer(.Module(module)).drop()
         return checker.error_expr(node)
     }
     mut fields = Vec<OfferedField>.new(checker.heap)
@@ -51,37 +49,37 @@ local fn after_dot(checker: &mut Checker, base: NodeId, name: TokenId, node: Nod
     match type_before_dot(checker, base) {
         Some(Ok((before: .Param(ty), ..))) => {
             let ty = checker.names.in_instance(ty)
-            trait_functions(checker, ty, On.Name, &mut functions)
+            trait_functions(checker, ty, .Name, &mut functions)
         },
         Some(Ok((before: .Trait(def), ..))) =>
-            functions_of_trait(checker, def, true, On.Name, &mut functions),
+            functions_of_trait(checker, def, true, .Name, &mut functions),
         Some(Ok((before: .Effect(def), ..))) => {
-            own_constants(checker, Owner.Effect(def), &mut constants)
-            own_functions(checker, Owner.Effect(def), None, &mut functions)
-            functions_of_trait(checker, def, true, On.Name, &mut functions)
+            own_constants(checker, .Effect(def), &mut constants)
+            own_functions(checker, .Effect(def), None, &mut functions)
+            functions_of_trait(checker, def, true, .Name, &mut functions)
         },
         Some(Ok((before: .Ty(owner), stated:))) => {
             own_constants(checker, owner, &mut constants)
             own_functions(checker, owner, None, &mut functions)
             match owner {
                 .Adt(def) => {
-                    if checker.names.program.defs[def].kind == DefKind.Enum {
+                    if checker.names.program.defs[def].kind == .Enum {
                         variants_of = Some(def)
                     }
-                    if item_args(checker, def, StatedArgs.Unstated, base) is Ok(args) {
-                        let ty = checker.names.intern(TyKind.Adt(def:, args:))
-                        trait_functions(checker, ty, On.Name, &mut functions)
+                    if item_args(checker, def, .Unstated, base) is Ok(args) {
+                        let ty = checker.names.intern(.Adt(def:, args:))
+                        trait_functions(checker, ty, .Name, &mut functions)
                         forget_args(checker, args)
                     }
                 },
-                .Builtin(ty) => trait_functions(checker, ty, On.Name, &mut functions),
+                .Builtin(ty) => trait_functions(checker, ty, .Name, &mut functions),
                 .Integer => if stated is .Own(args) {
                     let ty = OwnerRef(owner:, args:).ty(&mut checker.names.program.types)
-                    trait_functions(checker, ty, On.Name, &mut functions)
+                    trait_functions(checker, ty, .Name, &mut functions)
                 },
                 .StrTy => {
-                    let ty = checker.names.intern(TyKind.StrTy)
-                    trait_functions(checker, ty, On.Name, &mut functions)
+                    let ty = checker.names.intern(.StrTy)
+                    trait_functions(checker, ty, .Name, &mut functions)
                 },
                 .ArrayTy | .Slice | .Ptr(..) => { },
                 .Effect(..) => panic("an effect is no type"),
@@ -89,15 +87,15 @@ local fn after_dot(checker: &mut Checker, base: NodeId, name: TokenId, node: Nod
         },
         Some(Err(_)) => { },
         None => {
-            mut value = place(checker, base, Expect.Anything)
+            mut value = place(checker, base, .Anything)
             // Each `Box` on the way is of a value whose type is the smaller, so this ends.
             loop {
                 let of_value = checker.ty(value)
                 let ty = behind_references(checker, of_value)
                 match checker.kind(ty) {
                     .Adt(def:, args:) if !is_enum(checker.names.program, ty) =>
-                        offer_fields(checker, FieldsOf.Struct(def:, args:), &mut fields),
-                    .Tuple(..) => offer_fields(checker, FieldsOf.Tuple(ty), &mut fields),
+                        offer_fields(checker, .Struct(def:, args:), &mut fields),
+                    .Tuple(..) => offer_fields(checker, .Tuple(ty), &mut fields),
                     _ => { },
                 }
                 let types = &mut checker.names.program.types
@@ -105,7 +103,7 @@ local fn after_dot(checker: &mut Checker, base: NodeId, name: TokenId, node: Nod
                     own_functions(checker, owner, Some(args), &mut functions)
                 }
                 if !(checker.kind(ty) is .Error | .Infer(..) | .NeverTy) {
-                    trait_functions(checker, ty, On.Value, &mut functions)
+                    trait_functions(checker, ty, .Value, &mut functions)
                 }
                 value = box_get(checker, value) else { break }
             }
@@ -124,7 +122,7 @@ local fn after_dot(checker: &mut Checker, base: NodeId, name: TokenId, node: Nod
 /// The constants that the blocks of a type or an effect hold.
 fn own_constants(checker: &Checker, owner: Owner, out: &mut Vec<DefId>) {
     for (key:, value: def) in checker.names.program.members.own() {
-        let is_constant = checker.names.program.defs[*def].kind != DefKind.Fn
+        let is_constant = checker.names.program.defs[*def].kind != .Fn
         if key.owner == owner && is_constant && may_call(checker, *def) {
             out.push(*def)
         }
@@ -141,7 +139,7 @@ fn own_functions(
 ) {
     mut found = Vec<DefId>.new(checker.heap)
     for (key:, value: def) in checker.names.program.members.own() {
-        let is_function = checker.names.program.defs[*def].kind == DefKind.Fn
+        let is_function = checker.names.program.defs[*def].kind == .Fn
         if key.owner != owner || !is_function || !may_call(checker, *def) {
             continue
         }
@@ -157,7 +155,7 @@ fn own_functions(
 /// The functions that the traits of a type give it, brought in or not.
 fn trait_functions(checker: &mut Checker, ty: TyId, on: On, out: &mut Vec<OfferedFunction>) {
     let module = checker.names.scope.module
-    for candidate in traits_of(checker, ty, Sought.All) {
+    for candidate in traits_of(checker, ty, .All) {
         // A bound of a parameter is as good as a `use`.
         let is_in_scope = candidate.args is Some(_) ||
             is_in_scope(checker.names.program, module, candidate.def)
@@ -175,7 +173,7 @@ fn functions_of_trait(
     mut found = Vec<DefId>.new(checker.heap)
     let program = &*checker.names.program
     for def in program.members.items_of(trait_def) {
-        if program.defs[*def].kind == DefKind.Fn {
+        if program.defs[*def].kind == .Fn {
             found.push(*def)
         }
     }
@@ -197,11 +195,11 @@ fn offer_functions(
                 has_receiver: signature.has_receiver,
                 param_count: written_count(checker.names.program, signature),
             ),
-            Err(_) => (has_receiver: on == On.Name, param_count: 0_usize),
+            Err(_) => (has_receiver: on == .Name, param_count: 0_usize),
         }
         let defs = &checker.names.program.defs
-        if (on == On.Name || has_receiver) && out.iter().all(|one| defs[one.def].name != name) {
-            let is_alone = on == On.Value && param_count == 1
+        if (on == .Name || has_receiver) && out.iter().all(|one| defs[one.def].name != name) {
+            let is_alone = on == .Value && param_count == 1
             out.push(OfferedFunction(def: *def, is_in_scope:, is_alone:))
         }
     }
@@ -239,7 +237,7 @@ local fn among_fields(checker: &mut Checker, of: FieldsOf, written: NodeList) {
             left.push(*field)
         }
     }
-    checker.names.program.offer(CursorSlot.Field(left.move())).drop()
+    checker.names.program.offer(.Field(left.move())).drop()
 }
 
 /// The fields that this module may name.

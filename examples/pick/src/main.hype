@@ -10,8 +10,7 @@ use core.cmp.min
 use core.io_error.IoError
 use std.env.Env
 use std.out.Out
-use std.terminal.{Size, Stream, Terminal}
-use std.terminal.color.Color
+use std.terminal.{Size, Terminal}
 use std.terminal.event.Key
 use std.terminal.paint.{Paint, Style}
 use std.terminal.screen.{ScreenOptions, Screens}
@@ -48,10 +47,10 @@ impl List {
             .Down => self.at = min(self.at + 1, self.count - 1),
             .Home => self.at = 0,
             .End => self.at = self.count - 1,
-            .Enter => return Some(Done.Picked),
-            .Escape | .Char('q') => return Some(Done.Left),
+            .Enter => return Some(.Picked),
+            .Escape | .Char('q') => return Some(.Left),
             // Nothing else ends a program that has the keys.
-            .Char('c') if has_ctrl => return Some(Done.Left),
+            .Char('c') if has_ctrl => return Some(.Left),
             _ => { },
         }
         None
@@ -94,23 +93,23 @@ async fn pick{Out, Screens, Terminal}(
 ) -> Result<Done, IoError> {
     mut screen = Screens.open(heap, ScreenOptions(is_full: true)) catch why {
         Out.write_error(String.from(heap, "pick: ${why}\n").as_str().as_bytes())?
-        return Ok(Done.Left)
+        return Ok(.Left)
     }
     defer screen.move().close{Screens}()
-    let paint = Terminal.paint(Stream.Error)
+    let paint = Terminal.paint(.Error)
     loop {
-        let size = match Terminal.size(Stream.Error) {
+        let size = match Terminal.size(.Error) {
             Some(size) => size,
             None => Size(columns: 80, rows: 24),
         }
         list.fit(size.rows)
         draw(heap, choices, list, size, &paint)?
-        let event = screen.next{Screens}().await() catch _ { return Ok(Done.Left) }
+        let event = screen.next{Screens}().await() catch _ { return Ok(.Left) }
         match event {
             .Pressed(key:, held:) => if list.press(key, held.has_ctrl) is Some(done) {
                 return Ok(done.move())
             },
-            .Ended => return Ok(Done.Left),
+            .Ended => return Ok(.Left),
             // It is drawn anew, by the size there is.
             .Resized(_) | .Pasted(_) => { },
         }
@@ -132,7 +131,7 @@ fn draw{Out}(
         // The mark takes two cells.
         let choice = start_of(heap, &choices[nth], size.columns - min(size.columns, 2))
         if nth == list.at {
-            let style = Style(color: Color.Green, is_bold: true)
+            let style = Style(color: .Green, is_bold: true)
             text.append("${paint.of(&"> ", style)}${paint.of(&choice, style)}${end}")
         } else {
             text.append("  ${choice}${end}")
@@ -168,20 +167,20 @@ test "the keys go through a list of three, and stop at its ends" {
     // Each key, and where it leads.
     for step in &[
         (key: Key.Up, at: 0_usize),
-        (key: Key.Down, at: 1),
-        (key: Key.Down, at: 2),
-        (key: Key.Down, at: 2),
-        (key: Key.Up, at: 1),
-        (key: Key.End, at: 2),
-        (key: Key.Home, at: 0),
-        (key: Key.Char('c'), at: 0),
+        (key: .Down, at: 1),
+        (key: .Down, at: 2),
+        (key: .Down, at: 2),
+        (key: .Up, at: 1),
+        (key: .End, at: 2),
+        (key: .Home, at: 0),
+        (key: .Char('c'), at: 0),
     ] {
         assert(list.press(step.key, false) is None)
         assert(list.at == step.at)
     }
-    assert(list.press(Key.Enter, false) is Some(.Picked))
-    assert(list.press(Key.Escape, false) is Some(.Left))
-    assert(list.press(Key.Char('c'), true) is Some(.Left))
+    assert(list.press(.Enter, false) is Some(.Picked))
+    assert(list.press(.Escape, false) is Some(.Left))
+    assert(list.press(.Char('c'), true) is Some(.Left))
 }
 
 test "the one that is picked is in the window" {

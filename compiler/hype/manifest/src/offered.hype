@@ -4,7 +4,7 @@
 use files.{Package, Workspace}
 use package.MANIFEST_FILE
 use source.span.Span
-use syntax.token.{TokenId, TokenKind}
+use syntax.token.TokenId
 use syntax.tokens.{Tokens, token_text}
 use workspace.WORKSPACE_FILE
 use written.Fields
@@ -60,9 +60,9 @@ pub struct Offers {
 impl ManifestFile {
     export fn of_name(name: &Str) -> Option<ManifestFile> {
         if name == MANIFEST_FILE {
-            Some(ManifestFile.Package)
+            Some(.Package)
         } else if name == WORKSPACE_FILE {
-            Some(ManifestFile.Workspace)
+            Some(.Workspace)
         } else {
             None
         }
@@ -85,7 +85,7 @@ impl Cursor {
 
 impl Offers {
     pub fn add(self: &mut Self, name: &Str, form: OfferedForm, about: &Str) {
-        if form == OfferedForm.Field && self.taken.iter().any(|one| *one == name) {
+        if form == .Field && self.taken.iter().any(|one| *one == name) {
             return
         }
         let (name:, about:) = (
@@ -154,8 +154,8 @@ fn around(heap: Heap, tokens: &Tokens, text: &Str, word: Span) -> Option<Around>
                 if steps.is_empty() && field is None {
                     fields = fields_from(heap, tokens, text, at + 1, word)
                 }
-                let is_named = at > 0 && tokens.kind_at(at - 1) == TokenKind.Ident
-                let callee = if tokens.kind_at(at) == TokenKind.LBracket {
+                let is_named = at > 0 && tokens.kind_at(at - 1) == .Ident
+                let callee = if tokens.kind_at(at) == .LBracket {
                     "["
                 } else if is_named {
                     token_text(tokens, text, TokenId.new(at - 1))
@@ -166,7 +166,7 @@ fn around(heap: Heap, tokens: &Tokens, text: &Str, word: Span) -> Option<Around>
                 let start = if is_named { at - 1 } else { at }
                 // What has no name before it is in no field, and the outermost in none either.
                 field = match last_before(tokens, tokens.get(TokenId.new(start)).start) {
-                    Some(colon) if tokens.kind_at(colon) == TokenKind.Colon =>
+                    Some(colon) if tokens.kind_at(colon) == .Colon =>
                         Some(label(tokens, text, colon)?),
                     _ => Some(""),
                 }
@@ -184,7 +184,7 @@ fn around(heap: Heap, tokens: &Tokens, text: &Str, word: Span) -> Option<Around>
 
 /// The name before the colon `at`.
 fn label(tokens: &Tokens, text: &Str, at: usize) -> Option<&Str> from text {
-    (at > 0 && tokens.kind_at(at - 1) == TokenKind.Ident).then(
+    (at > 0 && tokens.kind_at(at - 1) == .Ident).then(
         || token_text(tokens, text, TokenId.new(at - 1)),
     )
 }
@@ -198,7 +198,7 @@ fn last_before(tokens: &Tokens, offset: usize) -> Option<usize> {
     if tokens.get(TokenId.new(at)).start >= offset {
         return None
     }
-    while tokens.kind_at(at) == TokenKind.Newline {
+    while tokens.kind_at(at) == .Newline {
         if at == 0 {
             return None
         }
@@ -224,8 +224,7 @@ fn fields_from(
             .RParen | .RBracket => open_count -= 1,
             .Colon if open_count == 0 => {
                 let name = TokenId.new(at - 1)
-                if tokens.kind_at(at - 1) == TokenKind.Ident &&
-                        tokens.get(name).start != word.start() {
+                if tokens.kind_at(at - 1) == .Ident && tokens.get(name).start != word.start() {
                     names.push(token_text(tokens, text, name))
                 }
             },

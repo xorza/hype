@@ -32,7 +32,7 @@ use encode
 use encode.Encode
 use lists.Lists
 use packed.byte_source.ByteSource
-use read_error.{ReadError, ReadErrorKind}
+use read_error.ReadError
 use saved.checked_sink.CheckedSink
 use saved.old_source.OldSource
 use saved.plan.Plan
@@ -90,7 +90,7 @@ export fn read<T: Decode>(heap: Heap, bytes: &[u8]) -> Result<T, ReadError> {
         return Ok(value.move())
     }
     let end = start - schema.len()
-    let was = ReadSchema.read(ByteSource.new(heap, &bytes[..start], end, Lists.ByRows))?
+    let was = ReadSchema.read(ByteSource.new(heap, &bytes[..start], end, .ByRows))?
     let plan = Plan.new(heap, &was, stated.schema())?
     mut from = OldSource.new(from.move(), was.schema(), &plan)
     let value = T.decode(&mut from)?
@@ -101,16 +101,16 @@ export fn read<T: Decode>(heap: Heap, bytes: &[u8]) -> Result<T, ReadError> {
 /// How the lists go in a file that starts with `bytes`, which it is an error of any other to do.
 fn head(heap: Heap, bytes: &[u8]) -> Result<Lists, ReadError> {
     for at in 0..HEAD.len() {
-        let byte = bytes.get(at) else { fail ReadError.new(heap, ReadErrorKind.CutShort, at) }
+        let byte = bytes.get(at) else { fail ReadError.new(heap, .CutShort, at) }
         if *byte != HEAD[at] {
-            fail ReadError.new(heap, ReadErrorKind.OtherFormat, at)
+            fail ReadError.new(heap, .OtherFormat, at)
         }
     }
     let at = HEAD.len()
-    let lists = bytes.get(at) else { fail ReadError.new(heap, ReadErrorKind.CutShort, at) }
+    let lists = bytes.get(at) else { fail ReadError.new(heap, .CutShort, at) }
     match *lists {
-        0 => Ok(Lists.ByRows),
-        1 => Ok(Lists.ByColumns),
-        _ => fail ReadError.new(heap, ReadErrorKind.OtherFormat, at),
+        0 => Ok(.ByRows),
+        1 => Ok(.ByColumns),
+        _ => fail ReadError.new(heap, .OtherFormat, at),
     }
 }

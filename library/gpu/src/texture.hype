@@ -3,7 +3,7 @@
 use core.cmp.max
 use core.ops.Destroy
 use data.GpuData
-use device.{Device, Garbage}
+use device.Device
 use driver.{ImageHandle, ViewHandle}
 use format.Format
 use gpu_error.GpuError
@@ -38,11 +38,11 @@ export struct TextureOptions {
     export label: &Str,
     export format: Format,
     export size: Pixels,
-    export shape: Shape = Shape.Flat,
+    export shape: Shape = .Flat,
     /// How often it is there, each time half as wide and high: `levels_of` says how many go down to one pixel. A shader reads a
     /// smaller one where the texture is far away.
     export levels: u32 = 1,
-    export samples: Samples = Samples.One,
+    export samples: Samples = .One,
     /// Whether passes draw to it.
     export is_drawn_to: bool = false,
     /// Whether shaders write to its first level with no pass.
@@ -194,9 +194,9 @@ impl Texture {
 impl Destroy for Texture {
     fn destroy(self: &mut Self) {
         for picture in &self.pictures {
-            self.device.retire(Garbage.View(picture.view))
+            self.device.retire(.View(picture.view))
         }
-        self.device.retire(Garbage.Texture(self.parts))
+        self.device.retire(.Texture(self.parts))
     }
 }
 
@@ -246,11 +246,11 @@ impl TextureOptions {
         if self.is_written && !self.format.is_written() {
             panic("no shader writes to a texture in `${self.format}`, as `${label}` is")
         }
-        if self.samples != Samples.One {
+        if self.samples != .One {
             if !self.format.traits().has_samples {
                 panic("no texture in `${self.format}` has several samples, as `${label}` has")
             }
-            let is_plain = self.shape == Shape.Flat && self.levels == 1 && !self.is_written
+            let is_plain = self.shape == .Flat && self.levels == 1 && !self.is_written
             if !is_plain || !self.is_drawn_to {
                 panic(
                     "a texture of several samples is flat, has one level, and only passes draw to it: `${label}`",

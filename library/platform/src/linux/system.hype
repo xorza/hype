@@ -1,9 +1,8 @@
 //! What is asked of Linux itself, by the C library, as whoever calls these has loaded it already.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.{slice, target}
-use core.target.Os
 
 /// Waits until one of the files is ready, or `timeout_ms` are over where that is not below 0.
 export unsafe extern "libc.so.6" fn poll(files: *mut pollfd, count: usize, timeout_ms: i32) -> i32

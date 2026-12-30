@@ -1,17 +1,17 @@
 //! Runs what is made of a secret, with the secret marked. It is built with a copy of the package beside it, by
 //! `library/tls/tests/timing.py`.
 
-use common_state.{CommonState, Side}
+use common_state.CommonState
 use crypto.mlkem
 use crypto.subtle.constant_time_compare
 use enums.{ContentType, ProtocolVersion}
 use marks.{SecretRandom, has_leaked, is_under_valgrind, public, secret, secret_part, told}
 use msgs.handshake.HelloRandom
-use pki_types.pem.{Section, SectionKind, SliceIter}
+use pki_types.pem.{Section, SliceIter}
 use provider.hash.Output
 use provider.kx.{KX_GROUPS, KxGroup}
 use provider.secret.SecretBlock
-use record_layer.{MessageDecrypter, MessageEncrypter, RecordLayer}
+use record_layer.RecordLayer
 use std.clock.Clock
 use std.env.Env
 use std.out.Out
@@ -55,7 +55,7 @@ fn by_pem(heap: Heap) {
 
     let section = SliceIter.new(heap, &text).next() else { panic("the text has a key") }
     let section = section.move() catch _ { panic("the key is of base 64") }
-    assert(section.kind == SectionKind.PrivateKey)
+    assert(section.kind == .PrivateKey)
     let Section(der:, ..) = section.move()
     mut der = der.move()
     public(&mut der)
@@ -69,10 +69,10 @@ fn by_exchange{Random}(heap: Heap, group: KxGroup) {
     let ours = group.start(heap)
     mut peer = Vec<u8>.new(heap)
     mut of_classical = group
-    if group == KxGroup.X25519MlKem768 {
+    if group == .X25519MlKem768 {
         // Any bytes are a ciphertext, by which each side has a secret of its own.
         peer.resize(mlkem.CIPHERTEXT_SIZE, 1_u8)
-        of_classical = KxGroup.X25519
+        of_classical = .X25519
     }
     peer.push_all(&of_classical.start(heap).pub_key(heap))
     public(&mut peer)
@@ -80,7 +80,7 @@ fn by_exchange{Random}(heap: Heap, group: KxGroup) {
 }
 
 fn by_suite(heap: Heap, suite: Tls13CipherSuite) {
-    mut common = CommonState.new(heap, Side.Client, &[])
+    mut common = CommonState.new(heap, .Client, &[])
     let shared = SecretBlock.from_slice(&secret(Array<u8, 32>.filled(1)))
     let hash = Output.zeros(suite.hash().output_len())
     let schedule = KeySchedulePreHandshake.new(suite)
@@ -103,11 +103,7 @@ fn by_suite(heap: Heap, suite: Tls13CipherSuite) {
     assert(common.buffer_plaintext(&secret(Array<u8, 100>.filled(3))) is Ok(100))
     // One that opens would tell of its padding, whose end is looked for byte by byte, as in rustls.
     let typ = ContentType.ApplicationData
-    let opened = common.record_layer.decrypt_incoming(
-        typ,
-        ProtocolVersion.Tls12,
-        &mut Array<u8, 100>.filled(3),
-    )
+    let opened = common.record_layer.decrypt_incoming(typ, .Tls12, &mut Array<u8, 100>.filled(3))
     assert(opened is Err(.DecryptError))
 }
 
@@ -116,14 +112,14 @@ fn by_suite_of_server(heap: Heap, suite: Tls13CipherSuite) {
     let hash = Output.zeros(suite.hash().output_len())
     let start = || KeySchedulePreHandshake.new(suite).into_handshake(&shared)
 
-    mut client = CommonState.new(heap, Side.Client, &[])
+    mut client = CommonState.new(heap, .Client, &[])
     let schedule = start().derive_client_handshake_secrets(&hash, &mut client)
     let (verify_data:, ..) = schedule.move().into_pre_finished_client_traffic(&hash, &hash)
     // It is sent.
     mut finished = Vec.from_slice(heap, verify_data.as_slice())
     public(&mut finished)
 
-    mut common = CommonState.new(heap, Side.Server, &[])
+    mut common = CommonState.new(heap, .Server, &[])
     let schedule = start().derive_server_handshake_secrets(&hash, &mut common)
     schedule.sign_server_finish(&hash).drop()
     schedule.set_handshake_decrypter(None, &mut common)
@@ -142,14 +138,14 @@ fn by_suite_of_tls12(heap: Heap, suite: Tls12CipherSuite) {
         ConnectionRandoms(client: random, server: random),
         suite,
     )
-    let verify_data = secrets.verify_data(&hash, Side.Server)
+    let verify_data = secrets.verify_data(&hash, .Server)
     assert(!told(constant_time_compare(&verify_data, &Array<u8, 12>.filled(0))))
     mut exported = Array<u8, 100>.filled(0)
     secrets.export_keying_material(&mut exported, &[1], None)
 
     mut records = RecordLayer.new()
-    records.set_message_encrypter(MessageEncrypter.Tls12(secrets.encrypter(Side.Client)), 10)
-    records.set_message_decrypter(MessageDecrypter.Tls12(secrets.decrypter(Side.Client)))
+    records.set_message_encrypter(.Tls12(secrets.encrypter(.Client)), 10)
+    records.set_message_decrypter(.Tls12(secrets.decrypter(.Client)))
     let typ = ContentType.ApplicationData
     let version = ProtocolVersion.Tls12
     mut out = Vec<u8>.new(heap)

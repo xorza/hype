@@ -1,25 +1,19 @@
 @when(test) module
 
 use aarch64.assembler.{A64Assembler, FP_TEMP, TEMP, TEMP2}
-use aarch64.inst.{
-    BinaryOp, Cond, FpWidth, ImmOp, Inst, LogicalOp, Mask, MulAddOp, SystemReg, cmp, extend, mov,
-    sign_of,
-}
+use aarch64.inst.{BinaryOp, Cond, FpWidth, Inst, Mask, cmp, extend, mov, sign_of}
 use aarch64.reg.{FP, LR, SP, X0, X1, X16, X17, X19, X2, X9, ZR}
 use any_reg.AnyReg
 use checks.{Checks, Site}
 use collections.id.Id
-use extension.Extension
 use ir.function.{Function, Origin}
 use ir.inst
 use ir.inst.{Class, EvenTiming, Op, SwapWidth, TurnWidth, ValueId}
 use ir.lanes.Lanes
 use machine.{BranchForm, Machine, Mem, Place, Places, Step}
-use needs.Need
 use reg.{FpReg, Reg}
 use sema.value.bin_op.BinOp
 use sema.value.int
-use width.Width
 
 /// The number as a logical instruction holds it.
 fn held(bits: u64) -> Mask {
@@ -51,14 +45,14 @@ test "a number takes an instruction for each word that is not zero" fn(heap: Hea
     asm.mov_imm(X9, 0x0000_ffff_ffff_0000)
     let expected = [
         Inst.MovZ(rd: X9, imm: 0, word: 0),
-        Inst.MovZ(rd: X9, imm: 1, word: 1),
-        Inst.MovZ(rd: X9, imm: 0x8000, word: 3),
-        Inst.MovZ(rd: X9, imm: 0x5678, word: 0),
-        Inst.MovK(rd: X9, imm: 0x1234, word: 2),
-        Inst.MovN(rd: X9, imm: 0, word: 0),
-        Inst.MovN(rd: X9, imm: 1, word: 0),
-        Inst.MovK(rd: X9, imm: 0x1234, word: 2),
-        Inst.Logical(op: LogicalOp.Orr, rd: X9, rn: ZR, mask: held(0x0000_ffff_ffff_0000)),
+        .MovZ(rd: X9, imm: 1, word: 1),
+        .MovZ(rd: X9, imm: 0x8000, word: 3),
+        .MovZ(rd: X9, imm: 0x5678, word: 0),
+        .MovK(rd: X9, imm: 0x1234, word: 2),
+        .MovN(rd: X9, imm: 0, word: 0),
+        .MovN(rd: X9, imm: 1, word: 0),
+        .MovK(rd: X9, imm: 0x1234, word: 2),
+        .Logical(op: .Orr, rd: X9, rn: ZR, mask: held(0x0000_ffff_ffff_0000)),
     ]
     holds(&asm, &expected)
 }
@@ -69,13 +63,13 @@ test "an offset takes an instruction for each half" fn(heap: Heap) {
         asm.address(X16, Mem(base: SP, offset: *offset))
     }
     let expected = [
-        Inst.Imm(width: Width.X, op: ImmOp.Add, rd: X16, rn: SP, imm: 0),
-        Inst.Imm(width: Width.X, op: ImmOp.Add, rd: X16, rn: SP, imm: 4095),
-        Inst.Imm(width: Width.X, op: ImmOp.Add, rd: X16, rn: SP, imm: 4096),
-        Inst.Imm(width: Width.X, op: ImmOp.Add, rd: X16, rn: SP, imm: 4096),
-        Inst.Imm(width: Width.X, op: ImmOp.Add, rd: X16, rn: X16, imm: 1),
-        Inst.Imm(width: Width.X, op: ImmOp.Add, rd: X16, rn: SP, imm: 0xff_f000),
-        Inst.Imm(width: Width.X, op: ImmOp.Add, rd: X16, rn: X16, imm: 0xfff),
+        Inst.Imm(width: .X, op: .Add, rd: X16, rn: SP, imm: 0),
+        .Imm(width: .X, op: .Add, rd: X16, rn: SP, imm: 4095),
+        .Imm(width: .X, op: .Add, rd: X16, rn: SP, imm: 4096),
+        .Imm(width: .X, op: .Add, rd: X16, rn: SP, imm: 4096),
+        .Imm(width: .X, op: .Add, rd: X16, rn: X16, imm: 1),
+        .Imm(width: .X, op: .Add, rd: X16, rn: SP, imm: 0xff_f000),
+        .Imm(width: .X, op: .Add, rd: X16, rn: X16, imm: 0xfff),
     ]
     holds(&asm, &expected)
 }
@@ -89,16 +83,16 @@ test "an address is any distance from its base" fn(heap: Heap) {
     asm.address(X9, Mem(base: X0, offset: -past))
     asm.address(X9, Mem(base: SP, offset: past))
     let expected = [
-        Inst.Imm(width: Width.X, op: ImmOp.Sub, rd: X9, rn: X0, imm: 8),
-        Inst.Imm(width: Width.X, op: ImmOp.Sub, rd: X9, rn: X0, imm: 0xff_f000),
-        Inst.Imm(width: Width.X, op: ImmOp.Sub, rd: X9, rn: X9, imm: 0xfff),
-        Inst.MovZ(rd: X17, imm: 0x100, word: 1),
-        Inst.AddToBase(rd: X9, rn: X0, rm: X17),
+        Inst.Imm(width: .X, op: .Sub, rd: X9, rn: X0, imm: 8),
+        .Imm(width: .X, op: .Sub, rd: X9, rn: X0, imm: 0xff_f000),
+        .Imm(width: .X, op: .Sub, rd: X9, rn: X9, imm: 0xfff),
+        .MovZ(rd: X17, imm: 0x100, word: 1),
+        .AddToBase(rd: X9, rn: X0, rm: X17),
         // -2^24, a run of 40 ones.
-        Inst.Logical(op: LogicalOp.Orr, rd: X17, rn: ZR, mask: held(0xffff_ffff_ff00_0000)),
-        Inst.AddToBase(rd: X9, rn: X0, rm: X17),
-        Inst.MovZ(rd: X17, imm: 0x100, word: 1),
-        Inst.AddToBase(rd: X9, rn: SP, rm: X17),
+        .Logical(op: .Orr, rd: X17, rn: ZR, mask: held(0xffff_ffff_ff00_0000)),
+        .AddToBase(rd: X9, rn: X0, rm: X17),
+        .MovZ(rd: X17, imm: 0x100, word: 1),
+        .AddToBase(rd: X9, rn: SP, rm: X17),
     ]
     holds(&asm, &expected)
 }
@@ -110,7 +104,7 @@ fn conditional(heap: Heap, form: BranchForm, gap: usize, is_ahead: bool) -> Opti
     asm.clear(form)
     let to = asm.code.label()
     if is_ahead {
-        asm.branch_if(Cond.Eq, to)
+        asm.branch_if(.Eq, to)
     } else {
         asm.code.bind(to)
     }
@@ -118,7 +112,7 @@ fn conditional(heap: Heap, form: BranchForm, gap: usize, is_ahead: bool) -> Opti
     if is_ahead {
         asm.code.bind(to)
     } else {
-        asm.branch_if(Cond.Eq, to)
+        asm.branch_if(.Eq, to)
     }
     let size = asm.code.here()
     if !asm.finish() {
@@ -139,15 +133,15 @@ test "a conditional branch reaches 1 MiB each way, and a far one more" fn(heap: 
     // 19 bits with a sign: 2^18 - 1 instructions ahead, with the branch itself one of
     // them, and 2^18 back.
     let most = 1_usize << 18
-    let near = |gap: usize, is_ahead: bool| conditional(heap, BranchForm.Near, gap, is_ahead)
-    let equal = |offset: i64| Inst.BCond(cond: Cond.Eq, offset:).word()
+    let near = |gap: usize, is_ahead: bool| conditional(heap, .Near, gap, is_ahead)
+    let equal = |offset: i64| Inst.BCond(cond: .Eq, offset:).word()
     assert(near(most - 2, true) == Some([equal(i64.from(most) - 1), 0]))
     assert(near(most - 1, true) == None)
     assert(near(most, false) == Some([0, equal(-i64.from(most))]))
     assert(near(most + 1, false) == None)
     // Over the branch that is always taken, which counts from itself.
-    let far = |gap: usize, is_ahead: bool| conditional(heap, BranchForm.Far, gap, is_ahead)
-    let over = Inst.BCond(cond: Cond.Ne, offset: 2).word()
+    let far = |gap: usize, is_ahead: bool| conditional(heap, .Far, gap, is_ahead)
+    let over = Inst.BCond(cond: .Ne, offset: 2).word()
     assert(far(most - 1, true) == Some([over, Inst.B(i64.from(most)).word()]))
     assert(far(most + 1, false) == Some([over, Inst.B(-i64.from(most) - 2).word()]))
 }
@@ -191,19 +185,19 @@ fn is_operated(heap: Heap, of: Operator, insts: &[Inst]) -> bool {
     let Operator(op:, ty:, known:) = of
     mut function = Function.new(heap)
     let origin = Id<Origin>.new(0)
-    let lhs = function.insts.push(inst.Inst(op: Op.Param, class: Class.Word, origin:))
-    let rhs = known.map(|bits| Op.Const(bits)) else Op.Param
-    let rhs = function.insts.push(inst.Inst(op: rhs, class: Class.Word, origin:))
+    let lhs = function.insts.push(inst.Inst(op: .Param, class: .Word, origin:))
+    let rhs = known.map(|bits| Op.Const(bits)) else .Param
+    let rhs = function.insts.push(inst.Inst(op: rhs, class: .Word, origin:))
     let op = Op.Int(op:, ty: int.named(ty), lhs:, rhs:)
     let needs = A64Assembler.new(heap).needs(&function, op)
-    let is_inside = needs.operands[1] == Need.Inside
+    let is_inside = needs.operands[1] == .Inside
     let right = if is_inside && known is Some(bits) { Place.Const(bits) } else { general(X2) }
     let step = Step(
         function: &function,
         op:,
-        class: Class.Word,
+        class: .Word,
         result: Some(AnyReg.general(X0)),
-        places: [general(X1), right, Place.Const(0)],
+        places: [general(X1), right, .Const(0)],
         memory: None,
     )
     is_written(heap, insts, |asm, site| asm.write(step, site.move()))
@@ -214,7 +208,7 @@ fn general(reg: Reg) -> Place {
 }
 
 fn binary(op: BinaryOp, rd: Reg, rn: Reg, rm: Reg) -> Inst {
-    Inst.Binary(width: Width.X, op:, rd:, rn:, rm:)
+    Inst.Binary(width: .X, op:, rd:, rn:, rm:)
 }
 
 fn past(cond: Cond) -> Inst {
@@ -223,20 +217,20 @@ fn past(cond: Cond) -> Inst {
 
 test "a frame writes to each page it takes" fn(heap: Heap) {
     let record = Inst.StpPre(rt: FP, rt2: LR, base: SP, offset: -16)
-    let frame = Inst.Imm(width: Width.X, op: ImmOp.Add, rd: FP, rn: SP, imm: 0)
-    let down = |by: u64| Inst.Imm(width: Width.X, op: ImmOp.Sub, rd: SP, rn: SP, imm: by)
-    let touch = Inst.Store(width: Width.X, rt: ZR, base: SP, offset: 0)
+    let frame = Inst.Imm(width: .X, op: .Add, rd: FP, rn: SP, imm: 0)
+    let down = |by: u64| Inst.Imm(width: .X, op: .Sub, rd: SP, rn: SP, imm: by)
+    let touch = Inst.Store(width: .X, rt: ZR, base: SP, offset: 0)
     // Below the two registers saved it is one page.
     let insts = [record, frame, down(4080)]
     assert(is_written(heap, &insts, |asm, _| asm.enter(&[], 4080)))
     let steps = [
         record,
         frame,
-        Inst.MovZ(rd: TEMP, imm: 1, word: 0),
+        .MovZ(rd: TEMP, imm: 1, word: 0),
         down(4096),
         touch,
-        Inst.Imm(width: Width.X, op: ImmOp.Subs, rd: TEMP, rn: TEMP, imm: 1),
-        Inst.BCond(cond: Cond.Ne, offset: -3),
+        .Imm(width: .X, op: .Subs, rd: TEMP, rn: TEMP, imm: 1),
+        .BCond(cond: .Ne, offset: -3),
         down(16),
         touch,
     ]
@@ -264,92 +258,89 @@ test "a sum holds a number of 12 bits, or one of 12 bits above 12 zeros" fn(heap
             mut function = Function.new(heap)
             let origin = Id<Origin>.new(0)
             let class = Class.Word
-            let lhs = function.insts.push(inst.Inst(op: Op.Param, class:, origin:))
-            let rhs = function.insts.push(inst.Inst(op: Op.Const(*bits), class:, origin:))
-            let needs = asm.needs(
-                &function,
-                Op.Int(op: BinOp.Add, ty: int.named("i64"), lhs:, rhs:),
-            )
-            assert((needs.operands[1] == Need.Inside) == *is_held)
+            let lhs = function.insts.push(inst.Inst(op: .Param, class:, origin:))
+            let rhs = function.insts.push(inst.Inst(op: .Const(*bits), class:, origin:))
+            let needs = asm.needs(&function, .Int(op: .Add, ty: int.named("i64"), lhs:, rhs:))
+            assert((needs.operands[1] == .Inside) == *is_held)
         }
     }
 }
 
 test "a sum and a difference are held to their type" fn(heap: Heap) {
-    let sum = binary(BinaryOp.Adds, X0, X1, X2)
-    let difference = binary(BinaryOp.Subs, X0, X1, X2)
-    let is_i8 = Inst.CmpSigned(width: Width.B, reg: X0)
-    let is_i33 = extend(Extension.Sign, TEMP, X0, 33)
+    let sum = binary(.Adds, X0, X1, X2)
+    let difference = binary(.Subs, X0, X1, X2)
+    let is_i8 = Inst.CmpSigned(width: .B, reg: X0)
+    let is_i33 = extend(.Sign, TEMP, X0, 33)
     let above = held(0xffff_ffff_ffff_ff00)
-    let is_u8 = Inst.Logical(op: LogicalOp.Ands, rd: ZR, rn: X0, mask: above)
+    let is_u8 = Inst.Logical(op: .Ands, rd: ZR, rn: X0, mask: above)
     let is_same = cmp(TEMP, X0)
-    let ne = past(Cond.Ne)
-    assert(is_operated(heap, operator(BinOp.Add, "u64"), &[sum, past(Cond.Hs)]))
-    assert(is_operated(heap, operator(BinOp.Add, "i64"), &[sum, past(Cond.Vs)]))
-    assert(is_operated(heap, operator(BinOp.Add, "u8"), &[sum, is_u8, ne]))
-    assert(is_operated(heap, operator(BinOp.Add, "i8"), &[sum, is_i8, ne]))
-    assert(is_operated(heap, operator(BinOp.Add, "i33"), &[sum, is_i33, is_same, ne]))
-    assert(is_operated(heap, operator(BinOp.Sub, "u8"), &[difference, past(Cond.Lo)]))
-    assert(is_operated(heap, operator(BinOp.Sub, "i64"), &[difference, past(Cond.Vs)]))
-    assert(is_operated(heap, operator(BinOp.Sub, "i8"), &[difference, is_i8, ne]))
-    let of = |op: BinaryOp| Inst.Binary(width: Width.W, op:, rd: X0, rn: X1, rm: X2)
-    assert(is_operated(heap, operator(BinOp.Add, "u32"), &[of(BinaryOp.Adds), past(Cond.Hs)]))
-    assert(is_operated(heap, operator(BinOp.Sub, "u32"), &[of(BinaryOp.Subs), past(Cond.Lo)]))
-    assert(is_operated(heap, operator(BinOp.AddWrapping, "u32"), &[of(BinaryOp.Add)]))
-    assert(is_operated(heap, operator(BinOp.SubWrapping, "u32"), &[of(BinaryOp.Sub)]))
-    let of = Operator(op: BinOp.Add, ty: "u32", known: Some(4096))
-    let imm = Inst.Imm(width: Width.W, op: ImmOp.Adds, rd: X0, rn: X1, imm: 4096)
-    assert(is_operated(heap, of, &[imm, past(Cond.Hs)]))
-    let signed = [sum, Inst.CmpSigned(width: Width.W, reg: X0), ne]
-    assert(is_operated(heap, operator(BinOp.Add, "i32"), &signed))
+    let ne = past(.Ne)
+    assert(is_operated(heap, operator(.Add, "u64"), &[sum, past(.Hs)]))
+    assert(is_operated(heap, operator(.Add, "i64"), &[sum, past(.Vs)]))
+    assert(is_operated(heap, operator(.Add, "u8"), &[sum, is_u8, ne]))
+    assert(is_operated(heap, operator(.Add, "i8"), &[sum, is_i8, ne]))
+    assert(is_operated(heap, operator(.Add, "i33"), &[sum, is_i33, is_same, ne]))
+    assert(is_operated(heap, operator(.Sub, "u8"), &[difference, past(.Lo)]))
+    assert(is_operated(heap, operator(.Sub, "i64"), &[difference, past(.Vs)]))
+    assert(is_operated(heap, operator(.Sub, "i8"), &[difference, is_i8, ne]))
+    let of = |op: BinaryOp| Inst.Binary(width: .W, op:, rd: X0, rn: X1, rm: X2)
+    assert(is_operated(heap, operator(.Add, "u32"), &[of(.Adds), past(.Hs)]))
+    assert(is_operated(heap, operator(.Sub, "u32"), &[of(.Subs), past(.Lo)]))
+    assert(is_operated(heap, operator(.AddWrapping, "u32"), &[of(.Add)]))
+    assert(is_operated(heap, operator(.SubWrapping, "u32"), &[of(.Sub)]))
+    let of = Operator(op: .Add, ty: "u32", known: Some(4096))
+    let imm = Inst.Imm(width: .W, op: .Adds, rd: X0, rn: X1, imm: 4096)
+    assert(is_operated(heap, of, &[imm, past(.Hs)]))
+    let signed = [sum, .CmpSigned(width: .W, reg: X0), ne]
+    assert(is_operated(heap, operator(.Add, "i32"), &signed))
     // One less than zero is taken away.
-    let less = Operator(op: BinOp.Add, ty: "i64", known: Some(0xffff_ffff_ffff_ffff))
-    let insts = [Inst.Imm(width: Width.X, op: ImmOp.Subs, rd: X0, rn: X1, imm: 1), past(Cond.Vs)]
+    let less = Operator(op: .Add, ty: "i64", known: Some(0xffff_ffff_ffff_ffff))
+    let insts = [Inst.Imm(width: .X, op: .Subs, rd: X0, rn: X1, imm: 1), past(.Vs)]
     assert(is_operated(heap, less, &insts))
-    let insts = [binary(BinaryOp.Add, X0, X1, X2), extend(Extension.Zero, X0, X0, 8)]
-    assert(is_operated(heap, operator(BinOp.AddWrapping, "u8"), &insts))
+    let insts = [binary(.Add, X0, X1, X2), extend(.Zero, X0, X0, 8)]
+    assert(is_operated(heap, operator(.AddWrapping, "u8"), &insts))
 }
 
 test "a product is held to its type, by its high half where 64 bits do not hold it" fn(heap: Heap) {
-    let low = Inst.MulAdd(width: Width.W, op: MulAddOp.Madd, rd: X0, rn: X1, rm: X2, ra: ZR)
-    assert(is_operated(heap, operator(BinOp.MulWrapping, "u32"), &[low]))
-    let product = Inst.MulAdd(width: Width.X, op: MulAddOp.Madd, rd: X0, rn: X1, rm: X2, ra: ZR)
-    let is_i32 = Inst.CmpSigned(width: Width.W, reg: X0)
-    assert(is_operated(heap, operator(BinOp.Mul, "i32"), &[product, is_i32, past(Cond.Ne)]))
+    let low = Inst.MulAdd(width: .W, op: .Madd, rd: X0, rn: X1, rm: X2, ra: ZR)
+    assert(is_operated(heap, operator(.MulWrapping, "u32"), &[low]))
+    let product = Inst.MulAdd(width: .X, op: .Madd, rd: X0, rn: X1, rm: X2, ra: ZR)
+    let is_i32 = Inst.CmpSigned(width: .W, reg: X0)
+    assert(is_operated(heap, operator(.Mul, "i32"), &[product, is_i32, past(.Ne)]))
     let signed = [
-        binary(BinaryOp.Smulh, TEMP, X1, X2),
+        binary(.Smulh, TEMP, X1, X2),
         product,
         sign_of(TEMP2, X0),
         cmp(TEMP, TEMP2),
-        past(Cond.Ne),
+        past(.Ne),
     ]
-    assert(is_operated(heap, operator(BinOp.Mul, "i64"), &signed))
+    assert(is_operated(heap, operator(.Mul, "i64"), &signed))
     let unsigned = [
-        binary(BinaryOp.Umulh, TEMP, X1, X2),
-        Inst.Cbz(is_zero: false, rt: TEMP, offset: 2),
+        binary(.Umulh, TEMP, X1, X2),
+        .Cbz(is_zero: false, rt: TEMP, offset: 2),
         product,
     ]
-    assert(is_operated(heap, operator(BinOp.Mul, "u64"), &unsigned))
+    assert(is_operated(heap, operator(.Mul, "u64"), &unsigned))
 }
 
 test "a division asks for what the instruction does not tell" fn(heap: Heap) {
-    let signed = binary(BinaryOp.Sdiv, X0, X1, X2)
+    let signed = binary(.Sdiv, X0, X1, X2)
     let insts = [
         // Whether the divisor is -1 and the other the least number.
-        Inst.Imm(width: Width.X, op: ImmOp.Adds, rd: ZR, rn: X2, imm: 1),
-        Inst.Ccmp(rn: X1, imm: 1, nzcv: 0, cond: Cond.Eq),
-        Inst.BCond(cond: Cond.Vs, offset: 2),
+        Inst.Imm(width: .X, op: .Adds, rd: ZR, rn: X2, imm: 1),
+        .Ccmp(rn: X1, imm: 1, nzcv: 0, cond: .Eq),
+        .BCond(cond: .Vs, offset: 2),
         signed,
     ]
-    assert(is_operated(heap, operator(BinOp.Div, "i64"), &insts))
-    let is_i32 = Inst.CmpSigned(width: Width.W, reg: X0)
-    let insts = [signed, is_i32, past(Cond.Ne)]
-    assert(is_operated(heap, operator(BinOp.Div, "i32"), &insts))
-    let unsigned = |rd: Reg| binary(BinaryOp.Udiv, rd, X1, X2)
-    assert(is_operated(heap, operator(BinOp.Div, "u64"), &[unsigned(X0)]))
-    let rest = Inst.MulAdd(width: Width.X, op: MulAddOp.Msub, rd: X0, rn: TEMP, rm: X2, ra: X1)
-    assert(is_operated(heap, operator(BinOp.Rem, "u64"), &[unsigned(TEMP), rest]))
-    let known = Operator(op: BinOp.Div, ty: "i64", known: Some(7_u64))
+    assert(is_operated(heap, operator(.Div, "i64"), &insts))
+    let is_i32 = Inst.CmpSigned(width: .W, reg: X0)
+    let insts = [signed, is_i32, past(.Ne)]
+    assert(is_operated(heap, operator(.Div, "i32"), &insts))
+    let unsigned = |rd: Reg| binary(.Udiv, rd, X1, X2)
+    assert(is_operated(heap, operator(.Div, "u64"), &[unsigned(X0)]))
+    let rest = Inst.MulAdd(width: .X, op: .Msub, rd: X0, rn: TEMP, rm: X2, ra: X1)
+    assert(is_operated(heap, operator(.Rem, "u64"), &[unsigned(TEMP), rest]))
+    let known = Operator(op: .Div, ty: "i64", known: Some(7_u64))
     assert(is_operated(heap, known, &[signed]))
 }
 
@@ -366,30 +357,30 @@ test "a shift by a known number is one instruction" fn(heap: Heap) {
         (ty: "u64", by: 63, left: (immr: 1, imms: 0), right: 63),
     ] {
         let field = |immr: u64, imms: u64| {
-            Inst.Bitfield(extension: Extension.Zero, rd: X0, rn: X1, immr:, imms:)
+            Inst.Bitfield(extension: .Zero, rd: X0, rn: X1, immr:, imms:)
         }
         let known = Some(*by)
-        let up = Operator(op: BinOp.Shl, ty: *ty, known:)
+        let up = Operator(op: .Shl, ty: *ty, known:)
         assert(is_operated(heap, up, &[field(left.immr, left.imms)]))
-        let down = Operator(op: BinOp.Shr, ty: *ty, known:)
+        let down = Operator(op: .Shr, ty: *ty, known:)
         assert(is_operated(heap, down, &[field(*right, 63)]))
     }
-    let signed = Operator(op: BinOp.Shr, ty: "i8", known: Some(7_u64))
-    let insts = [Inst.Bitfield(extension: Extension.Sign, rd: X0, rn: X1, immr: 7, imms: 63)]
+    let signed = Operator(op: .Shr, ty: "i8", known: Some(7_u64))
+    let insts = [Inst.Bitfield(extension: .Sign, rd: X0, rn: X1, immr: 7, imms: 63)]
     assert(is_operated(heap, signed, &insts))
-    let insts = [binary(BinaryOp.Lsl, X0, X1, X2), extend(Extension.Zero, X0, X0, 8)]
-    assert(is_operated(heap, operator(BinOp.Shl, "u8"), &insts))
+    let insts = [binary(.Lsl, X0, X1, X2), extend(.Zero, X0, X0, 8)]
+    assert(is_operated(heap, operator(.Shl, "u8"), &insts))
 }
 
 /// A load and a store of a chunk, both at the same offset.
 fn push_chunk(insts: &mut Vec<Inst>, width: FpWidth, offset: u64) {
     let rt = FP_TEMP
     if offset % width.bytes() == 0 {
-        insts.push(Inst.LoadFp(width:, rt:, base: X1, offset:))
-        insts.push(Inst.StoreFp(width:, rt:, base: X0, offset:))
+        insts.push(.LoadFp(width:, rt:, base: X1, offset:))
+        insts.push(.StoreFp(width:, rt:, base: X0, offset:))
     } else {
-        insts.push(Inst.LoadFpUnscaled(width:, rt:, base: X1, offset:))
-        insts.push(Inst.StoreFpUnscaled(width:, rt:, base: X0, offset:))
+        insts.push(.LoadFpUnscaled(width:, rt:, base: X1, offset:))
+        insts.push(.StoreFpUnscaled(width:, rt:, base: X0, offset:))
     }
 }
 
@@ -397,42 +388,42 @@ fn push_chunk(insts: &mut Vec<Inst>, width: FpWidth, offset: u64) {
 struct Chunks { size: u64, wholes: u64, rest: (width: FpWidth, ats: &[u64]) }
 
 test "a rotation and a swap of bytes take the width of their number" fn(heap: Heap) {
-    let places = [general(X1), Place.Const(0), Place.Const(0)]
+    let places = [general(X1), .Const(0), .Const(0)]
     let value: ValueId = Id.new(0)
-    for (width:, by:) in &[(width: TurnWidth.W32, by: 27_u64), (width: TurnWidth.W64, by: 59)] {
+    for (width:, by:) in &[(width: TurnWidth.W32, by: 27_u64), (width: .W64, by: 59)] {
         let op = Op.RotateLeft(width: *width, value:, by: 5)
         let inst = Inst.RotateRight(width: *width, rd: X0, rn: X1, by: *by)
         assert(is_step(heap, &[inst], op, Some(X0), places))
     }
-    for width in &[SwapWidth.B2, SwapWidth.B4, SwapWidth.B8] {
+    for width in &[SwapWidth.B2, .B4, .B8] {
         let inst = Inst.SwapBytes(width: *width, rd: X0, rn: X1)
-        assert(is_step(heap, &[inst], Op.SwapBytes(width: *width, value:), Some(X0), places))
+        assert(is_step(heap, &[inst], .SwapBytes(width: *width, value:), Some(X0), places))
     }
 }
 
 test "a copy ends with one chunk" fn(heap: Heap) {
     for Chunks(size:, wholes:, rest:) in &[
-        Chunks(size: 1, wholes: 0, rest: (width: FpWidth.B, ats: &[0])),
-        Chunks(size: 3, wholes: 0, rest: (width: FpWidth.H, ats: &[0, 1])),
-        Chunks(size: 7, wholes: 0, rest: (width: FpWidth.S, ats: &[0, 3])),
-        Chunks(size: 8, wholes: 0, rest: (width: FpWidth.D, ats: &[0])),
-        Chunks(size: 15, wholes: 0, rest: (width: FpWidth.D, ats: &[0, 7])),
-        Chunks(size: 16, wholes: 1, rest: (width: FpWidth.Q, ats: &[])),
-        Chunks(size: 17, wholes: 1, rest: (width: FpWidth.B, ats: &[16])),
-        Chunks(size: 24, wholes: 1, rest: (width: FpWidth.D, ats: &[16])),
-        Chunks(size: 31, wholes: 1, rest: (width: FpWidth.Q, ats: &[15])),
-        Chunks(size: 127, wholes: 7, rest: (width: FpWidth.Q, ats: &[111])),
-        Chunks(size: 128, wholes: 8, rest: (width: FpWidth.Q, ats: &[])),
+        Chunks(size: 1, wholes: 0, rest: (width: .B, ats: &[0])),
+        Chunks(size: 3, wholes: 0, rest: (width: .H, ats: &[0, 1])),
+        Chunks(size: 7, wholes: 0, rest: (width: .S, ats: &[0, 3])),
+        Chunks(size: 8, wholes: 0, rest: (width: .D, ats: &[0])),
+        Chunks(size: 15, wholes: 0, rest: (width: .D, ats: &[0, 7])),
+        Chunks(size: 16, wholes: 1, rest: (width: .Q, ats: &[])),
+        Chunks(size: 17, wholes: 1, rest: (width: .B, ats: &[16])),
+        Chunks(size: 24, wholes: 1, rest: (width: .D, ats: &[16])),
+        Chunks(size: 31, wholes: 1, rest: (width: .Q, ats: &[15])),
+        Chunks(size: 127, wholes: 7, rest: (width: .Q, ats: &[111])),
+        Chunks(size: 128, wholes: 8, rest: (width: .Q, ats: &[])),
     ] {
         mut insts = Vec<Inst>.new(heap)
         for nth in 0..*wholes {
-            push_chunk(&mut insts, FpWidth.Q, 16 * nth)
+            push_chunk(&mut insts, .Q, 16 * nth)
         }
         for at in rest.ats {
             push_chunk(&mut insts, rest.width, *at)
         }
         let copy = Op.Copy(to: Id.new(0), from: Id.new(0), size: *size)
-        let places = [general(X0), general(X1), Place.Const(0)]
+        let places = [general(X0), general(X1), .Const(0)]
         assert(is_step(heap, &insts, copy, None, places))
     }
 }
@@ -446,20 +437,20 @@ test "a long copy counts down, and its last chunk is one" fn(heap: Heap) {
     }
     for (size:, last:) in &[
         (size: 129_u64, last: (width: FpWidth.B, at: 128_u64)),
-        (size: 143, last: (width: FpWidth.Q, at: 127)),
+        (size: 143, last: (width: .Q, at: 127)),
     ] {
         let insts = [
             Inst.MovZ(rd: LR, imm: 128, word: 0),
-            Inst.Imm(width: Width.X, op: ImmOp.Subs, rd: LR, rn: LR, imm: 16),
-            load(FpWidth.Q),
-            store(FpWidth.Q),
-            Inst.BCond(cond: Cond.Ne, offset: -3),
-            Inst.MovZ(rd: LR, imm: last.at, word: 0),
+            .Imm(width: .X, op: .Subs, rd: LR, rn: LR, imm: 16),
+            load(.Q),
+            store(.Q),
+            .BCond(cond: .Ne, offset: -3),
+            .MovZ(rd: LR, imm: last.at, word: 0),
             load(last.width),
             store(last.width),
         ]
         let copy = Op.Copy(to: Id.new(0), from: Id.new(0), size: *size)
-        let places = [general(X0), general(X1), Place.Const(0)]
+        let places = [general(X0), general(X1), .Const(0)]
         assert(is_step(heap, &insts, copy, None, places))
     }
 }
@@ -470,23 +461,23 @@ test "a copy of the frame has its address where a chunk is out of reach" fn(heap
     // Of 31 bytes the last chunk is 15 bytes in: 255 is as far as it reaches, and 240 a multiple of 16.
     let near = [
         Inst.LoadFp(width:, rt:, base: X1, offset: 0),
-        Inst.StoreFp(width:, rt:, base: SP, offset: 240),
-        Inst.LoadFpUnscaled(width:, rt:, base: X1, offset: 15),
-        Inst.StoreFpUnscaled(width:, rt:, base: SP, offset: 255),
+        .StoreFp(width:, rt:, base: SP, offset: 240),
+        .LoadFpUnscaled(width:, rt:, base: X1, offset: 15),
+        .StoreFpUnscaled(width:, rt:, base: SP, offset: 255),
     ]
     let far = [
-        Inst.Imm(width: Width.X, op: ImmOp.Add, rd: TEMP, rn: SP, imm: 256),
+        Inst.Imm(width: .X, op: .Add, rd: TEMP, rn: SP, imm: 256),
         near[0],
-        Inst.StoreFp(width:, rt:, base: TEMP, offset: 0),
+        .StoreFp(width:, rt:, base: TEMP, offset: 0),
         near[2],
-        Inst.StoreFpUnscaled(width:, rt:, base: TEMP, offset: 15),
+        .StoreFpUnscaled(width:, rt:, base: TEMP, offset: 15),
     ]
     let copy = |size: u64| Op.Copy(to: Id.new(0), from: Id.new(0), size:)
-    let places = |at: u64| [Place.Frame(at), general(X1), Place.Const(0)]
+    let places = |at: u64| [Place.Frame(at), general(X1), .Const(0)]
     assert(is_step(heap, &near, copy(31), None, places(240)))
     assert(is_step(heap, &far, copy(31), None, places(256)))
     // With no such chunk it reaches 4096 bytes.
-    let whole = [near[0], Inst.StoreFp(width:, rt:, base: SP, offset: 4080)]
+    let whole = [near[0], .StoreFp(width:, rt:, base: SP, offset: 4080)]
     assert(is_step(heap, &whole, copy(16), None, places(4080)))
 }
 
@@ -504,26 +495,26 @@ test "a compare and swap leaves its operands as they are" fn(heap: Heap) {
 
 test "the processor is told that all data takes the same time" fn(heap: Heap) {
     let field = |rn: Reg, immr: u64, imms: u64| {
-        Inst.Bitfield(extension: Extension.Zero, rd: X0, rn:, immr:, imms:)
+        Inst.Bitfield(extension: .Zero, rd: X0, rn:, immr:, imms:)
     }
     // The low bit to bit 24, before the register gets the result.
-    let up = Inst.Bitfield(extension: Extension.Zero, rd: TEMP2, rn: X0, immr: 40, imms: 39)
-    let read = Inst.ReadSystem(rt: TEMP, from: SystemReg.Dit)
-    let write = Inst.WriteSystem(to: SystemReg.Dit, rt: TEMP2)
+    let up = Inst.Bitfield(extension: .Zero, rd: TEMP2, rn: X0, immr: 40, imms: 39)
+    let read = Inst.ReadSystem(rt: TEMP, from: .Dit)
+    let write = Inst.WriteSystem(to: .Dit, rt: TEMP2)
     let asked = [
         up,
-        Inst.ReadSystem(rt: TEMP, from: SystemReg.Features),
+        .ReadSystem(rt: TEMP, from: .Features),
         field(TEMP, 48, 51),
-        Inst.Cbz(is_zero: true, rt: X0, offset: 4),
+        .Cbz(is_zero: true, rt: X0, offset: 4),
         read,
         field(TEMP, 24, 24),
         write,
     ]
-    let with_barrier = [up, read, field(TEMP, 24, 24), write, Inst.Dsb, Inst.Isb]
+    let with_barrier = [up, read, field(TEMP, 24, 24), write, .Dsb, .Isb]
     let op = |by: EvenTiming| Op.EvenTiming(is_on: Id.new(0), by:)
-    let places = [general(X0), Place.Const(0), Place.Const(0)]
-    assert(is_step(heap, &asked, op(EvenTiming.Asked), Some(X0), places))
-    assert(is_step(heap, &with_barrier, op(EvenTiming.WithBarrier), Some(X0), places))
+    let places = [general(X0), .Const(0), .Const(0)]
+    assert(is_step(heap, &asked, op(.Asked), Some(X0), places))
+    assert(is_step(heap, &with_barrier, op(.WithBarrier), Some(X0), places))
 }
 
 test "a fused product and a choice take the form that their result's register is an operand of" fn(
@@ -545,14 +536,14 @@ test "a fused product and a choice take the form that their result's register is
         let step = Step(
             function: &function,
             op:,
-            class: Class.V128,
+            class: .V128,
             result: Some(AnyReg.float(reg(result))),
             places: [place(1), place(2), place(3)],
             memory: None,
         )
         assert(is_written(heap, insts, |asm, site| asm.write(step, site.move())))
     }
-    for (lanes:, word:) in &[(lanes: Lanes.F32, word: single), (lanes: Lanes.F64, word: double)] {
+    for (lanes:, word:) in &[(lanes: Lanes.F32, word: single), (lanes: .F64, word: double)] {
         let op = Op.VectorMulAdd(lanes: *lanes, a:, b:, c:)
         // It adds to `rd`, so a result over a factor is made beside.
         is_step(op, 1, &[mov(temp, 3), parts(*word, temp, 1, 2), mov(1, temp)])

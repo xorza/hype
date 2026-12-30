@@ -1,10 +1,9 @@
 //! One window: what the system said of it, and what its program was told.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.cmp.max
 use core.target
-use core.target.Os
 use cursor.Cursor
 use geometry.Points
 use platform.windows.user32

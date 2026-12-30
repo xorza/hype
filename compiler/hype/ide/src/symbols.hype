@@ -35,7 +35,7 @@ export fn found(heap: Heap, programs: &[&Program], asked: &Str) -> Vec<Found> fr
             }
             let source = &program.sources.files()[file]
             for symbol in outline(heap, program.sources.ast(file), source.text()) {
-                if symbol.kind == SymbolKind.Impl {
+                if symbol.kind == .Impl {
                     continue
                 }
                 let fit = fit(&symbol.name, asked) else { continue }

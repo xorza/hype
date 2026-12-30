@@ -33,7 +33,7 @@ impl Roots {
     ) -> Result<(), Conflict> {
         let heap = self.heap
         let name = String.from(heap, manifest.name().text.as_str())
-        if naming == Naming.Pin {
+        if naming == .Pin {
             self.may_pin(&name)?
         } else if self.fixed.contains(&name) {
             // A second folder of the name is loaded too, and the check reports it.
@@ -58,7 +58,7 @@ impl Roots {
     fn may_pin(self: &Self, name: &String) -> Result<(), Conflict> {
         match self.fixed.get(name) {
             Some(.Folder(naming: .Pin, ..)) | Some(.Release(..)) =>
-                fail Conflict.TwoPins(String.from(self.heap, name.as_str())),
+                fail .TwoPins(String.from(self.heap, name.as_str())),
             _ => Ok(()),
         }
     }

@@ -3,7 +3,7 @@
 
 use collections.interner.StrInterner
 use dependency.Dependency
-use error.{Form, ManifestError}
+use error.ManifestError
 use files.Package
 use library.Library
 use offered.{Cursor, Offers}
@@ -14,7 +14,7 @@ use root_rules.{RootRules, each_is_named}
 use source.span.Span
 use standing.Standing
 use syntax.ast.Ast
-use syntax.node.{Node, NodeId}
+use syntax.node.NodeId
 use syntax.number_literal.NumberLiteral
 use version.Version
 use written.{Fields, Stated, Written}
@@ -74,7 +74,7 @@ impl Written for UnsafeCode {
 impl Written for ExecutableName {
     fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
         let heap = reader.heap
-        reader.read_text(value, Form.Executable, |text| {
+        reader.read_text(value, .Executable, |text| {
             PackageName.is_part(text).then(|| ExecutableName(text: String.from(heap, text)))
         })
     }
@@ -82,7 +82,7 @@ impl Written for ExecutableName {
 
 impl Written for FirstMacos {
     fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
-        if reader.ast.node(value) == Node.Int {
+        if reader.ast.node(value) == .Int {
             let at = reader.ast.span(reader.text, value)
             let literal = NumberLiteral.read(&reader.text[at.start()..at.end()])?
             let number = if literal.suffix is None { literal.int_value() } else { None }
@@ -90,7 +90,7 @@ impl Written for FirstMacos {
                 return Some(FirstMacos(number: u16.from(number)))
             }
         }
-        reader.expected(Form.Macos, value)
+        reader.expected(.Macos, value)
         None
     }
 }
@@ -140,7 +140,7 @@ impl Manifest {
         each_is_named(&mut reader, &set_options, &dependencies)
         if Library.named(&name.of.text) is Some(_) &&
                 dependencies.as_slice().get(0) is Some(dependency) {
-            reader.error(ManifestError.DependencyOfLibrary(dependency.at))
+            reader.error(.DependencyOfLibrary(dependency.at))
         }
         let rules = RootRules(
             allow_unsafe: allow_unsafe.move(),

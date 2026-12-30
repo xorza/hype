@@ -1,18 +1,14 @@
 use collections.bit_set.BitSet
 use collections.id.Run
-use manifest.library.Library
 use program.Program
 use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind, Parent}
 use program.deprecated.read_deprecated
 use program.error.SemaError
-use program.error.lang_error.LangError
 use program.error.marker_error.MarkerError
 use program.error.resolve_error.{Holder, ResolveError}
-use program.error.trait_error.TraitError
 use program.impl_block.{ImplBlock, ImplMark, ImplOf}
 use program.lang.{LangItem, LangMarker}
-use program.lazy.Lazy
 use program.marker.{Marked, MarkedPlace, MarkerKind, check_markers, is_name}
 use program.member_key.MemberKey
 use program.module.{Module, ModuleId}
@@ -20,8 +16,8 @@ use program.package.{Package, PackageId}
 use program.reflected.is_of_type
 use program.reported.Reported
 use syntax.ast.Ast
-use syntax.node.{Asyncness, Linkage, NodeId, NodeList, Safety, Visibility}
-use syntax.token.{TokenId, TokenKind}
+use syntax.node.{NodeId, NodeList}
+use syntax.token.TokenId
 use syntax.tokens.token_text
 
 /// The first pass: every module's items become definitions, each under its name, and the
@@ -116,7 +112,7 @@ impl Collector {
         let manifest = package.manifest() catch _ { panic("it declares options, so it is read") }
         let fields = manifest.options().iter().map(|option| option.field).collect(self.program.heap)
         for field in &fields {
-            self.declare(module, *field, Parent.Module)
+            self.declare(module, *field, .Module)
         }
     }
 
@@ -133,7 +129,7 @@ impl Collector {
                 .local_word(program.sources.files()[file].text(), id)
             if word is Some(word) {
                 let at = program.token_location(file, word)
-                program.told.report(SemaError.Resolve(ResolveError.LocalAtTop(at))).drop()
+                program.told.report(.Resolve(.LocalAtTop(at))).drop()
             }
         }
     }
@@ -147,7 +143,7 @@ impl Collector {
     fn misplaced(self: &mut Self, holder: Holder, module: ModuleId, node: NodeId) {
         let file = self.program.sources.modules[module].file
         let at = self.program.node_location(file, node)
-        self.program.report(SemaError.Resolve(ResolveError.ItemPlace(holder:, at:))).drop()
+        self.program.report(.Resolve(.ItemPlace(holder:, at:))).drop()
     }
 
     fn item(self: &mut Self, module: ModuleId, item: NodeId) {
@@ -167,7 +163,7 @@ impl Collector {
                             Some(of) if !is_of_trait && mark is .Own => mark = of,
                             _ => {
                                 let at = self.program.node_location(file, *marker)
-                                self.program.report(SemaError.Lang(LangError.LangForm(at))).drop()
+                                self.program.report(.Lang(.LangForm(at))).drop()
                                 return
                             },
                         },
@@ -178,47 +174,45 @@ impl Collector {
                     }
                 }
                 let of = match implemented {
-                    None => if safety == Safety.Unsafe {
+                    None => if safety == .Unsafe {
                         let at = self.program.node_location(file, item)
-                        self.program.report(SemaError.Trait(TraitError.ImplUnsafe(at))).drop()
+                        self.program.report(.Trait(.ImplUnsafe(at))).drop()
                         return
                     } else {
-                        ImplOf.Ty(mark:, target: Lazy.Pending)
+                        ImplOf.Ty(mark:, target: .Pending)
                     },
-                    Some(_) => ImplOf.Trait(derived: None, safety:, header: Lazy.Pending),
+                    Some(_) => .Trait(derived: None, safety:, header: .Pending),
                 }
                 let block = self.program.defs.declare_impl(ImplBlock(module:, node: item, of:))
                 for nth in 0..items.len() {
                     let member = self.nth(module, items, nth)
                     match self.program.sources.ast(file).node(member), of {
-                        .Fn(..), _ => self.declare(module, member, Parent.Impl(block)),
-                        .AssocType(..), .Trait(..) =>
-                            self.declare(module, member, Parent.Impl(block)),
-                        .ComptimeLet(..), .Ty(..) =>
-                            self.declare(module, member, Parent.Impl(block)),
+                        .Fn(..), _ => self.declare(module, member, .Impl(block)),
+                        .AssocType(..), .Trait(..) => self.declare(module, member, .Impl(block)),
+                        .ComptimeLet(..), .Ty(..) => self.declare(module, member, .Impl(block)),
                         .Test(kind:, name:, ..), _ => {
                             let at = self.program.token_location(file, name)
                             let wrong = MarkerError.TestPlace(kind:, at:)
-                            self.program.report(SemaError.Marker(wrong)).drop()
+                            self.program.report(.Marker(wrong)).drop()
                         },
-                        _, .Ty(..) => self.misplaced(Holder.Impl, module, member),
-                        _, .Trait(..) => self.misplaced(Holder.ImplOfTrait, module, member),
+                        _, .Ty(..) => self.misplaced(.Impl, module, member),
+                        _, .Trait(..) => self.misplaced(.ImplOfTrait, module, member),
                     }
                 }
             },
             .Let(..) => {
                 let at = self.program.node_location(file, item)
-                self.program.report(SemaError.Resolve(ResolveError.GlobalBinding(at))).drop()
+                self.program.report(.Resolve(.GlobalBinding(at))).drop()
             },
             // Resolved once every module's items are known.
             .Use(..) => { },
             .Test(kind:, attributes:, name:, ..) => {
-                check_markers(self.program, file, attributes, Marked.Test(kind))
+                check_markers(self.program, file, attributes, .Test(kind))
                 self.test(module, item, name)
             },
             // An associated type stands in a trait or in an impl of one.
-            .AssocType(..) => self.misplaced(Holder.Module, module, item),
-            _ => self.declare(module, item, Parent.Module),
+            .AssocType(..) => self.misplaced(.Module, module, item),
+            _ => self.declare(module, item, .Module),
         }
     }
 
@@ -229,21 +223,21 @@ impl Collector {
         let text = self.program.sources.files()[file].text()
         let symbol = self.program.symbols.intern(token_text(tokens, text, name))
         // One whose name is wrong is reported, and has a body all the same.
-        let is_named = tokens.get(name).kind == TokenKind.StrText
+        let is_named = tokens.get(name).kind == .StrText
         if is_named && self.program.sources.modules[module].tests.get(&symbol) is Some(first) {
             let at = self.program.token_location(file, name)
             let first = self.program.def_location(*first)
-            self.program.report(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
+            self.program.report(.Resolve(.Redeclared(at:, first:))).drop()
             return
         }
         let def = self.program.push_def(
             Def(
-                kind: DefKind.Fn,
+                kind: .Fn,
                 name: symbol,
                 module:,
                 node: item,
-                visibility: Visibility.Private,
-                parent: Parent.Module,
+                visibility: .Private,
+                parent: .Module,
             ),
         )
         if is_named {
@@ -260,43 +254,39 @@ impl Collector {
         let ast = self.program.sources.ast(file)
         let (kind:, name:, visibility:, attributes:) = match ast.node(item) {
             .Fn(attributes:, visibility:, asyncness:, linkage:, library:, name:, body:, ..) => {
-                let is_elsewhere = linkage == Linkage.Extern && (body is None || library is Some(_))
+                let is_elsewhere = linkage == .Extern && (body is None || library is Some(_))
                 let kind = if is_elsewhere { DefKind.ExternFn } else { DefKind.Fn }
                 let at = self.program.token_location(file, name)
-                if parent != Parent.Module && linkage == Linkage.Extern {
-                    self.program.report(SemaError.Trait(TraitError.ExternInImpl(at))).drop()
+                if parent != .Module && linkage == .Extern {
+                    self.program.report(.Trait(.ExternInImpl(at))).drop()
                     return
                 }
-                if asyncness == Asyncness.Async && linkage == Linkage.Extern {
-                    self.program.report(SemaError.Resolve(ResolveError.ExternAsync(at))).drop()
+                if asyncness == .Async && linkage == .Extern {
+                    self.program.report(.Resolve(.ExternAsync(at))).drop()
                 }
                 (kind:, name:, visibility:, attributes: Some(attributes))
             },
             .Struct(attributes:, visibility:, name:, ..) =>
-                (kind: DefKind.Struct, name:, visibility:, attributes: Some(attributes)),
+                (kind: .Struct, name:, visibility:, attributes: Some(attributes)),
             .Enum(attributes:, visibility:, name:, ..) =>
-                (kind: DefKind.Enum, name:, visibility:, attributes: Some(attributes)),
+                (kind: .Enum, name:, visibility:, attributes: Some(attributes)),
             .Trait(attributes:, visibility:, safety:, name:, ..) => {
-                if safety == Safety.Unsafe && self.program.is_unsafe_refused(module) {
+                if safety == .Unsafe && self.program.is_unsafe_refused(module) {
                     let at = self.program.token_location(file, name)
-                    self.program.report(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
+                    self.program.report(.Resolve(.UnsafeRefused(at))).drop()
                 }
-                (kind: DefKind.Trait, name:, visibility:, attributes: Some(attributes))
+                (kind: .Trait, name:, visibility:, attributes: Some(attributes))
             },
             .Effect(attributes:, visibility:, name:, ..) =>
-                (kind: DefKind.Effect, name:, visibility:, attributes: Some(attributes)),
+                (kind: .Effect, name:, visibility:, attributes: Some(attributes)),
             .ComptimeLet(attributes:, visibility:, name:, ..) =>
-                (kind: DefKind.Comptime, name:, visibility:, attributes: Some(attributes)),
+                (kind: .Comptime, name:, visibility:, attributes: Some(attributes)),
             .ExternLet(attributes:, visibility:, name:, ..) =>
-                (kind: DefKind.ExternLet, name:, visibility:, attributes: Some(attributes)),
+                (kind: .ExternLet, name:, visibility:, attributes: Some(attributes)),
             .Labeled(name:, ..) =>
-                (kind: DefKind.Comptime, name:, visibility: Visibility.Exported, attributes: None),
-            .AssocType(attributes:, name:, ..) => (
-                kind: DefKind.AssocType,
-                name:,
-                visibility: Visibility.Private,
-                attributes: Some(attributes),
-            ),
+                (kind: .Comptime, name:, visibility: .Exported, attributes: None),
+            .AssocType(attributes:, name:, ..) =>
+                (kind: .AssocType, name:, visibility: .Private, attributes: Some(attributes)),
             _ => panic("this is no item of a file that parses"),
         }
         // A trait's items are seen where it is.
@@ -318,15 +308,15 @@ impl Collector {
         // constant of a type has the name of what is read of one, as `Self.fields`.
         if lang == Ok(None) &&
                 (Builtin.from_name(name_text) is Some(_) ||
-                    (parent is .Impl(_) && kind == DefKind.Comptime && is_of_type(name_text))) {
-            self.program.report(SemaError.Resolve(ResolveError.ReservedName(at))).drop()
+                    (parent is .Impl(_) && kind == .Comptime && is_of_type(name_text))) {
+            self.program.report(.Resolve(.ReservedName(at))).drop()
             return
         }
         // The second of a lang item is not declared, as the first holds its name.
         match lang {
             Ok(Some(item)) => if self.program.lang.get(item) is Some(first) {
                 let first = self.program.def_location(first)
-                let error = SemaError.Lang(LangError.LangTwice(item:, at:, first:))
+                let error = SemaError.Lang(.LangTwice(item:, at:, first:))
                 self.program.report(error).drop()
                 return
             },
@@ -342,7 +332,7 @@ impl Collector {
         }
         if first is Some(first) {
             let first = self.program.def_location(first)
-            self.program.report(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
+            self.program.report(.Resolve(.Redeclared(at:, first:))).drop()
             return
         }
         if attributes is Some(attributes) {
@@ -350,24 +340,24 @@ impl Collector {
             let of = match parent {
                 .Impl(block) if self.program.defs.impls[block].of is .Trait(..) =>
                     MarkedPlace.TraitImpl,
-                .Module => MarkedPlace.Module,
-                _ => MarkedPlace.Own,
+                .Module => .Module,
+                _ => .Own,
             }
             let marked = match self.program.sources.ast(file).node(item) {
-                .Fn(..) if kind == DefKind.ExternFn => Marked.ExternFn,
-                .Fn(body:, linkage:, ..) => Marked.Fn(has_body: body is Some(_), linkage:, of:),
-                .Struct(..) => Marked.Struct,
-                .Enum(..) => Marked.Enum(visibility),
-                .Trait(..) => Marked.Trait,
-                .Effect(..) => Marked.Effect,
-                .AssocType(..) => Marked.AssocType,
-                _ => Marked.Binding(of),
+                .Fn(..) if kind == .ExternFn => Marked.ExternFn,
+                .Fn(body:, linkage:, ..) => .Fn(has_body: body is Some(_), linkage:, of:),
+                .Struct(..) => .Struct,
+                .Enum(..) => .Enum(visibility),
+                .Trait(..) => .Trait,
+                .Effect(..) => .Effect,
+                .AssocType(..) => .AssocType,
+                _ => .Binding(of),
             }
             // What an impl states an associated type to be takes none, which is told where it is read.
-            if !(of == MarkedPlace.TraitImpl && marked == Marked.AssocType) {
+            if !(of == .TraitImpl && marked == .AssocType) {
                 check_markers(self.program, file, attributes, marked)
             }
-            if of != MarkedPlace.TraitImpl {
+            if of != .TraitImpl {
                 read_deprecated(self.program, file, item, attributes)
             }
         }
@@ -396,18 +386,18 @@ impl Collector {
                 for nth in 0..items.len() {
                     let member = self.nth(module, items, nth)
                     match self.program.sources.ast(file).node(member), kind {
-                        .Fn(..), _ => self.declare(module, member, Parent.Trait(def)),
-                        .AssocType(..), .Trait => self.declare(module, member, Parent.Trait(def)),
+                        .Fn(..), _ => self.declare(module, member, .Trait(def)),
+                        .AssocType(..), .Trait => self.declare(module, member, .Trait(def)),
                         .Test(kind:, name:, ..), _ => {
                             let at = self.program.token_location(file, name)
                             let wrong = MarkerError.TestPlace(kind:, at:)
-                            self.program.report(SemaError.Marker(wrong)).drop()
+                            self.program.report(.Marker(wrong)).drop()
                         },
-                        _, .Effect => self.misplaced(Holder.Effect, module, member),
-                        _, _ => self.misplaced(Holder.Trait, module, member),
+                        _, .Effect => self.misplaced(.Effect, module, member),
+                        _, _ => self.misplaced(.Trait, module, member),
                     }
                 }
-                if kind == DefKind.Effect && is_shared(self.program, def) {
+                if kind == .Effect && is_shared(self.program, def) {
                     self.program.members.shared_effects.insert(def).drop()
                 }
             },
@@ -426,20 +416,20 @@ impl Collector {
         let Module(package:, file:, ..) = self.program.sources.modules[module]
         for nth in 0..attributes.len() {
             let attribute = self.nth(module, attributes, nth)
-            if MarkerKind.of(self.program, file, attribute) != MarkerKind.Prelude {
+            if MarkerKind.of(self.program, file, attribute) != .Prelude {
                 continue
             }
-            let is_seen = visibility == Visibility.Exported
-            if self.program.sources.library_of(package) != Some(Library.Core) || !is_seen {
+            let is_seen = visibility == .Exported
+            if self.program.sources.library_of(package) != Some(.Core) || !is_seen {
                 let at = self.program.node_location(file, attribute)
-                let error = MarkerError.Misplaced(kind: MarkerKind.Prelude, at:)
-                self.program.report(SemaError.Marker(error)).drop()
+                let error = MarkerError.Misplaced(kind: .Prelude, at:)
+                self.program.report(.Marker(error)).drop()
             } else if self.program.sources.prelude.get(&name) is Some(first) {
                 let error = ResolveError.Redeclared(
                     at: self.program.def_location(def),
                     first: self.program.def_location(*first),
                 )
-                self.program.report(SemaError.Resolve(error)).drop()
+                self.program.report(.Resolve(error)).drop()
             } else {
                 self.program.sources.prelude.insert(name, def).drop()
             }
@@ -466,12 +456,12 @@ impl Collector {
             }
             let default = self.program.push_def(
                 Def(
-                    kind: DefKind.Comptime,
+                    kind: .Comptime,
                     name:,
                     module:,
                     node: member,
-                    visibility: Visibility.Private,
-                    parent: Parent.Struct(def),
+                    visibility: .Private,
+                    parent: .Struct(def),
                 ),
             )
             self.program.members.field_defaults.insert(key, default).drop()
@@ -486,7 +476,7 @@ impl Collector {
             let attribute = self.nth(module, attributes, nth)
             let ast = self.program.sources.ast(file)
             let text = self.program.sources.files()[file].text()
-            if MarkerKind.read(ast, text, attribute) != MarkerKind.Derive {
+            if MarkerKind.read(ast, text, attribute) != .Derive {
                 continue
             }
             let traits = ast.marker(text, attribute).args else { continue }
@@ -496,11 +486,7 @@ impl Collector {
                         ImplBlock(
                             module:,
                             node: *named,
-                            of: ImplOf.Trait(
-                                derived: Some(def),
-                                safety: Safety.Safe,
-                                header: Lazy.Pending,
-                            ),
+                            of: .Trait(derived: Some(def), safety: .Safe, header: .Pending),
                         ),
                     )
                     .drop()
@@ -524,30 +510,28 @@ impl Collector {
             let attribute = self.nth(module, attributes, nth)
             let ast = self.program.sources.ast(file)
             let text = self.program.sources.files()[file].text()
-            if MarkerKind.read(ast, text, attribute) != MarkerKind.Lang {
+            if MarkerKind.read(ast, text, attribute) != .Lang {
                 continue
             }
             let error = match LangMarker.read(ast, ast.marker(text, attribute)) {
                 .Bare | .Malformed =>
-                    SemaError.Lang(LangError.LangForm(self.program.node_location(file, attribute))),
+                    SemaError.Lang(.LangForm(self.program.node_location(file, attribute))),
                 .Named(named) => {
                     let at = self.program.node_location(file, named)
                     let marker = token_text(ast.tokens(), text, ast.first_token(named))
                     match self.program.lang_shapes.from_marker(marker) {
-                        None => SemaError.Lang(LangError.LangUnknown(at)),
+                        None => .Lang(.LangUnknown(at)),
                         Some(item) => if self.program.lang_shapes.kind(item) != kind {
-                            SemaError.Lang(LangError.LangKind(item:, at:))
+                            SemaError.Lang(.LangKind(item:, at:))
                         } else if token_text(ast.tokens(), text, name) !=
                                 self.program.lang_shapes.name(item) {
                             let at = self.program.token_location(file, name)
-                            SemaError.Lang(LangError.LangName(item:, at:))
+                            SemaError.Lang(.LangName(item:, at:))
                         } else if found == Ok(None) {
                             found = Ok(Some(item))
                             continue
                         } else {
-                            SemaError.Lang(
-                                LangError.LangForm(self.program.node_location(file, attribute)),
-                            )
+                            SemaError.Lang(.LangForm(self.program.node_location(file, attribute)))
                         },
                     }
                 },
@@ -562,8 +546,8 @@ impl Collector {
 /// or `@lang(integer)`. `text` is the file's.
 fn lang_mark(ast: &Ast, text: &Str, attribute: NodeId) -> Option<ImplMark> {
     match LangMarker.read(ast, ast.marker(text, attribute)) {
-        .Bare => Some(ImplMark.Lang),
-        .Named(name) if is_name(ast, text, name, "integer") => Some(ImplMark.Integer),
+        .Bare => Some(.Lang),
+        .Named(name) if is_name(ast, text, name, "integer") => Some(.Integer),
         .Named(..) | .Malformed => None,
     }
 }

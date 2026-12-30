@@ -48,7 +48,7 @@ impl Frames {
     /// Ones that need a larger window than `window_max` are an error.
     pub fn new(heap: Heap, window_max: u64) -> Frames {
         Frames(
-            phase: Phase.Magic,
+            phase: .Magic,
             held: Held.new(heap),
             memory: Memory.new(heap),
             sum: Xxh64.new(),
@@ -75,12 +75,12 @@ impl Stages for Frames {
         place: &mut Place,
     ) -> Result<Stop, UnpackError> {
         if self.phase is .End && *read < input.len() {
-            self.phase = Phase.Magic
+            self.phase = .Magic
         }
         loop {
             match self.phase {
                 .Magic => {
-                    let magic = self.held.number(input, read, 4) else { return Ok(Stop.MoreInput) }
+                    let magic = self.held.number(input, read, 4) else { return Ok(.MoreInput) }
                     let magic = u32.wrapping_from(magic)
                     self.phase = if magic == MAGIC {
                         Phase.HeadStart
@@ -91,46 +91,46 @@ impl Stages for Frames {
                     }
                 },
                 .SkippedHead => {
-                    let len = self.held.number(input, read, 4) else { return Ok(Stop.MoreInput) }
-                    self.phase = Phase.Skipped(len)
+                    let len = self.held.number(input, read, 4) else { return Ok(.MoreInput) }
+                    self.phase = .Skipped(len)
                 },
                 .Skipped(left) => {
                     let len = min(left, u64.from(input.len() - *read))
                     *read += usize.from(len)
-                    self.phase = Phase.Skipped(left - len)
+                    self.phase = .Skipped(left - len)
                     if left > len {
-                        return Ok(Stop.MoreInput)
+                        return Ok(.MoreInput)
                     }
-                    self.phase = Phase.End
+                    self.phase = .End
                 },
                 .HeadStart => {
                     if *read == input.len() {
-                        return Ok(Stop.MoreInput)
+                        return Ok(.MoreInput)
                     }
-                    self.phase = Phase.Head(head_len(input[*read]))
+                    self.phase = .Head(head_len(input[*read]))
                 },
                 .Head(len) => {
                     if !self.held.hold(input, read, len) {
-                        return Ok(Stop.MoreInput)
+                        return Ok(.MoreInput)
                     }
                     self.set_frame(place)?
-                    self.phase = Phase.BlockHead
+                    self.phase = .BlockHead
                 },
                 .BlockHead => {
                     // Asked for before the head is read, so that a block begins where all of it may stand.
                     if room.len() - place.at < self.room_min() {
-                        return Ok(Stop.MoreRoom)
+                        return Ok(.MoreRoom)
                     }
-                    let head = self.held.number(input, read, 3) else { return Ok(Stop.MoreInput) }
+                    let head = self.held.number(input, read, 3) else { return Ok(.MoreInput) }
                     let is_last = head & 1 == 1
                     let len = usize.from(head >> 3)
                     if len > self.frame.block_max {
                         fail MALFORMED
                     }
                     self.phase = match head >> 1 & 3 {
-                        0 => Phase.Stored(left: len, is_last:),
-                        1 => Phase.Same(count: len, is_last:),
-                        2 => Phase.Packed(len:, is_last:),
+                        0 => .Stored(left: len, is_last:),
+                        1 => .Same(count: len, is_last:),
+                        2 => .Packed(len:, is_last:),
                         _ => fail MALFORMED,
                     }
                 },
@@ -140,15 +140,15 @@ impl Stages for Frames {
                     (&mut room[place.at..to]).copy_from(&input[*read..*read + len])
                     *read += len
                     self.give(room, place, place.moved(to))
-                    self.phase = Phase.Stored(left: left - len, is_last:)
+                    self.phase = .Stored(left: left - len, is_last:)
                     if len < left {
-                        return Ok(Stop.MoreInput)
+                        return Ok(.MoreInput)
                     }
                     self.end_block(is_last, place)?
                 },
                 .Same(count:, is_last:) => {
                     if *read == input.len() {
-                        return Ok(Stop.MoreInput)
+                        return Ok(.MoreInput)
                     }
                     let to = place.at + count
                     for byte in room[place.at..to].iter_mut() {
@@ -160,7 +160,7 @@ impl Stages for Frames {
                 },
                 .Packed(len:, is_last:) => {
                     if !self.held.hold(input, read, len) {
-                        return Ok(Stop.MoreInput)
+                        return Ok(.MoreInput)
                     }
                     let bytes = self.held.padded(len)
                     let next = self.memory.read(bytes, self.frame.block_max, room, *place) else {
@@ -170,13 +170,13 @@ impl Stages for Frames {
                     self.end_block(is_last, place)?
                 },
                 .Sum => {
-                    let sum = self.held.number(input, read, 4) else { return Ok(Stop.MoreInput) }
+                    let sum = self.held.number(input, read, 4) else { return Ok(.MoreInput) }
                     if sum != self.sum.get() & 0xffff_ffff {
-                        fail UnpackError.WrongChecksum
+                        fail .WrongChecksum
                     }
-                    self.phase = Phase.End
+                    self.phase = .End
                 },
-                .End => return Ok(Stop.End),
+                .End => return Ok(.End),
             }
         }
     }
@@ -200,7 +200,7 @@ impl Frames {
         let id_len = id_len_of(first)
         // One of 0 says that there is none.
         if self.held.number_at(at, id_len) != 0 {
-            fail UnpackError.Unsupported
+            fail .Unsupported
         }
         at += id_len
         let len_len = len_len_of(first)
@@ -214,7 +214,7 @@ impl Frames {
             window = len else 0
         }
         if window > self.window_max {
-            fail UnpackError.WindowTooLarge(window)
+            fail .WindowTooLarge(window)
         }
         self.frame = Frame(
             len:,

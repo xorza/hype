@@ -130,14 +130,14 @@ impl Layout {
     pub fn open(self: &mut Self, kind: GroupKind) -> Mark {
         let mark = Mark(at: self.at())
         // The rest is known where it closes.
-        self.ops.push(Op.Open(Group(kind:, len: 0, tail: 0, fit: Fit.Line)))
+        self.ops.push(.Open(Group(kind:, len: 0, tail: 0, fit: .Line)))
         mark
     }
 
     /// Closes the group opened last of those open, whose tail is `tail`.
     pub fn close(self: &mut Self, mark: Mark, tail: Option<Mark>) {
         let end = self.at()
-        self.ops.push(Op.Close)
+        self.ops.push(.Close)
         let hard_count = self.hard_count(mark.at, end)
         let kind = match self.group(mark).kind {
             // It is whole on no line.
@@ -145,7 +145,7 @@ impl Layout {
             kind => kind,
         }
         // What ends a line in the value leaves the value's start where it is.
-        let fit = if hard_count == 0 || kind == GroupKind.Head {
+        let fit = if hard_count == 0 || kind == .Head {
             Fit.Line
         } else if tail is Some(tail) {
             let tail_end = tail.at + self.group(tail).len
@@ -154,7 +154,7 @@ impl Layout {
             Fit.Broken
         }
         let tail = if tail is Some(tail) { tail.at - mark.at } else { 0 }
-        self.ops[mark.at] = Op.Open(Group(kind:, len: end - mark.at, tail:, fit:))
+        self.ops[mark.at] = .Open(Group(kind:, len: end - mark.at, tail:, fit:))
     }
 
     /// How many ops from `start` up to `end` end a line always.
@@ -183,7 +183,7 @@ impl Layout {
     /// Breaks the group `mark`, which is closed, whatever is in it.
     pub fn break_group(self: &mut Self, mark: Mark) {
         mut group = self.group(mark)
-        group.fit = Fit.Broken
-        self.ops[mark.at] = Op.Open(group)
+        group.fit = .Broken
+        self.ops[mark.at] = .Open(group)
     }
 }

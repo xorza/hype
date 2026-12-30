@@ -11,7 +11,7 @@ export fn packages_named(
     own: PackageId,
 ) -> Vec<(name: &Str, package: PackageId)> {
     mut packages = Vec<(name: &Str, package: PackageId)>.new(program.heap)
-    for library in &[Library.Core, Library.Std] {
+    for library in &[Library.Core, .Std] {
         if program.sources.library_seen(own, *library) is Some(package) {
             packages.push((name: library.label(), package:))
         }

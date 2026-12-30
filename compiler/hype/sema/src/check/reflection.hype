@@ -5,37 +5,33 @@ use check.Checker
 use check.captures.capture
 use check.comptime_value.named_constant
 use check.construct.{field_position, field_visible_ty, struct_fields}
-use check.expect.{Expect, FieldName, FieldsOf, MethodName, WrittenArgs}
+use check.expect.{FieldName, FieldsOf, MethodName, WrittenArgs}
 use check.fit.known
-use check.flow.LoopFrame
 use check.literal.{constant, usize_constant}
 use check.place.{box_get, field_of, place, through_references}
-use hir.{BindingId, Expr, ExprId}
+use hir.{BindingId, ExprId}
 use program.adt.field
-use program.error.SemaError
-use program.error.comptime_error.ComptimeError
-use program.error.resolve_error.Expected
 use program.local.Local
 use program.module.ModuleId
 use program.reflected.{FieldsIn, Reflected}
 use program.reported.Reported
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use resolve.{Resolver, reflection}
 use resolve.reflection.{Turns, field_type, reflected, turns}
 use syntax.node.{NodeId, NodeList}
 use syntax.number_type.U64
 use syntax.token.TokenId
 use types.reflects.sees_as_impl
-use value.{Value, int_value}
+use value.int_value
 
 /// What is read of a type, written at `node` where a value is.
 local fn reflected_value(checker: &mut Checker, reflected: Reflected, node: NodeId) -> ExprId {
     match reflected {
-        .Text(text) => constant(checker, Value.Text(text), checker.text_ref, node),
-        .Bool(holds) => constant(checker, Value.Bool(holds), checker.bool_ty, node),
+        .Text(text) => constant(checker, .Text(text), checker.text_ref, node),
+        .Bool(holds) => constant(checker, .Bool(holds), checker.bool_ty, node),
         .Index(index) => usize_constant(checker, index, node),
         .Id(ty) => {
-            let u64_ty = checker.names.intern(TyKind.Int(U64))
+            let u64_ty = checker.names.intern(.Int(U64))
             let id = checker.names.program.type_ids.of(ty)
             let id = int_value(U64, id, false) else { panic("a `u64` holds the number of a type") }
             constant(checker, id, u64_ty, node)
@@ -47,7 +43,7 @@ local fn reflected_value(checker: &mut Checker, reflected: Reflected, node: Node
         .OfParam =>
             panic("a body that asks what a type parameter is, is read in an instance of it"),
         .Ty(..) | .Fields(..) | .Field(..) | .Variants(..) | .Variant(..) => {
-            checker.expected(Expected.Value, node)
+            checker.expected(.Value, node)
             checker.error_expr(node)
         },
     }
@@ -85,14 +81,14 @@ local fn comptime_for(
 ) -> ExprId {
     let mark = checker.walk.stack.len()
     let unrolled = each_turn(checker, pattern, iterable, |checker| {
-        let turn = checker.expr(body, Expect.Discard)
+        let turn = checker.expr(body, .Discard)
         checker.walk.stack.push(turn)
     })
     if unrolled is Err(_) {
         return checker.error_expr(node)
     }
     let stmts = checker.take_list(mark)
-    checker.push(Expr.Block(stmts:, tail: None), checker.unit, node)
+    checker.push(.Block(stmts:, tail: None), checker.unit, node)
 }
 
 /// Runs `turn` once for each field or variant of `iterable`, in their order, where the name
@@ -109,7 +105,7 @@ local fn each_turn(
         let scope = checker.names.scope.locals_mark()
         let field = Local.Reflected(first.at_turn(nth))
         checker.names.scope.declare_local(name, field)
-        checker.flow.loops.push(LoopFrame.Unrolled)
+        checker.flow.loops.push(.Unrolled)
         turn(checker)
         checker.flow.loops.pop().drop()
         checker.names.scope.leave(scope)
@@ -158,9 +154,7 @@ impl Asked {
         let name = checker.names.symbol(name)
         let of = checker.names.at(self.of)
         let at = checker.names.at(node)
-        fail checker.names.error(
-            SemaError.Comptime(ComptimeError.KnownInParentheses(name:, of:, at:)),
-        )
+        fail checker.names.error(.Comptime(.KnownInParentheses(name:, of:, at:)))
     }
 }
 
@@ -184,7 +178,7 @@ local fn get(
         Ok(.Field(of:, nth:)) => (fields: of, nth:),
         Ok(_) => return None,
         Err(_) => {
-            place(checker, base, Expect.Anything).drop()
+            place(checker, base, .Anything).drop()
             return Some(checker.error_expr(node))
         },
     }
@@ -196,12 +190,10 @@ local fn get(
             return Some(payload_part(checker, of, first, nth, node))
         }
         let at = checker.names.at(node)
-        checker.names
-            .error(SemaError.Comptime(ComptimeError.GetOfOther(of: fields, found: of, at:)))
-            .drop()
+        checker.names.error(.Comptime(.GetOfOther(of: fields, found: of, at:))).drop()
         return Some(checker.error_expr(node))
     }
-    mut base = place(checker, base, Expect.Anything)
+    mut base = place(checker, base, .Anything)
     loop {
         base = through_references(checker, base)
         if FieldsIn.Ty(checker.ty(base)) == fields {
@@ -216,13 +208,7 @@ local fn get(
     }
     if FieldsIn.Ty(found) != fields {
         let at = checker.names.at(node)
-        checker.names
-            .error(
-                SemaError.Comptime(
-                    ComptimeError.GetOfOther(of: fields, found: FieldsIn.Ty(found), at:),
-                ),
-            )
-            .drop()
+        checker.names.error(.Comptime(.GetOfOther(of: fields, found: .Ty(found), at:))).drop()
         return Some(checker.error_expr(node))
     }
     let ty = match checker.kind(found) {
@@ -238,7 +224,7 @@ local fn get(
         },
         _ => field_type(&mut checker.names, fields, nth),
     }
-    Some(checker.push(Expr.Field(base:, field: nth), ty, node))
+    Some(checker.push(.Field(base:, field: nth), ty, node))
 }
 
 /// The variant that the name at `node` stands for, a loop's or a `comptime` binding's: its
@@ -289,10 +275,10 @@ fn payload_part(
     let binding = BindingId.new(first.index() + nth)
     capture(checker, binding, node)
     let bound = checker.body.hir.bindings[binding].ty
-    let value = checker.push(Expr.Binding(binding), bound, node)
+    let value = checker.push(.Binding(binding), bound, node)
     match checker.kind(bound) {
         // Of a `Never` value each part is a `Never`, whatever the field is of.
-        .Ref(pointee:, ..) if bound != ty => checker.push(Expr.Deref(value), pointee, node),
+        .Ref(pointee:, ..) if bound != ty => checker.push(.Deref(value), pointee, node),
         _ => value,
     }
 }
@@ -359,7 +345,7 @@ local fn field_by_name(
 
 /// The name of a field that the value written at `name` is, as the program is compiled.
 fn known_field_name(checker: &mut Checker, name: NodeId) -> Result<FieldName, Reported> {
-    let value = checker.expr(name, Expect.Ty(checker.text_ref))
+    let value = checker.expr(name, .Ty(checker.text_ref))
     if checker.body.hir.tys[value] == checker.error {
         fail checker.names.assert_reported()
     }
@@ -371,5 +357,5 @@ fn known_field_name(checker: &mut Checker, name: NodeId) -> Result<FieldName, Re
         },
         _ => { },
     }
-    fail checker.names.error(SemaError.Comptime(ComptimeError.FieldNameUnknown(at)))
+    fail checker.names.error(.Comptime(.FieldNameUnknown(at)))
 }

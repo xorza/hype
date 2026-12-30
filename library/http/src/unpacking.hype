@@ -1,11 +1,10 @@
 //! What a body was before the server packed it.
 
 use compress.{deflate, zstd}
-use compress.deflate.Format
 use compress.step.Step
 use compress.unpack_error.UnpackError
 use core.cmp.min
-use error.{HttpError, Malformed}
+use error.HttpError
 use message.PIECE_MAX
 use std.channel.Channel
 use std.clock.Clock
@@ -26,8 +25,8 @@ enum Unpacker { Gzip(unpacker: deflate.Unpacker), Zstd(unpacker: zstd.Unpacker) 
 impl Unpacker {
     fn new(heap: Heap, by: PackedBy) -> Unpacker {
         match by {
-            .Gzip => Unpacker.Gzip(deflate.Unpacker.new(heap, Format.Gzip)),
-            .Zstd => Unpacker.Zstd(zstd.Unpacker.new(heap, ZSTD_WINDOW_MAX)),
+            .Gzip => .Gzip(deflate.Unpacker.new(heap, .Gzip)),
+            .Zstd => .Zstd(zstd.Unpacker.new(heap, ZSTD_WINDOW_MAX)),
         }
     }
 
@@ -131,4 +130,4 @@ impl Packed {
     }
 }
 
-comptime BAD: HttpError = HttpError.Malformed(Malformed.BadPacking)
+comptime BAD: HttpError = .Malformed(.BadPacking)

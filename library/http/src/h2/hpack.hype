@@ -71,13 +71,13 @@ impl Decoder {
             let byte = bytes[0]
             if byte & 0x80 != 0 {
                 let index = take_number(&mut bytes, 7)?
-                let field = self.table.get(index) else { fail BadHeaders.Broken }
+                let field = self.table.get(index) else { fail .Broken }
                 count(&mut left, field.name, field.value)?
                 take(field.name, field.value)
             } else if byte & 0xe0 == 0x20 {
                 let size = take_number(&mut bytes, 5)?
                 if !is_first || size > TABLE_MAX {
-                    fail BadHeaders.Broken
+                    fail .Broken
                 }
                 self.table.resize(size)
                 // Another may follow.
@@ -89,7 +89,7 @@ impl Decoder {
                 if index == 0 {
                     take_text(&mut bytes, &mut self.name)?
                 } else {
-                    let field = self.table.get(index) else { fail BadHeaders.Broken }
+                    let field = self.table.get(index) else { fail .Broken }
                     self.name.push_all(field.name)
                 }
                 self.value.clear()
@@ -166,7 +166,7 @@ impl Encoder {
 fn count(left: &mut usize, name: &[u8], value: &[u8]) -> Result<(), BadHeaders> {
     let size = name.len() + value.len() + COUNTED_MORE
     if size > *left {
-        fail BadHeaders.TooLong
+        fail .TooLong
     }
     *left -= size
     Ok(())
@@ -175,12 +175,12 @@ fn count(left: &mut usize, name: &[u8], value: &[u8]) -> Result<(), BadHeaders> 
 fn way_of(name: &Str) -> Way {
     for secret in &SECRET {
         if name == *secret {
-            return Way.Secret
+            return .Secret
         }
     }
     for passing in &PASSING {
         if name == *passing {
-            return Way.Passing
+            return .Passing
         }
     }
     Way.Kept
@@ -197,7 +197,7 @@ fn take_number(bytes: &mut &[u8], prefix: u32) -> Result<usize, BadHeaders> {
     // Three more bytes tell a number up to 2 million, and nothing here is as long.
     for nth in 0..3_usize {
         if bytes.is_empty() {
-            fail BadHeaders.Broken
+            fail .Broken
         }
         let byte = bytes[0]
         *bytes = &bytes[1..]
@@ -206,25 +206,25 @@ fn take_number(bytes: &mut &[u8], prefix: u32) -> Result<usize, BadHeaders> {
             return Ok(number)
         }
     }
-    fail BadHeaders.Broken
+    fail .Broken
 }
 
 /// Takes a text from the front of `bytes`, and puts it behind `out`.
 fn take_text(bytes: &mut &[u8], out: &mut Vec<u8>) -> Result<(), BadHeaders> {
     if bytes.is_empty() {
-        fail BadHeaders.Broken
+        fail .Broken
     }
     let is_coded = bytes[0] & 0x80 != 0
     let length = take_number(bytes, 7)?
     if length > bytes.len() {
-        fail BadHeaders.Broken
+        fail .Broken
     }
     let text = &bytes[..length]
     *bytes = &bytes[length..]
     if !is_coded {
         out.push_all(text)
     } else if !huffman.decode(text, out) {
-        fail BadHeaders.Broken
+        fail .Broken
     }
     Ok(())
 }
@@ -425,7 +425,7 @@ test "headers that are longer than they may be are refused, a table's by what th
     for (size_max:, result:, given:) in &[
         (size_max: 72_usize, result: Ok(()), given: 2_usize),
         (size_max: 71, result: Err(BadHeaders.TooLong), given: 1),
-        (size_max: 35, result: Err(BadHeaders.TooLong), given: 0),
+        (size_max: 35, result: Err(.TooLong), given: 0),
     ] {
         count = 0
         assert(decoder.decode(&twice, *size_max, |_, _| count += 1) == *result)
@@ -435,7 +435,7 @@ test "headers that are longer than they may be are refused, a table's by what th
     for digits in &["7e027979", "40027878027979"] {
         let once = bytes_of(heap, *digits)
         assert(decoder.decode(&once, 36, |_, _| ()) == Ok(()))
-        assert(decoder.decode(&once, 35, |_, _| ()) == Err(BadHeaders.TooLong))
+        assert(decoder.decode(&once, 35, |_, _| ()) == Err(.TooLong))
     }
 }
 

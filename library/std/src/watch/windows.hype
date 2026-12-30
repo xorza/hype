@@ -1,11 +1,10 @@
 //! `ReadDirectoryChangesW` of Windows, which watches a folder and all below it. The completion port tells that there is something, and
 //! what comes until it is asked again is kept in as much memory of the kernel's.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.ptr.from_address
 use core.{slice, target}
-use core.target.Os
 use platform.{kernel32, memory}
 use platform.utf16.write_utf8
 use platform.windows.{
@@ -84,7 +83,7 @@ local unsafe fn start(root: &Str, below: Below) -> Result<usize, WatchError> {
             panic("no memory is left to watch a folder")
         }
         let watched: *mut Watched = pages.cast()
-        let is_below_too = below == Below.Watched
+        let is_below_too = below == .Watched
         watched.write(Watched(operation: Operation.new(source), is_below_too:, is_over: false))
         let code = ask(watched)
         if code != 0 {
@@ -142,12 +141,12 @@ local unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
         let code = if is_told != 0 { 0 } else { last_error() }
         if (*watched).is_over || code != 0 && code != ERROR_NOTIFY_ENUM_DIR {
             (*watched).is_over = true
-            return give("", Where.Gone)
+            return give("", .Gone)
         }
         if len > 0 {
             tell_all(events(watched), give)
         } else {
-            give("", Where.AllBelow)
+            give("", .AllBelow)
         }
         // Where that is refused the next call says so.
         ask(watched).drop()
@@ -177,7 +176,7 @@ comptime UNITS_MAX = 4096_usize
 
 fn tell(units: &mut [u16], what: u32, room: &mut Room, give: &mut fn(&Str, Where)) {
     if units.len() > UNITS_MAX {
-        return give("", Where.AllBelow)
+        return give("", .AllBelow)
     }
     for unit in units.iter_mut() {
         if *unit == 0x5c {
@@ -187,11 +186,11 @@ fn tell(units: &mut [u16], what: u32, room: &mut Room, give: &mut fn(&Str, Where
     let is_new = what == FILE_ACTION_ADDED || what == FILE_ACTION_RENAMED_NEW_NAME
     let len = write_utf8(units, room)
     // One that is no text is an error of the list.
-    let path = Str.from_bytes(&room.as_slice()[..len]) else { return give("", Where.AllBelow) }
+    let path = Str.from_bytes(&room.as_slice()[..len]) else { return give("", .AllBelow) }
     match start_of_short_name(path) {
         Some(at) => {
             let len = if at > 0 { at - 1 } else { 0 }
-            give(&path[..len], Where.AllBelow)
+            give(&path[..len], .AllBelow)
         },
         None => give(path, if is_new { Where.AllBelow } else { Where.Itself }),
     }

@@ -32,12 +32,12 @@ comptime OF_NO_PART_MAX: usize = 1 << 13
 pub fn write(heap: Heap, object: &Object, sections: &[Section]) -> Result<DebugFile, LinkError> {
     // A module counts its files in 16 bits.
     if object.sources.len() > 0xffff {
-        fail LinkError.TooLarge
+        fail .TooLarge
     }
     // A size has 32 bits, of which the module's symbols, asked as they are written, take less than half.
     let size_max = size_max(object)
     if size_max >> 31 != 0 {
-        fail LinkError.TooLarge
+        fail .TooLarge
     }
     mut names = object.sources
         .iter()

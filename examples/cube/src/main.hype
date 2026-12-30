@@ -5,17 +5,15 @@
 //
 // It ends as the window is closed.
 use gpu.buffer.{Buffer, BufferOptions}
-use gpu.commands.{ColorTarget, Commands, DepthTarget, Load, Targets}
+use gpu.commands.{ColorTarget, Commands, DepthTarget, Targets}
 use gpu.data.{Address, GpuData}
 use gpu.device.Device
 use gpu.draw_pass.Draw
-use gpu.format.Format
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
-use gpu.memory.Memory
-use gpu.pipeline.{Compare, Depth, DrawPipeline, DrawPipelineOptions, Geometry, Topology}
+use gpu.pipeline.{Depth, DrawPipeline, DrawPipelineOptions}
 use gpu.shader.Shader
-use gpu.swapchain.{ColorRange, Swapchain}
+use gpu.swapchain.Swapchain
 use gpu.texture.{Texture, TextureOptions}
 use linear.mat3.Mat3
 use linear.mat4.Mat4
@@ -78,21 +76,21 @@ fn main{Clock, Desktop, Gpu}(heap: Heap) -> Result<(), Problem> {
 fn turn{Clock, Gpu}(session: &mut Session, heap: Heap, device: &Device) -> Result<(), Problem> {
     let window = session.open(&WindowOptions(title: "Cube"))?
     defer window.move().close(session)
-    mut swapchain = Swapchain.new{Gpu}(device, window.surface(session), ColorRange.Standard)?
+    mut swapchain = Swapchain.new{Gpu}(device, window.surface(session), .Standard)?
     defer swapchain.move().close{Gpu}()
     let colors = [swapchain.format()]
     let options = DrawPipelineOptions(
         label: "cube",
-        geometry: Geometry.Vertices(
+        geometry: .Vertices(
             shader: unsafe { Shader.new(&shaders.CUBE_VERT) },
-            topology: Topology.Triangles,
+            topology: .Triangles,
         ),
         fragment: unsafe { Shader.new(&shaders.CUBE_FRAG) },
         colors: &colors,
-        depth: Some(Depth(compare: Compare.Greater, is_written: true)),
+        depth: Some(Depth(compare: .Greater, is_written: true)),
     )
     let cube = corners_of_a_cube(heap)
-    let kept = BufferOptions(label: "corners", len: cube.len(), memory: Memory.Upload)
+    let kept = BufferOptions(label: "corners", len: cube.len(), memory: .Upload)
     mut corners = Buffer<Corner>.new(device, kept)?
     corners.write(0, &cube)
     mut scene = Scene(
@@ -137,7 +135,7 @@ fn corners_of_a_cube(heap: Heap) -> Vec<Corner> {
 
 /// How far each pixel of a picture of `size` is.
 fn depths_of(device: &Device, size: Pixels) -> Result<Texture, GpuError> {
-    let options = TextureOptions(label: "depths", format: Format.Depth32, size:, is_drawn_to: true)
+    let options = TextureOptions(label: "depths", format: .Depth32, size:, is_drawn_to: true)
     Texture.new(device, options)
 }
 
@@ -164,7 +162,7 @@ impl Scene {
         ]
         mut commands = Commands.new(self.device)?
         let colors = [
-            ColorTarget(picture: swapchain.picture(), load: Load.Clear([0.02, 0.02, 0.02, 1.0])),
+            ColorTarget(picture: swapchain.picture(), load: .Clear([0.02, 0.02, 0.02, 1.0])),
         ]
         let targets = Targets(
             colors: &colors,

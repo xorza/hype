@@ -2,16 +2,14 @@
 //! that goes into another grows by it.
 
 use collections.id.{Id, NO_RUN, Run}
-use function.{Block, BlockId, End, Function, Origin}
+use function.{Block, BlockId, Function, Origin}
 use halves.Halves
-use inst.{Class, Cond, Inst, Op, Test, ValueId}
+use inst.{Inst, Op, Test, ValueId}
 use live.has_effect
 use loops.{Loop, Loops}
 use order.Order
 use preds.Preds
-use sema.value.panic_kind.PanicKind
 use target.platform.Arch
-use variable.Shown
 
 pub struct Hoister {
     preds: Preds,
@@ -142,7 +140,7 @@ impl Hoister {
         }
         for mark in &mut function.marks {
             if mark.shown is .Value(value) {
-                mark.shown = Shown.Value(self.now(value))
+                mark.shown = .Value(self.now(value))
             }
         }
     }
@@ -173,7 +171,7 @@ impl Hoister {
         self.values.clear()
         for nth in params {
             let class = function.insts[ValueId.new(nth)].class
-            self.values.push(function.insts.push(Inst(op: Op.Param, class:, origin:)))
+            self.values.push(function.insts.push(Inst(op: .Param, class:, origin:)))
         }
         for value in &self.taken {
             let Inst(op:, class:, origin: own) = function.insts[*value]
@@ -181,10 +179,10 @@ impl Hoister {
             // By its own place, a debugger would show the loop before it runs.
             self.stands[value.index()] = if factors(function, op) is Some((lhs:, rhs:)) {
                 let Halves(high:, low:) = Halves.push(function, arch, lhs, rhs, origin)
-                let zero = function.insts.push(Inst(op: Op.Const(0), class:, origin:))
-                let test = Test(cond: Cond.Eq, lhs: high, rhs: zero)
-                let check = Op.Check(test:, kind: PanicKind.Overflow)
-                function.insts[*value] = Inst(op: check, class: Class.Nothing, origin: own)
+                let zero = function.insts.push(Inst(op: .Const(0), class:, origin:))
+                let test = Test(cond: .Eq, lhs: high, rhs: zero)
+                let check = Op.Check(test:, kind: .Overflow)
+                function.insts[*value] = Inst(op: check, class: .Nothing, origin: own)
                 low
             } else {
                 function.insts.push(Inst(op:, class:, origin:))
@@ -198,7 +196,7 @@ impl Hoister {
                     params: Run.new(start, first),
                     insts: Run.new(first, function.insts.len()),
                     marks: NO_RUN,
-                    end: End.Jump(to: header, args:),
+                    end: .Jump(to: header, args:),
                     origin:,
                 ),
             )

@@ -1,5 +1,4 @@
 use core.number.Parse
-use error.Form
 use reader.Reader
 use syntax.node.NodeId
 use written.Written
@@ -26,7 +25,7 @@ impl Version {
 
 impl Written for Version {
     fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
-        reader.read_text(value, Form.Version, |text| Version.new(text))
+        reader.read_text(value, .Version, |text| Version.new(text))
     }
 }
 

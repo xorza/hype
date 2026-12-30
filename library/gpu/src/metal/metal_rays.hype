@@ -1,15 +1,14 @@
 //! What rays are sent against, an `MTLAccelerationStructure`.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use data.GpuData
 use driver.{
     BlockHandles, CommandsHandle, Indices, MeshShape, RayHandle, RayNeeds, RayPlaces, RayShape,
 }
 use gpu_error.GpuError
-use memory.{BufferPlace, Kind}
+use memory.BufferPlace
 use metal.metal_builds.Build
 use metal.metal_commands.commands_at
 use metal.metal_driver.{MetalDriver, in_pool}
@@ -72,7 +71,7 @@ pub unsafe fn needs(driver: &MetalDriver, shape: &RayShape) -> RayNeeds {
             size: u64.from(placed.size),
             align: u64.from(placed.align),
             // It is in a heap, as a texture is.
-            kind: Kind.Images(0),
+            kind: .Images(0),
             scratch: u64.from(sizes.buildScratchBufferSize),
         )
     })
@@ -94,7 +93,7 @@ pub unsafe fn new(
             usize.from(offset),
         )
         if made.number == 0 {
-            fail GpuError.OutOfMemory
+            fail .OutOfMemory
         }
         let address = (asked.gpuResourceID.call)(made, asked.gpuResourceID.name).number
         Ok(RayHandle(number: number_of_object(made), address:))

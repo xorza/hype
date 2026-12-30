@@ -229,8 +229,8 @@ impl LangShapes {
 impl LangTraitItem {
     pub fn kind(self: Self) -> DefKind {
         match self.function {
-            Some(_) => DefKind.Fn,
-            None => DefKind.AssocType,
+            Some(_) => .Fn,
+            None => .AssocType,
         }
     }
 }
@@ -241,12 +241,12 @@ test "each lang item is named by its marker" fn(heap: Heap) {
         let item = shapes.item(nth)
         assert(shapes.from_marker(shapes.marker(item)) == Some(item))
     }
-    assert(shapes.from_marker("option") == Some(LangItem.OptionTy))
-    assert(shapes.name(LangItem.OptionTy) == "Option")
+    assert(shapes.from_marker("option") == Some(.OptionTy))
+    assert(shapes.name(.OptionTy) == "Option")
     let wrong = ["Option", "options", ""]
     for name in &wrong {
         assert(shapes.from_marker(*name) is None)
     }
-    assert(shapes.variant_position(LangItem.ResultTy, "Ok") == 0)
-    assert(shapes.variant_position(LangItem.ResultTy, "Err") == 1)
+    assert(shapes.variant_position(.ResultTy, "Ok") == 0)
+    assert(shapes.variant_position(.ResultTy, "Err") == 1)
 }

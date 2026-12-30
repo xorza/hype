@@ -16,7 +16,7 @@ use random.handed.HandedRandom
 use tasks.{Tasks, task}
 use tasks.source.{Side, Source}
 use tasks.task.{Task, spend, this_task}
-use tasks.timers.{Calls, Timer}
+use tasks.timers.Timer
 use tasks.world.{Weather, World}
 
 /// The network of a `World`, between the tasks of its own: `with Net = world.net()`. It is one machine's that has every
@@ -65,7 +65,7 @@ impl WorldNet {
     async fn accepted(self: &Self, listener: usize) -> Result<Accepted, NetError> {
         self.wait_for(
             listener,
-            Side.Read,
+            .Read,
             |_| self.world.network(|network| network.accept(listener)),
         ).await()
     }
@@ -74,7 +74,7 @@ impl WorldNet {
     async fn connected(self: &Self, socket: usize) -> Result<usize, NetError> {
         let is_there = self.wait_for(
             socket,
-            Side.Write,
+            .Write,
             |now| self.world.network(|network| network.connected(socket, now)),
         ).await()
         if is_there is Err(why) {
@@ -94,7 +94,7 @@ async unsafe fn ready(
 ) -> Result<(), NetError> {
     unsafe {
         let scheduler = &*(*task).scheduler
-        mut timer = Timer.new(until_ns, Calls.Source(source))
+        mut timer = Timer.new(until_ns, .Source(source))
         let at: *mut Timer = &mut timer
         // One that is never up costs the clock nothing, and the loop asks for the first of all.
         scheduler.set(at, (*task).worker)
@@ -144,7 +144,7 @@ impl Net for WorldNet {
     async fn read(self: &Self, stream: usize, into: &mut [u8]) -> Result<usize, NetError> {
         self.wait_for(
             stream,
-            Side.Read,
+            .Read,
             |now| self.world.network(|network| network.read(stream, into, now)),
         ).await()
     }
@@ -153,8 +153,8 @@ impl Net for WorldNet {
         let task = self.task().await()
         let source = self.world.network(|network| network.source(stream))
         unsafe {
-            Source.enter(source, Side.Write).await()?
-            defer Source.leave(source, Side.Write)
+            Source.enter(source, .Write).await()?
+            defer Source.leave(source, .Write)
             mut written = 0_usize
             while written < bytes.len() {
                 let now = self.world.now_ns()
@@ -163,7 +163,7 @@ impl Net for WorldNet {
                         written += count
                         spend(task).await()
                     },
-                    .NotBefore(ns) => ready(task, source, Side.Write, ns).await()?,
+                    .NotBefore(ns) => ready(task, source, .Write, ns).await()?,
                 }
             }
             Ok(())
@@ -173,7 +173,7 @@ impl Net for WorldNet {
     async fn write_some(self: &Self, stream: usize, bytes: &[u8]) -> Result<usize, NetError> {
         self.wait_for(
             stream,
-            Side.Write,
+            .Write,
             |now| self.world.network(|network| network.write(stream, bytes, now)),
         ).await()
     }
@@ -181,10 +181,10 @@ impl Net for WorldNet {
     fn try_write(self: &Self, stream: usize, bytes: &[u8]) -> Result<usize, NetError> {
         let source = self.world.network(|network| network.source(stream))
         unsafe {
-            if !Source.try_enter(source, Side.Write) {
+            if !Source.try_enter(source, .Write) {
                 return Ok(0)
             }
-            defer Source.leave(source, Side.Write)
+            defer Source.leave(source, .Write)
             let now = self.world.now_ns()
             match self.world.network(|network| network.write(stream, bytes, now))? {
                 .Done(count) => Ok(count),
@@ -196,7 +196,7 @@ impl Net for WorldNet {
     async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result<Received, NetError> {
         self.wait_for(
             socket,
-            Side.Read,
+            .Read,
             |now| self.world.network(|network| network.receive(socket, into, now)),
         ).await()
     }
@@ -267,7 +267,7 @@ fn asked{Random, Tasks}(heap: Heap, world: &World, bytes: &[u8]) -> Result<Vec<u
         world.run(async || {
             let listener = Net.listen(Address.any(80))?
             defer listener.move().close()
-            let at = Address(ip: Ip.V4([192, 0, 2, 7]), port: 80)
+            let at = Address(ip: .V4([192, 0, 2, 7]), port: 80)
             Tasks.join(
                 async || answer(heap, &listener).await(),
                 async || ask(heap, at, bytes).await(),
@@ -365,7 +365,7 @@ test "a connection by name that is stopped says so" fn{Random, Tasks}(heap: Heap
                 async || Tasks.sleep(Duration.from_ms(5)).await().drop(),
             ).await(),
         )
-        assert(both.left == Err(NetError.Stopped))
+        assert(both.left == Err(.Stopped))
     }
 }
 
@@ -420,7 +420,7 @@ test "a listener that closes cuts who was not accepted" fn{Random, Tasks}(heap: 
             let stream = Net.connect_to(at).await() catch why { panic("${why}") }
             listener.move().close()
             mut byte = [0_u8]
-            assert(stream.read(&mut byte).await() == Err(NetError.Reset))
+            assert(stream.read(&mut byte).await() == Err(.Reset))
             stream.move().close()
         })
     }
@@ -444,7 +444,7 @@ test "a connection is cut now and then, where the weather is so" fn{Tasks}(heap:
             match asked(heap, &World.new(heap, weather), &[1, 2, 3]) {
                 Ok(read) => assert(read.as_slice() == &[1, 2, 3, 1, 2, 3]),
                 Err(why) => {
-                    assert(why == NetError.Reset)
+                    assert(why == .Reset)
                     reset += 1
                 },
             }
@@ -467,7 +467,7 @@ test "who takes a connection is told of an error once, and has it after" fn{Rand
     heap: Heap,
 ) {
     let world = World.new(heap, AT_ONCE)
-    world.fail_accepts(&[NetError.TooManyOpen, NetError.OutOfMemory])
+    world.fail_accepts(&[.TooManyOpen, .OutOfMemory])
     with Net = world.net() {
         world.run(async || {
             let at = Address(ip: named(1), port: 80)
@@ -475,7 +475,7 @@ test "who takes a connection is told of an error once, and has it after" fn{Rand
             defer listener.move().close()
             let stream = Net.connect_to(at).await() catch why { panic("${why}") }
             defer stream.move().close()
-            for error in &[NetError.TooManyOpen, NetError.OutOfMemory] {
+            for error in &[NetError.TooManyOpen, .OutOfMemory] {
                 match listener.accept().await() {
                     Ok(stream) => {
                         stream.move().close()
@@ -501,9 +501,9 @@ test "an address that is silent never answers, and the others do" fn{Random, Tas
             let time = Duration.from_s(1)
             let at = Address(ip: silent, port: 80)
             let late = Tasks.timeout(time, async || Net.connect_to(at).await()).await()
-            assert(error_of(late.move(), |stream| stream.move().close()) == NetError.TimedOut)
+            assert(error_of(late.move(), |stream| stream.move().close()) == .TimedOut)
             assert(world.now_ns() == time.ns)
-            let at = Address(ip: Ip.V4([192, 0, 2, 2]), port: 80)
+            let at = Address(ip: .V4([192, 0, 2, 2]), port: 80)
             let there = Tasks.timeout(time, async || Net.connect_to(at).await()).await()
             let stream = there.move() catch why { panic("${why}") }
             stream.move().close()
@@ -518,7 +518,7 @@ test "what is written at once waits for no room and no other task" fn{Tasks}(hea
             world.run(async || {
                 let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
                 defer listener.move().close()
-                let to = Address(ip: Ip.V4([192, 0, 2, 7]), port: 80)
+                let to = Address(ip: .V4([192, 0, 2, 7]), port: 80)
                 let near = Net.connect_to(to).await() catch why { panic("${why}") }
                 defer near.move().close()
                 let far = listener.accept().await() catch why { panic("${why}") }
@@ -567,7 +567,7 @@ test "a name has the addresses it was given" fn{Random, Tasks}(heap: Heap) {
     let world = World.new(heap, Weather.USUAL)
     let one = Ip.V4([192, 0, 2, 1])
     let other = Ip.V4([192, 0, 2, 2])
-    world.name("db.example", &[Ip.V4([192, 0, 2, 9])])
+    world.name("db.example", &[.V4([192, 0, 2, 9])])
     // The name that ends in a dot is the same one, and so is an address of IPv4 written as IPv6.
     let wide = Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 192, 0, 2, 2])
     world.name("DB.example.", &[one, wide])
@@ -583,13 +583,10 @@ test "a name has the addresses it was given" fn{Random, Tasks}(heap: Heap) {
             let stream = Net.connect(heap, "db.example", 80).await() catch why { panic("${why}") }
             assert(stream.peer() == Address(ip: other, port: 80))
             stream.move().close()
-            assert(
-                error_of(Net.listen(Address.any(80)), |it| it.move().close()) ==
-                    NetError.AddressInUse,
-            )
+            assert(error_of(Net.listen(Address.any(80)), |it| it.move().close()) == .AddressInUse)
             listener.move().close()
             let gone = Net.connect(heap, "db.example", 80).await()
-            assert(error_of(gone.move(), |it| it.move().close()) == NetError.Refused)
+            assert(error_of(gone.move(), |it| it.move().close()) == .Refused)
         })
     }
 }
@@ -711,7 +708,7 @@ test "what a library opened is its caller's to use, in a run for each" fn{Random
                                 (nth <= 3).then(|| nth)
                             },
                             async |nth| {
-                                let to = Address(ip: Ip.V4([192, 0, 2, 7]), port: 80)
+                                let to = Address(ip: .V4([192, 0, 2, 7]), port: 80)
                                 let read = ask_byte(to, nth).await() catch why { panic("${why}") }
                                 assert(read == nth * 2)
                                 sum.add(u32.from(read)).drop()
@@ -823,12 +820,9 @@ test "a path is taken while who listens there does" fn{Random, Tasks}(heap: Heap
     with Net = world.net() {
         world.run(async || {
             let listener = Net.listen_at("/run/app") catch why { panic("${why}") }
-            assert(
-                error_of(Net.listen_at("/run/app"), |it| it.move().close()) ==
-                    NetError.AddressInUse,
-            )
+            assert(error_of(Net.listen_at("/run/app"), |it| it.move().close()) == .AddressInUse)
             let nobody = Net.connect_at("/run/other").await()
-            assert(error_of(nobody.move(), |it| it.move().close()) == NetError.Refused)
+            assert(error_of(nobody.move(), |it| it.move().close()) == .Refused)
             let (left: near, right: far) = Tasks.join(
                 async || Net.connect_at("/run/app").await() catch why { panic("${why}") },
                 async || listener.accept().await() catch why { panic("${why}") },

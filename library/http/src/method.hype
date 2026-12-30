@@ -28,14 +28,14 @@ export enum Method {
 export struct OtherMethod { bytes: Array<u8, 24>, length: u8 }
 
 comptime NAMED: Array<(name: &Str, method: Method), 8> = [
-    (name: "GET", method: Method.Get),
-    (name: "HEAD", method: Method.Head),
-    (name: "POST", method: Method.Post),
-    (name: "PUT", method: Method.Put),
-    (name: "PATCH", method: Method.Patch),
-    (name: "DELETE", method: Method.Delete),
-    (name: "OPTIONS", method: Method.Options),
-    (name: "TRACE", method: Method.Trace),
+    (name: "GET", method: .Get),
+    (name: "HEAD", method: .Head),
+    (name: "POST", method: .Post),
+    (name: "PUT", method: .Put),
+    (name: "PATCH", method: .Patch),
+    (name: "DELETE", method: .Delete),
+    (name: "OPTIONS", method: .Options),
+    (name: "TRACE", method: .Trace),
 ]
 
 impl Method {
@@ -47,10 +47,10 @@ impl Method {
         }
         mut bytes = Array<u8, 24>.filled(0)
         if !is_token(name) || name.len() > bytes.len() || name == "CONNECT".as_bytes() {
-            fail Malformed.UnknownMethod
+            fail .UnknownMethod
         }
         bytes.as_mut_slice()[..name.len()].copy_from(name)
-        Ok(Method.Other(OtherMethod(bytes:, length: u8.wrapping_from(name.len()))))
+        Ok(.Other(OtherMethod(bytes:, length: u8.wrapping_from(name.len()))))
     }
 
     export fn as_str(self: &Self) -> &Str {
@@ -103,7 +103,7 @@ test "a method is what its name says" {
         assert(method.as_str() == *name)
     }
     for name in &["", "CONNECT", "A B", "GET ", "ABCDEFGHIJKLMNOPQRSTUVWXY"] {
-        assert(Method.parse(*name) == Err(Malformed.UnknownMethod))
+        assert(Method.parse(*name) == Err(.UnknownMethod))
     }
     assert(Method.Put.is_idempotent())
     assert(!Method.Post.is_idempotent())

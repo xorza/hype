@@ -56,13 +56,13 @@ test "of many addresses the first of each kind are kept, each in its plain form"
     for nth in 0..20_u8 {
         mut wide = Array<u8, 16>.filled(0)
         wide[15] = nth
-        addresses.add(Ip.V6(wide))
+        addresses.add(.V6(wide))
         // `::ffff:192.0.2.n`
-        addresses.add(Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 192, 0, 2, nth]))
+        addresses.add(.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 192, 0, 2, nth]))
     }
     let kept = addresses.as_slice()
     assert(kept.len() == 32)
-    assert(kept[0] == Ip.V6(Array.filled(0)))
-    assert(kept[1] == Ip.V4([192, 0, 2, 0]))
-    assert(kept[31] == Ip.V4([192, 0, 2, 15]))
+    assert(kept[0] == .V6(Array.filled(0)))
+    assert(kept[1] == .V4([192, 0, 2, 0]))
+    assert(kept[31] == .V4([192, 0, 2, 15]))
 }

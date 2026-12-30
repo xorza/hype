@@ -3,7 +3,7 @@ use program.Program
 use program.def.DefId
 use program.lazy.Lazy
 use program.reported.Reported
-use program.ty.{Arg, ArgsId, Marks, ParamTy, TyId, TyKind}
+use program.ty.{Arg, ArgsId, Marks, ParamTy, TyId}
 use source.location.Location
 use syntax.node.NodeId
 use value.{Value, ValueTy}
@@ -105,9 +105,8 @@ pub comptime NOT_HELD: Held = Held(by_value: false, invariant: false, lent: fals
 pub fn param_arg(program: &mut Program, generics: Run, nth: usize) -> Result<Arg, Reported> {
     let param = program.defs.generic_params[generics.start() + nth]
     Ok(match param.kind {
-        .Ty(marks:, ..) => Arg.Ty(
-            program.types.intern(TyKind.Param(ParamTy(index: nth, name: param.name, marks:))),
-        ),
+        .Ty(marks:, ..) =>
+            .Ty(program.types.intern(.Param(ParamTy(index: nth, name: param.name, marks:)))),
         .Value(ty) => {
             let value = Value.Param(index: nth, name: param.name, ty: ty?)
             Arg.Value(program.types.values.intern(value))

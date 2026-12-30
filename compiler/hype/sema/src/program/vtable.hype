@@ -6,7 +6,7 @@ use collections.table.SideTable
 use core.ops.Index
 use program.Program
 use program.instance.InstanceId
-use program.ty.{DynTy, FnHead, FnTy, TyId, TyKind}
+use program.ty.{DynTy, FnHead, FnTy, TyId}
 use program.types.Types
 
 export comptime VTableId = Id<VTable>
@@ -97,7 +97,7 @@ impl Tables {
         }
         upcasts.to.push(to)
         for table in &self.ids {
-            if types[table.of] == TyKind.Dyn(from) {
+            if types[table.of] == .Dyn(from) {
                 made.push(table.ty)
             }
         }

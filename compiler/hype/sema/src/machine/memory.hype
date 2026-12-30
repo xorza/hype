@@ -103,7 +103,7 @@ impl Memory {
     /// reaches nothing from here.
     local fn leave(self: &mut Self, first: usize) {
         for nth in first..self.stack.live_count {
-            self.end_life(Base.Stack(SlotId.new(nth)))
+            self.end_life(.Stack(SlotId.new(nth)))
         }
         self.stack.leave(first)
     }
@@ -169,7 +169,7 @@ impl Memory {
     /// What a pointer written as `word` points to.
     fn pointer_of(self: &Self, word: u64) -> Pointer {
         let identity = word >> 32
-        let base = *(self.named.get(&u32.from(identity)) else &Base.Ended)
+        let base = *(self.named.get(&u32.from(identity)) else &.Ended)
         let life = match base {
             .Stack(_) | .Heap(_) => self.slot(base).life,
             .Ended => identity,
@@ -181,7 +181,7 @@ impl Memory {
     /// Where a live slot of the calls starts, in its life now.
     local fn start(self: &Self, slot: SlotId) -> Pointer {
         assert(slot.index() < self.stack.live_count)
-        Pointer(base: Base.Stack(slot), life: self.stack.slots[slot.index()].life, offset: 0)
+        Pointer(base: .Stack(slot), life: self.stack.slots[slot.index()].life, offset: 0)
     }
 
     /// Begins a block of the heap of `layout`, none of its bytes set, where the heap has
@@ -210,7 +210,7 @@ impl Memory {
         block.slot.size = layout.size
         block.slot.align = layout.align
         block.slot.life = life
-        Ok(Pointer(base: Base.Heap(id), life:, offset: 0))
+        Ok(Pointer(base: .Heap(id), life:, offset: 0))
     }
 
     /// Ends the block of the heap `at` is the start of, which [`heap_alloc`] began with
@@ -221,11 +221,11 @@ impl Memory {
         self.range(at, 0)?.drop()
         let id = match at.base {
             .Heap(id) => id,
-            _ => fail Undefined.FreeMismatch,
+            _ => fail .FreeMismatch,
         }
         let block = &self.heap[id.index()].slot
         if at.offset != 0 || block.size != layout.size || block.align != layout.align {
-            fail Undefined.FreeMismatch
+            fail .FreeMismatch
         }
         self.heap_bytes -= layout.size + BLOCK_BYTES
         self.end_life(at.base)
@@ -242,7 +242,7 @@ impl Memory {
     /// Ends what a live slot of the calls holds, and begins its next life: none of its bytes is
     /// set, and a pointer to it reaches nothing.
     local fn renew(self: &mut Self, slot: SlotId) {
-        self.end_life(Base.Stack(slot))
+        self.end_life(.Stack(slot))
         let life = self.begin_life()
         self.stack.renew(slot, life)
         self.work += self.stack.slots[slot.index()].size
@@ -316,22 +316,22 @@ impl Memory {
     /// `at`'s life has not ended.
     fn range(self: &Self, at: Pointer, size: u64) -> Result<Run, Undefined> {
         let start = match at.base {
-            .Number => if size == 0 { return Ok(Run.new(0, 0)) } else { fail Undefined.NoPointer },
-            .Ended => fail Undefined.Dead,
+            .Number => if size == 0 { return Ok(Run.new(0, 0)) } else { fail .NoPointer },
+            .Ended => fail .Dead,
             .Text(_) | .Global(_) => 0_usize,
             .Stack(_) | .Heap(_) => {
                 // A stack's slot past the live ones keeps the life it ended in.
                 let is_ended = at.base is .Stack(slot) && slot.index() >= self.stack.live_count
                 let slot = self.slot(at.base)
                 if is_ended || slot.life != at.life {
-                    fail Undefined.Dead
+                    fail .Dead
                 }
                 slot.start
             },
         }
         let held = self.size(at.base)
         if at.offset > held || size > held - at.offset {
-            fail Undefined.OutOfBounds
+            fail .OutOfBounds
         }
         // Both are inside a buffer, whose length is a `usize`.
         let start = start + usize.from(at.offset)
@@ -342,7 +342,7 @@ impl Memory {
     fn written(self: &Self, at: Pointer, size: u64) -> Result<Run, Undefined> {
         let range = self.range(at, size)?
         if size > 0 && at.base is .Text(_) | .Global(_) {
-            fail Undefined.ReadOnly
+            fail .ReadOnly
         }
         Ok(range)
     }
@@ -355,13 +355,11 @@ impl Memory {
             Some(marks) => for mark in &marks[range.start()..range.end()] {
                 match *mark {
                     .Number => { },
-                    .Unset => fail Undefined.Unset,
-                    .OfPointer(_) => fail Undefined.PointerRead,
+                    .Unset => fail .Unset,
+                    .OfPointer(_) => fail .PointerRead,
                 }
             },
-            None => if !Memory.links_in(self.program, at, size).is_empty() {
-                fail Undefined.PointerRead
-            },
+            None => if !Memory.links_in(self.program, at, size).is_empty() { fail .PointerRead },
         }
         Ok(&self.bytes_of(at.base)[range.start()..range.end()])
     }
@@ -388,9 +386,9 @@ impl Memory {
     /// it, and the slot's start is aligned to it at the least.
     local fn aligned(self: &Self, at: Pointer, align: u64) -> Result<(), Undefined> {
         self.range(at, 0)?.drop()
-        let is_aligned = at.base == Base.Number || self.align(at) >= align
+        let is_aligned = at.base == .Number || self.align(at) >= align
         if !is_aligned || at.offset % align != 0 {
-            fail Undefined.Misaligned
+            fail .Misaligned
         }
         Ok(())
     }
@@ -408,16 +406,16 @@ impl Memory {
             return Ok(at)
         }
         self.range(at, 0)?.drop()
-        if at.base == Base.Number {
-            fail Undefined.NoPointer
+        if at.base == .Number {
+            fail .NoPointer
         }
-        let bytes = bytes else { fail Undefined.OutOfBounds }
+        let bytes = bytes else { fail .OutOfBounds }
         let room = match step {
             .Forward => self.size(at.base) - at.offset,
             .Back => at.offset,
         }
         if bytes > room {
-            fail Undefined.OutOfBounds
+            fail .OutOfBounds
         }
         let offset = match step {
             .Forward => at.offset + bytes,
@@ -431,10 +429,10 @@ impl Memory {
         self.range(pointer, 0)?.drop()
         self.range(origin, 0)?.drop()
         if pointer.base != origin.base ||
-                pointer.base == Base.Number && pointer.offset != origin.offset {
-            fail Undefined.Apart
+                pointer.base == .Number && pointer.offset != origin.offset {
+            fail .Apart
         }
-        if pointer.base == Base.Number {
+        if pointer.base == .Number {
             return Ok(0)
         }
         // Both are inside one slot, below the memory's bound.
@@ -463,7 +461,7 @@ impl Memory {
         // Those of a reference in data are zeros there.
         if self.marks_of(at.base) is Some(marks) {
             for nth in 0..out.len() {
-                if marks[range.start() + nth] != Mark.Number {
+                if marks[range.start() + nth] != .Number {
                     out[nth] = 0
                 }
             }
@@ -492,8 +490,8 @@ impl Memory {
     local fn data_at(self: &Self, at: Pointer) -> Result<Option<LinkTarget>, Undefined> {
         self.range(at, 0)?.drop()
         Ok(match at.base {
-            .Text(text) => Some(LinkTarget.Text(text)),
-            .Global(global) => Some(LinkTarget.Global(global)),
+            .Text(text) => Some(.Text(text)),
+            .Global(global) => Some(.Global(global)),
             .Stack(_) | .Heap(_) | .Ended | .Number => None,
         })
     }
@@ -517,13 +515,13 @@ impl Memory {
                 let variant = self.read(at.moved(offset)?, Scalar.Int(tag).size())?
                 let variant = usize.from(variant)
                 if variant >= variants_of(program, ty).len() {
-                    fail Undefined.Invalid
+                    fail .Invalid
                 }
                 Ok(variant)
             },
             .Hidden(tag) => {
                 let at = at.moved(tag.spare.offset)?
-                if tag.spare.scalar == Scalar.Pointer && !self.read_pointer(at)?.is_number() {
+                if tag.spare.scalar == .Pointer && !self.read_pointer(at)?.is_number() {
                     return Ok(tag.holder)
                 }
                 Ok(tag.variant(self.read(at, tag.spare.scalar.size())?))
@@ -558,7 +556,7 @@ impl Memory {
                 for nth in 0..marks.len() {
                     let due = if is_pointer { Mark.OfPointer(u3.from(nth)) } else { Mark.Number }
                     if marks[nth] != due {
-                        fail if marks[nth] == Mark.Unset {
+                        fail if marks[nth] == .Unset {
                             Undefined.Unset
                         } else {
                             Undefined.NoPointer
@@ -571,7 +569,7 @@ impl Memory {
                 let links = Memory.links_in(self.program, at, POINTER_SIZE)
                 if links.first() is Some(link) {
                     if link.at != at.offset {
-                        fail Undefined.NoPointer
+                        fail .NoPointer
                     }
                     return Ok(Pointer.into_data(link.target, link.offset))
                 }
@@ -583,7 +581,7 @@ impl Memory {
             if is_pointer {
                 self.pointer_of(word)
             } else {
-                Pointer(base: Base.Number, life: 0, offset: word)
+                Pointer(base: .Number, life: 0, offset: word)
             },
         )
     }

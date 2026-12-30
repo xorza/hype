@@ -1,10 +1,9 @@
 //! All there is of a session on Windows.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.mem.replace
 use core.target
-use core.target.Os
 use event.Event
 use inbox.{FOREIGN, Inbox}
 use placed.end_placed
@@ -113,7 +112,7 @@ impl State {
                 if at is Some(at) {
                     (*state).choosers.remove(at).end()
                 }
-                (*state).inbox.events.push_back(Event.FilesChosen(window:, paths: paths.move()))
+                (*state).inbox.events.push_back(.FilesChosen(window:, paths: paths.move()))
             }
         }
     }

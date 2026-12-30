@@ -5,12 +5,12 @@ use core.sync.{Atomic, Mutex}
 use erased.Erased
 use platform.threads
 use runtime
-use tasks.idle.{Idle, Standing, Wake}
+use tasks.idle.{Idle, Standing}
 use tasks.poller.Poller
 use tasks.ready.{Popped, Ready}
 use tasks.run.resume
 use tasks.scheduler.Scheduler
-use tasks.task.{BUDGET, Task, TaskState, is_at}
+use tasks.task.{BUDGET, Task, is_at}
 use tasks.timers.{NEVER, Timers}
 use thread_start.{Placed, PlacedWork, ThreadStart}
 
@@ -144,7 +144,7 @@ impl Worker {
         unsafe {
             (*task).worker = worker
             (*task).budget = budget
-            (*task).state.store(TaskState.Running)
+            (*task).state.store(.Running)
             if resume((*task).job.get(), task.cast()) {
                 let is_of_main = (*task).is_of_main
                 if !is_of_main {
@@ -157,8 +157,8 @@ impl Worker {
                 (*(*worker).scheduler).set(&mut (*deadline).timer, worker)
             }
             // Once it waits, whoever calls it may have it end before this line does.
-            if (*task).state.compare_swap(TaskState.Running, TaskState.Waiting) is Err(_) {
-                (*task).state.store(TaskState.Queued)
+            if (*task).state.compare_swap(.Running, .Waiting) is Err(_) {
+                (*task).state.store(.Queued)
                 let is_behind = Worker.with_ready(worker, |ready| unsafe {
                     let is_behind = !ready.is_empty()
                     ready.queue.push(task)
@@ -326,12 +326,12 @@ test "a task that was woken is any worker's to run once the one that woke it did
 
 test "a worker that takes several tasks of another has one that waits look for the rest" {
     unsafe {
-        mut standings = [Standing.Busy, Standing.Busy, Standing.Busy]
+        mut standings = [Standing.Busy, .Busy, .Busy]
         mut idle = Idle.new(standings.as_mut_slice().as_mut_ptr(), 3)
         // The first two run something, and the third waits by its signal, as another has the poller.
         for nth in 1..3_usize {
-            assert(idle.call_any() == Wake.Start(nth))
-            assert(idle.found(nth, false) == Wake.Nobody)
+            assert(idle.call_any() == .Start(nth))
+            assert(idle.found(nth, false) == .Nobody)
         }
         assert(idle.take_poller(0))
         idle.enter(2)

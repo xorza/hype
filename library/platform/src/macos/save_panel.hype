@@ -1,9 +1,8 @@
 //! What is used of AppKit's panels for files, by the names of their headers.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use macos.objective_c.{BlockDescriptor, Id, Method, MethodTable, Selector}
 
 /// What is called once the person is done with a panel, a [block](https://clang.llvm.org/docs/Block-ABI-Apple.html). As one with no

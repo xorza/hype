@@ -3,15 +3,15 @@
 
 use compress.adler32.Adler32
 use core.cmp.min
-use entry.{Entry, EntryKind}
+use entry.Entry
 use std.time.Time
 use suite.{Case, change, show}
-use tar.head.{Head, Kind, More}
+use tar.head.{Head, Kind}
 use tar.test_data.{MADE, PROGRAMS}
 use tar_reader.TarReader
 use tar_writer.{TarWriter, lines_of}
 use zip.Zip
-use zip_writer.{ZipMethod, ZipWriter}
+use zip_writer.ZipWriter
 
 /// A line for each entry, with the sum of its bytes, and how it ends, where at most `len` bytes are given at once.
 pub fn told(heap: Heap, bytes: &[u8], len: usize) -> String {
@@ -135,10 +135,10 @@ test "a file is as long as its number of 64 bits says" fn(heap: Heap) {
         modified_s: 0,
         is_program: false,
     )
-    head(Kind.More(More.Lines), 22).write(&mut out)
+    head(.More(.Lines), 22).write(&mut out)
     out.push_all(&lines)
     out.resize(1024, 0)
-    head(Kind.File, 0).write(&mut out)
+    head(.File, 0).write(&mut out)
 
     mut reader = TarReader.new(heap)
     let step = reader.step(&out) catch _ { panic("it is right") }
@@ -188,7 +188,7 @@ test "what is written with nothing said of it" fn(heap: Heap) {
     mut writer = TarWriter.new(heap)
     writer.add(&Entry(name: String.from(heap, "a")), "text".as_bytes())
     writer.add(&Entry(name: String.from(heap, "run"), is_program: true), "".as_bytes())
-    writer.add(&Entry(name: String.from(heap, "folder"), kind: EntryKind.Folder), "".as_bytes())
+    writer.add(&Entry(name: String.from(heap, "folder"), kind: .Folder), "".as_bytes())
     // One byte more than a head has room for, each time before and after 1970 and 2242.
     for (len:, s:, ns:) in &[
         (len: 100_usize, s: (1_i64 << 33) - 1, ns: 0_u32),
@@ -255,7 +255,7 @@ test "whatever comes in whatever pieces, it is as the whole and is written again
     }
     let read = entries(heap, bytes)
     mut as_tar = TarWriter.new(heap)
-    mut as_zip = ZipWriter.new(heap, ZipMethod.Stored)
+    mut as_zip = ZipWriter.new(heap, .Stored)
     mut names = Set<String>.new(heap)
     for (entry:, bytes:) in read.iter() {
         as_tar.add(entry, bytes)

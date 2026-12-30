@@ -7,8 +7,7 @@ use protocol.Failure
 use serial.encode.Encode
 use serial.json
 use serial.json.value.Json
-use serial.layout.Layout
-use serial.name.{JsonNames, JsonOmit, Spelling}
+use serial.name.{JsonNames, JsonOmit}
 use source.source_file.SourceFile
 
 comptime VERSION: &Str = "2.0"
@@ -30,7 +29,7 @@ struct Request<I, T> { jsonrpc: &Str, id: I, method: &Str, @JsonOmit params: Opt
 
 /// Appends the message `value` to `out`.
 fn say<T: Encode>(heap: Heap, value: &T, out: &mut String) {
-    let text = json.write(heap, value, Layout.OneLine) catch _ {
+    let text = json.write(heap, value, .OneLine) catch _ {
         panic("no number of the protocol is a float")
     }
     write_message(&text, out)
@@ -81,7 +80,7 @@ pub struct FilePlace { pub uri: String, pub range: Range }
 
 /// A `TextEdit`.
 @derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 pub struct Edit { pub range: Range, pub new_text: String }
 
 pub fn edit(heap: Heap, source: &SourceFile, edit: &TextEdit, encoding: Encoding) -> Edit {

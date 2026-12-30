@@ -101,7 +101,7 @@ impl HandshakeHash {
 test "messages are hashed the same before and after their hash is known" fn(heap: Heap) {
     mut buffer = HandshakeHashBuffer.new(heap)
     buffer.add("hello".as_bytes())
-    mut hash = buffer.move().start_hash(HashAlgorithm.Sha256)
+    mut hash = buffer.move().start_hash(.Sha256)
     let of_first = hash.current_hash()
     assert(of_first.as_slice() == HashAlgorithm.Sha256.hash("hello".as_bytes()).as_slice())
     hash.add("world".as_bytes())
@@ -116,20 +116,20 @@ test "the messages are kept until they are taken, where they are asked for" fn(h
         buffer.add(&[1, 2])
         buffer
     }
-    mut hash = start().start_hash_and_keep(HashAlgorithm.Sha256)
+    mut hash = start().start_hash_and_keep(.Sha256)
     hash.add(&[3])
     let kept = hash.take_messages() else { panic("they are kept") }
     assert(kept.as_slice() == &[1, 2, 3])
     hash.add(&[4])
     assert(hash.take_messages() is None)
     assert(hash.current_hash().as_slice() == HashAlgorithm.Sha256.hash(&[1, 2, 3, 4]).as_slice())
-    assert(start().start_hash(HashAlgorithm.Sha256).take_messages() is None)
+    assert(start().start_hash(.Sha256).take_messages() is None)
 }
 
 test "the messages before a retry are one of their hash" fn(heap: Heap) {
     mut buffer = HandshakeHashBuffer.new(heap)
     buffer.add("hello".as_bytes())
-    let retried = buffer.move().start_hash(HashAlgorithm.Sha384).into_hrr_buffer(heap)
+    let retried = buffer.move().start_hash(.Sha384).into_hrr_buffer(heap)
     let hash = HashAlgorithm.Sha384.hash("hello".as_bytes())
     // Of type 254, with the length in three bytes.
     assert(&retried.buffer[..4] == &[254, 0, 0, 48])

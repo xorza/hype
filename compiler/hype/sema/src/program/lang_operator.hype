@@ -2,7 +2,6 @@
 
 use program.lang.{LangItem, PieceKind}
 use program.ty.TyKind
-use syntax.number_type.{FloatType, IntType}
 use value.bin_op.BinOp
 
 /// A function of a library's trait that the compiler supplies for a number or a `bool`, which
@@ -38,78 +37,78 @@ pub enum LangOperator {
 pub struct OperatorMethod { pub item: LangItem, pub name: &Str }
 
 comptime LANG_OPERATORS: Array<LangOperator, 33> = [
-    LangOperator.Binary(BinOp.Add),
-    LangOperator.Binary(BinOp.Sub),
-    LangOperator.Binary(BinOp.Mul),
-    LangOperator.Binary(BinOp.Div),
-    LangOperator.Binary(BinOp.Rem),
-    LangOperator.Binary(BinOp.BitAnd),
-    LangOperator.Binary(BinOp.BitOr),
-    LangOperator.Binary(BinOp.BitXor),
-    LangOperator.Binary(BinOp.Shl),
-    LangOperator.Binary(BinOp.Shr),
-    LangOperator.Binary(BinOp.Eq),
-    LangOperator.Binary(BinOp.Ne),
-    LangOperator.Binary(BinOp.Lt),
-    LangOperator.Binary(BinOp.Le),
-    LangOperator.Binary(BinOp.Gt),
-    LangOperator.Binary(BinOp.Ge),
-    LangOperator.Assign(BinOp.Add),
-    LangOperator.Assign(BinOp.Sub),
-    LangOperator.Assign(BinOp.Mul),
-    LangOperator.Assign(BinOp.Div),
-    LangOperator.Assign(BinOp.Rem),
-    LangOperator.Assign(BinOp.BitAnd),
-    LangOperator.Assign(BinOp.BitOr),
-    LangOperator.Assign(BinOp.BitXor),
-    LangOperator.Assign(BinOp.Shl),
-    LangOperator.Assign(BinOp.Shr),
-    LangOperator.Neg,
-    LangOperator.Not,
-    LangOperator.Cmp,
-    LangOperator.Show,
-    LangOperator.Parse,
-    LangOperator.Hash,
-    LangOperator.IntoIter,
+    .Binary(.Add),
+    .Binary(.Sub),
+    .Binary(.Mul),
+    .Binary(.Div),
+    .Binary(.Rem),
+    .Binary(.BitAnd),
+    .Binary(.BitOr),
+    .Binary(.BitXor),
+    .Binary(.Shl),
+    .Binary(.Shr),
+    .Binary(.Eq),
+    .Binary(.Ne),
+    .Binary(.Lt),
+    .Binary(.Le),
+    .Binary(.Gt),
+    .Binary(.Ge),
+    .Assign(.Add),
+    .Assign(.Sub),
+    .Assign(.Mul),
+    .Assign(.Div),
+    .Assign(.Rem),
+    .Assign(.BitAnd),
+    .Assign(.BitOr),
+    .Assign(.BitXor),
+    .Assign(.Shl),
+    .Assign(.Shr),
+    .Neg,
+    .Not,
+    .Cmp,
+    .Show,
+    .Parse,
+    .Hash,
+    .IntoIter,
 ]
 
 impl LangOperator {
     /// The trait and the name of its function, where the operator has one.
     pub fn method(self: Self) -> Option<OperatorMethod> {
         Some(match self {
-            .Binary(.Add) => OperatorMethod(item: LangItem.Add, name: "add"),
-            .Binary(.Sub) => OperatorMethod(item: LangItem.Sub, name: "sub"),
-            .Binary(.Mul) => OperatorMethod(item: LangItem.Mul, name: "mul"),
-            .Binary(.Div) => OperatorMethod(item: LangItem.Div, name: "div"),
-            .Binary(.Rem) => OperatorMethod(item: LangItem.Rem, name: "rem"),
-            .Binary(.BitAnd) => OperatorMethod(item: LangItem.BitAnd, name: "bit_and"),
-            .Binary(.BitOr) => OperatorMethod(item: LangItem.BitOr, name: "bit_or"),
-            .Binary(.BitXor) => OperatorMethod(item: LangItem.BitXor, name: "bit_xor"),
-            .Binary(.Shl) => OperatorMethod(item: LangItem.Shl, name: "shl"),
-            .Binary(.Shr) => OperatorMethod(item: LangItem.Shr, name: "shr"),
-            .Binary(.Eq) => OperatorMethod(item: LangItem.Eq, name: "eq"),
-            .Binary(.Ne) => OperatorMethod(item: LangItem.Eq, name: "ne"),
-            .Binary(.Lt) => OperatorMethod(item: LangItem.Ord, name: "lt"),
-            .Binary(.Le) => OperatorMethod(item: LangItem.Ord, name: "le"),
-            .Binary(.Gt) => OperatorMethod(item: LangItem.Ord, name: "gt"),
-            .Binary(.Ge) => OperatorMethod(item: LangItem.Ord, name: "ge"),
-            .Assign(.Add) => OperatorMethod(item: LangItem.AddAssign, name: "add_assign"),
-            .Assign(.Sub) => OperatorMethod(item: LangItem.SubAssign, name: "sub_assign"),
-            .Assign(.Mul) => OperatorMethod(item: LangItem.MulAssign, name: "mul_assign"),
-            .Assign(.Div) => OperatorMethod(item: LangItem.DivAssign, name: "div_assign"),
-            .Assign(.Rem) => OperatorMethod(item: LangItem.RemAssign, name: "rem_assign"),
-            .Assign(.BitAnd) => OperatorMethod(item: LangItem.BitAndAssign, name: "bit_and_assign"),
-            .Assign(.BitOr) => OperatorMethod(item: LangItem.BitOrAssign, name: "bit_or_assign"),
-            .Assign(.BitXor) => OperatorMethod(item: LangItem.BitXorAssign, name: "bit_xor_assign"),
-            .Assign(.Shl) => OperatorMethod(item: LangItem.ShlAssign, name: "shl_assign"),
-            .Assign(.Shr) => OperatorMethod(item: LangItem.ShrAssign, name: "shr_assign"),
-            .Neg => OperatorMethod(item: LangItem.Neg, name: "neg"),
-            .Not => OperatorMethod(item: LangItem.Not, name: "not"),
-            .Cmp => OperatorMethod(item: LangItem.Ord, name: "cmp"),
-            .Show => OperatorMethod(item: LangItem.Show, name: "show"),
-            .Parse => OperatorMethod(item: LangItem.Parse, name: "parse"),
-            .Hash => OperatorMethod(item: LangItem.Hash, name: "hash"),
-            .IntoIter => OperatorMethod(item: LangItem.IntoIterator, name: "into_iter"),
+            .Binary(.Add) => OperatorMethod(item: .Add, name: "add"),
+            .Binary(.Sub) => OperatorMethod(item: .Sub, name: "sub"),
+            .Binary(.Mul) => OperatorMethod(item: .Mul, name: "mul"),
+            .Binary(.Div) => OperatorMethod(item: .Div, name: "div"),
+            .Binary(.Rem) => OperatorMethod(item: .Rem, name: "rem"),
+            .Binary(.BitAnd) => OperatorMethod(item: .BitAnd, name: "bit_and"),
+            .Binary(.BitOr) => OperatorMethod(item: .BitOr, name: "bit_or"),
+            .Binary(.BitXor) => OperatorMethod(item: .BitXor, name: "bit_xor"),
+            .Binary(.Shl) => OperatorMethod(item: .Shl, name: "shl"),
+            .Binary(.Shr) => OperatorMethod(item: .Shr, name: "shr"),
+            .Binary(.Eq) => OperatorMethod(item: .Eq, name: "eq"),
+            .Binary(.Ne) => OperatorMethod(item: .Eq, name: "ne"),
+            .Binary(.Lt) => OperatorMethod(item: .Ord, name: "lt"),
+            .Binary(.Le) => OperatorMethod(item: .Ord, name: "le"),
+            .Binary(.Gt) => OperatorMethod(item: .Ord, name: "gt"),
+            .Binary(.Ge) => OperatorMethod(item: .Ord, name: "ge"),
+            .Assign(.Add) => OperatorMethod(item: .AddAssign, name: "add_assign"),
+            .Assign(.Sub) => OperatorMethod(item: .SubAssign, name: "sub_assign"),
+            .Assign(.Mul) => OperatorMethod(item: .MulAssign, name: "mul_assign"),
+            .Assign(.Div) => OperatorMethod(item: .DivAssign, name: "div_assign"),
+            .Assign(.Rem) => OperatorMethod(item: .RemAssign, name: "rem_assign"),
+            .Assign(.BitAnd) => OperatorMethod(item: .BitAndAssign, name: "bit_and_assign"),
+            .Assign(.BitOr) => OperatorMethod(item: .BitOrAssign, name: "bit_or_assign"),
+            .Assign(.BitXor) => OperatorMethod(item: .BitXorAssign, name: "bit_xor_assign"),
+            .Assign(.Shl) => OperatorMethod(item: .ShlAssign, name: "shl_assign"),
+            .Assign(.Shr) => OperatorMethod(item: .ShrAssign, name: "shr_assign"),
+            .Neg => OperatorMethod(item: .Neg, name: "neg"),
+            .Not => OperatorMethod(item: .Not, name: "not"),
+            .Cmp => OperatorMethod(item: .Ord, name: "cmp"),
+            .Show => OperatorMethod(item: .Show, name: "show"),
+            .Parse => OperatorMethod(item: .Parse, name: "parse"),
+            .Hash => OperatorMethod(item: .Hash, name: "hash"),
+            .IntoIter => OperatorMethod(item: .IntoIterator, name: "into_iter"),
             .Binary(.AddWrapping | .SubWrapping | .MulWrapping) | .Assign(..) => return None,
         })
     }
@@ -117,8 +116,8 @@ impl LangOperator {
     /// The library's function that a call of it on such a type runs, of that type alone, where one does.
     pub fn runs(self: Self) -> Option<LangItem> {
         match self {
-            .Parse => Some(LangItem.ParseNumber),
-            .Hash => Some(LangItem.HashNumber),
+            .Parse => Some(.ParseNumber),
+            .Hash => Some(.HashNumber),
             _ => None,
         }
     }
@@ -158,22 +157,22 @@ impl LangOperator {
         let is_float = ty is .Float(..)
         match self {
             .Show => PieceKind.of(ty) is Some(_),
-            .Cmp => is_int || ty == TyKind.Char,
+            .Cmp => is_int || ty == .Char,
             .Parse => is_int || is_float,
-            .Hash => is_int || ty == TyKind.Char || ty == TyKind.Bool,
+            .Hash => is_int || ty == .Char || ty == .Bool,
             // Which types are iterators, impls say: `is_iterator`.
             .IntoIter => false,
             .Neg => match ty {
                 .Int(ty) => ty.is_signed(),
                 _ => is_float,
             },
-            .Not => is_int || ty == TyKind.Bool,
+            .Not => is_int || ty == .Bool,
             .Binary(op) | .Assign(op) => match op.operands() {
                 .Numbers => is_int || is_float,
                 .Integers => is_int,
                 // A float has the comparison and not the trait.
-                .Ordered => is_int || ty == TyKind.Char,
-                .Equal => is_int || is_float || ty == TyKind.Char || ty == TyKind.Bool,
+                .Ordered => is_int || ty == .Char,
+                .Equal => is_int || is_float || ty == .Char || ty == .Bool,
             },
         }
     }
@@ -190,7 +189,7 @@ fn all_of<T>(heap: Heap) -> Vec<T> {
 
 test "an operator is found by its method" fn(heap: Heap) {
     for op in &all_of<BinOp>(heap) {
-        for operator in &[LangOperator.Binary(*op), LangOperator.Assign(*op)] {
+        for operator in &[LangOperator.Binary(*op), .Assign(*op)] {
             if operator.method() is Some(method) {
                 assert(LangOperator.find(method.item, method.name) == Some(*operator))
             }
@@ -199,35 +198,35 @@ test "an operator is found by its method" fn(heap: Heap) {
     for operator in &LANG_OPERATORS {
         assert(operator.method() is Some(_))
     }
-    assert(LangOperator.find(LangItem.Eq, "add") is None)
-    assert(LangOperator.find(LangItem.OptionTy, "add") is None)
+    assert(LangOperator.find(.Eq, "add") is None)
+    assert(LangOperator.find(.OptionTy, "add") is None)
 }
 
 test "a type has the traits of its operators" {
-    let float = TyKind.Float(FloatType.F64)
-    let signed = TyKind.Int(IntType.Isize)
-    let unsigned = TyKind.Int(IntType.Usize)
+    let float = TyKind.Float(.F64)
+    let signed = TyKind.Int(.Isize)
+    let unsigned = TyKind.Int(.Usize)
     let cases = [
         (item: LangItem.Add, has: [true, true, true, false, false]),
-        (item: LangItem.RemAssign, has: [true, true, false, false, false]),
-        (item: LangItem.Neg, has: [true, false, true, false, false]),
-        (item: LangItem.BitAnd, has: [true, true, false, false, false]),
-        (item: LangItem.ShrAssign, has: [true, true, false, false, false]),
-        (item: LangItem.Not, has: [true, true, false, false, true]),
-        (item: LangItem.Eq, has: [true, true, true, true, true]),
+        (item: .RemAssign, has: [true, true, false, false, false]),
+        (item: .Neg, has: [true, false, true, false, false]),
+        (item: .BitAnd, has: [true, true, false, false, false]),
+        (item: .ShrAssign, has: [true, true, false, false, false]),
+        (item: .Not, has: [true, true, false, false, true]),
+        (item: .Eq, has: [true, true, true, true, true]),
         // A NaN stands nowhere in an order.
-        (item: LangItem.Ord, has: [true, true, false, true, false]),
-        (item: LangItem.Show, has: [true, true, true, true, true]),
-        (item: LangItem.Parse, has: [true, true, true, false, false]),
+        (item: .Ord, has: [true, true, false, true, false]),
+        (item: .Show, has: [true, true, true, true, true]),
+        (item: .Parse, has: [true, true, true, false, false]),
         // A NaN is not equal to itself, so nothing finds it.
-        (item: LangItem.Hash, has: [true, true, false, true, true]),
-        (item: LangItem.Copy, has: [false, false, false, false, false]),
+        (item: .Hash, has: [true, true, false, true, true]),
+        (item: .Copy, has: [false, false, false, false, false]),
     ]
-    let tys = [signed, unsigned, float, TyKind.Char, TyKind.Bool]
+    let tys = [signed, unsigned, float, .Char, .Bool]
     for (item:, has:) in &cases {
         for nth in 0..tys.len() {
             assert(LangOperator.is_builtin(*item, tys[nth]) == has[nth])
         }
-        assert(!LangOperator.is_builtin(*item, TyKind.Unit))
+        assert(!LangOperator.is_builtin(*item, .Unit))
     }
 }

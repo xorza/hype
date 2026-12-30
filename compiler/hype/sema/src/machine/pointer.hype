@@ -18,7 +18,7 @@ impl Pointer {
     local fn into_data(target: LinkTarget, offset: u64) -> Self {
         let base = match target {
             .Text(text) => Base.Text(text),
-            .Global(global) => Base.Global(global),
+            .Global(global) => .Global(global),
         }
         Pointer(base:, life: 0, offset:)
     }
@@ -40,11 +40,11 @@ impl Pointer {
             return Ok(self)
         }
         if self.is_number() {
-            fail Undefined.NoPointer
+            fail .NoPointer
         }
-        let size = product(count, stride) else { fail Undefined.OutOfBounds }
+        let size = product(count, stride) else { fail .OutOfBounds }
         if size > !0 - self.offset {
-            fail Undefined.OutOfBounds
+            fail .OutOfBounds
         }
         Ok(Pointer(base: self.base, life: self.life, offset: self.offset + size))
     }
@@ -62,7 +62,7 @@ impl Pointer {
 
     /// Whether it is made of a number, and so points into nothing.
     local fn is_number(self: Self) -> bool {
-        self.base == Base.Number
+        self.base == .Number
     }
 }
 

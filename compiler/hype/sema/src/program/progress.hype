@@ -1,7 +1,7 @@
 //! How far the check of a program is.
 
 use collections.bit_set.BitSet
-use drive.reach.{Reach, RunBy}
+use drive.reach.Reach
 use program.Program
 use program.module.Module
 use program.package.PackageId
@@ -48,12 +48,12 @@ impl Checking {
     pub fn new(program: &Program, end: usize, left: Vec<PackageId>) -> Checking {
         Checking(
             end:,
-            part: Part.Built,
-            step: CheckStep.Bodies(0),
+            part: .Built,
+            step: .Bodies(0),
             error_count: 0,
             left: left.move(),
             import_checked: BitSet.new(program.heap, program.sources.modules.len()),
-            reach: Reach.new(program, Vec.new(program.heap), RunBy.Executable),
+            reach: Reach.new(program, Vec.new(program.heap), .Executable),
             is_held: false,
         )
     }
@@ -61,10 +61,10 @@ impl Checking {
     /// Goes on to the next dependency that is left, once a part is through, where there is one.
     pub fn go_on(self: &mut Self, program: &mut Program) -> bool {
         let next = self.left.pop() else { return false }
-        self.part = Part.Dependency(next)
+        self.part = .Dependency(next)
         self.error_count = program.told.errors().len()
         program.instances.count_anew()
-        self.step = CheckStep.Bodies(0)
+        self.step = .Bodies(0)
         true
     }
 }

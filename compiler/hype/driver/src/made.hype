@@ -20,7 +20,6 @@ use sema.program.package.PackageId
 use sema.program.package_proof.{
     PackageProof, ProvenEffect, asked_proofs, leave_bodies, proofs, prove, start_proven,
 }
-use serial.lists.Lists
 use serial.packed
 use source.location.Location
 use source.source_file.FileId
@@ -98,13 +97,13 @@ impl Made {
     /// Whether a check of what is asked for found it right, and had nothing to tell.
     pub fn is_right{Clock, Fs}(self: &Self, keys: &Option<PackageKeys>) -> bool {
         let keys = keys.as_ref() else { return false }
-        self.take(MadeKind.Package, keys.asked) is Some(_)
+        self.take(.Package, keys.asked) is Some(_)
     }
 
     /// Keeps that a check of what is asked for has nothing to tell.
     pub fn keep_right{Clock, Fs}(self: &mut Self, keys: &Option<PackageKeys>) {
         let keys = keys.as_ref() else { return }
-        self.keep(MadeKind.Package, keys.asked, Vec.new(self.heap))
+        self.keep(.Package, keys.asked, Vec.new(self.heap))
     }
 
     /// Tells `program`, which is not checked yet, which of its packages are right, `roots` among them, and gives it their bodies
@@ -157,8 +156,8 @@ impl Made {
     }
 
     fn known_root{Clock, Fs}(self: &Self, key: Key) -> Option<KnownRoot> {
-        let bytes = self.take(MadeKind.Package, key)?
-        let kept: KeptRoot = packed.read(self.heap, &bytes, Lists.ByRows) catch _ { return None }
+        let bytes = self.take(.Package, key)?
+        let kept: KeptRoot = packed.read(self.heap, &bytes, .ByRows) catch _ { return None }
         let KeptRoot(effects:, name:, tests: kept) = kept.move()
         mut tests = Vec<DeclaredTest>.new(self.heap)
         for KeptTest(name:, runs:, has_effects:) in kept.move() {
@@ -195,8 +194,8 @@ impl Made {
                 name: program.package_name(package).map(|name| String.from(self.heap, name)),
                 tests: tests.move(),
             )
-            let bytes = packed.write(self.heap, &kept, Lists.ByRows)
-            self.keep(MadeKind.Package, keys.roots[nth].asked, bytes.move())
+            let bytes = packed.write(self.heap, &kept, .ByRows)
+            self.keep(.Package, keys.roots[nth].asked, bytes.move())
         }
     }
 
@@ -276,8 +275,8 @@ impl Made {
             if entry.proof is Some(_) {
                 return
             }
-            let bytes = self.take(MadeKind.Package, entry.key) else { return }
-            entry.proof = match packed.read<KeptProof>(self.heap, &bytes, Lists.ByRows) {
+            let bytes = self.take(.Package, entry.key) else { return }
+            entry.proof = match packed.read<KeptProof>(self.heap, &bytes, .ByRows) {
                 Ok(proof) => Some(proof.move()),
                 Err(_) => None,
             }
@@ -309,9 +308,9 @@ impl Made {
         for PackageProof(package:, effects:, bodies:, ..) in found.move() {
             let effects = self.kept_effects(program, package, &effects)
             let kept = KeptProof(effects: effects.move(), bodies: bodies.move())
-            let bytes = packed.write(self.heap, &kept, Lists.ByRows)
+            let bytes = packed.write(self.heap, &kept, .ByRows)
             let key = keys.dependencies[package.index()] else { panic("it is a dependency") }
-            self.keep(MadeKind.Package, key, bytes.move())
+            self.keep(.Package, key, bytes.move())
         }
     }
 
@@ -344,8 +343,8 @@ impl Made {
         output: &Str,
     ) -> Option<BuiltProgram> {
         let of = keys.as_ref()?.roots[nth].asked
-        let bytes = self.take(MadeKind.Program, self.key_of_path(output)?)?
-        let kept: KeptProgram = packed.read(self.heap, &bytes, Lists.ByRows) catch _ { return None }
+        let bytes = self.take(.Program, self.key_of_path(output)?)?
+        let kept: KeptProgram = packed.read(self.heap, &bytes, .ByRows) catch _ { return None }
         let KeptProgram(of: kept_of, files:) = kept.move()
         if kept_of.as_slice() != &of.digest {
             return None
@@ -365,7 +364,7 @@ impl Made {
         let place = self.key_of_path(built.path()) else { return }
         let of = Vec.from_slice(self.heap, &keys.roots[nth].asked.digest)
         let kept = KeptProgram(of: of.move(), files: built.files().copy(self.heap))
-        self.keep(MadeKind.Program, place, packed.write(self.heap, &kept, Lists.ByRows))
+        self.keep(.Program, place, packed.write(self.heap, &kept, .ByRows))
     }
 
     /// The names of the tests that are known to pass by the numbers of `options`, of the package that is the `nth` asked for.
@@ -378,8 +377,8 @@ impl Made {
         let none = Vec<String>.new(self.heap)
         let keys = keys.as_ref() else { return none.move() }
         let key = self.key_of_passed(keys, nth, options)
-        let bytes = self.take(MadeKind.Tests, key) else { return none.move() }
-        let kept: KeptPassed = packed.read(self.heap, &bytes, Lists.ByRows) catch _ {
+        let bytes = self.take(.Tests, key) else { return none.move() }
+        let kept: KeptPassed = packed.read(self.heap, &bytes, .ByRows) catch _ {
             return none.move()
         }
         kept.names.move()
@@ -399,7 +398,7 @@ impl Made {
             .map(|name| String.from(self.heap, name.as_str()))
             .collect(self.heap)
         let kept = KeptPassed(names: names.move())
-        self.keep(MadeKind.Tests, key, packed.write(self.heap, &kept, Lists.ByRows))
+        self.keep(.Tests, key, packed.write(self.heap, &kept, .ByRows))
     }
 
     /// By the package, wherever it is tested, and what gives its tests their numbers.

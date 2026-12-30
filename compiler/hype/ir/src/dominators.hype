@@ -1,7 +1,7 @@
 use collections.id.{Id, NO_RUN}
 use core.cmp.min
 use function.{BlockId, ENTRY, End, Function, Origin}
-use inst.{Class, Cond, Inst, Op, Test}
+use inst.{Inst, Test}
 use run.random.Random
 use syntax.node.NodeId
 
@@ -162,11 +162,11 @@ export fn graph(heap: Heap, ways: &[&[usize]]) -> Function {
         function.start_block(&[], origin).drop()
         let end = match ways.len() {
             0 => End.Stop,
-            1 => End.Jump(to: BlockId.new(ways[0]), args: NO_RUN),
+            1 => .Jump(to: BlockId.new(ways[0]), args: NO_RUN),
             _ => {
-                let zero = Inst(op: Op.Const(0), class: Class.Word, origin:)
+                let zero = Inst(op: .Const(0), class: .Word, origin:)
                 let zero = function.insts.push(zero)
-                let test = Test(cond: Cond.Eq, lhs: zero, rhs: zero)
+                let test = Test(cond: .Eq, lhs: zero, rhs: zero)
                 End.Branch(test:, yes: BlockId.new(ways[0]), no: BlockId.new(ways[1]))
             },
         }

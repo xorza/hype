@@ -114,7 +114,7 @@ impl Constraints {
         at: Point,
     ) {
         self.outlives(long, short, at)
-        if variance == Variance.Invariant {
+        if variance == .Invariant {
             self.outlives(short, long, at)
         }
     }

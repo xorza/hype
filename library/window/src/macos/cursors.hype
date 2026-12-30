@@ -1,9 +1,8 @@
 //! What the system has for each look of the pointer.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use cursor.Cursor
 use platform.macos.app_kit
 use platform.macos.app_kit.{AppKitMethods, CursorMethods}
@@ -49,32 +48,32 @@ pub unsafe fn cursor_of(methods: &CursorMethods, cursor: Cursor, hidden: Id) -> 
     let look = match cursor {
         .Hidden => return hidden,
         .Default | .Wait | .Progress | .Help => Look.Own(methods.arrowCursor),
-        .ContextMenu => Look.Own(methods.contextualMenuCursor),
-        .Pointer => Look.Own(methods.pointingHandCursor),
-        .Crosshair | .Cell => Look.Own(methods.crosshairCursor),
-        .Text => Look.Own(methods.IBeamCursor),
-        .VerticalText => Look.Own(methods.IBeamCursorForVerticalLayout),
-        .Alias => Look.Own(methods.dragLinkCursor),
-        .Copy => Look.Own(methods.dragCopyCursor),
-        .NoDrop | .NotAllowed => Look.Own(methods.operationNotAllowedCursor),
-        .Grab | .Move | .AllScroll => Look.Own(methods.openHandCursor),
-        .Grabbing => Look.Own(methods.closedHandCursor),
-        .ColResize => Look.Own(methods.columnResizeCursor),
-        .RowResize => Look.Own(methods.rowResizeCursor),
-        .ZoomIn => Look.Own(methods.zoomInCursor),
-        .ZoomOut => Look.Own(methods.zoomOutCursor),
-        .EResize => Look.Edge(edges: right, directions: out),
-        .WResize => Look.Edge(edges: left, directions: out),
-        .NResize => Look.Edge(edges: top, directions: out),
-        .SResize => Look.Edge(edges: bottom, directions: out),
-        .NeResize => Look.Edge(edges: top | right, directions: out),
-        .NwResize => Look.Edge(edges: top | left, directions: out),
-        .SeResize => Look.Edge(edges: bottom | right, directions: out),
-        .SwResize => Look.Edge(edges: bottom | left, directions: out),
-        .EwResize => Look.Edge(edges: right, directions: both),
-        .NsResize => Look.Edge(edges: top, directions: both),
-        .NeswResize => Look.Edge(edges: top | right, directions: both),
-        .NwseResize => Look.Edge(edges: top | left, directions: both),
+        .ContextMenu => .Own(methods.contextualMenuCursor),
+        .Pointer => .Own(methods.pointingHandCursor),
+        .Crosshair | .Cell => .Own(methods.crosshairCursor),
+        .Text => .Own(methods.IBeamCursor),
+        .VerticalText => .Own(methods.IBeamCursorForVerticalLayout),
+        .Alias => .Own(methods.dragLinkCursor),
+        .Copy => .Own(methods.dragCopyCursor),
+        .NoDrop | .NotAllowed => .Own(methods.operationNotAllowedCursor),
+        .Grab | .Move | .AllScroll => .Own(methods.openHandCursor),
+        .Grabbing => .Own(methods.closedHandCursor),
+        .ColResize => .Own(methods.columnResizeCursor),
+        .RowResize => .Own(methods.rowResizeCursor),
+        .ZoomIn => .Own(methods.zoomInCursor),
+        .ZoomOut => .Own(methods.zoomOutCursor),
+        .EResize => .Edge(edges: right, directions: out),
+        .WResize => .Edge(edges: left, directions: out),
+        .NResize => .Edge(edges: top, directions: out),
+        .SResize => .Edge(edges: bottom, directions: out),
+        .NeResize => .Edge(edges: top | right, directions: out),
+        .NwResize => .Edge(edges: top | left, directions: out),
+        .SeResize => .Edge(edges: bottom | right, directions: out),
+        .SwResize => .Edge(edges: bottom | left, directions: out),
+        .EwResize => .Edge(edges: right, directions: both),
+        .NsResize => .Edge(edges: top, directions: both),
+        .NeswResize => .Edge(edges: top | right, directions: both),
+        .NwseResize => .Edge(edges: top | left, directions: both),
     }
     let of = class("NSCursor\0")
     unsafe {

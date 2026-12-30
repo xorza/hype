@@ -11,8 +11,8 @@ impl Library {
     /// The one that declares `name`, `hype.std`.
     export fn named(name: &Str) -> Option<Library> {
         match name {
-            "hype.core" => Some(Library.Core),
-            "hype.std" => Some(Library.Std),
+            "hype.core" => Some(.Core),
+            "hype.std" => Some(.Std),
             _ => None,
         }
     }
@@ -20,8 +20,8 @@ impl Library {
     /// The one that a path starts in by `label`, `std`. Its folder is named so too.
     export fn labelled(label: &Str) -> Option<Library> {
         match label {
-            "core" => Some(Library.Core),
-            "std" => Some(Library.Std),
+            "core" => Some(.Core),
+            "std" => Some(.Std),
             _ => None,
         }
     }

@@ -1,9 +1,8 @@
 //! The functions of macOS's system library for sockets, by the names C has them under.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 
 pub unsafe extern fn accept(socket: i32, from: *mut u8, len: *mut u32) -> i32
 pub unsafe extern fn bind(socket: i32, to: *mut u8, len: u32) -> i32

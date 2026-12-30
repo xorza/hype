@@ -1,9 +1,8 @@
 //! The files that a list of URLs names, by [RFC 2483](https://www.rfc-editor.org/rfc/rfc2483#section-5).
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
 use std.percent
 
 /// The paths of those that are files of this machine and whose names are UTF-8.

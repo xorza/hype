@@ -59,18 +59,18 @@ test "each listed name is the language's" {
 impl Builtin {
     export fn from_name(name: &Str) -> Option<Self> {
         Some(match name {
-            "bool" => Builtin.Bool,
-            "char" => Builtin.Char,
-            "Never" => Builtin.NeverTy,
-            "Str" => Builtin.StrTy,
-            "Array" => Builtin.ArrayTy,
-            "Self" => Builtin.SelfType,
-            "Option" => Builtin.Lang(LangItem.OptionTy),
-            "Result" => Builtin.Lang(LangItem.ResultTy),
-            "Some" | "None" => Builtin.LangVariant(LangItem.OptionTy),
-            "Ok" | "Err" => Builtin.LangVariant(LangItem.ResultTy),
-            "Fmt" => Builtin.Lang(LangItem.FmtTy),
-            _ => Builtin.Number(NumberType.from_name(name)?),
+            "bool" => .Bool,
+            "char" => .Char,
+            "Never" => .NeverTy,
+            "Str" => .StrTy,
+            "Array" => .ArrayTy,
+            "Self" => .SelfType,
+            "Option" => .Lang(.OptionTy),
+            "Result" => .Lang(.ResultTy),
+            "Some" | "None" => .LangVariant(.OptionTy),
+            "Ok" | "Err" => .LangVariant(.ResultTy),
+            "Fmt" => .Lang(.FmtTy),
+            _ => .Number(NumberType.from_name(name)?),
         })
     }
 }

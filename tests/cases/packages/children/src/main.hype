@@ -6,11 +6,10 @@ use core.io_error.IoError
 use core.path.{is_absolute, stem}
 use core.sync.Atomic
 use core.target
-use core.target.Os
 use kid.kid
 use std.clock.{Clock, Duration}
 use std.env.Env
-use std.fs.{File, Fs, OpenMode}
+use std.fs.{File, Fs}
 use std.input.In
 use std.log.Log
 use std.out.Out
@@ -35,7 +34,7 @@ fn main{Clock, Env, Fs, In, Log, Out, Processes, Terminal, Threads}(
     let given = run(heap, this, &["say"], None)?
     assert(given.output.as_str() == "one\nthree\n")
     assert(given.error.as_str() == "two\n")
-    assert(given.ended == Ended.Exited(0))
+    assert(given.ended == .Exited(0))
     Out.print("both outputs")
 
     bytes(this)?
@@ -56,22 +55,22 @@ fn main{Clock, Env, Fs, In, Log, Out, Processes, Terminal, Threads}(
     Out.print("no other file")
     inputs(heap, this)?
 
-    comptime if target.os == Os.Windows {
+    comptime if target.os == .Windows {
         assert(status_of_bare(heap, this, "bare") == 5)
-        let file = File.open{Fs}("bare", OpenMode.Read)?
+        let file = File.open{Fs}("bare", .Read)?
         defer file.move().close{Fs}()
         assert(file.read_all{Fs}(heap)?.is_empty())
     }
 
-    let child = start(this, &["say"], None, Streams.Shared)?
-    assert(child.move().wait{Processes}()? == Ended.Exited(0))
+    let child = start(this, &["say"], None, .Shared)?
+    assert(child.move().wait{Processes}()? == .Exited(0))
     // With nothing to read, a read waits for the end.
-    mut child = start(this, &["status", "4"], None, Streams.Shared)?
+    mut child = start(this, &["status", "4"], None, .Shared)?
     mut room = [0_u8]
     let read = child.read{Processes}(&mut room, None)
     let ended = child.move().wait{Processes}()?
-    assert(read == Ok(ChildRead.Ended))
-    assert(ended == Ended.Exited(4))
+    assert(read == Ok(.Ended))
+    assert(ended == .Exited(4))
     Ok(0)
 }
 
@@ -113,7 +112,7 @@ fn run{Processes}(
     args: &[&Str],
     folder: Option<&Str>,
 ) -> Result<Given, IoError> {
-    let child = start(program, args, folder, Streams.Read(&[]))?
+    let child = start(program, args, folder, .Read(&[]))?
     // Less than a line, so each is given in pieces.
     read(heap, child.move(), 3)
 }
@@ -146,25 +145,25 @@ fn inputs{Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
         let streams = Streams.Read(&bytes[..*len])
         let given = read(heap, start(this, &["echo"], None, streams)?, 4096)?
         assert(given.output.as_str().as_bytes() == &bytes[..*len])
-        assert(given.ended == Ended.Exited(0))
+        assert(given.ended == .Exited(0))
         let given = read(heap, start(this, &["status", "3"], None, streams)?, 4096)?
-        assert(given.ended == Ended.Exited(3))
+        assert(given.ended == .Exited(3))
     }
     let streams = Streams.Read(&bytes)
-    assert(why_not(this, &["echo"], None, streams) == IoError.InvalidArgument)
+    assert(why_not(this, &["echo"], None, streams) == .InvalidArgument)
     Out.print("an input")
     Ok(())
 }
 
 /// What is no text reaches the reader as it was written.
 fn bytes{Out, Processes}(this: &Str) -> Result<(), IoError> {
-    mut child = start(this, &["bytes"], None, Streams.Read(&[]))?
+    mut child = start(this, &["bytes"], None, .Read(&[]))?
     mut room = [0_u8, 0, 0, 0]
     let read = child.read{Processes}(&mut room, None)
     let ended = child.move().wait{Processes}()?
-    assert(read == Ok(ChildRead.Output(3)))
+    assert(read == Ok(.Output(3)))
     assert(room == [0xff, 0, 0x41, 0])
-    assert(ended == Ended.Exited(0))
+    assert(ended == .Exited(0))
     Out.print("bytes")
     Ok(())
 }
@@ -211,7 +210,7 @@ fn variables{Env, Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoEr
         Variable(name: "HYPE_A", value: Some("a = é")),
         Variable(name: "HYPE_B", value: Some("")),
     ]
-    let command = Command(program: this, args: &args, vars: &vars, streams: Streams.Read(&[]))
+    let command = Command(program: this, args: &args, vars: &vars, streams: .Read(&[]))
     let given = read(heap, Child.start{Processes}(&command)?, 4096)?
     let expected = String.from(heap, "PATH: ${path}\nHYPE_A: a = é\nHYPE_B: \nHYPE_C: none\n")
     assert(given.output == expected)
@@ -220,7 +219,7 @@ fn variables{Env, Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoEr
         Variable(name: "PATH", value: Some("x")),
         Variable(name: "HYPE_B", value: Some("b")),
     ]
-    let command = Command(program: this, args: &args, vars: &vars, streams: Streams.Read(&[]))
+    let command = Command(program: this, args: &args, vars: &vars, streams: .Read(&[]))
     let given = read(heap, Child.start{Processes}(&command)?, 4096)?
     assert(given.output.as_str() == "PATH: x\nHYPE_A: none\nHYPE_B: b\nHYPE_C: none\n")
     // The child it starts gets none of what it was given itself.
@@ -229,7 +228,7 @@ fn variables{Env, Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoEr
         Variable(name: "HYPE_B", value: Some("b")),
     ]
     let args = ["without", "HYPE_A", "HYPE_B", "HYPE_C"]
-    let command = Command(program: this, args: &args, vars: &vars, streams: Streams.Read(&[]))
+    let command = Command(program: this, args: &args, vars: &vars, streams: .Read(&[]))
     let given = read(heap, Child.start{Processes}(&command)?, 4096)?
     assert(given.output.as_str() == "PATH: none\nHYPE_A: a\nHYPE_B: none\nHYPE_C: none\n")
     let wrong = [
@@ -243,16 +242,16 @@ fn variables{Env, Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoEr
     for nth in 0..wrong.len() {
         let one = Variable(name: wrong[nth].name, value: wrong[nth].value)
         let vars = [Variable(name: "PATH", value: Some("x")), one.move()]
-        let command = Command(program: this, vars: &vars, streams: Streams.Read(&[]))
+        let command = Command(program: this, vars: &vars, streams: .Read(&[]))
         match Child.start{Processes}(&command) {
             Ok(child) => {
                 stopped(child.move()).drop()
                 panic("no such variable")
             },
-            Err(why) => assert(why == IoError.InvalidArgument),
+            Err(why) => assert(why == .InvalidArgument),
         }
     }
-    let name = if target.os == Os.Windows { "cmd" } else { "sh" }
+    let name = if target.os == .Windows { "cmd" } else { "sh" }
     let found = find_program{Env, Fs}(heap, name) catch _ { panic("not UTF-8") }
     let found = found.move() else { panic("each system has it") }
     assert(is_absolute(&found))
@@ -264,19 +263,19 @@ fn variables{Env, Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoEr
 
 fn ends{Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     let given = run(heap, this, &["status", "3"], None)?
-    assert(given.ended == Ended.Exited(3))
+    assert(given.ended == .Exited(3))
     assert(given.output.as_str() == "")
     let given = run(heap, this, &["panic"], None)?
-    assert(given.ended == Ended.Exited(101))
+    assert(given.ended == .Exited(101))
     assert(given.error.as_str().contains("panic: it was asked to"))
     let given = run(heap, this, &["crash"], None)?
     // 0xc0000005 is an access violation, and 11 is `SIGSEGV`.
-    let crashed = if target.os == Os.Windows { Ended.Exited(0xc0000005) } else { Ended.Killed(11) }
+    let crashed = if target.os == .Windows { Ended.Exited(0xc0000005) } else { Ended.Killed(11) }
     assert(given.ended == crashed)
-    if target.os != Os.Windows {
+    if target.os != .Windows {
         // This program ignores `SIGPIPE`, 13, and a child does not, or the shell would go on.
-        let child = start("/bin/sh", &["-c", "kill -13 $$"], None, Streams.Shared)?
-        assert(child.move().wait{Processes}()? == Ended.Killed(13))
+        let child = start("/bin/sh", &["-c", "kill -13 $$"], None, .Shared)?
+        assert(child.move().wait{Processes}()? == .Killed(13))
     }
     Out.print("each end")
     Ok(())
@@ -284,26 +283,26 @@ fn ends{Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
 
 /// More than a pipe holds, on both outputs at once.
 fn much{Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
-    let child = start(this, &["much"], None, Streams.Read(&[]))?
+    let child = start(this, &["much"], None, .Read(&[]))?
     let given = read(heap, child.move(), 4096)?
     assert(given.output.len() == 1_000_000)
     assert(given.error.len() == 1_000_000)
     // Nobody reads it, and it ends.
-    let child = start(this, &["much"], None, Streams.Read(&[]))?
-    assert(child.move().wait{Processes}()? == Ended.Exited(0))
+    let child = start(this, &["much"], None, .Read(&[]))?
+    assert(child.move().wait{Processes}()? == .Exited(0))
     Out.print("more than a pipe holds")
     Ok(())
 }
 
 fn late{Clock, Out, Processes}(this: &Str) -> Result<(), IoError> {
-    mut child = start(this, &["wait"], None, Streams.Read(&[]))?
+    mut child = start(this, &["wait"], None, .Read(&[]))?
     mut room = [0_u8, 0, 0, 0]
     let start_at = Clock.now()
     let until = start_at + Duration.from_ms(50)
-    let is_late = child.read{Processes}(&mut room, Some(until)) == Ok(ChildRead.Late)
+    let is_late = child.read{Processes}(&mut room, Some(until)) == Ok(.Late)
     let passed = Clock.now() - start_at
     // It is late again at once.
-    let is_still_late = child.read{Processes}(&mut room, Some(until)) == Ok(ChildRead.Late)
+    let is_still_late = child.read{Processes}(&mut room, Some(until)) == Ok(.Late)
     let ended = stopped(child.move())?
     assert(is_late)
     assert(is_still_late)
@@ -312,11 +311,11 @@ fn late{Clock, Out, Processes}(this: &Str) -> Result<(), IoError> {
     assert(ended == KILLED)
 
     // One that has ended is stopped as well.
-    mut child = start(this, &["status", "5"], None, Streams.Read(&[]))?
+    mut child = start(this, &["status", "5"], None, .Read(&[]))?
     let read = child.read{Processes}(&mut room, None)
     let ended = stopped(child.move())?
-    assert(read == Ok(ChildRead.Ended))
-    assert(ended == Ended.Exited(5))
+    assert(read == Ok(.Ended))
+    assert(ended == .Exited(5))
     Out.print("late, and stopped")
     Ok(())
 }
@@ -332,7 +331,7 @@ fn stopped{Processes}(child: Child) -> Result<Ended, IoError> {
     }
 }
 
-comptime KILLED = if target.os == Os.Windows { Ended.Exited(1) } else { Ended.Killed(9) }
+comptime KILLED = if target.os == .Windows { Ended.Exited(1) } else { Ended.Killed(9) }
 
 fn folders{Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     let real = Fs.real_path(heap, "inside")?
@@ -354,7 +353,7 @@ fn left_behind{Clock, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoEr
     let start_at = Clock.now()
     let given = run(heap, this, &["leave"], None)?
     assert(given.output.as_str().starts_with("left\n"))
-    assert(given.ended == Ended.Exited(101))
+    assert(given.ended == .Exited(101))
     assert(Clock.now() - start_at < Duration.from_s(5))
     Out.print("one that leaves another behind")
     Ok(())
@@ -379,7 +378,7 @@ fn nest{Processes}(heap: Heap, this: &Str, left: u64) -> Result<(), IoError> {
         return Ok(())
     }
     let number = String.from(heap, left)
-    let child = start(this, &["args", &number], None, Streams.Read(&[]))?
+    let child = start(this, &["args", &number], None, .Read(&[]))?
     let inner = nest(heap, this, left - 1)
     let given = read(heap, child.move(), 4096)?
     inner?
@@ -388,19 +387,19 @@ fn nest{Processes}(heap: Heap, this: &Str, left: u64) -> Result<(), IoError> {
 }
 
 fn not_started{Out, Processes}(this: &Str) -> Result<(), IoError> {
-    let streams = [Streams.Read(&[]), Streams.Shared]
+    let streams = [Streams.Read(&[]), .Shared]
     for streams in &streams {
-        assert(why_not("no such file", &[], None, *streams) == IoError.NotFound)
-        assert(why_not("inside", &[], None, *streams) == IoError.NoPermission)
-        assert(why_not("", &[], None, *streams) == IoError.NotFound)
-        assert(why_not("a\0b", &[], None, *streams) == IoError.InvalidPath)
-        assert(why_not(this, &["a\0b"], None, *streams) == IoError.InvalidArgument)
-        assert(why_not(this, &[], Some("no such folder"), *streams) == IoError.NotFound)
+        assert(why_not("no such file", &[], None, *streams) == .NotFound)
+        assert(why_not("inside", &[], None, *streams) == .NoPermission)
+        assert(why_not("", &[], None, *streams) == .NotFound)
+        assert(why_not("a\0b", &[], None, *streams) == .InvalidPath)
+        assert(why_not(this, &["a\0b"], None, *streams) == .InvalidArgument)
+        assert(why_not(this, &[], Some("no such folder"), *streams) == .NotFound)
     }
     // `cmd.exe` would run it, whether or not it is there.
     for program in &["a.bat", "a.CMD", "a.bat. .", "a.bat/.", "a.bat/x/..", "A.BAT "] {
-        let why = why_not(*program, &[], None, Streams.Read(&[]))
-        let is_windows = target.os == Os.Windows
+        let why = why_not(*program, &[], None, .Read(&[]))
+        let is_windows = target.os == .Windows
         assert(why == (if is_windows { IoError.InvalidPath } else { IoError.NotFound }))
     }
     Out.print("each that does not start")
@@ -415,16 +414,16 @@ fn far{Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     Fs.make_folders(folder)?
     let program = String.from(heap, "${folder}/this.exe")
     {
-        let from = File.open{Fs}(this, OpenMode.Read)?
+        let from = File.open{Fs}(this, .Read)?
         defer from.move().close{Fs}()
-        let to = File.open{Fs}(&program, OpenMode.WriteProgram)?
+        let to = File.open{Fs}(&program, .WriteProgram)?
         defer to.move().close{Fs}()
         to.write{Fs}(&from.read_all{Fs}(heap)?)?
     }
     let given = run(heap, &program, &["say"], None)?
     assert(given.output.as_str() == "one\nthree\n")
-    if target.os == Os.Windows {
-        assert(why_not(this, &[], Some(folder), Streams.Read(&[])) == IoError.InvalidPath)
+    if target.os == .Windows {
+        assert(why_not(this, &[], Some(folder), .Read(&[])) == .InvalidPath)
     } else {
         let given = run(heap, &program, &["folder"], Some(folder))?
         assert(given.output.as_str().trim() == Fs.real_path(heap, folder)?.as_str())

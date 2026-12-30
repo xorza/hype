@@ -92,10 +92,10 @@ impl Table {
             let header = &STATIC_TABLE[nth]
             if header.name.as_bytes() == name {
                 if header.value.as_bytes() == value {
-                    return Found.Header(nth + 1)
+                    return .Header(nth + 1)
                 }
                 if found is .Nothing {
-                    found = Found.Name(nth + 1)
+                    found = .Name(nth + 1)
                 }
             }
         }
@@ -104,10 +104,10 @@ impl Table {
             if field.name == name {
                 let index = STATIC_TABLE.len() + 1 + nth
                 if field.value == value {
-                    return Found.Header(index)
+                    return .Header(index)
                 }
                 if found is .Nothing {
-                    found = Found.Name(index)
+                    found = .Name(index)
                 }
             }
         }

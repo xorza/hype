@@ -29,21 +29,21 @@ pub fn write_effect(
         .Fn(used_effects:, generics:, name:, ..) => (used_effects:, generics:, start: name),
         .Test(used_effects:, name:, ..) => (used_effects:, generics: NO_NODES, start: name),
         .Impl(used_effects:, generics:, ..) =>
-            (used_effects:, generics:, start: next(ast, ast.first_token(node), TokenKind.KwImpl)),
+            (used_effects:, generics:, start: next(ast, ast.first_token(node), .KwImpl)),
         _ => panic("a body uses it"),
     }
     let (at:, text: put) = if ast.list(used_effects).last() is Some(last) {
         (at: ast.span(text, *last).end(), text: String.from(heap, ", ${name}"))
     } else if ast.node(node) is .Test(body:, ..) &&
-            ast.tokens().kind_at(ast.first_token(body).index() - 1) == TokenKind.StrEnd {
+            ast.tokens().kind_at(ast.first_token(body).index() - 1) == .StrEnd {
         // `test "a" { }`, with no `fn` to say it after.
         (at: ast.span(text, body).start(), text: String.from(heap, "fn{${name}}() "))
     } else {
         let before = match ast.list(generics).last() {
             // Its last token may be the `>` of its own bound.
-            Some(last) => next(ast, TokenId.new(ast.last_token(*last).index() + 1), TokenKind.Gt),
+            Some(last) => next(ast, TokenId.new(ast.last_token(*last).index() + 1), .Gt),
             None => match ast.node(node) {
-                .Test(..) => next(ast, start, TokenKind.KwFn),
+                .Test(..) => next(ast, start, .KwFn),
                 _ => start,
             },
         }

@@ -56,8 +56,8 @@ export fn function(ast: &Ast, node: NodeId) -> Function {
         .Test(attributes:, asyncness:, name:, params:, ret:, used_effects:, body:, ..) => Function(
             attributes:,
             asyncness:,
-            safety: Safety.Safe,
-            linkage: Linkage.Own,
+            safety: .Safe,
+            linkage: .Own,
             library: None,
             name:,
             params:,

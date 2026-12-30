@@ -3,10 +3,9 @@
 //!
 //! An object of COM is a pointer to a struct whose first field is the table of its functions, each of which takes the object first.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 
 export comptime S_OK = 0_i32
 export comptime E_NOINTERFACE = i32.wrapping_from(0x8000_4002_u32)

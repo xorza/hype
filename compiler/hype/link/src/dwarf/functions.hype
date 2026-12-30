@@ -11,7 +11,7 @@ use dwarf.numbers.{
     DW_FORM_SEC_OFFSET, DW_FORM_STRING, DW_FORM_UDATA, DW_TAG_SUBPROGRAM, abbreviation,
 }
 use dwarf.variables.Variables
-use dwarf.written.{List, Written}
+use dwarf.written.Written
 use error.LinkError
 use file.{File, joined_len, put_u32_at, u32_at}
 use parts.Function
@@ -192,7 +192,7 @@ impl Writer {
         } else {
             self.written.entries.put_uleb(BLOCK)
         }
-        self.written.put_link(List.Ranges)
+        self.written.put_link(.Ranges)
         if call is Some(call) {
             self.written.entries.put_uleb(call.place.source.index())
             self.written.entries.put_uleb(call.place.line)

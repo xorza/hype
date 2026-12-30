@@ -358,32 +358,32 @@ test "signatures are those of Go, and each byte of one counts" fn{Random}(heap: 
     assert(public_key.size() == 256)
     let (short:, long:) = digests()
 
-    let made = some(key.sign_pkcs1v15(HashName.Sha256, &short))
+    let made = some(key.sign_pkcs1v15(.Sha256, &short))
     assert(hex(heap, made.as_slice()).as_str() == PKCS1V15_SHA256)
-    assert(public_key.verify_pkcs1v15(HashName.Sha256, &short, made.as_slice()))
-    assert(!public_key.verify_pkcs1v15(HashName.Sha3_256, &short, made.as_slice()))
-    assert(!public_key.verify_pkcs1v15(HashName.Sha512, &long, made.as_slice()))
-    assert(!public_key.verify_pkcs1v15(HashName.Sha256, &short, &made.as_slice()[1..]))
+    assert(public_key.verify_pkcs1v15(.Sha256, &short, made.as_slice()))
+    assert(!public_key.verify_pkcs1v15(.Sha3_256, &short, made.as_slice()))
+    assert(!public_key.verify_pkcs1v15(.Sha512, &long, made.as_slice()))
+    assert(!public_key.verify_pkcs1v15(.Sha256, &short, &made.as_slice()[1..]))
 
     let of_go = unhex(heap, PSS_SHA512)
-    let of_ours = some(key.sign_pss(HashName.Sha512, &long))
+    let of_ours = some(key.sign_pss(.Sha512, &long))
     assert(of_ours.as_slice() != of_go.as_slice())
     for signature in &[of_go.as_slice(), of_ours.as_slice()] {
-        assert(public_key.verify_pss(HashName.Sha512, &long, *signature))
-        assert(!public_key.verify_pss(HashName.Sha3_512, &long, *signature))
-        assert(!public_key.verify_pss(HashName.Sha256, &short, *signature))
-        assert(!public_key.verify_pkcs1v15(HashName.Sha512, &long, *signature))
+        assert(public_key.verify_pss(.Sha512, &long, *signature))
+        assert(!public_key.verify_pss(.Sha3_512, &long, *signature))
+        assert(!public_key.verify_pss(.Sha256, &short, *signature))
+        assert(!public_key.verify_pkcs1v15(.Sha512, &long, *signature))
     }
     let salt_32 = unhex(heap, PSS_SHA512_SALT_32)
-    assert(!public_key.verify_pss(HashName.Sha512, &long, &salt_32))
+    assert(!public_key.verify_pss(.Sha512, &long, &salt_32))
 
     for at in 0..256_usize {
         mut wrong = made
         wrong.bytes.as_mut_slice()[at] ^= 1
-        assert(!public_key.verify_pkcs1v15(HashName.Sha256, &short, wrong.as_slice()))
+        assert(!public_key.verify_pkcs1v15(.Sha256, &short, wrong.as_slice()))
         mut wrong = of_ours
         wrong.bytes.as_mut_slice()[at] ^= 1
-        assert(!public_key.verify_pss(HashName.Sha512, &long, wrong.as_slice()))
+        assert(!public_key.verify_pss(.Sha512, &long, wrong.as_slice()))
     }
 }
 
@@ -392,8 +392,8 @@ test "an encoding for PSS that is shorter than the modulus is read" fn(heap: Hea
     assert(key.size() == 257)
     let signature = unhex(heap, PSS_2049_SHA256)
     let (short:, long: _) = digests()
-    assert(key.verify_pss(HashName.Sha256, &short, &signature))
-    assert(!key.verify_pss(HashName.Sha256, &Array<u8, 32>.filled(1), &signature))
+    assert(key.verify_pss(.Sha256, &short, &signature))
+    assert(!key.verify_pss(.Sha256, &Array<u8, 32>.filled(1), &signature))
 }
 
 test "a key whose numbers do not belong together is refused" fn(heap: Heap) {
@@ -420,7 +420,7 @@ test "a key whose numbers do not belong together is refused" fn(heap: Heap) {
 
     // Nothing but a signature tells that a number of this one is no prime.
     let key = some(PrivateKey.from_der(&unhex(heap, COMPOSITE)))
-    assert(key.sign_pkcs1v15(HashName.Sha256, &digests().short) is None)
+    assert(key.sign_pkcs1v15(.Sha256, &digests().short) is None)
 }
 
 test "a public key is refused by its size and its exponent" {
@@ -461,11 +461,5 @@ bench "RSA-2048 verifies PKCS #1 v1.5" fn(heap: Heap, bench: Bench) {
     let key = PublicKey.from_parts(&Array<u8, 256>.filled(0xa5), &[1, 0, 1]) else { return }
     bench
         .move()
-        .run(
-            || key.verify_pkcs1v15(
-                HashName.Sha256,
-                &Array<u8, 32>.filled(1),
-                &Array<u8, 256>.filled(5),
-            ),
-        )
+        .run(|| key.verify_pkcs1v15(.Sha256, &Array<u8, 32>.filled(1), &Array<u8, 256>.filled(5)))
 }

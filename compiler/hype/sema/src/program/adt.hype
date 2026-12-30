@@ -2,9 +2,8 @@
 
 use collections.id.{Run, items_of}
 use program.{Program, adt}
-use program.def.{DefId, DefKind}
+use program.def.DefId
 use program.field.Field
-use program.lang.LangItem
 use program.layouts.NO_BOUNDS
 use program.ty.TyId
 use program.variant.Variant
@@ -13,16 +12,16 @@ use value.symbol.Symbol
 /// The positions of `Option`'s variants: `Some`'s, then `None`'s.
 pub fn option_variants(program: &Program) -> (first: usize, second: usize) {
     (
-        first: program.lang_shapes.variant_position(LangItem.OptionTy, "Some"),
-        second: program.lang_shapes.variant_position(LangItem.OptionTy, "None"),
+        first: program.lang_shapes.variant_position(.OptionTy, "Some"),
+        second: program.lang_shapes.variant_position(.OptionTy, "None"),
     )
 }
 
 /// The positions of `Result`'s variants: `Ok`'s, then `Err`'s.
 pub fn result_variants(program: &Program) -> (first: usize, second: usize) {
     (
-        first: program.lang_shapes.variant_position(LangItem.ResultTy, "Ok"),
-        second: program.lang_shapes.variant_position(LangItem.ResultTy, "Err"),
+        first: program.lang_shapes.variant_position(.ResultTy, "Ok"),
+        second: program.lang_shapes.variant_position(.ResultTy, "Err"),
     )
 }
 
@@ -176,7 +175,7 @@ export fn variant_symbol(program: &Program, ty: TyId, variant: usize) -> Symbol 
 /// Whether a type is an enum.
 export fn is_enum(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
-        .Adt(def:, ..) => program.defs[def].kind == DefKind.Enum,
+        .Adt(def:, ..) => program.defs[def].kind == .Enum,
         _ => false,
     }
 }
@@ -184,7 +183,7 @@ export fn is_enum(program: &Program, ty: TyId) -> bool {
 /// What an `Option` is of, `None` for any other type.
 pub fn option_inner(program: &Program, ty: TyId) -> Option<TyId> {
     match program.types[ty] {
-        .Adt(def:, args:) if program.lang.get(LangItem.OptionTy) == Some(def) =>
+        .Adt(def:, args:) if program.lang.get(.OptionTy) == Some(def) =>
             match program.types.args[args][0] {
                 .Ty(inner) => Some(inner),
                 _ => panic("an `Option` is of one type"),

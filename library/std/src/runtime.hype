@@ -4,7 +4,6 @@
 use core.mem.size_of
 use core.ptr.from_address
 use core.target
-use core.target.Os
 use erased.Erased
 use heap.pool.{PAGE, pages_of}
 use heap.pools
@@ -185,7 +184,7 @@ fn runtime_fault(info: *mut u8, context: *mut u8) {
 /// What a child runs on Linux until it is another program.
 @lang(runtime_child)
 fn runtime_child(argument: *mut u8) {
-    comptime if target.os == Os.Linux {
+    comptime if target.os == .Linux {
         unsafe { linux_child.run(argument) }
     }
 }

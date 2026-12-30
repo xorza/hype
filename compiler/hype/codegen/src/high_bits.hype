@@ -1,6 +1,6 @@
 use collections.id.Id
 use ir.function.Function
-use ir.inst.{Class, Cond, Inst, Op, Test, ValueId}
+use ir.inst.{Cond, Inst, Op, Test, ValueId}
 use ir.simplify.constant
 
 /// A test of a word with a number that only asks whether the word has a bit from one on: what is left of it by a
@@ -31,8 +31,8 @@ impl HighBits {
 
 test "what is left by a shift says what a comparison with the number does" fn(heap: Heap) {
     mut function = Function.new(heap)
-    mut push = |op: Op| function.insts.push(Inst(op:, class: Class.Word, origin: Id.new(0)))
-    let lhs = push(Op.Param)
+    mut push = |op: Op| function.insts.push(Inst(op:, class: .Word, origin: Id.new(0)))
+    let lhs = push(.Param)
     let most = 0xffff_ffff_ffff_ffff_u64
     let numbers = [
         0_u64,
@@ -49,9 +49,9 @@ test "what is left by a shift says what a comparison with the number does" fn(he
         1 << 63,
         most,
     ]
-    let first = push(Op.Const(numbers[0]))
+    let first = push(.Const(numbers[0]))
     for number in &numbers[1..] {
-        push(Op.Const(*number)).drop()
+        push(.Const(*number)).drop()
     }
     // Those that a power of two follows, and those that are one.
     let within = [
@@ -88,11 +88,11 @@ test "what is left by a shift says what a comparison with the number does" fn(he
         let rhs = ValueId.new(first.index() + nth)
         for (cond:, is_known:) in &[
             (cond: Cond.BelowEq, is_known: within[nth]),
-            (cond: Cond.Above, is_known: within[nth]),
-            (cond: Cond.Below, is_known: below[nth]),
-            (cond: Cond.AboveEq, is_known: below[nth]),
-            (cond: Cond.Eq, is_known: false),
-            (cond: Cond.Lt, is_known: false),
+            (cond: .Above, is_known: within[nth]),
+            (cond: .Below, is_known: below[nth]),
+            (cond: .AboveEq, is_known: below[nth]),
+            (cond: .Eq, is_known: false),
+            (cond: .Lt, is_known: false),
         ] {
             let found = HighBits.of(&function, Test(cond: *cond, lhs:, rhs:))
             assert((found is Some(_)) == *is_known)

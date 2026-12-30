@@ -80,7 +80,7 @@ test "what may be written in a manifest is offered" fn(heap: Heap) {
         (text: "Package()) , |", names: ""),
     ]
     for one in &cases {
-        let names = names_at(heap, ManifestFile.Package, one.text)
+        let names = names_at(heap, .Package, one.text)
         if names.as_str() != one.names {
             panic("${one.text}: ${names}, and not ${one.names}")
         }
@@ -97,7 +97,7 @@ test "what may be written in a manifest is offered" fn(heap: Heap) {
         (text: "Workspace(members: (a: |))", names: ""),
     ]
     for one in &cases {
-        let names = names_at(heap, ManifestFile.Workspace, one.text)
+        let names = names_at(heap, .Workspace, one.text)
         if names.as_str() != one.names {
             panic("${one.text}: ${names}, and not ${one.names}")
         }
@@ -107,7 +107,7 @@ test "what may be written in a manifest is offered" fn(heap: Heap) {
 test "what is offered says what it is for" fn(heap: Heap) {
     mut errors = Vec<SyntaxError>.new(heap)
     let tokens = Tokens.lex(heap, "Package()", &mut errors)
-    let all = offered(heap, ManifestFile.Package, &tokens, "Package()", Span.new(8, 8))
+    let all = offered(heap, .Package, &tokens, "Package()", Span.new(8, 8))
     assert(all[3].name.as_str() == "has_unsafe")
     assert(
         all[3].about.as_str() ==

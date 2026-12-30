@@ -166,12 +166,12 @@ impl Frame {
             let size = function.insts[*value].class.bytes()
             // It is written once where it is given.
             let uses = self.value_uses[value.index()] + 1
-            self.parts.push(Part(of: Of.Value(*value), size:, align: min(size, ALIGN), uses:))
+            self.parts.push(Part(of: .Value(*value), size:, align: min(size, ALIGN), uses:))
         }
         for id in function.slots.ids() {
             let Slot(size:, align:, ..) = function.slots[id]
             assert(align <= ALIGN)
-            self.parts.push(Part(of: Of.Slot(id), size:, align:, uses: self.slot_uses[id.index()]))
+            self.parts.push(Part(of: .Slot(id), size:, align:, uses: self.slot_uses[id.index()]))
         }
         self.parts.as_mut_slice().sort_by(|a, b| {
             // The greater share first: a.uses / a.size > b.uses / b.size.

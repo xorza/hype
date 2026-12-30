@@ -8,10 +8,10 @@ use said.{FilePlace, answer}
 use sema.program.Program
 use serial.encode.Encode
 use serial.json.value.Json
-use serial.name.{JsonNames, Spelling}
+use serial.name.JsonNames
 
 @derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 struct SymbolInformation { name: &Str, kind: u8, container_name: &Str, location: FilePlace }
 
 /// Answers the request `id` for what `query` names.

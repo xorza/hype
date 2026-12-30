@@ -3,7 +3,7 @@
 use core.ops.Destroy
 use core.slice
 use data.{Address, GpuData}
-use device.{Device, Garbage}
+use device.Device
 use gpu_error.GpuError
 use memory.{BUFFER_SIZE_MAX, BufferPlace, Memory}
 
@@ -23,7 +23,7 @@ export struct BufferOptions {
     export label: &Str,
     /// How many values it has, one at least.
     export len: usize,
-    export memory: Memory = Memory.Gpu,
+    export memory: Memory = .Gpu,
 }
 
 impl<T: GpuData> Buffer<T> {
@@ -54,7 +54,7 @@ impl<T: GpuData> Buffer<T> {
 
     /// Writes `items` from the one at `start` on, of a buffer in `Memory.Upload`. What the GPU does with it meanwhile sees some of them.
     export fn write(self: &mut Self, start: usize, items: &[T]) {
-        if self.memory != Memory.Upload {
+        if self.memory != .Upload {
             panic(
                 "the program writes to buffers in `Memory.Upload` alone, which `${self.label}` is not",
             )
@@ -68,7 +68,7 @@ impl<T: GpuData> Buffer<T> {
     /// Reads as many as `to` takes, from the one at `start` on, of a buffer in `Memory.Readback`. What the GPU wrote is there once
     /// it is done, for which `Gpu.wait` waits.
     export fn read(self: &Self, start: usize, to: &mut [T]) {
-        if self.memory != Memory.Readback {
+        if self.memory != .Readback {
             panic(
                 "the program reads from buffers in `Memory.Readback` alone, which `${self.label}` is not",
             )
@@ -107,6 +107,6 @@ impl<T: GpuData> Buffer<T> {
 
 impl<T: GpuData> Destroy for Buffer<T> {
     fn destroy(self: &mut Self) {
-        self.device.retire(Garbage.Buffer(self.place.place))
+        self.device.retire(.Buffer(self.place.place))
     }
 }

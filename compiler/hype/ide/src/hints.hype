@@ -4,10 +4,9 @@ use names.{colon_of_short, names_of}
 use sema.program.Program
 use sema.program.names.ty_name
 use sema.program.record.TokenKey
-use sema.program.ty.TyKind
 use source.source_file.FileId
 use source.span.Span
-use syntax.token.{TokenId, TokenKind}
+use syntax.token.TokenId
 
 /// What is shown right after a name, where the text has nothing.
 export struct Hint {
@@ -41,7 +40,7 @@ export fn hints(program: &Program, file: FileId, within: Span) -> Vec<Hint> {
         }
         let token = tokens.at(name.start)
         // What the compiler holds for a `for` or an `else` stands at the word.
-        if tokens.get(token).kind != TokenKind.Ident ||
+        if tokens.get(token).kind != .Ident ||
                 name.start < within.start() ||
                 name.start >= within.end() ||
                 binding != TokenKey(file:, token:) ||
@@ -50,7 +49,7 @@ export fn hints(program: &Program, file: FileId, within: Span) -> Vec<Hint> {
             continue
         }
         let holds = record.holds_of(binding) else { continue }
-        if program.types[holds.ty] == TyKind.Error {
+        if program.types[holds.ty] == .Error {
             continue
         }
         let ty = String.from(heap, ty_name(program, holds.ty))

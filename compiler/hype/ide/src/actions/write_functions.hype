@@ -4,13 +4,13 @@ use actions.rewrite.Rewrite
 use actions.write_parts.not_implemented
 use names.{FileNames, def_of, past_modules}
 use sema.program.Program
-use sema.program.def.{DefId, Parent}
+use sema.program.def.DefId
 use sema.program.member_key.NodeKey
 use sema.program.record.Meaning
 use source.source_file.FileId
 use source.span.Span
 use syntax.node.NodeId
-use syntax.token.{TokenId, TokenKind}
+use syntax.token.TokenId
 use syntax.tokens.token_text
 
 /// The `impl` whose header is written at `at`, and what it has. `None` of one that a `@derive` stands for.
@@ -123,8 +123,8 @@ impl Signature {
         while nth <= last.index() {
             let token = TokenId.new(nth)
             let at = tokens.span(text, token)
-            let is_member = nth > first.index() && tokens.kind_at(nth - 1) == TokenKind.Dot
-            let is_name = tokens.kind_at(nth) == TokenKind.Ident && !is_member
+            let is_member = nth > first.index() && tokens.kind_at(nth - 1) == .Dot
+            let is_name = tokens.kind_at(nth) == .Ident && !is_member
             let meaning = if is_name {
                 self.names.at(at.start()).first().map(|one| one.meaning)
             } else {
@@ -168,7 +168,7 @@ impl Signature {
                 self.text.append(*arg)
                 return Ok(())
             }
-            if def_of(program, node) is Some(def) && program.defs[def].parent == Parent.Module {
+            if def_of(program, node) is Some(def) && program.defs[def].parent == .Module {
                 self.named.push(def)
             }
         }

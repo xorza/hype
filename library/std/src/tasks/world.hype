@@ -19,7 +19,7 @@ use tasks.{Stopped, Tasks, TimedOut, WaitError, result_of}
 use tasks.idle.{Idle, Standing}
 use tasks.poller.Poller
 use tasks.scheduler.Scheduler
-use tasks.task.{BUDGET, Caller, Task}
+use tasks.task.{BUDGET, Task}
 use tasks.timers.NEVER
 use tasks.worker.Worker
 use time.Time
@@ -150,7 +150,7 @@ impl World {
             (*scheduler).workers = worker
             mut task = Task.new(scheduler, worker, Erased.new(job), None, 0)
             (*scheduler).waits.lock(|waits| unsafe { Task.settle(&mut task, waits) })
-            (*scheduler).put(&mut task, Caller.Other)
+            (*scheduler).put(&mut task, .Other)
             self.network(|network| network.start_run(worker))
             loop {
                 self.network(|network| network.post(self.now_ns()))
@@ -426,7 +426,7 @@ test "of a timeout in another the first whose time is up ends the job" fn{Random
                 async || {
                     let whole: Result<u32, WaitError> = Tasks.timeout(ms(outer), async || {
                         let part: Result<u32, WaitError> = Tasks.timeout(ms(inner), async || {
-                            Tasks.sleep(ms(job)).await() catch _ { fail WaitError.Stopped }
+                            Tasks.sleep(ms(job)).await() catch _ { fail .Stopped }
                             Ok(job)
                         }).await()
                         match part {

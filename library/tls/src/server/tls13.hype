@@ -4,13 +4,12 @@
 
 use certified_key.CertifiedKey
 use check.inappropriate_message
-use common_state.{CommonState, HandshakeFlight, HandshakeKind}
-use enums.{AlertDescription, ContentType, ProtocolVersion, SignatureScheme}
-use error.{Error, InvalidMessage, PeerIncompatible, PeerMisbehaved}
+use common_state.{CommonState, HandshakeFlight}
+use enums.{AlertDescription, SignatureScheme}
+use error.Error
 use hash_hs.HandshakeHash
 use msgs.base.{Payload, PayloadU16, PayloadU8}
 use msgs.codec.Codec
-use msgs.enums.Compression
 use msgs.handshake.{
     CertificateChain, CertificateRequestExtensions, CertificateRequestPayloadTls13,
     ClientHelloPayload, HandshakePayload, HelloRandom, HelloRetryRequest,
@@ -23,8 +22,7 @@ use provider.secret.SecretBlock
 use server.hs.{
     Chosen, ExpectClientHello, PreviousClientHello, ServerState, is_same_host, process_extensions,
 }
-use server_config.{ClientAuth, ClientCertificate, ServerConfig}
-use state
+use server_config.{ClientAuth, ServerConfig}
 use std.clock.Clock
 use std.random.Random
 use ticketer.TICKET_LIFETIME_S
@@ -78,24 +76,24 @@ impl CompleteClientHelloHandling {
         let exts = &client_hello.extensions
         let illegal = AlertDescription.IllegalParameter
         if client_hello.compression_methods.len() != 1 {
-            fail common.misbehaved(illegal, PeerMisbehaved.OfferedIncorrectCompressions)
+            fail common.misbehaved(illegal, .OfferedIncorrectCompressions)
         }
 
         let shares = exts.key_shares.as_ref() else {
             fail common.send_fatal_alert(
-                AlertDescription.HandshakeFailure,
-                Error.PeerIncompatible(PeerIncompatible.KeyShareExtensionRequired),
+                .HandshakeFailure,
+                .PeerIncompatible(.KeyShareExtensionRequired),
             )
         }
         if client_hello.has_keyshare_extension_with_duplicates(heap) {
-            fail common.misbehaved(illegal, PeerMisbehaved.OfferedDuplicateKeyShares)
+            fail common.misbehaved(illegal, .OfferedDuplicateKeyShares)
         }
 
         let early_data_requested = exts.early_data_request is Some(_)
 
         // EarlyData extension is illegal in second ClientHello
         if self.is_retry && early_data_requested {
-            fail common.misbehaved(illegal, PeerMisbehaved.EarlyDataAttemptedInSecondClientHello)
+            fail common.misbehaved(illegal, .EarlyDataAttemptedInSecondClientHello)
         }
 
         // See if there is a KeyShare for the selected kx group.
@@ -108,7 +106,7 @@ impl CompleteClientHelloHandling {
         let share = chosen_share else {
             // We don't have a suitable key share. Send a HelloRetryRequest for the mutually_preferred_group.
             if self.is_retry {
-                fail common.misbehaved(illegal, PeerMisbehaved.RefusedToFollowHelloRetryRequest)
+                fail common.misbehaved(illegal, .RefusedToFollowHelloRetryRequest)
             }
             return Ok(self.move().ask_again(common, client_hello, encoded, early_data_requested))
         }
@@ -144,7 +142,7 @@ impl CompleteClientHelloHandling {
             emit_fake_ccs(common)
         }
 
-        mut flight = HandshakeFlight.new(heap, ProtocolVersion.Tls13)
+        mut flight = HandshakeFlight.new(heap, .Tls13)
         emit_encrypted_extensions(
             &mut flight,
             &mut transcript,
@@ -156,12 +154,12 @@ impl CompleteClientHelloHandling {
 
         mut asked: Option<&ClientAuth> = None
         if resuming.move() is Some(resuming) {
-            common.handshake_kind = Some(HandshakeKind.Resumed)
+            common.handshake_kind = Some(.Resumed)
             let Resuming(session:, ..) = resuming.move()
             common.peer_certificates = session.client_cert_chain.move()
         } else {
             if common.handshake_kind is None {
-                common.handshake_kind = Some(HandshakeKind.Full)
+                common.handshake_kind = Some(.Full)
             }
             if config.client_auth.as_ref() is Some(client_auth) {
                 emit_certificate_req(&mut flight, &mut transcript, common, client_auth)
@@ -201,9 +199,9 @@ impl CompleteClientHelloHandling {
             sends_tickets:,
         )
         if asked is Some(client_auth) {
-            Ok(ServerState.ExpectCertificate(ExpectCertificate(hs: hs.move(), client_auth:)))
+            Ok(.ExpectCertificate(ExpectCertificate(hs: hs.move(), client_auth:)))
         } else {
-            Ok(ServerState.ExpectFinished(ExpectFinished(hs: hs.move())))
+            Ok(.ExpectFinished(ExpectFinished(hs: hs.move())))
         }
     }
 
@@ -223,20 +221,20 @@ impl CompleteClientHelloHandling {
 
         let request = HandshakePayload.HelloRetryRequest(
             HelloRetryRequest(
-                legacy_version: ProtocolVersion.Tls12,
+                legacy_version: .Tls12,
                 session_id: client_hello.session_id,
                 cipher_suite: suite.suite(),
                 extensions: HelloRetryRequestExtensions(
                     key_share: Some(group.name()),
                     cookie: None,
-                    supported_versions: Some(ProtocolVersion.Tls13),
+                    supported_versions: Some(.Tls13),
                 ),
             ),
         )
-        let m = PlainMessage.build_handshake(common.heap, ProtocolVersion.Tls12, &request)
+        let m = PlainMessage.build_handshake(common.heap, .Tls12, &request)
         transcript.add(&m.payload)
         common.send_msg(&m)
-        common.handshake_kind = Some(HandshakeKind.FullWithHelloRetryRequest)
+        common.handshake_kind = Some(.FullWithHelloRetryRequest)
         emit_fake_ccs(common)
 
         let next = ExpectClientHello(
@@ -270,22 +268,13 @@ impl CompleteClientHelloHandling {
         // "A client MUST provide a "psk_key_exchange_modes" extension if it offers a "pre_shared_key" extension. If clients offer
         // "pre_shared_key" without a "psk_key_exchange_modes" extension, servers MUST abort the handshake." - RFC8446 4.2.9
         if exts.preshared_key_modes is None {
-            fail common.misbehaved(
-                AlertDescription.MissingExtension,
-                PeerMisbehaved.MissingPskModesExtension,
-            )
+            fail common.misbehaved(.MissingExtension, .MissingPskModesExtension)
         }
         if psk_offer.binders.is_empty() {
-            fail common.misbehaved(
-                AlertDescription.DecodeError,
-                PeerMisbehaved.MissingBinderInPskExtension,
-            )
+            fail common.misbehaved(.DecodeError, .MissingBinderInPskExtension)
         }
         if psk_offer.binders.len() != psk_offer.identities.len() {
-            fail common.misbehaved(
-                AlertDescription.IllegalParameter,
-                PeerMisbehaved.PskExtensionWithMismatchedIdsAndBinders,
-            )
+            fail common.misbehaved(.IllegalParameter, .PskExtensionWithMismatchedIdsAndBinders)
         }
 
         let suite = self.suite
@@ -304,10 +293,7 @@ impl CompleteClientHelloHandling {
             let key_schedule = KeyScheduleEarly.new(suite, session.master_secret.as_slice())
             let binder = psk_offer.binders[i].bytes.as_slice()
             if !key_schedule.verify_resumption_psk_binder(&handshake_hash, binder) {
-                fail common.misbehaved(
-                    AlertDescription.DecryptError,
-                    PeerMisbehaved.IncorrectBinder,
-                )
+                fail common.misbehaved(.DecryptError, .IncorrectBinder)
             }
             if !self.config.may_resume(common.heap, &session) {
                 return Ok(None)
@@ -329,21 +315,21 @@ fn emit_server_hello{Random}(
 ) -> Result<KeyScheduleHandshake, Error> {
     mut extensions = ServerExtensions.empty(common.heap)
     extensions.key_share = Some(key_share.move())
-    extensions.selected_version = Some(ProtocolVersion.Tls13)
+    extensions.selected_version = Some(.Tls13)
     if resuming is Some(resuming) {
         extensions.preshared_key = Some(resuming.index)
     }
     let hello = HandshakePayload.ServerHello(
         ServerHelloPayload(
-            legacy_version: ProtocolVersion.Tls12,
+            legacy_version: .Tls12,
             random: HelloRandom.new(),
             session_id: client_hello.session_id,
             cipher_suite: suite.suite(),
-            compression_method: Compression.Null,
+            compression_method: .Null,
             extensions: extensions.move(),
         ),
     )
-    let sh = PlainMessage.build_handshake(common.heap, ProtocolVersion.Tls12, &hello)
+    let sh = PlainMessage.build_handshake(common.heap, .Tls12, &hello)
     common.check_aligned_handshake()?
     transcript.add(&sh.payload)
     common.send_msg(&sh)
@@ -377,7 +363,7 @@ fn emit_encrypted_extensions(
     is_resumed: bool,
 ) -> Result<(), Error> {
     let extensions = process_extensions(common, hello, is_resumed)?
-    flight.add(transcript, &HandshakePayload.EncryptedExtensions(extensions.move()))
+    flight.add(transcript, &.EncryptedExtensions(extensions.move()))
     return Ok(())
 }
 
@@ -395,7 +381,7 @@ fn emit_certificate_req(
             authority_names: if names.is_empty() { None } else { Some(names.move()) },
         ),
     )
-    flight.add(transcript, &HandshakePayload.CertificateRequestTls13(request.move()))
+    flight.add(transcript, &.CertificateRequestTls13(request.move()))
 }
 
 /// Shows the certificate of the server, and that its key is this server's.
@@ -408,8 +394,8 @@ fn emit_certificate_and_verify{Random}(
 ) -> Result<(), Error> {
     let scheme = certified.key.choose_scheme(schemes) else {
         fail common.send_fatal_alert(
-            AlertDescription.HandshakeFailure,
-            Error.PeerIncompatible(PeerIncompatible.NoSignatureSchemesInCommon),
+            .HandshakeFailure,
+            .PeerIncompatible(.NoSignatureSchemesInCommon),
         )
     }
     emit_certificate(common.heap, flight, transcript, &certified.cert)
@@ -421,7 +407,7 @@ fn emit_certificate_and_verify{Random}(
         &certified.key,
         scheme,
         &message,
-    ) catch error { fail common.send_fatal_alert(AlertDescription.InternalError, error) }
+    ) catch error { fail common.send_fatal_alert(.InternalError, error) }
     return Ok(())
 }
 
@@ -434,7 +420,7 @@ fn emit_finished(
     mut flight = flight.move()
     let verify_data = key_schedule.sign_server_finish(&transcript.current_hash())
     let finished = Payload(bytes: Vec.from_slice(common.heap, verify_data.as_slice()))
-    flight.add(transcript, &HandshakePayload.Finished(finished.move()))
+    flight.add(transcript, &.Finished(finished.move()))
     let hash_at_server_fin = transcript.current_hash()
     flight.move().finish(common)
 
@@ -456,7 +442,7 @@ impl ExpectAndSkipRejectedEarlyData {
         // that they are encrypted), up to the configured max_early_data_size." (RFC8446, 4.2.10)
         if &m.payload is .ApplicationData(skip_data) && skip_data.len() <= skip_data_left {
             return Ok(
-                ServerState.ExpectAndSkipRejectedEarlyData(
+                .ExpectAndSkipRejectedEarlyData(
                     ExpectAndSkipRejectedEarlyData(
                         skip_data_left: skip_data_left - skip_data.len(),
                         next: next.move(),
@@ -487,33 +473,27 @@ impl ExpectCertificate {
         hs.transcript.add(encoded)
 
         if !certp.context.bytes.is_empty() {
-            fail common.send_fatal_alert(
-                AlertDescription.DecodeError,
-                Error.InvalidMessage(InvalidMessage.InvalidCertRequest),
-            )
+            fail common.send_fatal_alert(.DecodeError, .InvalidMessage(.InvalidCertRequest))
         }
         // We ask for no extension, so any here is illegal.
         for entry in &certp.entries {
             if entry.extensions.status is Some(_) {
-                fail Error.PeerMisbehaved(PeerMisbehaved.UnsolicitedCertExtension)
+                fail .PeerMisbehaved(.UnsolicitedCertExtension)
             }
         }
 
         let (chain:, ..) = certp.move().into_certificate_chain(common.heap)
         if chain.is_empty() {
-            if client_auth.need == ClientCertificate.Optional {
-                return Ok(ServerState.ExpectFinished(ExpectFinished(hs: hs.move())))
+            if client_auth.need == .Optional {
+                return Ok(.ExpectFinished(ExpectFinished(hs: hs.move())))
             }
-            fail common.send_fatal_alert(
-                AlertDescription.CertificateRequired,
-                Error.NoCertificatesPresented,
-            )
+            fail common.send_fatal_alert(.CertificateRequired, .NoCertificatesPresented)
         }
         client_auth.authorities.verify_client(common.heap, &chain, Clock.time()) catch error {
-            fail common.send_cert_verify_error_alert(Error.InvalidCertificate(error))
+            fail common.send_cert_verify_error_alert(.InvalidCertificate(error))
         }
         Ok(
-            ServerState.ExpectCertificateVerify(
+            .ExpectCertificateVerify(
                 ExpectCertificateVerify(hs: hs.move(), client_cert: chain.move()),
             ),
         )
@@ -536,7 +516,7 @@ impl ExpectCertificateVerify {
         }
         common.peer_certificates = Some(client_cert.move())
         hs.transcript.add(encoded)
-        Ok(ServerState.ExpectFinished(ExpectFinished(hs: hs.move())))
+        Ok(.ExpectFinished(ExpectFinished(hs: hs.move())))
     }
 }
 
@@ -560,7 +540,7 @@ impl ExpectFinished {
         let before_finished = key_schedule
             .move()
             .verify_client_finish(&handshake_hash, &finished.bytes, common) else {
-            fail common.send_fatal_alert(AlertDescription.DecryptError, Error.DecryptError)
+            fail common.send_fatal_alert(.DecryptError, .DecryptError)
         }
 
         // Note: future derivations include Client Finished, but not the main application data keying.
@@ -576,11 +556,7 @@ impl ExpectFinished {
 
         // Application data may now flow, even if we have client auth enabled.
         common.start_traffic()
-        Ok(
-            ServerState.ExpectTraffic(
-                state.Traffic.Tls13(Traffic(key_schedule: key_schedule.move(), tickets: None)),
-            ),
-        )
+        Ok(.ExpectTraffic(.Tls13(Traffic(key_schedule: key_schedule.move(), tickets: None))))
     }
 }
 
@@ -619,12 +595,6 @@ fn emit_tickets{Clock, Random}(
         HandshakePayload.NewSessionTicketTls13(payload.move()).encode(&mut flight)
     }
     if !flight.is_empty() {
-        common.send_msg(
-            &PlainMessage(
-                typ: ContentType.Handshake,
-                version: ProtocolVersion.Tls13,
-                payload: flight.move(),
-            ),
-        )
+        common.send_msg(&PlainMessage(typ: .Handshake, version: .Tls13, payload: flight.move()))
     }
 }

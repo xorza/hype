@@ -247,7 +247,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         value->first = failed_call(c, n)->first;
         return value;
     }
-    if (record != record->item->value.record || callee->kind == N_VARIANT_NAME ||
+    if (record != record->item->value.record ||
         (callee->kind == N_NAME && equals(spelling(c->syntax, callee->first), "Self"))) {
         g = record->generics;
     }
@@ -403,13 +403,6 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
 }
 Expr *constructed_value(Checker *c, const Node *n, Type want) {
     const Node *head = n->kind == N_CALL ? required(n, R_CALLEE) : n;
-    if (head->kind == N_VARIANT_NAME) {
-        check_error(c, head,
-                    combine(c->arena, "`.", token_text(c->syntax, token_of(head, R_NAME)),
-                            "` leaves out the enum, as a pattern alone may: a value is written "
-                            "with it, as `Shape.Circle`"));
-        return wrong_value(c, n);
-    }
     const Turn *turn = variant_call(c, n);
     if (turn) {
         return construct(c, n,
@@ -422,6 +415,20 @@ Expr *constructed_value(Checker *c, const Node *n, Type want) {
     const Constructor ctor = constructor(c, n, want, VALUE_CONSTRUCTOR);
     if (ctor.base) {
         return construct(c, n, ctor, want);
+    }
+    if (head->kind == N_VARIANT_NAME) {
+        const char *name =
+            combine(c->arena, "`.", token_text(c->syntax, token_of(head, R_NAME)), "`");
+        if (want.kind != UNKNOWN) {
+            const char *start =
+                combine(c->arena, name, " names a variant of an enum, and its place takes ", "");
+            check_error(c, head, combine(c->arena, start, type_phrase(c->arena, want), ""));
+        } else if (!c->invalid_hint) {
+            check_error(c, head,
+                        combine(c->arena, "nothing here states the enum of ", name,
+                                ": it is written with it, as `Shape.Circle`"));
+        }
+        return wrong_value(c, n);
     }
     return NULL;
 }

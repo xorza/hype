@@ -66,27 +66,27 @@ impl Color {
     /// What tells of it where `colors` are shown, which are some.
     local fn code(self: Self, colors: Colors) -> Code {
         match self {
-            .Default => Code.Default,
-            .Black => Code.Named(0),
-            .Red => Code.Named(1),
-            .Green => Code.Named(2),
-            .Yellow => Code.Named(3),
-            .Blue => Code.Named(4),
-            .Magenta => Code.Named(5),
-            .Cyan => Code.Named(6),
-            .White => Code.Named(7),
-            .BrightBlack => Code.Named(8),
-            .BrightRed => Code.Named(9),
-            .BrightGreen => Code.Named(10),
-            .BrightYellow => Code.Named(11),
-            .BrightBlue => Code.Named(12),
-            .BrightMagenta => Code.Named(13),
-            .BrightCyan => Code.Named(14),
-            .BrightWhite => Code.Named(15),
+            .Default => .Default,
+            .Black => .Named(0),
+            .Red => .Named(1),
+            .Green => .Named(2),
+            .Yellow => .Named(3),
+            .Blue => .Named(4),
+            .Magenta => .Named(5),
+            .Cyan => .Named(6),
+            .White => .Named(7),
+            .BrightBlack => .Named(8),
+            .BrightRed => .Named(9),
+            .BrightGreen => .Named(10),
+            .BrightYellow => .Named(11),
+            .BrightBlue => .Named(12),
+            .BrightMagenta => .Named(13),
+            .BrightCyan => .Named(14),
+            .BrightWhite => .Named(15),
             .Rgb(r:, g:, b:) => match colors {
-                .All => Code.Rgb(r:, g:, b:),
-                .Palette => Code.Palette(u8.wrapping_from(nearest_of_palette([r, g, b]))),
-                .Sixteen | .Plain => Code.Named(u8.wrapping_from(nearest(&SIXTEEN, [r, g, b]))),
+                .All => .Rgb(r:, g:, b:),
+                .Palette => .Palette(u8.wrapping_from(nearest_of_palette([r, g, b]))),
+                .Sixteen | .Plain => .Named(u8.wrapping_from(nearest(&SIXTEEN, [r, g, b]))),
             },
         }
     }
@@ -166,9 +166,9 @@ test "a color that there is not is the nearest that there is" {
     for case in &cases {
         let (r:, g:, b:) = case.color
         let color = Color.Rgb(r:, g:, b:)
-        assert(color.code(Colors.All) == Code.Rgb(r:, g:, b:))
-        assert(color.code(Colors.Palette) == Code.Palette(case.palette))
-        assert(color.code(Colors.Sixteen) == Code.Named(case.sixteen))
+        assert(color.code(.All) == .Rgb(r:, g:, b:))
+        assert(color.code(.Palette) == .Palette(case.palette))
+        assert(color.code(.Sixteen) == .Named(case.sixteen))
     }
 }
 

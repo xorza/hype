@@ -1,9 +1,8 @@
 //! The title bar of a window, and what it is resized by, where the desktop leaves both to the program, as GNOME does.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.{mem, target}
-use core.target.Os
 use cursor.Cursor
 use linux.bar_look.{Abilities, BAR_HEIGHT, BarButton, EDGE, Look, cursor_of, edge_at}
 use linux.canvas.Canvas
@@ -178,9 +177,9 @@ impl TitleBar {
 
     pub fn zone_of(self: &Self, surface: WlSurface) -> Option<Zone> {
         if self.bar.surface.is_same(surface) {
-            Some(Zone.Bar)
+            Some(.Bar)
         } else if &self.edge is Some(edge) && edge.part.surface.is_same(surface) {
-            Some(Zone.Edge)
+            Some(.Edge)
         } else {
             None
         }
@@ -242,7 +241,7 @@ impl TitleBar {
     /// Where the pointer is, or None where it is on no part of these. Whether the bar is to be painted anew.
     pub fn hover(self: &mut Self, over: Option<(zone: Zone, place: Place)>) -> bool {
         let hovered = match over {
-            Some((zone:, place:)) if zone == Zone.Bar => self.button_at(place),
+            Some((zone:, place:)) if zone == .Bar => self.button_at(place),
             _ => None,
         }
         let is_new = hovered != self.look.hovered
@@ -251,7 +250,7 @@ impl TitleBar {
     }
 
     pub fn cursor(self: &Self, zone: Zone, place: Place) -> Cursor {
-        if zone == Zone.Edge { cursor_of(self.edge_at(place)) } else { Cursor.Default }
+        if zone == .Edge { cursor_of(self.edge_at(place)) } else { Cursor.Default }
     }
 
     fn button_at(self: &Self, place: Place) -> Option<BarButton> {
@@ -269,11 +268,9 @@ impl TitleBar {
     /// that stands for one, is given back.
     pub unsafe fn press(self: &mut Self, press: Press) -> Option<BarButton> {
         unsafe {
-            if press.zone == Zone.Edge {
+            if press.zone == .Edge {
                 let edge = self.edge_at(press.place)
-                if press.is_down &&
-                        press.button == Button.Left &&
-                        edge != XDG_TOPLEVEL_RESIZE_EDGE_NONE {
+                if press.is_down && press.button == .Left && edge != XDG_TOPLEVEL_RESIZE_EDGE_NONE {
                     self.toplevel.resize(press.seat, press.serial, edge)
                 }
                 return None
@@ -309,7 +306,7 @@ impl TitleBar {
         }
         if is_double {
             self.last_press = None
-            return if self.look.can.maximize { Some(BarButton.Maximize) } else { None }
+            return if self.look.can.maximize { Some(.Maximize) } else { None }
         }
         self.last_press = Some((time_ms: press.time_ms, place: press.place))
         unsafe { self.toplevel.move_(press.seat, press.serial) }

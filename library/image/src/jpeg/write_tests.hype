@@ -1,9 +1,8 @@
 //! What is written, held to `cjpeg` and to what `read` makes of it.
 @when(test) module
 
-use color.Color
 use compress.adler32.Adler32
-use image.{Channels, Image, Samples}
+use image.{Channels, Image}
 use image_error.UnwritableError
 use jpeg.code_maker.MadeCodes
 use jpeg.{read, write}
@@ -20,7 +19,7 @@ test "each file is that of cjpeg, to the byte" fn(heap: Heap) {
         mut image = png.read(heap, &SUITE[at].bytes(heap), &ReadLimits()) catch _ {
             panic("it is read")
         }
-        image.color = Color.Unsaid
+        image.color = .Unsaid
         mut sum = Adler32.new()
         sum.add(&file_of(heap, &image, written.quality))
         assert(sum.get() == written.sum)
@@ -46,22 +45,22 @@ fn slope(heap: Heap, channels: Channels, is_wide: bool) -> Image {
         }
     }
     if !is_wide {
-        return Image.new(9, 5, channels, Samples.Bits8(narrow.move()))
+        return Image.new(9, 5, channels, .Bits8(narrow.move()))
     }
     mut wide = Vec<u16>.new(heap)
     for sample in &narrow {
         // It is 128 at the most from the middle, which is the same number of 8 bits.
         wide.push(if *sample == 255 { 0xffff } else { u16.from(*sample) * 257 + 128 })
     }
-    Image.new(9, 5, channels, Samples.Bits16(wide.move()))
+    Image.new(9, 5, channels, .Bits16(wide.move()))
 }
 
 test "an alpha that hides nothing and the lower bits are left out" fn(heap: Heap) {
     for (channels:, bare:) in &[
         (channels: Channels.Gray, bare: Channels.Gray),
-        (channels: Channels.GrayAlpha, bare: Channels.Gray),
-        (channels: Channels.Rgb, bare: Channels.Rgb),
-        (channels: Channels.Rgba, bare: Channels.Rgb),
+        (channels: .GrayAlpha, bare: .Gray),
+        (channels: .Rgb, bare: .Rgb),
+        (channels: .Rgba, bare: .Rgb),
     ] {
         let wanted = file_of(heap, &slope(heap, *bare, false), 80)
         for is_wide in &[false, true] {
@@ -74,30 +73,15 @@ test "an alpha that hides nothing and the lower bits are left out" fn(heap: Heap
 }
 
 test "what a JPEG has no way to say is an error" fn(heap: Heap) {
-    let clear = Image.new(
-        1,
-        2,
-        Channels.Rgba,
-        Samples.Bits8(Vec.from_slice(heap, &[1, 2, 3, 255, 4, 5, 6, 254])),
-    )
+    let clear = Image.new(1, 2, .Rgba, .Bits8(Vec.from_slice(heap, &[1, 2, 3, 255, 4, 5, 6, 254])))
     assert(write(heap, &clear, 80) is Err(UnwritableError.HasAlpha))
-    let clear = Image.new(
-        1,
-        2,
-        Channels.GrayAlpha,
-        Samples.Bits16(Vec.from_slice(heap, &[1, 0xfffe, 2, 0xffff])),
-    )
+    let clear = Image.new(1, 2, .GrayAlpha, .Bits16(Vec.from_slice(heap, &[1, 0xfffe, 2, 0xffff])))
     assert(write(heap, &clear, 80) is Err(UnwritableError.HasAlpha))
     for (width:, height:) in &[(width: 65_536_u32, height: 1_u32), (width: 1, height: 65_536)] {
-        let long = Image.new(
-            *width,
-            *height,
-            Channels.Gray,
-            Samples.Bits8(Vec.filled(heap, 65_536, 9)),
-        )
+        let long = Image.new(*width, *height, .Gray, .Bits8(Vec.filled(heap, 65_536, 9)))
         assert(write(heap, &long, 80) is Err(UnwritableError.TooLarge))
     }
-    let long = Image.new(65_535, 1, Channels.Gray, Samples.Bits8(Vec.filled(heap, 65_535, 9)))
+    let long = Image.new(65_535, 1, .Gray, .Bits8(Vec.filled(heap, 65_535, 9)))
     let found = read(heap, &file_of(heap, &long, 100), &ReadLimits()) catch error {
         panic("${error}")
     }
@@ -106,15 +90,15 @@ test "what a JPEG has no way to say is an error" fn(heap: Heap) {
         .Bits8(samples) => assert(samples.iter().all(|sample| *sample == 9)),
         .Bits16(_) => panic("it has 16 bits"),
     }
-    mut image = slope(heap, Channels.Rgb, false)
-    image.color = Color.Gamma(2.0)
+    mut image = slope(heap, .Rgb, false)
+    image.color = .Gamma(2.0)
     assert(write(heap, &image, 80) is Err(UnwritableError.Color))
 }
 
 test "a profile is written, in parts where it is long" fn(heap: Heap) {
-    let plain = file_of(heap, &slope(heap, Channels.Rgb, false), 80)
-    mut image = slope(heap, Channels.Rgb, false)
-    image.color = Color.Srgb
+    let plain = file_of(heap, &slope(heap, .Rgb, false), 80)
+    mut image = slope(heap, .Rgb, false)
+    image.color = .Srgb
     assert(file_of(heap, &image, 80).as_slice() == plain.as_slice())
     // A part has 65,519 bytes at the most, and 18 before them.
     for (len:, parts:) in &[
@@ -127,7 +111,7 @@ test "a profile is written, in parts where it is long" fn(heap: Heap) {
         for at in 0..*len {
             profile.push(u8.from(at % 251))
         }
-        image.color = Color.Profile(Vec.from_slice(heap, &profile))
+        image.color = .Profile(Vec.from_slice(heap, &profile))
         let file = file_of(heap, &image, 80)
         assert(file.len() == plain.len() + *len + *parts * 18)
         let found = read(heap, &file, &ReadLimits()) catch error { panic("${error}") }

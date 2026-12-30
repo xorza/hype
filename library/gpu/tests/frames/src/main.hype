@@ -3,11 +3,11 @@
 use args.about.About
 use args.arg.Arg
 use args.args.Args
-use gpu.commands.{ColorTarget, Commands, Load, Targets}
+use gpu.commands.{ColorTarget, Commands, Targets}
 use gpu.device.Device
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
-use gpu.swapchain.{ColorRange, Swapchain}
+use gpu.swapchain.Swapchain
 use std.env.Env
 use std.out.Out
 use std.terminal.Terminal
@@ -60,9 +60,9 @@ fn turn{Gpu}(session: &mut Session, device: &Device, is_crossed: bool) -> Result
     defer first.move().close(session)
     let second = session.open(&WindowOptions(title: "Second"))?
     defer second.move().close(session)
-    mut red = Swapchain.new{Gpu}(device, first.surface(session), ColorRange.Standard)?
+    mut red = Swapchain.new{Gpu}(device, first.surface(session), .Standard)?
     defer red.move().close{Gpu}()
-    mut blue = Swapchain.new{Gpu}(device, second.surface(session), ColorRange.Standard)?
+    mut blue = Swapchain.new{Gpu}(device, second.surface(session), .Standard)?
     defer blue.move().close{Gpu}()
     session.run(|session, event| {
         match event {
@@ -92,7 +92,7 @@ fn filled(
     color: Array<f64, 4>,
 ) -> Result<Commands, GpuError> from device {
     mut commands = Commands.new(device)?
-    let target = ColorTarget(picture: swapchain.picture(), load: Load.Clear(color))
+    let target = ColorTarget(picture: swapchain.picture(), load: .Clear(color))
     commands.draw_pass(&Targets(colors: &[target]), |_pass| { })
     Ok(commands.move())
 }

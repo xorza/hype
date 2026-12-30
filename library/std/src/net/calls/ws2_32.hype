@@ -1,9 +1,8 @@
 //! The socket functions of Windows, by their own names.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 
 pub unsafe extern "ws2_32.dll" fn FreeAddrInfoW(first: usize)
 pub unsafe extern "ws2_32.dll" fn GetAddrInfoW(

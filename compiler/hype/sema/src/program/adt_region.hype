@@ -50,7 +50,7 @@ impl Variance {
     pub fn or(self: Self, other: Self) -> Self {
         match self {
             .Covariant => other,
-            .Invariant => Variance.Invariant,
+            .Invariant => .Invariant,
         }
     }
 }
@@ -86,7 +86,7 @@ pub fn regions_of_type(program: &Program, ty: TyId, outer: Variance, each: &mut 
             each(TypeRegion(variance: outer, of: ty))
             for arg in &program.types.args[args] {
                 if *arg is .Ty(arg) {
-                    regions_of_type(program, arg, Variance.Invariant, each)
+                    regions_of_type(program, arg, .Invariant, each)
                 }
             }
         },
@@ -97,7 +97,7 @@ pub fn regions_of_type(program: &Program, ty: TyId, outer: Variance, each: &mut 
                 each(TypeRegion(variance: outer.or(variance), of:))
             }
             for _ in &program.types.positions[fn_ty.given_params] {
-                each(TypeRegion(variance: Variance.Invariant, of: ty))
+                each(TypeRegion(variance: .Invariant, of: ty))
             }
         },
         .Closure(..) => regions_of_type(program, captures(program, ty), outer, each),
@@ -135,7 +135,7 @@ pub fn regions_of_type(program: &Program, ty: TyId, outer: Variance, each: &mut 
 fn behind(program: &Program, mutability: Mutability, pointee: TyId, outer: Variance) -> Variance {
     match mutability, program.types[pointee] {
         .Mutable, .Fn(..) | .Dyn(..) => outer,
-        .Mutable, _ => Variance.Invariant,
+        .Mutable, _ => .Invariant,
         .Shared, _ => outer,
     }
 }
@@ -147,7 +147,7 @@ pub fn given_regions(program: &Program, fn_ty: FnTy) -> Vec<TypeRegion> {
         return Vec.new(program.heap)
     }
     mut regions = Vec<TypeRegion>.new(program.heap)
-    regions_of_type(program, fn_ty.ret, Variance.Covariant, |each| { regions.push(each) })
+    regions_of_type(program, fn_ty.ret, .Covariant, |each| { regions.push(each) })
     let found = given.iter().map(|position| regions[*position]).collect(program.heap)
     found
 }
@@ -156,7 +156,7 @@ pub fn given_regions(program: &Program, fn_ty: FnTy) -> Vec<TypeRegion> {
 /// them.
 export fn region_count(program: &Program, ty: TyId) -> usize {
     mut count = 0_usize
-    regions_of_type(program, ty, Variance.Covariant, |_| count += 1)
+    regions_of_type(program, ty, .Covariant, |_| count += 1)
     count
 }
 

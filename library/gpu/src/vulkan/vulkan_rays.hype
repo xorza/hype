@@ -3,12 +3,11 @@
 use core.cmp.max
 use core.mem.size_of
 use data.GpuData
-use draw_pass.IndexSize
 use driver.{
     BlockHandles, CommandsHandle, Indices, MeshShape, RayHandle, RayNeeds, RayPlaces, RayShape,
 }
 use gpu_error.{GpuError, check}
-use memory.{BufferPlace, Kind, Memory}
+use memory.BufferPlace
 use platform.vulkan
 use platform.vulkan.{
     RayCommands, VkAccelerationStructureBuildGeometryInfoKHR,
@@ -81,7 +80,7 @@ pub unsafe fn needs(of: &VulkanDriver, shape: &RayShape) -> RayNeeds {
     RayNeeds(
         size: sizes.accelerationStructureSize,
         align: ALIGN,
-        kind: Kind.Buffers(Memory.Gpu),
+        kind: .Buffers(.Gpu),
         scratch: sizes.buildScratchSize,
     )
 }
@@ -132,7 +131,7 @@ pub unsafe fn build_mesh(
     scratch: BufferPlace,
 ) {
     let geometry = triangles(shape, Some(places))
-    unsafe { build(of, commands, mesh, &RayShape.Mesh(*shape), &geometry, scratch) }
+    unsafe { build(of, commands, mesh, &.Mesh(*shape), &geometry, scratch) }
 }
 
 pub unsafe fn build_scene(
@@ -144,7 +143,7 @@ pub unsafe fn build_scene(
     scratch: BufferPlace,
 ) {
     let geometry = instances(from.address)
-    unsafe { build(of, commands, scene, &RayShape.Scene(count), &geometry, scratch) }
+    unsafe { build(of, commands, scene, &.Scene(count), &geometry, scratch) }
 }
 
 unsafe fn build(
@@ -208,7 +207,7 @@ fn triangles(shape: &MeshShape, places: Option<&RayPlaces>) -> VkAccelerationStr
     let (from:, stride:, indices:, size:) = match places {
         Some(RayPlaces(vertices:, stride:, indices: Indices(place:, size:))) =>
             (from: vertices.address, stride: *stride, indices: place.address, size: *size),
-        None => (from: 0_u64, stride: 12_u64, indices: 0_u64, size: IndexSize.Four),
+        None => (from: 0_u64, stride: 12_u64, indices: 0_u64, size: .Four),
     }
     let data = VkAccelerationStructureGeometryTrianglesDataKHR(
         vertexFormat: vulkan.VK_FORMAT_R32G32B32_SFLOAT,

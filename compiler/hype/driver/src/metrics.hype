@@ -85,7 +85,7 @@ impl Measured {
     pub fn new{Clock, Usage}(heap: Heap) -> Measured from (Clock, Usage) {
         let programs = ProgramSize(packages: 0, proven: 0, files: 0, lines: 0, instances: 0)
         let taken = Taken(
-            stage: Stage.Load,
+            stage: .Load,
             since: Reading(at: Clock.now(), processor: Usage.processor_time(), heap: Usage.heap()),
             ended: Vec.new(heap),
             programs: programs.move(),
@@ -97,7 +97,7 @@ impl Measured {
     /// theirs.
     pub fn told{Clock, Usage}(self: Self, heap: Heap, files: &FileCounts) -> String {
         with Metrics = &self {
-            Metrics.begin(Stage.Load)
+            Metrics.begin(.Load)
         }
         let memory_max = self.usage.memory_max{Usage}()
         let Measured(at:, ..) = self.move()
@@ -239,7 +239,7 @@ test "what each stage took is one line" fn(heap: Heap) {
             with Usage = &usage {
                 let measured = Measured.new(heap)
                 with Metrics = &measured {
-                    for stage in &[Stage.Check, Stage.Write, Stage.Load, Stage.Check] {
+                    for stage in &[Stage.Check, .Write, .Load, .Check] {
                         Metrics.begin(*stage)
                     }
                 }

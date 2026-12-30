@@ -10,7 +10,7 @@ use news.News
 use pad.PadId
 use pads.{PadReading, Pads}
 use platform.surface.Pixels
-use pointer.{Button, Place, TouchPhase}
+use pointer.Place
 use window.WindowId
 
 pub comptime FOREIGN = "the window is not of this session, or it was closed"
@@ -101,14 +101,14 @@ impl Inbox {
             self.pads.read(*pad, reading, &mut self.events)
         }
         self.focus = Some(Focus(window:, keys: HeldKeys.none()))
-        self.events.push_back(Event.Focused(window:, is_focused: true))
+        self.events.push_back(.Focused(window:, is_focused: true))
     }
 
     /// The keys go to `window` no longer.
     pub fn blur(self: &mut Self, window: WindowId) {
         if self.has_keys(window) {
             self.focus = None
-            self.events.push_back(Event.Focused(window:, is_focused: false))
+            self.events.push_back(.Focused(window:, is_focused: false))
         }
     }
 
@@ -192,7 +192,7 @@ test "a window that draws without a pause leaves the others their turn" fn(heap:
     }
     // Each asks again as it has drawn.
     for number in &[1_u64, 2, 3, 1, 2] {
-        assert(inbox.next() == Some(Event.Redraw(id(*number))))
+        assert(inbox.next() == Some(.Redraw(id(*number))))
         let news = inbox.news_mut(id(*number))
         news.pace.show()
         news.pace.ask()
@@ -200,9 +200,9 @@ test "a window that draws without a pause leaves the others their turn" fn(heap:
     // The third is next, also where one before it is closed, and what it is told besides comes before the draws of the others.
     inbox.close(id(1))
     inbox.news_mut(id(3)).is_close_asked = true
-    assert(inbox.next() == Some(Event.CloseAsked(id(3))))
-    assert(inbox.next() == Some(Event.Redraw(id(3))))
-    assert(inbox.next() == Some(Event.Redraw(id(2))))
+    assert(inbox.next() == Some(.CloseAsked(id(3))))
+    assert(inbox.next() == Some(.Redraw(id(3))))
+    assert(inbox.next() == Some(.Redraw(id(2))))
     assert(inbox.next() is None)
 }
 
@@ -214,26 +214,26 @@ test "a window that is closed is told nothing more, and the one with the keys ke
     let place = Place(x: 1.0, y: 2.0)
     mut inbox = with_windows(heap, &[1, 2])
     inbox.focus(second, &[])
-    let pressed = ToldKey(window: second, state: KeyState.Pressed)
-    assert(inbox.take_key(30, KeyState.Pressed) == Some(pressed))
+    let pressed = ToldKey(window: second, state: .Pressed)
+    assert(inbox.take_key(30, .Pressed) == Some(pressed))
     let Inbox(mouse:, fingers:, events:, ..) = &mut inbox
     mouse.move_to(first, place, events).drop()
-    mouse.press(first, Button.Left, true, events)
+    mouse.press(first, .Left, true, events)
     fingers.put_down(0, first, place, events)
     inbox.close(first)
-    holds(&mut inbox, &[Event.Focused(window: second, is_focused: true)])
+    holds(&mut inbox, &[.Focused(window: second, is_focused: true)])
     // What was held in it is held no longer, and its finger's number is another's.
     let Inbox(mouse:, fingers:, events:, ..) = &mut inbox
     assert(!mouse.has_buttons())
     fingers.lift(0, None, events)
     fingers.put_down(0, second, place, events)
-    holds(&mut inbox, &[Event.Touched(window: second, finger: 0, phase: TouchPhase.Down, place:)])
+    holds(&mut inbox, &[.Touched(window: second, finger: 0, phase: .Down, place:)])
     assert(inbox.has_keys(second))
-    let released = ToldKey(window: second, state: KeyState.Released)
-    assert(inbox.take_key(30, KeyState.Released) == Some(released))
+    let released = ToldKey(window: second, state: .Released)
+    assert(inbox.take_key(30, .Released) == Some(released))
     inbox.close(second)
     assert(inbox.focused() is None)
-    assert(inbox.take_key(30, KeyState.Pressed) is None)
+    assert(inbox.take_key(30, .Pressed) is None)
 }
 
 test "keys and buttons that are held as a window gets the keys are no news" fn(heap: Heap) {
@@ -248,11 +248,11 @@ test "keys and buttons that are held as a window gets the keys are no news" fn(h
     reading.are_down[0] = true
     inbox.focus(first, &[(pad:, reading:)])
     // Alt, of the keys by which the person came here.
-    assert(inbox.take_key(56, KeyState.Repeated) is None)
-    assert(inbox.take_key(56, KeyState.Released) is None)
-    let pressed = ToldKey(window: first, state: KeyState.Pressed)
-    assert(inbox.take_key(57, KeyState.Pressed) == Some(pressed))
-    holds(&mut inbox, &[Event.Focused(window: first, is_focused: true)])
+    assert(inbox.take_key(56, .Repeated) is None)
+    assert(inbox.take_key(56, .Released) is None)
+    let pressed = ToldKey(window: first, state: .Pressed)
+    assert(inbox.take_key(57, .Pressed) == Some(pressed))
+    holds(&mut inbox, &[.Focused(window: first, is_focused: true)])
     reading.are_down[0] = false
     let Inbox(pads:, events:, ..) = &mut inbox
     pads.read(pad, &reading, events)
@@ -261,15 +261,12 @@ test "keys and buttons that are held as a window gets the keys are no news" fn(h
     inbox.focus(second, &[])
     inbox.focus(second, &[])
     inbox.blur(first)
-    assert(inbox.take_key(57, KeyState.Released) is None)
+    assert(inbox.take_key(57, .Released) is None)
     holds(
         &mut inbox,
-        &[
-            Event.Focused(window: first, is_focused: false),
-            Event.Focused(window: second, is_focused: true),
-        ],
+        &[.Focused(window: first, is_focused: false), .Focused(window: second, is_focused: true)],
     )
     inbox.blur(second)
     inbox.blur(second)
-    holds(&mut inbox, &[Event.Focused(window: second, is_focused: false)])
+    holds(&mut inbox, &[.Focused(window: second, is_focused: false)])
 }

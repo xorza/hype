@@ -5,11 +5,10 @@
 use collections.id.{NO_RUN, Run}
 use dominators.Dominators
 use function.{Arm, Block, BlockId, ENTRY, End, Function, WayTo}
-use inst.{Class, Cond, Inst, Op, Test, ValueId}
+use inst.{Inst, Test, ValueId}
 use order.Order
 use preds.Preds
 use simplify
-use variable.Shown
 
 pub struct Threader {
     preds: Preds,
@@ -101,14 +100,14 @@ impl Threader {
             }
             if prepared is .Nothing {
                 self.preds.find(function)
-                prepared = Prepared.Predecessors
+                prepared = .Predecessors
             }
             if is_test && self.preds.of(id).len() <= 1 {
                 continue
             }
             if prepared is .Predecessors {
                 self.start(function)
-                prepared = Prepared.Tests
+                prepared = .Tests
             }
             if is_test {
                 if self.lead_past(function, id) {
@@ -125,7 +124,7 @@ impl Threader {
             }
             if prepared is .Tests {
                 self.find_readers(function)
-                prepared = Prepared.Readers
+                prepared = .Readers
             }
             if idle is Some(idle) && self.leave_out(function, id, idle) {
                 is_led = true
@@ -262,7 +261,7 @@ impl Threader {
                 (to: no, of: Run.new(of_yes, self.read.len()))
             }
             let copy = self.copy(function, id, args, to, of)
-            function.blocks[way].end = End.Jump(to: copy, args: NO_RUN)
+            function.blocks[way].end = .Jump(to: copy, args: NO_RUN)
         }
     }
 
@@ -271,7 +270,7 @@ impl Threader {
     fn lead_past(self: &mut Self, function: &mut Function, id: BlockId) -> bool {
         mut is_any = false
         for nth in 0..self.preds.of(id).len() {
-            for arm in &[Arm.First, Arm.Second] {
+            for arm in &[Arm.First, .Second] {
                 let way = WayTo(from: self.preds.of(id)[nth], arm: *arm)
                 if self.lead_way(function, id, way) {
                     is_any = true
@@ -331,7 +330,7 @@ impl Threader {
         for nth in 0..self.preds.of(id).len() {
             let way = self.preds.of(id)[nth]
             if way != idle.body {
-                function.blocks[way].end = End.Jump(to: idle.to, args: NO_RUN)
+                function.blocks[way].end = .Jump(to: idle.to, args: NO_RUN)
             }
         }
         function.forget(idle.to, id)
@@ -352,8 +351,8 @@ impl Threader {
             // As it was before any way was led past another.
             if self.ends[way.from.index()] is .Branch(test: known, ..) {
                 // One of floats that does not hold says nothing of another.
-                if function.insts[known.lhs].class == Class.Word {
-                    let known = if way.arm == Arm.First { known } else { known.negated() }
+                if function.insts[known.lhs].class == .Word {
+                    let known = if way.arm == .First { known } else { known.negated() }
                     if implied(function, known, test) is Some(holds) {
                         return Some(holds)
                     }
@@ -361,7 +360,7 @@ impl Threader {
             }
             let at = self.alone[way.from.index()] else { return None }
             let from = self.preds.of(at)[0]
-            let is_first = self.ends[from.index()].along(Arm.First) == Some(at)
+            let is_first = self.ends[from.index()].along(.First) == Some(at)
             way = WayTo(from:, arm: if is_first { Arm.First } else { Arm.Second })
         }
         None
@@ -389,7 +388,7 @@ impl Threader {
             let way = self.preds.of(id)[nth]
             let args = function.args_from(way)
             let copy = self.copy(function, id, args, to, Run.new(0, self.read.len()))
-            function.blocks[way].end = End.Jump(to: copy, args: NO_RUN)
+            function.blocks[way].end = .Jump(to: copy, args: NO_RUN)
         }
     }
 
@@ -420,7 +419,7 @@ impl Threader {
                 .Same | .Of(..) => break,
             }
         }
-        self.decided(function, WayTo(from: way, arm: Arm.First), test)
+        self.decided(function, WayTo(from: way, arm: .First), test)
     }
 
     /// Lists the values of a block that others read, first those that `yes` leads to, and says how
@@ -468,14 +467,14 @@ impl Threader {
         for nth in of {
             let value = self.read[nth]
             let class = function.insts[value].class
-            let param = function.insts.push(Inst(op: Op.Param, class:, origin:))
+            let param = function.insts.push(Inst(op: .Param, class:, origin:))
             self.stands[value.index()] = Some(Stand(param:, block: to))
         }
         function.blocks[to].params = Run.new(start, function.insts.len())
         self.mark_taken(function, id, to)
         let args = function.push_list(&self.read[of.start()..of.end()])
         let between = function.blocks.push(
-            Block(params: NO_RUN, insts: NO_RUN, marks: NO_RUN, end: End.Jump(to:, args:), origin:),
+            Block(params: NO_RUN, insts: NO_RUN, marks: NO_RUN, end: .Jump(to:, args:), origin:),
         )
         self.between.push(between)
         let end = function.blocks[id].end
@@ -525,7 +524,7 @@ impl Threader {
                 params: NO_RUN,
                 insts: Run.new(start, end),
                 marks: Run.new(marks, function.marks.len()),
-                end: End.Jump(to:, args:),
+                end: .Jump(to:, args:),
                 origin: block.origin,
             ),
         )
@@ -547,7 +546,7 @@ impl Threader {
             }
             mark.before = function.insts.len()
             if mark.shown is .Value(value) {
-                mark.shown = Shown.Value(copy_of(&self.copies, first, value))
+                mark.shown = .Value(copy_of(&self.copies, first, value))
             }
             function.marks.push(mark)
         }
@@ -570,7 +569,7 @@ impl Threader {
                     self.stands[value.index()] is Some(Stand(param:, block:)) &&
                     block == to {
                 mark.before = before
-                mark.shown = Shown.Value(param)
+                mark.shown = .Value(param)
                 function.marks.push(mark)
             }
         }
@@ -598,8 +597,8 @@ impl Threader {
                 }
                 function.marks[nth].shown = match self.stands[value.index()] {
                     Some(Stand(param:, block:)) if id.index() < self.ends.len() &&
-                            self.dominators.is_dominated(id, block) => Shown.Value(param),
-                    _ => Shown.Nowhere,
+                            self.dominators.is_dominated(id, block) => .Value(param),
+                    _ => .Nowhere,
                 }
             }
         }
@@ -700,7 +699,7 @@ fn tested(function: &Function, block: &Block) -> Option<Test> {
         _ => return None,
     }
     let is_plain = block.params.is_empty() &&
-        function.insts[test.lhs].class == Class.Word &&
+        function.insts[test.lhs].class == .Word &&
         simplify.constant(function, test.rhs) is Some(_)
     if is_plain && function.is_silent(block.insts) { Some(test) } else { None }
 }
@@ -720,7 +719,7 @@ fn implied(function: &Function, known: Test, test: Test) -> Option<bool> {
             return Some(false)
         }
     }
-    if known.cond == Cond.Eq { Some(test.cond.holds(there?, here?)) } else { None }
+    if known.cond == .Eq { Some(test.cond.holds(there?, here?)) } else { None }
 }
 
 fn copy_of(copies: &[ValueId], first: usize, value: ValueId) -> ValueId {

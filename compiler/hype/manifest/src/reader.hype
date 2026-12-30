@@ -2,8 +2,7 @@ use collections.interner.StrInterner
 use error.{Form, ManifestError}
 use source.span.Span
 use syntax.ast.Ast
-use syntax.node.{Node, NodeId, NodeList}
-use syntax.token.TokenKind
+use syntax.node.{NodeId, NodeList}
 
 /// A manifest being read: its tree, which has no error, and where what it names and what is wrong with it go.
 pub struct Reader {
@@ -60,7 +59,7 @@ impl Reader {
     /// Reports that `value` is not of the form it should be.
     pub fn expected(self: &mut Self, form: Form, value: NodeId) {
         let at = self.ast.span(self.text, value)
-        self.error(ManifestError.Expected(form:, at:))
+        self.error(.Expected(form:, at:))
     }
 
     pub fn text_at(self: &Self, at: Span) -> &Str {
@@ -72,7 +71,7 @@ impl Reader {
         let (name:, args:) = match self.ast.node(value) {
             .Name => (name: value, args: None),
             .Call(callee:, used_effects:, args:) => {
-                let is_plain = self.ast.node(callee) == Node.Name &&
+                let is_plain = self.ast.node(callee) == .Name &&
                     self.ast.list(used_effects).is_empty()
                 if !is_plain {
                     return None
@@ -118,19 +117,19 @@ impl Reader {
     /// The text of a string on one line that is text alone. A value of another form is reported.
     pub fn string(self: &mut Self, value: NodeId) -> Option<String> {
         let tokens = self.ast.tokens()
-        let is_line = tokens.get(self.ast.first_token(value)).kind == TokenKind.StrStart
+        let is_line = tokens.get(self.ast.first_token(value)).kind == .StrStart
         if is_line && self.ast.node(value) is .StrLiteral(pieces) {
             let pieces = self.ast.list(pieces)
             mut read = String.new(self.heap)
             if pieces.is_empty() {
                 return Some(read.move())
             }
-            if pieces.len() == 1 && self.ast.node(pieces[0]) == Node.StrText {
+            if pieces.len() == 1 && self.ast.node(pieces[0]) == .StrText {
                 tokens.push_text(self.text, self.ast.first_token(pieces[0]), &mut read)
                 return Some(read.move())
             }
         }
-        self.expected(Form.Text, value)
+        self.expected(.Text, value)
         None
     }
 

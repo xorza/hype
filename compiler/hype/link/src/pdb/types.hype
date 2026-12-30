@@ -8,7 +8,7 @@ use core.cmp.min
 use file.{File, u32_at}
 use object.Object
 use pdb.records.{RECORD_LEN_MAX, Records, pad, put_number}
-use types.{Encoding, Field, Type, TypeKind, Variant}
+use types.{Encoding, Field, Type, Variant}
 
 comptime LF_POINTER: usize = 0x1002
 
@@ -283,7 +283,7 @@ fn simple(encoding: Encoding, size: usize) -> usize {
 test "the fields that one record has no room for go to another" fn(heap: Heap) {
     mut object = Object.new(heap)
     let number = object.add_type("u32", 4)
-    object.describe(number, TypeKind.Number(Encoding.Unsigned))
+    object.describe(number, .Number(.Unsigned))
     mut fields = Vec<Field>.new(heap)
     for nth in 0..16_usize {
         mut name = String.from(heap, "f${nth}")
@@ -295,7 +295,7 @@ test "the fields that one record has no room for go to another" fn(heap: Heap) {
     }
     let large = object.add_type("Large", 64)
     let run = object.add_fields(&fields)
-    object.describe(large, TypeKind.Struct(run))
+    object.describe(large, .Struct(run))
     let types = Types.new(heap, &object)
     let bytes = types.records.file.bytes.as_slice()
 

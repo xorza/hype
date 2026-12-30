@@ -1,9 +1,9 @@
 use collections.id.{Run, items_of}
 use hir.{ExprId, Hir, Init}
 use program.Program
-use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
+use program.comptime_value.{Constant, GlobalId, GlobalLink}
 use program.layouts.NO_BOUNDS
-use program.ty.{ClosureTy, TyKind}
+use program.ty.ClosureTy
 use program.used_effect.written_generic_count
 use types.fill.fill
 use types.layouts.{array_len, field_slot, layout, tag, variant_field_slot}
@@ -84,7 +84,7 @@ local fn constant_data(program: &mut Program, hir: &Hir, expr: ExprId) -> Global
         .Global(global) => return global,
         .Struct(_) if program.types[ty] is .Closure(..) => {
             // It holds nothing, so its data is that of a `()`.
-            let unit = program.types.intern(TyKind.Unit)
+            let unit = program.types.intern(.Unit)
             let value = Constant.zeroed(program.heap, 0)
             return program.data.push(None, unit, &value)
         },
@@ -124,7 +124,7 @@ impl ConstantWriter {
             },
             .Ref(borrow: .Shared, place:) => {
                 let global = constant_data(self.program, hir, place)
-                self.value.reference(at, LinkTarget.Global(global))
+                self.value.reference(at, .Global(global))
             },
             .Unsize(array) => {
                 let pointee = self.program.pointee(hir.tables.tys[array])

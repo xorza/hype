@@ -1479,7 +1479,7 @@ test "a name that an action wrote stands for the one it wrote" fn(heap: Heap) {
     mut rewrite = Rewrite.new(&before, MAIN, module)
     let name = rewrite.new_name("a", &[Location(file: MAIN, span: Span.new(0, 20))])
     let word = |text: &Str| Piece.Text(String.from(heap, text))
-    let written = [word("let "), Piece.Declares(name), word(" = 1_u8\n"), Piece.Reads(name)]
+    let written = [word("let "), .Declares(name), word(" = 1_u8\n"), .Reads(name)]
     rewrite.write(Span.new(20, 21), Vec.from(heap, written.move()))
     let standing = match rewrite.move().finish() {
         Ok(finished) => finished.standing.move(),

@@ -2,9 +2,7 @@
 
 use collections.bit_set.BitSet
 use core.iter.DoubleEndedIterator
-use mir.{
-    BlockId, Callee, ENTRY, Local, Mir, Operand, Place, Point, Projection, RESULT, callee_types,
-}
+use mir.{BlockId, Callee, ENTRY, Local, Mir, Operand, Place, Point, RESULT, callee_types}
 use mir.move_paths.{Effect, effects_at}
 use program.Program
 use program.frame.WaitOf
@@ -60,7 +58,7 @@ impl Held {
             }
             now.set(&written[block.index()])
             for at in mir.points_of(block) {
-                flow.step(at, &mut now, WithResult.No)
+                flow.step(at, &mut now, .No)
             }
             mut after = BitSet<Local>.new(heap, count)
             after.set(&live[next.index()])
@@ -118,7 +116,7 @@ impl Held {
             now.set(&self.written[block.index()])
             for at in mir.points_of(block) {
                 before.set(&now)
-                flow.step(at, &mut now, WithResult.Yes)
+                flow.step(at, &mut now, .Yes)
                 let place = written_place(mir, at) else { continue }
                 if flow.is_elsewhere(place) || !among.contains(place.local) {
                     continue
@@ -199,7 +197,7 @@ impl Flow {
             for block in self.mir.blocks.ids() {
                 now.set(&found[block.index()])
                 for at in self.mir.points_of(block) {
-                    self.step(at, &mut now, WithResult.Yes)
+                    self.step(at, &mut now, .Yes)
                 }
                 for next in self.mir.successors(block) {
                     if found[next.index()].union(&now) {
@@ -337,7 +335,7 @@ fn written_place(mir: &Mir, at: Point) -> Option<Place> {
 
 /// Whether a place is in what a reference or a pointer leads to, and not in its local.
 pub fn is_behind_address(mir: &Mir, place: Place) -> bool {
-    mir.projection(place).iter().any(|step| *step == Projection.Deref)
+    mir.projection(place).iter().any(|step| *step == .Deref)
 }
 
 /// What a call waits for, or `None` for one that does not wait.
@@ -354,10 +352,10 @@ export fn wait_of(
                 return None
             }
             match program.intrinsic_of(instance) {
-                Some(.EndTurn) => Some(WaitOf.Turn),
+                Some(.EndTurn) => Some(.Turn),
                 // What it gives is there.
                 Some(_) => None,
-                None => Some(WaitOf.Function(instance)),
+                None => Some(.Function(instance)),
             }
         },
         .Virtual(asyncness: .Async, slot:, ..) => {
@@ -370,8 +368,8 @@ export fn wait_of(
                 _ => ty,
             }
             Some(match program.types[ty] {
-                .Dyn(ty) => WaitOf.Dyn(ty:, slot:),
-                _ => WaitOf.Fn,
+                .Dyn(ty) => .Dyn(ty:, slot:),
+                _ => .Fn,
             })
         },
         .Virtual(..) | .Pointer(..) => None,

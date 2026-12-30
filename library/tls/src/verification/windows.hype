@@ -2,14 +2,13 @@
 //!
 //! platform_verifier 252e25161a91af476cbea620e29d277592d27ec7: rustls-platform-verifier/src/verification/windows.rs
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use certificate_error.CertificateError
 use core.cmp.max
 use core.mem.size_of
 use core.ops.Destroy
 use core.target
-use core.target.Os
 use std.clock.Duration
 use std.time.Time
 
@@ -382,9 +381,9 @@ impl CertificateStore {
             )
         }
         if is_added == 0 {
-            fail CertificateError.BadEncoding
+            fail .BadEncoding
         }
-        Ok(Certificate(at: at else { fail CertificateError.BadEncoding }))
+        Ok(Certificate(at: at else { fail .BadEncoding }))
     }
 
     fn new_chain_in(

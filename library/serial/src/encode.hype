@@ -3,7 +3,6 @@
 use core.alloc.Alloc
 use core.deque.Deque
 use core.ordered_map.OrderedMap
-use form.Form
 use name.{
     FieldNames, FieldNamesOf, JsonOmit, TypeName, VariantNames, field_names, field_names_of, tag_of,
     type_name, variant_names,
@@ -166,7 +165,7 @@ impl Encode for bool {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Bool)
+        to.plain(.Bool)
     }
 }
 
@@ -176,7 +175,7 @@ impl Encode for char {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Char)
+        to.plain(.Char)
     }
 }
 
@@ -190,7 +189,7 @@ impl Encode for Str {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Text)
+        to.plain(.Text)
     }
 }
 
@@ -204,7 +203,7 @@ impl Encode for String {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Text)
+        to.plain(.Text)
     }
 }
 
@@ -214,7 +213,7 @@ impl Encode for f32 {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Float(32))
+        to.plain(.Float(32))
     }
 }
 
@@ -224,7 +223,7 @@ impl Encode for f64 {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Float(64))
+        to.plain(.Float(64))
     }
 }
 
@@ -238,7 +237,7 @@ impl Encode for u8 {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Unsigned(8))
+        to.plain(.Unsigned(8))
     }
 }
 
@@ -252,7 +251,7 @@ impl Encode for u16 {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Unsigned(16))
+        to.plain(.Unsigned(16))
     }
 }
 
@@ -266,7 +265,7 @@ impl Encode for u32 {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Unsigned(32))
+        to.plain(.Unsigned(32))
     }
 }
 
@@ -280,7 +279,7 @@ impl Encode for u64 {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Unsigned(64))
+        to.plain(.Unsigned(64))
     }
 }
 
@@ -294,7 +293,7 @@ impl Encode for usize {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Unsigned(64))
+        to.plain(.Unsigned(64))
     }
 }
 
@@ -308,7 +307,7 @@ impl Encode for i8 {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Signed(8))
+        to.plain(.Signed(8))
     }
 }
 
@@ -322,7 +321,7 @@ impl Encode for i16 {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Signed(16))
+        to.plain(.Signed(16))
     }
 }
 
@@ -336,7 +335,7 @@ impl Encode for i32 {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Signed(32))
+        to.plain(.Signed(32))
     }
 }
 
@@ -350,7 +349,7 @@ impl Encode for i64 {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Signed(64))
+        to.plain(.Signed(64))
     }
 }
 
@@ -364,7 +363,7 @@ impl Encode for isize {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Signed(64))
+        to.plain(.Signed(64))
     }
 }
 

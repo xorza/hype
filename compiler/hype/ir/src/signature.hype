@@ -1,23 +1,22 @@
 //! What a function is given and gives in registers, by its signature, and whether the form keeps to that.
 
 use build.Builder
-use c_rules.{CRules, Way}
+use c_rules.CRules
 use collections.id.{NO_RUN, Run}
 use core.cmp.max
-use function.{ENTRY, End, Function}
+use function.{ENTRY, Function}
 use inst.{Callee, Class, Inst, Op, ValueId}
 use leaves.Leaves
 use sema.machine.tests.Checked
 use sema.program.Program
 use sema.program.instance.InstanceId
-use sema.program.signature.Arity
 use sema.program.ty.TyId
 use syntax.node.Linkage
 use target.platform.Target
 use verify.Fault
 
 /// What the `run` of a function that may wait is given: its frame and the task.
-pub comptime OF_RUN: Array<Class, 2> = [Class.Word, Class.Word]
+pub comptime OF_RUN: Array<Class, 2> = [.Word, .Word]
 
 /// Adds the class of each value that a function called so is given: first where its result goes, for one that
 /// is not passed apart.
@@ -28,13 +27,13 @@ pub fn add_params(
     types: (params: &[TyId], ret: TyId),
     classes: &mut Vec<Class>,
 ) {
-    if leaves.passed(program, linkage, Way.Returned, types.ret) is .ByAddress {
-        classes.push(Class.Word)
+    if leaves.passed(program, linkage, .Returned, types.ret) is .ByAddress {
+        classes.push(.Word)
     }
     for param in types.params {
-        match leaves.passed(program, linkage, Way.Given, *param) {
+        match leaves.passed(program, linkage, .Given, *param) {
             .Apart(run) => add_leaves(leaves, run, classes),
-            .ByAddress => classes.push(Class.Word),
+            .ByAddress => classes.push(.Word),
         }
     }
 }
@@ -78,7 +77,7 @@ impl Shape {
         let def = program.instances[instance].def
         let types = program.signature_types(instance)
         mut shape = Self.of_types(heap, program, leaves, program.linkage(def), types)
-        shape.is_open = program.arity(def) == Arity.Variadic
+        shape.is_open = program.arity(def) == .Variadic
         shape.move()
     }
 
@@ -97,14 +96,15 @@ impl Shape {
             has_result: false,
         )
         add_params(program, leaves, linkage, types, &mut shape.params)
-        match leaves.passed(program, linkage, Way.Returned, types.ret) {
+        match leaves.passed(program, linkage, .Returned, types.ret) {
             .Apart(run) => {
                 add_leaves(leaves, run, &mut shape.results)
                 add_leaves(leaves, run, &mut shape.returned)
             },
             // C may reach the memory by another pointer.
-            .ByAddress if linkage == Linkage.Extern =>
-                if CRules.of(program.target).returns_address() { shape.returned.push(Class.Word) },
+            .ByAddress if linkage == .Extern => if CRules.of(program.target).returns_address() {
+                shape.returned.push(.Word)
+            },
             .ByAddress => shape.has_result = true,
         }
         shape.move()
@@ -122,7 +122,7 @@ impl Shape {
                 Some(Self.of_instance(heap, program, leaves, called)),
             .Pointer(ty:, ..) => {
                 let types = program.extern_fn_types(ty)
-                Some(Self.of_types(heap, program, leaves, Linkage.Extern, types))
+                Some(Self.of_types(heap, program, leaves, .Extern, types))
             },
             .Slot(..) => None,
         }
@@ -139,22 +139,22 @@ pub fn check_signatures(
 ) -> Result<(), Fault> {
     let own = Shape.of_instance(heap, program, leaves, instance)
     if function.has_result != own.has_result {
-        fail Fault.WrongResultPlace
+        fail .WrongResultPlace
     }
     let params = function.blocks[ENTRY].params
     if params.len() != own.params.len() {
-        fail Fault.WrongParams
+        fail .WrongParams
     }
     for nth in 0..params.len() {
         if function.insts[ValueId.new(params.start() + nth)].class != own.params[nth] {
-            fail Fault.WrongParams
+            fail .WrongParams
         }
     }
     for id in function.blocks.ids() {
         let block = function.blocks[id]
         if block.end is .Return(values) {
             if !are(function, function.list(values), &own.returned) {
-                fail Fault.WrongReturn(id)
+                fail .WrongReturn(id)
             }
         }
         for nth in block.insts {
@@ -165,7 +165,7 @@ pub fn check_signatures(
                     are_passed(function, value, function.list(args), &shape)?
                     are_given(function, value, &shape.results)?
                 },
-                .MulWide(..) => are_given(function, value, &[Class.Word, Class.Word])?,
+                .MulWide(..) => are_given(function, value, &[.Word, .Word])?,
                 _ => { },
             }
         }
@@ -199,7 +199,7 @@ fn are_passed(
             nth < args.len() && function.insts[args[nth]].class == params[nth]
         }
         if !is_right {
-            fail Fault.WrongArgument(call:, nth:)
+            fail .WrongArgument(call:, nth:)
         }
     }
     Ok(())
@@ -215,10 +215,10 @@ fn are_given(function: &Function, call: ValueId, results: &[Class]) -> Result<()
             break
         }
         if nth - start >= results.len() {
-            fail Fault.NoCall(value)
+            fail .NoCall(value)
         }
         if inst.class != results[nth - start] {
-            fail Fault.WrongResult(value)
+            fail .WrongResult(value)
         }
     }
     Ok(())
@@ -305,12 +305,12 @@ fn call_of(function: &Function) -> (value: ValueId, callee: Callee, args: Run) {
 @when(test)
 fn pass(function: &mut Function, args: Run) {
     let (value:, callee:, ..) = call_of(function)
-    function.insts[value].op = Op.Call(callee:, args:)
+    function.insts[value].op = .Call(callee:, args:)
 }
 
 @when(test)
 fn give(function: &mut Function, values: Run) {
-    function.blocks[ENTRY].end = End.Return(values)
+    function.blocks[ENTRY].end = .Return(values)
 }
 
 test "a function takes, returns and passes what the signatures say" fn(heap: Heap) {
@@ -329,44 +329,39 @@ test "a function takes, returns and passes what the signatures say" fn(heap: Hea
             assert(fault_of(heap, program, name, |_| ()) is Ok(_))
         }
 
-        let taken = fault_of(
-            heap,
-            program,
-            "sum",
-            |function| function.insts[first].class = Class.F64,
-        )
-        assert(taken == Err(Fault.WrongParams))
+        let taken = fault_of(heap, program, "sum", |function| function.insts[first].class = .F64)
+        assert(taken == Err(.WrongParams))
 
         // Nothing for two values, two words for a word and a float, and one for a result in memory.
         let words = [first, first]
         let none = fault_of(heap, program, "sum", |function| give(function, NO_RUN))
-        assert(none == Err(Fault.WrongReturn(ENTRY)))
+        assert(none == Err(.WrongReturn(ENTRY)))
         let other = fault_of(heap, program, "sum", |function| {
             let values = function.push_list(&words)
             give(function, values)
         })
-        assert(other == Err(Fault.WrongReturn(ENTRY)))
+        assert(other == Err(.WrongReturn(ENTRY)))
         let past = fault_of(heap, program, "large", |function| {
             let values = function.push_list(&[first])
             give(function, values)
         })
-        assert(past == Err(Fault.WrongReturn(ENTRY)))
+        assert(past == Err(.WrongReturn(ENTRY)))
         let to_c = fault_of(heap, program, "for_c", |function| give(function, NO_RUN))
-        assert(to_c == if *gives_address { Err(Fault.WrongReturn(ENTRY)) } else { Ok(()) })
+        assert(to_c == if *gives_address { Err(.WrongReturn(ENTRY)) } else { Ok(()) })
 
         // The run of one that may wait is given its frame and the task, and gives a word.
         let two = fault_of(heap, program, "waits", |function| {
             let values = function.push_list(&words)
             give(function, values)
         })
-        assert(two == Err(Fault.WrongReturn(ENTRY)))
+        assert(two == Err(.WrongReturn(ENTRY)))
         mut run = first
         let alone = fault_of(heap, program, "waits", |function| {
             let (value:, args:, ..) = call_of(function)
             run = value
             pass(function, Run.new(args.start(), args.start() + 1))
         })
-        assert(alone == Err(Fault.WrongArgument(call: run, nth: 1)))
+        assert(alone == Err(.WrongArgument(call: run, nth: 1)))
 
         // Where the result of `large` goes is what nothing else reaches, but not that of one for C.
         for (name:, is_apart:) in &[
@@ -377,7 +372,7 @@ test "a function takes, returns and passes what the signatures say" fn(heap: Hea
                 assert(function.has_result == *is_apart)
                 function.has_result = !*is_apart
             })
-            assert(turned == Err(Fault.WrongResultPlace))
+            assert(turned == Err(.WrongResultPlace))
         }
 
         for (name:, is_open:) in &[
@@ -395,14 +390,14 @@ test "a function takes, returns and passes what the signatures say" fn(heap: Hea
                 count = args.len()
                 pass(function, Run.new(args.start(), args.end() - 1))
             })
-            let last: Result<(), Fault> = Err(Fault.WrongArgument(call:, nth: count - 1))
+            let last: Result<(), Fault> = Err(.WrongArgument(call:, nth: count - 1))
             assert(fewer == if *is_open { Ok(()) } else { last })
             let other = fault_of(heap, program, *name, |function| {
                 let at = call_of(function).args.start()
                 let value = function.list(Run.new(at, at + 1))[0]
-                function.insts[value].class = Class.F32
+                function.insts[value].class = .F32
             })
-            assert(other == Err(Fault.WrongArgument(call:, nth: 0)))
+            assert(other == Err(.WrongArgument(call:, nth: 0)))
             let more = fault_of(heap, program, *name, |function| {
                 let args = call_of(function).args
                 mut values = Vec.from_slice(heap, function.list(args))
@@ -410,23 +405,23 @@ test "a function takes, returns and passes what the signatures say" fn(heap: Hea
                 let args = function.push_list(&values)
                 pass(function, args)
             })
-            let past: Result<(), Fault> = Err(Fault.WrongArgument(call:, nth: count))
+            let past: Result<(), Fault> = Err(.WrongArgument(call:, nth: count))
             assert(more == if *is_open { Ok(()) } else { past })
         }
 
         mut given = first
         let class = fault_of(heap, program, "calls_sum", |function| {
             given = ValueId.new(call_of(function).value.index() + 2)
-            function.insts[given].class = Class.F64
+            function.insts[given].class = .F64
         })
-        assert(class == Err(Fault.WrongResult(given)))
+        assert(class == Err(.WrongResult(given)))
         let result = fault_of(heap, program, "calls_large", |function| {
             let call = call_of(function).value
             assert(call.index() + 1 == function.insts.len())
             let origin = function.insts[call].origin
             let op = Op.Given(call:, nth: 0)
-            given = function.insts.push(Inst(op:, class: Class.Word, origin:))
+            given = function.insts.push(Inst(op:, class: .Word, origin:))
         })
-        assert(result == Err(Fault.NoCall(given)))
+        assert(result == Err(.NoCall(given)))
     }
 }

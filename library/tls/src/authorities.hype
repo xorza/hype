@@ -3,7 +3,7 @@
 use certificate_error.CertificateError
 use msgs.deframer.buffers.MAX_HANDSHAKE_SIZE
 use msgs.handshake.{CertificateChain, DistinguishedName}
-use pki_types.pem.{Error, SectionKind, SliceIter}
+use pki_types.pem.{Error, SliceIter}
 use std.time.Time
 use verification.roots.RootCertStore
 use verification.webpki
@@ -84,7 +84,7 @@ impl Authorities {
 /// What is trusted of an authority whose certificate this is, in DER.
 pub fn anchor_of(certificate: &[u8]) -> Result<TrustAnchor, AddError> {
     Ok(anchor_from_trusted_cert(certificate) catch error {
-        fail AddError.Certificate(CertificateError.of(error))
+        fail .Certificate(CertificateError.of(error))
     })
 }
 
@@ -92,13 +92,13 @@ pub fn anchor_of(certificate: &[u8]) -> Result<TrustAnchor, AddError> {
 pub fn certificates_of(heap: Heap, text: &[u8]) -> Result<Vec<Vec<u8>>, AddError> {
     mut certificates = Vec<Vec<u8>>.new(heap)
     for section in SliceIter.new(heap, text) {
-        let section = section.move() catch error { fail AddError.Pem(error) }
-        if section.kind == SectionKind.Certificate {
+        let section = section.move() catch error { fail .Pem(error) }
+        if section.kind == .Certificate {
             certificates.push(section.der.move())
         }
     }
     if certificates.is_empty() {
-        fail AddError.NoCertificate
+        fail .NoCertificate
     }
     Ok(certificates.move())
 }
@@ -148,11 +148,11 @@ test "a file of certificates is trusted, or none of it" fn(heap: Heap) {
     let names = authorities.root_hint_subjects(heap)
 
     let no_certificate = authorities.add_pem("no certificate".as_bytes())
-    assert(no_certificate == Err(AddError.NoCertificate))
-    let expected = AddError.Certificate(CertificateError.BadEncoding)
+    assert(no_certificate == Err(.NoCertificate))
+    let expected = AddError.Certificate(.BadEncoding)
     assert(authorities.add_pem(BAD_PEM.as_bytes()) == Err(expected))
     let cut = &text.as_str().as_bytes()[..text.len() - 10]
-    assert(authorities.add_pem(cut) == Err(AddError.Pem(Error.MissingSectionEnd)))
+    assert(authorities.add_pem(cut) == Err(.Pem(.MissingSectionEnd)))
     // One that is right before the one that is not.
     let half = String.from(heap, "${text}${BAD_PEM}")
     assert(authorities.add_pem(half.as_str().as_bytes()) == Err(expected))

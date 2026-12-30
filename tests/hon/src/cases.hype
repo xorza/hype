@@ -9,7 +9,7 @@ use serial.encode.Encode
 use serial.{hon, json}
 use serial.layout.Layout
 use serial.read_error.ReadError
-use std.fs.{File, Fs, OpenMode}
+use std.fs.{File, Fs}
 
 @derive(Decode, Encode, Eq, Show)
 enum Item { Key, Potion(heals: u32), Map(of: String, folds: Option<u8>) }
@@ -45,7 +45,7 @@ struct Save {
 }
 
 fn text_of{Fs}(heap: Heap, folder: &Str, name: &Str) -> String {
-    let file = File.open{Fs}(&path.join(heap, folder, name), OpenMode.Read) catch error {
+    let file = File.open{Fs}(&path.join(heap, folder, name), .Read) catch error {
         panic("${name}: ${error}")
     }
     defer file.move().close{Fs}()
@@ -73,7 +73,7 @@ fn is_value<T: Decode + Encode + Eq + Show>(heap: Heap, name: &Str, text: &Str, 
     if value != expected {
         panic("${name} is read as ${value}, and not ${expected}")
     }
-    for layout in &[Layout.OneLine, Layout.Pretty] {
+    for layout in &[Layout.OneLine, .Pretty] {
         let written = hon.write(heap, &value, *layout)
         let back: T = hon.read(heap, &written) catch error { panic("${written}: ${error}") }
         assert(back == value)

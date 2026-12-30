@@ -1,7 +1,7 @@
 //! What both architectures do alike around the program's `main` and at a panic.
 
 use any_reg.AnyReg
-use machine.{Machine, Main, Status}
+use machine.{Machine, Main}
 
 /// The number of the standard error's file, of Linux and of macOS.
 pub comptime STDERR: u64 = 2
@@ -26,7 +26,7 @@ pub fn run<M: Machine>(asm: &mut M, main: Main, result: AnyReg) {
         asm.call(runtime)
     }
     asm.call(function)
-    if status == Status.Zero {
+    if status == .Zero {
         asm.constant(result, 0)
     }
 }

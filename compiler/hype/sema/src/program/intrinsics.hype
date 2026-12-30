@@ -20,7 +20,7 @@ impl Intrinsics {
 
     /// Keeps what the function `def`, marked `@intrinsic`, is, once its signature is read.
     pub fn insert(self: &mut Self, def: DefId, found: Result<Intrinsic, Reported>) {
-        if found == Ok(Intrinsic.DropInPlace) {
+        if found == Ok(.DropInPlace) {
             self.drop_in_place = Some(def)
         }
         self.found.insert(def, found).drop()

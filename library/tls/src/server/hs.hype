@@ -6,11 +6,10 @@ use certified_key.CertifiedKey
 use check.inappropriate_message
 use common_state.CommonState
 use core.mem.replace
-use enums.{AlertDescription, ProtocolVersion, SignatureScheme}
-use error.{Error, PeerIncompatible, PeerMisbehaved}
+use enums.{ProtocolVersion, SignatureScheme}
+use error.{Error, PeerIncompatible}
 use hash_hs.HandshakeHashBuffer
 use msgs.codec.CodePoint
-use msgs.enums.Compression
 use msgs.handshake.{
     ClientHelloPayload, HandshakePayload, ProtocolName, ServerExtensions, SingleProtocolName,
 }
@@ -54,7 +53,7 @@ impl ServerState {
         if self is .Tls12(state) {
             return state.handle(common, m.move())
         }
-        *self = match replace(self, ServerState.Failed) {
+        *self = match replace(self, .Failed) {
             .ExpectClientHello(state) => state.move().handle(common, &m)?,
             .ExpectAndSkipRejectedEarlyData(state) => state.move().handle(common, &m)?,
             .ExpectCertificate(state) => state.move().handle(common, m.move())?,
@@ -129,10 +128,7 @@ impl ExpectClientHello {
             self.config.highest,
             is_retry,
         ) catch incompatible {
-            fail common.send_fatal_alert(
-                AlertDescription.ProtocolVersion,
-                Error.PeerIncompatible(incompatible),
-            )
+            fail common.send_fatal_alert(.ProtocolVersion, .PeerIncompatible(incompatible))
         }
         common.negotiated_version = Some(version)
 
@@ -148,18 +144,12 @@ impl ExpectClientHello {
             version,
             &certified.key,
         ) catch incompatible {
-            fail common.send_fatal_alert(
-                AlertDescription.HandshakeFailure,
-                Error.PeerIncompatible(incompatible),
-            )
+            fail common.send_fatal_alert(.HandshakeFailure, .PeerIncompatible(incompatible))
         }
 
         if previous_hello.as_ref() is Some(previous) &&
                 SupportedCipherSuite.Tls13(previous.suite) != suite {
-            fail common.misbehaved(
-                AlertDescription.IllegalParameter,
-                PeerMisbehaved.CipherSuiteDifferedOnRetry,
-            )
+            fail common.misbehaved(.IllegalParameter, .CipherSuiteDifferedOnRetry)
         }
         common.suite = Some(suite)
         common.kx_group = Some(group)
@@ -195,7 +185,7 @@ impl ExpectClientHello {
                     suite,
                     chosen.move(),
                 )?
-                Ok(ServerState.Tls12(state.move()))
+                Ok(.Tls12(state.move()))
             },
         }
     }
@@ -206,10 +196,10 @@ impl ExpectClientHello {
         common: &mut CommonState,
         client_hello: &ClientHelloPayload,
     ) -> Result<Option<String>, Error> {
-        if !client_hello.compression_methods.as_slice().contains(&Compression.Null) {
+        if !client_hello.compression_methods.as_slice().contains(&.Null) {
             fail common.send_fatal_alert(
-                AlertDescription.IllegalParameter,
-                Error.PeerIncompatible(PeerIncompatible.NullCompressionRequired),
+                .IllegalParameter,
+                .PeerIncompatible(.NullCompressionRequired),
             )
         }
 
@@ -224,23 +214,18 @@ impl ExpectClientHello {
         mut sni: Option<String> = None
         match client_hello.extensions.server_name.as_ref() {
             Some(.SingleDnsName(name)) => sni = Some(String.from(common.heap, name)),
-            Some(.Invalid) => fail common.misbehaved(
-                AlertDescription.IllegalParameter,
-                PeerMisbehaved.ServerNameMustContainOneHostName,
-            ),
+            Some(.Invalid) =>
+                fail common.misbehaved(.IllegalParameter, .ServerNameMustContainOneHostName),
             Some(.IpAddress) | None => { },
         }
         if self.previous_hello.as_ref() is Some(previous) && !is_same_host(&previous.sni, &sni) {
-            fail common.misbehaved(
-                AlertDescription.IllegalParameter,
-                PeerMisbehaved.ServerNameDifferedOnRetry,
-            )
+            fail common.misbehaved(.IllegalParameter, .ServerNameDifferedOnRetry)
         }
 
         if client_hello.extensions.signature_schemes is None {
             fail common.send_fatal_alert(
-                AlertDescription.HandshakeFailure,
-                Error.PeerIncompatible(PeerIncompatible.SignatureAlgorithmsExtensionRequired),
+                .HandshakeFailure,
+                .PeerIncompatible(.SignatureAlgorithmsExtensionRequired),
             )
         }
         Ok(sni.move())
@@ -254,18 +239,18 @@ fn choose_version(
     is_retry: bool,
 ) -> Result<ProtocolVersion, PeerIncompatible> {
     if client_hello.extensions.supported_versions is Some(versions) {
-        if versions.tls13 && highest == ProtocolVersion.Tls13 {
-            return Ok(ProtocolVersion.Tls13)
+        if versions.tls13 && highest == .Tls13 {
+            return Ok(.Tls13)
         }
         if !versions.tls12 || is_retry {
-            fail PeerIncompatible.Tls12NotOfferedOrEnabled
+            fail .Tls12NotOfferedOrEnabled
         }
     } else if client_hello.client_version.number() < ProtocolVersion.Tls12.number() {
-        fail PeerIncompatible.Tls12NotOffered
+        fail .Tls12NotOffered
     } else if is_retry {
-        fail PeerIncompatible.SupportedVersionsExtensionRequired
+        fail .SupportedVersionsExtensionRequired
     }
-    Ok(ProtocolVersion.Tls12)
+    Ok(.Tls12)
 }
 
 /// The ways to sign that the client takes, where one of its suites for `version` is signed so.
@@ -284,7 +269,7 @@ fn usable_schemes(
         }
     }
     for scheme in offered {
-        let is_usable = if version == ProtocolVersion.Tls13 {
+        let is_usable = if version == .Tls13 {
             scheme.supported_in_tls13()
         } else {
             of_suites.as_slice().contains(scheme)
@@ -305,18 +290,14 @@ fn choose_suite_and_kx_group(
     mut preferred: Option<KxGroup> = None
     if client_hello.extensions.named_groups.as_ref() is Some(client_groups) {
         for name in client_groups {
-            let known = if version == ProtocolVersion.Tls13 {
-                KxGroup.of(*name)
-            } else {
-                KxGroup.of_tls12(*name)
-            }
+            let known = if version == .Tls13 { KxGroup.of(*name) } else { KxGroup.of_tls12(*name) }
             let group = known else { continue }
             if preferred is None || preferred is Some(best) && group.rank() < best.rank() {
                 preferred = Some(group)
             }
         }
     }
-    let group = preferred else { fail PeerIncompatible.NoKxGroupsInCommon }
+    let group = preferred else { fail .NoKxGroupsInCommon }
 
     for client_suite in &client_hello.cipher_suites {
         let suite = SupportedCipherSuite.of(*client_suite) else { continue }
@@ -328,7 +309,7 @@ fn choose_suite_and_kx_group(
             return Ok((suite:, group:))
         }
     }
-    fail PeerIncompatible.NoCipherSuitesInCommon
+    fail .NoCipherSuitesInCommon
 }
 
 /// What a server answers to the extensions of a hello in any version.
@@ -341,10 +322,7 @@ pub fn process_extensions(
     if hello.extensions.protocols.as_ref() is Some(their_protocols) &&
             !common.offered_protocols.is_empty() {
         let selected = select_protocol(&common.offered_protocols, their_protocols) else {
-            fail common.send_fatal_alert(
-                AlertDescription.NoApplicationProtocol,
-                Error.NoApplicationProtocol,
-            )
+            fail common.send_fatal_alert(.NoApplicationProtocol, .NoApplicationProtocol)
         }
         common.alpn_protocol = Some(selected.clone(common.heap))
         extensions.selected_protocol = Some(SingleProtocolName(name: selected.clone(common.heap)))

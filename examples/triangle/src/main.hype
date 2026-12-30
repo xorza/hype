@@ -5,15 +5,15 @@
 //
 // It ends as the window is closed.
 use core.cmp.min
-use gpu.commands.{ColorTarget, Commands, Load, Targets}
+use gpu.commands.{ColorTarget, Commands, Targets}
 use gpu.data.GpuData
 use gpu.device.Device
 use gpu.draw_pass.Draw
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
-use gpu.pipeline.{DrawPipeline, DrawPipelineOptions, Geometry, Topology}
+use gpu.pipeline.{DrawPipeline, DrawPipelineOptions}
 use gpu.shader.Shader
-use gpu.swapchain.{ColorRange, Swapchain}
+use gpu.swapchain.Swapchain
 use platform.surface.Pixels
 use shaders
 use std.clock.Clock
@@ -59,14 +59,14 @@ fn main{Clock, Desktop, Gpu}(heap: Heap) -> Result<(), Problem> {
 fn turn{Clock, Gpu}(session: &mut Session, device: &Device) -> Result<(), Problem> {
     let window = session.open(&WindowOptions(title: "Triangle"))?
     defer window.move().close(session)
-    mut swapchain = Swapchain.new{Gpu}(device, window.surface(session), ColorRange.Standard)?
+    mut swapchain = Swapchain.new{Gpu}(device, window.surface(session), .Standard)?
     defer swapchain.move().close{Gpu}()
     let colors = [swapchain.format()]
     let options = DrawPipelineOptions(
         label: "triangle",
-        geometry: Geometry.Vertices(
+        geometry: .Vertices(
             shader: unsafe { Shader.new(&shaders.TRIANGLE_VERT) },
-            topology: Topology.Triangles,
+            topology: .Triangles,
         ),
         fragment: unsafe { Shader.new(&shaders.TRIANGLE_FRAG) },
         colors: &colors,
@@ -103,10 +103,7 @@ fn draw{Gpu}(
         scale: [side / f32.from(size.width), side / f32.from(size.height)],
     )
     mut commands = Commands.new(device)?
-    let target = ColorTarget(
-        picture: swapchain.picture(),
-        load: Load.Clear([0.02, 0.02, 0.02, 1.0]),
-    )
+    let target = ColorTarget(picture: swapchain.picture(), load: .Clear([0.02, 0.02, 0.02, 1.0]))
     commands.draw_pass(&Targets(colors: &[target]), |pass| {
         pass.set_pipeline(pipeline)
         pass.draw(&root, Draw(vertices: 3))

@@ -77,7 +77,7 @@ impl Format {
     }
 
     export fn is_depth(self: Self) -> bool {
-        self == Format.Depth32
+        self == .Depth32
     }
 
     /// Whether a pass draws to it, as each device can.

@@ -1,17 +1,16 @@
 //! One case of a pattern: its choices, its tests, and what it binds and ends.
 
-use hir.{Borrow, Hir, Pat, PatId}
-use mir.{BlockId, Callee, Operand, Place, Projection, Rvalue}
+use hir.{Borrow, Hir, PatId}
+use mir.{BlockId, Operand, Place, Projection, Rvalue}
 use mir.lower.Lowerer
 use mir.lower.bindings.{binding_place, local_of}
 use mir.lower.matches.Taking
 use program.def.DefId
-use program.ty.{ArgsId, TyKind}
+use program.ty.ArgsId
 use syntax.node.NodeId
 use types.layouts.position_ty
 use types.ownership.{is_copy, needs_drop}
 use value.ValueId
-use value.bin_op.BinOp
 
 /// How many cases patterns side by side have: a choice of a case of each.
 local fn cases_of_all(hir: &Hir, pats: &[PatId]) -> usize {
@@ -104,13 +103,13 @@ local fn bindings_of(lowerer: &mut Lowerer, pat: PatId) {
 /// The place a field of a pattern matches, in the place `place` that its pattern does.
 /// A part of a value of `Never` is what the value is: nothing comes to where one is read.
 fn field_place(lowerer: &mut Lowerer, pat: PatId, place: Place, field: usize) -> Place {
-    if lowerer.program.types[lowerer.hir.tables.pat_tys[pat]] == TyKind.NeverTy {
+    if lowerer.program.types[lowerer.hir.tables.pat_tys[pat]] == .NeverTy {
         lowerer.builder.stop(lowerer.hir.tables.pat_nodes[pat])
         return place
     }
     let step = match lowerer.hir.tables.pats[pat] {
         .Variant(variant:, ..) => Projection.VariantField(variant:, field:),
-        _ => Projection.Field(field),
+        _ => .Field(field),
     }
     lowerer.builder.part(place, step)
 }
@@ -126,14 +125,14 @@ fn text_equals(
     read_node: NodeId,
     node: NodeId,
 ) -> Place {
-    let text_ty = lowerer.program.types.intern(TyKind.StrTy)
+    let text_ty = lowerer.program.types.intern(.StrTy)
     let reference = lowerer.lent_ty(text_ty)
-    let bool_ty = lowerer.program.types.intern(TyKind.Bool)
+    let bool_ty = lowerer.program.types.intern(.Bool)
     let lent = lowerer.builder.local(reference)
     lowerer.lend_to(lent, place, read_node, node)
     let is_equal = lowerer.builder.local(bool_ty)
-    let args = [Operand.Copy(lent), Operand.Const(text)]
-    lowerer.builder.call(Callee.Item(def: callee, args: generics), &args, is_equal, node)
+    let args = [Operand.Copy(lent), .Const(text)]
+    lowerer.builder.call(.Item(def: callee, args: generics), &args, is_equal, node)
     is_equal
 }
 
@@ -144,7 +143,7 @@ local fn lend(lowerer: &mut Lowerer, pat: PatId, place: Place, read_node: NodeId
         .Wild | .Literal(..) | .Text(..) => { },
         .Or(..) => lend(lowerer, chosen(lowerer, pat), place, read_node),
         .Deref(inner) => {
-            let place = lowerer.builder.part(place, Projection.Deref)
+            let place = lowerer.builder.part(place, .Deref)
             lend(lowerer, inner, place, read_node)
         },
         .Binding(binding) | .Lent(binding:, ..) => {
@@ -152,11 +151,7 @@ local fn lend(lowerer: &mut Lowerer, pat: PatId, place: Place, read_node: NodeId
             let lent = Place.whole(bound.local)
             // Another side of an `|` lends the part, and this one finds a reference in it.
             let is_reference = bound == lent && hir.tables.pats[pat] is .Binding(..)
-            let of = if is_reference {
-                lowerer.builder.part(place, Projection.Deref)
-            } else {
-                place
-            }
+            let of = if is_reference { lowerer.builder.part(place, .Deref) } else { place }
             lowerer.lend_to(lent, of, read_node, hir.tables.pat_nodes[pat])
         },
         .Fields(fields) | .Variant(fields:, ..) => {
@@ -192,13 +187,13 @@ local fn bind(lowerer: &mut Lowerer, pat: PatId, place: Place, read_node: NodeId
                 .Apart => {
                     let held = lowerer.builder.local(hir.tables.pat_tys[pat])
                     lowerer.builder.note_read(place, read_node)
-                    let value = Rvalue.Use(Operand.Move(place))
+                    let value = Rvalue.Use(.Move(place))
                     lowerer.builder.push(held, value, hir.tables.pat_nodes[pat])
                     held
                 },
             }
-            let place = lowerer.builder.part(reference, Projection.Deref)
-            return bind(lowerer, inner, place, read_node, Taking.Read)
+            let place = lowerer.builder.part(reference, .Deref)
+            return bind(lowerer, inner, place, read_node, .Read)
         },
         .Binding(binding) => {
             let ty = hir.tables.pat_tys[pat]
@@ -210,9 +205,9 @@ local fn bind(lowerer: &mut Lowerer, pat: PatId, place: Place, read_node: NodeId
                     assert(is_copy(lowerer.program, ty, lowerer.env))
                     Operand.Copy(place)
                 },
-                .Apart => Operand.Move(place),
+                .Apart => .Move(place),
             }
-            lowerer.builder.push(Place.whole(local), Rvalue.Use(value), hir.tables.pat_nodes[pat])
+            lowerer.builder.push(Place.whole(local), .Use(value), hir.tables.pat_nodes[pat])
             return
         },
         .Fields(fields) | .Variant(fields:, ..) => fields,
@@ -265,7 +260,7 @@ fn end_part(lowerer: &mut Lowerer, pat: PatId, place: Place, read_node: NodeId) 
 
 /// Whether `pat` is a `_`, and what it matches has an end.
 fn is_part_ended(lowerer: &Lowerer, pat: PatId) -> bool {
-    lowerer.hir.tables.pats[pat] == Pat.Wild &&
+    lowerer.hir.tables.pats[pat] == .Wild &&
         needs_drop(lowerer.program, lowerer.hir.tables.pat_tys[pat])
 }
 
@@ -285,7 +280,7 @@ local fn test_pattern(
     let fields = match hir.tables.pats[pat] {
         .Wild | .Binding(..) | .Lent(..) => return,
         .Deref(pat) => {
-            let place = lowerer.builder.part(place, Projection.Deref)
+            let place = lowerer.builder.part(place, .Deref)
             return test_pattern(lowerer, pat, place, read_node, fail_)
         },
         .Or(..) => return test_pattern(lowerer, chosen(lowerer, pat), place, read_node, fail_),
@@ -301,36 +296,32 @@ local fn test_pattern(
                 .Int(bits:, ..) => bits,
                 // Compared as `==` does, so `-0.0` matches `0.0`.
                 .Float(..) => {
-                    let bool_ty = lowerer.program.types.get(&TyKind.Bool)
+                    let bool_ty = lowerer.program.types.get(&.Bool)
                     let bool_ty = bool_ty else {
                         panic("`bool` is interned before a body is checked")
                     }
                     let is_equal = lowerer.builder.local(bool_ty)
                     lowerer.builder.note_read(place, read_node)
-                    let value = Rvalue.Binary(
-                        op: BinOp.Eq,
-                        lhs: Operand.Copy(place),
-                        rhs: Operand.Const(value),
-                    )
+                    let value = Rvalue.Binary(op: .Eq, lhs: .Copy(place), rhs: .Const(value))
                     lowerer.builder.push(is_equal, value, node)
-                    return lowerer.builder.switch_to(Operand.Copy(is_equal), 1, fail_, node)
+                    return lowerer.builder.switch_to(.Copy(is_equal), 1, fail_, node)
                 },
                 .Text(..) | .Param(..) | .Named(..) | .Infer(..) =>
                     panic("a text's pattern is no literal's"),
             }
             lowerer.builder.note_read(place, read_node)
-            return lowerer.builder.switch_to(Operand.Copy(place), bits, fail_, node)
+            return lowerer.builder.switch_to(.Copy(place), bits, fail_, node)
         },
         .Text(text:, callee:, generics:) => {
             let is_equal = text_equals(lowerer, place, text, callee, generics, read_node, node)
-            return lowerer.builder.switch_to(Operand.Copy(is_equal), 1, fail_, node)
+            return lowerer.builder.switch_to(.Copy(is_equal), 1, fail_, node)
         },
         .Fields(fields) => fields,
         .Variant(variant:, fields:) => {
             let tag = lowerer.builder.local(position_ty(lowerer.program, ty))
             lowerer.builder.note_read(place, read_node)
-            lowerer.builder.push(tag, Rvalue.Discriminant(place), node)
-            lowerer.builder.switch_to(Operand.Copy(tag), u64.from(variant), fail_, node)
+            lowerer.builder.push(tag, .Discriminant(place), node)
+            lowerer.builder.switch_to(.Copy(tag), u64.from(variant), fail_, node)
             fields
         },
     }

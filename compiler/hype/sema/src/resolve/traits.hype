@@ -3,15 +3,12 @@
 use program.audience.Audience
 use program.condition.condition_of
 use program.def.DefId
-use program.error.SemaError
-use program.error.resolve_error.{ArgOf, Expected, ResolveError}
-use program.error.trait_error.TraitError
-use program.impl_block.{ImplBlock, ImplId, ImplOf}
-use program.lazy.Lazy
+use program.error.resolve_error.{ArgOf, Expected}
+use program.impl_block.{ImplBlock, ImplId}
 use program.reported.Reported
 use program.trait_ref.TraitRef
-use program.ty.{Arg, TyId, TyKind}
-use resolve.{Behind, MarkedArg, Named, Resolver, Wanted}
+use program.ty.{Arg, TyId}
+use resolve.{MarkedArg, Named, Resolver, Wanted}
 use resolve.scope.Scope
 use resolve.stated_types.stated_elsewhere
 use resolve.traits.assoc.is_wanted
@@ -29,7 +26,7 @@ local fn trait_ref(
     audience: Audience,
     wanted: Wanted,
 ) -> Result<TraitRef, Reported> {
-    trait_ref_with(resolver, node, self_ty, audience, wanted, Stating.Refused)
+    trait_ref_with(resolver, node, self_ty, audience, wanted, .Refused)
 }
 
 /// [`trait_ref`], where the trait may be written with associated types that it states as `stating` says:
@@ -44,7 +41,7 @@ local fn trait_ref_with(
 ) -> Result<TraitRef, Reported> {
     mut args = Vec.from(resolver.program.heap, [Arg.Ty(self_ty)])
     let def = trait_written(resolver, node, audience, wanted, stating, &mut args)?
-    if resolver.program.types[self_ty] == TyKind.Error {
+    if resolver.program.types[self_ty] == .Error {
         fail resolver.assert_reported()
     }
     let args = resolver.program.types.args.intern(&args)
@@ -63,7 +60,7 @@ local fn item_at(resolver: &mut Resolver, path: NodeId) -> Result<Option<Named>,
         .Name => Ok(Some(resolver.name_of_item(resolver.first_token(path))?)),
         .Field(base:, name:) => {
             let module = resolver.module_at(base)?
-            Ok(Some(Named.Def(resolver.member(module, name)?)))
+            Ok(Some(.Def(resolver.member(module, name)?)))
         },
         _ => Ok(None),
     }
@@ -88,8 +85,8 @@ local fn trait_written(
         _ => {
             let what = match wanted {
                 .Trait => Expected.Trait,
-                .Effect => Expected.Effect,
-                .Either => Expected.TraitOrEffect,
+                .Effect => .Effect,
+                .Either => .TraitOrEffect,
             }
             fail resolver.expected(what, path)
         },
@@ -103,14 +100,14 @@ local fn trait_written(
             let arg = resolver.nth(written, nth)
             if !(resolver.node(arg) is .StatedType(..)) {
                 found += 1
-            } else if stating == Stating.Refused {
+            } else if stating == .Refused {
                 fail stated_elsewhere(resolver, arg)
             }
         }
     }
     if found != count {
         let at = resolver.at(node)
-        fail resolver.error(SemaError.Resolve(ResolveError.GenericArgCount(def:, found:, at:)))
+        fail resolver.error(.Resolve(.GenericArgCount(def:, found:, at:)))
     }
     let first = args.len()
     args.reserve(count)
@@ -121,24 +118,24 @@ local fn trait_written(
         let param = resolver.program.defs.generic_params[params.start() + 1 + nth]
         match param.kind {
             .Ty(marks:, ..) => {
-                let ty = ty_behind(resolver, arg, audience, Behind.Mark)
-                if resolver.program.types[ty] != TyKind.Error {
+                let ty = ty_behind(resolver, arg, audience, .Mark)
+                if resolver.program.types[ty] != .Error {
                     let at = resolver.at(arg)
                     let of = ArgOf.Param(def:, name: param.name)
                     marked_arg(resolver, MarkedArg(ty:, of:, marks:, at:))
                 }
-                args.push(Arg.Ty(ty))
+                args.push(.Ty(ty))
             },
             .Value(Ok(ty)) => match value_arg(resolver, arg, ty) {
-                Ok(value) => args.push(Arg.Value(value)),
+                Ok(value) => args.push(.Value(value)),
                 Err(reported) => result = Err(reported),
             },
             .Value(Err(reported)) => result = Err(reported),
         }
     }
     result?
-    let error = resolver.intern(TyKind.Error)
-    if args[first..].iter().any(|arg| *arg == Arg.Ty(error)) {
+    let error = resolver.intern(.Error)
+    if args[first..].iter().any(|arg| *arg == .Ty(error)) {
         fail resolver.assert_reported()
     }
     Ok(def)
@@ -173,28 +170,24 @@ local fn trait_header(resolver: &mut Resolver, block: ImplId) {
         // A derived impl's parameters are its type's, in their order.
         if derived is Some(def) {
             let self_ty = self_ty(resolver, def)
-            return trait_ref(resolver, node, self_ty, Audience.Module, Wanted.Trait)
+            return trait_ref(resolver, node, self_ty, .Module, .Trait)
         }
         let (implemented:, ty:) = match resolver.node(node) {
             .Impl(implemented: Some(implemented), ty:, ..) => (implemented:, ty:),
             _ => panic("a written block's node is its `impl`, which names a trait"),
         }
-        let self_ty = ty_behind(resolver, ty, Audience.Module, Behind.Mark)
+        let self_ty = ty_behind(resolver, ty, .Module, .Mark)
         // What is wrong with the trait is told beside what is wrong with the type.
-        let header = trait_ref(resolver, implemented, self_ty, Audience.Module, Wanted.Either)
-        if resolver.program.types[self_ty] == TyKind.Error {
+        let header = trait_ref(resolver, implemented, self_ty, .Module, .Either)
+        if resolver.program.types[self_ty] == .Error {
             fail resolver.assert_reported()
         }
         let header = header?
         if behind_references(resolver.program, self_ty) is .Tuple(..) {
             let at = resolver.at(ty)
-            fail resolver.error(SemaError.Trait(TraitError.ImplOfTuple(at)))
+            fail resolver.error(.Trait(.ImplOfTuple(at)))
         }
         Ok(header)
     })
-    resolver.program.defs.impls[block].of = ImplOf.Trait(
-        derived:,
-        safety:,
-        header: Lazy.Done(header),
-    )
+    resolver.program.defs.impls[block].of = .Trait(derived:, safety:, header: .Done(header))
 }

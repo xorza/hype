@@ -1,9 +1,8 @@
 //! What the keys of the person's layout give, of Text Input Sources and Unicode Utilities.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use macos.objective_c.Id
 
 /// The layout by which the keys type, also while a method of input has them, or 0. The caller releases it.

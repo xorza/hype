@@ -7,7 +7,7 @@ use load_error.{LoadError, of_path}
 use source.page.{COLUMNS_MAX, Page}
 use source.report.Report
 use std.out.Out
-use std.terminal.{Stream, Terminal}
+use std.terminal.Terminal
 
 /// What an error of the standard input names it by.
 export comptime INPUT: &Str = "<stdin>"
@@ -20,11 +20,11 @@ export fn tell{Out}(text: &Str) {
 
 /// What `tell` writes on.
 export fn page{Terminal}() -> Page {
-    let columns = match Terminal.size(Stream.Error) {
+    let columns = match Terminal.size(.Error) {
         Some(size) => min(size.columns, COLUMNS_MAX),
         None => COLUMNS_MAX,
     }
-    Page(paint: Terminal.paint(Stream.Error), columns:)
+    Page(paint: Terminal.paint(.Error), columns:)
 }
 
 /// Tells what is wrong as it prints.
@@ -71,11 +71,11 @@ struct Full { }
 
 impl Out for Full {
     fn write(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
-        fail IoError.NoSpace
+        fail .NoSpace
     }
 
     fn write_error(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
-        fail IoError.NoSpace
+        fail .NoSpace
     }
 }
 
@@ -84,7 +84,7 @@ test "what is not printed is an error" fn(heap: Heap) {
         match print_all(heap, "a") {
             Err(.Io(path:, cause:)) => {
                 assert(path.as_str() == "<stdout>")
-                assert(cause == IoError.NoSpace)
+                assert(cause == .NoSpace)
             },
             _ => assert(false),
         }

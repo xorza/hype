@@ -12,7 +12,7 @@ use tasks.bell.Bell
 use tasks.idle.{Idle, Standing}
 use tasks.poller.Poller
 use tasks.scheduler.Scheduler
-use tasks.task.{Caller, Task, is_at}
+use tasks.task.{Task, is_at}
 use thread_start.{Call, Placed, PlacedWork, ThreadStart, ThreadWork}
 
 /// The most threads of a program's. What is asked for past them waits its turn.
@@ -175,7 +175,7 @@ impl Pool {
     ) -> Option<*mut Request> {
         self.state.lock(|state| unsafe {
             if (*request).bell.task is Some(_) {
-                (*request).bell.ring(Caller.Other)
+                (*request).bell.ring(.Other)
             } else if (*request).block is Some(block) {
                 block.free()
             }
@@ -194,10 +194,10 @@ impl Pool {
     unsafe fn look(self: &Self, thread: *mut PoolThread, is_late: bool) -> Next {
         self.state.lock(|state| unsafe {
             if (*thread).request is Some(request) {
-                return Next.Run(request)
+                return .Run(request)
             }
             if !is_late || !(*thread).is_started {
-                return Next.Wait
+                return .Wait
             }
             state.unlink(thread)
             state.thread_count -= 1

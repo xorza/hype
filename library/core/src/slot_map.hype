@@ -165,10 +165,10 @@ impl<T, A: Alloc + Copy> SlotMap<T, A> {
         if !self.contains(id) {
             return None
         }
-        mut value = self.take(id, Slot.Awaiting(id.version))
+        mut value = self.take(id, .Awaiting(id.version))
         let result = change(&mut value, self)
         if self.awaits(id) {
-            self.slots[usize.from(id.slot)] = Slot.Taken(version: id.version, value: value.move())
+            self.slots[usize.from(id.slot)] = .Taken(version: id.version, value: value.move())
             self.mark(usize.from(id.slot))
             self.len += 1
         }
@@ -235,7 +235,7 @@ impl<T, A: Alloc + Copy> SlotMap<T, A> {
     /// What the slot of `id` is once that is gone, which the caller puts there.
     fn freed(self: &mut Self, id: Id<T>) -> Slot<T> {
         if id.version == VERSION_MAX {
-            return Slot.Retired
+            return .Retired
         }
         let next = self.free
         self.free = id.slot
@@ -382,7 +382,7 @@ impl<T, A: Alloc + Copy> Iterator for Drain<T, A> {
             _ => unreachable(),
         }
         let id = Id<T>(slot: u32.from(number), version:)
-        Some((id:, value: self.map.take(id, Slot.Retired)))
+        Some((id:, value: self.map.take(id, .Retired)))
     }
 
     fn left_min(self: &Self) -> usize {
@@ -408,7 +408,7 @@ test "a slot whose versions have run out is not taken again" fn(heap: Heap) {
     mut map = SlotMap<u8>.new(heap)
     let first = map.add(1)
     assert(map.remove(first) == Some(1))
-    map.slots[FIRST] = Slot.Free(version: VERSION_MAX - 1, next: 0)
+    map.slots[FIRST] = .Free(version: VERSION_MAX - 1, next: 0)
     let before = map.add(2)
     assert(before == Id(slot: 16, version: 0xffff_fffe))
     assert(map.remove(before) == Some(2))

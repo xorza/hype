@@ -4,12 +4,12 @@ use collections.id.{Id, Run, items_of}
 use collections.table.SideTable
 use core.cmp.min
 use ir.function.{Block, BlockId, End}
-use ir.inst.{Class, ValueId}
-use ir.variable.{Home, Reach, Variable}
+use ir.inst.ValueId
+use ir.variable.{Home, Variable}
 use locate.{Known, key_of}
 use locate.arrivals.{Arrival, Arrivals, State, state_of}
 use locate.cells.{Cell, Cells}
-use place.{Address, Base, Place}
+use place.{Address, Place}
 use plan.Action
 use reg_set.{NO_REGS, RegSet}
 
@@ -56,7 +56,7 @@ struct Now {
     after: Option<Id<Cell>>,
 }
 
-comptime NOT_BEGUN: Now = Now(state: State.Gone, open: None, before: None, after: None)
+comptime NOT_BEGUN: Now = Now(state: .Gone, open: None, before: None, after: None)
 
 @derive(Copy)
 struct Open { place: Place, start: usize }
@@ -159,10 +159,10 @@ impl Walking {
             let variable = function.variables[variable]
             if bytes.size == 0 {
                 // It has no bytes to be anywhere, and is there all the same.
-                let place = Place.At(Address.new(Base.Caller, 0))
+                let place = Place.At(Address.new(.Caller, 0))
                 self.by.found.push(Found(cell:, start: 0, end: known.size, place:))
             } else if !has_marks && !(variable.home is Some(Home(base: .Value(_), ..)) | None) {
-                if self.place(cell, State.Home) is Some(place) {
+                if self.place(cell, .Home) is Some(place) {
                     self.by.found.push(Found(cell:, start: 0, end: known.size, place:))
                 }
             }
@@ -293,8 +293,8 @@ impl Walking {
             }
             let cell = self.cells.of_mark[nth] else { continue }
             for other in self.cells.sharing(cell) {
-                if self.by.now[*other].state != State.Gone {
-                    self.set_state(*other, State.Gone)
+                if self.by.now[*other].state != .Gone {
+                    self.set_state(*other, .Gone)
                     self.refresh(*other, at)
                 }
             }
@@ -533,24 +533,24 @@ impl Walking {
                 Place.At(match base {
                     .Slot(slot) => {
                         let at = known.frame.from_caller(known.frame.slot(slot))
-                        Address.new(Base.Caller, at + offset)
+                        Address.new(.Caller, at + offset)
                     },
                     .Value(value) => self.place_of(value)?.pointed(offset)?,
-                    .Name(name) => Address.new(Base.Name(name), offset),
+                    .Name(name) => Address.new(.Name(name), offset),
                 })
             },
             .Marked(mark) => match known.function.marks[mark].shown {
                 .Value(value) => self.place_of(value)?,
-                .Const(bits) => Place.Const(bits),
-                .Name(name) => Place.Address(Address.new(Base.Name(name), 0)),
+                .Const(bits) => .Const(bits),
+                .Name(name) => .Address(Address.new(.Name(name), 0)),
                 .Address(slot:, offset:) => {
                     let at = known.frame.from_caller(known.frame.slot(slot))
-                    Place.Address(Address.new(Base.Caller, at + i64.wrapping_from(offset)))
+                    Place.Address(Address.new(.Caller, at + i64.wrapping_from(offset)))
                 },
                 .Home | .Nowhere => return None,
             },
         }
-        if variable.reach != Reach.Own && bytes.size != variable.told() {
+        if variable.reach != .Own && bytes.size != variable.told() {
             // Half an address leads nowhere.
             return None
         }
@@ -566,9 +566,9 @@ impl Walking {
             known.function.blocks[block].params.contains(nth)
         if known.plan.is_in_memory[nth] && !is_to_come && !self.by.is_stale[nth] {
             let at = known.frame.from_caller(known.frame.spill(value))
-            return Some(Place.At(Address.new(Base.Caller, at)))
+            return Some(.At(Address.new(.Caller, at)))
         }
-        Some(Place.Reg(self.by.reg_of[nth]?))
+        Some(.Reg(self.by.reg_of[nth]?))
     }
 }
 
@@ -579,7 +579,7 @@ struct Change { to: AnyReg, value: Option<ValueId> }
 /// What an action writes to a register, where each has what `regs` says.
 fn change(known: &Known, action: Action, regs: &Contents) -> Option<Change> {
     match action {
-        .Inst(value) if known.function.insts[value].class != Class.Nothing =>
+        .Inst(value) if known.function.insts[value].class != .Nothing =>
             Some(Change(to: known.plan.given[value.index()]?, value: Some(value))),
         .Move(to:, from:, ..) => Some(Change(to:, value: regs.get(from))),
         .Load(to:, value:) | .Remake(to:, value:) => Some(Change(to:, value: Some(value))),

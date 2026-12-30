@@ -54,7 +54,7 @@ fn put_color(heap: Heap, file: &mut Vec<u8>, color: &Color) {
         .Profile(icc) => {
             // Its name, and that it is packed as the only way there is.
             mut data = Vec<u8>.from_slice(heap, "icc\0\0".as_bytes())
-            data.push_all(&Format.Zlib.pack(heap, icc, Effort.Default))
+            data.push_all(&Format.Zlib.pack(heap, icc, .Default))
             put_chunk(file, "iCCP", &data)
         },
         .Coded(cicp) => put_chunk(

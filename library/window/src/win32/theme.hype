@@ -1,9 +1,8 @@
 //! Whether the person has programs light or dark, which a title bar follows.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 use platform.windows.advapi32.{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW}
 use platform.windows.dwmapi.{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute}
 use platform.windows.utf16.wide

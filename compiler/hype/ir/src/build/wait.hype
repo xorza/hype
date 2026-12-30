@@ -4,8 +4,8 @@
 
 use build.{Building, Where, variables, whole}
 use collections.id.{NO_RUN, Run}
-use function.{BlockId, End, OWN}
-use inst.{Access, Callee, Class, Cond, Op, Test, ValueId}
+use function.{BlockId, OWN}
+use inst.{Access, Callee, Test, ValueId}
 use name.TABLE_ROOM
 use sema.mir
 use sema.mir.{LocalId, Mir, Operand, RESULT, callee_types}
@@ -16,10 +16,8 @@ use sema.program.ty.TyId
 use sema.types.frame.{is_lent, param_offset, result_offset}
 use sema.types.layouts.{known_layout, repr}
 use sema.types.vtable.first_slot
-use sema.value.bin_op.BinOp
-use sema.value.scalar.{PAIR_SECOND, Repr, Scalar}
+use sema.value.scalar.PAIR_SECOND
 use signature.OF_RUN
-use variable.Shown
 
 /// What `run` is given: where the frame is, and the task it runs for.
 comptime FRAME: ValueId = ValueId.new(0)
@@ -29,7 +27,7 @@ local comptime TASK: ValueId = ValueId.new(1)
 /// Where a frame holds its state, in `STATE_ACCESS`: 0 before it runs, then the number of a wait.
 comptime STATE: u64 = 0
 
-comptime STATE_ACCESS: Access = Access.U32
+comptime STATE_ACCESS: Access = .U32
 
 /// What the block of a wait's call is given: where the callee's frame is, and the table that names its
 /// `run`, each where it is not known by the call itself.
@@ -64,7 +62,7 @@ local fn start_run(b: &mut Building, frame: &Frame) {
             None
         }
         if param is Some(nth) && is_lent(program, params[nth]) {
-            let home = b.load_at(FRAME, param_offset(program, params, nth), Access.Word)
+            let home = b.load_at(FRAME, param_offset(program, params, nth), .Word)
             b.by.homes.push(Where.at(home))
             continue
         }
@@ -79,7 +77,7 @@ local fn start_run(b: &mut Building, frame: &Frame) {
     }
     variables.add(b)
     for local in body.locals.ids() {
-        variables.mark_whole(b, b.by.homes[local.index()].base, Shown.Nowhere)
+        variables.mark_whole(b, b.by.homes[local.index()].base, .Nowhere)
     }
     let wait_count = b.by.waits.len()
     if wait_count > 0 {
@@ -93,7 +91,7 @@ local fn start_run(b: &mut Building, frame: &Frame) {
             let at = b.out.blocks.len() - 1
             let middle = (states.start() + states.end()) / 2
             let below = middle - states.start()
-            let test = Test(cond: Cond.Below, lhs: state, rhs: b.word(u64.from(middle)))
+            let test = Test(cond: .Below, lhs: state, rhs: b.word(u64.from(middle)))
             let yes = if below == 1 { goes_on_in(b, states.start()) } else { BlockId.new(at + 1) }
             let no = if states.end() - middle == 1 {
                 goes_on_in(b, middle)
@@ -106,7 +104,7 @@ local fn start_run(b: &mut Building, frame: &Frame) {
             if below > 1 {
                 left.push(Run.new(states.start(), middle))
             }
-            b.end(End.Branch(test:, yes:, no:))
+            b.end(.Branch(test:, yes:, no:))
             b.out.start_block(&[], b.origin).drop()
         }
     }
@@ -123,7 +121,7 @@ local fn start_run(b: &mut Building, frame: &Frame) {
         }
         let from = b.past(FRAME, param_offset(program, params, nth))
         b.copy(whole(b.by.homes[local.index()].base, ty), whole(from, ty), ty)
-        variables.mark_whole(b, b.by.homes[local.index()].base, Shown.Home)
+        variables.mark_whole(b, b.by.homes[local.index()].base, .Home)
     }
     b.goto(mir.ENTRY)
 }
@@ -137,7 +135,7 @@ fn goes_on_in(b: &Building, state: usize) -> BlockId {
 /// Whether a parameter is passed nothing in the place of a reference of the type `ty`: to an effect's
 /// implementation of no bytes.
 fn is_nowhere(program: &Program, passed: TyId, ty: TyId) -> bool {
-    passed != ty && size(program, passed) == 0 && repr(program, ty) == Repr.Scalar(Scalar.Pointer)
+    passed != ty && size(program, passed) == 0 && repr(program, ty) == .Scalar(.Pointer)
 }
 
 fn size(program: &Program, ty: TyId) -> u64 {
@@ -164,7 +162,7 @@ fn give(b: &mut Building, is_over: u64) {
     b.by.values.push(value)
     let start = b.by.values.len() - 1
     let values = b.listed(start)
-    b.end(End.Return(values))
+    b.end(.Return(values))
 }
 
 /// The call at the end of `block`, which may wait: it is given its frame, and its `run` is called now
@@ -183,8 +181,8 @@ local fn wait(b: &mut Building, frame: &Frame, block: mir.BlockId, of: WaitOf) {
         (b.by.waits.as_slice().position(&block) else {
             panic("a wait that is built is among them")
         })
-    if of == WaitOf.Turn {
-        b.end(End.Jump(to: after(b, block, 2), args: NO_RUN))
+    if of == .Turn {
+        b.end(.Jump(to: after(b, block, 2), args: NO_RUN))
         b.origin = OWN
         b.out.start_block(&[], b.origin).drop()
         load_saved(b, frame, wait)
@@ -202,20 +200,18 @@ local fn wait(b: &mut Building, frame: &Frame, block: mir.BlockId, of: WaitOf) {
     b.out.start_block(&[], b.origin).drop()
     load_saved(b, frame, wait)
     let target = Target(
-        frame: (target.frame is Some(_)).then(|| b.load_at(FRAME, wait.words, Access.Word)),
-        table: (target.table is Some(_)).then(
-            || b.load_at(FRAME, table_word(of, wait), Access.Word),
-        ),
+        frame: (target.frame is Some(_)).then(|| b.load_at(FRAME, wait.words, .Word)),
+        table: (target.table is Some(_)).then(|| b.load_at(FRAME, table_word(of, wait), .Word)),
     )
     go_to_call(b, block, target)
     b.origin = origin
 
     b.by.classes.clear()
     if target.frame is Some(_) {
-        b.by.classes.push(Class.Word)
+        b.by.classes.push(.Word)
     }
     if target.table is Some(_) {
-        b.by.classes.push(Class.Word)
+        b.by.classes.push(.Word)
     }
     let first = b.out.insts.len()
     b.out.start_block(&b.by.classes, b.origin).drop()
@@ -225,22 +221,22 @@ local fn wait(b: &mut Building, frame: &Frame, block: mir.BlockId, of: WaitOf) {
     )
     let of_callee = target.frame else b.past(FRAME, wait.callee)
     let is_over = call_run(b, callee, target.table, of_callee, TASK)
-    let test = Test(cond: Cond.Ne, lhs: is_over, rhs: b.word(0))
-    b.end(End.Branch(test:, yes: after(b, block, 4), no: after(b, block, 3)))
+    let test = Test(cond: .Ne, lhs: is_over, rhs: b.word(0))
+    b.end(.Branch(test:, yes: after(b, block, 4), no: after(b, block, 3)))
 
     b.out.start_block(&[], b.origin).drop()
     if target.frame is Some(value) {
-        b.store_at(FRAME, wait.words, Access.Word, value)
+        b.store_at(FRAME, wait.words, .Word, value)
     }
     if target.table is Some(value) {
-        b.store_at(FRAME, table_word(of, wait), Access.Word, value)
+        b.store_at(FRAME, table_word(of, wait), .Word, value)
     }
     end_turn(b, frame, wait, state)
 
     b.out.start_block(&[], b.origin).drop()
     let ret = callee_types(b.program, callee).ret
     if b.program.is_never(ret) {
-        b.end(End.Stop)
+        b.end(.Stop)
         return
     }
     let of_callee = target.frame else b.past(FRAME, wait.callee)
@@ -265,7 +261,7 @@ fn go_to_call(b: &mut Building, block: mir.BlockId, target: Target) {
         b.by.values.push(value)
     }
     let args = b.listed(start)
-    b.end(End.Jump(to: after(b, block, 2), args:))
+    b.end(.Jump(to: after(b, block, 2), args:))
 }
 
 /// Makes the frame of what a wait calls: its state, and what it is given.
@@ -297,10 +293,10 @@ fn call_frame(
     for nth in 0..args.len() {
         let offset = param_offset(program, params, nth)
         if nth == 0 && first is Some(value) {
-            b.store_at(to, offset, Access.Word, value)
+            b.store_at(to, offset, .Word, value)
         } else if is_lent(program, params[nth]) {
             let value = lent(b, frame, wait, args[nth], nth)
-            b.store_at(to, offset, Access.Word, value)
+            b.store_at(to, offset, .Word, value)
         } else {
             let at = b.past(to, offset)
             b.write_whole(whole(at, params[nth]), args[nth])
@@ -324,8 +320,8 @@ fn lent(b: &mut Building, frame: &Frame, wait: Wait, operand: Operand, nth: usiz
 
 /// Where the room of the run of a closure at `closure` is, as its table says.
 fn room_of(b: &mut Building, closure: ValueId, table: ValueId) -> ValueId {
-    let offset = b.load_at(table, TABLE_ROOM, Access.Word)
-    b.int(BinOp.AddWrapping, closure, offset)
+    let offset = b.load_at(table, TABLE_ROOM, .Word)
+    b.int(.AddWrapping, closure, offset)
 }
 
 /// Whether the run in a frame ends, called with it and a task.
@@ -338,7 +334,7 @@ fn call_run(
 ) -> ValueId {
     let callee = match callee {
         .Instance(called) => Callee.Function(called),
-        .Virtual(slot:, ..) => Callee.Slot(
+        .Virtual(slot:, ..) => .Slot(
             table: table else { panic("it is called through its table") },
             slot: u32.from(slot),
         ),
@@ -350,8 +346,8 @@ fn call_run(
 
 fn run(b: &mut Building, callee: Callee, frame: ValueId, task: ValueId) -> ValueId {
     let args = b.out.push_list(&[frame, task])
-    let call = b.push(Op.Call(callee:, args:), Class.Nothing)
-    b.push(Op.Given(call:, nth: 0), Class.Word)
+    let call = b.push(.Call(callee:, args:), .Nothing)
+    b.push(.Given(call:, nth: 0), .Word)
 }
 
 /// Has the run go on at the wait numbered `state`, and ends the turn.
@@ -371,7 +367,7 @@ fn load_saved(b: &mut Building, frame: &Frame, wait: Wait) {
         let (home:, room:) = both(b, frame, *local)
         let ty = b.mir.locals[*local].ty
         b.copy(whole(home, ty), whole(room, ty), ty)
-        variables.mark_whole(b, home, Shown.Home)
+        variables.mark_whole(b, home, .Home)
     }
 }
 
@@ -387,7 +383,7 @@ local fn begin(b: &mut Building, job: Operand) {
     let room = room_of(b, first, table)
     let start = b.word(0)
     b.store_at(room, STATE, STATE_ACCESS, start)
-    b.store_at(room, CLOSURE_OFFSET, Access.Word, first)
+    b.store_at(room, CLOSURE_OFFSET, .Word, first)
 }
 
 /// `resume`: whether the run in that room ends in this turn.
@@ -396,5 +392,5 @@ local fn resume(b: &mut Building, job: Operand, task: Operand) -> ValueId {
     let room = room_of(b, first, table)
     let task = b.scalar(task).value
     let slot = u32.from(first_slot(b.program))
-    run(b, Callee.Slot(table:, slot:), room, task)
+    run(b, .Slot(table:, slot:), room, task)
 }

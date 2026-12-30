@@ -6,7 +6,6 @@ use error.{HttpError, Malformed}
 use h2.frame.WINDOW_MAX
 use headers.Headers
 use message.Asked
-use std.net.net_error.NetError
 
 /// How many bytes of a body the other end may send that are not read yet: of one stream, and at a server of all of them.
 pub comptime WINDOW = 1_048_576_i64
@@ -110,7 +109,7 @@ impl Stream {
             trailers: Headers.new(heap),
             inbound: Inbound.new(),
             outbound:,
-            rest: Rest.All,
+            rest: .All,
             failure: None,
         )
     }
@@ -124,7 +123,7 @@ impl Stream {
 
     /// Why no more of this end's message is sent, if so.
     pub fn why_unsent(self: &Self) -> Option<HttpError> {
-        if self.rest is .Stopped { Some(HttpError.Net(NetError.Stopped)) } else { self.failure }
+        if self.rest is .Stopped { Some(.Net(.Stopped)) } else { self.failure }
     }
 
     /// Whether both messages are whole, by which it counts for neither end any more.
@@ -146,7 +145,7 @@ impl Stream {
     pub fn put(self: &mut Self, bytes: &[u8]) -> Result<(), Malformed> {
         if self.left is Some(left) {
             if u64.from(bytes.len()) > left {
-                fail Malformed.WrongLength
+                fail .WrongLength
             }
             self.left = Some(left - u64.from(bytes.len()))
         }
@@ -166,7 +165,7 @@ impl Stream {
 
     pub fn end_body(self: &mut Self) -> Result<(), Malformed> {
         if self.left is Some(left) && left > 0 {
-            fail Malformed.WrongLength
+            fail .WrongLength
         }
         self.is_heard = true
         Ok(())

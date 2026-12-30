@@ -1,6 +1,6 @@
 //! Metal 4, on macOS.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use commands.Targets
 use core.alloc.Alloc
@@ -8,7 +8,6 @@ use core.marker.{Send, Sync}
 use core.mem.{align_of, size_of}
 use core.sync.{Atomic, Mutex}
 use core.target
-use core.target.Os
 use device.Device
 use draw_pass.{Draw, IndexedDraw}
 use driver.{
@@ -114,7 +113,7 @@ pub unsafe fn open(heap: Heap) -> Result<MetalDriver, GpuError> {
     let methods = MetalMethods.load()
     let device = unsafe { MTLCreateSystemDefaultDevice() }
     if device.number == 0 {
-        fail GpuError.NoDevice
+        fail .NoDevice
     }
     in_pool(|| unsafe {
         let asked = &methods.device
@@ -124,7 +123,7 @@ pub unsafe fn open(heap: Heap) -> Result<MetalDriver, GpuError> {
             metal.MTLGPUFamilyMetal4,
         ) {
             objc_release(device)
-            fail GpuError.NoDevice
+            fail .NoDevice
         }
         let watch = CommitWatch.new(heap, methods.queue)
         let set_info = methods.object.of(class("MTLResidencySetDescriptor\0"))
@@ -169,7 +168,7 @@ impl MetalDriver {
             self.builder.is_whole() &&
             set.number != 0
         if !is_whole {
-            fail GpuError.OutOfMemory
+            fail .OutOfMemory
         }
         unsafe {
             self.show_to_queue(set)
@@ -353,7 +352,7 @@ impl Driver for MetalDriver {
 
     fn done(self: &Self) -> Result<u64, GpuError> {
         if self.has_failed() {
-            fail GpuError.Lost
+            fail .Lost
         }
         Ok(self.signaled())
     }
@@ -556,7 +555,7 @@ impl Driver for MetalDriver {
         _size: Pixels,
         draws: Draws,
     ) {
-        unsafe { commands_at(commands).begin_pass(self, targets, draws == Draws.InParts) }
+        unsafe { commands_at(commands).begin_pass(self, targets, draws == .InParts) }
     }
 
     unsafe fn end_pass(self: &Self, commands: CommandsHandle, _draws: Draws) {

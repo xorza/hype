@@ -6,7 +6,7 @@
 use decode.Decode
 use encode.Encode
 use json.json_sink.JsonSink
-use json.json_source.{Extra, JsonSource}
+use json.json_source.JsonSource
 use layout.Layout
 use read_error.ReadError
 
@@ -28,12 +28,12 @@ export fn write<T: Encode>(heap: Heap, value: &T, layout: Layout) -> Result<Stri
 
 /// The value that `text` is. A member of an object that no field has the name of is passed.
 export fn read<T: Decode>(heap: Heap, text: &Str) -> Result<T, ReadError> {
-    read_with(JsonSource.new(heap, text, Extra.Passed))
+    read_with(JsonSource.new(heap, text, .Passed))
 }
 
 /// The value that `text` is, where every member of an object is a field.
 export fn read_strict<T: Decode>(heap: Heap, text: &Str) -> Result<T, ReadError> {
-    read_with(JsonSource.new(heap, text, Extra.Refused))
+    read_with(JsonSource.new(heap, text, .Refused))
 }
 
 fn read_with<T: Decode>(source: JsonSource) -> Result<T, ReadError> {

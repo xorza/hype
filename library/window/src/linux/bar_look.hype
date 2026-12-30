@@ -1,10 +1,9 @@
 //! What a title bar looks like and what is where on it. Nothing here asks the system for anything.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.cmp.min
 use core.target
-use core.target.Os
 use cursor.Cursor
 use platform.linux.wayland_protocol
 use platform.surface.Pixels
@@ -56,10 +55,10 @@ impl Look {
     /// The button that is the `nth` from the right.
     fn button(self: &Self, nth: usize) -> Option<BarButton> {
         match nth {
-            0 => Some(BarButton.Close),
-            1 if self.can.maximize => Some(BarButton.Maximize),
-            1 if self.can.minimize => Some(BarButton.Minimize),
-            2 if self.can.maximize && self.can.minimize => Some(BarButton.Minimize),
+            0 => Some(.Close),
+            1 if self.can.maximize => Some(.Maximize),
+            1 if self.can.minimize => Some(.Minimize),
+            2 if self.can.maximize && self.can.minimize => Some(.Minimize),
             _ => None,
         }
     }
@@ -194,15 +193,15 @@ pub fn edge_at(place: Place, width: i32, height: i32) -> u32 {
 
 pub fn cursor_of(edge: u32) -> Cursor {
     match edge {
-        1 => Cursor.NResize,
-        2 => Cursor.SResize,
-        4 => Cursor.WResize,
-        5 => Cursor.NwResize,
-        6 => Cursor.SwResize,
-        8 => Cursor.EResize,
-        9 => Cursor.NeResize,
-        10 => Cursor.SeResize,
-        _ => Cursor.Default,
+        1 => .NResize,
+        2 => .SResize,
+        4 => .WResize,
+        5 => .NwResize,
+        6 => .SwResize,
+        8 => .EResize,
+        9 => .NeResize,
+        10 => .SeResize,
+        _ => .Default,
     }
 }
 
@@ -217,18 +216,18 @@ comptime PLAIN = Look(
 test "a button is where it is seen, and the corner is the last one's" {
     let at = |look: Look, x: f64| look.button_at(Place(x:, y: 5.0), 200)
     // From the right: 4 points of nothing, and 36 for each.
-    assert(at(PLAIN, 199.9) == Some(BarButton.Close))
-    assert(at(PLAIN, 160.5) == Some(BarButton.Close))
-    assert(at(PLAIN, 159.5) == Some(BarButton.Maximize))
-    assert(at(PLAIN, 124.5) == Some(BarButton.Maximize))
-    assert(at(PLAIN, 123.5) == Some(BarButton.Minimize))
-    assert(at(PLAIN, 88.5) == Some(BarButton.Minimize))
+    assert(at(PLAIN, 199.9) == Some(.Close))
+    assert(at(PLAIN, 160.5) == Some(.Close))
+    assert(at(PLAIN, 159.5) == Some(.Maximize))
+    assert(at(PLAIN, 124.5) == Some(.Maximize))
+    assert(at(PLAIN, 123.5) == Some(.Minimize))
+    assert(at(PLAIN, 88.5) == Some(.Minimize))
     assert(at(PLAIN, 87.5) == None)
     assert(at(PLAIN, 0.0) == None)
     // What a desktop cannot do has no button, and leaves no gap.
     mut look = PLAIN
     look.can.maximize = false
-    assert(at(look, 140.0) == Some(BarButton.Minimize))
+    assert(at(look, 140.0) == Some(.Minimize))
     assert(at(look, 100.0) == None)
     look.can.minimize = false
     assert(at(look, 140.0) == None)
@@ -258,7 +257,7 @@ test "a window is resized by its sides and corners" {
     // Of a window that is all corners each has its half.
     assert(edge_at(Place(x: 14.0, y: 0.0), 10, 10) == 5)
     assert(edge_at(Place(x: 16.0, y: 0.0), 10, 10) == 9)
-    assert(cursor_of(9) == Cursor.NeResize)
+    assert(cursor_of(9) == .NeResize)
 }
 
 test "a part of a color is a color between" {
@@ -297,7 +296,7 @@ test "a bar has its color, and its buttons' at their middles" fn(heap: Heap) {
         }
     }
     mut look = PLAIN
-    look.hovered = Some(BarButton.Maximize)
+    look.hovered = Some(.Maximize)
     let hovered = painted(heap, look, 200, 1)
     assert(at(&hovered, 142, 18) == 0xff58_585c)
     assert(at(&hovered, 106, 18) == 0xff43_4347)

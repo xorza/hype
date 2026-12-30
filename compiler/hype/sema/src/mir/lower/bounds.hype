@@ -5,8 +5,7 @@ use mir.lower.Lowerer
 use mir.lower.scopes.temp
 use program.ty.{TyId, TyKind}
 use syntax.node.{NodeId, RangeLimits}
-use syntax.number_type.{IntType, U8}
-use value.Value
+use syntax.number_type.U8
 use value.bin_op.BinOp
 use value.panic_kind.PanicKind
 
@@ -28,7 +27,7 @@ local fn range_of(
     check_range(lowerer, of, start, end, len, node)
     let start = start else {
         let zero = usize_const(lowerer, 0)
-        usize_local(lowerer, Rvalue.Use(zero), node)
+        usize_local(lowerer, .Use(zero), node)
     }
     Projection.Range(start:, end: end else len)
 }
@@ -45,10 +44,10 @@ fn check_range(
 ) {
     let kind = PanicKind.RangeOutOfBounds
     if start is Some(start) {
-        check(lowerer, BinOp.Le, start, end else len, kind, node)
+        check(lowerer, .Le, start, end else len, kind, node)
     }
     if end is Some(end) {
-        check(lowerer, BinOp.Le, end, len, kind, node)
+        check(lowerer, .Le, end, len, kind, node)
     }
     if is_text(lowerer, of) {
         if start is Some(start) {
@@ -63,18 +62,18 @@ fn check_range(
 /// The number of values of the array or the slice `of`, or of the bytes of a text.
 fn len_of(lowerer: &mut Lowerer, of: Place, node: NodeId) -> LocalId {
     lowerer.builder.note_read(of, node)
-    usize_local(lowerer, Rvalue.Len(of), node)
+    usize_local(lowerer, .Len(of), node)
 }
 
 /// A local of its own that holds `value`, a `usize`.
 fn usize_local(lowerer: &mut Lowerer, value: Rvalue, node: NodeId) -> LocalId {
-    let place = temp(lowerer, interned(lowerer, TyKind.Int(IntType.Usize)), node)
+    let place = temp(lowerer, interned(lowerer, .Int(.Usize)), node)
     lowerer.builder.push(place, value, node)
     place.local
 }
 
 fn usize_const(lowerer: &mut Lowerer, bits: u64) -> Operand {
-    Operand.Const(lowerer.program.types.values.intern(Value.Int(ty: IntType.Usize, bits:)))
+    Operand.Const(lowerer.program.types.values.intern(.Int(ty: .Usize, bits:)))
 }
 
 /// Checks an index or a range, `step`, of the array or the slice `of`, written at `node`:
@@ -82,7 +81,7 @@ fn usize_const(lowerer: &mut Lowerer, bits: u64) -> Operand {
 local fn check_step(lowerer: &mut Lowerer, of: Place, step: Projection, node: NodeId) {
     let len = len_of(lowerer, of, node)
     match step {
-        .Index(index) => check(lowerer, BinOp.Lt, index, len, PanicKind.IndexOutOfBounds, node),
+        .Index(index) => check(lowerer, .Lt, index, len, .IndexOutOfBounds, node),
         .Range(start:, end:) => check_range(lowerer, of, Some(start), Some(end), len, node),
         .Field(..) | .VariantField(..) | .Deref => panic("only an index or a range is checked"),
     }
@@ -96,47 +95,47 @@ fn is_text(lowerer: &Lowerer, place: Place) -> bool {
         projection,
         &lowerer.env,
     )
-    lowerer.program.types[ty] == TyKind.StrTy
+    lowerer.program.types[ty] == .StrTy
 }
 
 /// Checks that `position` of the text `of`, at most its length `len`, is where a character
 /// starts or the text ends.
 fn check_edge(lowerer: &mut Lowerer, of: Place, position: LocalId, len: LocalId, node: NodeId) {
-    let bool_ty = interned(lowerer, TyKind.Bool)
-    let byte_ty = interned(lowerer, TyKind.Int(U8))
+    let bool_ty = interned(lowerer, .Bool)
+    let byte_ty = interned(lowerer, .Int(U8))
     let position_place = Operand.Copy(Place.whole(position))
     let len = Operand.Copy(Place.whole(len))
     // Each starts before the paths part, as each ends where they are one again.
     let is_end = temp(lowerer, bool_ty, node)
     let high = temp(lowerer, byte_ty, node)
     let cond = temp(lowerer, bool_ty, node)
-    let value = Rvalue.Binary(op: BinOp.Eq, lhs: position_place, rhs: len)
+    let value = Rvalue.Binary(op: .Eq, lhs: position_place, rhs: len)
     lowerer.builder.push(is_end, value, node)
     let inside = lowerer.builder.block()
     let next = lowerer.builder.block()
     let cases = lowerer.builder.cases.push(&[Case(value: 1, target: next)])
-    let switch = Terminator.Switch(value: Operand.Copy(is_end), cases:, otherwise: inside)
+    let switch = Terminator.Switch(value: .Copy(is_end), cases:, otherwise: inside)
     lowerer.builder.end(switch, node)
 
     // Each byte of a character but the first is `10xxxxxx`.
     lowerer.builder.enter(inside)
     let mask = {
         let ty = U8
-        Operand.Const(lowerer.program.types.values.intern(Value.Int(ty:, bits: 0xc0)))
+        Operand.Const(lowerer.program.types.values.intern(.Int(ty:, bits: 0xc0)))
     }
     let more = {
         let ty = U8
-        Operand.Const(lowerer.program.types.values.intern(Value.Int(ty:, bits: 0x80)))
+        Operand.Const(lowerer.program.types.values.intern(.Int(ty:, bits: 0x80)))
     }
     let value = Rvalue.Binary(
-        op: BinOp.BitAnd,
-        lhs: Operand.Copy(lowerer.builder.part(of, Projection.Index(position))),
+        op: .BitAnd,
+        lhs: .Copy(lowerer.builder.part(of, .Index(position))),
         rhs: mask,
     )
     lowerer.builder.push(high, value, node)
-    let value = Rvalue.Binary(op: BinOp.Ne, lhs: Operand.Copy(high), rhs: more)
+    let value = Rvalue.Binary(op: .Ne, lhs: .Copy(high), rhs: more)
     lowerer.builder.push(cond, value, node)
-    let assert = Terminator.Assert(cond: Operand.Copy(cond), kind: PanicKind.InsideCharacter, next:)
+    let assert = Terminator.Assert(cond: .Copy(cond), kind: .InsideCharacter, next:)
     lowerer.builder.end(assert, node)
     lowerer.builder.enter(next)
 }
@@ -175,23 +174,23 @@ fn check(
     kind: PanicKind,
     node: NodeId,
 ) {
-    let bool_ty = interned(lowerer, TyKind.Bool)
+    let bool_ty = interned(lowerer, .Bool)
     let cond = temp(lowerer, bool_ty, node)
     let lhs = Place.whole(lhs)
     let rhs = Place.whole(rhs)
-    let value = Rvalue.Binary(op:, lhs: Operand.Copy(lhs), rhs: Operand.Copy(rhs))
+    let value = Rvalue.Binary(op:, lhs: .Copy(lhs), rhs: .Copy(rhs))
     lowerer.builder.push(cond, value, node)
     let next = lowerer.builder.block()
     let cond = Operand.Copy(cond)
-    lowerer.builder.end(Terminator.Assert(cond:, kind:, next:), node)
+    lowerer.builder.end(.Assert(cond:, kind:, next:), node)
     lowerer.builder.enter(next)
 }
 
 /// The end of a range whose last position is `last`, which is checked to be one of the `len`
 /// there are, so what is after it is a `usize`.
 fn end_after(lowerer: &mut Lowerer, last: LocalId, len: LocalId, node: NodeId) -> LocalId {
-    check(lowerer, BinOp.Lt, last, len, PanicKind.RangeOutOfBounds, node)
+    check(lowerer, .Lt, last, len, .RangeOutOfBounds, node)
     let lhs = Operand.Copy(Place.whole(last))
     let one = usize_const(lowerer, 1)
-    usize_local(lowerer, Rvalue.Binary(op: BinOp.Add, lhs:, rhs: one), node)
+    usize_local(lowerer, .Binary(op: .Add, lhs:, rhs: one), node)
 }

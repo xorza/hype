@@ -10,7 +10,7 @@ use forms.Forms
 use function.Function
 use hoist.Hoister
 use inline.{Facts, Finished, Going, Inliner, MEMORY_MAX, Made}
-use inst.{Callee, Op}
+use inst.Op
 use layers.{Calls, Layers}
 use leaves.Leaves
 use rewrite.Rewriter
@@ -20,7 +20,6 @@ use sema.program.def.DefId
 use sema.program.instance.InstanceId
 use signature.check_signatures
 use std.threads.Threads
-use target.platform.Os
 use thread.Threader
 use verify.{Fault, Stage, Verify, verify}
 
@@ -61,7 +60,7 @@ impl Steps {
         function: &Function,
         stage: Stage,
     ) {
-        if self.verify == Verify.Skip {
+        if self.verify == .Skip {
             return
         }
         if self.fault(instance, leaves, function, stage) is Err(fault) {
@@ -191,7 +190,7 @@ fn build_all{Threads}(
     mut functions = Vec<Function>.new(steps.heap)
     build_reached(steps, reached, workers, forms, &mut functions)?
     let program = steps.program
-    if program.target.os == Os.Linux &&
+    if program.target.os == .Linux &&
             functions.iter().any(|function| calls_library(program, function)) {
         link_threads(steps, &mut functions, reached, &mut workers[0].builder.leaves)?
         build_reached(steps, reached, workers, forms, &mut functions)?
@@ -228,14 +227,14 @@ fn check_imports(steps: Steps, functions: &[Function]) -> Result<(), Unbuilt> {
             let name = program.name(def)
             let other = *(called.get(&name) else &def)
             if program.library_of(def) != program.library_of(other) {
-                fail Unbuilt.TwoLibraries(callee: def, other:)
+                fail .TwoLibraries(callee: def, other:)
             }
             called.insert(name, other).drop()
             let library = program.library_of(def) else { continue }
             let file = program.target.library_name(library).name
             let other = *(files.get(&file) else &def)
             if program.library_of(other) != Some(library) {
-                fail Unbuilt.OneFile(callee: def, other:)
+                fail .OneFile(callee: def, other:)
             }
             files.insert(file, other).drop()
         }
@@ -263,17 +262,15 @@ fn link_threads(
             }
             for (alone:, linked:) in &threads {
                 if *alone == Some(callee) {
-                    let linked = *linked else {
-                        fail Unbuilt.NoRuntime(program.instances[callee].def)
-                    }
-                    function.insts[value].op = Op.Call(callee: Callee.Function(linked), args:)
+                    let linked = *linked else { fail .NoRuntime(program.instances[callee].def) }
+                    function.insts[value].op = .Call(callee: .Function(linked), args:)
                     reached.meet(linked)
                     is_changed = true
                 }
             }
         }
         if is_changed {
-            steps.hold("link threads", reached.list[nth], leaves, function, Stage.Finished)
+            steps.hold("link threads", reached.list[nth], leaves, function, .Finished)
         }
     }
     Ok(())
@@ -304,7 +301,7 @@ fn build_reached{Threads}(
                         round[nth],
                         &mut worker.builder.leaves,
                         &worker.work,
-                        Stage.Finished,
+                        .Finished,
                     )
                     simplify(steps, worker, round[nth])
                     Some(worker.work.fitted(heap))
@@ -388,19 +385,19 @@ fn simplify(steps: Steps, worker: &mut Worker, instance: InstanceId) {
     let function = &mut worker.work
     for _ in 0..REWRITES_MAX {
         let has_more = worker.rewriter.rewrite(function)
-        steps.hold("rewrite", instance, &mut worker.builder.leaves, function, Stage.Finished)
+        steps.hold("rewrite", instance, &mut worker.builder.leaves, function, .Finished)
         let is_threaded = worker.threader.thread(function)
         if is_threaded {
-            steps.hold("thread", instance, &mut worker.builder.leaves, function, Stage.Between)
+            steps.hold("thread", instance, &mut worker.builder.leaves, function, .Between)
         } else if !has_more {
             if !worker.searcher.join(function) {
                 return
             }
-            steps.hold("join", instance, &mut worker.builder.leaves, function, Stage.Between)
+            steps.hold("join", instance, &mut worker.builder.leaves, function, .Between)
         }
     }
     worker.rewriter.rewrite(function).drop()
-    steps.hold("rewrite", instance, &mut worker.builder.leaves, function, Stage.Finished)
+    steps.hold("rewrite", instance, &mut worker.builder.leaves, function, .Finished)
 }
 
 /// Does what comes last to each function that `entry` still reaches, by several threads: what every call was put
@@ -458,7 +455,7 @@ impl LastStep {
 fn finish(steps: Steps, worker: &mut Worker, instance: InstanceId, function: &mut Function) {
     mut is_changed = false
     // The search is last, as a chain of tests says more of what is known than it does.
-    for step in &[LastStep.Hoist, LastStep.Search] {
+    for step in &[LastStep.Hoist, .Search] {
         let now = if is_changed { &mut worker.work } else { &mut *function }
         let is_done = match *step {
             .Hoist => worker.hoister.hoist(now, steps.program.target.arch),
@@ -467,13 +464,13 @@ fn finish(steps: Steps, worker: &mut Worker, instance: InstanceId, function: &mu
         if !is_done {
             continue
         }
-        steps.hold(step.name(), instance, &mut worker.builder.leaves, now, Stage.Between)
+        steps.hold(step.name(), instance, &mut worker.builder.leaves, now, .Between)
         if !is_changed {
             worker.work.copy_from(function)
             is_changed = true
         }
         worker.rewriter.rewrite(&mut worker.work).drop()
-        steps.hold("rewrite", instance, &mut worker.builder.leaves, &worker.work, Stage.Finished)
+        steps.hold("rewrite", instance, &mut worker.builder.leaves, &worker.work, .Finished)
     }
     if is_changed {
         *function = worker.work.fitted(steps.heap)
@@ -532,7 +529,7 @@ impl Inlining {
             return
         }
         for callee in self.calls.of(place) {
-            if self.finished.going[*callee] != Going.Apart {
+            if self.finished.going[*callee] != .Apart {
                 self.make(worker, *callee)
             }
         }
@@ -554,13 +551,7 @@ impl Inlining {
             let made = replace(&mut worker.next, Function.new(heap))
             worker.next = replace(&mut worker.work, made.move())
             is_changed = true
-            self.steps.hold(
-                "expand",
-                instance,
-                &mut worker.builder.leaves,
-                &worker.work,
-                Stage.Between,
-            )
+            self.steps.hold("expand", instance, &mut worker.builder.leaves, &worker.work, .Between)
             simplify(self.steps, worker, instance)
         }
         if is_changed {

@@ -6,7 +6,7 @@ use manifest.library.Library
 use manifest.workspace.Workspace
 use program.def.DefId
 use program.module.{Entity, Module, ModuleId}
-use program.package.{LibraryFrom, Package, PackageId, PathId}
+use program.package.{Package, PackageId, PathId}
 use program.reported.Reported
 use program.trees.Trees
 use source.source_file.{FileId, SourceFile}
@@ -91,7 +91,7 @@ impl Sources {
     ) -> Option<Result<Entity, Reported>> {
         let module = &self.modules[module]
         if module.items.get(&name) is Some(def) {
-            return Some(Ok(Entity.Def(*def)))
+            return Some(Ok(.Def(*def)))
         }
         if module.imports.get(&name) is Some(import) {
             return Some(import.target)
@@ -109,9 +109,9 @@ impl Sources {
     /// Which of the library `package` is.
     export fn library_of(self: &Self, package: PackageId) -> Option<Library> {
         if self.core == Some(package) {
-            Some(Library.Core)
+            Some(.Core)
         } else if self.std == Some(package) {
-            Some(Library.Std)
+            Some(.Std)
         } else {
             None
         }
@@ -121,7 +121,7 @@ impl Sources {
     export fn library_seen(self: &Self, package: PackageId, library: Library) -> Option<PackageId> {
         let is_seen = match self.library_of(package) {
             Some(.Core) => false,
-            Some(.Std) => library == Library.Core,
+            Some(.Std) => library == .Core,
             None => true,
         }
         if is_seen { self.library(library) } else { None }
@@ -135,7 +135,7 @@ impl Sources {
 
     /// Whether `package` is of the library that the compiler holds.
     pub fn is_held(self: &Self, package: PackageId) -> bool {
-        self.packages[package].place.library == Some(LibraryFrom.Compiler)
+        self.packages[package].place.library == Some(.Compiler)
     }
 
     /// Whether `package` depends on `other` by itself: its manifest says so, or `other` is of the library.

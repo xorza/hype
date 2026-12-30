@@ -66,10 +66,10 @@ pub fn take_out_value(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
             heap,
             [
                 Piece.Text(String.from(heap, "let ")),
-                Piece.Declares(name),
-                Piece.Text(start.move()),
-                Piece.Kept(file:, at:),
-                Piece.Text(String.from(heap, "\n")),
+                .Declares(name),
+                .Text(start.move()),
+                .Kept(file:, at:),
+                .Text(String.from(heap, "\n")),
             ],
         ),
     )
@@ -77,7 +77,7 @@ pub fn take_out_value(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
         .Name => "",
         .Move => ".move()",
     }
-    let read = [Piece.Reads(name), Piece.Text(String.from(heap, after))]
+    let read = [Piece.Reads(name), .Text(String.from(heap, after))]
     rewrite.write(at, Vec.from(heap, read.move()))
     Some(())
 }

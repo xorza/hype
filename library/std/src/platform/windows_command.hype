@@ -152,11 +152,9 @@ fn next_var(
     mut first: Option<usize> = None
     for at in 0..from.len() {
         let name = from[at].name.as_bytes()
-        let is_after = !(last is Some(last) &&
-            order(name, from[last].name.as_bytes()) != Ordering.Greater)
-        let is_before = !(end is Some(end) && order(name, end) != Ordering.Less)
-        let is_first = !(first is Some(first) &&
-            order(name, from[first].name.as_bytes()) != Ordering.Less)
+        let is_after = !(last is Some(last) && order(name, from[last].name.as_bytes()) != .Greater)
+        let is_before = !(end is Some(end) && order(name, end) != .Less)
+        let is_first = !(first is Some(first) && order(name, from[first].name.as_bytes()) != .Less)
         if is_after && is_before && is_first {
             first = Some(at)
         }

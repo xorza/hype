@@ -2,10 +2,9 @@
 
 use collections.id.{Id, Run}
 use core.iter.DoubleEndedIterator
-use frame.Caller
 use object.Object
 use parts.Function
-use row.{InlinedCall, Inlinee, Row, Scope, ScopeKind, Source, SourcePlace}
+use row.{InlinedCall, Inlinee, Row, Scope, Source, SourcePlace}
 
 /// Those of one function, filled anew for each.
 pub struct ScopeTree {
@@ -146,11 +145,11 @@ impl ScopeTree {
         // Each scope is opened once and closed once.
         loop {
             if at is Some(scope) {
-                self.steps.push(Step.Open(Id.new(first + scope)))
+                self.steps.push(.Open(Id.new(first + scope)))
                 self.open.push(scope)
                 at = self.inside[scope]
             } else if self.open.pop() is Some(scope) {
-                self.steps.push(Step.Close(Id.new(first + scope)))
+                self.steps.push(.Close(Id.new(first + scope)))
                 at = self.next[scope]
             } else {
                 break
@@ -177,7 +176,7 @@ fn at(source: Id<Source>, line: usize) -> SourcePlace {
 
 @when(test)
 fn in_call(function: Id<Inlinee>, above: Option<Id<Scope>>, place: SourcePlace) -> Scope {
-    Scope(kind: ScopeKind.Call(InlinedCall(function:, place:)), above:)
+    Scope(kind: .Call(InlinedCall(function:, place:)), above:)
 }
 
 test "a call has the code of those inside it" fn(heap: Heap) {
@@ -187,7 +186,7 @@ test "a call has the code of those inside it" fn(heap: Heap) {
     let callee = object.add_inlinee("main.callee", at(source, 20))
     let other = object.add_scope(in_call(callee, None, at(source, 1)))
     object.add_row(Row(offset: 0, place: Some(at(source, 20)), scope: Some(other)))
-    object.add_function("first", &[0, 0], Caller.OfRecord).drop()
+    object.add_function("first", &[0, 0], .OfRecord).drop()
 
     // `a` holds `b`, `c` has no code, and `d` is after `a`.
     let a = object.add_scope(in_call(callee, None, at(source, 3)))
@@ -200,7 +199,7 @@ test "a call has the code of those inside it" fn(heap: Heap) {
         object.add_row(row)
     }
     let code = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-    object.add_function("second", &code, Caller.OfRecord).drop()
+    object.add_function("second", &code, .OfRecord).drop()
 
     mut tree = ScopeTree.new(heap)
     for function in &object.functions {
@@ -211,14 +210,7 @@ test "a call has the code of those inside it" fn(heap: Heap) {
             assert(tree.runs_of(function, other).len() == 1)
             continue
         }
-        let steps = [
-            Step.Open(a),
-            Step.Open(b),
-            Step.Close(b),
-            Step.Close(a),
-            Step.Open(d),
-            Step.Close(d),
-        ]
+        let steps = [Step.Open(a), .Open(b), .Close(b), .Close(a), .Open(d), .Close(d)]
         // `c`, which is in `b` alone, has no code.
         assert(tree.has_inside(function, a))
         assert(!tree.has_inside(function, b))

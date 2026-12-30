@@ -2,17 +2,15 @@
 //! and the result in `x0`, a number below zero where it failed. Every other register is
 //! kept.
 
-use aarch64.assembler.{A64Assembler, When}
-use aarch64.inst.{BinaryOp, Cond, Inst, LogicalOp, Mask, MulAddOp, cmp_imm, mov}
+use aarch64.assembler.A64Assembler
+use aarch64.inst.{Mask, cmp_imm, mov}
 use aarch64.reg.{SP, X0, X1, X10, X11, X14, X19, X2, X20, X3, X4, X6, X8, X9, ZR}
 use code.Label
 use collections.id.Id
-use extension.Extension
 use machine.{Machine, Mem}
 use names.{Named, Names}
 use reg.Reg
 use runtime.{PROT_READ, PROT_WRITE}
-use width.Width
 
 /// `write(fd, bytes, len)`.
 comptime SYS_WRITE: u64 = 64
@@ -41,30 +39,30 @@ local fn move_addresses(asm: &mut A64Assembler, moved: Id<Named>, failed: Label)
     let told = asm.code.label()
     let done = asm.code.label()
     asm.address_of(X9, moved)
-    asm.load(Width.X, Extension.Zero, X11, Mem(base: X9, offset: 24))
-    asm.branch_when(When.Zero(is_zero: true, reg: X11), done)
+    asm.load(.X, .Zero, X11, Mem(base: X9, offset: 24))
+    asm.branch_when(.Zero(is_zero: true, reg: X11), done)
     started(asm)
     find_word(asm, AT_PAGESZ, X14, failed)
     // How far the program was moved.
-    asm.load(Width.X, Extension.Zero, X10, Mem(base: X9, offset: 0))
-    asm.arith(BinaryOp.Sub, X10, X9, X10)
+    asm.load(.X, .Zero, X10, Mem(base: X9, offset: 0))
+    asm.arith(.Sub, X10, X9, X10)
     // From the start of a page, whose size each kernel chooses, in `x19`, and how many bytes in `x20`.
-    asm.load(Width.X, Extension.Zero, X3, Mem(base: X9, offset: 8))
-    asm.arith(BinaryOp.Add, X3, X3, X10)
-    asm.load(Width.X, Extension.Zero, X4, Mem(base: X9, offset: 16))
-    asm.arith(BinaryOp.Add, X4, X4, X3)
-    asm.arith(BinaryOp.Sub, X14, ZR, X14)
-    asm.arith(BinaryOp.And, X19, X3, X14)
-    asm.arith(BinaryOp.Sub, X20, X4, X19)
+    asm.load(.X, .Zero, X3, Mem(base: X9, offset: 8))
+    asm.arith(.Add, X3, X3, X10)
+    asm.load(.X, .Zero, X4, Mem(base: X9, offset: 16))
+    asm.arith(.Add, X4, X4, X3)
+    asm.arith(.Sub, X14, ZR, X14)
+    asm.arith(.And, X19, X3, X14)
+    asm.arith(.Sub, X20, X4, X19)
     protect(asm, PROT_READ | PROT_WRITE, failed)
     asm.address(X3, Mem(base: X9, offset: 32))
     asm.code.bind(next)
-    asm.load(Width.X, Extension.Zero, X4, Mem(base: X3, offset: 0))
+    asm.load(.X, .Zero, X4, Mem(base: X3, offset: 0))
     asm.address(X3, Mem(base: X3, offset: 8))
     is_marked(asm, X4)
-    asm.branch_if(Cond.Ne, marks)
+    asm.branch_if(.Ne, marks)
     // One address, after which the marks start.
-    asm.arith(BinaryOp.Add, X4, X4, X10)
+    asm.arith(.Add, X4, X4, X10)
     add(asm, X4)
     asm.address(X6, Mem(base: X4, offset: 8))
     asm.branch(told)
@@ -72,10 +70,10 @@ local fn move_addresses(asm: &mut A64Assembler, moved: Id<Named>, failed: Label)
     asm.push(mov(X8, X6))
     asm.code.bind(mark)
     // A shift to the right by one.
-    asm.push(Inst.Bitfield(extension: Extension.Zero, rd: X4, rn: X4, immr: 1, imms: 63))
-    asm.branch_when(When.Zero(is_zero: true, reg: X4), last)
+    asm.push(.Bitfield(extension: .Zero, rd: X4, rn: X4, immr: 1, imms: 63))
+    asm.branch_when(.Zero(is_zero: true, reg: X4), last)
     is_marked(asm, X4)
-    asm.branch_if(Cond.Eq, unmarked)
+    asm.branch_if(.Eq, unmarked)
     add(asm, X8)
     asm.code.bind(unmarked)
     asm.address(X8, Mem(base: X8, offset: 8))
@@ -84,7 +82,7 @@ local fn move_addresses(asm: &mut A64Assembler, moved: Id<Named>, failed: Label)
     asm.address(X6, Mem(base: X6, offset: 63 * 8))
     asm.code.bind(told)
     asm.address(X11, Mem(base: X11, offset: -1))
-    asm.branch_when(When.Zero(is_zero: false, reg: X11), next)
+    asm.branch_when(.Zero(is_zero: false, reg: X11), next)
     protect(asm, PROT_READ, failed)
     asm.code.bind(done)
 }
@@ -95,31 +93,31 @@ fn protect(asm: &mut A64Assembler, what: u64, failed: Label) {
     asm.push(mov(X1, X20))
     asm.mov_imm(X2, what)
     asm.mov_imm(X8, SYS_MPROTECT)
-    asm.push(Inst.Svc)
-    asm.branch_when(When.Zero(is_zero: false, reg: X0), failed)
+    asm.push(.Svc)
+    asm.branch_when(.Zero(is_zero: false, reg: X0), failed)
 }
 
 /// Sets the flags to whether the lowest bit of `word` is zero.
 fn is_marked(asm: &mut A64Assembler, word: Reg) {
     let mask = Mask.new(1) else { panic("one bit is a run of ones") }
-    asm.push(Inst.Logical(op: LogicalOp.Ands, rd: ZR, rn: word, mask:))
+    asm.push(.Logical(op: .Ands, rd: ZR, rn: word, mask:))
 }
 
 /// Adds `x10` to the word at `at`. `x14` is lost.
 fn add(asm: &mut A64Assembler, at: Reg) {
-    asm.load(Width.X, Extension.Zero, X14, Mem(base: at, offset: 0))
-    asm.arith(BinaryOp.Add, X14, X14, X10)
-    asm.store(Width.X, X14, Mem(base: at, offset: 0))
+    asm.load(.X, .Zero, X14, Mem(base: at, offset: 0))
+    asm.arith(.Add, X14, X14, X10)
+    asm.store(.X, X14, Mem(base: at, offset: 0))
 }
 
 /// Leaves in `x0` how many arguments the program has, in `x1` where their pointers are and in
 /// `x2` where the environment's are, as C's `main` takes them. The kernel leaves the count at
 /// the stack pointer, then the arguments' pointers, a null, and the environment's.
 local fn started(asm: &mut A64Assembler) {
-    asm.load(Width.X, Extension.Zero, X0, Mem(base: SP, offset: 0))
+    asm.load(.X, .Zero, X0, Mem(base: SP, offset: 0))
     asm.address(X1, Mem(base: SP, offset: 8))
     asm.mov_imm(X2, 8)
-    asm.push(Inst.MulAdd(width: Width.X, op: MulAddOp.Madd, rd: X2, rn: X0, rm: X2, ra: X1))
+    asm.push(.MulAdd(width: .X, op: .Madd, rd: X2, rn: X0, rm: X2, ra: X1))
     asm.address(X2, Mem(base: X2, offset: 8))
 }
 
@@ -143,9 +141,9 @@ local fn check_floor(asm: &mut A64Assembler, lacking: Label) {
     started(asm)
     find_word(asm, AT_HWCAP, X11, lacking)
     asm.mov_imm(X10, FLOOR)
-    asm.arith(BinaryOp.And, X11, X11, X10)
+    asm.arith(.And, X11, X11, X10)
     asm.push(cmp_imm(X11, FLOOR))
-    asm.branch_if(Cond.Ne, lacking)
+    asm.branch_if(.Ne, lacking)
 }
 
 /// Leaves in `into` the kernel's word of a number, and goes to `missing` where there is none. `x2` is where the
@@ -154,17 +152,17 @@ local fn check_floor(asm: &mut A64Assembler, lacking: Label) {
 fn find_word(asm: &mut A64Assembler, number: u64, into: Reg, missing: Label) {
     let variable = asm.code.label()
     asm.code.bind(variable)
-    asm.load(Width.X, Extension.Zero, X10, Mem(base: X2, offset: 0))
+    asm.load(.X, .Zero, X10, Mem(base: X2, offset: 0))
     asm.address(X2, Mem(base: X2, offset: 8))
-    asm.branch_when(When.Zero(is_zero: false, reg: X10), variable)
+    asm.branch_when(.Zero(is_zero: false, reg: X10), variable)
     let word = asm.code.label()
     asm.code.bind(word)
-    asm.load(Width.X, Extension.Zero, X10, Mem(base: X2, offset: 0))
-    asm.load(Width.X, Extension.Zero, into, Mem(base: X2, offset: 8))
+    asm.load(.X, .Zero, X10, Mem(base: X2, offset: 0))
+    asm.load(.X, .Zero, into, Mem(base: X2, offset: 8))
     asm.address(X2, Mem(base: X2, offset: 16))
-    asm.branch_when(When.Zero(is_zero: true, reg: X10), missing)
+    asm.branch_when(.Zero(is_zero: true, reg: X10), missing)
     asm.push(cmp_imm(X10, number))
-    asm.branch_if(Cond.Ne, word)
+    asm.branch_if(.Ne, word)
 }
 
 /// Calls the C library's [start](https://refspecs.linuxbase.org/LSB_5.0.0/LSB-Core-generic/LSB-Core-generic/baselib---libc-start-main-.html),
@@ -184,24 +182,24 @@ local fn start_library(asm: &mut A64Assembler, names: &mut Names, main: Id<Named
 local fn write(asm: &mut A64Assembler, fd: u64) {
     asm.mov_imm(X0, fd)
     asm.mov_imm(X8, SYS_WRITE)
-    asm.push(Inst.Svc)
+    asm.push(.Svc)
 }
 
 /// The status is in `x0`, whose low byte the system takes.
 local fn exit(asm: &mut A64Assembler) {
     asm.mov_imm(X8, SYS_EXIT_GROUP)
-    asm.push(Inst.Svc)
+    asm.push(.Svc)
 }
 
 /// Where a handler of a signal returns to, with the registers above the stack pointer.
 pub fn return_from_signal(asm: &mut A64Assembler) {
     asm.mov_imm(X8, SYS_RT_SIGRETURN)
-    asm.push(Inst.Svc)
+    asm.push(.Svc)
 }
 
 /// Ends this thread alone.
 pub fn exit_thread(asm: &mut A64Assembler) {
     asm.mov_imm(X0, 0)
     asm.mov_imm(X8, SYS_EXIT)
-    asm.push(Inst.Svc)
+    asm.push(.Svc)
 }

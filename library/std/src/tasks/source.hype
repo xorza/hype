@@ -6,7 +6,7 @@ use net.family.Family
 use tasks.Stopped
 use tasks.bell.{Bell, wait_outside}
 use tasks.scheduler.Scheduler
-use tasks.task.{Caller, begin, this_task}
+use tasks.task.{begin, this_task}
 use tasks.waiters.{Waiter, Waiters, wait_in_line}
 use tasks.worker.Worker
 
@@ -45,7 +45,7 @@ impl Source {
         Source(
             scheduler:,
             number:,
-            family: Family.V4,
+            family: .V4,
             state: Mutex.new(State(read: Line.new(), write: Line.new())),
             next: None,
         )
@@ -107,7 +107,7 @@ impl Source {
                 let line = state.line(side)
                 match line.waiters.pop() {
                     // It has the side from here on.
-                    Some(next) => Waiter.end(next, Caller.Other),
+                    Some(next) => Waiter.end(next, .Other),
                     None => line.is_taken = false,
                 }
             })
@@ -141,10 +141,10 @@ impl Source {
         unsafe {
             (*source).state.lock(|state| unsafe {
                 if is_readable {
-                    state.read.bell.ring(Caller.Look(worker))
+                    state.read.bell.ring(.Look(worker))
                 }
                 if is_writable {
-                    state.write.bell.ring(Caller.Look(worker))
+                    state.write.bell.ring(.Look(worker))
                 }
             })
         }

@@ -13,7 +13,6 @@ use documents.Documents
 use ide.change.changed
 use ide.completion.{AskedText, CURSOR_NAME, Completion, completion}
 use ide.field_completion.field_completion
-use ide.file_kind.FileKind
 use ide.trial.{Trial, Tried}
 use offers.completion_list
 use picked.Picked
@@ -105,7 +104,7 @@ impl Server {
     export fn new(heap: Heap) -> Server {
         Server(
             heap:,
-            stage: Stage.New,
+            stage: .New,
             client: Client(),
             ask_count: 0,
             documents: Documents.new(heap),
@@ -124,12 +123,12 @@ impl Server {
     export fn work(self: &mut Self, out: &mut String) -> Option<Work> {
         let heap = self.heap
         if self.documents.next_closed() is Some(path) {
-            return Some(Work.Text(String.from(heap, path)))
+            return Some(.Text(String.from(heap, path)))
         }
         for (key: name, value: document) in self.documents.iter() {
             if &document.place is .Asked(path) {
                 let name = String.from(heap, name.as_str())
-                return Some(Work.Place(name: name.move(), path: String.from(heap, path.as_str())))
+                return Some(.Place(name: name.move(), path: String.from(heap, path.as_str())))
             }
         }
         // Each knows the texts of all.
@@ -137,7 +136,7 @@ impl Server {
             if &document.place is .Known(path:, home: .Unasked, ..) {
                 let name = String.from(heap, name.as_str())
                 let path = String.from(heap, path.as_str())
-                return Some(Work.House(name: name.move(), path: path.move()))
+                return Some(.House(name: name.move(), path: path.move()))
             }
         }
         // An editor waits for it, and the program after it takes its trees.
@@ -147,11 +146,11 @@ impl Server {
         }
         if self.workspaces.to_read() is Some((folder:, before:)) {
             return Some(
-                Work.Read(
+                .Read(
                     folder: folder.move(),
                     before: before.move(),
                     texts: self.texts(),
-                    reason: Reason.Check,
+                    reason: .Check,
                 ),
             )
         }
@@ -201,20 +200,16 @@ impl Server {
         }
         let asked = AskedText.new(heap, document.source.text(), at)
         match document.uri(), document.folder(), asked.move() {
-            Some(uri), Some(folder), Some(asked) if document.kind == FileKind.Module => {
+            Some(uri), Some(folder), Some(asked) if document.kind == .Module => {
                 mut texts = self.documents.texts()
                 let text = String.from(heap, asked.text.as_str())
                 texts.insert(String.from(heap, uri), text.move()).drop()
                 Some(
-                    Work.Read(
+                    .Read(
                         folder: String.from(heap, folder),
                         before: self.workspaces.lend(folder),
                         texts: texts.move(),
-                        reason: Reason.Completion(
-                            id: id.move(),
-                            name: name.move(),
-                            asked: asked.move(),
-                        ),
+                        reason: .Completion(id: id.move(), name: name.move(), asked: asked.move()),
                     ),
                 )
             },
@@ -238,7 +233,7 @@ impl Server {
         let reach = changes.picked.reach(&document.source, self.client.encoding)
         let checked = match self.workspaces.checked(document, reach) {
             .Waits => {
-                self.queue.put_back(Question(id: id.move(), asked: Asked.Changes(changes.move())))
+                self.queue.put_back(Question(id: id.move(), asked: .Changes(changes.move())))
                 return None
             },
             .Alone => {
@@ -267,11 +262,11 @@ impl Server {
         }
         let folder = String.from(heap, folder)
         Some(
-            Work.Read(
+            .Read(
                 before: self.workspaces.lend(&folder),
                 folder: folder.move(),
                 texts: texts.move(),
-                reason: Reason.Trial(
+                reason: .Trial(
                     Trying(
                         id: id.move(),
                         changes: changes.move(),
@@ -403,7 +398,7 @@ impl Server {
             return self.refuse(&id, FILES_CHANGED, out)
         }
         changes.outdated_count += 1
-        self.queue.put_back(Question(id: id.move(), asked: Asked.Changes(changes.move())))
+        self.queue.put_back(Question(id: id.move(), asked: .Changes(changes.move())))
     }
 
     /// Says the answer, where the program that has the changes is what it is to be.
@@ -502,12 +497,12 @@ impl Server {
     export fn receive(self: &mut Self, message: &[u8], out: &mut String) -> Next {
         let heap = self.heap
         let message = Str.from_bytes(message) else {
-            fail_request(heap, &Json.Null, Failure.NoJson, out)
-            return Next.Message
+            fail_request(heap, &.Null, .NoJson, out)
+            return .Message
         }
         let head = Head.read(heap, message) catch failure {
-            fail_request(heap, &Json.Null, failure, out)
-            return Next.Message
+            fail_request(heap, &.Null, failure, out)
+            return .Message
         }
         let is_answer = head.is_answer()
         let Head(id:, method:, ..) = head.move()
@@ -515,19 +510,19 @@ impl Server {
             .Text(method) => method.as_str(),
             _ => {
                 if !is_answer {
-                    fail_request(heap, &id, Failure.BadRequest, out)
+                    fail_request(heap, &id, .BadRequest, out)
                 }
-                return Next.Message
+                return .Message
             },
         }
         if !(id is .Null) {
             self.request(id.move(), method, message, out)
-            return Next.Message
+            return .Message
         }
         if method == "exit" {
-            return Next.Exit(if self.stage == Stage.Ended { 0 } else { 1 })
+            return .Exit(if self.stage == .Ended { 0 } else { 1 })
         }
-        if self.stage == Stage.Started {
+        if self.stage == .Started {
             if method == "initialized" && self.client.tells_files {
                 self.ask_for_files(out)
             }
@@ -543,7 +538,7 @@ impl Server {
         let wrong = match self.stage {
             .New => (!is_first).then(|| Failure.NotStarted),
             .Started => is_first.then(|| Failure.BadRequest),
-            .Ended => Some(Failure.BadRequest),
+            .Ended => Some(.BadRequest),
         }
         if wrong is Some(failure) {
             return fail_request(heap, &id, failure, out)
@@ -571,11 +566,11 @@ impl Server {
         match method {
             "initialize" => {
                 self.client = Client.read(heap, message)?
-                self.stage = Stage.Started
+                self.stage = .Started
                 answer(heap, id, Introduction.new(heap, &self.client), out)
             },
             "shutdown" => {
-                self.stage = Stage.Ended
+                self.stage = .Ended
                 answer_null(heap, id, out)
             },
             "textDocument/formatting" =>
@@ -583,7 +578,7 @@ impl Server {
             "textDocument/documentSymbol" =>
                 answer_outline(heap, id, self.document(message)?, encoding, out),
             "textDocument/foldingRange" => answer_folds(heap, id, self.document(message)?, out),
-            _ => fail Failure.UnknownMethod,
+            _ => fail .UnknownMethod,
         }
         Ok(())
     }
@@ -595,14 +590,14 @@ impl Server {
             return fail_request(self.heap, &question.id, failure, out)
         }
         if self.queue.push(question.move()) is Err(question) {
-            return fail_request(self.heap, &question.id, Failure.TooMany, out)
+            return fail_request(self.heap, &question.id, .TooMany, out)
         }
         self.answer_questions(out)
     }
 
     /// Why a question is not taken.
     fn wrong(self: &Self, asked: &Asked) -> Option<Failure> {
-        let document = self.documents.get(asked.name()?) else { return Some(Failure.BadParams) }
+        let document = self.documents.get(asked.name()?) else { return Some(.BadParams) }
         match asked {
             .Changes(AskedChanges(picked: .Action(version:, ..), ..)) =>
                 (*version != document.version).then(|| Failure.Changed),
@@ -666,14 +661,14 @@ impl Server {
     /// Ends the questions of a document whose text is another now: their places were in the one before.
     fn end_questions(self: &mut Self, name: &Str, out: &mut String) {
         for question in self.queue.end_of(name) {
-            fail_request(self.heap, &question.id, Failure.Changed, out)
+            fail_request(self.heap, &question.id, .Changed, out)
         }
     }
 
     /// Ends the request `id` where it waits still. One that has its answer says nothing.
     fn cancel(self: &mut Self, id: &Json, out: &mut String) {
         if self.queue.cancel(id) is Some(_) {
-            fail_request(self.heap, id, Failure.Cancelled, out)
+            fail_request(self.heap, id, .Cancelled, out)
         }
     }
 
@@ -757,7 +752,7 @@ impl Server {
         let OfDocument(text_document:) = params(self.heap, message)?
         match self.documents.get(&text_document.uri) {
             Some(document) => Ok(document),
-            None => fail Failure.BadParams,
+            None => fail .BadParams,
         }
     }
 }

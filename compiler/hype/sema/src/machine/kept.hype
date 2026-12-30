@@ -6,9 +6,7 @@ use machine.pointer.{Pointer, product}
 use program.Program
 use program.adt.{field_count, is_enum, variants_of}
 use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
-use program.ty.{TyId, TyKind}
-use syntax.node.Mutability
-use syntax.number_type.IntType
+use program.ty.TyId
 use types.layouts.{array_len, elem, field_slot, known_layout, repr, variant_field_slot}
 use value.Value
 use value.layout.Layout
@@ -174,13 +172,13 @@ impl Kept {
             },
             .Ref(mutability:, pointee:) => (reference: Some(mutability), pointee:),
             .Ptr(pointee:, ..) => (reference: None, pointee:),
-            .Fn(..) | .ExternFn(..) => fail Unkept.Reference,
+            .Fn(..) | .ExternFn(..) => fail .Reference,
             // A number is its bytes, each of which the run wrote, and those of some types are not all a value.
             _ => {
                 match memory.bytes(at, count * size) {
                     Ok(_) => { },
-                    Err(.PointerRead) => fail Unkept.Address,
-                    Err(what) => fail Unkept.Undefined(what),
+                    Err(.PointerRead) => fail .Address,
+                    Err(what) => fail .Undefined(what),
                 }
                 let scalar = match repr(program, ty) {
                     .Scalar(scalar) => scalar,
@@ -190,7 +188,7 @@ impl Kept {
                     for nth in 0..count {
                         let raw = memory.read(at.along(nth, size)?, size)?
                         if scalar.read(raw) is None {
-                            fail Unkept.Undefined(Undefined.Invalid)
+                            fail .Undefined(.Invalid)
                         }
                     }
                 }
@@ -198,17 +196,17 @@ impl Kept {
             },
         }
         let (elem:, count:) = match program.types[pointee] {
-            .Dyn(..) | .Fn(..) => fail Unkept.Reference,
+            .Dyn(..) | .Fn(..) => fail .Reference,
             .StrTy | .Slice(..) => {
                 let len = at.moved(PAIR_SECOND)?
-                let count = memory.read(len, Scalar.Int(IntType.Usize).size())?
+                let count = memory.read(len, Scalar.Int(.Usize).size())?
                 (elem: elem(program, pointee), count:)
             },
             _ => (elem: pointee, count: 1_u64),
         }
         let to = memory.read_pointer(at)?
         let Layout(size:, align:) = known_layout(program, elem)
-        let size = product(size, count) else { fail Unkept.Undefined(Undefined.OutOfBounds) }
+        let size = product(size, count) else { fail .Undefined(.OutOfBounds) }
         // A pointer may lead anywhere, and a reference leads to a whole value, whatever made it.
         if reference is Some(_) {
             memory.check(to, size)?
@@ -221,8 +219,8 @@ impl Kept {
         if memory.data_at(to)? is Some(_) {
             return Ok(None)
         }
-        if reference != Some(Mutability.Shared) {
-            fail Unkept.Held
+        if reference != Some(.Shared) {
+            fail .Held
         }
         if !self.types.contains(&elem) {
             self.types.push(elem)
@@ -254,10 +252,10 @@ impl Kept {
         // Each with the next of its links to follow.
         mut open = Vec.from(heap, [(place: 0_usize, link: 0_usize)])
         while open.pop() is Some((place:, link:)) {
-            states[place] = State.Open
+            states[place] = .Open
             let links = &self.parts[place].links
             if link == links.len() {
-                states[place] = State.Done
+                states[place] = .Done
                 if place != 0 {
                     self.nths[place] = self.order.len()
                     self.order.push(place)
@@ -271,7 +269,7 @@ impl Kept {
             }
             match states[to] {
                 .New => open.push((place: to, link: 0)),
-                .Open => fail Unkept.Reference,
+                .Open => fail .Reference,
                 .Done => { },
             }
         }
@@ -340,26 +338,26 @@ local fn kept_result(
 ) -> Result<Returned, Unkept> {
     // A closure's type is of the body it is written in alone.
     if program.types.facts(ty).holds_closure {
-        fail Unkept.Reference
+        fail .Reference
     }
     match repr(program, ty) {
         .Scalar(.Pointer) | .Pair(..) | .Aggregate => { },
         .Scalar(scalar) => {
             if memory.has_pointers(at, known_layout(program, ty).size) {
-                fail Unkept.Address
+                fail .Address
             }
             let raw = memory.read(at, scalar.size())?
-            let bits = scalar.read(raw) else { fail Unkept.Undefined(Undefined.Invalid) }
-            return Ok(Returned.Value(scalar.value(bits)))
+            let bits = scalar.read(raw) else { fail .Undefined(.Invalid) }
+            return Ok(.Value(scalar.value(bits)))
         },
     }
     let kept = Kept.new(memory, program, at, ty)?
     let value = kept.value()?
     if text_of(program, memory, ty, at)? is Some(text) {
-        return Ok(Returned.Text(text.move()))
+        return Ok(.Text(text.move()))
     }
     Ok(
-        Returned.Constant(
+        .Constant(
             value: value.move(),
             blocks: kept.blocks()?,
             kept: Vec.from_slice(program.heap, kept.types()),
@@ -375,14 +373,14 @@ fn text_of(
     at: Pointer,
 ) -> Result<Option<String>, Undefined> {
     let is_text = match program.types[ty] {
-        .Ref(pointee:, ..) => program.types[pointee] == TyKind.StrTy,
+        .Ref(pointee:, ..) => program.types[pointee] == .StrTy,
         _ => false,
     }
     if !is_text {
         return Ok(None)
     }
     let start = memory.read_pointer(at)?
-    let len = memory.read(at.moved(PAIR_SECOND)?, Scalar.Int(IntType.Usize).size())?
+    let len = memory.read(at.moved(PAIR_SECOND)?, Scalar.Int(.Usize).size())?
     // Code that is `unsafe` may give other bytes.
     Ok(Str.from_bytes(memory.bytes(start, len)?).map(|text| String.from(program.heap, text)))
 }

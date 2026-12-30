@@ -1,6 +1,5 @@
 //! The values that declarations name before any can be computed, and what waits for them.
 
-use core.cmp.Ordering
 use core.mem.replace
 use program.def.DefId
 use program.error.resolve_error.TyFault
@@ -102,12 +101,12 @@ impl NamedValues {
                 0
             },
         }
-        self.written.push(Written(at:, what: NameOf.Value(ValuePlace(value:, nth:))))
+        self.written.push(Written(at:, what: .Value(ValuePlace(value:, nth:))))
     }
 
     /// Keeps that a name for a type is written at `at`, whose declaration is `declared`.
     pub fn push_name(self: &mut Self, at: Location, declared: Location) {
-        self.written.push(Written(at:, what: NameOf.Name(declared)))
+        self.written.push(Written(at:, what: .Name(declared)))
     }
 
     /// Puts the names in the order of the source, once each that is asked of is kept.
@@ -128,7 +127,7 @@ impl NamedValues {
         while read_count < texts.len() {
             let text = texts.as_slice()[read_count]
             read_count += 1
-            let first = written.count_before(|it| it.at.order(text) == Ordering.Less)
+            let first = written.count_before(|it| it.at.order(text) == .Less)
             for Written(at:, what:) in &written[first..] {
                 if !text.holds(*at) {
                     break

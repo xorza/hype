@@ -6,23 +6,23 @@ use core.ordered_map.OrderedMap
 use documents.Documents
 use ide.actions.Action
 use ide.change.Change
-use ide.completion.{Completion, Form, Item}
+use ide.completion.{Completion, Item}
 use ide.parameters.Parameters
-use position.{Encoding, Range, range, units}
+use position.{Range, range, units}
 use protocol.{action_kind, item_kind}
 use said.{Edit, MarkupContent, edit, markdown}
 use sema.program.Program
 use serial.encode.Encode
-use serial.name.{JsonNames, JsonOmit, Spelling}
+use serial.name.{JsonNames, JsonOmit}
 use source.source_file.{FileId, SourceFile}
 use source.span.Span
 
 @derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 pub struct CompletionList { is_incomplete: bool, items: Vec<CompletionItem> }
 
 @derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 struct CompletionItem {
     label: &Str,
     @JsonOmit label_details: Option<LabelDetails>,
@@ -75,7 +75,7 @@ fn offer(
         .Call => if client.has_snippets { "($0)" } else { "" },
         .Label => ":",
     }
-    let has_cursor = item.form == Form.Call && client.has_snippets
+    let has_cursor = item.form == .Call && client.has_snippets
     CompletionItem(
         label: name,
         label_details: match &item.from {
@@ -105,14 +105,14 @@ fn documentation(text: &Str) -> Option<MarkupContent> {
 /// Has one of its two members: the first where the editor takes the versions of texts, as one may be another by the time
 /// it comes.
 @derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 pub struct WorkspaceEdit {
     @JsonOmit document_changes: Option<Vec<TextDocumentEdit>>,
     @JsonOmit changes: Option<OrderedMap<String, Vec<Edit>>>,
 }
 
 @derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 struct TextDocumentEdit { text_document: VersionedDocument, edits: Vec<Edit> }
 
 /// The version is `null` for a file that is not open.
@@ -160,7 +160,7 @@ pub fn workspace_edit(
 }
 
 @derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 pub struct SignatureHelp {
     signatures: Array<SignatureInformation, 1>,
     @JsonOmit active_parameter: Option<usize>,
@@ -181,8 +181,8 @@ pub fn signature_help(heap: Heap, parameters: &Parameters) -> SignatureHelp {
     let head = parameters.head.as_str()
     mut all = Vec<ParameterInformation>.new(heap)
     for at in &parameters.all {
-        let start = units(&head[..at.start()], Encoding.Utf16)
-        let end = units(&head[..at.end()], Encoding.Utf16)
+        let start = units(&head[..at.start()], .Utf16)
+        let end = units(&head[..at.end()], .Utf16)
         all.push(ParameterInformation(label: [start, end]))
     }
     SignatureHelp(
@@ -199,7 +199,7 @@ pub fn signature_help(heap: Heap, parameters: &Parameters) -> SignatureHelp {
 
 /// A `CodeAction`: with `data` as it is offered, and with its `edit` once it is picked.
 @derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 pub struct CodeAction {
     title: &Str,
     kind: &Str,

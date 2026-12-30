@@ -7,8 +7,8 @@ use pipeline.Compare
 
 @derive(Copy, Eq)
 export struct SamplerOptions {
-    export filter: Filter = Filter.Linear,
-    export wrap: Wrap = Wrap.Clamp,
+    export filter: Filter = .Linear,
+    export wrap: Wrap = .Clamp,
     /// Whether what is seen from the side is read at more places, so it stays sharp.
     export is_anisotropic: bool = false,
     /// For a texture of depths: the shader is given which part of those around the place are so of the depth it asks with.

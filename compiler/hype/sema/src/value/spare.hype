@@ -1,4 +1,4 @@
-use syntax.number_type.{FloatType, IntType, U8}
+use syntax.number_type.U8
 use value.int.named
 use value.layout.POINTER
 use value.scalar.Scalar
@@ -18,7 +18,7 @@ export struct Spare {
 }
 
 /// That of an address of a value, which is never zero.
-pub comptime OF_ADDRESS = Spare(scalar: Scalar.Pointer, first: 0, count: 1)
+pub comptime OF_ADDRESS = Spare(scalar: .Pointer, first: 0, count: 1)
 
 impl Spare {
     /// What a scalar alone never is, or `None` where each number its bytes hold is a value.
@@ -85,30 +85,30 @@ test "a scalar has the numbers that are none of its values" {
     let cases = [
         (scalar: Scalar.Bool, first: 2_u64, count: 254_u64),
         // 2^32 - 0x11_0000.
-        (scalar: Scalar.Char, first: 0x11_0000, count: 0xffef_0000),
-        (scalar: Scalar.Int(named("u7")), first: 0x80, count: 0x80),
+        (scalar: .Char, first: 0x11_0000, count: 0xffef_0000),
+        (scalar: .Int(named("u7")), first: 0x80, count: 0x80),
         // From -64 to 63 is 0xc0 to 0xff and 0 to 0x3f.
-        (scalar: Scalar.Int(named("i7")), first: 0x40, count: 0x80),
-        (scalar: Scalar.Int(named("i1")), first: 1, count: 254),
-        (scalar: Scalar.Int(named("u63")), first: 1 << 63, count: 1 << 63),
-        (scalar: Scalar.Int(named("i33")), first: 1 << 32, count: 0xffff_fffe_0000_0000),
+        (scalar: .Int(named("i7")), first: 0x40, count: 0x80),
+        (scalar: .Int(named("i1")), first: 1, count: 254),
+        (scalar: .Int(named("u63")), first: 1 << 63, count: 1 << 63),
+        (scalar: .Int(named("i33")), first: 1 << 32, count: 0xffff_fffe_0000_0000),
     ]
     for (scalar:, first:, count:) in &cases {
         assert(Spare.of(*scalar) == Some(Spare(scalar: *scalar, first: *first, count: *count)))
     }
-    for scalar in &[Scalar.Int(named("u8")), Scalar.Int(named("i64")), Scalar.Int(IntType.Usize)] {
+    for scalar in &[Scalar.Int(named("u8")), .Int(named("i64")), .Int(.Usize)] {
         assert(Spare.of(*scalar) is None)
     }
-    assert(Spare.of(Scalar.Float(FloatType.F32)) is None)
-    assert(Spare.of(Scalar.Unit) is None)
+    assert(Spare.of(.Float(.F32)) is None)
+    assert(Spare.of(.Unit) is None)
 }
 
 test "numbers are taken from the first on" {
-    let of_bool = Spare.of(Scalar.Bool)
+    let of_bool = Spare.of(.Bool)
     let spare = of_bool else { panic("a `bool` has some") }
     let rest = spare.past(3) else { panic("251 are left") }
     let rest = rest.moved(8)
-    assert(rest == Spare(offset: 8, scalar: Scalar.Bool, first: 5, count: 251))
+    assert(rest == Spare(offset: 8, scalar: .Bool, first: 5, count: 251))
     assert(spare.past(254) is None)
     assert(OF_ADDRESS.past(1) is None)
     let byte = Scalar.Int(U8)

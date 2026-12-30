@@ -6,7 +6,6 @@ use content_hash.ContentHash
 use source.span.Span
 use syntax.ast.Ast
 use syntax.node.NodeId
-use syntax.token.TokenKind
 use syntax.tokens.token_text
 use version.Version
 
@@ -55,7 +54,7 @@ fn is_before_comma(ast: &Ast, node: NodeId) -> bool {
     mut is_next = false
     for id in ast.tokens().ids() {
         if is_next {
-            return ast.tokens().get(id).kind == TokenKind.Comma
+            return ast.tokens().get(id).kind == .Comma
         }
         is_next = id == ast.last_token(node)
     }

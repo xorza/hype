@@ -5,7 +5,7 @@ use core.iter.DoubleEndedIterator
 use help.help_of
 use name.nearest
 use page.Page
-use shape.{Kind, Part, Shape}
+use shape.{Part, Shape}
 use stop.Stop
 use usage_error.UsageError
 
@@ -70,7 +70,7 @@ impl Line {
             match reading.next(shape) {
                 Ok(.More) => { },
                 Ok(.End) => break,
-                Ok(.Help) => fail Stop.Help(
+                Ok(.Help) => fail .Help(
                     help_of(
                         heap,
                         page,
@@ -81,7 +81,7 @@ impl Line {
                     ),
                 ),
                 Ok(.Version) =>
-                    fail Stop.Version(String.from(heap, "${about.name} ${about.version}\n")),
+                    fail .Version(String.from(heap, "${about.name} ${about.version}\n")),
                 Err(error) => if wrong is None {
                     wrong = Some(reading.line.wrong(heap, error.move()))
                 },
@@ -134,7 +134,7 @@ impl Reading {
         let arg = self.take()
         if arg == "--" {
             self.take_all(root)?
-            return Ok(Step.End)
+            return Ok(.End)
         }
         if arg.strip_prefix("--") is Some(option) {
             return self.take_named(root, option)
@@ -146,7 +146,7 @@ impl Reading {
             return self.take_command(root, arg)
         }
         self.take_place(root)?
-        Ok(Step.More)
+        Ok(.More)
     }
 
     /// `option` is without its `--`.
@@ -157,21 +157,21 @@ impl Reading {
             None => (name: option, start: None),
         }
         match name {
-            "help" => return Ok(Step.Help),
-            "version" => return Ok(Step.Version),
+            "help" => return Ok(.Help),
+            "version" => return Ok(.Version),
             _ => { },
         }
         for level in (0..=self.level()).rev() {
-            for (at:, part:) in root.below(&self.line.commands[..level]).of_kind(Kind.Named) {
+            for (at:, part:) in root.below(&self.line.commands[..level]).of_kind(.Named) {
                 if part.name.as_str() == name {
                     self.take_option(level, at, part, start)?
-                    return Ok(Step.More)
+                    return Ok(.More)
                 }
             }
         }
         mut known = Vec<&Str>.new(self.heap)
         for level in (0..=self.level()).rev() {
-            for (at: _, part:) in root.below(&self.line.commands[..level]).of_kind(Kind.Named) {
+            for (at: _, part:) in root.below(&self.line.commands[..level]).of_kind(.Named) {
                 if !part.told.is_hidden {
                     known.push(&part.name)
                 }
@@ -183,7 +183,7 @@ impl Reading {
             Some(near) => Some(self.own("--${near}")),
             None => None,
         }
-        fail UsageError.UnknownOption(option: self.own("--${name}"), nearest: near.move())
+        fail .UnknownOption(option: self.own("--${name}"), nearest: near.move())
     }
 
     /// `-j 8`, `-j8`, `-j=8` or `-abc`: `arg` is all of it.
@@ -195,14 +195,12 @@ impl Reading {
             let letter = letter_at(arg, at)
             at += letter.len()
             if letter == "h" {
-                return Ok(Step.Help)
+                return Ok(.Help)
             }
             let (level:, part: nth) = self.short(root, letter) else {
                 // What follows may be its value, and says nothing.
                 if wrong is None {
-                    wrong = Some(
-                        UsageError.UnknownOption(option: self.own("-${letter}"), nearest: None),
-                    )
+                    wrong = Some(.UnknownOption(option: self.own("-${letter}"), nearest: None))
                 }
                 break
             }
@@ -223,12 +221,12 @@ impl Reading {
                 break
             }
         }
-        if wrong.move() is Some(error) { fail error.move() } else { Ok(Step.More) }
+        if wrong.move() is Some(error) { fail error.move() } else { Ok(.More) }
     }
 
     fn short(self: &Self, root: &Shape, letter: &Str) -> Option<(level: usize, part: usize)> {
         for level in (0..=self.level()).rev() {
-            for (at:, part:) in root.below(&self.line.commands[..level]).of_kind(Kind.Named) {
+            for (at:, part:) in root.below(&self.line.commands[..level]).of_kind(.Named) {
                 if part.told.short.as_str() == letter {
                     return Some((level:, part: at))
                 }
@@ -247,7 +245,7 @@ impl Reading {
     ) -> Result<(), UsageError> {
         if part.is_flag() {
             if start is Some(_) {
-                fail UsageError.ValueOfFlag(self.own(part))
+                fail .ValueOfFlag(self.own(part))
             }
             return self.give(level, nth, part, 0)
         }
@@ -263,17 +261,13 @@ impl Reading {
             }
             next = Some(self.own(text))
         }
-        fail UsageError.NoValue(
-            option: self.own(part),
-            value: self.own(part.value()),
-            next: next.move(),
-        )
+        fail .NoValue(option: self.own(part), value: self.own(part.value()), next: next.move())
     }
 
     fn take_command(self: &mut Self, root: &Shape, name: &Str) -> Result<Step, UsageError> {
         if name != "help" {
             self.go_to(root, name)?
-            return Ok(Step.More)
+            return Ok(.More)
         }
         // What is asked about may lie deeper: `help remote add`.
         while !self.is_done() {
@@ -282,13 +276,13 @@ impl Reading {
                 self.go_to(root, name)?
             }
         }
-        Ok(Step.Help)
+        Ok(.Help)
     }
 
     fn go_to(self: &mut Self, root: &Shape, name: &Str) -> Result<(), UsageError> {
         let shape = self.shape(root)
         if shape.commands.is_empty() {
-            fail UsageError.OneTooMany(self.own(name))
+            fail .OneTooMany(self.own(name))
         }
         for (at:, item: command) in shape.commands.iter().enumerate() {
             if command.name.as_str() == name {
@@ -308,24 +302,24 @@ impl Reading {
             Some(near) => Some(self.own(near)),
             None => None,
         }
-        fail UsageError.UnknownCommand(name: self.own(name), nearest: near.move())
+        fail .UnknownCommand(name: self.own(name), nearest: near.move())
     }
 
     /// Takes the argument that was read last.
     fn take_place(self: &mut Self, root: &Shape) -> Result<(), UsageError> {
         let level = self.level()
-        for (at:, part:) in root.below(&self.line.commands[..level]).of_kind(Kind.Place) {
+        for (at:, part:) in root.below(&self.line.commands[..level]).of_kind(.Place) {
             if part.is_many() || !self.is_given(level, at) {
                 return self.give(level, at, part, 0)
             }
         }
-        fail UsageError.OneTooMany(self.own(self.line.args[self.at - 1]))
+        fail .OneTooMany(self.own(self.line.args[self.at - 1]))
     }
 
     /// Takes what follows `--`.
     fn take_all(self: &mut Self, root: &Shape) -> Result<(), UsageError> {
         let level = self.level()
-        let rest = root.below(&self.line.commands[..level]).of_kind(Kind.Rest).next()
+        let rest = root.below(&self.line.commands[..level]).of_kind(.Rest).next()
         while !self.is_done() {
             self.at += 1
             if rest is Some(rest) {
@@ -346,7 +340,7 @@ impl Reading {
         start: usize,
     ) -> Result<(), UsageError> {
         if !part.is_many() && self.is_given(level, nth) {
-            fail UsageError.Repeated(self.own(part))
+            fail .Repeated(self.own(part))
         }
         self.line.given.push(Given(level:, part: nth, arg: self.at - 1, start:))
         Ok(())
@@ -365,11 +359,11 @@ impl Reading {
                 .iter()
                 .enumerate() {
                 if part.is_required && !self.is_given(level, at) {
-                    return Some(UsageError.Missing(self.own(part)))
+                    return Some(.Missing(self.own(part)))
                 }
             }
         }
-        if self.shape(root).commands.is_empty() { None } else { Some(UsageError.NoCommand) }
+        if self.shape(root).commands.is_empty() { None } else { Some(.NoCommand) }
     }
 }
 

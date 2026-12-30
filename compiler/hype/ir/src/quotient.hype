@@ -29,7 +29,7 @@ pub fn quotient(most: u64, divisor: u64) -> Quotient {
         let rest = divisor - whole % divisor
         let by = (whole - 1) / divisor + 1
         if most <= (whole - 1) / rest && most <= MOST / by {
-            return Quotient.Low(by:, shift:)
+            return .Low(by:, shift:)
         }
     }
     // The number of bits above the highest of the divisor's own is that of a quotient with 64.
@@ -40,7 +40,7 @@ pub fn quotient(most: u64, divisor: u64) -> Quotient {
         if bits >= 64 {
             let shift = bits - 64
             if most.mul_wide(divisor - power.left).high < 1 << shift {
-                return Quotient.High(by: power.over + 1, shift:)
+                return .High(by: power.over + 1, shift:)
             }
         }
     }

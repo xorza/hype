@@ -17,7 +17,6 @@ use actions.write_mut.mut_of
 use actions.write_parts.{value_at, write_arms, write_fields}
 use errors.errors_of
 use rename.names_known
-use sema.code.tested.Fallible
 use sema.program.Program
 use sema.program.def.DefId
 use sema.program.missing.{Missing, MissingField, missing, uses_of}
@@ -50,12 +49,7 @@ export enum ActionKind {
     Rewrite,
 }
 
-export comptime ACTION_KINDS: Array<ActionKind, 4> = [
-    ActionKind.Fix,
-    ActionKind.TakeOut,
-    ActionKind.PutInPlace,
-    ActionKind.Rewrite,
-]
+export comptime ACTION_KINDS: Array<ActionKind, 4> = [.Fix, .TakeOut, .PutInPlace, .Rewrite]
 
 enum Work {
     /// What is missing, as `message` says.
@@ -144,9 +138,9 @@ impl Refactoring {
 
     fn kind(self: Self) -> ActionKind {
         match self {
-            .Value | .Function => ActionKind.TakeOut,
-            .Let | .Call => ActionKind.PutInPlace,
-            .If | .Match | .Else | .Catch | .Turn | .Join => ActionKind.Rewrite,
+            .Value | .Function => .TakeOut,
+            .Let | .Call => .PutInPlace,
+            .If | .Match | .Else | .Catch | .Turn | .Join => .Rewrite,
         }
     }
 
@@ -177,8 +171,8 @@ impl Refactoring {
             .Call => put_body(asked, rewrite),
             .If => write_if(asked, rewrite),
             .Match => write_match(asked, rewrite),
-            .Else => write_fallback(asked, Fallible.OptionTy, rewrite),
-            .Catch => write_fallback(asked, Fallible.ResultTy, rewrite),
+            .Else => write_fallback(asked, .OptionTy, rewrite),
+            .Catch => write_fallback(asked, .ResultTy, rewrite),
             .Turn => turn_if(asked, rewrite),
             .Join => join_if(asked, rewrite),
         }
@@ -228,7 +222,7 @@ impl Offers {
                         panic("the package names it")
                     }
                     let title = String.from(heap, "Add `use ${path}`")
-                    self.fix(module, title.move(), Fix.BringIn(path.move()), &message)
+                    self.fix(module, title.move(), .BringIn(path.move()), &message)
                 }
                 return
             },
@@ -236,11 +230,11 @@ impl Offers {
                 (title: String.from(heap, "Write the arms that are left out"), fix: Fix.Arms(at)),
             .Functions(functions) => (
                 title: String.from(heap, "Write the functions that are left out"),
-                fix: Fix.Functions(at:, functions: functions.move()),
+                fix: .Functions(at:, functions: functions.move()),
             ),
             .Fields(fields) => (
                 title: String.from(heap, "Write the fields that are left out"),
-                fix: Fix.Fields(at:, fields: Vec.from_slice(heap, fields)),
+                fix: .Fields(at:, fields: Vec.from_slice(heap, fields)),
             ),
             .Effect(used:, user:) => {
                 let of = match ast.node(uses_of(program, user)) {
@@ -250,7 +244,7 @@ impl Offers {
                 }
                 (
                     title: String.from(heap, "Add `${program.name(used)}` to the effects of ${of}"),
-                    fix: Fix.Effect(used:, user:),
+                    fix: .Effect(used:, user:),
                 )
             },
             .CallEffects(effects) => {
@@ -261,14 +255,14 @@ impl Offers {
                 }
                 (
                     title: String.from(heap, "Name `${names}` in the call"),
-                    fix: Fix.CallEffects(at:, effects: effects.move()),
+                    fix: .CallEffects(at:, effects: effects.move()),
                 )
             },
             .Await => {
                 let at = Span.new(at.end(), at.end())
                 (
                     title: String.from(heap, "Write `.await()`"),
-                    fix: Fix.Put(at:, text: String.from(heap, ".await()")),
+                    fix: .Put(at:, text: String.from(heap, ".await()")),
                 )
             },
             .Mut(name) => {
@@ -278,7 +272,7 @@ impl Offers {
                         heap,
                         "Declare `${&text[name.start()..name.end()]}` by `mut`",
                     ),
-                    fix: Fix.Put(at:, text: put.move()),
+                    fix: .Put(at:, text: put.move()),
                 )
             },
         }
@@ -293,7 +287,7 @@ impl Offers {
                 is_preferred: false,
                 file: self.file,
                 module:,
-                work: Work.Refactor(refactoring:, selection:),
+                work: .Refactor(refactoring:, selection:),
             ),
         )
     }
@@ -306,11 +300,11 @@ impl Offers {
         self.actions.push(
             Action(
                 title: title.move(),
-                kind: ActionKind.Fix,
+                kind: .Fix,
                 is_preferred: false,
                 file: self.file,
                 module:,
-                work: Work.Fix(fix: fix.move(), message: String.from(self.program.heap, message)),
+                work: .Fix(fix: fix.move(), message: String.from(self.program.heap, message)),
             ),
         )
     }

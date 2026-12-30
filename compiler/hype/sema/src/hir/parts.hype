@@ -41,75 +41,75 @@ pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec<Part>) {
         .Ref(place: value, ..) |
         .Deref(value) |
         .Move(value) |
-        .Drop(value) => push(out, value, Turn.Once),
-        .Call(args:, ..) => push_all(hir, out, args, Turn.Once),
+        .Drop(value) => push(out, value, .Once),
+        .Call(args:, ..) => push_all(hir, out, args, .Once),
         .CallFn(callee:, args:) => {
-            push(out, callee, Turn.Once)
-            push_all(hir, out, args, Turn.Once)
+            push(out, callee, .Once)
+            push_all(hir, out, args, .Once)
         },
         .Struct(inits) | .Variant(inits:, ..) => for init in items_of(&hir.tables.inits, inits) {
-            push(out, init.value, Turn.Once)
+            push(out, init.value, .Once)
         },
-        .ArrayOf(items) => push_all(hir, out, items, Turn.Once),
+        .ArrayOf(items) => push_all(hir, out, items, .Once),
         .Index(base:, index:) => {
-            push(out, base, Turn.Once)
-            push(out, index, Turn.Once)
+            push(out, base, .Once)
+            push(out, index, .Once)
         },
         .Slice(base:, start:, end:, ..) => {
-            push(out, base, Turn.Once)
+            push(out, base, .Once)
             for one in &[start, end] {
                 if *one is Some(one) {
-                    push(out, one, Turn.Once)
+                    push(out, one, .Once)
                 }
             }
         },
         .MulAdd(floats) => for float in &floats {
-            push(out, *float, Turn.Once)
+            push(out, *float, .Once)
         },
         .Binary(lhs:, rhs:, ..) => {
-            push(out, lhs, Turn.Once)
-            push(out, rhs, Turn.Once)
+            push(out, lhs, .Once)
+            push(out, rhs, .Once)
         },
         .Logic(lhs:, rhs:, ..) => {
-            push(out, lhs, Turn.Once)
-            push(out, rhs, Turn.Maybe)
+            push(out, lhs, .Once)
+            push(out, rhs, .Maybe)
         },
         .Assign(place:, value:, ..) => {
-            push(out, place, Turn.Once)
-            push(out, value, Turn.Once)
+            push(out, place, .Once)
+            push(out, value, .Once)
         },
         .Block(stmts:, tail:) => {
-            push_all(hir, out, stmts, Turn.Once)
+            push_all(hir, out, stmts, .Once)
             if tail is Some(tail) {
-                push(out, tail, Turn.Once)
+                push(out, tail, .Once)
             }
         },
         .If(cond:, then:, otherwise:) => {
-            push(out, cond, Turn.Once)
-            push(out, then, Turn.Maybe)
+            push(out, cond, .Once)
+            push(out, then, .Maybe)
             if otherwise is Some(otherwise) {
-                push(out, otherwise, Turn.Maybe)
+                push(out, otherwise, .Maybe)
             }
         },
-        .Chosen(branches:, ..) => push_all(hir, out, branches, Turn.Maybe),
+        .Chosen(branches:, ..) => push_all(hir, out, branches, .Maybe),
         // The condition runs before each turn.
         .While(cond:, body:) => {
-            push(out, cond, Turn.Maybe)
-            push(out, body, Turn.Maybe)
+            push(out, cond, .Maybe)
+            push(out, body, .Maybe)
         },
-        .Loop(body) => push(out, body, Turn.Maybe),
+        .Loop(body) => push(out, body, .Maybe),
         .Match(scrutinees:, arms:) => {
-            push_all(hir, out, scrutinees, Turn.Once)
+            push_all(hir, out, scrutinees, .Once)
             for arm in items_of(&hir.tables.arms, arms) {
                 if arm.guard is Some(guard) {
-                    push(out, guard, Turn.Maybe)
+                    push(out, guard, .Maybe)
                 }
-                push(out, arm.value, Turn.Maybe)
+                push(out, arm.value, .Maybe)
             }
         },
         // It runs as its block ends.
-        .Defer(value) => push(out, value, Turn.Maybe),
-        .Return(value) => if value is Some(value) { push(out, value, Turn.Once) },
+        .Defer(value) => push(out, value, .Maybe),
+        .Return(value) => if value is Some(value) { push(out, value, .Once) },
     }
 }
 

@@ -56,11 +56,11 @@ test "the function gives what the vectors of the IETF's list say, whatever parts
         0x5a, 0x51, 0x10, 0xff, 0xf7, 0x01, 0x87, 0x34, 0x7b, 0x66,
     ]
     mut out = Array<u8, 100>.filled(0)
-    prf(HashAlgorithm.Sha256, &secret, "test label".as_bytes(), &[&seed[..5], &seed[5..]], &mut out)
+    prf(.Sha256, &secret, "test label".as_bytes(), &[&seed[..5], &seed[5..]], &mut out)
     assert(out == expected)
     // One that is shorter is the start of it.
     mut short = Array<u8, 33>.filled(0)
-    prf(HashAlgorithm.Sha256, &secret, "test label".as_bytes(), &[&seed], &mut short)
+    prf(.Sha256, &secret, "test label".as_bytes(), &[&seed], &mut short)
     assert(short.as_slice() == &expected[..33])
 
     let secret: Array<u8, 16> = [
@@ -84,6 +84,6 @@ test "the function gives what the vectors of the IETF's list say, whatever parts
         0x8d, 0x5e, 0xaa, 0x3b, 0xe8, 0x5e, 0x09, 0x90, 0x70, 0x3d, 0x73, 0xe5, 0x6f,
     ]
     mut out = Array<u8, 148>.filled(0)
-    prf(HashAlgorithm.Sha384, &secret, "test label".as_bytes(), &[&seed], &mut out)
+    prf(.Sha384, &secret, "test label".as_bytes(), &[&seed], &mut out)
     assert(out == expected)
 }

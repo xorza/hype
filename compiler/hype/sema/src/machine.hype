@@ -8,7 +8,6 @@ use machine.stack.Full
 use mir.{BlockId, ENTRY, LocalId, Mir, Operand, Place, RESULT, Rvalue}
 use program.Program
 use program.adt.option_variants
-use program.comptime_value.LinkTarget
 use program.def.DefId
 use program.instance.{InstanceId, instance}
 use program.intrinsic.Intrinsic
@@ -17,7 +16,6 @@ use program.ty.TyId
 use program.vtable.VTableId
 use source.location.Location
 use syntax.node.NodeId
-use syntax.number_type.IntType
 use types.layouts.{
     array_len, elem, field_slot, known_layout, layout, position, range_ty, repr, second_word,
     stride, tag, variant_field_slot,
@@ -27,9 +25,9 @@ use types.vtable.vtable
 use value.conversion.ConvertTy
 use value.layout.Layout
 use value.panic_kind.PanicKind
-use value.scalar.{CHAR_NUMBER, PAIR_SECOND, Repr, Scalar, bits_of, scalar_of}
+use value.scalar.{CHAR_NUMBER, PAIR_SECOND, Scalar, bits_of, scalar_of}
 use value.symbol.Symbol
-use value.un_op.{UnOp, mul_add}
+use value.un_op.mul_add
 use value.undefined.Undefined
 
 /// One run of the interpreter: a function of a checked program, called once.
@@ -135,7 +133,7 @@ enum Next {
 }
 
 /// How a position and a length are held.
-comptime USIZE: Scalar = Scalar.Int(IntType.Usize)
+comptime USIZE: Scalar = .Int(.Usize)
 
 /// What `random_word` gives, as a run gives one result each time: the first digits of pi.
 comptime FIXED_WORD: u64 = 0x243f_6a88_85a3_08d3
@@ -170,7 +168,7 @@ impl Machine {
         }
         if self.enter(entry) is Err(_) {
             let at = program.def_location(instance(program, entry).def)
-            return Outcome.TooDeep(at)
+            return .TooDeep(at)
         }
         self.run()
     }
@@ -244,7 +242,7 @@ impl Machine {
             let block = &mir.blocks[block_id]
             for nth in block.statements.start()..block.statements.end() {
                 if !self.take_step() {
-                    return Some(Outcome.OutOfFuel)
+                    return Some(.OutOfFuel)
                 }
                 let (place:, value:) = match mir.statements[nth] {
                     .Assign(place:, value:) => (place:, value:),
@@ -260,14 +258,14 @@ impl Machine {
                     Ok(()) => { },
                     Err(.Panic(kind)) => {
                         let at = node_at(program, frame, mir.nodes[nth])
-                        return Some(Outcome.Panicked(kind:, at:))
+                        return Some(.Panicked(kind:, at:))
                     },
                     Err(.Undefined(what)) =>
                         return Some(undefined(program, frame, mir.nodes[nth], what)),
                 }
             }
             if !self.take_step() {
-                return Some(Outcome.OutOfFuel)
+                return Some(.OutOfFuel)
             }
             match self.finish(frame, body, block_id) {
                 Ok(.Block(target)) => block_id = target,
@@ -286,12 +284,12 @@ impl Machine {
         match block.terminator {
             // A drop left ends a value that runs nothing: one that runs a destructor is
             // written out as its calls.
-            .Goto(target) | .Drop(next: target, ..) => Ok(Next.Block(target)),
+            .Goto(target) | .Drop(next: target, ..) => Ok(.Block(target)),
             .Switch(value:, cases:, otherwise:) => {
                 let (bits: value, ..) = self.scalar(body, value)?
                 let case = mir.cases[cases].iter().find(|case| case.value == value)
                 Ok(
-                    Next.Block(match case {
+                    .Block(match case {
                         Some(case) => case.target,
                         None => otherwise,
                     }),
@@ -300,7 +298,7 @@ impl Machine {
             .Assert(cond:, kind:, next:) => {
                 let (bits:, ..) = self.scalar(body, cond)?
                 if bits == 1 {
-                    return Ok(Next.Block(next))
+                    return Ok(.Block(next))
                 }
                 assert(bits == 0)
                 let at = match kind {
@@ -316,7 +314,7 @@ impl Machine {
                     },
                     _ => node_at(program, frame, block.node),
                 }
-                Ok(Next.Ended(Outcome.Panicked(kind:, at:)))
+                Ok(.Ended(.Panicked(kind:, at:)))
             },
             .Call(callee:, args:, dest:, next:) => {
                 let args = &mir.operands[args]
@@ -327,27 +325,27 @@ impl Machine {
                         (callee: program.tables.slots(table)[slot], through: true)
                     },
                     // Nothing the compiler computes holds an address of a function.
-                    .Pointer(..) => fail Undefined.NoPointer,
+                    .Pointer(..) => fail .NoPointer,
                     .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
                 }
                 self.go_on(id)
                 if program.intrinsic_of(callee) is Some(intrinsic) {
                     return Ok(match self.call_intrinsic(body, intrinsic, args, dest)? {
-                        Some(call) => Next.Ended(Outcome.Extern(call)),
-                        None => Next.Block(next),
+                        Some(call) => .Ended(.Extern(call)),
+                        None => .Block(next),
                     })
                 }
                 if program.is_extern(callee) {
                     self.check_words(body, args)?
                     let callee = instance(program, callee).def
-                    return Ok(Next.Ended(Outcome.Extern(ExternCall.Function(callee))))
+                    return Ok(.Ended(.Extern(.Function(callee))))
                 }
                 if self.enter(callee) is Err(_) {
                     let at = node_at(program, frame, block.node)
-                    return Ok(Next.Ended(Outcome.TooDeep(at)))
+                    return Ok(.Ended(.TooDeep(at)))
                 }
                 self.give_args(body, callee, args, through)?
-                Ok(Next.Frame)
+                Ok(.Frame)
             },
             .Return => Ok(self.give_back(body)),
         }
@@ -364,7 +362,7 @@ impl Machine {
         match intrinsic {
             .Syscall | .Clone | .CloneChild => {
                 self.check_words(body, args)?
-                return Ok(Some(ExternCall.Syscall))
+                return Ok(Some(.Syscall))
             },
             .PanicText => self.write_panic(body, args[0])?,
             _ => self.memory_call(body, intrinsic, args, dest)?,
@@ -407,7 +405,7 @@ impl Machine {
         let caller = *(self.frames.last() else {
             // Its locals stay, for its result to be read.
             self.result = Some(result)
-            return Next.Ended(Outcome.Returned)
+            return .Ended(.Returned)
         })
         let caller_mir = program.mir(caller.instance)
         let call = &caller_mir.blocks[caller.block]
@@ -423,7 +421,7 @@ impl Machine {
         }
         self.memory.leave(body.locals)
         if copied is Err(what) {
-            return Next.Ended(undefined(program, caller, call.node, what))
+            return .Ended(undefined(program, caller, call.node, what))
         }
         self.go_on(next)
         Next.Frame
@@ -475,7 +473,7 @@ impl Machine {
                     let count = Machine.count(program, ty, len)
                     len = None
                     if index >= count {
-                        fail Undefined.OutOfBounds
+                        fail .OutOfBounds
                     }
                     ty = elem(program, ty)
                     at = at.along(index, stride(program, ty))?
@@ -485,7 +483,7 @@ impl Machine {
                     let end = self.usize_ty(body.slot(end))?
                     let count = Machine.count(program, ty, len)
                     if start > end || end > count {
-                        fail Undefined.OutOfBounds
+                        fail .OutOfBounds
                     }
                     let elem = elem(program, ty)
                     at = at.along(start, stride(program, elem))?
@@ -519,11 +517,11 @@ impl Machine {
     /// The table that the second word of a reference to `ty`, a `dyn` or a `fn`, names.
     fn table(program: &Program, second: u64, ty: TyId) -> Result<VTableId, Undefined> {
         if second >= u64.from(program.tables.len()) {
-            fail Undefined.Invalid
+            fail .Invalid
         }
         let table = VTableId.new(usize.from(second))
         if !program.tables[table].is_for(program, ty) {
-            fail Undefined.Invalid
+            fail .Invalid
         }
         Ok(table)
     }
@@ -570,13 +568,13 @@ impl Machine {
             _ => panic("an operand that is computed with fits a register"),
         }
         let raw = self.memory.read(at, scalar.size())?
-        let bits = scalar.read(raw) else { fail Undefined.Invalid }
+        let bits = scalar.read(raw) else { fail .Invalid }
         Ok((scalar:, bits:))
     }
 
     /// Where the text of a string literal is, and its length.
     fn literal(self: &Self, text: Symbol) -> (pointer: Pointer, len: u64) {
-        let pointer = Pointer.into_data(LinkTarget.Text(text), 0)
+        let pointer = Pointer.into_data(.Text(text), 0)
         (pointer:, len: self.program.text_len(text))
     }
 
@@ -589,7 +587,7 @@ impl Machine {
                 .Copy(place) | .Move(place) => {
                     let Located(at:, ty:, ..) = self.place(body, place)?
                     // A number that is the address of a pointer is passed as one.
-                    let is_pointer = repr(program, ty) == Repr.Scalar(Scalar.Pointer)
+                    let is_pointer = repr(program, ty) == .Scalar(.Pointer)
                     if is_pointer || self.memory.has_pointers(at, Machine.size(program, ty)) {
                         self.memory.read_pointer(at)?.drop()
                         continue
@@ -648,7 +646,7 @@ impl Machine {
                         let pointer = self.memory.read_pointer(from)?
                         self.memory.write_pointer(to, pointer)
                     } else {
-                        fail Undefined.PointerRead
+                        fail .PointerRead
                     },
                     Err(what) => fail what,
                 },
@@ -699,7 +697,7 @@ impl Machine {
                     .Int(ty) => op.eval_int(ty, operand)?,
                     .Float(ty) => op.eval_float(ty, operand),
                     .Bool => {
-                        assert(op == UnOp.Not)
+                        assert(op == .Not)
                         operand ^ 1
                     },
                     .Char | .Pointer | .Unit => panic("no operator takes one"),
@@ -731,8 +729,7 @@ impl Machine {
             },
             .LendConstant(..) => panic("a body that runs names what each constant computed"),
             .Function(..) => panic("one is refused where the compiler reaches it"),
-            .Lend(global) =>
-                self.memory.write_pointer(to, Pointer.into_data(LinkTarget.Global(global), 0))?,
+            .Lend(global) => self.memory.write_pointer(to, Pointer.into_data(.Global(global), 0))?,
             // To a slice, with its number of values after where it is.
             .Ref(place:, ..) => {
                 let lent = self.place(body, place)?
@@ -847,7 +844,7 @@ impl Machine {
                 let bytes = self.memory.distance(pointer, origin)?
                 let stride = i64.from(stride)
                 if stride == 0 || bytes % stride != 0 {
-                    fail Stop.Undefined(Undefined.Apart)
+                    fail .Undefined(.Apart)
                 }
                 self.memory.write(to, USIZE.size(), u64.wrapping_from(bytes / stride))?
             },
@@ -908,7 +905,7 @@ impl Machine {
                 let to = self.held_pointer(body, args[1])?.to
                 let size = self.scalar(body, args[2])?.bits
                 if from.overlaps(to, size) {
-                    fail Undefined.Overlap
+                    fail .Overlap
                 }
                 self.memory.copy(from, to, size)
             },
@@ -948,13 +945,13 @@ impl Machine {
                 let at = self.word(body, args[0])?
                 match self.memory.read(at, 8)? {
                     0 => self.memory.write(at, 8, 1),
-                    _ => fail Undefined.Relocked,
+                    _ => fail .Relocked,
                 }
             },
             .Unlock => {
                 let at = self.word(body, args[0])?
                 match self.memory.read(at, 8)? {
-                    0 => fail Undefined.NotLocked,
+                    0 => fail .NotLocked,
                     _ => self.memory.write(at, 8, 0),
                 }
             },
@@ -964,9 +961,9 @@ impl Machine {
                 self.memory.write(to.at, Scalar.Bool.size(), 0)
             },
             // The run has no address to give.
-            .ThreadEntry | .FaultEntry | .SignalReturn => fail Undefined.NoPointer,
+            .ThreadEntry | .FaultEntry | .SignalReturn => fail .NoPointer,
             // A run of comptime's is of no program that a system started with something.
-            .StartData => fail Undefined.NoPointer,
+            .StartData => fail .NoPointer,
             _ => panic("the calls that stay are these, a system's and a panic's"),
         }
     }

@@ -1,9 +1,8 @@
 //! When the screen takes the next picture.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 use platform.windows.dwmapi.{DWM_TIMING_INFO, DwmGetCompositionTimingInfo}
 use platform.windows.kernel32
 use platform.windows.kernel32.{

@@ -67,7 +67,7 @@ impl Numbers {
     /// Takes the zeros at each end away, which come after the last number anyway: so what a case is given is
     /// written in one way.
     fn trim(self: &mut Self) {
-        for part in &[Part.Values, Part.Test] {
+        for part in &[Part.Values, .Test] {
             let numbers = self.of(*part)
             while numbers.last() == Some(&0) {
                 numbers.pop().drop()
@@ -142,11 +142,11 @@ impl CaseSearch {
 
     fn rounds(self: &mut Self) -> Result<(), Stop> {
         // Most were never asked for.
-        self.cut(Part.Values)?
-        self.cut(Part.Test)?
+        self.cut(.Values)?
+        self.cut(.Test)?
         loop {
             let before = self.least.copy(self.heap)
-            for part in &[Part.Values, Part.Test] {
+            for part in &[Part.Values, .Test] {
                 self.leave_out(*part)?
                 self.lower(*part)?
             }
@@ -511,9 +511,9 @@ test "a search that is stopped ends with the least so far" fn(heap: Heap) {
     let end = CaseSearch.run(heap, &mut numbers, 1, |tried| {
         calls += 1
         match calls {
-            1 => Tried.Passes,
-            2 => Tried.Fails(0),
-            _ => Tried.Stopped(Stop.NotRun(IoError.NoSpace)),
+            1 => .Passes,
+            2 => .Fails(0),
+            _ => .Stopped(.NotRun(.NoSpace)),
         }
     })
     assert(end is Err(.NotRun(.NoSpace)))

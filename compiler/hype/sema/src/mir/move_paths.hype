@@ -104,7 +104,7 @@ impl MovePaths {
         mut open = Vec<(path: MovePathId, depth: usize)>.new(heap)
         for nth in 0..keys.len() {
             let key = keys[nth]
-            if nth > 0 && order(&steps, keys[nth - 1], key) == Ordering.Equal {
+            if nth > 0 && order(&steps, keys[nth - 1], key) == .Equal {
                 continue
             }
             // A place follows what it is inside of, one step further in.
@@ -220,9 +220,9 @@ local fn effects_at(mir: &Mir, at: Point, effects: &mut Vec<Effect>) {
                 for arg in mir.operands(args) {
                     add_read(mir, *arg, effects)
                 }
-                add(mir, Effect.Write(dest), effects)
+                add(mir, .Write(dest), effects)
             },
-            .Drop(place:, ..) => add(mir, Effect.Drop(place), effects),
+            .Drop(place:, ..) => add(mir, .Drop(place), effects),
             .Goto(..) | .Return => { },
         }
         return
@@ -230,7 +230,7 @@ local fn effects_at(mir: &Mir, at: Point, effects: &mut Vec<Effect>) {
     let (place:, value:) = match mir.statements(at.block)[at.statement] {
         .Assign(place:, value:) => (place:, value:),
         .Deinit(place) => {
-            add(mir, Effect.Deinit(place), effects)
+            add(mir, .Deinit(place), effects)
             return
         },
         .StorageLive(..) | .StorageDead(..) => return,
@@ -243,13 +243,13 @@ local fn effects_at(mir: &Mir, at: Point, effects: &mut Vec<Effect>) {
         let is_owned = value is .Own(..) && !mir.is_behind(asked)
         add(mir, if is_owned { Effect.Move(asked) } else { Effect.Read(asked) }, effects)
     }
-    add(mir, Effect.Write(place), effects)
+    add(mir, .Write(place), effects)
 }
 
 /// The order of two places: a local's are together, and a place stands before what is inside it.
 fn order(steps: &[Projection], a: Key, b: Key) -> Ordering {
     let of_locals = a.local.index().cmp(&b.local.index())
-    if of_locals != Ordering.Equal {
+    if of_locals != .Equal {
         return of_locals
     }
     let a = items_of(steps, a.steps)
@@ -258,11 +258,11 @@ fn order(steps: &[Projection], a: Key, b: Key) -> Ordering {
         let (kind: a_kind, field: a_field) = step_order(a[nth])
         let (kind: b_kind, field: b_field) = step_order(b[nth])
         let of_kinds = a_kind.cmp(&b_kind)
-        if of_kinds != Ordering.Equal {
+        if of_kinds != .Equal {
             return of_kinds
         }
         let of_fields = a_field.cmp(&b_field)
-        if of_fields != Ordering.Equal {
+        if of_fields != .Equal {
             return of_fields
         }
     }
@@ -284,7 +284,7 @@ fn add(mir: &Mir, effect_def: Effect, effects: &mut Vec<Effect>) {
         .Read(place) | .Move(place) | .Write(place) | .Drop(place) | .Deinit(place) => place,
     }
     for local in mir.index_locals(place) {
-        effects.push(Effect.Read(Place.whole(local)))
+        effects.push(.Read(Place.whole(local)))
     }
     effects.push(effect_def)
 }
@@ -292,8 +292,8 @@ fn add(mir: &Mir, effect_def: Effect, effects: &mut Vec<Effect>) {
 /// Adds what reading an operand does.
 fn add_read(mir: &Mir, operand: Operand, effects: &mut Vec<Effect>) {
     match operand {
-        .Copy(place) => add(mir, Effect.Read(place), effects),
-        .Move(place) => add(mir, Effect.Move(place), effects),
+        .Copy(place) => add(mir, .Read(place), effects),
+        .Move(place) => add(mir, .Move(place), effects),
         .Const(..) => { },
     }
 }

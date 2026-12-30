@@ -1,10 +1,9 @@
 //! A gamepad that nobody holds, which GameInput makes for tests: by `IGameInputAutomation`, in the process that listens and no other, and where
 //! `GAMEINPUT_AUTOMATION_ENABLE` is set as it starts.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 use platform.windows.game_input
 use platform.windows.game_input.GameInputGamepadState
 use platform.windows.ole32.GUID

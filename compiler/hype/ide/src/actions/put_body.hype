@@ -20,7 +20,7 @@ use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
-use syntax.token.{TokenId, TokenKind}
+use syntax.token.TokenId
 use syntax.tokens.token_text
 
 /// A call in `file`, and the function of it, whose body is `body` in the file `of`.
@@ -154,9 +154,9 @@ impl PutBody {
         let tokens = ast.tokens()
         let node = self.called.args[nth].node
         (ast.first_token(node).index()..ast.last_token(node).index() + 1).any(|at| {
-            tokens.kind_at(at) == TokenKind.Ident &&
+            tokens.kind_at(at) == .Ident &&
                 token_text(tokens, text, TokenId.new(at)) == name &&
-                (at == 0 || tokens.kind_at(at - 1) != TokenKind.Dot)
+                (at == 0 || tokens.kind_at(at - 1) != .Dot)
         })
     }
 
@@ -231,7 +231,7 @@ impl PutBody {
                     changes.push(edit.move())
                 } else if self.name_of(arg.token) == "self" {
                     mut pieces = Vec<Piece>.new(heap)
-                    pieces.push(Piece.Reads(self.this))
+                    pieces.push(.Reads(self.this))
                     changes.push(Edit(at: ast.span(text, read.node), pieces: pieces.move()))
                 }
             }
@@ -318,17 +318,17 @@ impl PutBody {
         let heap = program.heap
         out.push(self.word(binding_word(arg.mutability)))
         if self.name_of(arg.token) == "self" {
-            out.push(Piece.Declares(self.this))
+            out.push(.Declares(self.this))
         } else {
             let at = program.sources
                 .ast(self.of)
                 .tokens()
                 .span(program.sources.files()[self.of].text(), arg.token)
-            out.push(Piece.Kept(file: self.of, at:))
+            out.push(.Kept(file: self.of, at:))
         }
         if arg.is_taken_for_another || !arg.numbers.is_empty() {
             let ty = type_text(program, arg.ty, rewrite)?
-            out.push(Piece.Text(String.from(heap, ": ${ty.as_str()}")))
+            out.push(.Text(String.from(heap, ": ${ty.as_str()}")))
         }
         out.push(self.word(" = "))
         StandIn(program:, file: self.file, node: arg.node, meant: arg.meant, numbers: &[]).whole(
@@ -354,7 +354,7 @@ impl PutBody {
         let names = FileNames.new(program, self.of)
         for NameUse(start:, meaning:, ..) in names.within(whole) {
             let nth = tokens.at(*start).index()
-            let is_member = tokens.kind_at(nth - 1) == TokenKind.Dot
+            let is_member = tokens.kind_at(nth - 1) == .Dot
             let word = token_text(tokens, text, TokenId.new(nth))
             match meaning {
                 .Declared(_) if word == "Self" => if !self.called.is_of_one_type { return None },

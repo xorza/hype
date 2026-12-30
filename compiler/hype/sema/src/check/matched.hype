@@ -4,7 +4,6 @@ use check.Checker
 use check.usefulness.{Arm, Coverage, Missing, Side, Unreachable, Usefulness, Wanted}
 use hir.{ExprId, PatId}
 use program.def.DefId
-use program.error.SemaError
 use program.error.pattern_error.PatternError
 use program.ty.TyId
 use resolve.Resolver
@@ -80,9 +79,7 @@ fn settle_match(checker: &mut Checker, expr: ExprId, looped: Option<usize>) {
             editor.record.missing_arms.add(at, arms.move())
         }
         let (missing:, grows:) = missing_of(&mut checker.names, &value, grows)
-        checker.names
-            .error(SemaError.Pattern(PatternError.NonExhaustive(missing:, grows:, at:)))
-            .drop()
+        checker.names.error(.Pattern(.NonExhaustive(missing:, grows:, at:))).drop()
     }
 }
 
@@ -99,11 +96,11 @@ fn settle_total(checker: &mut Checker, pat: PatId) {
     let at = checker.names.at(checker.body.hir.pat_nodes[pat])
     let pats = [pat]
     let arms = [Arm(pats: &pats, is_guarded: false)]
-    let (errors:, coverage:) = coverage_of(checker, &arms, None, &[ty], Wanted.Errors, at)
+    let (errors:, coverage:) = coverage_of(checker, &arms, None, &[ty], .Errors, at)
     report(&mut checker.names, errors.move())
     if coverage.move() is Some(Coverage(missing: Some(Missing(value:, grows:, ..)), ..)) {
         let (missing:, grows:) = missing_of(&mut checker.names, &value, grows)
-        checker.names.error(SemaError.Pattern(PatternError.Refutable(missing:, grows:, at:))).drop()
+        checker.names.error(.Pattern(.Refutable(missing:, grows:, at:))).drop()
     }
 }
 
@@ -116,10 +113,10 @@ fn settle_is(checker: &mut Checker, pat: PatId, is_of_loop: bool) {
     let at = checker.names.at(checker.body.hir.pat_nodes[pat])
     let pats = [pat]
     let arms = [Arm(pats: &pats, is_guarded: false)]
-    let (errors:, coverage:) = coverage_of(checker, &arms, None, &[ty], Wanted.Errors, at)
+    let (errors:, coverage:) = coverage_of(checker, &arms, None, &[ty], .Errors, at)
     report(&mut checker.names, errors.move())
     if coverage is Some(Coverage(missing: None, ..)) && !is_of_loop {
-        checker.names.error(SemaError.Pattern(PatternError.AlwaysMatches(at))).drop()
+        checker.names.error(.Pattern(.AlwaysMatches(at))).drop()
     }
 }
 
@@ -146,12 +143,12 @@ fn coverage_of(
     )
     mut errors = Vec<PatternError>.new(checker.heap)
     let coverage = usefulness.check(checker.heap, arms, looped, tys, wanted) catch _ {
-        errors.push(PatternError.PatternTooComplex(at))
+        errors.push(.PatternTooComplex(at))
         return (errors: errors.move(), coverage: None)
     }
     for Unreachable(side:, covered:) in &coverage.unreachable {
         errors.push(
-            PatternError.Unreachable(
+            .Unreachable(
                 at: at_side(checker, arms, *side),
                 covered: at_side(checker, arms, *covered),
             ),
@@ -162,7 +159,7 @@ fn coverage_of(
 
 fn report(names: &mut Resolver, errors: Vec<PatternError>) {
     for error in errors.move() {
-        names.error(SemaError.Pattern(error)).drop()
+        names.error(.Pattern(error)).drop()
     }
 }
 

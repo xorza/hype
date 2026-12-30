@@ -14,7 +14,7 @@ use zstd.states.{Shares, read_shares}
 use zstd.steps.Steps
 use zstd.test_data.{GRAIN, LOG}
 
-comptime EFFORTS: Array<Effort, 3> = [Effort.Fast, Effort.Default, Effort.Best]
+comptime EFFORTS: Array<Effort, 3> = [.Fast, .Default, .Best]
 
 /// How long it is once it is packed, and read back whole and piece by piece.
 fn kept(heap: Heap, bytes: &[u8], effort: Effort) -> usize {
@@ -52,7 +52,7 @@ test "a file is these bytes" fn(heap: Heap) {
         (bytes: "a".as_bytes(), hex: "28b52ffd2401090000615b6e8ca9"),
         (bytes: "aaaaa".as_bytes(), hex: "28b52ffd24052b00006168414513"),
     ] {
-        let packed = pack(heap, *bytes, Effort.Default)
+        let packed = pack(heap, *bytes, .Default)
         assert(String.from(heap, &hex.of(&packed)).as_str() == *wanted)
     }
 }
@@ -108,8 +108,8 @@ test "a copy comes from as far as the window reaches and not from one byte more"
     let word = noise_of(heap, 200)
     for (effort:, window:) in &[
         (effort: Effort.Fast, window: 1_usize << 19),
-        (effort: Effort.Default, window: 1 << 21),
-        (effort: Effort.Best, window: 1 << 22),
+        (effort: .Default, window: 1 << 21),
+        (effort: .Best, window: 1 << 22),
     ] {
         mut lens: Array<usize, 2> = [0, 0]
         for nth in 0..2_usize {

@@ -7,9 +7,9 @@ use core.sync.Once
 use function.{Block, BlockId, ENTRY, End, Function, Origin, Slot}
 use inst.{Callee, Class, Inst, Op, ValueId}
 use sema.program.Program
-use sema.program.hint.{Hint, hint_of}
+use sema.program.hint.hint_of
 use sema.program.instance.InstanceId
-use variable.{Base, Home, Shown, Variable}
+use variable.{Base, Home, Variable}
 
 /// The largest function that goes into each of its callers, by its [`size`](Facts.size).
 comptime SIZE_MAX: usize = 30
@@ -86,11 +86,11 @@ impl Going {
     ) -> Self {
         let def = program.instances[instance].def
         let hint = hint_of(program, def)
-        if is_ring || hint == Some(Hint.Cold) {
+        if is_ring || hint == Some(.Cold) {
             Going.Apart
         } else if is_called_once {
             Going.Always
-        } else if hint == Some(Hint.Inline) {
+        } else if hint == Some(.Inline) {
             Going.UpTo(SIZE_MAX_HINTED)
         } else {
             Going.UpTo(SIZE_MAX)
@@ -199,7 +199,7 @@ impl Inliner {
                 }
                 mut inst = function.insts[value]
                 if inst.op is .Call(callee:, args:) {
-                    inst.op = Op.Call(callee: known_callee(program, function, callee), args:)
+                    inst.op = .Call(callee: known_callee(program, function, callee), args:)
                 }
                 let copy = copied(&mut self.values, &self.now, function, inst, NO_SHIFT, out)
                 self.now[value.index()] = out.insts.push(copy)
@@ -396,8 +396,8 @@ fn copy_marks(
         mark.before = out.insts.len()
         mark.variable = Id.new(shift.variables + mark.variable.index())
         mark.shown = match mark.shown {
-            .Value(value) => Shown.Value(now[value.index()]),
-            .Address(slot:, offset:) => Shown.Address(slot: shift.slot(slot), offset:),
+            .Value(value) => .Value(now[value.index()]),
+            .Address(slot:, offset:) => .Address(slot: shift.slot(slot), offset:),
             shown => shown,
         }
         out.marks.push(mark)
@@ -411,7 +411,7 @@ fn placed(now: &Vec<ValueId>, variable: Variable, shift: Shift) -> Variable {
     if variable.home is Some(Home(base:, offset:)) {
         let base = match base {
             .Slot(slot) => Base.Slot(shift.slot(slot)),
-            .Value(value) => Base.Value(now[value.index()]),
+            .Value(value) => .Value(now[value.index()]),
             .Name(_) => base,
         }
         variable.home = Some(Home(base:, offset:))
@@ -451,8 +451,8 @@ fn copied(
 ) -> Inst {
     let op = match inst.op {
         .Slot(slot) => Op.Slot(shift.slot(slot)),
-        .Call(callee:, args:) => Op.Call(callee:, args: listed(values, now, from, args, out)),
-        .Syscall(args:, run:) => Op.Syscall(args: listed(values, now, from, args, out), run:),
+        .Call(callee:, args:) => .Call(callee:, args: listed(values, now, from, args, out)),
+        .Syscall(args:, run:) => .Syscall(args: listed(values, now, from, args, out), run:),
         op => op,
     }
     let op = op.by(|value| now[value.index()])
@@ -463,7 +463,7 @@ fn copied(
 fn known_callee(program: &Program, function: &Function, callee: Callee) -> Callee {
     match callee {
         .Slot(table:, slot:) => match function.insts[table].op {
-            .Name(.Table(table)) => Callee.Function(program.tables.slots(table)[usize.from(slot)]),
+            .Name(.Table(table)) => .Function(program.tables.slots(table)[usize.from(slot)]),
             _ => callee,
         },
         .Function(..) | .Extern(..) | .Pointer(..) => callee,
@@ -494,11 +494,10 @@ fn ended(
     out: &mut Function,
 ) -> End {
     match end {
-        .Jump(to:, args:) => End.Jump(to:, args: listed(buffer, now, from, args, out)),
-        .Branch(test:, yes:, no:) =>
-            End.Branch(test: test.by(|value| now[value.index()]), yes:, no:),
-        .Return(values) => End.Return(listed(buffer, now, from, values, out)),
-        .Stop => End.Stop,
+        .Jump(to:, args:) => .Jump(to:, args: listed(buffer, now, from, args, out)),
+        .Branch(test:, yes:, no:) => .Branch(test: test.by(|value| now[value.index()]), yes:, no:),
+        .Return(values) => .Return(listed(buffer, now, from, values, out)),
+        .Stop => .Stop,
     }
 }
 

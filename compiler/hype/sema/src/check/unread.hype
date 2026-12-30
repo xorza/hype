@@ -2,14 +2,13 @@
 
 use check.Checker
 use collections.bit_set.BitSet
-use hir.{Binding, BindingId, Expr, Hir, Role}
-use program.lang.LangItem
+use hir.{Binding, BindingId, Expr, Hir}
 use program.warning.{Warning, WarningKind, warn}
 
 /// Warns of each. A parameter is none, as its function's caller names what it gives. What is assigned to
 /// is not read by that.
 local fn warn_unread_results(checker: &mut Checker, hir: &Hir) {
-    let result = checker.names.program.lang.get(LangItem.ResultTy)
+    let result = checker.names.program.lang.get(.ResultTy)
     mut unread = BitSet<Binding>.new(checker.heap, hir.tables.bindings.len())
     mut is_any = false
     for id in hir.tables.bindings.ids() {
@@ -19,7 +18,7 @@ local fn warn_unread_results(checker: &mut Checker, hir: &Hir) {
         let Binding(ty:, role:, ..) = hir.tables.bindings[id]
         if checker.names.program.types[ty] is .Adt(def:, ..) &&
                 Some(def) == result &&
-                role == Role.Named {
+                role == .Named {
             unread.insert(id)
             is_any = true
         }

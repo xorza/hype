@@ -1,9 +1,8 @@
 //! What another thread raises, a file that `poll` waits for.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
 use platform.linux.system
 
 /// Its number, or why the system gives none.

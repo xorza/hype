@@ -8,8 +8,8 @@ impl Extension {
     /// The one by which a register holds an integer of a type.
     pub fn of(ty: IntType) -> Self {
         match ty.signedness() {
-            .Signed => Extension.Sign,
-            .Unsigned => Extension.Zero,
+            .Signed => .Sign,
+            .Unsigned => .Zero,
         }
     }
 }

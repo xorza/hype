@@ -1,11 +1,10 @@
 //! The windows of a Wayland compositor.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.cmp.min
 use core.{mem, target}
 use core.ops.Destroy
-use core.target.Os
 use cursor.Cursor
 use desktop_error.DesktopError
 use event.Event
@@ -67,10 +66,10 @@ struct State {
 /// A session with the compositor that the environment names.
 pub fn connect(heap: Heap) -> Result<Box<dyn Windows>, DesktopError> {
     unsafe {
-        let display = wayland.wl_display_connect(None) else { fail DesktopError.NoDesktop }
+        let display = wayland.wl_display_connect(None) else { fail .NoDesktop }
         let alarm_file = alarm.open() catch code {
             wayland.wl_display_disconnect(display)
-            fail DesktopError.Refused(code)
+            fail .Refused(code)
         }
         let windows = LinuxWindows(
             state: State.new(heap, display, Alarm(number: isize.from(alarm_file))),
@@ -164,7 +163,7 @@ unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result<(), De
             *portal = None
         }
         if alarm.take(alarm_file) {
-            (*state).inbox.events.push_back(Event.Woken)
+            (*state).inbox.events.push_back(.Woken)
         }
     }
     Ok(())
@@ -266,7 +265,7 @@ impl State {
                     self.remove_monitor(name)
                 },
                 .WlOutput(object:, event:) => if self.monitors.take(object, &event) {
-                    self.inbox.events.push_back(Event.MonitorsChanged)
+                    self.inbox.events.push_back(.MonitorsChanged)
                 },
                 .WlBuffer(object:, ..) => for window in &mut *self.windows.as_mut_slice() {
                     if window.release(object, self.inbox.news_mut(window.id)) {
@@ -306,7 +305,7 @@ impl State {
             window.leave_output(output)
         }
         unsafe { self.monitors.remove(name) }
-        self.inbox.events.push_back(Event.MonitorsChanged)
+        self.inbox.events.push_back(.MonitorsChanged)
     }
 
     unsafe fn end_seat(self: &mut Self) {
@@ -369,7 +368,7 @@ impl LinuxWindows {
             let window = (*self.state).window_mut(id)
             window.prepare()
             let before = window.pictures()
-            turn(self, &Event.Redraw(id))
+            turn(self, &.Redraw(id))
             // The program may have closed it.
             if (*self.state).windows.iter_mut().find(|it| it.id == id) is Some(window) {
                 window.end_draw(before, WlDisplay(proxy: (*self.state).display))
@@ -434,7 +433,7 @@ impl Windows for LinuxWindows {
             if &mut state.seat is Some(seat) && &mut seat.data is Some(data) {
                 data.clipboard.ask(&mut state.inbox.events)
             } else {
-                state.inbox.events.push_back(Event.ClipboardRead(None))
+                state.inbox.events.push_back(.ClipboardRead(None))
             }
         }
     }
@@ -594,7 +593,7 @@ impl Windows for LinuxWindows {
             let surface = state.window(window).surface
             if !state.has_files() {
                 let paths = Vec<String>.new(state.heap)
-                state.inbox.events.push_back(Event.FilesChosen(window:, paths: paths.move()))
+                state.inbox.events.push_back(.FilesChosen(window:, paths: paths.move()))
                 return
             }
             if &state.portal is Some(portal) && portal.has_asked(window) {
@@ -627,7 +626,7 @@ impl Windows for LinuxWindows {
                 if exported is Some(exported) {
                     exported.destroy()
                 }
-                inbox.events.push_back(Event.FilesChosen(window:, paths: Vec.new(*heap)))
+                inbox.events.push_back(.FilesChosen(window:, paths: Vec.new(*heap)))
             }
         }
     }

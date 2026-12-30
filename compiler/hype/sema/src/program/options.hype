@@ -2,11 +2,8 @@ use manifest.library.Library
 use manifest.package_option.PackageOption
 use program.Program
 use program.def.DefId
-use program.error.SemaError
-use program.error.package_error.PackageError
 use program.member_key.NodeKey
-use program.package.{PackageId, Role}
-use program.record.Meaning
+use program.package.PackageId
 use source.location.Location
 use source.source_file.FileId
 use syntax.node.NodeId
@@ -52,7 +49,7 @@ pub fn set_options(program: &mut Program) {
         mut set = Vec<(option: PackageOption, to: PackageId)>.new(program.heap)
         let rules = manifest.rules() else { continue }
         for one in &rules.set_options {
-            let is_std = Library.labelled(program.text(one.name)) == Some(Library.Std)
+            let is_std = Library.labelled(program.text(one.name)) == Some(.Std)
             // The driver found no such package, and says so.
             let to = if is_std {
                 program.sources.std else { continue }
@@ -64,11 +61,11 @@ pub fn set_options(program: &mut Program) {
             }
         }
         for (to:, option:) in &set {
-            if role == Role.Built {
+            if role == .Built {
                 set_option(program, file, *to, *option)
             } else {
                 let at = Location(file:, span: option.at)
-                program.report(SemaError.Package(PackageError.OptionOfDependency(at))).drop()
+                program.report(.Package(.OptionOfDependency(at))).drop()
                 break
             }
         }
@@ -103,7 +100,7 @@ fn set_option(program: &mut Program, file: FileId, package: PackageId, option: P
     let manifest = program.sources.packages[package].manifest() catch _ { return }
     let at = Location(file:, span: option.at)
     if !manifest.options().iter().any(|declared| declared.name == option.name) {
-        program.report(SemaError.Package(PackageError.OptionUnknown(at:, package:))).drop()
+        program.report(.Package(.OptionUnknown(at:, package:))).drop()
         return
     }
     // One with a name of the language's is reported, and is not declared.
@@ -112,10 +109,10 @@ fn set_option(program: &mut Program, file: FileId, package: PackageId, option: P
         file: program.sources.packages[package].manifest_file,
         node: program.defs[def].node,
     )
-    program.note(file, option.at.start(), Meaning.Declared(declared))
+    program.note(file, option.at.start(), .Declared(declared))
     if program.options.set.get(&def) is Some(first) {
         let first = first.at
-        program.report(SemaError.Package(PackageError.OptionTwice(at:, first:))).drop()
+        program.report(.Package(.OptionTwice(at:, first:))).drop()
     } else {
         program.options.set.insert(def, SetOption(file:, field: option.field, at:)).drop()
     }

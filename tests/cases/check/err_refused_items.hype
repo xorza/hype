@@ -51,7 +51,7 @@ struct Late<A, B = i32, C> { a: A, b: B, c: C }
 fn late(value: Late<i32>) { }
 
 // A variant with no enum before it is named as `.name`, however it is written.
-fn spaced() -> i32 { .          first }
+fn spaced() -> i32 { return .          first }
 
 // A derived implementation has the bounds of its type, and one that is not read may be what lacks.
 trait Order { }

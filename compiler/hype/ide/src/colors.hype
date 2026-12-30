@@ -8,7 +8,7 @@ use source.location.Location
 use source.source_file.FileId
 use source.span.Span
 use syntax.node.Node
-use syntax.token.{TokenId, TokenKind}
+use syntax.token.TokenId
 
 @derive(Copy, Eq, Show)
 export enum NameKind {
@@ -53,14 +53,14 @@ export fn colors(program: &Program, file: FileId) -> Vec<NameColor> {
         let token = tokens.at(name.start)
         let at = tokens.span(source.text(), token)
         // An operator stands for the function it calls.
-        if tokens.get(token).kind != TokenKind.Ident || source.slice(at) is "self" | "Self" {
+        if tokens.get(token).kind != .Ident || source.slice(at) is "self" | "Self" {
             continue
         }
         let kind = match name.meaning {
             .Module(_) => NameKind.Module,
-            .Undeclared => NameKind.Field,
-            .Binding(binding) if params.contains(&binding.token) => NameKind.Parameter,
-            .Binding(_) => NameKind.Variable,
+            .Undeclared => .Field,
+            .Binding(binding) if params.contains(&binding.token) => .Parameter,
+            .Binding(_) => .Variable,
             .Declared(node) => declared_kind(program, node),
         }
         let is_deprecated = name.meaning is .Declared(node) &&
@@ -73,7 +73,7 @@ export fn colors(program: &Program, file: FileId) -> Vec<NameColor> {
             a.at.start().cmp(&b.at.start())
         } else if a.kind == b.kind {
             Ordering.Equal
-        } else if a.kind == NameKind.Field {
+        } else if a.kind == .Field {
             Ordering.Less
         } else {
             Ordering.Greater
@@ -93,8 +93,8 @@ fn declared_kind(program: &Program, node: NodeKey) -> NameKind {
     // A function inside another item, and a `comptime` binding that names a type, are told by no node of their own.
     if def_of(program, node) is Some(def) {
         match program.defs[def].kind, program.defs[def].parent {
-            .Fn, .Impl(..) | .Trait(..) => return NameKind.Method,
-            .TypeName, _ => return NameKind.TypeName,
+            .Fn, .Impl(..) | .Trait(..) => return .Method,
+            .TypeName, _ => return .TypeName,
             _, _ => { },
         }
     }
@@ -103,16 +103,16 @@ fn declared_kind(program: &Program, node: NodeKey) -> NameKind {
 
 fn kind_of(node: Node) -> NameKind {
     match node {
-        .Fn(..) => NameKind.Function,
-        .Struct(..) => NameKind.Struct,
-        .Enum(..) => NameKind.Enum,
-        .Variant(..) => NameKind.Variant,
-        .Trait(..) | .Effect(..) => NameKind.Interface,
-        .AssocType(..) => NameKind.TypeName,
-        .TypeParam(..) => NameKind.TypeParameter,
-        .ComptimeLet(..) | .Labeled(..) | .ValueParam(..) => NameKind.Constant,
-        .ExternLet(..) => NameKind.Variable,
-        .FieldDecl(..) => NameKind.Field,
+        .Fn(..) => .Function,
+        .Struct(..) => .Struct,
+        .Enum(..) => .Enum,
+        .Variant(..) => .Variant,
+        .Trait(..) | .Effect(..) => .Interface,
+        .AssocType(..) => .TypeName,
+        .TypeParam(..) => .TypeParameter,
+        .ComptimeLet(..) | .Labeled(..) | .ValueParam(..) => .Constant,
+        .ExternLet(..) => .Variable,
+        .FieldDecl(..) => .Field,
         node => panic("${node.name()} declares no name"),
     }
 }

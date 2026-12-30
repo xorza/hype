@@ -21,13 +21,12 @@ use elf.section.{
 use error.LinkError
 use file.{File, next_multiple, put_u32_at, u32_at, u64_at}
 use fixture.started
-use frame.Caller
 use identity.{DebugFile, identify}
 use linked.Linked
 use object.Object
 use parts.{DatumKind, FUNCTION_ALIGN}
 use placed.{Addresses, DataLayout, Placed, SLOT_LEN, lay_out_data, patch_data}
-use relocation.{DataRelocation, DataTarget}
+use relocation.DataRelocation
 use std.threads.Threads
 use target.platform.Target
 
@@ -74,7 +73,7 @@ enum Held {
 }
 
 /// The kinds of data in the order that the file has them.
-comptime KINDS: Array<DatumKind, 3> = [DatumKind.ReadOnly, DatumKind.Addresses, DatumKind.Writable]
+comptime KINDS: Array<DatumKind, 3> = [.ReadOnly, .Addresses, .Writable]
 
 /// Where everything of one file is, and the tables whose sizes say where what follows them is.
 struct Layout {
@@ -133,7 +132,7 @@ impl Layout {
         mut protected = Protected(addr: 0, size: 0)
         for nth in 0..KINDS.len() {
             let kind = KINDS[nth]
-            if kind == DatumKind.Writable && dynamic.as_ref() is Some(dynamic) {
+            if kind == .Writable && dynamic.as_ref() is Some(dynamic) {
                 last = last.next(dynamic.written_len(), 8, 0)
                 let written = dynamic.written(last)
                 for slot in 0..import_count {
@@ -147,10 +146,10 @@ impl Layout {
             // A kind with no datum has no segment and no section.
             let of_kind = data.data(kind)
             if !of_kind.bytes.is_empty() {
-                let is_moved = kind == DatumKind.Addresses
+                let is_moved = kind == .Addresses
                 let from = if is_moved { PAGE_MIN } else { 0 }
                 last = last.next(of_kind.bytes.len(), of_kind.align, from)
-                let flags = if kind == DatumKind.Writable { PF_R | PF_W } else { PF_R }
+                let flags = if kind == .Writable { PF_R | PF_W } else { PF_R }
                 let above = if is_moved { last.offset % PAGE_MIN } else { 0 }
                 if is_moved {
                     protected = Protected(addr: last.addr - above, size: last.size + above)
@@ -385,7 +384,7 @@ fn said_of(heap: Heap, executable: &[u8]) -> Vec<Said> {
 test "a kind of data has a segment of its own where there is any" fn{Threads}(heap: Heap) {
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     let stack = Said(kind: PT_GNU_STACK, flags: PF_R | PF_W, offset: 0, addr: 0, size: 0)
-    mut object = started(heap, &[0xc0, 0x03, 0x5f, 0xd6], Caller.Nobody)
+    mut object = started(heap, &[0xc0, 0x03, 0x5f, 0xd6], .Nobody)
 
     // 64 bytes and three headers of 56, the id of 32, a table of no address of 32, and the code at a multiple of 16.
     let bare = link(heap, &object, target, "a") catch _ { panic("it is linked") }
@@ -398,15 +397,11 @@ test "a kind of data has a segment of its own where there is any" fn{Threads}(he
     ]
     assert(said_of(heap, bytes).as_slice() == expected.as_slice())
 
-    let text = object.add_datum("abc".as_bytes(), 1, DatumKind.ReadOnly)
-    let addresses = object.add_datum(&[0, 0, 0, 0, 0, 0, 0, 0], 8, DatumKind.Addresses)
-    object.add_datum(&[1, 2, 3, 4], 4, DatumKind.Writable).drop()
+    let text = object.add_datum("abc".as_bytes(), 1, .ReadOnly)
+    let addresses = object.add_datum(&[0, 0, 0, 0, 0, 0, 0, 0], 8, .Addresses)
+    object.add_datum(&[1, 2, 3, 4], 4, .Writable).drop()
     object.add_data_relocation(
-        DataRelocation(
-            datum: addresses,
-            offset: 0,
-            target: DataTarget.Address(datum: text, offset: 1),
-        ),
+        DataRelocation(datum: addresses, offset: 0, target: .Address(datum: text, offset: 1)),
     )
     // Six headers and one word in the table, so the code is at 480 and ends at 484. What follows is on a page of
     // 64 KiB of its own at the same place in it, and the addresses start one of 4 KiB in the file too.

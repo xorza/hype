@@ -4,13 +4,11 @@
 
 use common_state.{CommonState, Side}
 use crypto.aead.Aead
-use msgs.enums.KeyUpdateRequest
 use msgs.message.PlainMessage
 use provider.cipher.{AeadKey, Iv, LessSafeKey}
 use provider.hash.Output
 use provider.secret.SecretBlock
 use provider.tls13.{HkdfExpander, hmac_sign, hmac_verify}
-use record_layer.{MessageDecrypter, MessageEncrypter}
 use tls13.{Tls13CipherSuite, Tls13MessageDecrypter, Tls13MessageEncrypter}
 
 // We express the state of a contained KeySchedule using these typestates.  This means we can write code that cannot
@@ -26,15 +24,13 @@ impl KeyScheduleEarly {
     }
 
     pub fn resumption_psk_binder_key_and_sign_verify_data(self: &Self, hs_hash: &Output) -> Output {
-        let resumption_psk_binder_key = self.ks.derive_for_empty_hash(
-            SecretKind.ResumptionPskBinderKey,
-        )
+        let resumption_psk_binder_key = self.ks.derive_for_empty_hash(.ResumptionPskBinderKey)
         self.ks.suite.sign_verify_data(&resumption_psk_binder_key, hs_hash)
     }
 
     /// Whether `binder` shows that who sent it has the PSK, in constant time.
     pub fn verify_resumption_psk_binder(self: &Self, hs_hash: &Output, binder: &[u8]) -> bool {
-        let base_key = self.ks.derive_for_empty_hash(SecretKind.ResumptionPskBinderKey)
+        let base_key = self.ks.derive_for_empty_hash(.ResumptionPskBinderKey)
         self.ks.suite.verify_data(&base_key, hs_hash, binder)
     }
 }
@@ -72,7 +68,7 @@ impl KeyScheduleHandshakeStart {
         hs_hash: &Output,
         common: &mut CommonState,
     ) -> KeyScheduleHandshake {
-        assert(common.side == Side.Client)
+        assert(common.side == .Client)
         let new = self.move().into_handshake(hs_hash)
         // Decrypt with the peer's key, encrypt with our own.
         new.ks.set_decrypter(&new.server_handshake_traffic_secret, common)
@@ -86,7 +82,7 @@ impl KeyScheduleHandshakeStart {
         hs_hash: &Output,
         common: &mut CommonState,
     ) -> KeyScheduleHandshake {
-        assert(common.side == Side.Server)
+        assert(common.side == .Server)
         let new = self.move().into_handshake(hs_hash)
         new.ks.set_encrypter(&new.server_handshake_traffic_secret, common)
         new
@@ -96,11 +92,11 @@ impl KeyScheduleHandshakeStart {
         let ks = self.ks.move()
         KeyScheduleHandshake(
             client_handshake_traffic_secret: ks.derive(
-                SecretKind.ClientHandshakeTrafficSecret,
+                .ClientHandshakeTrafficSecret,
                 hs_hash.as_slice(),
             ),
             server_handshake_traffic_secret: ks.derive(
-                SecretKind.ServerHandshakeTrafficSecret,
+                .ServerHandshakeTrafficSecret,
                 hs_hash.as_slice(),
             ),
             ks: ks.move(),
@@ -130,7 +126,7 @@ impl KeyScheduleHandshake {
         early_data_len_max: Option<usize>,
         common: &mut CommonState,
     ) {
-        assert(common.side == Side.Server)
+        assert(common.side == .Server)
         self.ks.set_decrypter(&self.client_handshake_traffic_secret, common)
         if early_data_len_max is Some(max) {
             common.record_layer.start_trial_decryption(max)
@@ -142,7 +138,7 @@ impl KeyScheduleHandshake {
         hs_hash: &Output,
         common: &mut CommonState,
     ) -> KeyScheduleTrafficWithClientFinishedPending {
-        assert(common.side == Side.Server)
+        assert(common.side == .Server)
         let KeyScheduleHandshake(ks:, client_handshake_traffic_secret:, ..) = self.move()
         let before_finished = KeyScheduleBeforeFinished.new(ks.move(), hs_hash)
         before_finished.ks.set_encrypter(&before_finished.current_server_traffic_secret, common)
@@ -184,15 +180,9 @@ impl KeyScheduleBeforeFinished {
         ks.input_empty()
         let hs_hash = hs_hash.as_slice()
         KeyScheduleBeforeFinished(
-            current_client_traffic_secret: ks.derive(
-                SecretKind.ClientApplicationTrafficSecret,
-                hs_hash,
-            ),
-            current_server_traffic_secret: ks.derive(
-                SecretKind.ServerApplicationTrafficSecret,
-                hs_hash,
-            ),
-            current_exporter_secret: ks.derive(SecretKind.ExporterMasterSecret, hs_hash),
+            current_client_traffic_secret: ks.derive(.ClientApplicationTrafficSecret, hs_hash),
+            current_server_traffic_secret: ks.derive(.ServerApplicationTrafficSecret, hs_hash),
+            current_exporter_secret: ks.derive(.ExporterMasterSecret, hs_hash),
             ks: ks.move(),
         )
     }
@@ -207,10 +197,7 @@ impl KeyScheduleBeforeFinished {
             current_server_traffic_secret:,
             current_exporter_secret:,
         ) = self.move()
-        let resumption_master_secret = ks.derive(
-            SecretKind.ResumptionMasterSecret,
-            hs_hash.as_slice(),
-        )
+        let resumption_master_secret = ks.derive(.ResumptionMasterSecret, hs_hash.as_slice())
         let key_schedule = KeyScheduleTraffic(
             suite: ks.suite,
             current_client_traffic_secret: current_client_traffic_secret.move(),
@@ -240,7 +227,7 @@ impl KeyScheduleClientBeforeFinished {
         hs_hash: &Output,
     ) -> (key_schedule: KeyScheduleTraffic, resumption: KeyScheduleResumption) {
         let next = self.before_finished.move()
-        assert(common.side == Side.Client)
+        assert(common.side == .Client)
         next.ks.set_decrypter(&next.current_server_traffic_secret, common)
         next.ks.set_encrypter(&next.current_client_traffic_secret, common)
         next.move().into_traffic(hs_hash)
@@ -262,7 +249,7 @@ impl KeyScheduleTrafficWithClientFinishedPending {
         verify_data: &[u8],
         common: &mut CommonState,
     ) -> Option<KeyScheduleBeforeFinished> {
-        assert(common.side == Side.Server)
+        assert(common.side == .Server)
         let KeyScheduleTrafficWithClientFinishedPending(
             handshake_client_traffic_secret:,
             before_finished:,
@@ -293,9 +280,7 @@ impl KeyScheduleTraffic {
     }
 
     pub fn request_key_update_and_update_encrypter(self: &mut Self, common: &mut CommonState) {
-        common.send_msg(
-            &PlainMessage.build_key_update(common.heap, KeyUpdateRequest.UpdateRequested),
-        )
+        common.send_msg(&PlainMessage.build_key_update(common.heap, .UpdateRequested))
         let secret = self.next_application_traffic_secret(common.side)
         self.suite.set_encrypter(&secret, common)
         common.refresh_traffic_keys_pending = false
@@ -350,13 +335,13 @@ impl KeySchedule {
 
     /// Input the empty secret.
     fn input_empty(self: &mut Self) {
-        let salt = self.derive_for_empty_hash(SecretKind.DerivedSecret)
+        let salt = self.derive_for_empty_hash(.DerivedSecret)
         self.current = HkdfExpander.extract_from_zero_ikm(self.suite.suite.hash(), salt.as_slice())
     }
 
     /// Input the given secret.
     fn input_secret(self: &mut Self, secret: &[u8]) {
-        let salt = self.derive_for_empty_hash(SecretKind.DerivedSecret)
+        let salt = self.derive_for_empty_hash(.DerivedSecret)
         self.current = HkdfExpander.extract_from_secret(
             self.suite.suite.hash(),
             salt.as_slice(),
@@ -397,7 +382,7 @@ impl KeyScheduleSuite {
     fn set_encrypter(self: Self, secret: &SecretBlock, common: &mut CommonState) {
         let expander = HkdfExpander.for_okm(self.suite.hash(), secret)
         common.record_layer.set_message_encrypter(
-            MessageEncrypter.Tls13(
+            .Tls13(
                 Tls13MessageEncrypter(
                     enc_key: derive_traffic_key(&expander, self.suite),
                     iv: derive_traffic_iv(&expander),
@@ -410,7 +395,7 @@ impl KeyScheduleSuite {
     fn set_decrypter(self: Self, secret: &SecretBlock, common: &mut CommonState) {
         let expander = HkdfExpander.for_okm(self.suite.hash(), secret)
         common.record_layer.set_message_decrypter(
-            MessageDecrypter.Tls13(
+            .Tls13(
                 Tls13MessageDecrypter(
                     dec_key: derive_traffic_key(&expander, self.suite),
                     iv: derive_traffic_iv(&expander),
@@ -570,11 +555,11 @@ test "the secrets and keys are those of vectors generated with OpenSSL" {
         0x5d, 0xca, 0x53, 0xce, 0x2f, 0x12, 0xbf, 0x3b, 0xef, 0x93, 0x15, 0xe3, 0x12, 0x71, 0xdf,
         0x4b, 0x40,
     ]
-    mut ks = KeySchedule.new_with_empty_secret(Tls13CipherSuite.Aes128GcmSha256)
+    mut ks = KeySchedule.new_with_empty_secret(.Aes128GcmSha256)
     ks.input_secret(&ecdhe_secret)
     assert_traffic_secret(
         &ks,
-        SecretKind.ClientHandshakeTrafficSecret,
+        .ClientHandshakeTrafficSecret,
         &hs_start_hash,
         &[
             0x61, 0x7b, 0x35, 0x07, 0x6b, 0x9d, 0x0e, 0x08, 0xcf, 0x73, 0x1d, 0x94, 0xa8, 0x66,
@@ -589,7 +574,7 @@ test "the secrets and keys are those of vectors generated with OpenSSL" {
     )
     assert_traffic_secret(
         &ks,
-        SecretKind.ServerHandshakeTrafficSecret,
+        .ServerHandshakeTrafficSecret,
         &hs_start_hash,
         &[
             0xfc, 0xf7, 0xdf, 0xe6, 0x4f, 0xa2, 0xc0, 0x4f, 0x62, 0x35, 0x38, 0x7f, 0x43, 0x4e,
@@ -605,7 +590,7 @@ test "the secrets and keys are those of vectors generated with OpenSSL" {
     ks.input_empty()
     assert_traffic_secret(
         &ks,
-        SecretKind.ClientApplicationTrafficSecret,
+        .ClientApplicationTrafficSecret,
         &hs_full_hash,
         &[
             0xc1, 0x4a, 0x6d, 0x79, 0x76, 0xd8, 0x10, 0x2b, 0x5a, 0x0c, 0x99, 0x51, 0x49, 0x3f,
@@ -620,7 +605,7 @@ test "the secrets and keys are those of vectors generated with OpenSSL" {
     )
     assert_traffic_secret(
         &ks,
-        SecretKind.ServerApplicationTrafficSecret,
+        .ServerApplicationTrafficSecret,
         &hs_full_hash,
         &[
             0x2c, 0x90, 0x77, 0x38, 0xd3, 0xf8, 0x37, 0x02, 0xd1, 0xe4, 0x59, 0x8f, 0x48, 0x48,

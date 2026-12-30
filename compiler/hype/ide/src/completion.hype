@@ -11,7 +11,7 @@ use sema.program.builtin.Builtin
 use sema.program.cursor.{OfferedField, OfferedFunction, OfferedLocal, Sense}
 use sema.program.def.DefId
 use sema.program.member_key.NodeKey
-use sema.program.module.{Entity, ModuleId}
+use sema.program.module.ModuleId
 use sema.program.names.ty_name
 use sema.program.package.{PackageId, PathId}
 use sema.program.use_path.{packages_named, used_path}
@@ -165,22 +165,22 @@ export fn completion(
     match slot {
         .Member(fields:, constants:, functions:, variants_of:) => {
             for field in fields {
-                offers.field(*field, Form.Nothing)
+                offers.field(*field, .Nothing)
             }
             if *variants_of is Some(def) {
                 offers.variants(def)
             }
             for def in constants {
-                offers.item(*def, Rank.Module, Form.Nothing)
+                offers.item(*def, .Module, .Nothing)
             }
             for function in functions {
                 offers.function(*function)
             }
         },
-        .Module(of) => offers.items_of(*of, Rank.Module, Form.Call),
+        .Module(of) => offers.items_of(*of, .Module, .Call),
         .Used(package:, path:) => offers.used(*package, *path),
         .Field(fields) => for field in fields {
-            offers.field(*field, Form.Label)
+            offers.field(*field, .Label)
         },
         .Variant(def) => offers.variants(*def),
         .Name(locals:, sense:) => offers.names(locals, *sense),
@@ -222,7 +222,7 @@ impl Offers {
             Item(
                 name: String.from(heap, name),
                 kind:,
-                form: Form.Nothing,
+                form: .Nothing,
                 rank:,
                 detail: String.new(heap),
                 from: None,
@@ -246,7 +246,7 @@ impl Offers {
 
     fn field(self: &mut Self, field: OfferedField, form: Form) {
         let program = self.program
-        self.plain(program.text(field.name), ItemKind.Field, Rank.Near)
+        self.plain(program.text(field.name), .Field, .Near)
         self.last().detail = String.from(program.heap, ty_name(program, field.ty))
         if !self.has_colon {
             self.last().form = form
@@ -262,9 +262,9 @@ impl Offers {
             return
         }
         for variant in variants(program, def) {
-            self.plain(program.text(variant.name), ItemKind.Variant, Rank.Near)
+            self.plain(program.text(variant.name), .Variant, .Near)
             if variant.fields.len() > 0 && !self.has_parens {
-                self.last().form = Form.Call
+                self.last().form = .Call
             }
             let node = NodeKey(file: program.def_file(def), node: variant.node)
             self.declaration(node)
@@ -274,7 +274,7 @@ impl Offers {
 
     fn function(self: &mut Self, function: OfferedFunction) {
         if function.is_in_scope {
-            self.item(function.def, Rank.Module, Form.Call)
+            self.item(function.def, .Module, .Call)
             self.method(function)
             return
         }
@@ -295,9 +295,9 @@ impl Offers {
 
     /// Has the one added last be the function of a type.
     fn method(self: &mut Self, function: OfferedFunction) {
-        self.last().kind = ItemKind.Method
+        self.last().kind = .Method
         if function.is_alone && !self.has_parens {
-            self.last().form = Form.Empty
+            self.last().form = .Empty
         }
     }
 
@@ -307,20 +307,20 @@ impl Offers {
         let of = program.defs[def]
         let kind = match of.kind {
             .Fn | .ExternFn => ItemKind.Function,
-            .Struct => ItemKind.Struct,
-            .Enum => ItemKind.Enum,
-            .Trait => ItemKind.Trait,
-            .Effect => ItemKind.Effect,
-            .Comptime => ItemKind.Constant,
-            .ExternLet => ItemKind.Variable,
-            .TypeName | .AssocType => ItemKind.TypeName,
+            .Struct => .Struct,
+            .Enum => .Enum,
+            .Trait => .Trait,
+            .Effect => .Effect,
+            .Comptime => .Constant,
+            .ExternLet => .Variable,
+            .TypeName | .AssocType => .TypeName,
             .Closure => panic("a closure has no name"),
         }
         self.plain(program.name(def), kind, rank)
         let node = NodeKey(file: program.def_file(def), node: of.node)
         let ast = program.sources.ast(node.file)
         if ast.node(of.node) is .Fn(params:, ..) {
-            if form == Form.Call && !self.has_parens {
+            if form == .Call && !self.has_parens {
                 self.last().form = if params.len() == 0 { Form.Empty } else { Form.Call }
             }
             self.declaration(node)
@@ -364,7 +364,7 @@ impl Offers {
         mut seen = Set<Symbol>.new(program.heap)
         if package == own && before.is_empty() {
             for (name:, ..) in &packages_named(program, own) {
-                self.plain(*name, ItemKind.Module, Rank.Module)
+                self.plain(*name, .Module, .Module)
             }
         }
         for (key: one, value: module) in &program.sources.packages[package].modules {
@@ -372,7 +372,7 @@ impl Offers {
             if *module != self.module && names.len() > before.len() && names.starts_with(before) {
                 let next = names[before.len()]
                 if seen.insert(next) {
-                    self.plain(program.text(next), ItemKind.Module, Rank.Module)
+                    self.plain(program.text(next), .Module, .Module)
                 }
             }
         }
@@ -381,7 +381,7 @@ impl Offers {
                 let is_seen = imports.contains(name) ||
                     program.sources.prelude.get(name) == Some(def)
                 if self.sees(*def) && !is_seen {
-                    self.item(*def, Rank.Near, Form.Nothing)
+                    self.item(*def, .Near, .Nothing)
                 }
             }
         }
@@ -393,11 +393,11 @@ impl Offers {
         mut seen = Set<Symbol>.new(program.heap)
         for local in locals {
             seen.insert(local.name).drop()
-            if sense == Sense.NoValue && local.binding is Some(_) {
+            if sense == .NoValue && local.binding is Some(_) {
                 continue
             }
             let kind = if local.binding is Some(_) { ItemKind.Variable } else { ItemKind.TypeParam }
-            self.plain(program.text(local.name), kind, Rank.Near)
+            self.plain(program.text(local.name), kind, .Near)
             if local.holds is Some(holds) {
                 self.last().detail = String.from(program.heap, ty_name(program, holds.ty))
             }
@@ -405,7 +405,7 @@ impl Offers {
         let module = &program.sources.modules[self.module]
         for (key: name, value: def) in &module.items {
             if seen.insert(*name) && self.may_be(*def, sense) {
-                self.item(*def, Rank.Module, Form.Call)
+                self.item(*def, .Module, .Call)
             }
         }
         for (key: name, value: import) in &module.imports {
@@ -413,16 +413,14 @@ impl Offers {
                 continue
             }
             match import.target {
-                Ok(.Def(def)) => if self.may_be(def, sense) {
-                    self.item(def, Rank.Module, Form.Call)
-                },
-                Ok(.Module(_)) => self.plain(program.text(*name), ItemKind.Module, Rank.Module),
+                Ok(.Def(def)) => if self.may_be(def, sense) { self.item(def, .Module, .Call) },
+                Ok(.Module(_)) => self.plain(program.text(*name), .Module, .Module),
                 Err(_) => { },
             }
         }
         for (key: name, value: def) in &program.sources.prelude {
             if seen.insert(*name) && self.may_be(*def, sense) {
-                self.item(*def, Rank.Language, Form.Call)
+                self.item(*def, .Language, .Call)
             }
         }
         for name in &builtin.NAMES {
@@ -431,13 +429,13 @@ impl Offers {
             } else {
                 ItemKind.TypeName
             }
-            if sense == Sense.Any || kind != ItemKind.Variant {
-                self.plain(*name, kind, Rank.Language)
+            if sense == .Any || kind != .Variant {
+                self.plain(*name, kind, .Language)
             }
         }
-        if sense == Sense.Any {
+        if sense == .Any {
             for word in &TokenKind.keywords(program.heap) {
-                self.plain(*word, ItemKind.Keyword, Rank.Language)
+                self.plain(*word, .Keyword, .Language)
             }
         }
         if self.typed.is_empty() {
@@ -454,8 +452,7 @@ impl Offers {
     }
 
     fn may_be(self: &Self, def: DefId, sense: Sense) -> bool {
-        sense == Sense.Any ||
-            !(self.program.defs[def].kind is .Fn | .ExternFn | .ExternLet | .Comptime)
+        sense == .Any || !(self.program.defs[def].kind is .Fn | .ExternFn | .ExternLet | .Comptime)
     }
 
     /// The items that a `use` may bring in, whose names the typed letters are in, those of the package first.
@@ -485,9 +482,9 @@ impl Offers {
     fn bring_in(self: &mut Self, def: DefId, named: DefId) -> bool {
         let heap = self.program.heap
         let lines = self.lines.as_ref() else { return false }
-        let path = used_path(self.program, self.module, Entity.Def(named)) else { return false }
+        let path = used_path(self.program, self.module, .Def(named)) else { return false }
         let edit = lines.adding(heap, &[String.from(heap, path.as_str())])
-        self.item(def, Rank.Away, Form.Call)
+        self.item(def, .Away, .Call)
         self.last().used = Some(edit.move())
         self.last().from = Some(path.move())
         true

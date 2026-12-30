@@ -1,5 +1,5 @@
 use core.cmp.min
-use std.terminal.{Stream, Terminal}
+use std.terminal.Terminal
 use std.terminal.paint.Paint
 
 /// The library's own, as `Shape` is: what the help is laid out for, with no color and of a width that every terminal has, where nothing is said.
@@ -12,8 +12,8 @@ comptime COLUMNS_MAX = 100_usize
 impl Page {
     /// That of the standard output, which the help goes to.
     pub fn of_output{Terminal}() -> Page {
-        let paint = Terminal.paint(Stream.Output)
-        match Terminal.size(Stream.Output) {
+        let paint = Terminal.paint(.Output)
+        match Terminal.size(.Output) {
             Some(size) => Page(paint:, columns: min(size.columns, COLUMNS_MAX)),
             None => Page(paint:),
         }

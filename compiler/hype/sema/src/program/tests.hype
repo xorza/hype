@@ -3,11 +3,10 @@
 @when(test) module
 
 use drive.{check, check_into}
-use manifest.choice.Chooser
 use program.Program
 use program.diagnostics.diagnostics
 use program.limits.{Limits, RUN}
-use program.package.{LibraryFrom, PackageId, PackagePlace, Role}
+use program.package.{PackageId, PackagePlace, Role}
 use source.page.Page
 use source.source_file.file_of
 use target.platform.Target
@@ -26,7 +25,7 @@ pub fn program_with(heap: Heap, text: &Str) -> (program: Program, package: Packa
     }
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     mut program = Program.new(heap, target)
-    let package = add_package(&mut program, manifest, Role.Built)
+    let package = add_package(&mut program, manifest, .Built)
     (program: program.move(), package:)
 }
 
@@ -37,7 +36,7 @@ pub fn dependent_program(
     lib: &Str,
 ) -> (program: Program, package: PackageId) {
     (mut program:, package: let root) = program_with(heap, main)
-    let package = add_package(&mut program, "Package(name: \"test.lib\")", Role.Dependency)
+    let package = add_package(&mut program, "Package(name: \"test.lib\")", .Dependency)
     let name = program.symbols.intern("lib")
     program.add_dependency(root, name, package)
     program.add_module(root, &["main"], file_of(heap, "src/main.hype", main)).drop()
@@ -49,8 +48,8 @@ pub fn add_package(program: &mut Program, manifest: &Str, role: Role) -> Package
     let place = PackagePlace(
         workspace: None,
         role:,
-        library: Some(LibraryFrom.Program),
-        chooser: Chooser.Root,
+        library: Some(.Program),
+        chooser: .Root,
         release: None,
     )
     program.add_package(file_of(program.heap, "package.hon", manifest), place)
@@ -197,7 +196,7 @@ test "the bound on instances is of the program, and of the rest of each dependen
 fn told_in_an_editor(heap: Heap, manifest: &Str, main: &Str, b: &Str) -> String {
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     mut program = Program.for_editor(heap, target, None)
-    let package = add_package(&mut program, manifest, Role.Built)
+    let package = add_package(&mut program, manifest, .Built)
     program.add_module(package, &["main"], file_of(heap, "main", main)).drop()
     program.add_module(package, &["b"], file_of(heap, "b", b)).drop()
     check(&mut program)

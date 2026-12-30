@@ -131,12 +131,12 @@ test "a stop reaches what the scope waits for, and nothing around it" {
             Group.add(groups[nth], &mut tasks[nth])
         }
 
-        Scope.stop(&mut part, Caller.Other)
+        Scope.stop(&mut part, .Other)
         assert(part.is_stopped.load())
         for nth in 0..5_usize {
             assert(tasks[nth].whole.is_stopped.load() == (nth >= 2))
         }
-        Scope.stop(&mut tasks[0].whole, Caller.Other)
+        Scope.stop(&mut tasks[0].whole, .Other)
         for nth in 0..5_usize {
             assert(tasks[nth].whole.is_stopped.load())
         }

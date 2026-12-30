@@ -9,17 +9,17 @@ use client.handy.SESSION_SIZE_MAX
 use client.{tls12, tls13}
 use client.tls12.Tls12State
 use client_config.ClientConfig
-use common_state.{CommonState, HandshakeKind}
+use common_state.CommonState
 use core.mem.replace
 use enums.{AlertDescription, CipherSuite, ProtocolVersion}
-use error.{Error, PeerIncompatible, PeerMisbehaved}
+use error.Error
 use hash_hs.HandshakeHashBuffer
 use msgs.base.{NonEmpty, Payload, PayloadU8}
-use msgs.enums.{Compression, ExtensionType, NamedGroup}
+use msgs.enums.{Compression, NamedGroup}
 use msgs.handshake.{
-    CertificateStatusRequest, ClientExtensions, ClientHelloPayload, ClientSessionTicket,
-    ExtensionStruct, HandshakePayload, HelloRandom, HelloRetryRequest, ProtocolName,
-    PskKeyExchangeModes, ServerHelloPayload, ServerNamePayload, SessionId, SupportedEcPointFormats,
+    CertificateStatusRequest, ClientExtensions, ClientHelloPayload, ExtensionStruct,
+    HandshakePayload, HelloRandom, HelloRetryRequest, ProtocolName, PskKeyExchangeModes,
+    ServerHelloPayload, ServerNamePayload, SessionId, SupportedEcPointFormats,
     SupportedProtocolVersions,
 }
 use msgs.message.{Message, PlainMessage}
@@ -66,7 +66,7 @@ impl ClientState {
         if self is .Tls12(state) {
             return state.handle(common, m.move())
         }
-        *self = match replace(self, ClientState.Failed) {
+        *self = match replace(self, .Failed) {
             .ExpectServerHello(state) => state.move().handle(common, &m)?,
             .ExpectServerHelloOrHelloRetryRequest(state) => state.move().handle_first(common, &m)?,
             .ExpectEncryptedExtensions(state) => state.move().handle(common, &m)?,
@@ -96,7 +96,7 @@ impl ClientState {
         if self is .Tls12(state) {
             return state.handle_verdict(common, verdict)
         }
-        *self = match replace(self, ClientState.Failed) {
+        *self = match replace(self, .Failed) {
             .AwaitVerdict(state) => state.move().handle_verdict(common, verdict)?,
             _ => unreachable(),
         }
@@ -147,13 +147,13 @@ impl ClientSessionValue {
             if session.common.has_expired(now_s) {
                 return None
             }
-            return Some(ClientSessionValue.Tls13(session.move()))
+            return Some(.Tls13(session.move()))
         }
         let session = config.sessions.tls12_session(heap, server_name)?
         if session.common.has_expired(now_s) {
             return None
         }
-        Some(ClientSessionValue.Tls12(session.move()))
+        Some(.Tls12(session.move()))
     }
 }
 
@@ -293,10 +293,10 @@ fn emit_client_hello_for_retry{Clock}(
         ),
         Some(.Tls12(session)) if !session.common.ticket.is_empty() => {
             let ticket = Vec.from_slice(heap, &session.common.ticket)
-            exts.session_ticket = Some(ClientSessionTicket.Offer(Payload(bytes: ticket.move())))
+            exts.session_ticket = Some(.Offer(Payload(bytes: ticket.move())))
         },
         // If we have no ticket, include a request for one.
-        _ if asks_for_ticket => exts.session_ticket = Some(ClientSessionTicket.Request),
+        _ if asks_for_ticket => exts.session_ticket = Some(.Request),
         _ => { },
     }
 
@@ -308,13 +308,13 @@ fn emit_client_hello_for_retry{Clock}(
         cipher_suites.push(one.suite())
     }
     // We don't do renegotiation at all, in fact.
-    cipher_suites.push(CipherSuite.TlsEmptyRenegotiationInfoScsv)
+    cipher_suites.push(.TlsEmptyRenegotiationInfoScsv)
 
     // Note what extensions we sent.
     input.hello.sent_extensions = exts.collect_used(heap)
     mut chp = HandshakePayload.ClientHello(
         ClientHelloPayload(
-            client_version: ProtocolVersion.Tls12,
+            client_version: .Tls12,
             random: input.random,
             session_id: input.session_id,
             cipher_suites: cipher_suites.move(),
@@ -368,8 +368,8 @@ pub fn process_alpn_protocol(
         }
     }
     fail common.send_fatal_alert(
-        AlertDescription.IllegalParameter,
-        Error.PeerMisbehaved(PeerMisbehaved.SelectedUnofferedApplicationProtocol),
+        .IllegalParameter,
+        .PeerMisbehaved(.SelectedUnofferedApplicationProtocol),
     )
 }
 
@@ -383,7 +383,7 @@ impl ExpectServerHello {
             }
         let exts = &server_hello.extensions
 
-        let server_version = if server_hello.legacy_version == ProtocolVersion.Tls12 {
+        let server_version = if server_hello.legacy_version == .Tls12 {
             exts.selected_version else server_hello.legacy_version
         } else {
             server_hello.legacy_version
@@ -391,32 +391,24 @@ impl ExpectServerHello {
         match server_version {
             .Tls13 => { },
             .Tls12 if exts.selected_version is None => { },
-            .Tls12 => fail common.misbehaved(
-                AlertDescription.IllegalParameter,
-                PeerMisbehaved.SelectedTls12UsingTls13VersionExtension,
-            ),
+            .Tls12 =>
+                fail common.misbehaved(.IllegalParameter, .SelectedTls12UsingTls13VersionExtension),
             _ => fail common.send_fatal_alert(
-                AlertDescription.ProtocolVersion,
-                Error.PeerIncompatible(PeerIncompatible.ServerDoesNotSupportTls12Or13),
+                .ProtocolVersion,
+                .PeerIncompatible(.ServerDoesNotSupportTls12Or13),
             ),
         }
 
-        if server_hello.compression_method != Compression.Null {
-            fail common.misbehaved(
-                AlertDescription.IllegalParameter,
-                PeerMisbehaved.SelectedUnofferedCompression,
-            )
+        if server_hello.compression_method != .Null {
+            fail common.misbehaved(.IllegalParameter, .SelectedUnofferedCompression)
         }
 
         if self.input.hello.server_sent_unsolicited_extensions(
             common.heap,
             exts,
-            &[ExtensionType.RenegotiationInfo],
+            &[.RenegotiationInfo],
         ) {
-            fail common.misbehaved(
-                AlertDescription.UnsupportedExtension,
-                PeerMisbehaved.UnsolicitedServerHelloExtension,
-            )
+            fail common.misbehaved(.UnsupportedExtension, .UnsolicitedServerHelloExtension)
         }
 
         common.negotiated_version = Some(server_version)
@@ -433,30 +425,18 @@ impl ExpectServerHello {
         // If ECPointFormats extension is supplied by the server, it must contain Uncompressed.  But it's allowed to be
         // omitted.
         if exts.ec_point_formats is Some(formats) && !formats.uncompressed {
-            fail common.misbehaved(
-                AlertDescription.HandshakeFailure,
-                PeerMisbehaved.ServerHelloMustOfferUncompressedEcPoints,
-            )
+            fail common.misbehaved(.HandshakeFailure, .ServerHelloMustOfferUncompressedEcPoints)
         }
 
         let suite = SupportedCipherSuite.of(server_hello.cipher_suite) else {
-            fail common.misbehaved(
-                AlertDescription.HandshakeFailure,
-                PeerMisbehaved.SelectedUnofferedCipherSuite,
-            )
+            fail common.misbehaved(.HandshakeFailure, .SelectedUnofferedCipherSuite)
         }
         if server_version != suite.version() {
-            fail common.misbehaved(
-                AlertDescription.IllegalParameter,
-                PeerMisbehaved.SelectedUnusableCipherSuiteForVersion,
-            )
+            fail common.misbehaved(.IllegalParameter, .SelectedUnusableCipherSuiteForVersion)
         }
 
         if self.suite is Some(prev_suite) && prev_suite != suite {
-            fail common.misbehaved(
-                AlertDescription.IllegalParameter,
-                PeerMisbehaved.SelectedDifferentCipherSuiteAfterRetry,
-            )
+            fail common.misbehaved(.IllegalParameter, .SelectedDifferentCipherSuiteAfterRetry)
         }
         common.suite = Some(suite)
 
@@ -489,7 +469,7 @@ impl ExpectServerHello {
                     transcript.move(),
                     input.move(),
                 )?
-                Ok(ClientState.Tls12(state.move()))
+                Ok(.Tls12(state.move()))
             },
         }
     }
@@ -521,25 +501,22 @@ impl ExpectServerHello {
         if exts.cookie is None &&
                 exts.key_share is Some(req_group) &&
                 self.key_shares.offers(req_group) {
-            fail common.misbehaved(illegal, PeerMisbehaved.IllegalHelloRetryRequestWithOfferedGroup)
+            fail common.misbehaved(illegal, .IllegalHelloRetryRequestWithOfferedGroup)
         }
 
         // Or has an empty cookie.
         if exts.cookie.as_ref() is Some(cookie) && cookie.bytes.is_empty() {
-            fail common.misbehaved(illegal, PeerMisbehaved.IllegalHelloRetryRequestWithEmptyCookie)
+            fail common.misbehaved(illegal, .IllegalHelloRetryRequestWithEmptyCookie)
         }
 
         // Or has a cookie that no hello has room for beside a session.
         if exts.cookie.as_ref() is Some(cookie) && cookie.bytes.len() > COOKIE_SIZE_MAX {
-            fail common.misbehaved(
-                illegal,
-                PeerMisbehaved.IllegalHelloRetryRequestWithTooLongCookie,
-            )
+            fail common.misbehaved(illegal, .IllegalHelloRetryRequestWithTooLongCookie)
         }
 
         // Or asks us to change nothing.
         if exts.cookie is None && exts.key_share is None {
-            fail common.misbehaved(illegal, PeerMisbehaved.IllegalHelloRetryRequestWithNoChanges)
+            fail common.misbehaved(illegal, .IllegalHelloRetryRequestWithNoChanges)
         }
 
         // Or does not echo the session_id from our ClientHello:
@@ -554,33 +531,24 @@ impl ExpectServerHello {
         // > abort the handshake with an "illegal_parameter" alert.
         // <https://www.rfc-editor.org/rfc/rfc8446#section-4.1.3>
         if hrr.session_id != self.input.session_id {
-            fail common.misbehaved(
-                illegal,
-                PeerMisbehaved.IllegalHelloRetryRequestWithWrongSessionId,
-            )
+            fail common.misbehaved(illegal, .IllegalHelloRetryRequestWithWrongSessionId)
         }
 
         // Or asks us to talk a protocol we didn't offer, or doesn't support HRR at all.
-        if exts.supported_versions != Some(ProtocolVersion.Tls13) {
-            fail common.misbehaved(
-                illegal,
-                PeerMisbehaved.IllegalHelloRetryRequestWithUnsupportedVersion,
-            )
+        if exts.supported_versions != Some(.Tls13) {
+            fail common.misbehaved(illegal, .IllegalHelloRetryRequestWithUnsupportedVersion)
         }
-        common.negotiated_version = Some(ProtocolVersion.Tls13)
+        common.negotiated_version = Some(.Tls13)
 
         // Or asks us to use a ciphersuite we didn't offer.
         let suite = Tls13CipherSuite.of(hrr.cipher_suite) else {
-            fail common.misbehaved(
-                illegal,
-                PeerMisbehaved.IllegalHelloRetryRequestWithUnofferedCipherSuite,
-            )
+            fail common.misbehaved(illegal, .IllegalHelloRetryRequestWithUnofferedCipherSuite)
         }
 
         // HRR selects the ciphersuite.
         let next_suite = Some(SupportedCipherSuite.Tls13(suite))
         common.suite = next_suite
-        common.handshake_kind = Some(HandshakeKind.FullWithHelloRetryRequest)
+        common.handshake_kind = Some(.FullWithHelloRetryRequest)
 
         let ExpectServerHello(input:, transcript_buffer:, key_shares:, ..) = self.move()
 
@@ -596,7 +564,7 @@ impl ExpectServerHello {
                 let group = KxGroup.of(name) else {
                     fail common.misbehaved(
                         illegal,
-                        PeerMisbehaved.IllegalHelloRetryRequestWithUnofferedNamedGroup,
+                        .IllegalHelloRetryRequestWithUnofferedNamedGroup,
                     )
                 }
                 tls13.KeyShares.single(common.heap, group)

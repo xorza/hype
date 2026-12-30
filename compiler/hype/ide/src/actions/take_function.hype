@@ -9,7 +9,7 @@ use actions.type_text.type_text
 use edit.{Edit, NewName, Piece, splice}
 use names.binding_word
 use sema.code.Code
-use sema.code.apart.{Apart, Input, Passing, statements_apart, value_apart}
+use sema.code.apart.{Apart, Input, statements_apart, value_apart}
 use sema.program.Program
 use sema.program.adt_region.region_count
 use sema.program.ty.TyId
@@ -18,8 +18,8 @@ use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
 use syntax.error.SyntaxError
-use syntax.node.{Mutability, Node, NodeId, NodeList, TestKind}
-use syntax.token.{TokenId, TokenKind}
+use syntax.node.{Mutability, NodeId, NodeList, TestKind}
+use syntax.token.TokenId
 use syntax.tokens.{Tokens, token_text}
 
 /// Where the function goes.
@@ -269,7 +269,7 @@ impl Taken {
             .Read => type_text(self.program, self.program.pointee(input.ty), rewrite)?,
             _ => type_text(self.program, input.ty, rewrite)?,
         }
-        let before = if input.passing == Passing.Read { "&" } else { before }
+        let before = if input.passing == .Read { "&" } else { before }
         Some(String.from(heap, "${before}${ty}"))
     }
 
@@ -392,7 +392,7 @@ impl Taken {
         } else if self.house.is_member {
             out.push(self.word("Self."))
         }
-        out.push(Piece.Reads(self.name))
+        out.push(.Reads(self.name))
         // One that no parameter says is said here.
         let is_said = generics.iter().all(|node| {
             types.iter().any(|one| says(heap, one, self.generic_name(*node)))
@@ -420,7 +420,7 @@ impl Taken {
                 }),
             )
             out.push(self.kept(self.token(input.token)))
-            if input.passing == Passing.Given {
+            if input.passing == .Given {
                 out.push(self.word(".move()"))
             }
         }
@@ -450,7 +450,7 @@ impl Taken {
                 .Async => "async fn ",
             }),
         )
-        out.push(Piece.Declares(self.name))
+        out.push(.Declares(self.name))
         for nth in 0..generics.len() {
             out.push(self.word(if nth == 0 { "<" } else { ", " }))
             out.push(self.kept(self.ast().span(text, generics[nth])))
@@ -459,22 +459,22 @@ impl Taken {
         let used_effects = &self.apart.used_effects
         for nth in 0..used_effects.len() {
             let name = self.program.name(used_effects[nth])
-            out.push(Piece.Text(String.from(heap, "${if nth == 0 { "{" } else { ", " }}${name}")))
+            out.push(.Text(String.from(heap, "${if nth == 0 { "{" } else { ", " }}${name}")))
         }
         out.push(self.word(if used_effects.is_empty() { "(" } else { "}(" }))
         let inputs = &self.apart.inputs
         for nth in 0..inputs.len() {
             let input = &inputs[nth]
             out.push(self.word(if nth == 0 { "" } else { ", " }))
-            if input.passing == Passing.Given && input.mutability == Mutability.Mutable {
+            if input.passing == .Given && input.mutability == .Mutable {
                 out.push(self.word("mut "))
             }
             out.push(self.kept(self.token(input.token)))
-            out.push(Piece.Text(String.from(heap, ": ${types[nth]}")))
+            out.push(.Text(String.from(heap, ": ${types[nth]}")))
         }
         out.push(self.word(")"))
         if ret != "" {
-            out.push(Piece.Text(String.from(heap, " -> ${ret}")))
+            out.push(.Text(String.from(heap, " -> ${ret}")))
         }
         self.sources(out)
         out.push(self.word(" {\n"))
@@ -521,7 +521,7 @@ impl Taken {
         whens
             .iter()
             .any(
-                |when| ast.node(*when) == Node.Name &&
+                |when| ast.node(*when) == .Name &&
                     self.text_of(ast.first_token(*when)) == kind.word(),
             )
     }
@@ -588,7 +588,7 @@ impl Taken {
                     out.push(self.kept(self.token(token)))
                     out.push(self.word(":"))
                 } else {
-                    out.push(Piece.Text(String.from(heap, "${self.text_of(token)}: ")))
+                    out.push(.Text(String.from(heap, "${self.text_of(token)}: ")))
                     out.push(self.kept(self.token(token)))
                     out.push(self.word(".move()"))
                 }
@@ -619,7 +619,7 @@ impl Taken {
             // What is reached through a reference is written so too.
             .Field(..) => None,
             .Index(base:, ..) if base == name => None,
-            .Unary(op: .Ref, ..) if lent == Mutability.Shared => {
+            .Unary(op: .Ref, ..) if lent == .Shared => {
                 if parents.of(above) is Some(around) &&
                         ast.node(around) is .Labeled(name: label, ..) {
                     let label = ast.tokens().span(text, label)
@@ -663,6 +663,6 @@ fn says(heap: Heap, ty: &Str, name: &Str) -> bool {
     mut errors = Vec<SyntaxError>.new(heap)
     let tokens = Tokens.lex(heap, ty, &mut errors)
     tokens.ids().any(|token| {
-        token_text(&tokens, ty, token) == name && tokens.kind_at(token.index() + 1) != TokenKind.Dot
+        token_text(&tokens, ty, token) == name && tokens.kind_at(token.index() + 1) != .Dot
     })
 }

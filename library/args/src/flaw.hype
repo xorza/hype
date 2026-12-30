@@ -89,7 +89,7 @@ pub fn flaw_of_fields<T>() -> Option<Flaw> {
     comptime for f in T.fields {
         comptime if f.has<Sub>() {
             if has_sub {
-                return Some(Flaw.OneSub(f.name))
+                return Some(.OneSub(f.name))
             }
             has_sub = true
         } else if f.has<Arg>() {
@@ -98,34 +98,34 @@ pub fn flaw_of_fields<T>() -> Option<Flaw> {
             let is_place = f.has<Place>()
             let is_rest = f.has<Rest>()
             if !is_name(ARG.name) {
-                return Some(Flaw.NoName(field: f.name, name: ARG.name))
+                return Some(.NoName(field: f.name, name: ARG.name))
             }
             let typed = Typed(name: f.name, given: ARG.name)
             if is_place && is_rest {
-                return Some(Flaw.PlaceAndRest(f.name))
+                return Some(.PlaceAndRest(f.name))
             }
             if is_place || is_rest {
                 if times is .Flag {
-                    return Some(Flaw.PlaceOfNoValue(f.name))
+                    return Some(.PlaceOfNoValue(f.name))
                 }
                 if !ARG.short.is_empty() {
-                    return Some(Flaw.PlaceWithLetter(f.name))
+                    return Some(.PlaceWithLetter(f.name))
                 }
             } else {
                 if typed.is_text("help") || typed.is_text("version") {
-                    return Some(Flaw.Taken(f.name))
+                    return Some(.Taken(f.name))
                 }
                 if !ARG.short.is_empty() && !is_letter(ARG.short) {
-                    return Some(Flaw.NoLetter(field: f.name, short: ARG.short))
+                    return Some(.NoLetter(field: f.name, short: ARG.short))
                 }
             }
             if is_place {
                 if is_all {
-                    return Some(Flaw.AfterAll(f.name))
+                    return Some(.AfterAll(f.name))
                 }
                 let is_required = times is .Once && !f.has_default
                 if is_required && is_optional {
-                    return Some(Flaw.RequiredAfterOptional(f.name))
+                    return Some(.RequiredAfterOptional(f.name))
                 }
                 has_place = true
                 is_all = times is .Any
@@ -133,17 +133,17 @@ pub fn flaw_of_fields<T>() -> Option<Flaw> {
             }
             if is_rest {
                 if has_rest {
-                    return Some(Flaw.OneRest(f.name))
+                    return Some(.OneRest(f.name))
                 }
                 if !(times is .Any) {
-                    return Some(Flaw.NoVec(f.name))
+                    return Some(.NoVec(f.name))
                 }
                 has_rest = true
             }
             comptime if f.has_default {
                 comptime DEFAULT: f.type = f.default
                 if times is .Flag && !DEFAULT.is_unset() {
-                    return Some(Flaw.AlwaysTrue(f.name))
+                    return Some(.AlwaysTrue(f.name))
                 }
             }
             mut is_before = true
@@ -157,21 +157,21 @@ pub fn flaw_of_fields<T>() -> Option<Flaw> {
                     if is_before &&
                             is_typed &&
                             typed.is_that_of(Typed(name: g.name, given: OTHER.name)) {
-                        return Some(Flaw.SameName(field: f.name, other: g.name))
+                        return Some(.SameName(field: f.name, other: g.name))
                     }
                     if is_before && !ARG.short.is_empty() && OTHER.short == ARG.short {
-                        return Some(Flaw.SameLetter(field: f.name, other: g.name))
+                        return Some(.SameLetter(field: f.name, other: g.name))
                     }
                 }
             }
         } else {
-            return Some(Flaw.NoArg(f.name))
+            return Some(.NoArg(f.name))
         }
     }
     if has_sub && has_place {
-        return Some(Flaw.PlaceBesideSub)
+        return Some(.PlaceBesideSub)
     }
-    if has_sub && has_rest { Some(Flaw.RestBesideSub) } else { None }
+    if has_sub && has_rest { Some(.RestBesideSub) } else { None }
 }
 
 /// The first of `T`, an enum.
@@ -180,11 +180,11 @@ pub fn flaw_of_variants<T>() -> Option<Flaw> {
         comptime if v.has<Arg>() {
             comptime ARG: Arg = v.attr<Arg>()
             if !is_name(ARG.name) {
-                return Some(Flaw.NoName(field: v.name, name: ARG.name))
+                return Some(.NoName(field: v.name, name: ARG.name))
             }
             let typed = Typed(name: v.name, given: ARG.name)
             if typed.is_text("help") {
-                return Some(Flaw.Taken(v.name))
+                return Some(.Taken(v.name))
             }
             mut is_before = true
             comptime for w in T.variants {
@@ -194,19 +194,19 @@ pub fn flaw_of_variants<T>() -> Option<Flaw> {
                 comptime if w.has<Arg>() {
                     comptime OTHER: Arg = w.attr<Arg>()
                     if is_before && typed.is_that_of(Typed(name: w.name, given: OTHER.name)) {
-                        return Some(Flaw.SameName(field: v.name, other: w.name))
+                        return Some(.SameName(field: v.name, other: w.name))
                     }
                 }
             }
         } else {
-            return Some(Flaw.NoArg(v.name))
+            return Some(.NoArg(v.name))
         }
         mut fields = 0_usize
         comptime for f in v.fields {
             fields += 1
         }
         if fields > 1 {
-            return Some(Flaw.NoStruct(v.name))
+            return Some(.NoStruct(v.name))
         }
     }
     None

@@ -17,14 +17,14 @@ use types.vtable.trait_arg_count
 /// was lent one alone.
 pub fn handed_params(program: &Program, params: TysId, handed: &mut Vec<usize>) {
     for param in &program.types.lists[params] {
-        push_held(program, *param, Behind.Values, handed)
+        push_held(program, *param, .Values, handed)
     }
 }
 
 /// The generic parameters that a value of the type may hold a value of, by their positions: not what
 /// a `fn` takes.
 pub fn params_held(program: &Program, ty: TyId, out: &mut Vec<usize>) {
-    push_held(program, ty, Behind.References, out)
+    push_held(program, ty, .References, out)
 }
 
 /// Whether a `fn` that has a generic parameter in its result or in a parameter of its own
@@ -68,7 +68,7 @@ enum Behind {
 fn push_held(program: &Program, ty: TyId, behind: Behind, out: &mut Vec<usize>) {
     match program.types[ty] {
         .Param(param) => out.push(param.index),
-        .Ref(mutability: .Shared, ..) if behind == Behind.Values => { },
+        .Ref(mutability: .Shared, ..) if behind == .Values => { },
         .Ref(pointee: inner, ..) |
         .Ptr(pointee: inner, ..) |
         .ArrayTy(elem: inner, ..) |
@@ -132,18 +132,17 @@ pub fn declared_regions(
     each: &mut fn(DeclaredRegion, usize),
 ) {
     match program.types[declared], program.types[ty] {
-        .Param(param), _ => each(DeclaredRegion.Param(param.index), region_count(program, ty)),
-        .Assoc(declared), _ =>
-            each(DeclaredRegion.Assoc(declared:, ty:), region_count(program, ty)),
-        .Infer(..), _ => each(DeclaredRegion.Inferred, region_count(program, ty)),
+        .Param(param), _ => each(.Param(param.index), region_count(program, ty)),
+        .Assoc(declared), _ => each(.Assoc(declared:, ty:), region_count(program, ty)),
+        .Infer(..), _ => each(.Inferred, region_count(program, ty)),
         .Fn(declared), .Fn(fn_ty) => {
-            each(DeclaredRegion.Written(true), 1)
+            each(.Written(true), 1)
             for (region:, nth: count) in declared_given(program, declared, fn_ty) {
                 each(region, count)
             }
         },
         .Ref(pointee: outer, ..), .Ref(pointee:, ..) => {
-            each(DeclaredRegion.Written(false), 1)
+            each(.Written(false), 1)
             declared_regions(program, outer, pointee, each)
         },
         .Ptr(pointee: outer, ..), .Ptr(pointee: inner, ..) =>
@@ -153,7 +152,7 @@ pub fn declared_regions(
         .Slice(outer), .Slice(inner) => declared_regions(program, outer, inner, each),
         .Adt(def:, args: outer), .Adt(args:, ..) => {
             if program.adts.facts().regions.get(&def) is Some(region) {
-                each(DeclaredRegion.Written(region.hides), 1)
+                each(.Written(region.hides), 1)
             }
             for nth in 0..program.types.args[outer].len() {
                 let outer = program.types.args[outer][nth]
@@ -165,7 +164,7 @@ pub fn declared_regions(
             }
         },
         .Dyn(outer), .Dyn(dyn_ty) => {
-            each(DeclaredRegion.Written(true), 1)
+            each(.Written(true), 1)
             for nth in 0..program.types.args[outer.args].len() {
                 let outer = program.types.args[outer.args][nth]
                 let arg = program.types.args[dyn_ty.args][nth]
@@ -182,7 +181,7 @@ pub fn declared_regions(
         },
         _, _ => {
             let hides = hides(program, ty)
-            each(DeclaredRegion.Written(hides), region_count(program, ty))
+            each(.Written(hides), region_count(program, ty))
         },
     }
 }

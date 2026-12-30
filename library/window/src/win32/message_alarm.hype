@@ -1,12 +1,11 @@
 //! What another thread raises, by a message to a window that nobody sees. The loop that Windows runs while the person moves
 //! or resizes a window waits for messages alone.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.ptr.from_address
 use core.sync.Mutex
 use core.target
-use core.target.Os
 use placed.{end_placed, place}
 use platform.windows.user32.PostMessageW
 

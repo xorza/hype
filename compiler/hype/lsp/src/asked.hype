@@ -6,7 +6,7 @@ use serial.decode.Decode
 use serial.encode.Encode
 use serial.json
 use serial.json.value.Json
-use serial.name.{JsonName, JsonNames, JsonOmit, Spelling}
+use serial.name.{JsonName, JsonNames, JsonOmit}
 use serial.read_error.ReadError
 use serial.source.Source
 
@@ -21,11 +21,11 @@ pub enum Given { Missing, Here }
 impl Decode for Given {
     fn decode<S: Source>(from: &mut S) -> Result<Given, ReadError> {
         Json.decode(from)?.drop()
-        Ok(Given.Here)
+        Ok(.Here)
     }
 
     fn where_missing(_heap: Heap) -> Option<Given> {
-        Some(Given.Missing)
+        Some(.Missing)
     }
 }
 
@@ -33,8 +33,8 @@ impl Head {
     pub fn read(heap: Heap, message: &Str) -> Result<Head, Failure> {
         let head: Head = json.read(heap, message) catch error {
             fail match error.kind() {
-                .WrongKind(_) | .Twice => Failure.BadRequest,
-                _ => Failure.NoJson,
+                .WrongKind(_) | .Twice => .BadRequest,
+                _ => .NoJson,
             }
         }
         Ok(head.move())
@@ -42,7 +42,7 @@ impl Head {
 
     /// Whether it answers what the server asked.
     pub fn is_answer(self: &Self) -> bool {
-        self.result == Given.Here || self.error == Given.Here
+        self.result == .Here || self.error == .Here
     }
 }
 
@@ -51,7 +51,7 @@ struct Message<T> { params: T }
 
 /// The parameters of `message`, or that they are not what its method takes.
 pub fn params<T: Decode>(heap: Heap, message: &Str) -> Result<T, Failure> {
-    let message: Message<T> = json.read(heap, message) catch _ { fail Failure.BadParams }
+    let message: Message<T> = json.read(heap, message) catch _ { fail .BadParams }
     let Message(params:) = message.move()
     Ok(params.move())
 }
@@ -63,19 +63,19 @@ pub fn params<T: Decode>(heap: Heap, message: &Str) -> Result<T, Failure> {
 pub struct TextDocument { pub uri: String, @JsonOmit pub version: Option<i32> }
 
 @derive(Decode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 pub struct OfDocument { pub text_document: TextDocument }
 
 @derive(Decode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 pub struct OfPlace { pub text_document: TextDocument, pub position: Position }
 
 @derive(Decode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 pub struct OfRange { pub text_document: TextDocument, pub range: Range }
 
 @derive(Decode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 pub struct OfActions {
     pub text_document: TextDocument,
     pub range: Range,
@@ -94,18 +94,18 @@ pub struct PickedAction { pub title: String, pub kind: Option<String>, pub data:
 
 /// What the actions were asked for with, which each has, so that the server finds it again.
 @derive(Decode, Encode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 pub struct ActionData { pub text_document: TextDocument, pub range: Range }
 
 @derive(Decode)
 pub struct OfReferences { pub context: ReferenceContext }
 
 @derive(Decode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 pub struct ReferenceContext { pub include_declaration: bool }
 
 @derive(Decode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 pub struct OfRename { pub new_name: String }
 
 @derive(Decode)
@@ -115,14 +115,14 @@ pub struct OfSearch { pub query: String }
 pub struct Cancelled { pub id: Json }
 
 @derive(Decode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 pub struct Opened { pub text_document: OpenedText }
 
 @derive(Decode)
 pub struct OpenedText { pub uri: String, pub version: Option<i32>, pub text: String }
 
 @derive(Decode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 pub struct Changed { pub text_document: TextDocument, pub content_changes: Vec<ChangedText> }
 
 /// The whole text.

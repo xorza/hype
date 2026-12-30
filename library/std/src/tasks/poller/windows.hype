@@ -1,10 +1,9 @@
 //! The completion port of Windows, which tells that an operation has ended. One of no operation ends a wait.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.ptr.from_address
 use core.target
-use core.target.Os
 use platform.{kernel32, ntdll}
 use tasks.operation.Operation
 use tasks.poller.System

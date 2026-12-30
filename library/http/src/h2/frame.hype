@@ -73,17 +73,17 @@ pub enum Setting { TableSize, EnablePush, StreamCountMax, Window, FrameSize, Unk
 impl Kind {
     fn of(number: u8) -> Kind {
         match number {
-            0 => Kind.Data,
-            1 => Kind.Headers,
-            2 => Kind.Priority,
-            3 => Kind.Reset,
-            4 => Kind.Settings,
-            5 => Kind.PushPromise,
-            6 => Kind.Ping,
-            7 => Kind.GoAway,
-            8 => Kind.WindowUpdate,
-            9 => Kind.Continuation,
-            _ => Kind.Unknown,
+            0 => .Data,
+            1 => .Headers,
+            2 => .Priority,
+            3 => .Reset,
+            4 => .Settings,
+            5 => .PushPromise,
+            6 => .Ping,
+            7 => .GoAway,
+            8 => .WindowUpdate,
+            9 => .Continuation,
+            _ => .Unknown,
         }
     }
 
@@ -124,12 +124,12 @@ impl Code {
 impl Setting {
     pub fn of(number: u32) -> Setting {
         match number {
-            1 => Setting.TableSize,
-            2 => Setting.EnablePush,
-            3 => Setting.StreamCountMax,
-            4 => Setting.Window,
-            5 => Setting.FrameSize,
-            _ => Setting.Unknown,
+            1 => .TableSize,
+            2 => .EnablePush,
+            3 => .StreamCountMax,
+            4 => .Window,
+            5 => .FrameSize,
+            _ => .Unknown,
         }
     }
 }

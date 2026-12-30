@@ -118,15 +118,15 @@ impl Headers {
     /// Adds one behind those that are there.
     export fn add(self: &mut Self, name: &Str, value: &Str) -> Result<(), HeaderError> {
         if !is_token(name.as_bytes()) {
-            fail HeaderError.BadName
+            fail .BadName
         }
         let header = RawHeader(name: name.as_bytes(), value: value.as_bytes())
         if header.is_reserved() {
-            fail HeaderError.Reserved
+            fail .Reserved
         }
         let value = header.value
         if trimmed(value).len() < value.len() || !is_value(value) {
-            fail HeaderError.BadValue
+            fail .BadValue
         }
         self.push(header.name, value)
         Ok(())
@@ -376,26 +376,26 @@ test "a header that is taken out leaves the others as they were" fn(heap: Heap) 
 test "a header that could end the line, or the message, is refused" fn(heap: Heap) {
     let cases = [
         (name: "", value: "a", error: HeaderError.BadName),
-        (name: "a b", value: "a", error: HeaderError.BadName),
-        (name: "a:", value: "a", error: HeaderError.BadName),
-        (name: "a\r\nb", value: "a", error: HeaderError.BadName),
-        (name: "é", value: "a", error: HeaderError.BadName),
-        (name: ":path", value: "a", error: HeaderError.BadName),
-        (name: "a", value: "b\r\nc: d", error: HeaderError.BadValue),
-        (name: "a", value: "b\nc", error: HeaderError.BadValue),
-        (name: "a", value: "b\rc", error: HeaderError.BadValue),
-        (name: "a", value: "b\0", error: HeaderError.BadValue),
-        (name: "a", value: "b\u{7f}", error: HeaderError.BadValue),
-        (name: "a", value: " b", error: HeaderError.BadValue),
-        (name: "a", value: "b\t", error: HeaderError.BadValue),
-        (name: "Content-Length", value: "1", error: HeaderError.Reserved),
-        (name: "Transfer-Encoding", value: "chunked", error: HeaderError.Reserved),
-        (name: "HOST", value: "a", error: HeaderError.Reserved),
-        (name: "connection", value: "close", error: HeaderError.Reserved),
-        (name: "keep-alive", value: "timeout=5", error: HeaderError.Reserved),
-        (name: "proxy-connection", value: "close", error: HeaderError.Reserved),
-        (name: "upgrade", value: "h2c", error: HeaderError.Reserved),
-        (name: "te", value: "gzip", error: HeaderError.Reserved),
+        (name: "a b", value: "a", error: .BadName),
+        (name: "a:", value: "a", error: .BadName),
+        (name: "a\r\nb", value: "a", error: .BadName),
+        (name: "é", value: "a", error: .BadName),
+        (name: ":path", value: "a", error: .BadName),
+        (name: "a", value: "b\r\nc: d", error: .BadValue),
+        (name: "a", value: "b\nc", error: .BadValue),
+        (name: "a", value: "b\rc", error: .BadValue),
+        (name: "a", value: "b\0", error: .BadValue),
+        (name: "a", value: "b\u{7f}", error: .BadValue),
+        (name: "a", value: " b", error: .BadValue),
+        (name: "a", value: "b\t", error: .BadValue),
+        (name: "Content-Length", value: "1", error: .Reserved),
+        (name: "Transfer-Encoding", value: "chunked", error: .Reserved),
+        (name: "HOST", value: "a", error: .Reserved),
+        (name: "connection", value: "close", error: .Reserved),
+        (name: "keep-alive", value: "timeout=5", error: .Reserved),
+        (name: "proxy-connection", value: "close", error: .Reserved),
+        (name: "upgrade", value: "h2c", error: .Reserved),
+        (name: "te", value: "gzip", error: .Reserved),
     ]
     mut headers = Headers.new(heap)
     for (name:, value:, error:) in &cases {

@@ -1,10 +1,9 @@
 //! What a seat has of other programs, and gives to them.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.deque.Deque
 use core.{mem, target}
-use core.target.Os
 use event.Event
 use linux.clipboard.Clipboard
 use linux.drag.Drag

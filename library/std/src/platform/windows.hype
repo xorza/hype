@@ -2,13 +2,12 @@
 //! of its handle, which is the whole of it, and 0, 1 and 2 are the standard streams, as a handle is
 //! a multiple of 4 that is not 0.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.cmp.{Ordering, max}
 use core.io_error.IoError
 use core.path.{is_absolute, parent}
 use core.target
-use core.target.Os
 use fs.{File, FileInfo, FileKind, Fs, NotUtf8Name, OpenMode}
 use fs.tests.{make_empty, names_in}
 use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, thread_entry}
@@ -123,7 +122,7 @@ local unsafe fn fill_start(words: *mut usize) {
 
 /// Whether the system takes two names, the first of a byte or more, for one.
 local fn is_same_variable(a: &[u8], b: &[u8]) -> bool {
-    !b.is_empty() && variable_order(a, b) == Ordering.Equal
+    !b.is_empty() && variable_order(a, b) == .Equal
 }
 
 /// The order the system has two names in, of a byte or more each: whatever case their letters are in.
@@ -134,9 +133,9 @@ local fn variable_order(a: &[u8], b: &[u8]) -> Ordering {
         kernel32.CompareStringOrdinal(a.start, i32.from(a.len), b.start, i32.from(b.len), 1)
     }
     match order {
-        1 => Ordering.Less,
-        2 => Ordering.Equal,
-        _ => Ordering.Greater,
+        1 => .Less,
+        2 => .Equal,
+        _ => .Greater,
     }
 }
 
@@ -170,7 +169,7 @@ impl WidePath {
         if !is_given_as_it_is(wide.as_units()) {
             wide.make_whole()?
         }
-        if wide.len > CHILD_FOLDER_MAX { fail IoError.InvalidPath } else { Ok(wide.move()) }
+        if wide.len > CHILD_FOLDER_MAX { fail .InvalidPath } else { Ok(wide.move()) }
     }
 
     /// The program a child is. `cmd.exe` would run a batch file, whose arguments it splits as
@@ -182,7 +181,7 @@ impl WidePath {
             wide.make_whole()?
         }
         if is_batch(wide.as_units()) {
-            fail IoError.InvalidPath
+            fail .InvalidPath
         }
         wide.mark()?
         Ok(wide.move())
@@ -208,7 +207,7 @@ impl WidePath {
         }
         // What does not fit is not given, and how long it is, is.
         if usize.from(len) >= PATH_MAX {
-            fail IoError.InvalidPath
+            fail .InvalidPath
         }
         whole.len = usize.from(len)
         *self = whole.move()
@@ -221,7 +220,7 @@ impl WidePath {
             return Ok(())
         }
         if mark.len() + self.len - replaced >= PATH_MAX {
-            fail IoError.InvalidPath
+            fail .InvalidPath
         }
         mut marked = WidePath(units: Array.filled(0), len: 0)
         for unit in mark {
@@ -252,15 +251,15 @@ impl WidePath {
     /// Why the system did not do what it was asked of the path. Two of its errors are of more cases
     /// than one, which the other systems tell apart.
     pub fn error(self: &mut Self, code: u32, wanted: Wanted) -> IoError {
-        if code == ERROR_ACCESS_DENIED && wanted == Wanted.File && self.is_a_folder() {
-            return IoError.IsAFolder
+        if code == ERROR_ACCESS_DENIED && wanted == .File && self.is_a_folder() {
+            return .IsAFolder
         }
         if code == ERROR_PATH_NOT_FOUND {
             if self.has_long_name() {
-                return IoError.InvalidPath
+                return .InvalidPath
             }
             if unsafe { self.is_below_file() } {
-                return IoError.NotAFolder
+                return .NotAFolder
             }
         }
         error(code)
@@ -320,7 +319,7 @@ local unsafe fn open_like(path: &Str, like: &Str) -> Result<i32, IoError> {
             kernel32.CloseHandle(old.file).drop()
         } else if old.code == ERROR_ACCESS_DENIED {
             // Any other error is of who has it open, as of a program that runs, which is no obstacle.
-            fail IoError.NoPermission
+            fail .NoPermission
         }
         let attributes = like.attributes()
         let kept = if attributes == INVALID_ATTRIBUTES {
@@ -328,7 +327,7 @@ local unsafe fn open_like(path: &Str, like: &Str) -> Result<i32, IoError> {
         } else {
             attributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)
         }
-        open_by(path, OpenMode.WriteNew, if kept == 0 { FILE_ATTRIBUTE_NORMAL } else { kept })
+        open_by(path, .WriteNew, if kept == 0 { FILE_ATTRIBUTE_NORMAL } else { kept })
     }
 }
 
@@ -342,7 +341,7 @@ local unsafe fn set_modified(file: i32, time: Time) -> Result<(), IoError> {
     // The system has no time before 1601, takes 0 for one that is to stay, and has 63 bits for it.
     let s = time.unix_s()
     if s < -S_FROM_1601 || s > 0x7fff_ffff_ffff_ffff / 10_000_000 - S_FROM_1601 - 1 {
-        fail IoError.InvalidArgument
+        fail .InvalidArgument
     }
     let filetime = u64.from(s + S_FROM_1601) * 10_000_000 + u64.from(time.ns() / 100)
     let filetime = max(filetime, 1)
@@ -377,9 +376,9 @@ local unsafe fn make_link(path: &Str, to: &Str) -> Result<(), IoError> {
             }
             // The system tells of no right where a folder is there.
             if code == ERROR_ACCESS_DENIED && path.attributes() != INVALID_ATTRIBUTES {
-                fail IoError.AlreadyExists
+                fail .AlreadyExists
             }
-            fail path.error(code, Wanted.Folder)
+            fail path.error(code, .Folder)
         }
     }
     Ok(())
@@ -391,14 +390,14 @@ unsafe fn leads_to_folder(path: &Str, to: &Str) -> Result<bool, IoError> {
     let start = if above.is_empty() { 0 } else { above.len() + 1 }
     let end = start + to.len()
     if end >= SIZE {
-        fail IoError.InvalidPath
+        fail .InvalidPath
     }
     mut whole = Array<u8, SIZE>.filled(0x2f)
     (&mut whole.as_mut_slice()[..above.len()]).copy_from(above.as_bytes())
     (&mut whole.as_mut_slice()[start..end]).copy_from(to.as_bytes())
-    let whole = Str.from_bytes(&whole.as_slice()[..end]) else { fail IoError.InvalidPath }
+    let whole = Str.from_bytes(&whole.as_slice()[..end]) else { fail .InvalidPath }
     match unsafe { info(whole) } {
-        Ok(info) => Ok(info.kind == FileKind.Folder),
+        Ok(info) => Ok(info.kind == .Folder),
         Err(_) => Ok(false),
     }
 }
@@ -413,7 +412,7 @@ local unsafe fn temp_folder(into: &mut Vec<u8>) -> Result<(), IoError> {
         fail error(unsafe { last_error() })
     }
     if len > 260 {
-        fail IoError.InvalidPath
+        fail .InvalidPath
     }
     push_utf8(&units.as_slice()[..usize.from(len)], into)
     Ok(())
@@ -428,7 +427,7 @@ local unsafe fn executable(into: &mut Vec<u8>) -> Result<(), IoError> {
     }
     // What does not fit is cut off.
     if usize.from(len) >= SIZE {
-        fail IoError.InvalidPath
+        fail .InvalidPath
     }
     push_utf8(&units.as_slice()[..usize.from(len)], into)
     Ok(())
@@ -481,9 +480,9 @@ unsafe fn open_by(path: &Str, mode: OpenMode, attributes: u32) -> Result<i32, Io
     unsafe {
         let (file:, code:) = open_at_last(path.start(), access, disposition, attributes | flags)
         if file == -1 {
-            let why = path.error(code, Wanted.File)
+            let why = path.error(code, .File)
             // Where a folder is, some volumes refuse a new file and others say that there is one.
-            fail if is_new && why == IoError.IsAFolder { IoError.AlreadyExists } else { why }
+            fail if is_new && why == .IsAFolder { IoError.AlreadyExists } else { why }
         }
         if mode is .Write | .WriteProgram && code == ERROR_ALREADY_EXISTS {
             let len = 0_u64
@@ -506,7 +505,7 @@ fn open_to_ask(path: &Str) -> Result<i32, IoError> {
         let flags = FILE_FLAG_BACKUP_SEMANTICS
         let (file:, code:) = open_at_last(path.start(), 0, OPEN_EXISTING, flags)
         if file == -1 {
-            fail path.error(code, Wanted.File)
+            fail path.error(code, .File)
         }
         Ok(i32.wrapping_from(file))
     }
@@ -524,7 +523,7 @@ local unsafe fn info_of(file: i32) -> Result<FileInfo, IoError> {
     unsafe {
         // A device or a pipe, which has no more to tell.
         if kernel32.GetFileType(handle(file)) != FILE_TYPE_DISK {
-            return Ok(FileInfo(kind: FileKind.Other, size: 0, modified: Time.from_unix(0, 0)))
+            return Ok(FileInfo(kind: .Other, size: 0, modified: Time.from_unix(0, 0)))
         }
         // A `BY_HANDLE_FILE_INFORMATION`, 13 words of 4 bytes.
         mut words = Array<u32, 13>.filled(0)
@@ -546,7 +545,7 @@ local unsafe fn info_of(file: i32) -> Result<FileInfo, IoError> {
 /// Every file may, as none is marked. One that is a program of the system's store is opened by the loader alone.
 local unsafe fn may_run(path: &Str) -> Result<bool, IoError> {
     match unsafe { info(path) } {
-        Ok(info) => Ok(info.kind != FileKind.Folder),
+        Ok(info) => Ok(info.kind != .Folder),
         // `ERROR_CANT_ACCESS_FILE`.
         Err(.Other(1920)) => Ok(true),
         Err(why) => fail why,
@@ -569,7 +568,7 @@ local unsafe fn make_folder(path: &Str) -> Result<(), IoError> {
         while kernel32.CreateDirectoryW(path.start(), 0) == 0 {
             let code = last_error()
             if !moment.is_over(code) {
-                fail path.error(code, Wanted.Folder)
+                fail path.error(code, .Folder)
             }
         }
     }
@@ -593,15 +592,15 @@ local unsafe fn make_own_folder(path: &Str) -> Result<(), IoError> {
     let security = [24_u64, u64.from(OWN_RIGHTS.as_slice().as_ptr().address()), 0]
     let at = security.as_slice().as_ptr().address()
     let made = unsafe { kernel32.CreateDirectoryW(path.start(), at) }
-    if made == 0 { fail path.error(unsafe { last_error() }, Wanted.Folder) } else { Ok(()) }
+    if made == 0 { fail path.error(unsafe { last_error() }, .Folder) } else { Ok(()) }
 }
 
 local unsafe fn remove(path: &Str) -> Result<(), IoError> {
-    unsafe { windows_folder.remove_at(path, Wanted.File) }
+    unsafe { windows_folder.remove_at(path, .File) }
 }
 
 local unsafe fn remove_folder(path: &Str) -> Result<(), IoError> {
-    unsafe { windows_folder.remove_at(path, Wanted.Folder) }
+    unsafe { windows_folder.remove_at(path, .Folder) }
 }
 
 local unsafe fn rename_new(from: &Str, to: &Str) -> Result<Tried, IoError> {
@@ -618,11 +617,11 @@ local unsafe fn rename_new(from: &Str, to: &Str) -> Result<Tried, IoError> {
             if code == ERROR_ALREADY_EXISTS ||
                     code == ERROR_FILE_EXISTS ||
                     code == ERROR_ACCESS_DENIED && to.attributes() != INVALID_ATTRIBUTES {
-                return Ok(Tried.Taken)
+                return Ok(.Taken)
             }
-            fail to.error(code, Wanted.Folder)
+            fail to.error(code, .Folder)
         }
-        Ok(Tried.Moved)
+        Ok(.Moved)
     }
 }
 
@@ -646,7 +645,7 @@ local unsafe fn rename_over(from: &Str, to: &Str) -> Result<(), IoError> {
                 return Ok(())
             }
             if !moment.is_over(code) {
-                fail wide_to.error(code, Wanted.File)
+                fail wide_to.error(code, .File)
             }
         }
     }
@@ -696,14 +695,14 @@ local unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
             if len == 0 {
                 let code = last_error()
                 // One that lost its name meanwhile has none, or one in a folder of the disk's own, which nobody may look into.
-                if error(code) == IoError.NotFound || is_open_file_gone(handle(file)) {
+                if error(code) == .NotFound || is_open_file_gone(handle(file)) {
                     continue
                 }
                 fail error(code)
             }
             // What does not fit is not given, and how long it is, is.
             if usize.from(len) >= SIZE {
-                fail IoError.InvalidPath
+                fail .InvalidPath
             }
             if windows_folder.is_at(handle(file), start) {
                 push_utf8(without_mark(&mut units[..usize.from(len)]), into)
@@ -711,7 +710,7 @@ local unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
             }
         }
     }
-    fail IoError.Other(i32.from(ERROR_SHARING_VIOLATION))
+    fail .Other(i32.from(ERROR_SHARING_VIOLATION))
 }
 
 local unsafe fn read(file: i32, into: &mut [u8]) -> Result<usize, IoError> {
@@ -805,7 +804,7 @@ local unsafe fn print(console: isize, bytes: &[u8]) -> Result<(), IoError> {
                 fail error(unsafe { last_error() })
             }
             if count == 0 {
-                fail IoError.NoProgress
+                fail .NoProgress
             }
             written += usize.from(count)
         }
@@ -1020,28 +1019,28 @@ pub unsafe fn last_error() -> u32 {
 /// The error a number of `GetLastError` stands for.
 pub fn error(code: u32) -> IoError {
     match code {
-        2 => IoError.NotFound,
-        3 => IoError.NotFound,
-        5 => IoError.NoPermission,
+        2 => .NotFound,
+        3 => .NotFound,
+        5 => .NoPermission,
         // A disk that is not written to.
-        19 => IoError.NoPermission,
+        19 => .NoPermission,
         // A right that the account lacks, as to make a link.
-        1314 => IoError.NoPermission,
-        39 => IoError.NoSpace,
-        80 => IoError.AlreadyExists,
-        109 => IoError.BrokenPipe,
-        112 => IoError.NoSpace,
+        1314 => .NoPermission,
+        39 => .NoSpace,
+        80 => .AlreadyExists,
+        109 => .BrokenPipe,
+        112 => .NoSpace,
         // A name with a character no name has, a path of no form, and one too long.
-        123 => IoError.InvalidPath,
-        145 => IoError.NotEmpty,
-        161 => IoError.InvalidPath,
-        183 => IoError.AlreadyExists,
-        206 => IoError.InvalidPath,
-        232 => IoError.BrokenPipe,
-        267 => IoError.NotAFolder,
+        123 => .InvalidPath,
+        145 => .NotEmpty,
+        161 => .InvalidPath,
+        183 => .AlreadyExists,
+        206 => .InvalidPath,
+        232 => .BrokenPipe,
+        267 => .NotAFolder,
         // A person's part of a disk is full.
-        1295 => IoError.NoSpace,
-        _ => IoError.Other(i32.wrapping_from(code)),
+        1295 => .NoSpace,
+        _ => .Other(i32.wrapping_from(code)),
     }
 }
 
@@ -1067,7 +1066,7 @@ test "a folder is listed and taken away by each path it has" fn{Fs}(
     let drive = &real.as_str()[..2]
     assert(Fs.list(heap, drive)? == Fs.list(heap, ".")?)
     Fs.remove_all(heap, &paths[4])?
-    assert(Fs.info("build/fs-listed") == Err(IoError.NotFound))
+    assert(Fs.info("build/fs-listed") == Err(.NotFound))
     Ok(())
 }
 
@@ -1084,7 +1083,7 @@ fn has_mark(path: &Str, mark: u32) -> bool {
 
 @when(test)
 fn write_text{Fs}(path: &Str, text: &Str) -> Result<(), IoError> {
-    let file = File.open(path, OpenMode.Write)?
+    let file = File.open(path, .Write)?
     defer file.move().close()
     file.write(text.as_bytes())
 }
@@ -1130,7 +1129,7 @@ test "a file keeps the mark that it is only to be read under its other name" fn{
                 Fs.remove(one)?
             },
         }
-        assert(Fs.info(one) == Err(IoError.NotFound))
+        assert(Fs.info(one) == Err(.NotFound))
         assert(has_mark(other, FILE_ATTRIBUTE_READONLY))
     }
 
@@ -1139,7 +1138,7 @@ test "a file keeps the mark that it is only to be read under its other name" fn{
     mut wide_one = new_wide_path(one)?
     assert(unsafe { kernel32.CreateHardLinkW(wide_one.start(), wide_other.start(), 0) } != 0)
     Fs.rename(one, other)?
-    assert(Fs.info(one) == Err(IoError.NotFound))
+    assert(Fs.info(one) == Err(.NotFound))
 
     // One that another holds stays as it is.
     mut wide = new_wide_path(other)?
@@ -1173,7 +1172,7 @@ test "a hidden file is written over and stays hidden" fn{Fs}(heap: Heap) -> Resu
         // One that is only to be read stays.
         give_mark(path, FILE_ATTRIBUTE_READONLY)
         let replaced: Result<(), IoError> = Fs.replace(heap, path, |_| Ok(()))
-        assert(replaced == Err(IoError.NoPermission))
+        assert(replaced == Err(.NoPermission))
         assert(Fs.info(path)?.size == 1)
         assert(Fs.list(heap, "build/fs-hidden")?.len() == 1)
     }
@@ -1181,7 +1180,7 @@ test "a hidden file is written over and stays hidden" fn{Fs}(heap: Heap) -> Resu
 }
 
 test "a device is no file" fn{Fs}() {
-    let device = FileInfo(kind: FileKind.Other, size: 0, modified: Time.from_unix(0, 0))
+    let device = FileInfo(kind: .Other, size: 0, modified: Time.from_unix(0, 0))
     assert(Fs.info("NUL") == Ok(device))
 }
 
@@ -1221,7 +1220,7 @@ local unsafe fn make_odd_name(folder: &Str) -> Result<(), IoError> {
     let len = folder.len()
     (&mut whole.as_mut_slice()[..len]).copy_from(folder.as_bytes())
     (&mut whole.as_mut_slice()[len..len + 4]).copy_from("/a_b".as_bytes())
-    let path = Str.from_bytes(&whole.as_slice()[..len + 4]) else { fail IoError.NotUtf8 }
+    let path = Str.from_bytes(&whole.as_slice()[..len + 4]) else { fail .NotUtf8 }
     mut wide = WidePath.as_written(path)
     wide.units[wide.len - 2] = 0xd800
     wide.lengthen()?
@@ -1243,6 +1242,6 @@ test "a name with half of a pair in it is listed as no text and taken away with 
     ]
     assert(Fs.list(heap, "build/fs-half")?.as_slice() == names.as_slice())
     Fs.remove_all(heap, "build/fs-half")?
-    assert(Fs.info("build/fs-half") == Err(IoError.NotFound))
+    assert(Fs.info("build/fs-half") == Err(.NotFound))
     Ok(())
 }

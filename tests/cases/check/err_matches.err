@@ -85,9 +85,6 @@ src/main.hype:57:16: error: `Sign` has no variant `Nothing`
 src/main.hype:57:32: error: `Sign.Below` has no fields, and is written with no `()`
     match a { .Nothing => { }, .Below(x) => { }, _ => { } }
                                ^^^^^^^^^
-src/main.hype:58:15: error: `.Zero` leaves out the enum, as a pattern alone may: a value is written with it, as `Shape.Circle`
-    let b = f(.Zero)
-              ^^^^^
 src/main.hype:64:21: error: `x` is already declared
     match a, b { x, x => { } }
                     ^

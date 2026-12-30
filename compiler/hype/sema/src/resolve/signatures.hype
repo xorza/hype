@@ -2,16 +2,13 @@
 
 use core.iter.DoubleEndedIterator
 use program.audience.audience_of_member
-use program.def.{Def, DefId, DefKind}
-use program.error.SemaError
-use program.error.effect_error.{EffectError, OperationWhy}
-use program.error.resolve_error.ResolveError
-use program.lazy.Lazy
+use program.def.{Def, DefId}
+use program.error.effect_error.OperationWhy
 use program.marker.MarkerKind
 use program.reported.Reported
 use program.result_source.{NO_SOURCES, result_of}
-use program.signature.{Arity, Signature}
-use program.ty.{TyId, TyKind}
+use program.signature.Signature
+use program.ty.TyId
 use program.types.{NO_EFFECTS, NO_POSITIONS}
 use program.used_effect.{operation_of, passed_effects}
 use resolve.Resolver
@@ -22,17 +19,16 @@ use resolve.intrinsics.intrinsic
 use resolve.markers.own_marker
 use resolve.types.ty
 use syntax.function.Function
-use syntax.node.{Asyncness, Linkage, Safety}
-use syntax.token.{TokenId, TokenKind}
+use syntax.token.TokenId
 use types.named_values.signature_with_values
-use types.open_fns.{DeclaredTypes, FromOf}
+use types.open_fns.DeclaredTypes
 
 /// What the declaration of a function states, read once.
 pub fn signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Reported> {
     match resolver.program.defs.signatures[def] {
         .Done(Ok(signature)) => {
             let settled = signature_with_values(resolver.program, def, signature)
-            resolver.program.defs.signatures[def] = Lazy.Done(Ok(settled))
+            resolver.program.defs.signatures[def] = .Done(Ok(settled))
             return Ok(settled)
         },
         .Done(Err(reported)) => fail reported,
@@ -42,14 +38,14 @@ pub fn signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repor
         .Pending => { },
     }
     let signature = resolver.read_of(def, |resolver| {
-        if resolver.program.defs[def].kind == DefKind.ExternLet {
+        if resolver.program.defs[def].kind == .ExternLet {
             variable_signature(resolver, def)
         } else {
             hold_head(resolver, def)
             read_signature(resolver, def)
         }
     })
-    resolver.program.defs.signatures[def] = Lazy.Done(signature)
+    resolver.program.defs.signatures[def] = .Done(signature)
     signature
 }
 
@@ -57,23 +53,23 @@ pub fn signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repor
 fn hold_head(resolver: &mut Resolver, def: DefId) {
     let Def(kind:, node:, ..) = resolver.program.defs[def]
     let Function(safety:, linkage:, name:, variadic:, ..) = resolver.function(node)
-    if kind == DefKind.ExternFn && safety == Safety.Safe {
-        let at = resolver.at_token(resolver.token_of(node, TokenKind.KwExtern))
-        resolver.error(SemaError.Resolve(ResolveError.SafeExtern(at))).drop()
+    if kind == .ExternFn && safety == .Safe {
+        let at = resolver.at_token(resolver.token_of(node, .KwExtern))
+        resolver.error(.Resolve(.SafeExtern(at))).drop()
     }
-    if kind == DefKind.Fn && variadic is Some(variadic) {
+    if kind == .Fn && variadic is Some(variadic) {
         let at = resolver.at_token(variadic)
-        resolver.error(SemaError.Resolve(ResolveError.VariadicOwn(at))).drop()
+        resolver.error(.Resolve(.VariadicOwn(at))).drop()
     }
     let generics = resolver.program.defs.generics[def]
-    if kind == DefKind.Fn && linkage == Linkage.Extern && !generics.is_empty() {
+    if kind == .Fn && linkage == .Extern && !generics.is_empty() {
         let at = resolver.at(resolver.program.defs.generic_params[generics.start()].node)
-        resolver.error(SemaError.Resolve(ResolveError.ExternGeneric(at))).drop()
+        resolver.error(.Resolve(.ExternGeneric(at))).drop()
     }
-    if (kind == DefKind.ExternFn || safety == Safety.Unsafe) &&
+    if (kind == .ExternFn || safety == .Unsafe) &&
             resolver.program.is_unsafe_refused(resolver.scope.module) {
         let at = resolver.at_token(name)
-        resolver.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
+        resolver.error(.Resolve(.UnsafeRefused(at))).drop()
     }
 }
 
@@ -84,28 +80,28 @@ fn variable_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, 
         .ExternLet(safety:, mutability:, ty: written, ..) => (safety:, mutability:, written:),
         _ => panic("a variable of a library is declared by itself"),
     }
-    if safety == Safety.Safe {
-        let at = resolver.at_token(resolver.token_of(node, TokenKind.KwExtern))
-        resolver.error(SemaError.Resolve(ResolveError.SafeExternLet(at))).drop()
+    if safety == .Safe {
+        let at = resolver.at_token(resolver.token_of(node, .KwExtern))
+        resolver.error(.Resolve(.SafeExternLet(at))).drop()
     }
     if resolver.program.is_unsafe_refused(resolver.scope.module) {
         let at = resolver.program.def_location(def)
-        resolver.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
+        resolver.error(.Resolve(.UnsafeRefused(at))).drop()
     }
     let audience = audience_of_member(resolver.program, def)
     let pointee = ty(resolver, written, audience)
     if !is_c_field(resolver, pointee) {
         let at = resolver.at(written)
-        fail resolver.error(SemaError.Resolve(ResolveError.ExternLetType(at)))
+        fail resolver.error(.Resolve(.ExternLetType(at)))
     }
     Ok(
         Signature(
             params: resolver.program.types.lists.intern(&[]),
-            ret: resolver.intern(TyKind.Ptr(mutability:, pointee:)),
+            ret: resolver.intern(.Ptr(mutability:, pointee:)),
             has_receiver: false,
-            safety: Safety.Unsafe,
-            asyncness: Asyncness.Plain,
-            arity: Arity.Fixed,
+            safety: .Unsafe,
+            asyncness: .Plain,
+            arity: .Fixed,
             effects: NO_EFFECTS,
             result_from: NO_SOURCES,
             given: NO_POSITIONS,
@@ -147,7 +143,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
     for nth in 0..count {
         let marker = resolver.nth(attributes, nth)
         match MarkerKind.of(resolver.program, file, marker) {
-            .Intrinsic => is_intrinsic = function.kind == DefKind.Fn && linkage == Linkage.Own,
+            .Intrinsic => is_intrinsic = function.kind == .Fn && linkage == .Own,
             .Own => own_marker(resolver, def, function.node, marker),
             // What it takes and gives is not known under a marker that is not.
             .Unknown => unsupported = Err(resolver.assert_reported()),
@@ -161,7 +157,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
     if operation_of is Some(_) && !used_effects.is_empty() {
         let at = resolver.at(resolver.nth(used_effects, 0))
         let why = OperationWhy.Uses
-        resolver.error(SemaError.Effect(EffectError.OperationForm(why:, at:))).drop()
+        resolver.error(.Effect(.OperationForm(why:, at:))).drop()
     }
     mut receiver: Result<bool, Reported> = Ok(false)
     mut tys = Vec<TyId>.new(resolver.program.heap)
@@ -185,7 +181,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
             (!is_receiver(resolver, ty, self_ty)).then(|| resolver.at(written))
         }
         receiver = match at {
-            Some(at) => Err(resolver.error(SemaError.Resolve(ResolveError.Receiver(at)))),
+            Some(at) => Err(resolver.error(.Resolve(.Receiver(at)))),
             None => match receiver {
                 Ok(_) => Ok(true),
                 Err(reported) => Err(reported),
@@ -195,7 +191,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
     let returned = Returned(ret:, from:)
     let ret = match ret {
         Some(ret) => ty(resolver, ret, audience),
-        None => resolver.intern(TyKind.Unit),
+        None => resolver.intern(.Unit),
     }
     let has_receiver = receiver?
     let of = result_of(resolver.program, def, has_receiver)
@@ -210,8 +206,8 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
         safety:,
         asyncness:,
         arity: match variadic {
-            Some(_) => Arity.Variadic,
-            None => Arity.Fixed,
+            Some(_) => .Variadic,
+            None => .Fixed,
         },
         effects:,
         result_from: NO_SOURCES,
@@ -227,9 +223,9 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
         effects: &passed,
         tys: &tys,
         of: match of, self_of {
-            .Operation, _ => FromOf.Operation,
-            .Method, Some(.Trait | .Impl(..)) => FromOf.Trait,
-            _, _ => FromOf.Function,
+            .Operation, _ => .Operation,
+            .Method, Some(.Trait | .Impl(..)) => .Trait,
+            _, _ => .Function,
         },
     )
     let named = named_sources(resolver, from, params_named)?
@@ -237,7 +233,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
     signature.result_from = held_sources(resolver, from, named.move(), written)?
     // An impl's function is held to its trait's, which says whether it needs a word, and an `extern`
     // one takes no reference.
-    if linkage == Linkage.Own && !(self_of is Some(.Impl(..))) {
+    if linkage == .Own && !(self_of is Some(.Impl(..))) {
         reports_several(resolver, params, listed, returned, signature.result_from).drop()
     }
     if is_intrinsic {
@@ -260,7 +256,7 @@ fn param_names(resolver: &mut Resolver, names: &[Option<TokenId>]) {
             if resolver.symbol(first) == name {
                 let at = resolver.at_token(token)
                 let first = resolver.at_token(first)
-                resolver.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
+                resolver.error(.Resolve(.Redeclared(at:, first:))).drop()
                 break
             }
         }

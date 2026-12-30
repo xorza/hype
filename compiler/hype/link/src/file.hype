@@ -56,7 +56,7 @@ pub fn joined_len(lens: &[usize]) -> Result<usize, LinkError> {
         sum += *len
     }
     if sum >= LEN_END {
-        fail LinkError.TooLarge
+        fail .TooLarge
     }
     Ok(sum)
 }
@@ -202,8 +202,8 @@ test "a length is under 0xffff_fff0" fn() {
     assert(joined_len(&[]) == Ok(0))
     assert(joined_len(&[0xffff_ffef]) == Ok(0xffff_ffef))
     assert(joined_len(&[0xffff_0000, 0xffef]) == Ok(0xffff_ffef))
-    assert(joined_len(&[0xffff_0000, 0xfff0]) == Err(LinkError.TooLarge))
-    assert(joined_len(&[0xffff_ffff_ffff, 1]) == Err(LinkError.TooLarge))
+    assert(joined_len(&[0xffff_0000, 0xfff0]) == Err(.TooLarge))
+    assert(joined_len(&[0xffff_ffff_ffff, 1]) == Err(.TooLarge))
 }
 
 /// The examples of the DWARF 5 standard, its tables 7.7 and 7.8, and the ends of 64 bits.

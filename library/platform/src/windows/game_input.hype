@@ -1,10 +1,9 @@
 //! What is used of GameInput 4, by the names of `GameInput.h`, whose license is in `LICENSE-GameInput`. It is no part of Windows: a program
 //! has it by Microsoft's installer or brings `GameInputRedist.dll`.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 use windows.advapi32
 use windows.advapi32.RegGetValueW
 use windows.ole32.GUID

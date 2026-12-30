@@ -4,15 +4,12 @@
 
 use any_reg.AnyReg
 use collections.id.Id
-use extension.Extension
 use machine.{Machine, Mem, Start}
 use names.{Named, Names}
 use reg.Reg
 use runtime.{EXIT_PANIC, LINE_LEN_SIZE, NOT_MOVED, STDERR, run}
 use target.platform.Os
-use width.Width
 use x86_64.assembler.X64Assembler
-use x86_64.inst.{BinaryOp, Cond}
 use x86_64.reg.{R12, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI}
 use x86_64.runtime.{floor, linux, windows}
 
@@ -50,9 +47,9 @@ impl Runtime {
                 linux.move_addresses(self.asm, self.names.moved(), not_moved)
                 linux.started(self.asm)
                 self.asm.address_of(RBX, words)
-                self.asm.store(Width.X, RAX, Mem(base: RBX, offset: 0))
-                self.asm.store(Width.X, RCX, Mem(base: RBX, offset: 8))
-                self.asm.store(Width.X, RDX, Mem(base: RBX, offset: 16))
+                self.asm.store(.X, RAX, Mem(base: RBX, offset: 0))
+                self.asm.store(.X, RCX, Mem(base: RBX, offset: 8))
+                self.asm.store(.X, RDX, Mem(base: RBX, offset: 16))
             },
             .Macos => panic("no code is written for macOS on x86-64"),
             .Windows => {
@@ -67,7 +64,7 @@ impl Runtime {
             },
             .Library(main) => linux.start_library(self.asm, self.names, main),
         }
-        if self.system == Os.Linux {
+        if self.system == .Linux {
             self.asm.code.bind(not_moved)
             self.end_told(NOT_MOVED)
         }
@@ -98,7 +95,7 @@ impl Runtime {
 
     /// Leaves the line at `rdi` in the two registers that it is printed from, which a call keeps.
     fn read_line(self: &mut Self) {
-        self.asm.load(Width.W, Extension.Zero, LEN, Mem(base: RDI, offset: 0))
+        self.asm.load(.W, .Zero, LEN, Mem(base: RDI, offset: 0))
         self.asm.address(BYTES, Mem(base: RDI, offset: i64.from(LINE_LEN_SIZE)))
     }
 
@@ -170,11 +167,11 @@ impl Runtime {
             .Windows => windows.write_error(self.asm, self.names, BYTES, LEN),
         }
         // A failure is a number below zero, and no byte written would be asked for ever.
-        self.asm.arith_imm(BinaryOp.Cmp, RAX, 0)
-        self.asm.branch_if(Cond.Le, done)
-        self.asm.arith(BinaryOp.Add, BYTES, RAX)
-        self.asm.arith(BinaryOp.Sub, LEN, RAX)
-        self.asm.branch_if(Cond.Ne, more)
+        self.asm.arith_imm(.Cmp, RAX, 0)
+        self.asm.branch_if(.Le, done)
+        self.asm.arith(.Add, BYTES, RAX)
+        self.asm.arith(.Sub, LEN, RAX)
+        self.asm.branch_if(.Ne, more)
         self.asm.code.bind(done)
     }
 

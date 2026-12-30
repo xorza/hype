@@ -1,6 +1,6 @@
 //! A file as the directory of a zip says it, and what is held to that where the file itself is.
 
-use archive_error.{ArchiveError, Unsupported}
+use archive_error.ArchiveError
 use compress.crc32.Crc32
 use entry.EARLIEST
 use std.date.Date
@@ -61,14 +61,14 @@ impl Listed {
             fail wrong
         }
         if number(bytes, at + 8, 2) & LOCKED != 0 {
-            fail ArchiveError.Unsupported(Unsupported.Encrypted)
+            fail .Unsupported(.Encrypted)
         }
         let method = number(bytes, at + 10, 2)
         let packing = match method {
             0 => Packing.Stored,
-            8 => Packing.Deflate,
-            93 => Packing.Zstd,
-            _ => fail ArchiveError.Unsupported(Unsupported.Method),
+            8 => .Deflate,
+            93 => .Zstd,
+            _ => fail .Unsupported(.Method),
         }
 
         let raw_name = &bytes[at + LISTED_LEN..at + LISTED_LEN + name_len]
@@ -79,7 +79,7 @@ impl Listed {
         let packed_len = wide.number(number(bytes, at + 20, 4)) else { fail wrong }
         let from = wide.number(number(bytes, at + 42, 4)) else { fail wrong }
         if number(bytes, at + 34, 2) != 0 {
-            fail ArchiveError.Unsupported(Unsupported.SeveralDisks)
+            fail .Unsupported(.SeveralDisks)
         }
         if packing is .Stored && packed_len != len {
             fail wrong
@@ -91,9 +91,9 @@ impl Listed {
         let has_folders_name = raw_name.ends_with("/".as_bytes())
         let kind = match mode & 0o170000 {
             0o100000 | 0 => if has_folders_name { ListedKind.Folder } else { ListedKind.File },
-            0o040000 => ListedKind.Folder,
-            0o120000 => ListedKind.Link,
-            _ => fail ArchiveError.Unsupported(Unsupported.EntryKind),
+            0o040000 => .Folder,
+            0o120000 => .Link,
+            _ => fail .Unsupported(.EntryKind),
         }
         if has_folders_name != (kind is .Folder) || kind is .Folder && len > 0 {
             fail wrong

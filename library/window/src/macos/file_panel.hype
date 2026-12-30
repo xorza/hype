@@ -1,11 +1,9 @@
 //! The system's dialogs for files, each a sheet before its window.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.mem.{replace, size_of}
 use core.target
-use core.target.Os
-use event.Event
 use file_dialog.FileDialog
 use macos.drag.paths_of
 use macos.mac_windows.in_pool
@@ -157,6 +155,6 @@ unsafe fn tell(state: *mut State, view: Id, panel: Id, is_chosen: bool) {
         } else {
             paths_of(heap, methods, (ask.URLs.call)(panel, ask.URLs.name))
         }
-        (*state).inbox.events.push_back(Event.FilesChosen(window:, paths: paths.move()))
+        (*state).inbox.events.push_back(.FilesChosen(window:, paths: paths.move()))
     }
 }

@@ -4,7 +4,7 @@ use actions.asked.Asked
 use actions.form.{Rewritten, TestForm}
 use actions.rewrite.Rewrite
 use actions.slot.JOINED
-use sema.code.tested.{Binding, guards_alike}
+use sema.code.tested.guards_alike
 use syntax.node.NodeId
 
 pub fn join_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
@@ -16,8 +16,7 @@ pub fn join_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
         _ => return None,
     }
     let (condition: second, then:) = alone(&form, inner)?
-    if !guards_alike(form.code, first, Binding.Kept) ||
-            !guards_alike(form.code, second, Binding.Kept) {
+    if !guards_alike(form.code, first, .Kept) || !guards_alike(form.code, second, .Kept) {
         return None
     }
     mut written = Rewritten.new(&form)

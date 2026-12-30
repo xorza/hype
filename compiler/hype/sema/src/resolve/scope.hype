@@ -5,7 +5,7 @@ use program.def.DefId
 use program.error.resolve_error.ResolveError
 use program.generic_param.own_args
 use program.goal.self_arg
-use program.impl_block.{ImplId, Owner, OwnerRef}
+use program.impl_block.{ImplId, OwnerRef}
 use program.instance.{Instance, specialized}
 use program.local.Local
 use program.module.ModuleId
@@ -30,8 +30,8 @@ impl TooEarly {
     /// The error at `at`, where what names it is a type that is kept.
     pub fn error(self: Self, at: Location) -> ResolveError {
         match self {
-            .Assoc => ResolveError.DefaultInHeader(at),
-            .Value => ResolveError.ValueInHeader(at),
+            .Assoc => .DefaultInHeader(at),
+            .Value => .ValueInHeader(at),
         }
     }
 }
@@ -134,15 +134,15 @@ impl Scope {
             _ if program.is_marker(def) => None,
             .Module => None,
             .Impl(block) => block_self(program, block),
-            .Trait(..) => Some(Ok(SelfOf.Trait)),
+            .Trait(..) => Some(Ok(.Trait)),
             .Struct(owner) => Some(match own_args(program, owner) {
-                Some(args) => Ok(SelfOf.Ty(OwnerRef(owner: Owner.Adt(owner), args:))),
+                Some(args) => Ok(.Ty(OwnerRef(owner: .Adt(owner), args:))),
                 None => Err(program.assert_reported()),
             }),
             .Body(..) => panic("a closure is checked with its body"),
         }
-        scope.reading = Some(BoundsOf.Def(def))
-        scope.env = program.env_of(BoundsOf.Def(declared), program.defs.bounds[declared])
+        scope.reading = Some(.Def(def))
+        scope.env = program.env_of(.Def(declared), program.defs.bounds[declared])
         scope.generic_scope = program.defs.generics[declared]
         scope.instance_args = instance_args
         scope
@@ -153,8 +153,8 @@ impl Scope {
     pub fn of_impl(program: &Program, block: ImplId) -> Scope {
         mut scope = Scope.of_module(program, program.defs.impls[block].module)
         scope.known = condition_of_impl(program, block)
-        scope.reading = Some(BoundsOf.Impl(block))
-        scope.env = program.env_of(BoundsOf.Impl(block), program.defs.impl_bounds[block])
+        scope.reading = Some(.Impl(block))
+        scope.env = program.env_of(.Impl(block), program.defs.impl_bounds[block])
         scope.generic_scope = program.defs.impl_generics[block]
         scope
     }
@@ -252,11 +252,11 @@ fn block_self(program: &Program, block: ImplId) -> Option<Result<SelfOf, Reporte
     match program.defs.impls[block].of {
         .Ty(target: .Done(target), ..) => match target {
             Ok(OwnerRef(owner: .Effect(..), ..)) => None,
-            Ok(each) => Some(Ok(SelfOf.Ty(each))),
+            Ok(each) => Some(Ok(.Ty(each))),
             Err(reported) => Some(Err(reported)),
         },
         .Trait(header: .Done(header), ..) => Some(match header {
-            Ok(header) => Ok(SelfOf.Impl(self_arg(program, header))),
+            Ok(header) => Ok(.Impl(self_arg(program, header))),
             Err(reported) => Err(reported),
         }),
         // What is read before every header asks for no `Self`.

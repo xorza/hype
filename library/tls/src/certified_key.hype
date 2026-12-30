@@ -7,7 +7,7 @@ use core.mem.wipe
 use msgs.base.{MaybeEmpty, PayloadU24}
 use msgs.handshake.{CertificateChain, CertificateDer}
 use pki_types.pem
-use pki_types.pem.{SectionKind, SliceIter}
+use pki_types.pem.SliceIter
 use provider.sign.SigningKey
 use webpki.cert.Cert
 use webpki.test_pki.{Party, authority, pem_of}
@@ -48,23 +48,23 @@ impl CertifiedKey {
     ) -> Result<CertifiedKey, KeyError> {
         mut chain = Vec<PayloadU24<MaybeEmpty>>.new(heap)
         for section in SliceIter.new(heap, certificates) {
-            mut section = section.move() catch error { fail KeyError.Pem(error) }
-            if section.kind == SectionKind.Certificate {
+            mut section = section.move() catch error { fail .Pem(error) }
+            if section.kind == .Certificate {
                 chain.push(CertificateDer(bytes: section.der.move()))
             } else {
                 wipe(&mut section.der)
             }
         }
         for section in SliceIter.new(heap, key) {
-            mut section = section.move() catch error { fail KeyError.Pem(error) }
-            if section.kind != SectionKind.Certificate {
+            mut section = section.move() catch error { fail .Pem(error) }
+            if section.kind != .Certificate {
                 let key = SigningKey.parse(section.kind, &section.der)
                 wipe(&mut section.der)
-                let key = key.move() else { fail KeyError.PrivateKey }
+                let key = key.move() else { fail .PrivateKey }
                 return CertifiedKey.new(chain.move(), key.move())
             }
         }
-        fail KeyError.NoPrivateKey
+        fail .NoPrivateKey
     }
 
     /// `certificates` are each in DER, the end's own first, and `key` the private key by PKCS #8.
@@ -77,21 +77,21 @@ impl CertifiedKey {
         for certificate in certificates {
             chain.push(CertificateDer(bytes: Vec.from_slice(heap, *certificate)))
         }
-        let key = SigningKey.parse(SectionKind.PrivateKey, key) else { fail KeyError.PrivateKey }
+        let key = SigningKey.parse(.PrivateKey, key) else { fail .PrivateKey }
         CertifiedKey.new(chain.move(), key.move())
     }
 
     /// Verify the consistency of this `CertifiedKey`'s public and private keys.
     fn new(cert: CertificateChain, key: SigningKey) -> Result<CertifiedKey, KeyError> {
         if cert.is_empty() {
-            fail KeyError.NoCertificate
+            fail .NoCertificate
         }
         {
             let end_entity = Cert.from_der(&cert[0].bytes) catch error {
-                fail KeyError.Certificate(CertificateError.of(error))
+                fail .Certificate(CertificateError.of(error))
             }
             if !key.is_of(end_entity.spki) {
-                fail KeyError.KeyMismatch
+                fail .KeyMismatch
             }
         }
         Ok(CertifiedKey(cert: cert.move(), key: key.move()))
@@ -127,16 +127,16 @@ test "a certificate and its key are read from a text, in any order" fn(heap: Hea
     assert(certified.cert.len() == 2)
     assert(certified.cert[0].bytes == of_party)
 
-    assert(error(&key, &key) == KeyError.NoCertificate)
-    assert(error(&certificate, &certificate) == KeyError.NoPrivateKey)
+    assert(error(&key, &key) == .NoCertificate)
+    assert(error(&certificate, &certificate) == .NoPrivateKey)
     let encrypted = pem_of(heap, "ENCRYPTED PRIVATE KEY", &[0x30, 0])
-    assert(error(&certificate, &encrypted) == KeyError.NoPrivateKey)
+    assert(error(&certificate, &encrypted) == .NoPrivateKey)
     let other = pem_of(heap, "PRIVATE KEY", &Party.new(heap, "server", 3).pkcs8(heap))
-    assert(error(&certificate, &other) == KeyError.KeyMismatch)
+    assert(error(&certificate, &other) == .KeyMismatch)
     let bad = pem_of(heap, "PRIVATE KEY", &[0x30, 0])
-    assert(error(&certificate, &bad) == KeyError.PrivateKey)
-    let unreadable = KeyError.Certificate(CertificateError.BadEncoding)
+    assert(error(&certificate, &bad) == .PrivateKey)
+    let unreadable = KeyError.Certificate(.BadEncoding)
     assert(error(&pem_of(heap, "CERTIFICATE", &[0x30, 0]), &key) == unreadable)
     let cut = &key.as_str()[..key.len() - 10]
-    assert(error(&certificate, cut) == KeyError.Pem(pem.Error.MissingSectionEnd))
+    assert(error(&certificate, cut) == .Pem(.MissingSectionEnd))
 }

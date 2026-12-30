@@ -1,11 +1,11 @@
 //! What a program of a test is given in files. One that is not there, or is wrong, ends the program: in a test that is the fault
 //! of who runs it.
 
-use std.fs.{File, Fs, OpenMode}
+use std.fs.{File, Fs}
 use tls.certified_key.CertifiedKey
 
 export fn read_file{Fs}(heap: Heap, path: &Str) -> Vec<u8> {
-    let file = File.open{Fs}(path, OpenMode.Read) catch why { panic("${path}: ${why}") }
+    let file = File.open{Fs}(path, .Read) catch why { panic("${path}: ${why}") }
     defer file.move().close{Fs}()
     file.read_all{Fs}(heap) catch why { panic("${path}: ${why}") }
 }

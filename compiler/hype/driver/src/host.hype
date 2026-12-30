@@ -2,24 +2,24 @@
 
 use core.target
 use std.fs.Fs
-use target.platform.{Arch, Libc, Os, Target}
+use target.platform.{Arch, Os, Target}
 
 /// What a program is built for where nothing is said: what the compiler was, with the C library that this machine has.
 pub fn host{Fs}() -> Target {
     let arch = match target.arch {
         .Aarch64 => Arch.Aarch64,
-        .X86_64 => Arch.X86_64,
+        .X86_64 => .X86_64,
     }
     let os = match target.os {
         .Linux => Os.Linux,
-        .Macos => Os.Macos,
-        .Windows => Os.Windows,
+        .Macos => .Macos,
+        .Windows => .Windows,
     }
-    let usual = Target(arch:, os:, libc: Libc.Usual)
-    if os != Os.Linux {
+    let usual = Target(arch:, os:, libc: .Usual)
+    if os != .Linux {
         return usual
     }
-    one_of(usual, Target(arch:, os:, libc: Libc.Musl), |target| {
+    one_of(usual, Target(arch:, os:, libc: .Musl), |target| {
         let loader = target.loader() else { panic("one for Linux has a loader") }
         Fs.info(loader) is Ok(_)
     })
@@ -31,10 +31,10 @@ fn one_of(usual: Target, other: Target, is_there: &fn(Target) -> bool) -> Target
 }
 
 test "a program is for musl where that alone is there" {
-    let usual = Target(arch: Arch.X86_64, os: Os.Linux, libc: Libc.Usual)
-    let musl = Target(arch: Arch.X86_64, os: Os.Linux, libc: Libc.Musl)
+    let usual = Target(arch: .X86_64, os: .Linux, libc: .Usual)
+    let musl = Target(arch: .X86_64, os: .Linux, libc: .Musl)
     assert(one_of(usual, musl, |_| true) == usual)
     assert(one_of(usual, musl, |_| false) == usual)
-    assert(one_of(usual, musl, |target| target.libc == Libc.Usual) == usual)
-    assert(one_of(usual, musl, |target| target.libc == Libc.Musl) == musl)
+    assert(one_of(usual, musl, |target| target.libc == .Usual) == usual)
+    assert(one_of(usual, musl, |target| target.libc == .Musl) == musl)
 }

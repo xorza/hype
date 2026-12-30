@@ -1,10 +1,9 @@
 //! A request on macOS is a signal, which the poller tells of. Its handler does nothing where somebody listens, and is
 //! there so that the system does not end the program. An ignored signal would stay so in a child.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use platform.macos.end_by
 use platform.posix.{SIG_IGN, STOPS}
 use platform.signals.{action_of, set_action, set_handler}

@@ -34,7 +34,7 @@ pub fn of_f16(value: f32) -> Parts {
 
 /// Writes an `f16`, given as the `f32` that has its number, as `Show` does.
 export fn show_f16(value: f32, out: &mut Writer) {
-    show_shortest(of_f16(value), 0, Fill.Spaces, out)
+    show_shortest(of_f16(value), 0, .Spaces, out)
 }
 
 pub fn of_f32(value: f32) -> Parts {
@@ -313,7 +313,7 @@ impl Split {
         for nth in 0..precision {
             // No digit after it is but zero.
             if left.rest.is_zero() {
-                return Rounding.Down
+                return .Down
             }
             let digit = left.next_digit()
             if digit != 9 {
@@ -344,7 +344,7 @@ impl Parts {
         match self {
             .Number(is_negative:, of:) => return Some((is_negative:, of:)),
             .Infinite(is_negative) => {
-                show_sign(is_negative, width, 3, Fill.Spaces, out)
+                show_sign(is_negative, width, 3, .Spaces, out)
                 out.put("inf")
             },
             .NotANumber => {

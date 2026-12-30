@@ -244,17 +244,17 @@ local comptime IMM_END: u64 = 1 << 24
 
 /// `mov rd, rm`.
 local fn mov(rd: Reg, rm: Reg) -> Inst {
-    Inst.Binary(width: Width.X, op: BinaryOp.Orr, rd:, rn: ZR, rm:)
+    Inst.Binary(width: .X, op: .Orr, rd:, rn: ZR, rm:)
 }
 
 /// `cmp rn, rm`: the flags of `rn - rm`.
 local fn cmp(rn: Reg, rm: Reg) -> Inst {
-    Inst.Binary(width: Width.X, op: BinaryOp.Subs, rd: ZR, rn:, rm:)
+    Inst.Binary(width: .X, op: .Subs, rd: ZR, rn:, rm:)
 }
 
 /// `cmp rn, #imm`.
 local fn cmp_imm(rn: Reg, imm: u64) -> Inst {
-    Inst.Imm(width: Width.X, op: ImmOp.Subs, rd: ZR, rn:, imm:)
+    Inst.Imm(width: .X, op: .Subs, rd: ZR, rn:, imm:)
 }
 
 /// `rd` is the low `bits` bits of `rn`, the rest filled as `extension` says: `sbfx` and
@@ -266,7 +266,7 @@ local fn extend(extension: Extension, rd: Reg, rn: Reg, bits: u64) -> Inst {
 
 /// `asr rd, rn, #63`: every bit is the sign of `rn`.
 local fn sign_of(rd: Reg, rn: Reg) -> Inst {
-    Inst.Bitfield(extension: Extension.Sign, rd:, rn:, immr: 63, imms: 63)
+    Inst.Bitfield(extension: .Sign, rd:, rn:, immr: 63, imms: 63)
 }
 
 /// Whether a load or a store of `bytes` reaches `offset` from its base by itself.
@@ -310,10 +310,10 @@ impl ImmOp {
     /// The one that adds where this takes away.
     local fn turned(self: Self) -> Self {
         match self {
-            .Add => ImmOp.Sub,
-            .Adds => ImmOp.Subs,
-            .Sub => ImmOp.Add,
-            .Subs => ImmOp.Adds,
+            .Add => .Sub,
+            .Adds => .Subs,
+            .Sub => .Add,
+            .Subs => .Adds,
         }
     }
 }
@@ -365,36 +365,36 @@ impl Cond {
     /// The one that holds of two words as this one of a function in the form does.
     local fn of(cond: inst.Cond) -> Self {
         match cond {
-            .Eq => Cond.Eq,
-            .Ne => Cond.Ne,
-            .Lt => Cond.Lt,
-            .Le => Cond.Le,
-            .Gt => Cond.Gt,
-            .Ge => Cond.Ge,
-            .Below => Cond.Lo,
-            .BelowEq => Cond.Ls,
-            .Above => Cond.Hi,
-            .AboveEq => Cond.Hs,
+            .Eq => .Eq,
+            .Ne => .Ne,
+            .Lt => .Lt,
+            .Le => .Le,
+            .Gt => .Gt,
+            .Ge => .Ge,
+            .Below => .Lo,
+            .BelowEq => .Ls,
+            .Above => .Hi,
+            .AboveEq => .Hs,
         }
     }
 
     /// The one that holds exactly where this does not.
     local fn negated(self: Self) -> Self {
         match self {
-            .Eq => Cond.Ne,
-            .Ne => Cond.Eq,
-            .Hs => Cond.Lo,
-            .Lo => Cond.Hs,
-            .Mi => Cond.Pl,
-            .Pl => Cond.Mi,
-            .Vs => Cond.Vc,
-            .Vc => Cond.Vs,
-            .Hi => Cond.Ls,
-            .Ls => Cond.Hi,
-            .Ge => Cond.Lt,
-            .Lt => Cond.Ge,
-            .Gt => Cond.Le,
-            .Le => Cond.Gt,
+            .Eq => .Ne,
+            .Ne => .Eq,
+            .Hs => .Lo,
+            .Lo => .Hs,
+            .Mi => .Pl,
+            .Pl => .Mi,
+            .Vs => .Vc,
+            .Vc => .Vs,
+            .Hi => .Ls,
+            .Ls => .Hi,
+            .Ge => .Lt,
+            .Lt => .Ge,
+            .Gt => .Le,
+            .Le => .Gt,
         }
     }
 
@@ -433,11 +433,11 @@ impl FpWidth {
     /// That of a value stored in `size` bytes.
     local fn of(size: u64) -> Self {
         match size {
-            1 => FpWidth.B,
-            2 => FpWidth.H,
-            4 => FpWidth.S,
-            8 => FpWidth.D,
-            16 => FpWidth.Q,
+            1 => .B,
+            2 => .H,
+            4 => .S,
+            8 => .D,
+            16 => .Q,
             _ => panic("a register holds up to 16 bytes"),
         }
     }
@@ -511,7 +511,7 @@ impl Inst {
             .AddToBase(rd:, rn:, rm:) => 0x8b20_6000 | or_zr(rm) << 16 | or_sp(rn) << 5 | or_sp(rd),
             .Binary(width:, op:, rd:, rn:, rm:) => {
                 if op is .Smulh | .Umulh {
-                    assert(width == Width.X)
+                    assert(width == .X)
                 }
                 let word: u64 = match op {
                     .Add => 0x0b00_0000,
@@ -582,7 +582,7 @@ impl Inst {
                 0xfa40_0800 | imm << 16 | cond.number() << 12 | or_zr(rn) << 5 | nzcv
             },
             .Load(width:, extension:, rt:, base:, offset:) => {
-                let is_signed = extension == Extension.Sign
+                let is_signed = extension == .Sign
                 let word: u64 = match width {
                     .B => if is_signed { 0x3980_0000 } else { 0x3940_0000 },
                     .H => if is_signed { 0x7980_0000 } else { 0x7940_0000 },
@@ -601,7 +601,7 @@ impl Inst {
                 word | scaled(offset, width.bytes()) | moved(rt, base)
             },
             .LoadAt(width:, extension:, rt:, base:, index:, is_scaled:) => {
-                let is_signed = extension == Extension.Sign
+                let is_signed = extension == .Sign
                 let word: u64 = match width {
                     .B => if is_signed { 0x38a0_0000 } else { 0x3860_0000 },
                     .H => if is_signed { 0x78a0_0000 } else { 0x7860_0000 },

@@ -4,7 +4,7 @@ use declared_text.docs_of
 use fmt.format_tree
 use fmt.use_run.UseRun
 use program_of_tests.TestProgram
-use sema.program.module.{Entity, ModuleId}
+use sema.program.module.ModuleId
 use sema.program.use_path.used_path
 use source.source_file.FileId
 use source.span.Span
@@ -154,6 +154,6 @@ test "a package that is named twice is written by its first name" fn(heap: Heap)
     let (own:, other:) = (own: of(main), other: of(far))
     let name = program.symbols.intern("again")
     program.add_dependency(own, name, other)
-    let path = used_path(&program, main, Entity.Module(far)) else { panic("it depends on it") }
+    let path = used_path(&program, main, .Module(far)) else { panic("it depends on it") }
     assert(path.as_str() == "other.far")
 }

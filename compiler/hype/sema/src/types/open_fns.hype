@@ -5,14 +5,13 @@ use collections.id.Id
 use core.mem.replace
 use program.Program
 use program.adt_region.{is_in_doubt, region_count}
-use program.generic_param.{GenericKind, TyDefault}
-use program.goal.Bounds
+use program.generic_param.TyDefault
 use program.impl_block.{ImplOf, OwnerRef}
 use program.impl_index.ImplIndex
 use program.lazy.Lazy
 use program.result_source.{ResultOf, ResultSource, is_by_rule, sources_meant}
 use program.trait_ref.{Stated, StatedBound, TraitRef}
-use program.ty.{ArgsId, FnHead, FnSources, FnTy, OpenFn, TyId, TysId}
+use program.ty.{ArgsId, FnHead, FnTy, OpenFn, TyId, TysId}
 use program.types.{NO_ARGS, NO_POSITIONS}
 use program.used_effect.fn_written_count
 use types.closure.{given_params_through, given_through, subst_tys}
@@ -31,7 +30,7 @@ pub struct DeclaredTypes {
 impl DeclaredTypes {
     /// Of a `fn` type.
     pub fn of_fn(params: &[TyId], ret: TyId) -> Self {
-        DeclaredTypes(params:, ret:, of: ResultOf.Function, self_of: FromOf.Function)
+        DeclaredTypes(params:, ret:, of: .Function, self_of: .Function)
     }
 }
 
@@ -73,12 +72,12 @@ pub fn fault_of(
     let DeclaredTypes(params:, ret:, of:, self_of:) = types
     let is_ret_in_doubt = is_in_doubt(program, ret)
     if !is_ret_in_doubt && region_count(program, ret) == 0 {
-        return Some(FromFault.NoResult)
+        return Some(.NoResult)
     }
     for nth in 0..sources.len() {
         let param = sources[nth].param()
         // What is passed for an effect is a reference, and what a trait's `self` holds is its impl's.
-        let is_of_trait = param == 0 && self_of == FromOf.Trait && of == ResultOf.Method
+        let is_of_trait = param == 0 && self_of == .Trait && of == .Method
         if param >= params.len() || is_of_trait {
             continue
         }
@@ -87,7 +86,7 @@ pub fn fault_of(
             _, _ => params[param],
         }
         if !may_refer(program, ty) {
-            return Some(FromFault.NoReference(nth:, ty:))
+            return Some(.NoReference(nth:, ty:))
         }
     }
     let is_known = !is_ret_in_doubt &&
@@ -110,7 +109,7 @@ pub fn settled_fn(program: &mut Program, open: FnTy, written: Id<OpenFn>) -> FnT
     let sources = match named {
         Some(sources) => sources,
         None => {
-            let meant = sources_meant(program, types.params, ret, ResultOf.Function)
+            let meant = sources_meant(program, types.params, ret, .Function)
             program.types.result_sources.intern(&meant)
         },
     }
@@ -120,7 +119,7 @@ pub fn settled_fn(program: &mut Program, open: FnTy, written: Id<OpenFn>) -> FnT
     FnTy(
         head: FnHead(
             asyncness: open.head.asyncness,
-            result_from: FnSources.Settled(sources),
+            result_from: .Settled(sources),
             threads: open.head.threads,
         ),
         params: open.params,
@@ -132,17 +131,13 @@ pub fn settled_fn(program: &mut Program, open: FnTy, written: Id<OpenFn>) -> FnT
 
 /// `ty` with each `fn` in it settled.
 pub fn settled(program: &mut Program, ty: TyId) -> TyId {
-    if program.types.facts(ty).has_open_sources {
-        subst(program, ty, NO_ARGS, Bounds.Open)
-    } else {
-        ty
-    }
+    if program.types.facts(ty).has_open_sources { subst(program, ty, NO_ARGS, .Open) } else { ty }
 }
 
 fn settled_tys(program: &mut Program, tys: TysId) -> TysId {
     let types = &program.types
     if types.lists[tys].iter().any(|ty| types.facts(*ty).has_open_sources) {
-        subst_tys(program, tys, NO_ARGS, Bounds.Open)
+        subst_tys(program, tys, NO_ARGS, .Open)
     } else {
         tys
     }
@@ -150,7 +145,7 @@ fn settled_tys(program: &mut Program, tys: TysId) -> TysId {
 
 fn settled_args(program: &mut Program, args: ArgsId) -> ArgsId {
     if program.types.args_facts(args).has_open_sources {
-        subst_args(program, args, NO_ARGS, Bounds.Open)
+        subst_args(program, args, NO_ARGS, .Open)
     } else {
         args
     }
@@ -177,11 +172,11 @@ pub fn settle_fns(program: &mut Program) {
         let of = match program.defs.impls[block].of {
             .Ty(mark:, target: .Done(Ok(target))) => {
                 let args = settled_args(program, target.args)
-                ImplOf.Ty(mark:, target: Lazy.Done(Ok(OwnerRef(owner: target.owner, args:))))
+                ImplOf.Ty(mark:, target: .Done(Ok(OwnerRef(owner: target.owner, args:))))
             },
             .Trait(derived:, safety:, header: .Done(Ok(header))) => {
                 let header = settled_trait(program, header)
-                ImplOf.Trait(derived:, safety:, header: Lazy.Done(Ok(header)))
+                ImplOf.Trait(derived:, safety:, header: .Done(Ok(header)))
             },
             of => of,
         }
@@ -199,7 +194,7 @@ pub fn settle_fns(program: &mut Program) {
         let kind = program.defs.generic_params[nth].kind
         if kind is .Ty(default: Some(TyDefault(node:, ty:)), marks:) {
             let default = Some(TyDefault(node:, ty: settled_lazy(program, ty)))
-            program.defs.generic_params[nth].kind = GenericKind.Ty(default:, marks:)
+            program.defs.generic_params[nth].kind = .Ty(default:, marks:)
         }
     }
     for def in program.defs.ids() {

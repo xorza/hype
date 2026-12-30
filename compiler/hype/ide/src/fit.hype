@@ -34,10 +34,10 @@ pub fn fit(name: &Str, asked: &Str) -> Option<Fit> {
     let bytes = name.as_bytes()
     for at in 1..bytes.len() {
         if is_word_start(bytes, at) && starts_with(&name[at..], asked) {
-            return Some(Fit.Word)
+            return Some(.Word)
         }
     }
-    Some(Fit.Apart)
+    Some(.Apart)
 }
 
 fn starts_with(name: &Str, asked: &Str) -> bool {
@@ -82,22 +82,22 @@ fn has_letters(name: &Str, letters: &Str) -> bool {
 test "a name has the letters of a word before those that lie apart" fn() {
     let cases = [
         (name: "find", fit: Some(Fit.Whole)),
-        (name: "Find", fit: Some(Fit.Whole)),
-        (name: "finding", fit: Some(Fit.Start)),
-        (name: "re_find", fit: Some(Fit.Word)),
-        (name: "ReFind", fit: Some(Fit.Word)),
-        (name: "IDFinder", fit: Some(Fit.Word)),
-        (name: "a test finds", fit: Some(Fit.Word)),
+        (name: "Find", fit: Some(.Whole)),
+        (name: "finding", fit: Some(.Start)),
+        (name: "re_find", fit: Some(.Word)),
+        (name: "ReFind", fit: Some(.Word)),
+        (name: "IDFinder", fit: Some(.Word)),
+        (name: "a test finds", fit: Some(.Word)),
         // No word starts at its `f`.
-        (name: "REFIND", fit: Some(Fit.Apart)),
-        (name: "refind", fit: Some(Fit.Apart)),
-        (name: "file_and", fit: Some(Fit.Apart)),
+        (name: "REFIND", fit: Some(.Apart)),
+        (name: "refind", fit: Some(.Apart)),
+        (name: "file_and", fit: Some(.Apart)),
         (name: "fin", fit: None),
         (name: "dnif", fit: None),
     ]
     for case in &cases {
         assert(fit(case.name, "find") == case.fit)
         assert(fit(case.name, "FIND") == case.fit)
-        assert(fit(case.name, "") == Some(Fit.Start))
+        assert(fit(case.name, "") == Some(.Start))
     }
 }

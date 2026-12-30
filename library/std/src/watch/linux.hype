@@ -1,19 +1,18 @@
 //! The `inotify` of Linux, which watches one folder and none below it, by a file that the poller waits for.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.alloc.Alloc
 use core.mem.{align_of, size_of}
 use core.path.join
 use core.ptr.from_address
 use core.{slice, target}
-use core.target.Os
 use intrinsics.syscall
 use platform.linux.number
 use platform.posix
 use tasks.Stopped
 use tasks.scheduler.Scheduler
-use tasks.source.{Side, Source}
+use tasks.source.Source
 use watch.{WatchError, Where}
 
 comptime INOTIFY_INIT1 = number(26, 294)
@@ -115,7 +114,7 @@ local unsafe fn start(heap: Heap, root: &Str) -> Result<usize, WatchError> {
 
 fn error(code: isize) -> WatchError {
     if code == EMFILE || code == ENOSPC {
-        return WatchError.TooMany
+        return .TooMany
     }
     WatchError.from(posix.error(i32.from(-code)))
 }
@@ -134,7 +133,7 @@ local unsafe fn add(number: usize, folder: &Str) -> Result<usize, WatchError> {
             fail error(told)
         }
         if SILENT.as_slice().contains(&u32.wrapping_from(words[0])) {
-            fail WatchError.NotTold
+            fail .NotTold
         }
         let file = (*watched.source).number
         let place = syscall(INOTIFY_ADD_WATCH, file, path, usize.from(WANTED), 0, 0, 0)
@@ -167,7 +166,7 @@ local async unsafe fn wait(number: usize) -> Result<(), Stopped> {
             let source = (*watched).source
             let len = syscall(READ, (*source).number, into, WORDS * 4, 0, 0, 0)
             if len == EAGAIN {
-                Source.ready(source, Side.Read).await()?
+                Source.ready(source, .Read).await()?
             } else if len >= 0 {
                 (*watched).len = usize.from(len)
             } else if len != EINTR {
@@ -191,7 +190,7 @@ local unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
         let name = posix.until_zero(unsafe { slice.from_parts(bytes, words * 4) })
         nth += 4 + words
         if what & IN_Q_OVERFLOW != 0 {
-            give("", Where.AllBelow)
+            give("", .AllBelow)
             continue
         }
         tell(watched.heap, &watched.folders, id, what, name, give)
@@ -224,7 +223,7 @@ fn tell(
         return
     }
     // One that is no text is an error of the list.
-    let name = Str.from_bytes(name) else { return give(folder, Where.AllBelow) }
+    let name = Str.from_bytes(name) else { return give(folder, .AllBelow) }
     mut path = String.from(heap, folder)
     if !path.is_empty() {
         path.append("/")

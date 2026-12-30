@@ -14,7 +14,6 @@ use hir.Borrow
 use mir.{Callee, ENTRY, Operand, OperandsId, Place, Point, Projection, Statement, WHOLE}
 use program.adt_region.{TypeRegion, Variance, given_regions, region_count, regions_of_type}
 use program.def.DefId
-use program.generic_param.ParamOrigin
 use program.instance.Instance
 use program.ty.{ArgsId, FnTy, TyId}
 use syntax.node.Mutability
@@ -74,7 +73,7 @@ local fn gather(of: CheckedBody, heap: Heap, closures: &Map<DefId, ClosureFacts>
     let generics = program.defs.generics[of.body.def]
     for param in 0..generics.len() {
         // An effect's implementation is reached through the reference passed for it alone.
-        if program.defs.generic_params[generics.start() + param].origin == ParamOrigin.Written {
+        if program.defs.generic_params[generics.start() + param].origin == .Written {
             let region = gatherer.to.add()
             gatherer.to.params.push((param:, region:))
         }
@@ -121,7 +120,7 @@ fn constrain(gatherer: &mut Gatherer, heap: Heap, closures: &Map<DefId, ClosureF
                 // those it had.
                 .Unsize(operand) | .Offset(pointer: operand, ..) =>
                     if gatherer.operand(operand, at) is Some(TypedPlace(ty:, regions: value)) {
-                        gatherer.to.relate(gatherer.of, ty, value, dest, Variance.Covariant, at)
+                        gatherer.to.relate(gatherer.of, ty, value, dest, .Covariant, at)
                     },
                 .Erase(operand:, ty: to) =>
                     relate_erased(gatherer, heap, closures, operand, to, place, dest, at),
@@ -136,7 +135,7 @@ fn constrain(gatherer: &mut Gatherer, heap: Heap, closures: &Map<DefId, ClosureF
                     )
                     let variance = match borrow {
                         .Shared | .Matched => Variance.Covariant,
-                        .Mutable | .TwoPhase => Variance.Invariant,
+                        .Mutable | .TwoPhase => .Invariant,
                     }
                     gatherer.to.relate(gatherer.of, ty, inner, dest.inner(), variance, at)
                 },
@@ -145,7 +144,7 @@ fn constrain(gatherer: &mut Gatherer, heap: Heap, closures: &Map<DefId, ClosureF
                 .Own(place: lent, ..) => {
                     let TypedPlace(ty:, regions: captured) = lend(
                         gatherer,
-                        Borrow.Mutable,
+                        .Mutable,
                         lent,
                         place,
                         dest,
@@ -170,7 +169,7 @@ fn constrain(gatherer: &mut Gatherer, heap: Heap, closures: &Map<DefId, ClosureF
                             step,
                             at,
                         )
-                        gatherer.to.relate(gatherer.of, ty, given, elem, Variance.Covariant, at)
+                        gatherer.to.relate(gatherer.of, ty, given, elem, .Covariant, at)
                     },
                 .Pointer(operand) => relate_pointer(gatherer, operand, place, dest, at),
                 .Binary(..) |
@@ -196,7 +195,7 @@ fn constrain(gatherer: &mut Gatherer, heap: Heap, closures: &Map<DefId, ClosureF
                         }
                         let variance = match mutability {
                             .Shared => Variance.Covariant,
-                            .Mutable => Variance.Invariant,
+                            .Mutable => .Invariant,
                         }
                         gatherer.to.relate(gatherer.of, pointee, value, dest.inner(), variance, at)
                     },
@@ -211,7 +210,7 @@ fn constrain(gatherer: &mut Gatherer, heap: Heap, closures: &Map<DefId, ClosureF
                                 Some(TypedPlace(ty: from, regions: value)) {
                         if program.pointee(from) == pointee {
                             // What implements an effect, for an operation that changes it.
-                            gatherer.to.relate(gatherer.of, to, value, dest, Variance.Covariant, at)
+                            gatherer.to.relate(gatherer.of, to, value, dest, .Covariant, at)
                         } else {
                             let long = gatherer.to.regions.nth(value, 0)
                             let short = gatherer.to.regions.nth(dest, 0)
@@ -240,7 +239,7 @@ fn relate_use(
     let TypedPlace(ty:, regions: value) = gatherer.operand(operand, at) else { return }
     let to = gatherer.of.mir.place_ty(program, place)
     if asked_regions(program, ty).len() == asked_regions(program, to).len() {
-        gatherer.to.relate(gatherer.of, ty, value, dest, Variance.Covariant, at)
+        gatherer.to.relate(gatherer.of, ty, value, dest, .Covariant, at)
     } else {
         relate_narrowed(gatherer, ty, value, to, dest, at)
     }
@@ -333,10 +332,10 @@ fn relate_fields(
         }
         let step = match variant {
             Some(variant) => Projection.VariantField(variant:, field: nth),
-            None => Projection.Field(nth),
+            None => .Field(nth),
         }
         let TypedPlace(regions: field, ..) = gatherer.to.part(gatherer.of, ty, dest, step, at)
-        gatherer.to.relate(gatherer.of, of_field, given, field, Variance.Covariant, at)
+        gatherer.to.relate(gatherer.of, of_field, given, field, .Covariant, at)
     }
     if made_by(program, statement) is Some(Instance(def:, args:)) {
         // The type's own region stands before those of its arguments.
@@ -368,7 +367,7 @@ fn relate_pointer(
     }
     let variance = match program.types[gatherer.of.mir.place_ty(program, place)] {
         .Ptr(mutability: .Shared, ..) => Variance.Covariant,
-        _ => Variance.Invariant,
+        _ => .Invariant,
     }
     gatherer.to.relate(gatherer.of, pointee, value, dest, variance, at)
 }
@@ -385,12 +384,12 @@ fn lend(
     at: Point,
 ) -> TypedPlace {
     let before_pointer = gatherer.of.mir.before_pointer(gatherer.of.program, lent)
-    if before_pointer is Some(_) && borrow != Borrow.Matched {
+    if before_pointer is Some(_) && borrow != .Matched {
         return gatherer.place(lent, at)
     }
     let steps = before_pointer else gatherer.of.mir.projection(lent).len()
     let region = gatherer.to.add()
-    assert(borrow != Borrow.TwoPhase || gatherer.of.mir.projection(holder).is_empty())
+    assert(borrow != .TwoPhase || gatherer.of.mir.projection(holder).is_empty())
     let loan = Loan(place: lent, steps:, holder: holder.local, borrow:, at:, region:)
     gatherer.to.loans.push(loan).drop()
     let reference = gatherer.to.regions.nth(dest, 0)
@@ -408,7 +407,7 @@ fn lend(
     for back in (0..gatherer.derefs.len()).rev() {
         let (region: through, mutability:) = gatherer.derefs[back]
         gatherer.to.outlives(through, region, at)
-        if mutability == Mutability.Shared {
+        if mutability == .Shared {
             break
         }
     }
@@ -518,7 +517,7 @@ fn relate_narrowed(
     }
     assert(nth == value.len())
     nth = 0
-    regions_of_type(program, ty, Variance.Covariant, |TypeRegion(variance:, ..)| {
+    regions_of_type(program, ty, .Covariant, |TypeRegion(variance:, ..)| {
         let (long:, short:) = pairs[nth]
         let long = gatherer.to.regions.nth(value, long)
         let short = gatherer.to.regions.nth(dest, short)
@@ -675,12 +674,7 @@ fn relate_given(
         let arg = gatherer.operand(gatherer.of.mir.operands(args)[nth + 1], at)
         let TypedPlace(regions: arg, ..) = arg else { continue }
         mut variances = Vec<Variance>.new(program.heap)
-        regions_of_type(
-            program,
-            params[nth],
-            Variance.Covariant,
-            |each| variances.push(each.variance),
-        )
+        regions_of_type(program, params[nth], .Covariant, |each| variances.push(each.variance))
         for at_given in 0..given.len() {
             let position = given[at_given]
             if position < start || position >= next {

@@ -10,7 +10,7 @@ use encode.Encode
 use json.value.Json
 use lists.Lists
 use packed
-use read_error.{ReadError, ReadErrorKind}
+use read_error.ReadError
 use sink.Sink
 use source.Source
 use tests.{Nothing, Percent, Side, Tree, error_of, save}
@@ -56,7 +56,7 @@ fn is_packed<T: Encode + Decode + Eq>(heap: Heap, value: &T, lists: Lists, bytes
     assert(read == *value)
     for len in 0..bytes.len() {
         let part: Result<T, ReadError> = packed.read(heap, &bytes[..len], lists)
-        assert(error_of(part.move()).kind() == ReadErrorKind.CutShort)
+        assert(error_of(part.move()).kind() == .CutShort)
     }
     for at in 0..bytes.len() {
         for byte in 0..256_u32 {
@@ -70,8 +70,8 @@ fn is_packed<T: Encode + Decode + Eq>(heap: Heap, value: &T, lists: Lists, bytes
 
 /// As `is_packed`, of what is the same by rows and by columns.
 fn is_either<T: Encode + Decode + Eq>(heap: Heap, value: &T, bytes: &[u8]) {
-    is_packed(heap, value, Lists.ByRows, bytes)
-    is_packed(heap, value, Lists.ByColumns, bytes)
+    is_packed(heap, value, .ByRows, bytes)
+    is_packed(heap, value, .ByColumns, bytes)
 }
 
 test "a value is its parts and nothing else" fn(heap: Heap) {
@@ -112,14 +112,14 @@ test "every whole number comes back" fn(heap: Heap) {
     for shift in 0..64_u64 {
         for near in [0_u64, 1, 2].as_slice() {
             let value = (1_u64 << shift) - 1 + *near
-            let bytes = packed.write(heap, &value, Lists.ByRows)
+            let bytes = packed.write(heap, &value, .ByRows)
             let bits = usize.from(shift) + if *near > 0 { 1 } else { 0 }
             assert(bytes.len() == max(1, min(9, (bits + 6) / 7)))
-            let read: Result<u64, ReadError> = packed.read(heap, &bytes, Lists.ByRows)
+            let read: Result<u64, ReadError> = packed.read(heap, &bytes, .ByRows)
             assert(read == Ok(value))
             let signed = i64.wrapping_from(value)
-            let bytes = packed.write(heap, &signed, Lists.ByRows)
-            let read: Result<i64, ReadError> = packed.read(heap, &bytes, Lists.ByRows)
+            let bytes = packed.write(heap, &signed, .ByRows)
+            let read: Result<i64, ReadError> = packed.read(heap, &bytes, .ByRows)
             assert(read == Ok(signed))
         }
     }
@@ -135,8 +135,8 @@ test "numbers of one width, texts and characters are as they are" fn(heap: Heap)
     is_either(heap, &'é', &[0x80 | 0x29, 3])
     is_either(heap, &String.from(heap, "é"), &[2, 0xc3, 0xa9])
     is_either(heap, &Side.Right, &[1])
-    let nan = packed.write(heap, &f32_of(0xffc0_1234), Lists.ByRows)
-    let read: f32 = packed.read(heap, &nan, Lists.ByRows) catch _ { panic("it is there") }
+    let nan = packed.write(heap, &f32_of(0xffc0_1234), .ByRows)
+    let read: f32 = packed.read(heap, &nan, .ByRows) catch _ { panic("it is there") }
     assert(f32_bits(read) == 0xffc0_1234)
 }
 
@@ -175,32 +175,32 @@ test "many floats come back to the bit, whatever their number" fn(heap: Heap) {
             doubles.push(f64.from(singles[at]))
             expected.push_all(&[4 + u8.from(at), 3, 2, 1])
         }
-        assert(packed.write(heap, &singles, Lists.ByRows) == expected)
-        let read: Result<Vec<f32>, ReadError> = packed.read(heap, &expected, Lists.ByRows)
+        assert(packed.write(heap, &singles, .ByRows) == expected)
+        let read: Result<Vec<f32>, ReadError> = packed.read(heap, &expected, .ByRows)
         assert(read == Ok(singles.move()))
-        let bytes = packed.write(heap, &doubles, Lists.ByRows)
+        let bytes = packed.write(heap, &doubles, .ByRows)
         assert(bytes.len() == 1 + 8 * len)
-        let read: Result<Vec<f64>, ReadError> = packed.read(heap, &bytes, Lists.ByRows)
+        let read: Result<Vec<f64>, ReadError> = packed.read(heap, &bytes, .ByRows)
         assert(read == Ok(doubles.move()))
     }
 }
 
 test "a list of structs goes a struct after another, or a field after another" fn(heap: Heap) {
     let rows = Vec.from(heap, [row(heap, 1, "x"), row(heap, 2, "yz")])
-    is_packed(heap, &rows, Lists.ByRows, &[2, 1, 1, 120, 2, 2, 121, 122])
+    is_packed(heap, &rows, .ByRows, &[2, 1, 1, 120, 2, 2, 121, 122])
     // Two items and two columns, of 2 and of 5 bytes.
-    is_packed(heap, &rows, Lists.ByColumns, &[2, 2, 2, 5, 1, 2, 1, 120, 2, 121, 122])
+    is_packed(heap, &rows, .ByColumns, &[2, 2, 2, 5, 1, 2, 1, 120, 2, 121, 122])
     mut line = Deque<Row>.new(heap)
     line.push_back(row(heap, 1, "x"))
     line.push_back(row(heap, 2, "yz"))
-    is_packed(heap, &line, Lists.ByColumns, &[2, 2, 2, 5, 1, 2, 1, 120, 2, 121, 122])
-    is_packed(heap, &[row(heap, 1, "x")], Lists.ByColumns, &[2, 1, 2, 1, 1, 120])
+    is_packed(heap, &line, .ByColumns, &[2, 2, 2, 5, 1, 2, 1, 120, 2, 121, 122])
+    is_packed(heap, &[row(heap, 1, "x")], .ByColumns, &[2, 1, 2, 1, 1, 120])
     // Each list in a list has its own, and a struct in no list has none.
     let lists = Vec.from(heap, [rows.move(), Vec.new(heap), Vec.from(heap, [row(heap, 3, "")])])
     is_packed(
         heap,
         &lists,
-        Lists.ByColumns,
+        .ByColumns,
         &[3, 2, 2, 2, 5, 1, 2, 1, 120, 2, 121, 122, 0, 1, 2, 1, 1, 3, 0],
     )
     is_either(heap, &row(heap, 1, "x"), &[1, 1, 120])
@@ -210,11 +210,11 @@ test "a list of structs goes a struct after another, or a field after another" f
 test "a list in a struct of a list goes by rows, with all else in its column" fn(heap: Heap) {
     let first = Page(
         nth: 1,
-        side: Side.Right,
+        side: .Right,
         rows: Vec.from(heap, [row(heap, 5, "a"), row(heap, 6, "")]),
         at: [0.0, 1.5],
     )
-    let second = Page(nth: 2, side: Side.Left, rows: Vec.new(heap), at: [1.5, 0.0])
+    let second = Page(nth: 2, side: .Left, rows: Vec.new(heap), at: [1.5, 0.0])
     let book = Book(before: 10, pages: Vec.from(heap, [first.move(), second.move()]), after: 11)
     let expected = [
         // `before`, how many pages, and four columns of 2, 2, 7 and 16 bytes.
@@ -229,7 +229,7 @@ test "a list in a struct of a list goes by rows, with all else in its column" fn
     for part in &expected {
         bytes.push_all(*part)
     }
-    is_packed(heap, &book, Lists.ByColumns, &bytes)
+    is_packed(heap, &book, .ByColumns, &bytes)
 }
 
 test "a type that writes itself goes by columns with what it writes beside a struct" fn(
@@ -238,50 +238,50 @@ test "a type that writes itself goes by columns with what it writes beside a str
     let some = Flagged(row: Some(row(heap, 1, "x")))
     let other = Flagged(row: Some(row(heap, 2, "")))
     let list = Vec.from(heap, [Flagged(row: None), some.move(), Flagged(row: None), other.move()])
-    is_packed(heap, &list, Lists.ByRows, &[4, 0, 1, 1, 1, 120, 0, 1, 2, 0])
+    is_packed(heap, &list, .ByRows, &[4, 0, 1, 1, 1, 120, 0, 1, 2, 0])
     // The columns stand before the first struct, so after what is before that.
-    is_packed(heap, &list, Lists.ByColumns, &[4, 0, 1, 2, 2, 3, 1, 2, 1, 120, 0, 0, 1])
+    is_packed(heap, &list, .ByColumns, &[4, 0, 1, 2, 2, 3, 1, 2, 1, 120, 0, 0, 1])
 }
 
 test "what is wrong is told with its field and where it is" fn(heap: Heap) {
     let list = &[2_u8, 50, 101]
-    let read: Result<Vec<Percent>, ReadError> = packed.read(heap, list, Lists.ByRows)
+    let read: Result<Vec<Percent>, ReadError> = packed.read(heap, list, .ByRows)
     assert(
         String.from(heap, error_of(read.move())).as_str() ==
             "[1]: the number does not fit its type, at 2",
     )
     // By columns the rule holds too: one column, of two bytes.
     let list = &[2_u8, 1, 2, 50, 101]
-    let read: Result<Vec<Percent>, ReadError> = packed.read(heap, list, Lists.ByColumns)
-    assert(error_of(read.move()).kind() == ReadErrorKind.OutOfRange)
-    let read: Result<Side, ReadError> = packed.read(heap, &[2], Lists.ByRows)
-    assert(error_of(read.move()) == ReadError.new(heap, ReadErrorKind.Unknown, 0))
-    let read: Result<bool, ReadError> = packed.read(heap, &[2], Lists.ByRows)
-    assert(error_of(read.move()) == ReadError.new(heap, ReadErrorKind.Malformed, 0))
-    let read: Result<u8, ReadError> = packed.read(heap, &[1, 2], Lists.ByRows)
-    assert(error_of(read.move()) == ReadError.new(heap, ReadErrorKind.MoreAfter, 1))
-    let read: Result<u16, ReadError> = packed.read(heap, &[0xc0, 0, 8], Lists.ByRows)
-    assert(error_of(read.move()) == ReadError.new(heap, ReadErrorKind.OutOfRange, 0))
-    let read: Result<String, ReadError> = packed.read(heap, &[1, 0xff], Lists.ByRows)
-    assert(error_of(read.move()) == ReadError.new(heap, ReadErrorKind.NotUtf8, 0))
+    let read: Result<Vec<Percent>, ReadError> = packed.read(heap, list, .ByColumns)
+    assert(error_of(read.move()).kind() == .OutOfRange)
+    let read: Result<Side, ReadError> = packed.read(heap, &[2], .ByRows)
+    assert(error_of(read.move()) == ReadError.new(heap, .Unknown, 0))
+    let read: Result<bool, ReadError> = packed.read(heap, &[2], .ByRows)
+    assert(error_of(read.move()) == ReadError.new(heap, .Malformed, 0))
+    let read: Result<u8, ReadError> = packed.read(heap, &[1, 2], .ByRows)
+    assert(error_of(read.move()) == ReadError.new(heap, .MoreAfter, 1))
+    let read: Result<u16, ReadError> = packed.read(heap, &[0xc0, 0, 8], .ByRows)
+    assert(error_of(read.move()) == ReadError.new(heap, .OutOfRange, 0))
+    let read: Result<String, ReadError> = packed.read(heap, &[1, 0xff], .ByRows)
+    assert(error_of(read.move()) == ReadError.new(heap, .NotUtf8, 0))
     // Half of a pair is no character.
-    let read: Result<char, ReadError> = packed.read(heap, &[0xc0, 0xc0, 6], Lists.ByRows)
-    assert(error_of(read.move()) == ReadError.new(heap, ReadErrorKind.OutOfRange, 0))
+    let read: Result<char, ReadError> = packed.read(heap, &[0xc0, 0xc0, 6], .ByRows)
+    assert(error_of(read.move()) == ReadError.new(heap, .OutOfRange, 0))
     // A column that is longer than its fields are.
     let list = &[1_u8, 2, 2, 1, 7, 8, 0]
-    let read: Result<Vec<Row>, ReadError> = packed.read(heap, list, Lists.ByColumns)
-    assert(error_of(read.move()) == ReadError.new(heap, ReadErrorKind.MoreAfter, 5))
+    let read: Result<Vec<Row>, ReadError> = packed.read(heap, list, .ByColumns)
+    assert(error_of(read.move()) == ReadError.new(heap, .MoreAfter, 5))
 }
 
 test "a length says no more than there may be, and room is made for no more" fn(heap: Heap) {
     let long = &[0xff_u8, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f, 1, 2, 3]
-    let read: Result<Vec<f64>, ReadError> = packed.read(heap, long, Lists.ByRows)
-    assert(error_of(read.move()) == ReadError.new(heap, ReadErrorKind.CutShort, 0))
-    let read: Result<String, ReadError> = packed.read(heap, long, Lists.ByRows)
-    assert(error_of(read.move()) == ReadError.new(heap, ReadErrorKind.CutShort, 0))
+    let read: Result<Vec<f64>, ReadError> = packed.read(heap, long, .ByRows)
+    assert(error_of(read.move()) == ReadError.new(heap, .CutShort, 0))
+    let read: Result<String, ReadError> = packed.read(heap, long, .ByRows)
+    assert(error_of(read.move()) == ReadError.new(heap, .CutShort, 0))
     let floats = &[3_u8, 1, 2, 3]
-    let read: Result<Vec<f64>, ReadError> = packed.read(heap, floats, Lists.ByRows)
-    assert(error_of(read.move()) == ReadError.new(heap, ReadErrorKind.CutShort, 1))
+    let read: Result<Vec<f64>, ReadError> = packed.read(heap, floats, .ByRows)
+    assert(error_of(read.move()) == ReadError.new(heap, .CutShort, 1))
 }
 
 test "128 structs in each other are read, and no more" fn(heap: Heap) {
@@ -293,12 +293,12 @@ test "128 structs in each other are read, and no more" fn(heap: Heap) {
         }
         bytes.push_all(&[7, 0])
         bytes.resize(bytes.len() + depth, 0)
-        let read: Result<Tree, ReadError> = packed.read(heap, &bytes, Lists.ByRows)
+        let read: Result<Tree, ReadError> = packed.read(heap, &bytes, .ByRows)
         if depth == 128 {
             assert(read is Ok(_))
         } else {
             let error = error_of(read.move())
-            assert(error.kind() == ReadErrorKind.TooDeep)
+            assert(error.kind() == .TooDeep)
             assert(error.at() == 256)
         }
     }
@@ -306,14 +306,14 @@ test "128 structs in each other are read, and no more" fn(heap: Heap) {
 
 test "any JSON goes as a value of its own" fn(heap: Heap) {
     let json = Json.Bool(true)
-    let bytes = packed.write(heap, &json, Lists.ByRows)
-    let read: Result<Json, ReadError> = packed.read(heap, &bytes, Lists.ByRows)
+    let bytes = packed.write(heap, &json, .ByRows)
+    let read: Result<Json, ReadError> = packed.read(heap, &bytes, .ByRows)
     assert(read == Ok(json.move()))
 }
 
 test "a value goes after what is there" fn(heap: Heap) {
     mut out = Vec<u8>.from(heap, [9])
-    packed.write_to(heap, &[1_u8, 2], Lists.ByRows, &mut out)
-    packed.write_to(heap, &Vec.from(heap, [row(heap, 1, "")]), Lists.ByColumns, &mut out)
+    packed.write_to(heap, &[1_u8, 2], .ByRows, &mut out)
+    packed.write_to(heap, &Vec.from(heap, [row(heap, 1, "")]), .ByColumns, &mut out)
     assert(out.as_slice() == &[9, 1, 2, 1, 2, 1, 1, 1, 0])
 }

@@ -1,11 +1,11 @@
 //! Requests, and what is answered.
 
 use answer_head.AnswerHead
-use body.{Body, Source}
+use body.Body
 use error.HttpError
 use headers.Headers
 use length.Length
-use limits.{ClientLimits, Packing}
+use limits.ClientLimits
 use message.{PIECE_MAX, RequestHead}
 use method.Method
 use pool.{Choice, Pool}
@@ -55,7 +55,7 @@ impl Client {
         self: &Self,
         url: &Url,
     ) -> Result<Answer, HttpError> {
-        self.send(Method.Get, url, &Headers.new(self.heap), "".as_bytes()).await()
+        self.send(.Get, url, &Headers.new(self.heap), "".as_bytes()).await()
     }
 
     /// Sends a request with the whole of its body, which may be empty, and gives the answer once it starts to come.
@@ -79,7 +79,7 @@ impl Client {
         mut body = body
         // What a redirect left of the two.
         mut moved: Option<(url: Url, headers: Headers)> = None
-        let unpacks = self.limits.packing == Packing.Any && may_ask_for_packed(method, headers)
+        let unpacks = self.limits.packing == .Any && may_ask_for_packed(method, headers)
         for _ in 0..=self.limits.redirect_count_max {
             let (url:, headers:) = match &moved {
                 Some((url:, headers:)) => (url:, headers:),
@@ -98,7 +98,7 @@ impl Client {
             }
             mut headers = headers.copied(self.heap)
             if is_asked_by_get(answer.status, method) {
-                method = Method.Get
+                method = .Get
                 body = "".as_bytes()
                 for name in &[
                     "content-type",
@@ -117,7 +117,7 @@ impl Client {
             moved = Some((url: next.move(), headers: headers.move()))
             answer.move().leave().await()
         }
-        fail HttpError.TooManyRedirects
+        fail .TooManyRedirects
     }
 
     /// Starts a request whose body is written after, `length` bytes of it. What comes back is the answer, a redirect too, as the
@@ -131,8 +131,8 @@ impl Client {
     ) -> Result<Exchange, HttpError> {
         let host = String.from(self.heap, &url.origin)
         let head = RequestHead.new(method, url, &host, headers, false, length)
-        let held = self.pool.connection(&url.origin, Choice.Any).await()?
-        let stream = Body.new(Source.Held(held.move()))
+        let held = self.pool.connection(&url.origin, .Any).await()?
+        let stream = Body.new(.Held(held.move()))
         let asked = stream.way().ask(&head, "".as_bytes()).await()
         asked catch error {
             stream.move().close()
@@ -163,7 +163,7 @@ impl Client {
         loop {
             let held = self.pool.connection(&url.origin, choice).await()?
             let is_worn = held.is_worn
-            let stream = Body.new(Source.Held(held.move()))
+            let stream = Body.new(.Held(held.move()))
             let error = match ask(self.heap, stream.way(), &head, body).await() {
                 Ok(head) => {
                     let AnswerHead(status:, headers:, length:) = head.move()
@@ -176,13 +176,13 @@ impl Client {
             let is_of_one = stream.way() is .One(_)
             stream.move().close()
             let is_unseen = is_worn && error.is_gone() && method.is_idempotent()
-            if !is_unseen && error != HttpError.NotLookedAt || again_count == AGAIN_COUNT_MAX {
+            if !is_unseen && error != .NotLookedAt || again_count == AGAIN_COUNT_MAX {
                 fail error
             }
             again_count += 1
             // One that was never used does not end so. The requests of one of HTTP/2 share the next as well.
             if is_of_one {
-                choice = Choice.New
+                choice = .New
             }
         }
     }
@@ -315,7 +315,7 @@ async fn write_rest{Clock, Net, Random, Tasks}(way: Way, rest: &[u8]) -> Result<
 /// Whether an answer that comes packed is what the program asked for. A `Head` tells of what a `Get` as the program's own gives, and the
 /// bytes that a `range` counts are those that are sent.
 fn may_ask_for_packed(method: Method, headers: &Headers) -> bool {
-    method != Method.Head && headers.get("accept-encoding") is None && headers.get("range") is None
+    method != .Head && headers.get("accept-encoding") is None && headers.get("range") is None
 }
 
 /// How the body is packed, where it is so once and in a way that is known here.
@@ -327,9 +327,9 @@ fn packing_of(headers: &Headers) -> Option<PackedBy> {
     }
     // [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#section-8.4.1.3) has two names for gzip.
     if first.eq_ignoring_ascii_case("gzip") || first.eq_ignoring_ascii_case("x-gzip") {
-        return Some(PackedBy.Gzip)
+        return Some(.Gzip)
     }
-    if first.eq_ignoring_ascii_case("zstd") { Some(PackedBy.Zstd) } else { None }
+    if first.eq_ignoring_ascii_case("zstd") { Some(.Zstd) } else { None }
 }
 
 /// Where the answer sends the request next, if it does.
@@ -338,7 +338,7 @@ fn next_url(heap: Heap, url: &Url, answer: &Answer) -> Result<Option<Url>, HttpE
         return Ok(None)
     }
     let location = answer.headers.get("location") else { return Ok(None) }
-    Ok(Some(url.join(heap, location) catch error { fail HttpError.BadRedirect(error) }))
+    Ok(Some(url.join(heap, location) catch error { fail .BadRedirect(error) }))
 }
 
 /// Whether what a redirect leads to is asked for by `Get`, by
@@ -346,8 +346,8 @@ fn next_url(heap: Heap, url: &Url, answer: &Answer) -> Result<Option<Url>, HttpE
 /// for that too.
 fn is_asked_by_get(status: Status, method: Method) -> bool {
     match status.code() {
-        301 | 302 => method == Method.Post,
-        303 => method != Method.Head,
+        301 | 302 => method == .Post,
+        303 => method != .Head,
         _ => false,
     }
 }

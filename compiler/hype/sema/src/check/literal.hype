@@ -8,22 +8,20 @@ use check.pending.{note_open, settle_wrong}
 use check.resolved.resolved
 use check.walk.Literal
 use hir.{Expr, ExprId}
-use program.error.SemaError
-use program.error.check_error.CheckError
-use program.ty.{TyId, TyKind, VarKind}
+use program.ty.{TyId, VarKind}
 use syntax.node.{NodeId, NodeList}
 use syntax.number_literal.NumberLiteral
-use syntax.number_type.{IntType, NumberType}
+use syntax.number_type.NumberType
 use value.{Value, float_value, int_value}
 
 local fn constant(checker: &mut Checker, value: Value, ty: TyId, node: NodeId) -> ExprId {
     let value = checker.names.program.types.values.intern(value)
-    checker.push(Expr.Literal(value), ty, node)
+    checker.push(.Literal(value), ty, node)
 }
 
 /// `count` as a `usize`, a constant written at `node`.
 local fn usize_constant(checker: &mut Checker, count: usize, node: NodeId) -> ExprId {
-    let value = Value.Int(ty: IntType.Usize, bits: u64.from(count))
+    let value = Value.Int(ty: .Usize, bits: u64.from(count))
     constant(checker, value, checker.usize_ty, node)
 }
 
@@ -44,7 +42,7 @@ local fn string(checker: &mut Checker, pieces: NodeList, node: NodeId, expect: E
         checker.names.push_text(token, &mut checker.text)
     }
     let text = checker.names.program.symbols.intern(&checker.text)
-    constant(checker, Value.Text(text), checker.text_ref, node)
+    constant(checker, .Text(text), checker.text_ref, node)
 }
 
 local fn character(checker: &mut Checker, node: NodeId) -> ExprId {
@@ -53,7 +51,7 @@ local fn character(checker: &mut Checker, node: NodeId) -> ExprId {
     checker.names.push_text(token, &mut checker.text)
     let read = checker.text.as_str().chars().next() else { return checker.error_expr(node) }
     let value = Value.Char(read)
-    let ty = checker.names.intern(TyKind.Char)
+    let ty = checker.names.intern(.Char)
     constant(checker, value, ty, node)
 }
 
@@ -69,20 +67,20 @@ local fn literal(
     // The text has an error, which is told.
     let number = number(checker, literal) else { return checker.error_expr(node) }
     let ty = match number.suffix {
-        Some(.Int(ty)) => checker.names.intern(TyKind.Int(ty)),
-        Some(.Float(ty)) => checker.names.intern(TyKind.Float(ty)),
+        Some(.Int(ty)) => checker.names.intern(.Int(ty)),
+        Some(.Float(ty)) => checker.names.intern(.Float(ty)),
         None => {
             let kind = if number.has_point_or_exponent { VarKind.Float } else { VarKind.Int }
             let stated = expect.ty().map(|ty| resolved(checker, ty))
             match stated {
-                Some(ty) if kind == VarKind.Int && checker.kind(ty) is .Int(..) => ty,
-                Some(ty) if kind == VarKind.Float && checker.kind(ty) is .Float(..) => ty,
+                Some(ty) if kind == .Int && checker.kind(ty) is .Int(..) => ty,
+                Some(ty) if kind == .Float && checker.kind(ty) is .Float(..) => ty,
                 _ => checker.body.infer.fresh(kind, &mut checker.names.program.types),
             }
         },
     }
     // The value until the statement ends; an assignment to it is one to a value.
-    let expr = constant(checker, Value.Unit, ty, node)
+    let expr = constant(checker, .Unit, ty, node)
     checker.walk.literals.push(Literal(expr:, ty:, node: literal, is_negative:))
     expr
 }
@@ -117,7 +115,7 @@ fn settle_open(checker: &mut Checker, marks: Marks) {
         }
         if !waits_for_other(checker, var) {
             let at = checker.names.at(checker.node(expr))
-            checker.names.error(SemaError.Check(CheckError.LiteralWithoutType(at))).drop()
+            checker.names.error(.Check(.LiteralWithoutType(at))).drop()
             checker.body.infer.bind(var, checker.error)
             is_told = true
         }
@@ -147,28 +145,28 @@ local fn settle(checker: &mut Checker, marks: Marks) {
                 let decimal = known(checker, node).decimal(checker.heap)
                 match float_value(ty, &decimal, is_negative) {
                     Some(found) => Ok(found),
-                    None => Err(NumberType.Float(ty)),
+                    None => Err(.Float(ty)),
                 }
             },
             .Infer(var) => {
                 let at = checker.names.at(checker.node(expr))
-                checker.names.error(SemaError.Check(CheckError.LiteralWithoutType(at))).drop()
+                checker.names.error(.Check(.LiteralWithoutType(at))).drop()
                 checker.body.infer.bind(var, checker.error)
-                checker.body.hir.exprs[expr] = Expr.Error
+                checker.body.hir.exprs[expr] = .Error
                 continue
             },
             .Error => {
-                checker.body.hir.exprs[expr] = Expr.Error
+                checker.body.hir.exprs[expr] = .Error
                 continue
             },
             _ => panic("a literal is of a number's type"),
         }
         let made = match value {
             Ok(_) if checker.ty(expr) == checker.error => Expr.Error,
-            Ok(value) => Expr.Literal(checker.names.program.types.values.intern(value)),
+            Ok(value) => .Literal(checker.names.program.types.values.intern(value)),
             Err(ty) => {
                 let at = checker.names.at(checker.node(expr))
-                checker.names.error(SemaError.Check(CheckError.LiteralOutOfRange(ty:, at:))).drop()
+                checker.names.error(.Check(.LiteralOutOfRange(ty:, at:))).drop()
                 Expr.Error
             },
         }
@@ -182,7 +180,7 @@ local fn settle(checker: &mut Checker, marks: Marks) {
         match checker.kind(ty) {
             .Int(int) => if !int.is_signed() {
                 let at = checker.names.at(checker.node(operand))
-                checker.names.error(SemaError.Check(CheckError.Operand(ty:, at:))).drop()
+                checker.names.error(.Check(.Operand(ty:, at:))).drop()
             },
             _ => { },
         }

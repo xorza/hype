@@ -1,11 +1,10 @@
 //! The `kqueue` of macOS, which tells of a socket once, as something comes. An event of the program's own
 //! ends a wait.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.ptr.from_address
 use core.target
-use core.target.Os
 use platform.c
 use platform.kqueue.{
     EVFILT_READ, EVFILT_SIGNAL, EVFILT_USER, EVFILT_WRITE, EV_ADD, EV_CLEAR, EV_DELETE, EV_EOF,

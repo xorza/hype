@@ -71,7 +71,7 @@ impl Digest {
             rate:,
             dsbyte:,
             output_len:,
-            state: SpongeDirection.Absorbing,
+            state: .Absorbing,
         )
     }
 
@@ -89,12 +89,12 @@ impl Digest {
         // upwards, the final bit is the MSB of the last byte.
         self.a.value[self.rate / 8 - 1] ^= 1 << 63
         self.permute()
-        self.state = SpongeDirection.Squeezing
+        self.state = .Squeezing
     }
 
     pub fn read(self: &mut Self, out: &mut [u8]) {
         // If we're still absorbing, pad and apply the permutation.
-        if self.state == SpongeDirection.Absorbing {
+        if self.state == .Absorbing {
             self.pad_and_permute()
         }
 
@@ -128,7 +128,7 @@ impl Digest {
 
 impl Hash for Digest {
     fn write(self: &mut Self, p: &[u8]) {
-        assert(self.state == SpongeDirection.Absorbing)
+        assert(self.state == .Absorbing)
         mut done = 0_usize
         while done < p.len() {
             // As in `read`. The rate is of whole words.
@@ -150,7 +150,7 @@ impl Hash for Digest {
     }
 
     fn sum(self: &Self, out: &mut [u8]) {
-        assert(self.state == SpongeDirection.Absorbing)
+        assert(self.state == .Absorbing)
         assert(out.len() == self.output_len)
 
         // Make a copy of the original hash so that caller can keep writing and summing.
@@ -160,7 +160,7 @@ impl Hash for Digest {
 
     fn reset(self: &mut Self) {
         self.a.value = Array.filled(0)
-        self.state = SpongeDirection.Absorbing
+        self.state = .Absorbing
         self.n = 0
     }
 

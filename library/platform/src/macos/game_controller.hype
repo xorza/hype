@@ -1,9 +1,8 @@
 //! What is used of GameController, by the names of its headers, and of what tells of a gamepad that is plugged in.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use macos.objective_c.{BlockDescriptor, Id, Method, MethodTable, Selector}
 
 /// What is called as something of a gamepad changes, a [block](https://clang.llvm.org/docs/Block-ABI-Apple.html). It is copied as its

@@ -4,8 +4,7 @@
 
 use certified_key.CertifiedKey
 use core.cmp.min
-use crypto.ecdsa.{Curve, PrivateKey}
-use crypto.hash_name.HashName
+use crypto.ecdsa.PrivateKey
 use crypto.sha256
 use pki_types.alg_id.{ECDSA_P256, ECDSA_SHA256}
 use std.time.Time
@@ -20,7 +19,7 @@ pub struct Party { pub name: String, seed: u8, key: PrivateKey }
 impl Party {
     /// `seed` tells its key from others.
     pub fn new<N: Show>(heap: Heap, name: N, seed: u8) -> Party {
-        let key = PrivateKey.from_bytes(Curve.P256, &Array<u8, 32>.filled(seed))
+        let key = PrivateKey.from_bytes(.P256, &Array<u8, 32>.filled(seed))
         Party(name: String.from(heap, name.move()), seed:, key: some(key.move()))
     }
 
@@ -91,7 +90,7 @@ pub fn certificate(heap: Heap, subject: &Party, issuer: &Party, params: Params) 
         ],
     )
     let digest = sha256.sum256(&tbs)
-    let signature = issuer.key.sign_deterministic(HashName.Sha256, &digest)
+    let signature = issuer.key.sign_deterministic(.Sha256, &digest)
     tagged(
         heap,
         der.SEQUENCE,

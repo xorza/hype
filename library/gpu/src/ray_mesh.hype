@@ -1,7 +1,7 @@
 //! Triangles that rays are sent against.
 
 use core.ops.Destroy
-use device.{Device, Garbage}
+use device.Device
 use driver.{MeshShape, RayHandle, RayShape}
 use gpu_error.GpuError
 use memory.Place
@@ -22,7 +22,7 @@ export struct RayMeshOptions {
     /// How many vertices and triangles it is ever built of at most, one at least.
     export vertices_max: u32,
     export triangles_max: u32,
-    export hits: RayHits = RayHits.Taken,
+    export hits: RayHits = .Taken,
 }
 
 /// What becomes of a triangle that is in the way of a ray, where the shader does not say otherwise for all of them.
@@ -69,6 +69,6 @@ impl RayMesh {
 
 impl Destroy for RayMesh {
     fn destroy(self: &mut Self) {
-        self.device.retire(Garbage.Rays(handle: self.handle, place: self.place))
+        self.device.retire(.Rays(handle: self.handle, place: self.place))
     }
 }

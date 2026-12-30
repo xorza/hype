@@ -1,11 +1,10 @@
 //! Images, and the views by which shaders and passes reach them.
 
 use gpu_error.{GpuError, check}
-use picture.Samples
 use platform.vulkan
 use platform.vulkan.{VkCommandBuffer, VkImage, VkImageSubresourceRange, VkImageView}
 use pointer.at
-use texture.{Shape, Texture, TextureOptions}
+use texture.{Texture, TextureOptions}
 use vulkan.numbers.{aspect_of, count_of, number_of}
 use vulkan.vulkan_driver.VulkanDriver
 
@@ -92,7 +91,7 @@ pub unsafe fn prepare_image(device: &VulkanDriver, buffer: VkCommandBuffer, text
 fn info_of(options: &TextureOptions) -> vulkan.VkImageCreateInfo {
     // One of several samples is not copied.
     mut usage = vulkan.VK_IMAGE_USAGE_SAMPLED_BIT
-    if options.samples == Samples.One {
+    if options.samples == .One {
         usage |= vulkan.VK_IMAGE_USAGE_TRANSFER_SRC_BIT | vulkan.VK_IMAGE_USAGE_TRANSFER_DST_BIT
     }
     if options.is_drawn_to {
@@ -110,11 +109,7 @@ fn info_of(options: &TextureOptions) -> vulkan.VkImageCreateInfo {
         _ => (kind: vulkan.VK_IMAGE_TYPE_2D, depth: 1),
     }
     vulkan.VkImageCreateInfo(
-        flags: if options.shape == Shape.Cube {
-            vulkan.VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT
-        } else {
-            0
-        },
+        flags: if options.shape == .Cube { vulkan.VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT } else { 0 },
         imageType: kind,
         format: number_of(options.format),
         extent: vulkan.VkExtent3D(width: options.size.width, height: options.size.height, depth:),

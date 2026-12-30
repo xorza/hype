@@ -2,12 +2,11 @@
 
 use collections.id.{Run, items_of}
 use core.cmp.{max, min}
-use frame.Caller
 use object.Object
 use parts.Function
-use row.{Row, Scope, ScopeKind, SourcePlace}
+use row.{Row, Scope, SourcePlace}
 use scopes.{ScopeRun, ScopeTree}
-use variable.{Bytes, Place, ShownSpan, Variable, VariableKind}
+use variable.{Bytes, Place, ShownSpan, Variable}
 
 /// Those of one variable, filled anew for each.
 pub struct Spans {
@@ -174,7 +173,7 @@ test "a variable's spans are those of its parts, in the code of its scope" fn(he
     mut object = Object.new(heap)
     let source = object.add_source("src/main.hype")
     let place = Some(SourcePlace(source:, line: 1, col: 1))
-    let block = object.add_scope(Scope(kind: ScopeKind.Block, above: None))
+    let block = object.add_scope(Scope(kind: .Block, above: None))
     // The block has the bytes 10 to 40 and 60 to 70 of 80.
     for (offset:, scope:) in &[
         (offset: 0_usize, scope: None),
@@ -224,10 +223,10 @@ test "a variable's spans are those of its parts, in the code of its scope" fn(he
             }
             object.add_shown(spans)
             shown_end += spans.len()
-            object.add_variable(name, ty, VariableKind.Local, *of, shown_end)
+            object.add_variable(name, ty, .Local, *of, shown_end)
         }
     }
-    object.add_function("main.main", &Vec.filled(heap, 80, 0_u8), Caller.OfRecord).drop()
+    object.add_function("main.main", &Vec.filled(heap, 80, 0_u8), .OfRecord).drop()
 
     mut scopes = ScopeTree.new(heap)
     mut spans = Spans.new(heap)

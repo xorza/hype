@@ -1,11 +1,10 @@
 //! How large a window is, as the compositor and the window agree on it: it asks for a size in several events, and what
 //! they come to holds from the picture on that is presented after it was answered.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.cmp.max
 use core.target
-use core.target.Os
 use geometry.Points
 use platform.surface.Pixels
 

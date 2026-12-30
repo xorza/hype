@@ -9,7 +9,7 @@ use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
 use syntax.node.NO_NODES
-use syntax.token.{TokenId, TokenKind}
+use syntax.token.TokenId
 use syntax.tokens.{Tokens, token_text}
 
 /// The head of a function, a struct or a variant, as `sum(a: u8, b: u8) -> u8`.
@@ -71,7 +71,7 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option<P
     mut all = Vec<Span>.new(heap)
     mut active: Option<usize> = None
     let after = written.part.index() + 1
-    let label = (after < tokens.count() && tokens.kind_at(after) == TokenKind.Colon).then(
+    let label = (after < tokens.count() && tokens.kind_at(after) == .Colon).then(
         || token_text(tokens, text, written.part),
     )
     for param in of.list(params) {
@@ -214,7 +214,7 @@ fn name_before(ast: &Ast, at: usize) -> Option<TokenId> {
         return None
     }
     let at = types_before(ast, at - 1) else at
-    (at > 0 && tokens.kind_at(at - 1) == TokenKind.Ident).then(|| TokenId.new(at - 1))
+    (at > 0 && tokens.kind_at(at - 1) == .Ident).then(|| TokenId.new(at - 1))
 }
 
 /// Whether the function at `name` is written after a type, `Point.sum`, and so takes its `self` in the
@@ -222,7 +222,7 @@ fn name_before(ast: &Ast, at: usize) -> Option<TokenId> {
 fn is_named_through_type(program: &Program, file: FileId, name: TokenId) -> bool {
     let ast = program.sources.ast(file)
     let tokens = ast.tokens()
-    if name.index() == 0 || tokens.kind_at(name.index() - 1) != TokenKind.Dot {
+    if name.index() == 0 || tokens.kind_at(name.index() - 1) != .Dot {
         return false
     }
     let base = name_before(ast, name.index() - 1) else { return false }

@@ -1,10 +1,9 @@
 //! How the frameworks of macOS are called: by messages to objects, each by the name of its method.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.mem.size_of
 use core.{slice, target}
-use core.target.Os
 
 /// An object, or a class, by its address: 0 for none. Nothing is counted by a copy of it.
 @layout(c)

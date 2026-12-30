@@ -2,13 +2,12 @@
 
 use collections.id.{Id, items_of}
 use program.Program
-use program.def.{DefId, DefKind}
-use program.generic_param.ParamOrigin
+use program.def.DefId
 use program.names.owner_ref
 use program.signature.Signature
-use program.ty.{BOTH_THREADS, DynTy, NO_THREADS, ThreadMarks, TyId, TyKind, TysId}
+use program.ty.{BOTH_THREADS, DynTy, NO_THREADS, ThreadMarks, TyId, TysId}
 use program.types.{NO_ARGS, NO_ITEMS}
-use syntax.node.{Mutability, Visibility}
+use syntax.node.Visibility
 
 pub comptime EffectsId = Id<[UsedEffect]>
 
@@ -28,7 +27,7 @@ pub enum Passing {
 pub struct UsedEffect { pub def: DefId, pub passing: Passing }
 
 pub fn is_effect(program: &Program, def: DefId) -> bool {
-    program.defs[def].kind == DefKind.Effect
+    program.defs[def].kind == .Effect
 }
 
 /// The effect a function is an operation of, as the effect declares it or an impl gives it.
@@ -95,9 +94,9 @@ pub fn effect_reference(program: &mut Program, effect_def: DefId) -> TyId {
 fn effect_dyn(program: &mut Program, effect_def: DefId, threads: ThreadMarks) -> TyId {
     let args = NO_ARGS
     let pointee = program.types.intern(
-        TyKind.Dyn(DynTy(def: effect_def, args:, stated: NO_ITEMS, threads:)),
+        .Dyn(DynTy(def: effect_def, args:, stated: NO_ITEMS, threads:)),
     )
-    program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee:))
+    program.types.intern(.Ref(mutability: .Shared, pointee:))
 }
 
 /// The effect a parameter of the type `ty` is passed the pair of, where it is one for it.
@@ -142,7 +141,7 @@ pub fn passed_effect(program: &Program, signature: Signature, nth: usize) -> Opt
 pub fn passed_effects(program: &Program, effects: EffectsId) -> Vec<DefId> {
     mut passed = Vec<DefId>.new(program.heap)
     for used in &program.types.effects[effects] {
-        if used.passing != Passing.Nothing {
+        if used.passing != .Nothing {
             passed.push(used.def)
         }
     }
@@ -164,7 +163,7 @@ pub fn outer_generic_count(program: &Program, def: DefId) -> usize {
 pub fn written_generic_count(program: &Program, def: DefId) -> usize {
     let params = items_of(&program.defs.generic_params, program.defs.generics[def])
     mut count = params.len()
-    while count > 0 && params[count - 1].origin == ParamOrigin.Effect {
+    while count > 0 && params[count - 1].origin == .Effect {
         count -= 1
     }
     count

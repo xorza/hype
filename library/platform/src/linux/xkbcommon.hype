@@ -1,9 +1,8 @@
 //! What is used of libxkbcommon, which says what a key gives on a person's layout, by the names of its headers.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
 
 /// `buffer` is `len` bytes of a keymap in the form `format`.
 export unsafe extern "libxkbcommon.so.0" fn xkb_keymap_new_from_buffer(

@@ -20,7 +20,7 @@ use server_config.{ClientCertificate, ServerConfig}
 use server_name.ServerName
 use std.clock.{Clock, Instant}
 use std.env.Env
-use std.fs.{File, Fs, OpenMode}
+use std.fs.{File, Fs}
 use std.net.{Net, TcpStream}
 use std.net.address.{Address, Ip}
 use std.out.Out
@@ -139,12 +139,12 @@ impl Options {
                 },
                 "-verify-peer" => {
                     if opts.asks is None {
-                        opts.asks = Some(ClientCertificate.Optional)
+                        opts.asks = Some(.Optional)
                     }
                     false
                 },
                 "-require-any-client-certificate" => {
-                    opts.asks = Some(ClientCertificate.Required)
+                    opts.asks = Some(.Required)
                     false
                 },
                 "-resume-count" => {
@@ -231,11 +231,11 @@ impl Options {
                     false
                 },
                 "-expect-hrr" => {
-                    opts.expect_handshake_kind = Some(HandshakeKind.FullWithHelloRetryRequest)
+                    opts.expect_handshake_kind = Some(.FullWithHelloRetryRequest)
                     false
                 },
                 "-expect-no-hrr" => {
-                    opts.expect_handshake_kind = Some(HandshakeKind.Full)
+                    opts.expect_handshake_kind = Some(.Full)
                     false
                 },
                 "-expect-session-miss" => {
@@ -425,7 +425,7 @@ fn certified{Fs}(heap: Heap, opts: &Options) -> CertifiedKey {
 }
 
 fn read_file{Fs}(heap: Heap, path: &Str) -> Vec<u8> {
-    let file = File.open{Fs}(path, OpenMode.Read) catch _ { panic("no file") }
+    let file = File.open{Fs}(path, .Read) catch _ { panic("no file") }
     defer file.move().close{Fs}()
     file.read_all{Fs}(heap) catch _ { panic("no file") }
 }
@@ -440,7 +440,7 @@ async fn connected{Net}(port: u16) -> TcpStream from Net {
     let v6 = Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
     match Net.connect_to(Address(ip: v6, port:)).await() {
         Ok(stream) => stream.move(),
-        Err(_) => Net.connect_to(Address(ip: Ip.V4([127, 0, 0, 1]), port:)).await() catch _ {
+        Err(_) => Net.connect_to(Address(ip: .V4([127, 0, 0, 1]), port:)).await() catch _ {
             panic("cannot connect")
         },
     }
@@ -592,7 +592,7 @@ impl Exchange {
     fn check(self: &Self, opts: &Options, count: u32) {
         let common = &self.session.core.common_state
         if count > 0 {
-            assert((common.handshake_kind == Some(HandshakeKind.Resumed)) == opts.expect_resumed)
+            assert((common.handshake_kind == Some(.Resumed)) == opts.expect_resumed)
         } else if opts.expect_handshake_kind is Some(_) {
             assert(common.handshake_kind == opts.expect_handshake_kind)
         }
@@ -605,7 +605,7 @@ impl Exchange {
             if count > 0 { opts.on_resume_expect_curve_id } else { None },
         ]
         // A session of 1.2 goes on without another exchange of keys.
-        let has_exchange = common.is_tls13() || common.handshake_kind != Some(HandshakeKind.Resumed)
+        let has_exchange = common.is_tls13() || common.handshake_kind != Some(.Resumed)
         for expected in &expected {
             if has_exchange && *expected is Some(curve_id) {
                 let group = common.kx_group else { panic("no exchange of keys") }

@@ -79,7 +79,7 @@ impl<T> [T] {
 
     /// Puts the values in the order of `compare`. Those it finds equal stay as they came.
     export fn sort_by(self: &mut Self, compare: &fn(&T, &T) -> Ordering) {
-        sort.sort(self, |a, b| compare(a, b) == Ordering.Less)
+        sort.sort(self, |a, b| compare(a, b) == .Less)
     }
 
     /// How many values at the start `holds` is true for, where it is for none after the first it is

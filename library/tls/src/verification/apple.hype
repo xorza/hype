@@ -2,12 +2,11 @@
 //!
 //! platform_verifier 252e25161a91af476cbea620e29d277592d27ec7: rustls-platform-verifier/src/verification/apple.rs
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use certificate_error.CertificateError
 use core.ops.Destroy
 use core.target
-use core.target.Os
 use std.time.Time
 
 unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" let kCFTypeArrayCallBacks: u8
@@ -184,7 +183,7 @@ pub fn verify_certificate(
 
 fn done(status: i32) -> Result<(), CertificateError> {
     if status != 0 {
-        fail CertificateError.System(status)
+        fail .System(status)
     }
     Ok(())
 }
@@ -204,9 +203,7 @@ impl Object {
 
     fn certificate(der: &[u8]) -> Result<Object, CertificateError> {
         let data = Object.data(der)
-        let at = unsafe { SecCertificateCreateWithData(None, data.at) } else {
-            fail CertificateError.BadEncoding
-        }
+        let at = unsafe { SecCertificateCreateWithData(None, data.at) } else { fail .BadEncoding }
         Ok(Object(at:))
     }
 

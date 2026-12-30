@@ -23,10 +23,10 @@ pub enum Audience {
 /// Who sees what `module` declares with `visibility`.
 pub fn audience(program: &Program, module: ModuleId, visibility: Visibility) -> Audience {
     match visibility {
-        .Private => Audience.Module,
-        .Parent => Audience.Under(program.sources.modules[module].parent),
-        .Package => Audience.Package,
-        .Exported => Audience.Everyone,
+        .Private => .Module,
+        .Parent => .Under(program.sources.modules[module].parent),
+        .Package => .Package,
+        .Exported => .Everyone,
     }
 }
 

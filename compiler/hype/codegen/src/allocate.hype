@@ -10,18 +10,17 @@
 //! own to where the block has them.
 
 use any_reg.{AnyReg, REGS_MAX, kind_of}
-use arguments.ArgLoc
 use collections.id.{NO_RUN, Run, items_of}
 use core.cmp.max
 use ir.function.{BlockId, ENTRY, Function}
-use ir.inst.{Class, ValueId}
+use ir.inst.ValueId
 use ir.loops.{Loop, Loops}
 use ir.preds.Preds
 use link.frame.RegKind
 use lives.{Lives, end_place, place}
 use moves.{From, Moves, Scratch, To}
-use needs.{Need, Needs}
-use plan.{Action, Held, NO_READS, Plan, Reads}
+use needs.Needs
+use plan.{Held, NO_READS, Plan, Reads}
 use reg_set.{NO_REGS, RegSet}
 use registers.Registers
 use select.{Pass, Selected}
@@ -310,7 +309,7 @@ impl Allocating {
     fn enter_loop(self: &mut Self, around: Loop) {
         let end = end_place(self.function, around.last)
         let has_call = self.next_call() is Some(call) && call < end
-        for kind in &[RegKind.General, RegKind.Float] {
+        for kind in &[RegKind.General, .Float] {
             mut most = 0_usize
             for block in around.header.index()..around.last.index() + 1 {
                 mut count = 0_usize
@@ -441,8 +440,8 @@ impl Allocating {
             self.read(selected.insts[value.index()].inputs.own(), needs)
         }
         self.plan.reads[value.index()] = reads
-        self.plan.actions.push(Action.Inst(value))
-        if inst.class == Class.Nothing || is_given && !self.selected.is_read(value) {
+        self.plan.actions.push(.Inst(value))
+        if inst.class == .Nothing || is_given && !self.selected.is_read(value) {
             return
         }
         let to = match needs.result {
@@ -475,14 +474,14 @@ impl Allocating {
             if needs.operands[nth] is .In(reg) {
                 written.add(reg)
                 reads[nth] = Some(reg)
-                self.move_to(To.Reg(reg), own[nth])
+                self.move_to(.Reg(reg), own[nth])
             }
         }
         for pass in passes {
             match pass.to {
                 .Reg(reg) => {
                     written.add(reg)
-                    self.move_to(To.Reg(reg), pass.value)
+                    self.move_to(.Reg(reg), pass.value)
                 },
                 .Stack(offset:, bytes:) => if self.source(pass.value) is Some(from) {
                     let class = self.function.insts[pass.value].class
@@ -497,7 +496,7 @@ impl Allocating {
             taken.add(reg)
         }
         for nth in 0..own.len() {
-            if needs.operands[nth] == Need.Any {
+            if needs.operands[nth] == .Any {
                 if self.by.homes[own[nth].index()] is Some(reg) && !written.has(reg) {
                     reads[nth] = Some(reg)
                     taken.add(reg)
@@ -505,7 +504,7 @@ impl Allocating {
             }
         }
         for nth in 0..own.len() {
-            if needs.operands[nth] == Need.Any && reads[nth] is None {
+            if needs.operands[nth] == .Any && reads[nth] is None {
                 let reg = self.bring(own[nth], written, taken)
                 reads[nth] = Some(reg)
                 taken.add(reg)
@@ -535,17 +534,17 @@ impl Allocating {
     /// Where a value is, or `None` for one of any bits.
     fn source(self: &Self, value: ValueId) -> Option<From> {
         if self.by.homes[value.index()] is Some(reg) {
-            return Some(From.Reg(reg))
+            return Some(.Reg(reg))
         }
         let op = self.function.insts[value].op
         if op is .Undefined {
             return None
         }
         if op.is_remade() {
-            return Some(From.Nowhere(value))
+            return Some(.Nowhere(value))
         }
         assert(self.plan.is_in_memory[value.index()])
-        Some(From.Memory(value))
+        Some(.Memory(value))
     }
 
     /// A value to a register that is none of `taken`, where it is in none, or in one of `written`.
@@ -559,7 +558,7 @@ impl Allocating {
         let crosses = self.crosses(value)
         let to = self.take(kind_of(class), taken, self.by.hints[value.index()], crosses)
         if from is Some(from) {
-            self.by.moves.push(To.Reg(to), from, class)
+            self.by.moves.push(.Reg(to), from, class)
         }
         if self.by.homes[value.index()] is Some(reg) {
             self.by.release(reg).drop()
@@ -619,7 +618,7 @@ impl Allocating {
             let crosses = self.crosses(value)
             match self.free(kind_of(inst.class), taken, None, crosses) {
                 Some(to) => {
-                    self.by.moves.push(To.Reg(to), From.Reg(from), inst.class)
+                    self.by.moves.push(.Reg(to), .Reg(from), inst.class)
                     self.by.hold(value, to)
                     self.mark(to)
                     taken.add(to)
@@ -790,13 +789,13 @@ impl Allocating {
                 } else {
                     value
                 }
-                self.move_to(To.Reg(reg), value)
+                self.move_to(.Reg(reg), value)
             }
             for param in params {
                 let is_in_register = self.plan.given[param] is Some(_)
                 if self.plan.is_in_memory[param] && !is_in_register {
                     self.move_to(
-                        To.Memory(ValueId.new(param)),
+                        .Memory(ValueId.new(param)),
                         args_of(function, id)[param - params.start()],
                     )
                 }
@@ -829,9 +828,9 @@ fn is_asked_in(
     reg: AnyReg,
 ) -> bool {
     for nth in 0..own.len() {
-        if own[nth] == value && needs.operands[nth] == Need.In(reg) {
+        if own[nth] == value && needs.operands[nth] == .In(reg) {
             return true
         }
     }
-    passes.iter().any(|pass| pass.value == value && pass.to == ArgLoc.Reg(reg))
+    passes.iter().any(|pass| pass.value == value && pass.to == .Reg(reg))
 }

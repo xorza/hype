@@ -1,11 +1,11 @@
 //! What a part of a body takes, gives and uses, where it is to be a function of its own.
 
-use code.{Code, Use, Written}
-use hir.{BindingId, Expr, ExprId, Hir, PatId, Role}
-use hir.parts.{Part, Turn, parts_of}
+use code.{Code, Written}
+use hir.{BindingId, ExprId, Hir, PatId}
+use hir.parts.{Part, parts_of}
 use program.adt_region.region_count
 use program.def.DefId
-use program.ty.{FnHead, FnTy, TyId, TyKind}
+use program.ty.{FnHead, FnTy, TyId}
 use syntax.node.{Asyncness, Mutability, NodeId}
 use syntax.token.TokenId
 use types.ownership.acts_at_end
@@ -179,7 +179,7 @@ impl Cut {
                 }
                 let is_read_after = hir.tables.exprs
                     .ids()
-                    .any(|one| hir.tables.exprs[one] == Expr.Binding(*binding) && !self.holds(one))
+                    .any(|one| hir.tables.exprs[one] == .Binding(*binding) && !self.holds(one))
                 if !is_read_after && !self.is_given(*binding) {
                     return true
                 }
@@ -228,8 +228,8 @@ impl Cut {
     fn is_given(self: &Self, binding: BindingId) -> bool {
         let hir = self.hir()
         hir.tables.exprs.ids().any(|expr| {
-            hir.tables.exprs[expr] == Expr.Binding(binding) &&
-                self.code.use_of(expr) == Use.Gives &&
+            hir.tables.exprs[expr] == .Binding(binding) &&
+                self.code.use_of(expr) == .Gives &&
                 self.is_certain(expr)
         })
     }
@@ -241,7 +241,7 @@ impl Cut {
             let parent = self.code.parents[child] else { return false }
             parts.clear()
             parts_of(self.hir(), parent, &mut parts)
-            if parts.iter().any(|one| one.part == child && one.turn != Turn.Once) {
+            if parts.iter().any(|one| one.part == child && one.turn != .Once) {
                 return false
             }
             child = parent
@@ -259,7 +259,7 @@ impl Cut {
                 return None
             }
             if self.waits(*root) {
-                asyncness = Asyncness.Async
+                asyncness = .Async
             }
         }
         mut uses_of = Vec<(binding: BindingId, inside: Vec<ExprId>, outside: Vec<ExprId>)>.new(heap)
@@ -276,7 +276,7 @@ impl Cut {
             inputs: Vec.new(heap),
             outputs: Vec.new(heap),
             value: match value {
-                Some(ty) if program.types[ty] != TyKind.Unit => Some(ty),
+                Some(ty) if program.types[ty] != .Unit => Some(ty),
                 _ => None,
             },
             used_effects: Vec.new(heap),
@@ -287,7 +287,7 @@ impl Cut {
         let gives_loan = apart.value is Some(ty) && holds(ty) ||
             uses_of.iter().any(|of| {
                 let bound = &hir.tables.bindings[of.binding]
-                bound.role == Role.Named &&
+                bound.role == .Named &&
                     !of.outside.is_empty() &&
                     self.holds_token(self.token_of(of.binding)) &&
                     holds(bound.ty)
@@ -303,7 +303,7 @@ impl Cut {
                     },
                 .Pattern | .Made => { },
                 .Named if is_own => if !outside.is_empty() {
-                    let is_changed = outside.iter().any(|one| self.code.use_of(*one) == Use.Changes)
+                    let is_changed = outside.iter().any(|one| self.code.use_of(*one) == .Changes)
                     apart.outputs.push(
                         Output(
                             token:,
@@ -382,13 +382,13 @@ impl Cut {
             if is_reference {
                 return None
             }
-            Passing.Lent(Mutability.Mutable)
+            Passing.Lent(.Mutable)
         } else if is_mut_reference && !is_changed_behind {
             Passing.Read
         } else if is_reference || self.code.body.copied.contains(&ty) && !(is_lent && gives_loan) {
             Passing.Value
         } else {
-            Passing.Lent(Mutability.Shared)
+            Passing.Lent(.Shared)
         }
         Some(
             Input(

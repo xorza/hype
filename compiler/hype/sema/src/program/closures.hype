@@ -1,7 +1,7 @@
 //! What each closure of a program holds.
 
 use program.def.DefId
-use program.ty.{Arg, TyId, TyKind}
+use program.ty.{Arg, TyId}
 use program.types.{NODES_MAX, Types}
 use value.symbol.Symbol
 
@@ -45,7 +45,7 @@ impl Closures {
         effects: Vec<ClosureEffect>,
     ) -> Result<(), TooLarge> {
         let kept = self.insert_tuple(types, ty, tuple)
-        let tuple = if kept is Ok(_) { tuple } else { types.intern(TyKind.Error) }
+        let tuple = if kept is Ok(_) { tuple } else { types.intern(.Error) }
         self.captures.insert(def, tuple).drop()
         self.effects.insert(def, effects.move()).drop()
         kept
@@ -59,9 +59,9 @@ impl Closures {
         ty: TyId,
         tuple: TyId,
     ) -> Result<(), TooLarge> {
-        let node_count = self.node_count(types, Arg.Ty(tuple))
+        let node_count = self.node_count(types, .Ty(tuple))
         let is_too_large = node_count > NODES_MAX
-        let tuple = if is_too_large { types.intern(TyKind.Error) } else { tuple }
+        let tuple = if is_too_large { types.intern(.Error) } else { tuple }
         self.tuples.insert(ty, Captures(tuple:, node_count:)).drop()
         if is_too_large {
             fail TooLarge()

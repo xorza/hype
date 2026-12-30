@@ -1,4 +1,4 @@
-use archive_error.{ArchiveError, Unsupported}
+use archive_error.ArchiveError
 use core.cmp.min
 use core.mem
 use entry.{Entry, EntryKind, text_of, without_end}
@@ -61,7 +61,7 @@ impl TarReader {
     export fn new(heap: Heap) -> TarReader {
         TarReader(
             heap:,
-            doing: Doing.Head,
+            doing: .Head,
             held: Vec.new(heap),
             read: 0,
             at: 0,
@@ -77,7 +77,7 @@ impl TarReader {
         mut read = 0_usize
         let part = self.part(input, &mut read) catch why {
             let why = if why is .Malformed(_) { ArchiveError.Malformed(self.at) } else { why }
-            self.doing = Doing.Failed(why)
+            self.doing = .Failed(why)
             fail why
         }
         Ok(TarStep(read:, part: part.move()))
@@ -95,77 +95,75 @@ impl TarReader {
                         self.at = self.read
                     }
                     if !self.hold(input, read, BLOCK) {
-                        return Ok(TarPart.MoreInput)
+                        return Ok(.MoreInput)
                     }
                     let is_empty = is_zeros(&self.held)
                     if is_empty && self.next is Some(_) {
-                        fail ArchiveError.Malformed(0)
+                        fail .Malformed(0)
                     }
                     if is_empty {
                         self.held.clear()
-                        self.doing = Doing.HalfEnd
+                        self.doing = .HalfEnd
                         continue
                     }
-                    let head = Head.read(self.heap, &self.held) else {
-                        fail ArchiveError.Malformed(0)
-                    }
+                    let head = Head.read(self.heap, &self.held) else { fail .Malformed(0) }
                     self.held.clear()
                     self.left = head.size
                     self.filling = filling_of(head.size)
                     if head.kind is .More(more) {
                         if head.size > EXTENDED_MAX {
-                            fail ArchiveError.TooLarge
+                            fail .TooLarge
                         }
-                        self.doing = Doing.Extended(more)
+                        self.doing = .Extended(more)
                         continue
                     }
-                    return Ok(TarPart.Entry(self.entry(head.move())?))
+                    return Ok(.Entry(self.entry(head.move())?))
                 },
                 .Extended(more) => {
                     if !self.hold(input, read, usize.from(self.left + self.filling)) {
-                        return Ok(TarPart.MoreInput)
+                        return Ok(.MoreInput)
                     }
                     self.extend(more)?
                     self.held.clear()
-                    self.doing = Doing.Head
+                    self.doing = .Head
                 },
                 .Bytes => {
                     if self.left == 0 {
-                        self.doing = Doing.Filling
+                        self.doing = .Filling
                         continue
                     }
                     let bytes = self.pass(input, read, self.left)
                     if bytes.is_empty() {
-                        return Ok(TarPart.MoreInput)
+                        return Ok(.MoreInput)
                     }
                     self.left -= u64.from(bytes.len())
-                    return Ok(TarPart.Bytes(bytes))
+                    return Ok(.Bytes(bytes))
                 },
                 .Filling => {
                     self.filling -= u64.from(self.pass(input, read, self.filling).len())
                     if self.filling > 0 {
-                        return Ok(TarPart.MoreInput)
+                        return Ok(.MoreInput)
                     }
-                    self.doing = Doing.Head
+                    self.doing = .Head
                 },
                 .HalfEnd => {
                     if !self.hold(input, read, BLOCK) {
-                        return Ok(TarPart.MoreInput)
+                        return Ok(.MoreInput)
                     }
                     if !is_zeros(&self.held) {
-                        fail ArchiveError.Malformed(0)
+                        fail .Malformed(0)
                     }
-                    self.doing = Doing.End
+                    self.doing = .End
                 },
                 .End => {
                     self.at = self.read
                     for byte in self.pass(input, read, u64.from(input.len())) {
                         if *byte != 0 {
-                            fail ArchiveError.Malformed(0)
+                            fail .Malformed(0)
                         }
                         self.at += 1
                     }
-                    return Ok(TarPart.End)
+                    return Ok(.End)
                 },
                 .Failed(why) => fail why,
             }
@@ -192,7 +190,7 @@ impl TarReader {
         let bytes = &self.held.as_slice()[..usize.from(self.left)]
         if more is .LinesOfAll {
             if self.next is Some(_) {
-                fail ArchiveError.Malformed(0)
+                fail .Malformed(0)
             }
             self.all.replace(Extended.read(self.heap, bytes)?)
             return Ok(())
@@ -202,9 +200,9 @@ impl TarReader {
         } else {
             mut said = Extended.new()
             // Without a zero at its end some go on past it, and some take what is behind one for a part of the name.
-            let end = bytes.position(&0) else { fail ArchiveError.Malformed(0) }
+            let end = bytes.position(&0) else { fail .Malformed(0) }
             if !is_zeros(&bytes[end..]) {
-                fail ArchiveError.Malformed(0)
+                fail .Malformed(0)
             }
             let text = Some(text_of(self.heap, &bytes[..end], 0)?)
             if more is .Name {
@@ -217,7 +215,7 @@ impl TarReader {
         match self.next.as_mut() {
             Some(next) => {
                 if next.is_at_odds(&said) {
-                    fail ArchiveError.Malformed(0)
+                    fail .Malformed(0)
                 }
                 next.replace(said.move())
             },
@@ -243,9 +241,9 @@ impl TarReader {
             None => text_of(self.heap, &head.name, 0)?,
         }
         let kind: EntryKind = match head.kind {
-            .Folder => EntryKind.Folder,
-            .Old if size == 0 && name.as_str().ends_with("/") => EntryKind.Folder,
-            .File | .Old => EntryKind.File,
+            .Folder => .Folder,
+            .Old if size == 0 && name.as_str().ends_with("/") => .Folder,
+            .File | .Old => .File,
             .Link | .SameAs => {
                 let to = match link.move() {
                     Some(link) => link.move(),
@@ -257,8 +255,8 @@ impl TarReader {
                     EntryKind.SameAs(to.move())
                 }
             },
-            .Sparse => fail ArchiveError.Unsupported(Unsupported.SparseFile),
-            .Other | .More(_) => fail ArchiveError.Unsupported(Unsupported.EntryKind),
+            .Sparse => fail .Unsupported(.SparseFile),
+            .Other | .More(_) => fail .Unsupported(.EntryKind),
         }
         if kind is .Folder {
             name = String.from(self.heap, without_end(&name))
@@ -266,11 +264,11 @@ impl TarReader {
         // Of a folder or a link that says how long it is, some skip as much and some read a head there.
         let is_wrong = if kind is .File { name.as_str().ends_with("/") } else { size > 0 }
         if is_wrong {
-            fail ArchiveError.Malformed(0)
+            fail .Malformed(0)
         }
         self.left = size
         self.filling = filling_of(size)
-        self.doing = Doing.Bytes
+        self.doing = .Bytes
         Ok(
             Entry(
                 name: name.move(),

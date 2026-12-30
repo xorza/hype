@@ -6,7 +6,7 @@ use program.def.DefId
 use program.deprecated.deprecated_places
 use program.error.package_error.named
 use program.package.PackageId
-use source.diagnostic.{Diagnostic, Place, Severity}
+use source.diagnostic.Diagnostic
 use source.location.Location
 use value.symbol.Symbol
 
@@ -87,9 +87,9 @@ local fn warning_diagnostics(program: &Program) -> Vec<Diagnostic> {
         }) {
             found.push(
                 Diagnostic(
-                    severity: Severity.Warning,
+                    severity: .Warning,
                     message: message(program, warning.kind),
-                    place: Place.Span(warning.at),
+                    place: .Span(warning.at),
                     notes: Vec.new(program.heap),
                 ),
             )

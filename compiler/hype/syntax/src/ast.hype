@@ -3,11 +3,11 @@
 use collections.id.Run
 use collections.list_pool.ListPool
 use collections.table.Ids
-use error.{SyntaxError, SyntaxErrorKind}
-use node.{Node, NodeId, NodeList, Visibility}
+use error.SyntaxError
+use node.{Node, NodeId, NodeList}
 use parser.Parser
 use source.span.Span
-use token.{TokenId, TokenKind}
+use token.TokenId
 use tokens.{Tokens, is_local, token_text}
 
 /// The tree of one text, a column a field, with its tokens and everything wrong with it. The
@@ -54,7 +54,7 @@ export struct Marker {
 impl Ast {
     /// The tree of a source file. Total: any text under 4 GiB gives a tree and its errors.
     export fn parse(heap: Heap, text: &Str) -> Ast {
-        Ast.parse_as(heap, text, Unreadable.Kept)
+        Ast.parse_as(heap, text, .Kept)
     }
 
     /// As [`parse`](Ast.parse), with a list as `unreadable` says.
@@ -67,7 +67,7 @@ impl Ast {
     /// The tree of a `.hon` file: one value, an expression.
     export fn parse_hon(heap: Heap, text: &Str) -> Ast {
         mut ast = Ast.lexed(heap, text)
-        Parser.new(heap, &mut ast, text, Unreadable.Kept).hon()
+        Parser.new(heap, &mut ast, text, .Kept).hon()
         ast
     }
 
@@ -137,7 +137,7 @@ impl Ast {
                 if token.start >= item.end() {
                     break
                 }
-                if token.start >= item.start() && token.kind == TokenKind.Ident {
+                if token.start >= item.start() && token.kind == .Ident {
                     names.push(token_text(&self.tokens, text, id))
                 }
             }
@@ -159,8 +159,7 @@ impl Ast {
             .iter()
             .any(
                 |error| start <= error.at.start() &&
-                    (error.at.start() < end ||
-                        error.at.start() == end && error.kind != SyntaxErrorKind.Unclosed),
+                    (error.at.start() < end || error.at.start() == end && error.kind != .Unclosed),
             )
     }
 
@@ -252,7 +251,7 @@ impl Ast {
             .ComptimeLet(visibility:, ..) => visibility,
             _ => return None,
         }
-        if visibility != Visibility.Parent {
+        if visibility != .Parent {
             return None
         }
         // Markers stand before it.
@@ -279,7 +278,7 @@ impl Ast {
             _ => return None,
         }
         let held = self.node(one)
-        (!held.is_statement() && held != Node.Error).then(|| one)
+        (!held.is_statement() && held != .Error).then(|| one)
     }
 
     export fn node(self: &Self, id: NodeId) -> Node {
@@ -330,7 +329,7 @@ impl Ast {
             .Generic(base:, ..) => base,
             _ => callee,
         }
-        let name = if self.node(callee) == Node.Name {
+        let name = if self.node(callee) == .Name {
             Some(token_text(&self.tokens, text, self.first_token(callee)))
         } else {
             None
@@ -449,7 +448,7 @@ test "an item with an error is told apart from the rest" fn(heap: Heap) {
         (text: "fn a() { }", broken: "", names: ""),
     ]
     for (text:, broken:, names:) in &cases {
-        let ast = Ast.parse_as(heap, *text, Unreadable.LeftOut)
+        let ast = Ast.parse_as(heap, *text, .LeftOut)
         assert(ast.broken.len() == if broken.is_empty() { 0 } else { 1 })
         mut found = String.new(heap)
         for name in ast.broken_names(heap, *text) {
@@ -468,7 +467,7 @@ test "an item with an error is told apart from the rest" fn(heap: Heap) {
 test "each item with an error is broken in whatever order the errors are found" fn(heap: Heap) {
     // The hidden character is found first, and what opens the string of `c` after what is wrong in it.
     let text = "fn a() { \"\\q\" }\nfn b() { \"\u{202e}\" }\nfn c() { \"\\q }\nfn d() { }"
-    let ast = Ast.parse_as(heap, text, Unreadable.LeftOut)
+    let ast = Ast.parse_as(heap, text, .LeftOut)
     for (item:, is_broken:) in &[
         (item: "fn a", is_broken: true),
         (item: "fn b", is_broken: true),
@@ -482,7 +481,7 @@ test "each item with an error is broken in whatever order the errors are found" 
 
 test "a marker is read as it is written" fn(heap: Heap) {
     let text = "@inline @derive(Eq, Copy) @Own(x: 1) @a.B @Of<i32>(2) @f() fn a() { }"
-    let ast = Ast.parse_as(heap, text, Unreadable.Kept)
+    let ast = Ast.parse_as(heap, text, .Kept)
     let item = match ast.node(ast.root()) {
         .File(items:, ..) => ast.list(items)[0],
         _ => panic("the root is a file"),
@@ -518,7 +517,7 @@ test "a list leaves out what cannot be read" fn(heap: Heap) {
     let text = "fn a() { }\n1\nfn b(x: u8, 1) { }"
     for (unreadable:, items:, params:) in &[
         (unreadable: Unreadable.Kept, items: 3_usize, params: 2_usize),
-        (unreadable: Unreadable.LeftOut, items: 2, params: 1),
+        (unreadable: .LeftOut, items: 2, params: 1),
     ] {
         let ast = Ast.parse_as(heap, text, *unreadable)
         let found = match ast.node(ast.root()) {
@@ -548,7 +547,7 @@ test "a head ends at the body" fn(heap: Heap) {
         (text: "fn a x: u8) { }", is_broken: true),
         (text: "fn a(x: ) { }", is_broken: true),
     ] {
-        let ast = Ast.parse_as(heap, *text, Unreadable.LeftOut)
+        let ast = Ast.parse_as(heap, *text, .LeftOut)
         let item = match ast.node(ast.root()) {
             .File(items:, ..) => ast.list(items)[0],
             _ => panic("the root is a file"),

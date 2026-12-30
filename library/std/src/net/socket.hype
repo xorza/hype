@@ -3,8 +3,7 @@
 
 use core.ptr.from_address
 use core.target
-use core.target.Os
-use net.address.{Address, Ip}
+use net.address.Address
 use net.calls
 use net.calls.Kind
 use net.failure.Failure
@@ -43,7 +42,7 @@ local unsafe fn bind(at: Address, kind: Kind) -> Result<Bound, NetError> {
         let first = bound(at, kind)
         // A machine with no IPv6 has the addresses of the other kind alone.
         let given = if first is Err(.NoFamily) && at.ip.is_any() {
-            bound(Address(ip: Ip.V4([0, 0, 0, 0]), port: at.port), kind)
+            bound(Address(ip: .V4([0, 0, 0, 0]), port: at.port), kind)
         } else {
             first
         }
@@ -70,7 +69,7 @@ unsafe fn bound(at: Address, kind: Kind) -> Result<Bound, Failure> {
 unsafe fn name(socket: usize, at: Address, kind: Kind) -> Result<Address, Failure> {
     unsafe {
         let family = at.ip.family()
-        if family == Family.V6 {
+        if family == .V6 {
             calls.take_both_kinds(socket)?
         }
         calls.have_alone(socket)?
@@ -83,7 +82,7 @@ unsafe fn name(socket: usize, at: Address, kind: Kind) -> Result<Address, Failur
             .Datagram => calls.reach_all(socket)?,
         }
         calls.bind_socket(socket, &mut RawAddress.of(at, family))?
-        if kind == Kind.Stream {
+        if kind == .Stream {
             calls.listen_at(socket, family, WAITING_MAX)?
         }
         mut given = RawAddress.new()
@@ -94,22 +93,22 @@ unsafe fn name(socket: usize, at: Address, kind: Kind) -> Result<Address, Failur
 
 /// Opens a socket that listens at a path.
 local unsafe fn listen_at_path(path: &Str) -> Result<*mut Source, NetError> {
-    mut raw = RawAddress.at_path(path) else { fail NetError.BadPath }
+    mut raw = RawAddress.at_path(path) else { fail .BadPath }
     unsafe {
-        let socket = calls.new_socket(Family.Unix, Kind.Stream)?
+        let socket = calls.new_socket(.Unix, .Stream)?
         if listen_as(socket, &mut raw) is Err(failure) {
             calls.close_socket(socket)
             let why = NetError.from(failure)
             fail if is_no_path(why) { NetError.BadPath } else { why }
         }
-        Ok(open(socket, Family.Unix)?)
+        Ok(open(socket, .Unix)?)
     }
 }
 
 unsafe fn listen_as(socket: usize, raw: &mut RawAddress) -> Result<(), Failure> {
     unsafe {
         calls.bind_socket(socket, raw)?
-        calls.listen_at(socket, Family.Unix, WAITING_MAX)
+        calls.listen_at(socket, .Unix, WAITING_MAX)
     }
 }
 
@@ -133,7 +132,7 @@ local unsafe fn open(socket: usize, family: Family) -> Result<*mut Source, Failu
 
 /// A socket that sends messages to one address, and receives those from there alone. It is told where nobody is
 /// there.
-@when(target.os == Os.Linux)
+@when(target.os == .Linux)
 local unsafe fn open_messages(
     to: &mut RawAddress,
     family: Family,
@@ -142,16 +141,16 @@ local unsafe fn open_messages(
         match messages(to, family) {
             Ok(source) => Ok(source),
             // Linux says so where no port is free for it.
-            Err(.NotYet) => fail NetError.AddressInUse,
+            Err(.NotYet) => fail .AddressInUse,
             Err(failure) => fail NetError.from(failure),
         }
     }
 }
 
-@when(target.os == Os.Linux)
+@when(target.os == .Linux)
 unsafe fn messages(to: &mut RawAddress, family: Family) -> Result<*mut Source, Failure> {
     unsafe {
-        let socket = calls.new_socket(family, Kind.Datagram)?
+        let socket = calls.new_socket(family, .Datagram)?
         if calls.connect_to(socket, to) is Err(failure) {
             calls.close_socket(socket)
             fail failure
@@ -180,7 +179,7 @@ local unsafe fn is_to_itself(source: *mut Source, to: Address) -> bool {
 /// Why there is no connection. That no address of this machine was to be had for its own end, as with IPv6 turned off, says
 /// nothing of the one it was to go to.
 local fn no_connection(error: NetError) -> NetError {
-    if error == NetError.NotLocal { NetError.Unreachable } else { error }
+    if error == .NotLocal { NetError.Unreachable } else { error }
 }
 
 /// Starts what may wait, where it enters no socket first.
@@ -210,10 +209,10 @@ local async unsafe fn enter(source: *mut Source, side: Side) -> Result<(), NetEr
 /// Writes the first of the bytes, as many as the system takes now, and gives how many: 0 where another task writes.
 local unsafe fn try_write(source: *mut Source, bytes: &[u8]) -> Result<usize, NetError> {
     unsafe {
-        if !Source.try_enter(source, Side.Write) {
+        if !Source.try_enter(source, .Write) {
             return Ok(0)
         }
-        defer Source.leave(source, Side.Write)
+        defer Source.leave(source, .Write)
         loop {
             match calls.write_to((*source).number, bytes) {
                 Ok(count) => return Ok(count),
@@ -260,18 +259,18 @@ local unsafe fn close(source: *mut Source) {
 /// A listener at an address, as `Net.listen` opens it.
 @when(test)
 local fn listen(at: Address) -> Result<Bound, NetError> {
-    unsafe { bind(at, Kind.Stream) }
+    unsafe { bind(at, .Stream) }
 }
 
 // macOS lets another have it.
-@when(target.os != Os.Macos)
+@when(target.os != .Macos)
 test "a port that one has at any address nobody has at one of them" {
     for (first:, second:) in &[
         (first: Address.any(0), second: Address.local(0)),
         (first: Address.local(0), second: Address.any(0)),
         (first: Address.any(0), second: Address.any(0)),
     ] {
-        for kind in &[Kind.Stream, Kind.Datagram] {
+        for kind in &[Kind.Stream, .Datagram] {
             let one = unsafe { bind(*first, *kind) } catch why { panic("${why}") }
             let at = Address(ip: second.ip, port: one.address.port)
             assert(unsafe { bind(at, *kind) } is Err(.AddressInUse))
@@ -298,7 +297,7 @@ test "an address that is not this machine's is told apart from one that nothing 
         .Windows => 10049,
     }
     let error = NetError.from(calls.failure(code))
-    assert(error == NetError.NotLocal)
-    assert(no_connection(error) == NetError.Unreachable)
-    assert(no_connection(NetError.Refused) == NetError.Refused)
+    assert(error == .NotLocal)
+    assert(no_connection(error) == .Unreachable)
+    assert(no_connection(.Refused) == .Refused)
 }

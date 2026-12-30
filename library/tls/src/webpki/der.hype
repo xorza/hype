@@ -36,7 +36,7 @@ pub fn nested(
 pub fn expect_tag(input: &mut Reader, tag: u8) -> Result<&[u8], Error> from inner(input) {
     let Tagged(tag: actual_tag, value:) = read_tag_and_get_value(input)?
     if tag != actual_tag {
-        fail Error.BadDer
+        fail .BadDer
     }
     Ok(value)
 }
@@ -45,7 +45,7 @@ pub fn expect_tag(input: &mut Reader, tag: u8) -> Result<&[u8], Error> from inne
 pub fn read_tag_and_get_value(input: &mut Reader) -> Result<Tagged, Error> from inner(input) {
     let tag = byte(input)?
     if tag & HIGH_TAG_RANGE_START == HIGH_TAG_RANGE_START {
-        fail Error.BadDer // High tag number form is not allowed.
+        fail .BadDer // High tag number form is not allowed.
     }
 
     // If the high order bit of the first byte is set to zero then the length is encoded in the seven remaining bits of that
@@ -56,7 +56,7 @@ pub fn read_tag_and_get_value(input: &mut Reader) -> Result<Tagged, Error> from 
     } else if first == LONG_FORM_LEN_ONE_BYTE {
         let length_byte = byte(input)?
         if length_byte < SHORT_FORM_LEN_MAX {
-            fail Error.BadDer // Not the canonical encoding.
+            fail .BadDer // Not the canonical encoding.
         }
         usize.from(length_byte)
     } else if first == LONG_FORM_LEN_TWO_BYTES {
@@ -64,18 +64,18 @@ pub fn read_tag_and_get_value(input: &mut Reader) -> Result<Tagged, Error> from 
         let length_byte_two = usize.from(byte(input)?)
         let combined = length_byte_one << 8 | length_byte_two
         if combined <= LONG_FORM_LEN_ONE_BYTE_MAX {
-            fail Error.BadDer // Not the canonical encoding.
+            fail .BadDer // Not the canonical encoding.
         }
         combined
     } else {
-        fail Error.BadDer // We don't support longer lengths.
+        fail .BadDer // We don't support longer lengths.
     }
 
     if length >= TWO_BYTE_DER_SIZE {
-        fail Error.BadDer // The length is larger than the caller accepts.
+        fail .BadDer // The length is larger than the caller accepts.
     }
 
-    let value = input.read_bytes(length) else { fail Error.BadDer }
+    let value = input.read_bytes(length) else { fail .BadDer }
     Ok(Tagged(tag:, value:))
 }
 
@@ -96,7 +96,7 @@ pub fn sequence(heap: Heap, contents: &[u8]) -> Vec<u8> {
 }
 
 pub fn byte(input: &mut Reader) -> Result<u8, Error> {
-    Ok(input.read_byte() else { fail Error.BadDer })
+    Ok(input.read_byte() else { fail .BadDer })
 }
 
 /// No value here is as long: not a certificate, nor a part of one.
@@ -125,10 +125,10 @@ comptime LONG_FORM_LEN_TWO_BYTES = 0x82_u8
 pub fn bit_string_with_no_unused_bits(
     input: &mut Reader,
 ) -> Result<&[u8], Error> from inner(input) {
-    mut value = nested(input, BIT_STRING, Error.TrailingData)?
+    mut value = nested(input, BIT_STRING, .TrailingData)?
     let unused_bits_at_end = byte(&mut value)?
     if unused_bits_at_end != 0 {
-        fail Error.BadDer
+        fail .BadDer
     }
     Ok(value.read_bytes_to_end())
 }
@@ -137,7 +137,7 @@ pub fn bit_string_with_no_unused_bits(
 pub fn read_u8(input: &mut Reader) -> Result<u8, Error> {
     let value = nonnegative_integer(input)?
     if value.len() != 1 {
-        fail Error.BadDer
+        fail .BadDer
     }
     Ok(value[0])
 }
@@ -148,20 +148,20 @@ pub fn read_bool(input: &mut Reader) -> Result<bool, Error> {
     if !input.peek(BOOLEAN) {
         return Ok(false)
     }
-    mut value = nested(input, BOOLEAN, Error.TrailingData)?
+    mut value = nested(input, BOOLEAN, .TrailingData)?
     let is_set = match value.read_byte() {
         Some(0xff) => true,
         Some(0x00) => false,
-        _ => fail Error.BadDer,
+        _ => fail .BadDer,
     }
-    value.end(Error.TrailingData)?
+    value.end(.TrailingData)?
     Ok(is_set)
 }
 
 fn nonnegative_integer(input: &mut Reader) -> Result<&[u8], Error> from inner(input) {
     let value = expect_tag(input, INTEGER)?
     if value.is_empty() {
-        fail Error.BadDer
+        fail .BadDer
     }
     let rest = &value[1..]
     if value[0] == 0 {
@@ -173,10 +173,10 @@ fn nonnegative_integer(input: &mut Reader) -> Result<&[u8], Error> from inner(in
         if rest[0] & 0x80 == 0x80 {
             return Ok(rest)
         }
-        fail Error.BadDer
+        fail .BadDer
     }
     if value[0] & 0x80 != 0 {
-        fail Error.BadDer
+        fail .BadDer
     }
     Ok(value)
 }

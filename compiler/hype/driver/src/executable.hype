@@ -13,12 +13,11 @@ use ir.verify.Verify
 use link.error.LinkError
 use link.executable.{Output, link}
 use link.linked.Linked
-use metrics.{Metrics, Stage}
+use metrics.Metrics
 use one_thread.OneThread
 use package_loader.load
 use packages.listed_fs.ListedFs
 use packages.package_graph.PackageGraph
-use packages.reader.Reader
 use packages.whole_file
 use packages.whole_file.{NewFile, Unwritten}
 use sema.drive
@@ -31,7 +30,7 @@ use source.page.Page
 use source.report.Report
 use std.clock.Clock
 use std.env.Env
-use std.fs.{FileInfo, Fs, OpenMode}
+use std.fs.{FileInfo, Fs}
 use std.out.Out
 use std.process.{Child, Command, Ended, Processes}
 use std.threads.Threads
@@ -91,28 +90,28 @@ pub fn write{Clock, Fs, Metrics, Threads}(
     forms: &mut Forms,
 ) -> Result<BuiltProgram, BuildError> {
     let name = path.name(output) else {
-        fail BuildError.Output(path: String.from(heap, output), cause: IoError.InvalidPath)
+        fail .Output(path: String.from(heap, output), cause: .InvalidPath)
     }
     // What is written is moved there, and no device is to be gone for it. What else is wrong the writing tells.
     if Fs.info(output) is Ok(FileInfo(kind: .Other, ..)) {
-        fail BuildError.NoFile(String.from(heap, output))
+        fail .NoFile(String.from(heap, output))
     }
     let linked = linked(heap, program, entry, name, verify, forms)?
-    Metrics.begin(Stage.Write)
+    Metrics.begin(.Write)
     let Linked(executable: bytes, debug: debug_bytes, debug_path:, ..) = linked.move()
     let files = [
         // Another run may start the one that is there. It goes first: where it cannot be written, as Windows has it of one
         // that runs, the debugger's file stays that of the program which is there.
-        NewFile(path: String.from(heap, output), bytes: bytes.move(), mode: OpenMode.WriteProgram),
+        NewFile(path: String.from(heap, output), bytes: bytes.move(), mode: .WriteProgram),
         NewFile(
             path: path.join(heap, path.parent(output) else "", &debug_path),
             bytes: debug_bytes.move(),
-            mode: OpenMode.Write,
+            mode: .Write,
         ),
     ]
     let written = whole_file.write_together{Clock, Fs}(heap, &files) catch error {
         let Unwritten(path:, cause:, ..) = error.move()
-        fail BuildError.Output(path: path.move(), cause:)
+        fail .Output(path: path.move(), cause:)
     }
     let (executable:, debug:) = (executable: written[0], debug: written[1])
     let files = BuiltFiles.new(executable, debug_path.move(), debug)
@@ -128,23 +127,23 @@ fn linked{Clock, Metrics, Threads}(
     verify: Verify,
     forms: &mut Forms,
 ) -> Result<Linked, BuildError> {
-    Metrics.begin(Stage.Optimize)
+    Metrics.begin(.Optimize)
     let functions = match Functions.build{Threads}(heap, program, entry, verify, forms) {
         Ok(functions) => functions.move(),
-        Err(cause) => fail BuildError.Codegen(CodegenError.Unbuilt(cause)),
+        Err(cause) => fail .Codegen(.Unbuilt(cause)),
     }
-    Metrics.begin(Stage.Encode)
+    Metrics.begin(.Encode)
     let object = compile{Threads}(heap, program, functions.move(), entry, verify) catch cause {
-        fail BuildError.Codegen(cause)
+        fail .Codegen(cause)
     }
-    Metrics.begin(Stage.Link)
+    Metrics.begin(.Link)
     let output = Output(
         target: program.target,
         name:,
         is_windowed: program.is_windowed(),
         macos: program.macos(),
     )
-    Ok(link{Threads}(heap, &object, &output) catch cause { fail BuildError.Link(cause) })
+    Ok(link{Threads}(heap, &object, &output) catch cause { fail .Link(cause) })
 }
 
 /// Runs an executable to its end with `args` and this program's streams, and gives its status.
@@ -160,9 +159,9 @@ pub fn run{Processes}(heap: Heap, program: &Str, args: &[&Str]) -> Result<u8, Ru
                 .Exited(status) => if status <= 0xff { return Ok(u8.from(status)) },
                 .Killed(..) => (),
             }
-            fail RunError.Ended(ended)
+            fail .Ended(ended)
         },
-        Err(cause) => fail RunError.Start(program: String.from(heap, program), cause: cause.move()),
+        Err(cause) => fail .Start(program: String.from(heap, program), cause: cause.move()),
     }
 }
 
@@ -175,7 +174,7 @@ fn loaded{Clock, Env, Fs, Out, Processes, Threads}(
     mut program = Program.new(heap, host())
     let files = ListedFs.new(heap, "/", files)
     let roots = with Fs = &files {
-        match PackageGraph.asked{Fs}(heap, "app", Reader.Command) {
+        match PackageGraph.asked{Fs}(heap, "app", .Command) {
             Ok(mut graph) => load(heap, &mut program, &mut graph),
             Err(error) => Err(error.move()),
         }
@@ -227,14 +226,12 @@ test "an executable is the same whichever thread writes each function" fn{
     drive.check(&mut program)
     let entry = program.entry(root) else { panic("it has a `main`") }
     mut forms = Forms.unshared(heap)
-    let by_many = linked(heap, &program, entry, "app", Verify.Every, &mut forms) catch _ {
+    let by_many = linked(heap, &program, entry, "app", .Every, &mut forms) catch _ {
         panic("it is one")
     }
-    for order in &[OneThread.FirstToLast, OneThread.LastToFirst] {
+    for order in &[OneThread.FirstToLast, .LastToFirst] {
         let by_one = with Threads = order {
-            linked(heap, &program, entry, "app", Verify.Every, &mut forms) catch _ {
-                panic("it is one")
-            }
+            linked(heap, &program, entry, "app", .Every, &mut forms) catch _ { panic("it is one") }
         }
         // Not in the asserts, which would print the files.
         let is_same = by_one.executable == by_many.executable
@@ -353,7 +350,7 @@ test "an executable is the same whether its dependencies are checked with it, pr
         let entry = program.entry(root) else { panic("it has a `main`") }
         mut forms = Forms.unshared(heap)
         written.push(
-            (linked(heap, &program, entry, "app", Verify.Every, &mut forms) catch _ {
+            (linked(heap, &program, entry, "app", .Every, &mut forms) catch _ {
                 panic("it is one")
             }),
         )

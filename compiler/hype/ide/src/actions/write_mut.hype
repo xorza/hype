@@ -5,8 +5,8 @@ use sema.program.Program
 use sema.program.record.TokenKey
 use source.source_file.FileId
 use source.span.Span
-use syntax.node.{Node, NodeId}
-use syntax.token.{TokenId, TokenKind}
+use syntax.node.NodeId
+use syntax.token.TokenId
 use syntax.tokens.Tokens
 
 /// What makes the binding that is named first at `name` a `mut`. `None` where the language has no such form.
@@ -26,7 +26,7 @@ pub fn mut_of(program: &Program, file: FileId, name: Span) -> Option<(at: Span, 
             _ => { },
         }
     }
-    let is_alone = statement is Some(pattern) && ast.node(pattern) == Node.Name
+    let is_alone = statement is Some(pattern) && ast.node(pattern) == .Name
     if !is_alone {
         // What a pattern binds to a reference is no place of its own.
         let held = program.editor.as_ref()?.record.holds_of(TokenKey(file:, token:))?
@@ -36,7 +36,7 @@ pub fn mut_of(program: &Program, file: FileId, name: Span) -> Option<(at: Span, 
     }
     let pattern = statement else {
         let is_pattern = ast.ids().any(|node| {
-            ast.node(node) == Node.Name && ast.first_token(node) == token
+            ast.node(node) == .Name && ast.first_token(node) == token
         })
         return if is_pattern { Some(before.move()) } else { None }
     }
@@ -56,7 +56,7 @@ pub fn mut_of(program: &Program, file: FileId, name: Span) -> Option<(at: Span, 
     }
     // With no word before it, a `.` would go on with the line above.
     let after = TokenId.new(word + 1)
-    if after == ast.first_token(pattern) && tokens.kind_at(word + 1) == TokenKind.Dot {
+    if after == ast.first_token(pattern) && tokens.kind_at(word + 1) == .Dot {
         return None
     }
     names.as_mut_slice().sort_by(|a, b| a.start.cmp(&b.start))

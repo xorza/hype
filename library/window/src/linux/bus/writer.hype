@@ -1,9 +1,8 @@
 //! Values as D-Bus has them, by its [specification](https://dbus.freedesktop.org/doc/dbus-specification.html#message-protocol-marshaling).
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
 
 /// Each value is written after as many zeros as bring it to a multiple of its size, so this starts at a multiple of 8 of a message.
 pub struct Writer { pub bytes: Vec<u8> }

@@ -78,13 +78,13 @@ pub struct Itself { pub kind: FileKind, pub disk: u64, pub file: u64 }
 
 impl Itself {
     pub fn is_folder(self: &Self) -> bool {
-        self.kind == FileKind.Folder
+        self.kind == .Folder
     }
 }
 
 impl Seen {
     pub fn is_folder(self: &Self) -> bool {
-        self.info.kind == FileKind.Folder
+        self.info.kind == .Folder
     }
 
     pub fn itself(self: &Self) -> Itself {
@@ -173,7 +173,7 @@ impl Fs {
             return Ok(())
         }
         mut made = Fs.make_folder(folder)
-        if made == Err(IoError.NotFound) {
+        if made == Err(.NotFound) {
             if path.parent(folder) is Some(above) {
                 Fs.make_folders(above)?
                 made = Fs.make_folder(folder)
@@ -181,7 +181,7 @@ impl Fs {
         }
         // It was there, for which each system has other errors where it is a disk's root, or another program made it
         // since.
-        let is_there = made is Err(_) && Fs.info(folder) is Ok(info) && info.kind == FileKind.Folder
+        let is_there = made is Err(_) && Fs.info(folder) is Ok(info) && info.kind == .Folder
         if is_there { Ok(()) } else { made.move() }
     }
 

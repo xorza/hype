@@ -35,8 +35,8 @@ impl Branches {
                 if self.ty is None || self.ty == Some(checker.error) {
                     self.ty = Some(ty)
                 }
-                if self.expect == Expect.Anything {
-                    self.expect = Expect.Ty(ty)
+                if self.expect == .Anything {
+                    self.expect = .Ty(ty)
                 }
             },
         }

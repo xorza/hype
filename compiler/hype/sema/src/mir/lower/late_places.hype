@@ -3,8 +3,8 @@
 
 use core.iter.DoubleEndedIterator
 use hir.{BindingId, Borrow, ExprId}
-use hir.parts.{Part, Turn, parts_of}
-use mir.{LocalId, Place, Projection, RESULT, Rvalue}
+use hir.parts.{Part, parts_of}
+use mir.{LocalId, Place, Projection, RESULT}
 use mir.lower.Lowerer
 use mir.lower.bounds.{check_again, check_step, range_of}
 use mir.lower.calls.call_item
@@ -167,7 +167,7 @@ local fn reach(
     since: Since,
 ) -> Place {
     let outer = lowerer.builder.wait_reads()
-    if since == Since.CodeRan || late.is_base_old {
+    if since == .CodeRan || late.is_base_old {
         check_again(lowerer, late.base, lowerer.hir.tables.nodes[late.from])
     }
     mut at = late.positions
@@ -178,7 +178,7 @@ local fn reach(
 
 /// [`reach`] of a place that is changed and reached no more, the last that was put off.
 local fn reach_last(lowerer: &mut Lowerer, late: LatePlace, since: Since) -> Place {
-    let place = reach(lowerer, late, Mutability.Mutable, since)
+    let place = reach(lowerer, late, .Mutable, since)
     lowerer.positions.truncate(late.positions)
     place
 }
@@ -194,7 +194,7 @@ fn reach_part(
     let place = match lowerer.hir.tables.exprs[expr] {
         .Field(base:, field:) => {
             let base = reach_part(lowerer, late, base, mutability, at)
-            lowerer.builder.part(base, Projection.Field(field))
+            lowerer.builder.part(base, .Field(field))
         },
         .Index(base:, ..) => {
             let base = reach_part(lowerer, late, base, mutability, at)
@@ -220,7 +220,7 @@ fn reach_part(
             } else {
                 reach_part(lowerer, late, reference, mutability, at)
             }
-            lowerer.builder.part(reference, Projection.Deref)
+            lowerer.builder.part(reference, .Deref)
         },
         _ => panic("a call lends what is on the way to the place"),
     }
@@ -246,12 +246,12 @@ fn lend(
     }
     let (def:, borrow:) = match mutability {
         .Mutable => (def: call.callee, borrow: Borrow.TwoPhase),
-        .Shared => (def: call.shared, borrow: Borrow.Shared),
+        .Shared => (def: call.shared, borrow: .Shared),
     }
     let lent_ty = lowerer.reference_ty(from_ty, mutability)
     let lent = temp(lowerer, lent_ty, from_node)
     lowerer.builder.note_read(from, from_node)
-    lowerer.builder.push(lent, Rvalue.Ref(borrow:, place: from), from_node)
+    lowerer.builder.push(lent, .Ref(borrow:, place: from), from_node)
     let mark = lowerer.operand_stack.len()
     let lent = read(lowerer, lent, lent_ty)
     lowerer.operand_stack.push(lent)
@@ -278,7 +278,7 @@ local fn is_used_in(lowerer: &Lowerer, heap: Heap, from: ExprId, value: ExprId) 
     let binding = fields_to(lowerer, from, &mut lent) else { return false }
     mut fields = Vec<usize>.new(heap)
     mut rest = Vec<Part>.new(heap)
-    rest.push(Part(part: value, turn: Turn.Once))
+    rest.push(Part(part: value, turn: .Once))
     while rest.pop() is Some(next) {
         if !is_path(lowerer, next.part) {
             parts_of(lowerer.hir, next.part, &mut rest)

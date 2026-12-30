@@ -9,13 +9,11 @@ use error.HttpError
 use headers.Headers
 use length.Length
 use limits.{ClientLimits, MessageLimits, ServerLimits}
-use method.Method
 use pace.Pace
 use request.Request
 use status.Status
 use std.clock.{Clock, Duration}
 use std.net.Net
-use std.net.net_error.NetError
 use std.random.Random
 use std.tasks.Tasks
 use test_world.{CALM, at_home, served}
@@ -25,7 +23,7 @@ use tls_world.{certificate, trust_in_it}
 use transport.Over
 use url.Url
 
-comptime LATE: HttpError = HttpError.Net(NetError.TimedOut)
+comptime LATE: HttpError = .Net(.TimedOut)
 
 /// Runs `job` with a client and the address of a server of `handler`, which speaks HTTP/2 where `is_two`.
 fn met{Random, Tasks}(
@@ -60,9 +58,7 @@ async fn send_slowly{Clock, Net, Random, Tasks}(
 ) {
     let headers = Headers.new(heap)
     let length = Length.Known(u64.from(count) * 100)
-    let exchange = client.start(Method.Post, url, &headers, length).await() catch why {
-        panic("${why}")
-    }
+    let exchange = client.start(.Post, url, &headers, length).await() catch why { panic("${why}") }
     defer exchange.move().close()
     let piece = Array<u8, 100>.filled(0x78)
     for nth in 0..count {
@@ -179,7 +175,7 @@ test "an answer has to be taken at the least rate" fn{Random, Tasks}(heap: Heap)
             *is_two,
             ServerLimits(message:),
             async |request| {
-                let reply = request.move().start(Status.OK, Length.Unknown).await() catch why {
+                let reply = request.move().start(Status.OK, .Unknown).await() catch why {
                     panic("${why}")
                 }
                 defer reply.move().close()
@@ -254,9 +250,7 @@ test "a wait goes on where others brought enough, and not behind a `TimedOut` of
             async || {
                 let result = pace.wait(0, async || {
                     count += 1
-                    Tasks.sleep(Duration.from_s(8)).await() catch _ {
-                        fail HttpError.Net(NetError.Stopped)
-                    }
+                    Tasks.sleep(Duration.from_s(8)).await() catch _ { fail .Net(.Stopped) }
                     Ok(())
                 }).await()
                 assert(result == Ok(()))
@@ -302,7 +296,7 @@ test "a body that another handler holds up is waited for" fn{Random, Tasks}(heap
             let long = Vec.filled(heap, LONG, 0x78_u8)
             Tasks.join(
                 async || {
-                    let sent = client.send(Method.Post, url, &headers, &long).await()
+                    let sent = client.send(.Post, url, &headers, &long).await()
                     let answer = sent.move() catch why { panic("${why}") }
                     answer.move().close()
                 },

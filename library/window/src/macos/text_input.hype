@@ -1,12 +1,11 @@
 //! What a method of input writes, and what it is told of the text that has the caret.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.cmp.{max, min}
 use core.deque.Deque
 use core.mem.replace
 use core.target
-use core.target.Os
 use event.Event
 use geometry.Points
 use platform.macos.app_kit.{NOWHERE, NSNotFound}
@@ -185,7 +184,7 @@ impl Composition {
             }
         }
         if !typed.is_empty() {
-            self.tell(Event.Text(window:, text: typed.move()), events)
+            self.tell(.Text(window:, text: typed.move()), events)
         }
     }
 
@@ -218,7 +217,7 @@ impl Composition {
             end: bytes_before(text, self.selected.location + self.selected.length),
         )
         let text = String.from(self.heap, text)
-        self.tell(Event.Composing(window:, text: text.move(), caret: Some(caret)), events)
+        self.tell(.Composing(window:, text: text.move(), caret: Some(caret)), events)
     }
 
     /// Nothing is composed any more.
@@ -226,7 +225,7 @@ impl Composition {
         if self.len > 0 {
             self.len = 0
             let text = String.new(self.heap)
-            self.tell(Event.Composing(window:, text: text.move(), caret: None), events)
+            self.tell(.Composing(window:, text: text.move(), caret: None), events)
         }
     }
 
@@ -239,7 +238,7 @@ impl Composition {
     ) {
         let area = area else { return }
         if area.around(range) is Some(Sides(before:, after:)) {
-            self.tell(Event.DeleteAround(window:, before:, after:), events)
+            self.tell(.DeleteAround(window:, before:, after:), events)
         }
     }
 
@@ -284,33 +283,23 @@ test "a text area is told in units, and a password not at all" fn(heap: Heap) {
     assert(area.is_of(&TextArea(place: at, size:, around: Some(around))))
     for (place:, size:, around:, purpose:) in &[
         (place: Place(x: 1.5, y: 2.0), size:, around: Some(around), purpose: TextPurpose.Text),
-        (place: Place(x: 1.0, y: 2.5), size:, around: Some(around), purpose: TextPurpose.Text),
-        (
-            place: at,
-            size: Points(width: 3.0, height: 5.0),
-            around: Some(around),
-            purpose: TextPurpose.Text,
-        ),
-        (
-            place: at,
-            size: Points(width: 2.0, height: 4.0),
-            around: Some(around),
-            purpose: TextPurpose.Text,
-        ),
+        (place: Place(x: 1.0, y: 2.5), size:, around: Some(around), purpose: .Text),
+        (place: at, size: Points(width: 3.0, height: 5.0), around: Some(around), purpose: .Text),
+        (place: at, size: Points(width: 2.0, height: 4.0), around: Some(around), purpose: .Text),
         (
             place: at,
             size:,
             around: Some(Around(text: "a😀bd", caret: around.caret)),
-            purpose: TextPurpose.Text,
+            purpose: .Text,
         ),
         (
             place: at,
             size:,
             around: Some(Around(text: around.text, caret: Caret(start: 5, end: 5))),
-            purpose: TextPurpose.Text,
+            purpose: .Text,
         ),
-        (place: at, size:, around: None, purpose: TextPurpose.Text),
-        (place: at, size:, around: Some(around), purpose: TextPurpose.Password),
+        (place: at, size:, around: None, purpose: .Text),
+        (place: at, size:, around: Some(around), purpose: .Password),
     ] {
         let other = TextArea(place: *place, size: *size, around: *around, purpose: *purpose)
         assert(!area.is_of(&other))
@@ -325,7 +314,7 @@ test "a text area is told in units, and a password not at all" fn(heap: Heap) {
     assert(area.around(NSRange(location: 3, length: 1)) is None)
     assert(area.around(NSRange(location: 0, length: 5)) == Some(Sides(before: 5, after: 1)))
     assert(area.around(NOWHERE) is None)
-    for purpose in &[TextPurpose.Password, TextPurpose.Pin] {
+    for purpose in &[TextPurpose.Password, .Pin] {
         let hidden = TextArea(
             place: Place(x: 1.0, y: 2.0),
             size: Points(width: 3.0, height: 4.0),
@@ -348,7 +337,7 @@ test "what is composed takes the place of what was, and a key is the program's u
     let typed = composition.end_key(true, false)
     assert(!typed.is_taken)
     assert(!typed.is_after)
-    assert(typed.events.first() == Some(&Event.Text(window: id, text: String.from(heap, "x"))))
+    assert(typed.events.first() == Some(&.Text(window: id, text: String.from(heap, "x"))))
     assert(events.is_empty())
     // One by which something is composed, before which the emoji goes.
     composition.begin_key()
@@ -356,7 +345,7 @@ test "what is composed takes the place of what was, and a key is the program's u
     composition.compose("éa", caret, NSRange(location: 1, length: 2), Some(&area), id, &mut events)
     let typed = composition.end_key(true, false)
     assert(typed.is_taken)
-    assert(typed.events.first() == Some(&Event.DeleteAround(window: id, before: 4, after: 0)))
+    assert(typed.events.first() == Some(&.DeleteAround(window: id, before: 4, after: 0)))
     let shown = Event.Composing(
         window: id,
         text: String.from(heap, "éa"),
@@ -382,6 +371,6 @@ test "what is composed takes the place of what was, and a key is the program's u
     assert(!composition.end_key(false, false).is_taken)
     // With no key it is told at once.
     composition.insert("\u{7f}é", NOWHERE, None, id, &mut events)
-    assert(events.pop_front() == Some(Event.Text(window: id, text: String.from(heap, "é"))))
+    assert(events.pop_front() == Some(.Text(window: id, text: String.from(heap, "é"))))
     assert(events.is_empty())
 }

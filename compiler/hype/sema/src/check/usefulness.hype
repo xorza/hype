@@ -18,10 +18,10 @@ use program.Program
 use program.adt.{
     adt_fields, field_count, field_ty_in, variant_field_ty_in, variant_fields, variants_of,
 }
-use program.def.{DefId, DefKind}
+use program.def.DefId
 use program.missing.MissingArms
 use program.package.PackageId
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use syntax.number_type.{FloatType, IntType}
 use value.{ValueId, float_of, int}
 use value.int.Number
@@ -323,8 +323,8 @@ impl Check {
                 for case in run {
                     of_arm.push(case)
                 }
-                let covered = self.covered_cases(first, &cases, Side.Arm(nth), &of_arm)?
-                unreachable.push(Unreachable(side: Side.Arm(nth), covered:))
+                let covered = self.covered_cases(first, &cases, .Arm(nth), &of_arm)?
+                unreachable.push(Unreachable(side: .Arm(nth), covered:))
                 continue
             }
             for case in run {
@@ -333,7 +333,7 @@ impl Check {
         }
         mut wilds = Vec<usize>.new(self.heap)
         for ty in tys {
-            wilds.push(self.flat(*ty, FlatKind.Wild))
+            wilds.push(self.flat(*ty, .Wild))
         }
         let all = Before(end: cases.alternatives.len(), arm: arms.len())
         mut missing: Option<Missing> = None
@@ -346,7 +346,7 @@ impl Check {
                 }
                 write_witness(self.of.program, of, &mut value, &mut grows)
             }
-            let arms = if wanted == Wanted.Arms {
+            let arms = if wanted == .Arms {
                 self.missing_arms(first, &wilds, all.end)
             } else {
                 None
@@ -393,7 +393,7 @@ impl Check {
     /// A value as the pattern that matches it and what is like it.
     fn flat_of(self: &mut Self, witness: &Witness, ty: TyId) -> usize {
         match witness {
-            .Wild | .Unlisted | .Later(_) => self.flat(ty, FlatKind.Wild),
+            .Wild | .Unlisted | .Later(_) => self.flat(ty, .Wild),
             .Ctor(ctor:, fields:, ..) => {
                 let tys = self.of.field_tys(self.heap, ty, *ctor)
                 mut inner = Vec<usize>.new(self.heap)
@@ -403,7 +403,7 @@ impl Check {
                 let start = self.fields.len()
                 self.fields.push_all(&inner)
                 let fields = Run.new(start, self.fields.len())
-                self.flat(ty, FlatKind.Ctor(ctor: *ctor, fields:))
+                self.flat(ty, .Ctor(ctor: *ctor, fields:))
             },
         }
     }
@@ -479,8 +479,8 @@ impl Check {
         let covering = cases.arm_of(last)
         Ok(match side {
             .Pat(side) if covering == own =>
-                Side.Pat(in_place_of(side, &cases.alternatives[of[0]], &cases.alternatives[last])),
-            _ => Side.Arm(covering),
+                .Pat(in_place_of(side, &cases.alternatives[of[0]], &cases.alternatives[last])),
+            _ => .Arm(covering),
         })
     }
 
@@ -579,9 +579,8 @@ impl Check {
         let ty = of.tys[pat]
         match of.pats[pat] {
             // No value of `Never` is one of several.
-            .Fields(..) if of.program.types[ty] == TyKind.NeverTy =>
-                Ok(self.single(ty, FlatKind.Wild)),
-            .Wild | .Binding(..) | .Lent(..) => Ok(self.single(ty, FlatKind.Wild)),
+            .Fields(..) if of.program.types[ty] == .NeverTy => Ok(self.single(ty, .Wild)),
+            .Wild | .Binding(..) | .Lent(..) => Ok(self.single(ty, .Wild)),
             .Or(sides) => {
                 mut all = Vec<Alternative>.new(self.heap)
                 for side in of.lists.get(sides) {
@@ -613,23 +612,22 @@ impl Check {
                 }
                 let ctor = match of.program.types.values[value] {
                     .Int(bits:, ..) => Ctor.Int(bits),
-                    .Float(ty:, bits:) => Ctor.Float(canonical(ty, bits)),
-                    .Bool(value) => Ctor.Truth(value),
-                    .Char(value) => Ctor.Char(value),
-                    .Unit => Ctor.Single,
+                    .Float(ty:, bits:) => .Float(canonical(ty, bits)),
+                    .Bool(value) => .Truth(value),
+                    .Char(value) => .Char(value),
+                    .Unit => .Single,
                     .Text(..) | .Param(..) | .Named(..) | .Infer(..) =>
                         panic("a text's pattern is no literal's"),
                 }
-                Ok(self.single(ty, FlatKind.Ctor(ctor:, fields: Run.new(0, 0))))
+                Ok(self.single(ty, .Ctor(ctor:, fields: Run.new(0, 0))))
             },
             .Text(text:, ..) => {
                 let ctor = Ctor.Text(text)
-                Ok(self.single(ty, FlatKind.Ctor(ctor:, fields: Run.new(0, 0))))
+                Ok(self.single(ty, .Ctor(ctor:, fields: Run.new(0, 0))))
             },
-            .Fields(fields) => self.cross(ty, Ctor.Single, of.lists.get(fields)),
-            .Variant(variant:, fields:) =>
-                self.cross(ty, Ctor.Variant(variant), of.lists.get(fields)),
-            .Deref(inner) => self.cross(ty, Ctor.Single, &[inner]),
+            .Fields(fields) => self.cross(ty, .Single, of.lists.get(fields)),
+            .Variant(variant:, fields:) => self.cross(ty, .Variant(variant), of.lists.get(fields)),
+            .Deref(inner) => self.cross(ty, .Single, &[inner]),
         }
     }
 
@@ -646,7 +644,7 @@ impl Check {
             self.fields.push_all(&case.flats)
             let fields = Run.new(start, self.fields.len())
             case.flats.clear()
-            case.flats.push(self.flat(ty, FlatKind.Ctor(ctor:, fields:)))
+            case.flats.push(self.flat(ty, .Ctor(ctor:, fields:)))
         }
         Ok(cases.move())
     }
@@ -691,8 +689,8 @@ impl Check {
                 return Ok(None)
             },
             .Growing(def) => Witness.Later(def),
-            .Incomplete(None) => Witness.Wild,
-            .Endless => Witness.Unlisted,
+            .Incomplete(None) => .Wild,
+            .Endless => .Unlisted,
             .Incomplete(Some(ctor)) => {
                 let fields = (0..self.of.field_tys(self.heap, ty, ctor).len())
                     .map(|_| Witness.Wild)
@@ -724,7 +722,7 @@ impl Check {
         let fields = (0..arity)
             .map(|_| witness.pop() else { panic("a witness has a value for each column") })
             .collect(self.heap)
-        witness.push(Witness.Ctor(ctor:, ty:, fields: fields.move()))
+        witness.push(.Ctor(ctor:, ty:, fields: fields.move()))
         Ok(Some(witness.move()))
     }
 
@@ -813,23 +811,23 @@ impl Check {
         mut all = Vec<Ctor>.new(self.heap)
         match program.types[ty] {
             .Bool => {
-                all.push(Ctor.Truth(false))
-                all.push(Ctor.Truth(true))
+                all.push(.Truth(false))
+                all.push(.Truth(true))
             },
             .Adt(def:, ..) => {
                 // Its fields hold an error, so no pattern here takes it apart.
                 if adt_fields(program, def) is None {
-                    return Split.Incomplete(None)
+                    return .Incomplete(None)
                 }
-                if program.defs[def].kind == DefKind.Enum {
+                if program.defs[def].kind == .Enum {
                     for variant in 0..variants_of(program, ty).len() {
-                        all.push(Ctor.Variant(variant))
+                        all.push(.Variant(variant))
                     }
                 } else {
-                    all.push(Ctor.Single)
+                    all.push(.Single)
                 }
             },
-            .Tuple(..) | .Unit | .Ref(..) => all.push(Ctor.Single),
+            .Tuple(..) | .Unit | .Ref(..) => all.push(.Single),
             .Int(int_ty) => return self.split_int(node, int_ty, before),
             _ => {
                 let is_any_seen = self.is_any_seen(node, before)
@@ -839,12 +837,12 @@ impl Check {
         for ctor in &all {
             if !self.is_seen(node, *ctor, before) {
                 let is_named = self.is_any_seen(node, before) ||
-                    self.listed == Some(node) && *ctor != Ctor.Single
-                return Split.Incomplete(is_named.then(|| *ctor))
+                    self.listed == Some(node) && *ctor != .Single
+                return .Incomplete(is_named.then(|| *ctor))
             }
         }
         if program.types[ty] is .Adt(def:, ..) && self.may_grow(def) {
-            return Split.Growing(def)
+            return .Growing(def)
         }
         Split.Complete(all.move())
     }
@@ -866,7 +864,7 @@ impl Check {
             let bits = int.bits(ty, value) else { panic("a value of the type's range has bits") }
             let ctor = Ctor.Int(bits)
             if !self.is_seen(node, ctor, before) {
-                return Split.Incomplete(self.is_any_seen(node, before).then(|| ctor))
+                return .Incomplete(self.is_any_seen(node, before).then(|| ctor))
             }
             all.push(ctor)
         }
@@ -885,7 +883,7 @@ impl Check {
     fn wilds(self: &mut Self, ty: TyId, ctor: Ctor) -> Vec<usize> {
         mut found = Vec<usize>.new(self.heap)
         for ty in &self.of.field_tys(self.heap, ty, ctor) {
-            found.push(self.flat(*ty, FlatKind.Wild))
+            found.push(self.flat(*ty, .Wild))
         }
         found
     }

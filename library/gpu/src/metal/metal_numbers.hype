@@ -1,9 +1,8 @@
 //! What Metal calls what this library has names for.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use format.Format
 use picture.Samples
 use pipeline.Compare

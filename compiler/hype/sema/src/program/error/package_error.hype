@@ -5,7 +5,7 @@ use program.error.{note, text_at}
 use program.grants.missing_grants
 use program.module.ModuleId
 use program.package.PackageId
-use source.diagnostic.{Diagnostic, Note, Place, Severity}
+use source.diagnostic.{Diagnostic, Note, Place}
 use source.location.Location
 use source.source_file.FileId
 use value.symbol.Symbol
@@ -71,7 +71,7 @@ impl PackageError {
                         program.heap,
                         "`${name}` is allowed what it does by its name, and only other packages say where it comes from: a dependency or a pin of what is built has to name its repository",
                     ),
-                    place: Place.File(file),
+                    place: .File(file),
                 )
             },
             .ModuleName(module:, part:) => {
@@ -79,42 +79,42 @@ impl PackageError {
                     program.heap,
                     "`${program.symbols[part]}` names no module: a file or a folder under `${FOLDER}` is named as a name is written, and no keyword",
                 )
-                (message: message.move(), place: Place.File(program.sources.modules[module].file()))
+                (message: message.move(), place: .File(program.sources.modules[module].file()))
             },
             .OptionsModule(module) => {
                 let message = String.from(
                     program.heap,
                     "the module `options` is the options that `package.hon` declares, so no file is it too",
                 )
-                (message: message.move(), place: Place.File(program.sources.modules[module].file()))
+                (message: message.move(), place: .File(program.sources.modules[module].file()))
             },
             .UnsafeOfNothing(at) => (
                 message: String.from(
                     program.heap,
                     "this package has no `unsafe` code, so nobody need allow it any",
                 ),
-                place: Place.Span(at),
+                place: .Span(at),
             ),
             .LibraryName(package) => {
                 let message = String.from(
                     program.heap,
                     "the library has this name, and every package has it already: only a member of the workspace of what is built takes its place",
                 )
-                (message: message.move(), place: Place.Span(named(program, package).at))
+                (message: message.move(), place: .Span(named(program, package).at))
             },
             .LibraryModule(module) => {
                 let message = String.from(
                     program.heap,
                     "`core` and `std` start a path in the packages that every other one has, so no module of a package's own is named so",
                 )
-                (message: message.move(), place: Place.File(program.sources.modules[module].file()))
+                (message: message.move(), place: .File(program.sources.modules[module].file()))
             },
             .OptionUnknown(at:, package:) => (
                 message: String.from(
                     program.heap,
                     "`${named(program, package).name}` has no option `${text_at(program, at)}`",
                 ),
-                place: Place.Span(at),
+                place: .Span(at),
             ),
             .OptionTwice(at:, first:) => {
                 notes = note(program, "the first is here", first)
@@ -123,7 +123,7 @@ impl PackageError {
                         program.heap,
                         "the option `${text_at(program, at)}` is set twice",
                     ),
-                    place: Place.Span(at),
+                    place: .Span(at),
                 )
             },
             .OptionOfDependency(at) => (
@@ -131,7 +131,7 @@ impl PackageError {
                     program.heap,
                     "the options of a dependency are set by the package that is built, or by its workspace: another one takes them as they are",
                 ),
-                place: Place.Span(at),
+                place: .Span(at),
             ),
             .DependencyNamesModule(at:, module:) => {
                 let file = program.sources.files()[program.sources.modules[module].file()].name()
@@ -139,7 +139,7 @@ impl PackageError {
                     program.heap,
                     "the dependency `${text_at(program, at)}` has the name the module in `${file}` starts with",
                 )
-                (message: message.move(), place: Place.Span(at))
+                (message: message.move(), place: .Span(at))
             },
             .SharesModuleName(at:, module:) => {
                 let file = program.sources.files()[program.sources.modules[module].file()].name()
@@ -148,11 +148,11 @@ impl PackageError {
                         program.heap,
                         "`${text_at(program, at)}` is also the module in `${file}`",
                     ),
-                    place: Place.Span(at),
+                    place: .Span(at),
                 )
             },
         }
-        Diagnostic(severity: Severity.Error, message: message.move(), place:, notes: notes.move())
+        Diagnostic(severity: .Error, message: message.move(), place:, notes: notes.move())
     }
 }
 

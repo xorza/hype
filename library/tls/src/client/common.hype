@@ -101,8 +101,8 @@ impl ClientAuthDetails {
         config: &ClientConfig,
         schemes: &[SignatureScheme],
     ) -> ClientAuthDetails from config {
-        let certified = config.certified.as_ref() else { return ClientAuthDetails.Empty }
-        let scheme = certified.key.choose_scheme(schemes) else { return ClientAuthDetails.Empty }
+        let certified = config.certified.as_ref() else { return .Empty }
+        let scheme = certified.key.choose_scheme(schemes) else { return .Empty }
         ClientAuthDetails.Verify(certified:, scheme:)
     }
 }

@@ -2,28 +2,24 @@
 //! or the default of a field, states.
 
 use program.adt
-use program.audience.{Audience, audience_of_member, sees}
+use program.audience.{audience_of_member, sees}
 use program.builtin.Builtin
-use program.def.{Def, DefId, DefKind}
-use program.error.{FieldsOwner, SemaError}
+use program.def.{Def, DefId}
+use program.error.FieldsOwner
 use program.error.check_error.CheckError
-use program.error.resolve_error.ResolveError
-use program.impl_block.{Owner, OwnerRef}
-use program.lazy.Lazy
+use program.impl_block.OwnerRef
 use program.member_key.MemberKey
 use program.names.owner_ref
-use program.progress.Read
 use program.reported.Reported
 use program.signature.{Signature, signature_of_constant}
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use program.types.NO_ARGS
 use resolve.Resolver
 use resolve.adts.struct_fields
 use resolve.effect_uses.effect_named
-use resolve.scope.TooEarly
 use resolve.type_names.head
 use resolve.types.ty
-use syntax.node.{Node, NodeId}
+use syntax.node.NodeId
 use syntax.token.TokenId
 
 /// Reads the type that `def`, a constant of a block with parameters or a field's default, states, as
@@ -31,7 +27,7 @@ use syntax.token.TokenId
 pub fn stated_constant(resolver: &mut Resolver, def: DefId) {
     let signature = resolver.read_of(def, |resolver| { read_stated(resolver, def) })
     if signature is Some(signature) {
-        resolver.program.defs.signatures[def] = Lazy.Done(signature)
+        resolver.program.defs.signatures[def] = .Done(signature)
     }
 }
 
@@ -60,7 +56,7 @@ fn read_stated(resolver: &mut Resolver, def: DefId) -> Option<Result<Signature, 
     let written = ty_written?
     let audience = audience_of_member(resolver.program, def)
     let ty = ty(resolver, written, audience)
-    if resolver.program.types[ty] == TyKind.Error {
+    if resolver.program.types[ty] == .Error {
         return Some(Err(resolver.assert_reported()))
     }
     Some(Ok(signature_of_constant(resolver.program, ty)))
@@ -88,9 +84,9 @@ local fn constant_before_dot(
     if !is_effect && !is_type_with_members(resolver, base) {
         return None
     }
-    if resolver.scope.in_header || !resolver.program.has_read(Read.Members) {
+    if resolver.scope.in_header || !resolver.program.has_read(.Members) {
         let at = resolver.at(node)
-        resolver.too_early(TooEarly.Value, ResolveError.ValueInHeader(at)).drop()
+        resolver.too_early(.Value, .ValueInHeader(at)).drop()
         return Some(Err(resolver.assert_reported()))
     }
     Some(constant_after(resolver, base, is_effect, name))
@@ -105,25 +101,25 @@ fn constant_after(
 ) -> Result<DefId, Reported> {
     let at = resolver.at_token(name)
     let (of:, target:) = if is_effect {
-        let effect_def = effect_named(resolver, base, Audience.Module)?
+        let effect_def = effect_named(resolver, base, .Module)?
         (
             of: FieldsOwner.Def(effect_def),
-            target: OwnerRef(owner: Owner.Effect(effect_def), args: NO_ARGS),
+            target: OwnerRef(owner: .Effect(effect_def), args: NO_ARGS),
         )
     } else {
-        let ty = ty(resolver, base, Audience.Module)
-        if resolver.program.types[ty] == TyKind.Error {
+        let ty = ty(resolver, base, .Module)
+        if resolver.program.types[ty] == .Error {
             fail resolver.assert_reported()
         }
         let of = FieldsOwner.of_ty(resolver.program, ty)
         let target = OwnerRef.of(ty, &mut resolver.program.types) else {
-            fail resolver.error(SemaError.Check(CheckError.NoConstant(of:, at:)))
+            fail resolver.error(.Check(.NoConstant(of:, at:)))
         }
         (of:, target:)
     }
     let symbol = resolver.symbol(name)
     let def = resolver.program.members.constant(&resolver.program.defs, target.owner, symbol) else {
-        fail resolver.error(SemaError.Check(CheckError.NoConstant(of:, at:)))
+        fail resolver.error(.Check(.NoConstant(of:, at:)))
     }
     let Def(module:, visibility:, ..) = resolver.program.defs[def]
     if !sees(resolver.program, resolver.scope.module, module, visibility) {
@@ -132,7 +128,7 @@ fn constant_after(
     resolver.used(def, at)
     let declared = resolver.program.def_location(def)
     if !resolver.program.defs.generics[def].is_empty() {
-        fail resolver.error(SemaError.Resolve(ResolveError.ConstantOfParams(at:, declared:)))
+        fail resolver.error(.Resolve(.ConstantOfParams(at:, declared:)))
     }
     let header = owner_ref(resolver.program, def) else { panic("a block declares it") }
     if header.args != target.args {
@@ -143,7 +139,7 @@ fn constant_after(
             at:,
             declared:,
         )
-        fail resolver.error(SemaError.Check(error))
+        fail resolver.error(.Check(error))
     }
     Ok(def)
 }
@@ -155,7 +151,7 @@ fn is_type_with_members(resolver: &mut Resolver, node: NodeId) -> bool {
         .Generic(base:, ..) => base,
         _ => node,
     }
-    if resolver.node(named) == Node.Name {
+    if resolver.node(named) == .Name {
         let token = resolver.first_token(named)
         let name = resolver.symbol(token)
         if resolver.is_self_name(token) {
@@ -166,7 +162,7 @@ fn is_type_with_members(resolver: &mut Resolver, node: NodeId) -> bool {
         }
         if Builtin.from_name(resolver.token_text(token)) is None {
             let def = resolver.item_known(name) else { return false }
-            if resolver.program.defs[def].kind == DefKind.Trait {
+            if resolver.program.defs[def].kind == .Trait {
                 return false
             }
         }

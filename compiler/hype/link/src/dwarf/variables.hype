@@ -5,7 +5,7 @@ use dwarf.numbers.{
     abbreviation,
 }
 use dwarf.places.{put, put_list}
-use dwarf.written.{List, Written}
+use dwarf.written.Written
 use file.File
 use parts.Function
 use placed.Placed
@@ -90,7 +90,7 @@ impl Variables {
             entries.put_uleb(self.scratch.len())
             entries.put_bytes(&self.scratch.bytes)
         } else if !self.spans.list.is_empty() {
-            written.put_link(List.Places)
+            written.put_link(.Places)
             put_list(
                 placed,
                 &self.spans.list,

@@ -2,9 +2,8 @@
 
 @when(test) module
 
-use manifest.choice.Chooser
 use sema.program.Program
-use sema.program.package.{LibraryFrom, PackagePlace, Role}
+use sema.program.package.PackagePlace
 use source.source_file.file_of
 
 /// The path of each file, from the folder of the library, before its text: the manifest of `core` first, and what is of `std`
@@ -18,9 +17,9 @@ pub fn add_core(program: &mut Program) {
     let files = library_files()
     let place = PackagePlace(
         workspace: None,
-        role: Role.Dependency,
-        library: Some(LibraryFrom.Program),
-        chooser: Chooser.Root,
+        role: .Dependency,
+        library: Some(.Program),
+        chooser: .Root,
         release: None,
     )
     let core = program.add_package(file_of(heap, "/core/package.hon", files[1]), place)

@@ -74,7 +74,7 @@ impl Rewritten {
     }
 
     pub fn text(self: &mut Self, text: &Str) {
-        self.pieces.push(Piece.Text(String.from(self.form.program.heap, text)))
+        self.pieces.push(.Text(String.from(self.form.program.heap, text)))
     }
 
     pub fn piece(self: &mut Self, piece: Piece) {
@@ -84,14 +84,14 @@ impl Rewritten {
     /// `node` as it is written.
     pub fn kept(self: &mut Self, node: NodeId) {
         let form = self.form
-        self.pieces.push(Piece.Kept(file: form.file, at: form.ast().span(form.text(), node)))
+        self.pieces.push(.Kept(file: form.file, at: form.ast().span(form.text(), node)))
     }
 
     /// A name as it is written.
     pub fn token(self: &mut Self, token: TokenId) {
         let form = self.form
         let at = form.ast().tokens().span(form.text(), token)
-        self.pieces.push(Piece.Kept(file: form.file, at:))
+        self.pieces.push(.Kept(file: form.file, at:))
     }
 
     /// The value at `node`, in parentheses where it takes them in `slot`.
@@ -124,8 +124,8 @@ impl Rewritten {
         let ast = form.ast()
         if Slot.of(ast, form.parents, form.node).is_apart(now) {
             let heap = form.program.heap
-            pieces.insert(0, Piece.Text(String.from(heap, "(")))
-            pieces.push(Piece.Text(String.from(heap, ")")))
+            pieces.insert(0, .Text(String.from(heap, "(")))
+            pieces.push(.Text(String.from(heap, ")")))
         }
         rewrite.write(ast.span(form.text(), form.node), pieces.move())
     }

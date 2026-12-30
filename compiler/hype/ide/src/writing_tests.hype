@@ -2,9 +2,8 @@
 
 @when(test) module
 
-use completion.{AskedText, CURSOR_NAME, Completion, ItemKind, Rank, completion}
+use completion.{AskedText, CURSOR_NAME, Completion, completion}
 use core_of_tests.add_core
-use manifest.choice.Chooser
 use parameters.parameters
 use program_of_tests.{MAIN, TestProgram}
 use sema.drive.check_cursor
@@ -12,7 +11,7 @@ use sema.drive.read.read_program
 use sema.program.Program
 use sema.program.limits.RUN
 use sema.program.module.ModuleId
-use sema.program.package.{LibraryFrom, PackagePlace, Role}
+use sema.program.package.PackagePlace
 use source.source_file.file_of
 use source.span.Span
 
@@ -51,9 +50,9 @@ pub fn unmarked(heap: Heap, text: &Str) -> (text: String, cursor: usize) {
 fn add_lib(heap: Heap, program: &mut Program) {
     let place = PackagePlace(
         workspace: None,
-        role: Role.Dependency,
-        library: Some(LibraryFrom.Program),
-        chooser: Chooser.Root,
+        role: .Dependency,
+        library: Some(.Program),
+        chooser: .Root,
         release: None,
     )
     let built = program.sources.modules[ModuleId.new(0)].package
@@ -190,6 +189,10 @@ test "what may be written is offered" fn(heap: Heap) {
         // A pattern's variants, and the fields that are not written yet.
         (text: "use shapes.Shape\nfn f(s: Shape) { match s { .| => 1, } }\n", items: "Dot Line(|)"),
         (text: "use shapes.Shape\nfn f(s: Shape) { match s {\n .|\n } }\n", items: "Dot Line(|)"),
+        // Those of a value, where its place states the enum.
+        (text: "use shapes.Shape\nfn f() -> Shape { return .| }\n", items: "Dot Line(|)"),
+        (text: "use shapes.Shape\nfn f(s: Shape) { f(.|) }\n", items: "Dot Line(|)"),
+        (text: "use shapes.Shape\nfn f(s: Shape) { f(.L|(from: 1, to: 2)) }\n", items: "Dot Line"),
         (
             text: "use shapes.Shape\nfn f(s: Shape) { if s is .Line(from: 1, |) { } }\n",
             items: "to:",
@@ -262,7 +265,7 @@ test "the best of many names are offered" fn(heap: Heap) {
     ] {
         let shapes = String.from(heap, "${shapes}${*more}")
         let completion = completed_of(heap, text, &shapes) else { panic("a name") }
-        let away = completion.items.iter().filter(|one| one.rank == Rank.Away).collect(heap)
+        let away = completion.items.iter().filter(|one| one.rank == .Away).collect(heap)
         assert(away.len() == 100)
         assert(away[0].name.as_str() == *first)
         assert(completion.is_incomplete == *is_cut)
@@ -270,7 +273,7 @@ test "the best of many names are offered" fn(heap: Heap) {
     // As many as are offered at most, and no more.
     let shapes = String.from(heap, &shapes.as_str()[..100 * "pub struct O100s { }\n".len()])
     let completion = completed_of(heap, text, &shapes) else { panic("a name") }
-    assert(completion.items.iter().filter(|one| one.rank == Rank.Away).count() == 100)
+    assert(completion.items.iter().filter(|one| one.rank == .Away).count() == 100)
     assert(!completion.is_incomplete)
 }
 
@@ -283,7 +286,7 @@ test "a variant of the language is no type" fn(heap: Heap) {
         mut variants = String.new(heap)
         for item in &completion.items {
             let is_one = item.name.as_str() is "Err" | "None" | "Ok" | "Some"
-            assert(is_one == (item.kind == ItemKind.Variant))
+            assert(is_one == (item.kind == .Variant))
             if is_one {
                 variants.append("${item.name} ")
             }
@@ -298,11 +301,11 @@ test "an item tells what it is" fn(heap: Heap) {
     assert(completion.at == Span.new(41, 44))
     assert(!completion.is_incomplete)
     let field = &completion.items[0]
-    assert(field.kind == ItemKind.Field)
+    assert(field.kind == .Field)
     assert(field.detail.as_str() == "u8")
     assert(field.docs.as_str() == "Across.")
     let method = &completion.items[2]
-    assert(method.kind == ItemKind.Method)
+    assert(method.kind == .Method)
     assert(method.detail.as_str() == "pub fn go(self: &mut Self, by: u8, to: u8)")
     let away = &completion.items[3]
     assert(away.from == Some(String.from(heap, "shapes.Area")))
@@ -325,7 +328,7 @@ test "an item tells what it is" fn(heap: Heap) {
     assert(nested.items[0].detail.as_str() == "char")
     assert(nested.items[1].detail.as_str() == "u8")
     let word = completion.items.as_slice().last() else { panic("a keyword") }
-    assert(word.kind == ItemKind.Keyword)
+    assert(word.kind == .Keyword)
     assert(word.name.as_str() == "with")
 }
 
@@ -411,8 +414,8 @@ test "what `core` has is offered with its line" fn(heap: Heap) {
     }
     let seen = completed(heap, "// core\nstruct Vec { }\nfn f() { V| }\n") else { panic("a place") }
     let ranks = seen.items.iter().filter(|item| item.name.as_str() == "Vec").map(|item| item.rank)
-    assert(ranks.move().collect(heap).as_slice() == &[Rank.Module])
+    assert(ranks.move().collect(heap).as_slice() == &[.Module])
     let seen = completed(heap, "// core\nfn f() { V| }\n") else { panic("a place") }
     let ranks = seen.items.iter().filter(|item| item.name.as_str() == "Vec").map(|item| item.rank)
-    assert(ranks.move().collect(heap).as_slice() == &[Rank.Language])
+    assert(ranks.move().collect(heap).as_slice() == &[.Language])
 }

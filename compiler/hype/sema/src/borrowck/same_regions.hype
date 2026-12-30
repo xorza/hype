@@ -10,11 +10,11 @@ use core.mem.replace
 use mir.{Mir, Statement}
 use program.Program
 use program.adt_region.region_count
-use program.def.{DefId, Parent}
+use program.def.DefId
 use program.error.SemaError
 use program.error.trait_error.TraitError
 use program.generic_param.own_args
-use program.goal.{Bounds, UnmetWhy, self_arg}
+use program.goal.self_arg
 use program.instance.Instance
 use program.member_key.TraitItem
 use program.shape.OfRegion
@@ -93,7 +93,7 @@ impl<R: Copy> Goal<R> {
         env: &[ArgRegions<R>],
         unnamed: &mut fn(Unnamed<R>) -> R,
     ) -> Self {
-        let put = subst_args(program, declared.args, args, Bounds.Open)
+        let put = subst_args(program, declared.args, args, .Open)
         let trait_ref = TraitRef(def: declared.def, args: put)
         mut given = Vec<ArgRegions<R>>.new(program.heap)
         for nth in 0..program.types.args[put].len() {
@@ -124,7 +124,7 @@ fn bound_regions<R: Copy>(
         match region {
             .Param(param) => regions.push_all(&env[param].regions),
             .Written(..) => for _ in 0..count {
-                regions.push(unnamed(Unnamed.Any(trait_ref)))
+                regions.push(unnamed(.Any(trait_ref)))
             },
             .Assoc(declared:, ty:) => {
                 mut found = Vec<OfRegion<R>>.new(program.heap)
@@ -142,7 +142,7 @@ fn bound_regions<R: Copy>(
                         } else {
                             let of = of.as_slice()
                             let item = declared.item
-                            unnamed(Unnamed.Every(item:, ty:, position:, of:))
+                            unnamed(.Every(item:, ty:, position:, of:))
                         },
                     )
                 }
@@ -200,18 +200,18 @@ impl Same {
         let heap = program.heap
         mut classes = Classes.new(heap)
         let env = classes.args(program, header.args)
-        let asked = classes.goal(program, bound.trait_ref, Told.Here, header.args, &env)
+        let asked = classes.goal(program, bound.trait_ref, .Here, header.args, &env)
         Goal(let trait_ref:, args: mut regions) = asked.move()
         // What the impl gives is found by the header's types where they are known, and it may be of
         // the impl's own parameters: the type is put in as it is written.
         mut args = Vec.from_slice(heap, &program.types.args[trait_ref.args])
-        args[0] = Arg.Ty(ty)
+        args[0] = .Ty(ty)
         regions[0] = classes.arg(program, args[0])
         let args = program.types.args.intern(&args)
         let goal = Goal(trait_ref: TraitRef(def: trait_ref.def, args:), args: regions.move())
-        classes.join_bound(program, bound, &goal, Told.Here, header.args, &env)
+        classes.join_bound(program, bound, &goal, .Here, header.args, &env)
         mut goals = Vec<OpenGoal>.new(heap)
-        goals.push(OpenGoal(goal: goal.move(), told: Told.Here))
+        goals.push(OpenGoal(goal: goal.move(), told: .Here))
         classes.solve(program, 0, &mut goals)
     }
 
@@ -228,17 +228,17 @@ impl Same {
         }
         let own = classes.before.len()
         let goal = Goal(trait_ref:, args: args.move())
-        classes.join_stated(program, dyn_ty.stated, &goal, &stated, Told.Here)
+        classes.join_stated(program, dyn_ty.stated, &goal, &stated, .Here)
         mut goals = Vec<OpenGoal>.new(heap)
-        goals.push(OpenGoal(goal: goal.move(), told: Told.Here))
+        goals.push(OpenGoal(goal: goal.move(), told: .Here))
         classes.solve(program, own, &mut goals)
     }
 
     /// The error of a bound that writes a reference and is met for one alone, asked at `at`.
     pub fn error(self: &Self, at: Location, bound_at: Option<Location>) -> Option<SemaError> {
         let goal = self.narrow?
-        let error = TraitError.Unmet(goal:, at:, bound_at:, chain: NO_RUN, why: UnmetWhy.Narrow)
-        Some(SemaError.Trait(error))
+        let error = TraitError.Unmet(goal:, at:, bound_at:, chain: NO_RUN, why: .Narrow)
+        Some(.Trait(error))
     }
 }
 
@@ -279,12 +279,12 @@ impl SameRegions {
         let own = classes.before.len()
         mut goals = Vec<OpenGoal>.new(program.heap)
         let bounds = program.defs.bounds[callee.def]
-        classes.goals(program, bounds, Told.Here, callee.args, &args, &mut goals)
+        classes.goals(program, bounds, .Here, callee.args, &args, &mut goals)
         // An operation states no bound of its implementation, its one argument.
         if operation_of(program, callee.def) is Some(def) {
             let trait_ref = TraitRef(def:, args: callee.args)
             let goal = Goal(trait_ref:, args: args.move())
-            goals.push(OpenGoal(goal: goal.move(), told: Told.Here))
+            goals.push(OpenGoal(goal: goal.move(), told: .Here))
         }
         let same = classes.solve(program, own, &mut goals)
         self.calls.insert(callee, same.move()).drop()
@@ -418,7 +418,7 @@ impl Classes {
             return
         }
         let heap = program.heap
-        let StatedBound(trait_ref:, stated:) = asked_by(program, bound, args, Bounds.Open)
+        let StatedBound(trait_ref:, stated:) = asked_by(program, bound, args, .Open)
         mut regions = Vec<ArgRegions<RegionId>>.new(heap)
         for nth in 0..program.types.lists[stated.tys].len() {
             let declared = program.types.lists[bound.stated.tys][nth]
@@ -431,7 +431,7 @@ impl Classes {
                 env,
                 |unnamed| self.unnamed(heap, told, unnamed.move()),
             )
-            regions.push(ArgRegions.new(heap, Arg.Ty(ty), own.move()))
+            regions.push(ArgRegions.new(heap, .Ty(ty), own.move()))
         }
         self.join_stated(program, stated.items, goal, &regions, told)
     }
@@ -625,7 +625,7 @@ impl Classes {
             let own = own_args(program, held.trait_ref.def) else { continue }
             for nth in 0..stated.len() {
                 let item = program.types.items[items][nth]
-                if program.defs[item].parent != Parent.Trait(held.trait_ref.def) {
+                if program.defs[item].parent != .Trait(held.trait_ref.def) {
                     continue
                 }
                 let ty = match stated[nth].arg {
@@ -695,7 +695,7 @@ impl Classes {
                 if trait_def == trait_ref.def {
                     let bounds = own_assoc_bounds(program, item)
                     let env = args.as_slice()
-                    self.goals(program, bounds, Told.AtImpl, trait_ref.args, env, goals)
+                    self.goals(program, bounds, .AtImpl, trait_ref.args, env, goals)
                 }
             }
             let header = program.defs.impls[block].header() else {
@@ -757,7 +757,7 @@ impl Classes {
         }
         mut narrow: Option<TraitRef> = None
         for any in &self.any {
-            if any.told == Told.Here && sizes[self.first(any.region).index()] > 1 {
+            if any.told == .Here && sizes[self.first(any.region).index()] > 1 {
                 narrow = Some(any.bound)
                 break
             }

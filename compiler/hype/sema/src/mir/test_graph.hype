@@ -4,7 +4,7 @@
 
 use collections.slices.Slices
 use collections.table.Table
-use mir.{BlockId, Case, Local, Mir, Operand, Place, RESULT, Statement, Terminator}
+use mir.{BlockId, Case, Local, Mir, Place, RESULT, Statement, Terminator}
 use program.layouts.NO_BOUNDS
 use program.ty.TyId
 use syntax.node.NodeId
@@ -33,9 +33,9 @@ local fn graph(heap: Heap, ways: &[&[usize]], statements: &[&[Statement]]) -> Mi
         let to = ways[nth]
         let terminator = match to.len() {
             0 => Terminator.Return,
-            1 => Terminator.Goto(BlockId.new(to[0])),
-            _ => Terminator.Switch(
-                value: Operand.Copy(Place.whole(RESULT)),
+            1 => .Goto(BlockId.new(to[0])),
+            _ => .Switch(
+                value: .Copy(Place.whole(RESULT)),
                 cases: mir.cases.push(&[Case(value: 0, target: BlockId.new(to[0]))]),
                 otherwise: BlockId.new(to[1]),
             ),

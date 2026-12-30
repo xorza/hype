@@ -1,9 +1,8 @@
 //! The functions of `ntdll.dll`, which are for what no other library of the system has.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 
 pub unsafe extern "ntdll.dll" fn NtDeviceIoControlFile(
     file: usize,

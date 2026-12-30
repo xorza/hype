@@ -1,0 +1,81 @@
+//- package.hon
+Package(
+    name: "corpus.short_variants",
+)
+//- src/main.hype
+use std.out.Out
+
+@derive(Copy, Eq, Show)
+enum Kind { Comma, Dot, Num(of: i32), Span(at: u8, end: u8) }
+@derive(Show)
+enum Tree<T> { Leaf, Of(item: T), Two(kind: Kind, item: T) }
+enum Lost { NotFound, Late(by: Kind) }
+struct Token { kind: Kind = .Dot, next: Option<Kind> = None }
+
+fn name(kind: Kind) -> &Str {
+    match kind {
+        .Comma => "comma",
+        .Dot => "dot",
+        .Num(_) => "num",
+        .Span(..) => "span",
+    }
+}
+fn read(kind: &Kind) -> Kind {
+    *kind
+}
+fn chosen(first: bool) -> Kind {
+    if first {
+        return .Comma
+    }
+    let at = 3_u8
+    return .Span(at:, end: 4)
+}
+fn find(n: i32) -> Result<Kind, Lost> {
+    if n == 0 {
+        fail .NotFound
+    }
+    if n == 1 {
+        fail .Late(.Num(n))
+    }
+    Ok(.Num(n))
+}
+fn same<T: Eq>(a: T, b: T) -> bool {
+    a == b
+}
+comptime FIRST: Kind = .Num(7)
+comptime ALL: Array<Kind, 3> = [.Comma, .Num(1), .Span(at: 1, end: 2)]
+
+fn main{Out}(heap: Heap) {
+    let kind = chosen(true)
+    Out.print(
+        "${name(.Comma)} ${name(.Num(2))} ${name(read(&.Dot))} ${name(chosen(false))} ${kind}",
+    )
+    Out.print("${kind == .Comma} ${kind != .Num(2)} ${same(kind, .Comma)} ${kind is .Comma | .Dot}")
+    mut k: Kind = .Dot
+    k = .Span(at: 1, end: 2)
+    let t = Token(kind: .Comma, next: Some(.Num(9)))
+    let d = Token()
+    Out.print("${k} ${t.kind} ${t.next} ${d.kind} ${FIRST} ${ALL[1]}")
+    mut all = Vec<Kind>.new(heap)
+    all.push(.Num(4))
+    all.push(.Comma)
+    let tree: Tree<u8> = .Two(kind: .Dot, item: 4)
+    let leaf: Tree<Kind> = .Of(.Comma)
+    let none: Tree<u8> = .Leaf
+    Out.print("${all[0]} ${tree} ${leaf} ${none}")
+    let arm: Kind = match k {
+        .Span(at:, ..) => .Num(i32.from(at)),
+        _ => .Comma,
+    }
+    let absent: Option<Kind> = None
+    let or = absent else .Dot
+    let caught = find(0) catch _ { Kind.Comma }
+    let pair: (a: Kind, b: &Kind) = (a: .Dot, b: &.Num(1))
+    let make: &fn(i32) -> Kind = &|n: i32| if n == 0 { Kind.Dot } else { Kind.Num(n) }
+    Out.print("${arm} ${or} ${caught} ${pair.a} ${pair.b} ${make(5)}")
+    match find(1) {
+        Ok(_) => { },
+        Err(.NotFound) => Out.print("lost"),
+        Err(.Late(by)) => Out.print("late ${by}"),
+    }
+}

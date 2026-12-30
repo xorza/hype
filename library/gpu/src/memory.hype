@@ -233,9 +233,9 @@ impl BlockSize {
             None if size <= BLOCK_SIZE / 2 => BLOCK_SIZE,
             Some(.Shared(bytes)) if bytes > BLOCK_SIZE_MIN && bytes / 2 >= size => bytes / 2,
             Some(.Alone(_)) => return None,
-            _ => return Some(BlockSize.Alone(u64.from(units_of(size)) * UNIT)),
+            _ => return Some(.Alone(u64.from(units_of(size)) * UNIT)),
         }
-        Some(BlockSize.Shared(shared))
+        Some(.Shared(shared))
     }
 
     pub fn bytes(self: Self) -> u64 {
@@ -284,36 +284,30 @@ test "a block is asked for in smaller sizes, and then as large as what is needed
         sizes.move()
     }
     let shared = |mib: u64| BlockSize.Shared(mib * MIB)
-    assert(
-        sizes(1).as_slice() ==
-            &[shared(64), shared(32), shared(16), shared(8), BlockSize.Alone(256)],
-    )
+    assert(sizes(1).as_slice() == &[shared(64), shared(32), shared(16), shared(8), .Alone(256)])
     // Of 16 MiB and a byte there is no room in 16.
-    assert(
-        sizes(16 * MIB + 1).as_slice() ==
-            &[shared(64), shared(32), BlockSize.Alone(16 * MIB + 256)],
-    )
-    assert(sizes(32 * MIB).as_slice() == &[shared(64), shared(32), BlockSize.Alone(32 * MIB)])
-    assert(sizes(32 * MIB + 1).as_slice() == &[BlockSize.Alone(32 * MIB + 256)])
+    assert(sizes(16 * MIB + 1).as_slice() == &[shared(64), shared(32), .Alone(16 * MIB + 256)])
+    assert(sizes(32 * MIB).as_slice() == &[shared(64), shared(32), .Alone(32 * MIB)])
+    assert(sizes(32 * MIB + 1).as_slice() == &[.Alone(32 * MIB + 256)])
 }
 
 test "one empty block is kept, until there is no memory" fn(heap: Heap) {
-    let kind = Kind.Buffers(Memory.Gpu)
+    let kind = Kind.Buffers(.Gpu)
     let block = |number: u64| BlockHandles(memory: MemoryHandle(number:))
     let number_of = |handles: Option<BlockHandles>| handles.map(|handles| handles.memory.number)
     mut pools = Pools.new(heap)
     assert(pools.find(kind, 1) is None)
-    let first = pools.add(kind, BlockSize.Shared(8 * MIB), block(1), 6 * MIB)
+    let first = pools.add(kind, .Shared(8 * MIB), block(1), 6 * MIB)
     assert(first.offset() == 0)
     // 2 MiB are left there, and none of another kind.
     assert(pools.find(kind, 3 * MIB) is None)
-    assert(pools.find(Kind.Buffers(Memory.Upload), 1) is None)
+    assert(pools.find(.Buffers(.Upload), 1) is None)
     let beside = pools.find(kind, 300) else { panic("there is room") }
     assert(beside.offset() == 6 * MIB)
     assert(beside.offset_aligned(4 * MIB) == 8 * MIB)
     assert(pools.handles(beside).memory.number == 1)
-    let second = pools.add(kind, BlockSize.Shared(16 * MIB), block(2), 3 * MIB)
-    let alone = pools.add(kind, BlockSize.Alone(40 * MIB), block(3), 40 * MIB)
+    let second = pools.add(kind, .Shared(16 * MIB), block(2), 3 * MIB)
+    let alone = pools.add(kind, .Alone(40 * MIB), block(3), 40 * MIB)
     assert(pools.take_unused() is None)
 
     assert(number_of(pools.give_back(alone)) == Some(3))

@@ -5,13 +5,11 @@ use core.mem.replace
 use core.sync.Atomic
 use end.End
 use error.HttpError
-use h1.head.Version
 use h1.reader.Reader
 use h1.writer.Writer
 use headers.Headers
 use length.Length
 use message.{Asked, ReplyHead, RequestHead}
-use method.Method
 use pace.Pace
 use status.Status
 use std.channel.Channel
@@ -19,7 +17,6 @@ use std.clock.{Clock, Duration, Instant}
 use std.monitor.Monitor
 use std.net.Net
 use std.net.address.Address
-use std.net.net_error.NetError
 use std.random.Random
 use std.tasks.Tasks
 use transport.Transport
@@ -76,7 +73,7 @@ impl Connection {
             writing: writing.move(),
             pace: end.pace(),
             standing: Monitor.new(
-                Standing(is_read: true, written: Written.Whole, is_last: false, waits: false),
+                Standing(is_read: true, written: .Whole, is_last: false, waits: false),
             ),
             heard_at_ns: Atomic.new(0),
         )
@@ -90,7 +87,7 @@ impl Connection {
     ) -> Result<(), HttpError> {
         self.standing.lock(|standing| {
             standing.is_read = false
-            standing.written = Written.Going
+            standing.written = .Going
         })
         self.in_turn(async |reader| reader.await_answer(head.method)).await()?
         self.write_by(async |writer| writer.ask(&self.transport, head, first).await()).await()
@@ -101,15 +98,15 @@ impl Connection {
     pub async fn answer{Clock, Net, Random, Tasks}(self: &Self) -> Result<AnswerHead, HttpError> {
         self.read_by(async |reader| {
             loop {
-                if self.standing.look(|standing| standing.written) == Written.Going {
+                if self.standing.look(|standing| standing.written) == .Going {
                     let heard = Tasks.race(
                         async || reader.hear(&self.transport).await(),
                         async || self.standing.wait(|standing| {
-                            if standing.written == Written.Going { None } else { Some(()) }
+                            if standing.written == .Going { None } else { Some(()) }
                         }).await(),
                     ).await()
                     // It is stopped as the request ends, and the time that there is counts from then on.
-                    if heard.left != Err(HttpError.Net(NetError.Stopped)) {
+                    if heard.left != Err(.Net(.Stopped)) {
                         heard.left?
                     }
                 }
@@ -142,7 +139,7 @@ impl Connection {
     /// The request that starts to come, up to its body.
     pub async fn request{Clock, Net, Random, Tasks}(self: &Self) -> Result<Asked, HttpError> {
         let (limits:, ..) = self.end.serving()
-        self.standing.lock(|standing| standing.written = Written.Going)
+        self.standing.lock(|standing| standing.written = .Going)
         self.pace.restart()
         let came = self.read_by(
             async |reader| Tasks.timeout(
@@ -153,7 +150,7 @@ impl Connection {
         // Where there is none it is answered too, by what is wrong with it.
         let (method:, version:) = match &came {
             .Ok(came) => (method: came.asked.method, version: came.version),
-            .Err(_) => (method: Method.Get, version: Version.V11),
+            .Err(_) => (method: .Get, version: .V11),
         }
         let waits = (&came) is .Ok(came) && came.asked.waits
         self.standing.lock(|standing| standing.waits = waits)
@@ -192,7 +189,7 @@ impl Connection {
     pub async fn is_ready{Clock, Net, Random, Tasks}(self: &Self) -> bool {
         let (limits:, ..) = self.end.serving()
         let may_go_on = self.standing.look(|standing| {
-            standing.written == Written.Whole && !standing.is_last && !standing.waits
+            standing.written == .Whole && !standing.is_last && !standing.waits
         })
         may_go_on && self.skip(limits.unread_bytes_max, limits.unread_time).await()
     }
@@ -218,7 +215,7 @@ impl Connection {
     /// nothing is said, which tells the client so.
     pub async fn part{Clock, Net, Random, Tasks}(self: &Self) {
         let (limits:, ..) = self.end.serving()
-        if self.standing.look(|standing| standing.written) != Written.Whole {
+        if self.standing.look(|standing| standing.written) != .Whole {
             return
         }
         self
@@ -288,7 +285,7 @@ impl Connection {
         mut writer = self.writing.receive().await()?
         let result = job(&mut writer).await()
         if result is .Err(_) {
-            self.standing.lock(|standing| standing.written = Written.Failed)
+            self.standing.lock(|standing| standing.written = .Failed)
         }
         self.writing.try_send(writer.move()).drop()
         result
@@ -321,7 +318,7 @@ impl Connection {
     ) -> Result<(), HttpError> {
         self.write_by(async |writer| {
             writer.finish(&self.transport, trailers).await()?
-            self.standing.lock(|standing| standing.written = Written.Whole)
+            self.standing.lock(|standing| standing.written = .Whole)
             Ok(())
         }).await()
     }
@@ -329,7 +326,7 @@ impl Connection {
     /// Whether it is good for one more message each way.
     pub fn is_free(self: &Self) -> bool {
         self.standing.look(|standing| {
-            standing.is_read && standing.written == Written.Whole && !standing.is_last
+            standing.is_read && standing.written == .Whole && !standing.is_last
         })
     }
 
@@ -349,7 +346,7 @@ impl Connection {
         match heard {
             Err(.Net(.TimedOut)) => Ok(true),
             // Of the other end that says nothing.
-            Err(.Net(.Stopped)) => fail HttpError.Net(NetError.Stopped),
+            Err(.Net(.Stopped)) => fail .Net(.Stopped),
             _ => Ok(false),
         }
     }

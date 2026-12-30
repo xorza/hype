@@ -11,7 +11,7 @@ use length.Length
 use limits.{MessageLimits, ServerLimits}
 use request.Request
 use script.{BAD_CHUNKS, Step, follow, heard, mixed}
-use server.{Listener, serve}
+use server.serve
 use status.Status
 use std.channel.Channel
 use std.clock.{Clock, Duration}
@@ -22,7 +22,6 @@ use std.random.Random
 use std.tasks.Tasks
 use std.tasks.world.{Weather, World}
 use test_world.{CALM, HOME, at_home, served}
-use transport.Over
 
 /// What is sent is there at once.
 comptime AT_ONCE: Weather = Weather(delay_max: Duration(ns: 0), cuts_max: 0, losses_max: 0)
@@ -35,7 +34,7 @@ fn met{Random, Tasks}(
     handler: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(Request) + Sync,
 ) {
     at_home(heap, CALM, 80, async |listener| {
-        served(heap, listener, Over.Tcp, limits, handler, async |_| {
+        served(heap, listener, .Tcp, limits, handler, async |_| {
             mut done = 0_usize
             while done < steps.len() {
                 let tcp = connected().await()
@@ -55,13 +54,11 @@ async fn by_path{Clock, Net, Random, Tasks}(heap: Heap, request: Request) {
     let path = String.from(heap, request.path())
     match path.as_str() {
         "/echo" => echo(heap, request.move()).await().drop(),
-        "/stream" => stream(heap, request.move(), Status.OK, Length.Unknown).await().drop(),
-        "/known" => stream(heap, request.move(), Status.OK, Length.Known(3)).await().drop(),
-        "/short" => stream(heap, request.move(), Status.OK, Length.Known(4)).await().drop(),
-        "/bare/204" =>
-            stream(heap, request.move(), Status.NO_CONTENT, Length.Unknown).await().drop(),
-        "/bare/304" =>
-            stream(heap, request.move(), Status.NOT_MODIFIED, Length.Unknown).await().drop(),
+        "/stream" => stream(heap, request.move(), Status.OK, .Unknown).await().drop(),
+        "/known" => stream(heap, request.move(), Status.OK, .Known(3)).await().drop(),
+        "/short" => stream(heap, request.move(), Status.OK, .Known(4)).await().drop(),
+        "/bare/204" => stream(heap, request.move(), Status.NO_CONTENT, .Unknown).await().drop(),
+        "/bare/304" => stream(heap, request.move(), Status.NOT_MODIFIED, .Unknown).await().drop(),
         "/mirror" => mirror(heap, request.move()).await().drop(),
         "/count" => count(heap, request.move()).await().drop(),
         "/none" => request.move().answer(Status.NO_CONTENT, "".as_bytes()).await().drop(),
@@ -121,7 +118,7 @@ pub async fn mirror{Clock, Net, Random, Tasks}(
     if request.length is Some(_) {
         return request.move().answer(Status.OK, &body).await()
     }
-    let reply = request.move().start(Status.OK, Length.Unknown).await()?
+    let reply = request.move().start(Status.OK, .Unknown).await()?
     defer reply.move().close()
     reply.write(&body).await()?
     reply.finish().await()
@@ -157,7 +154,7 @@ async fn stream{Clock, Net, Random, Tasks}(
     defer reply.move().close()
     reply.write("ab".as_bytes()).await()?
     reply.write("c".as_bytes()).await()?
-    if length == Length.Unknown {
+    if length == .Unknown {
         mut trailers = Headers.new(heap)
         trailers.add("sum", "3") catch _ { panic("it is one") }
         return reply.finish_with(&trailers).await()
@@ -257,16 +254,16 @@ test "a request is answered, and the connection is there for the next" fn{Random
     ]
     mut steps = Vec<Step>.new(heap)
     for (says:, hears:) in &cases {
-        steps.push(Step.Say(*says))
-        steps.push(Step.Hear(*hears))
+        steps.push(.Say(*says))
+        steps.push(.Hear(*hears))
     }
     // All of them at once are answered one after another.
-    steps.push(Step.Close)
+    steps.push(.Close)
     for (says:, ..) in &cases {
-        steps.push(Step.Say(*says))
+        steps.push(.Say(*says))
     }
     for (hears:, ..) in &cases {
-        steps.push(Step.Hear(*hears))
+        steps.push(.Hear(*hears))
     }
     met(heap, ServerLimits(), &steps, async |request| { by_path(heap, request.move()).await() })
 }
@@ -293,7 +290,7 @@ test "a connection ends behind an answer that is its last" fn{Random, Tasks}(hea
             hears: LAST_HELLO,
         ),
     ] {
-        let steps = [Step.Say(*says), Step.Hear(*hears), Step.Wait]
+        let steps = [Step.Say(*says), .Hear(*hears), .Wait]
         met(heap, ServerLimits(), &steps, async |request| { by_path(heap, request.move()).await() })
     }
 }
@@ -340,7 +337,7 @@ test "what two servers could read apart is refused, and nothing is read behind i
             heap,
             "HTTP/1.1 ${*status}\r\nDATEcontent-length: 0\r\nconnection: close\r\n\r\n",
         )
-        let steps = [Step.Say(*says), Step.Say(ASK), Step.Hear(&hears), Step.Wait]
+        let steps = [Step.Say(*says), .Say(ASK), .Hear(&hears), .Wait]
         met(heap, ServerLimits(), &steps, async |request| {
             panic("`${request.method} ${request.target}` is read")
         })
@@ -355,7 +352,7 @@ test "a body that is wrong is none, and nothing is read behind it" fn{Random, Ta
             heap,
             "POST /echo HTTP/1.1\r\nhost: a\r\ntransfer-encoding: chunked\r\n\r\n${*body}",
         )
-        let steps = [Step.Say(&says), Step.Say(ASK), Step.Hear(hears), Step.Wait]
+        let steps = [Step.Say(&says), .Say(ASK), .Hear(hears), .Wait]
         met(heap, ServerLimits(), &steps, async |request| { by_path(heap, request.move()).await() })
     }
 }
@@ -397,7 +394,7 @@ test "the lines of chunks are not much longer than chunks need" fn{Random, Tasks
             heap,
             "HTTP/1.1 200 OK\r\nDATEcontent-length: ${end.len()}\r\n\r\n${*end}",
         )
-        let steps = [Step.Say(&says), Step.Hear(&hears), Step.Close]
+        let steps = [Step.Say(&says), .Hear(&hears), .Close]
         met(heap, ServerLimits(), &steps, async |request| by_path(heap, request.move()).await())
     }
 }
@@ -451,9 +448,9 @@ test "a request longer than it may be is refused" fn{Random, Tasks}(heap: Heap) 
     ] {
         let steps = [
             Step.Say(*says),
-            Step.Hear(*hears),
+            .Hear(*hears),
             if *is_kept { Step.Say(ASK) } else { Step.Wait },
-            Step.Hear(hello),
+            .Hear(hello),
         ]
         met(heap, limits, if *is_kept { &steps } else { &steps[..3] }, async |request| {
             by_path(heap, request.move()).await()
@@ -468,10 +465,10 @@ test "a request longer than it may be is refused" fn{Random, Tasks}(heap: Heap) 
     ] {
         let steps = [
             Step.Say(start),
-            Step.Say(*rest),
-            Step.Hear(hello),
+            .Say(*rest),
+            .Hear(hello),
             if *is_kept { Step.Say(ASK) } else { Step.Wait },
-            Step.Hear(hello),
+            .Hear(hello),
         ]
         met(
             heap,
@@ -490,8 +487,8 @@ test "a listener that fails is asked again where others go on, and else ends the
 ) {
     for (errors:, given:, ms:) in &[
         // Each is waited out for 10 ms.
-        (errors: [NetError.TooManyOpen, NetError.OutOfMemory], given: Ok(()), ms: 20_i64),
-        (errors: [NetError.OutOfMemory, NetError.Other(5)], given: Err(NetError.Other(5)), ms: 10),
+        (errors: [NetError.TooManyOpen, .OutOfMemory], given: Ok(()), ms: 20_i64),
+        (errors: [.OutOfMemory, .Other(5)], given: Err(NetError.Other(5)), ms: 10),
     ] {
         let world = World.new(heap, AT_ONCE)
         world.name("a", &[HOME])
@@ -506,8 +503,8 @@ test "a listener that fails is asked again where others go on, and else ends the
                         async || {
                             let result = serve(
                                 heap,
-                                Listener.Tcp(&listener),
-                                Over.Tcp,
+                                .Tcp(&listener),
+                                .Tcp,
                                 ServerLimits(),
                                 async || stop.receive().await().drop(),
                                 async |request| by_path(heap, request.move()).await(),
@@ -517,11 +514,7 @@ test "a listener that fails is asked again where others go on, and else ends the
                         async || {
                             if *given == Ok(()) {
                                 let tcp = connected().await()
-                                follow(
-                                    heap,
-                                    &tcp,
-                                    &[Step.Say(ASK), Step.Hear(HELLO)],
-                                ).await().drop()
+                                follow(heap, &tcp, &[.Say(ASK), .Hear(HELLO)]).await().drop()
                                 assert(Clock.now().ns / 1_000_000 == *ms)
                                 tcp.move().close{Net}()
                                 stop.close()
@@ -548,7 +541,7 @@ test "whatever comes, each answer is one and the connection ends" fn{Random, Tas
         served(
             heap,
             listener,
-            Over.Tcp,
+            .Tcp,
             ServerLimits(),
             async |request| {
                 asked.add(1).drop()
@@ -581,30 +574,30 @@ test "a slow client is waited for as long as was said" fn{Random, Tasks}(heap: H
     // It sends a byte each ten seconds, and nothing at all, and nothing after a request.
     let steps = [
         Step.Say("GET / HTTP/1.1\r\n"),
-        Step.Pause(10),
-        Step.Say("h"),
-        Step.Pause(10),
-        Step.Say("o"),
-        Step.Hear(late),
-        Step.Wait,
-        Step.Wait,
-        Step.Say(ASK),
-        Step.Hear("HTTP/1.1 200 OK\r\n"),
-        Step.Hear("date: Sat, 01 Jan 2000 00:01:45 GMT\r\ncontent-length: 5\r\n\r\nhello"),
-        Step.Wait,
+        .Pause(10),
+        .Say("h"),
+        .Pause(10),
+        .Say("o"),
+        .Hear(late),
+        .Wait,
+        .Wait,
+        .Say(ASK),
+        .Hear("HTTP/1.1 200 OK\r\n"),
+        .Hear("date: Sat, 01 Jan 2000 00:01:45 GMT\r\ncontent-length: 5\r\n\r\nhello"),
+        .Wait,
     ]
     met(heap, ServerLimits(), &steps, async |request| by_path(heap, request.move()).await())
     // An empty line behind a body, or half of one, begins no request.
     for more in &["\r\n", "\r"] {
         let steps = [
             Step.Say("POST /echo HTTP/1.1\r\nhost: a\r\ncontent-length: 1\r\n\r\nx"),
-            Step.Say(*more),
-            Step.Hear("HTTP/1.1 200 OK\r\nDATEcontent-length: 1\r\n\r\nx"),
-            Step.Wait,
-            Step.Say(ASK),
-            Step.Hear("HTTP/1.1 200 OK\r\n"),
-            Step.Hear("date: Sat, 01 Jan 2000 00:01:15 GMT\r\ncontent-length: 5\r\n\r\nhello"),
-            Step.Close,
+            .Say(*more),
+            .Hear("HTTP/1.1 200 OK\r\nDATEcontent-length: 1\r\n\r\nx"),
+            .Wait,
+            .Say(ASK),
+            .Hear("HTTP/1.1 200 OK\r\n"),
+            .Hear("date: Sat, 01 Jan 2000 00:01:15 GMT\r\ncontent-length: 5\r\n\r\nhello"),
+            .Close,
         ]
         met(heap, ServerLimits(), &steps, async |request| by_path(heap, request.move()).await())
     }
@@ -620,15 +613,15 @@ test "a client that waits to be asked for a body is, once somebody reads it" fn{
     let empty = "GET / HTTP/1.1\r\nhost: a\r\nexpect: 100-continue\r\n\r\n"
     let steps = [
         Step.Say(start),
-        Step.Hear("HTTP/1.1 100 Continue\r\n\r\n"),
-        Step.Say("ab"),
-        Step.Hear("HTTP/1.1 200 OK\r\nDATEcontent-length: 2\r\n\r\nab"),
-        Step.Say(empty),
-        Step.Hear(HELLO),
+        .Hear("HTTP/1.1 100 Continue\r\n\r\n"),
+        .Say("ab"),
+        .Hear("HTTP/1.1 200 OK\r\nDATEcontent-length: 2\r\n\r\nab"),
+        .Say(empty),
+        .Hear(HELLO),
         // Nobody can tell whether the body comes.
-        Step.Say(unread),
-        Step.Hear(LAST_HELLO),
-        Step.Wait,
+        .Say(unread),
+        .Hear(LAST_HELLO),
+        .Wait,
     ]
     met(heap, ServerLimits(), &steps, async |request| by_path(heap, request.move()).await())
 }
@@ -646,7 +639,7 @@ test "a server that is to stop answers those there are, and takes no more" fn{Ra
             served(
                 heap,
                 listener,
-                Over.Tcp,
+                .Tcp,
                 ServerLimits(),
                 async |request| {
                     is_asked.close()
@@ -659,13 +652,13 @@ test "a server that is to stop answers those there are, and takes no more" fn{Ra
                     busy.write{Net}(ASK.as_bytes()).await().drop()
                     is_asked.receive().await().drop()
                     stop.close()
-                    assert(follow(heap, &quiet, &[Step.Wait]).await() == 1)
+                    assert(follow(heap, &quiet, &[.Wait]).await() == 1)
                     assert(Clock.now().ns < Duration.from_s(1).ns)
                     let answered = [
                         Step.Hear(
                             "HTTP/1.1 200 OK\r\ndate: Sat, 01 Jan 2000 00:00:25 GMT\r\ncontent-length: 5\r\nconnection: close\r\n\r\nhello",
                         ),
-                        Step.Wait,
+                        .Wait,
                     ]
                     let start = if *is_answered { 0_usize } else { 1 }
                     follow(heap, &busy, &answered[start..]).await().drop()
@@ -686,7 +679,7 @@ test "no more connections are open at once than was said" fn{Random, Tasks}(heap
         served(
             heap,
             listener,
-            Over.Tcp,
+            .Tcp,
             ServerLimits(connection_count_max: 2),
             async |request| {
                 let now = count.add(1) + 1
@@ -708,7 +701,7 @@ test "no more connections are open at once than was said" fn{Random, Tasks}(heap
                         let tcp = connected().await()
                         let steps = [
                             Step.Say("GET / HTTP/1.0\r\n\r\n"),
-                            Step.Hear("HTTP/1.1 200 OK\r\ndate: Sat, 01 Jan 2000 00:00:0"),
+                            .Hear("HTTP/1.1 200 OK\r\ndate: Sat, 01 Jan 2000 00:00:0"),
                         ]
                         follow(heap, &tcp, &steps).await().drop()
                         tcp.move().close{Net}()

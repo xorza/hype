@@ -3,7 +3,7 @@
 use form.Form
 use name.{NAMELESS, TypeName}
 use packed.byte_source.ByteSource
-use read_error.{ReadError, ReadErrorKind}
+use read_error.ReadError
 use saved.plan.Plan
 use schema.Schema
 use source.{Found, Run, Source, Tag}
@@ -68,7 +68,7 @@ impl OldSource {
                 .Unsigned(_) => {
                     let at = self.bytes.at()
                     i64.checked_from(self.bytes.unsigned()?) else {
-                        fail ReadError.new(self.bytes.heap(), ReadErrorKind.OutOfRange, at)
+                        fail ReadError.new(self.bytes.heap(), .OutOfRange, at)
                     }
                 },
                 .Signed(8) => i64.from(self.bytes.signed_byte()?),
@@ -81,7 +81,7 @@ impl OldSource {
     /// Goes past a value of the type `node`.
     fn pass(self: &mut Self, node: usize, depth: usize) -> Result<(), ReadError> {
         if depth == PASS_MAX {
-            fail ReadError.new(self.bytes.heap(), ReadErrorKind.TooDeep, self.bytes.at())
+            fail ReadError.new(self.bytes.heap(), .TooDeep, self.bytes.at())
         }
         match self.schema.nodes[node] {
             .Plain(form) => match form {
@@ -166,14 +166,14 @@ impl Source for OldSource {
     }
 
     fn boolean(self: &mut Self) -> Result<bool, ReadError> {
-        if self.form() != Form.Bool {
+        if self.form() != .Bool {
             other_shape()
         }
         self.bytes.boolean()
     }
 
     fn byte(self: &mut Self) -> Result<u8, ReadError> {
-        if self.form() != Form.Unsigned(8) {
+        if self.form() != .Unsigned(8) {
             other_shape()
         }
         self.bytes.byte()
@@ -192,14 +192,14 @@ impl Source for OldSource {
     }
 
     fn signed_byte(self: &mut Self) -> Result<i8, ReadError> {
-        if self.form() != Form.Signed(8) {
+        if self.form() != .Signed(8) {
             other_shape()
         }
         self.bytes.signed_byte()
     }
 
     fn float32(self: &mut Self) -> Result<f32, ReadError> {
-        if self.form() == Form.Float(32) {
+        if self.form() == .Float(32) {
             return self.bytes.float32()
         }
         Ok(f32.from(self.whole()? else { other_shape() }))
@@ -214,14 +214,14 @@ impl Source for OldSource {
     }
 
     fn character(self: &mut Self) -> Result<char, ReadError> {
-        if self.form() != Form.Char {
+        if self.form() != .Char {
             other_shape()
         }
         self.bytes.character()
     }
 
     fn text(self: &mut Self) -> Result<String, ReadError> {
-        if self.form() != Form.Text {
+        if self.form() != .Text {
             other_shape()
         }
         self.bytes.text()
@@ -260,8 +260,8 @@ impl Source for OldSource {
     fn run(self: &mut Self, of: Run, len: usize) -> Result<Option<&[u8]>, ReadError> {
         let form = match of {
             .Bytes => Form.Unsigned(8),
-            .Floats32 => Form.Float(32),
-            .Floats64 => Form.Float(64),
+            .Floats32 => .Float(32),
+            .Floats64 => .Float(64),
         }
         match self.plan.step(self.item_step()) {
             .Plain(was) if was == form => {
@@ -360,7 +360,7 @@ impl Source for OldSource {
         let at = self.bytes.at()
         let found = self.bytes.variant(tag, len, place_of)?
         let to = self.plan.moved(start + found.place).to else {
-            fail ReadError.new(self.bytes.heap(), ReadErrorKind.Unknown, at)
+            fail ReadError.new(self.bytes.heap(), .Unknown, at)
         }
         self.step = to.step
         self.start(true)

@@ -1,10 +1,9 @@
 //! The desktop's dialogs for files, by the [portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html).
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.deque.Deque
 use core.target
-use core.target.Os
 use event.Event
 use file_dialog.{FileDialog, FileFilter}
 use linux.bus.connection.Connection
@@ -226,7 +225,7 @@ fn finish(
     let at = at else { return }
     let asked = asked.remove(at)
     unsafe { asked.end() }
-    events.push_back(Event.FilesChosen(window: asked.window, paths: paths.move()))
+    events.push_back(.FilesChosen(window: asked.window, paths: paths.move()))
 }
 
 fn finish_all(heap: Heap, asked: &mut Vec<Asked>, events: &mut Deque<Event>) {

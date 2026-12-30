@@ -3,7 +3,6 @@
 @when(test) module
 
 use serial.json
-use serial.layout.Layout
 
 /// The first message of an editor, of which `abilities` are the members.
 pub fn start(heap: Heap, abilities: &Str) -> String {
@@ -87,5 +86,5 @@ fn uri_of(heap: Heap, name: &Str) -> String {
 
 /// A text as JSON has it.
 fn written(heap: Heap, text: &Str) -> String {
-    json.write(heap, &text, Layout.OneLine) catch _ { panic("a text is no float") }
+    json.write(heap, &text, .OneLine) catch _ { panic("a text is no float") }
 }

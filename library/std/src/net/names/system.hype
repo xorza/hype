@@ -1,12 +1,11 @@
 //! Asks macOS and Windows for the addresses of a name. Their call waits, and is not ended by anything, so a
 //! thread of the pool makes it, in a block of its own that a task which is stopped leaves to it.
 
-@when(target.os != Os.Linux) module
+@when(target.os != .Linux) module
 
 use core.mem.{align_of, size_of}
 use core.ptr.from_address
 use core.target
-use core.target.Os
 use intrinsics.heap_alloc
 use net.address.{Address, Ip, LOCAL_V4}
 use net.calls.{libsystem, windows, ws2_32}
@@ -122,13 +121,13 @@ unsafe impl PlacedWork for Lookup {
                 }
                 next = (*info).next
             }
-            comptime if target.os == Os.Windows {
+            comptime if target.os == .Windows {
                 ws2_32.FreeAddrInfoW(first)
             } else {
                 libsystem.freeaddrinfo(first)
             }
             if (*lookup).ips.is_empty() {
-                (*lookup).error = Some(NetError.NameNotFound)
+                (*lookup).error = Some(.NameNotFound)
             }
         }
     }
@@ -147,7 +146,7 @@ unsafe fn ip_of(info: &Info) -> Option<Ip> {
 
 unsafe fn call(name: &Array<u8, 255>, wanted: *Info, first: *mut usize) -> Result<(), NetError> {
     let code = unsafe {
-        comptime if target.os == Os.Windows {
+        comptime if target.os == .Windows {
             windows.start()?
             // Each byte is of ASCII, so it is a unit.
             mut wide = Array<u16, 255>.filled(0)
@@ -163,24 +162,24 @@ unsafe fn call(name: &Array<u8, 255>, wanted: *Info, first: *mut usize) -> Resul
 }
 
 fn error(code: i32) -> NetError {
-    comptime if target.os == Os.Windows {
+    comptime if target.os == .Windows {
         match code {
-            11001 | 11004 => NetError.NameNotFound,
-            11002 | 11003 => NetError.NoAnswer,
-            _ => NetError.Other(code),
+            11001 | 11004 => .NameNotFound,
+            11002 | 11003 => .NoAnswer,
+            _ => .Other(code),
         }
     } else {
         // These are no numbers of `errno`, so `Other` would tell of something else.
         match code {
-            7 | 8 => NetError.NameNotFound,
-            _ => NetError.NoAnswer,
+            7 | 8 => .NameNotFound,
+            _ => .NoAnswer,
         }
     }
 }
 
 test "an address that is none of IPv4 or IPv6 is passed over" {
-    let v4 = Address(ip: Ip.V4([192, 0, 2, 7]), port: 0)
-    mut raw = RawAddress.of(v4, Family.V4)
+    let v4 = Address(ip: .V4([192, 0, 2, 7]), port: 0)
+    mut raw = RawAddress.of(v4, .V4)
     let address: *u8 = raw.pointer()
     mut info = Info(
         flags: 0,

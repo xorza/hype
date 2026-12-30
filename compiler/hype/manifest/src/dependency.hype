@@ -1,7 +1,7 @@
 use collections.id.Id
-use error.{Form, ManifestError}
+use error.Form
 use library.Library
-use offered.{Cursor, OfferedForm, Offers}
+use offered.{Cursor, Offers}
 use reader.{NamedField, Reader}
 use release.{Git, Release}
 use source.span.Span
@@ -54,7 +54,7 @@ impl Entry for Dependency {
         not_library(reader, field)?
         let source = Source.read(reader, field.value)?
         let at = field.name_at
-        Some(Dependency(name:, source: source.move(), stated_by: StatedBy.Itself, at:))
+        Some(Dependency(name:, source: source.move(), stated_by: .Itself, at:))
     }
 
     fn offer_entry(cursor: Cursor, offers: &mut Offers) {
@@ -82,7 +82,7 @@ impl Entry for Asked {
         Source.offer(cursor, offers)
         if cursor.is_here() {
             let about = "The package that the workspace has by this name."
-            offers.add("Workspace", OfferedForm.Variant, about)
+            offers.add("Workspace", .Variant, about)
         }
     }
 
@@ -94,7 +94,7 @@ impl Entry for Asked {
 /// Reports an entry with a name that every package has with none.
 fn not_library(reader: &mut Reader, field: &NamedField) -> Option<()> {
     if Library.labelled(reader.text_at(field.name_at)) is Some(_) {
-        reader.error(ManifestError.LibraryDependency(field.name_at))
+        reader.error(.LibraryDependency(field.name_at))
         return None
     }
     Some(())
@@ -113,22 +113,20 @@ impl Asked {
         match from.move() {
             .Source(source) => {
                 if shared is Some(_) {
-                    reader.error(ManifestError.Restated(value_at))
+                    reader.error(.Restated(value_at))
                     return None
                 }
-                Some(Dependency(name:, source: source.move(), stated_by: StatedBy.Itself, at:))
+                Some(Dependency(name:, source: source.move(), stated_by: .Itself, at:))
             },
             .Workspace => {
                 match standing {
-                    .Alone => reader.error(ManifestError.NoWorkspace(value_at)),
-                    .Member(Some(_)) => if shared is None {
-                        reader.error(ManifestError.NotShared(at))
-                    },
+                    .Alone => reader.error(.NoWorkspace(value_at)),
+                    .Member(Some(_)) => if shared is None { reader.error(.NotShared(at)) },
                     // What the workspace shares is not known, as its file has errors.
                     .Member(None) => { },
                 }
                 let source = shared?.source.copy(reader.heap)
-                Some(Dependency(name:, source: source.move(), stated_by: StatedBy.Workspace, at:))
+                Some(Dependency(name:, source: source.move(), stated_by: .Workspace, at:))
             },
         }
     }
@@ -138,21 +136,21 @@ impl Asked {
 impl Written for Source {
     fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
         if reader.variant(value, "Path") is Some(folder) {
-            return Some(Source.Folder(reader.string(folder)?))
+            return Some(.Folder(reader.string(folder)?))
         }
         let is_git = reader.named(value) is Some(named) &&
             named.args is Some(_) &&
             reader.text_at(named.name_at) == "Git"
         if is_git {
-            return Some(Source.Repository(Git.read_fields(reader, value)?.release(reader.heap)))
+            return Some(.Repository(Git.read_fields(reader, value)?.release(reader.heap)))
         }
-        reader.expected(Form.Source, value)
+        reader.expected(.Source, value)
         None
     }
 
     fn offer(cursor: Cursor, offers: &mut Offers) {
         if cursor.is_here() {
-            offers.add("Path", OfferedForm.Fields, "A folder, from that of this file.")
+            offers.add("Path", .Fields, "A folder, from that of this file.")
         }
         Git.offer_fields(cursor, offers)
     }
@@ -161,8 +159,8 @@ impl Written for Source {
 impl Source {
     fn copy(self: &Self, heap: Heap) -> Source {
         match self {
-            .Folder(path) => Source.Folder(String.from(heap, path.as_str())),
-            .Repository(release) => Source.Repository(release.copy(heap)),
+            .Folder(path) => .Folder(String.from(heap, path.as_str())),
+            .Repository(release) => .Repository(release.copy(heap)),
         }
     }
 }

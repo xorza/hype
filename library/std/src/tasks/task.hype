@@ -39,10 +39,10 @@ impl AtomicValue for TaskState {
 
     fn from_word(word: u64) -> TaskState {
         match word {
-            0 => TaskState.Waiting,
-            1 => TaskState.Queued,
-            2 => TaskState.Running,
-            _ => TaskState.Called,
+            0 => .Waiting,
+            1 => .Queued,
+            2 => .Running,
+            _ => .Called,
         }
     }
 }
@@ -123,7 +123,7 @@ pub async unsafe fn spend(task: *mut Task) {
 /// Ends the turn of the running task, which is ready for the next.
 pub async unsafe fn let_others(task: *mut Task) {
     unsafe {
-        (*task).state.store(TaskState.Called)
+        (*task).state.store(.Called)
         end_turn().await()
     }
 }
@@ -208,7 +208,7 @@ impl Task {
                 let state = (*task).state.load()
                 let next = match state {
                     .Waiting => TaskState.Queued,
-                    .Running => TaskState.Called,
+                    .Running => .Called,
                     .Queued | .Called => return false,
                 }
                 if (*task).state.compare_swap(state, next) is Ok(_) {

@@ -44,8 +44,8 @@ impl Address {
         let Address(base:, offset:, loads:, load_count:) = self
         let (base:, name:) = match base {
             .Reg(reg) => (base: variable.Base.Reg(reg.reg().number), name: None),
-            .Caller => (base: variable.Base.Caller, name: None),
-            .Name(name) => (base: variable.Base.Caller, name: Some(name)),
+            .Caller => (base: .Caller, name: None),
+            .Name(name) => (base: .Caller, name: Some(name)),
         }
         (address: variable.Address(base:, offset:, loads:, load_count:), name:)
     }
@@ -65,7 +65,7 @@ impl Place {
     /// The place, so far from the start of memory that the word here is the address of.
     pub fn pointed(self: Self, offset: i64) -> Option<Address> {
         match self {
-            .Reg(reg) if !reg.is_float() => Some(Address.new(Base.Reg(reg), offset)),
+            .Reg(reg) if !reg.is_float() => Some(Address.new(.Reg(reg), offset)),
             .At(address) => address.loaded(offset),
             .Address(address) => {
                 assert(address.load_count == 0)
@@ -80,9 +80,9 @@ impl Place {
     pub fn reached(self: Self, reach: Reach) -> Option<Self> {
         match reach {
             .Own => Some(self),
-            .Through(offset) => Some(Place.At(self.pointed(i64.wrapping_from(offset))?)),
+            .Through(offset) => Some(.At(self.pointed(i64.wrapping_from(offset))?)),
             .Lent(offset) =>
-                Some(Place.At(Place.At(self.pointed(i64.wrapping_from(offset))?).pointed(0)?)),
+                Some(.At(Place.At(self.pointed(i64.wrapping_from(offset))?).pointed(0)?)),
         }
     }
 
@@ -92,17 +92,17 @@ impl Place {
         match self {
             .Reg(reg) => {
                 let (kind:, number:) = reg.kind_and_number()
-                (place: variable.Place.Reg(kind:, number:), name: None)
+                (place: .Reg(kind:, number:), name: None)
             },
             .At(address) => {
                 let (address:, name:) = address.in_object()
-                (place: variable.Place.At(address), name:)
+                (place: .At(address), name:)
             },
             .Address(address) => {
                 let (address:, name:) = address.in_object()
-                (place: variable.Place.Address(address), name:)
+                (place: .Address(address), name:)
             },
-            .Const(bits) => (place: variable.Place.Const(bits), name: None),
+            .Const(bits) => (place: .Const(bits), name: None),
         }
     }
 

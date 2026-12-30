@@ -21,7 +21,7 @@ impl Reader {
     /// Attempts to create a new Reader on a sub section of this reader's bytes by taking a slice of the provided `length`.
     pub fn sub(self: &mut Self, length: usize) -> Result<Reader, InvalidMessage> from inner(self) {
         let heap = self.heap
-        let bytes = self.take(length) else { fail InvalidMessage.MessageTooShort }
+        let bytes = self.take(length) else { fail .MessageTooShort }
         Ok(Reader.init(heap, bytes))
     }
 
@@ -48,7 +48,7 @@ impl Reader {
 
     pub fn expect_empty(self: &Self) -> Result<(), InvalidMessage> {
         if self.any_left() {
-            fail InvalidMessage.TrailingData
+            fail .TrailingData
         }
         Ok(())
     }
@@ -89,7 +89,7 @@ impl Codec for u8 {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        let taken = r.take(1) else { fail InvalidMessage.MissingData }
+        let taken = r.take(1) else { fail .MissingData }
         Ok(taken[0])
     }
 }
@@ -107,7 +107,7 @@ impl Codec for u16 {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        let taken = r.take(2) else { fail InvalidMessage.MissingData }
+        let taken = r.take(2) else { fail .MissingData }
         Ok((u16.from(taken[0]) << 8) | u16.from(taken[1]))
     }
 }
@@ -123,7 +123,7 @@ impl Codec for U24 {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        let taken = r.take(3) else { fail InvalidMessage.MissingData }
+        let taken = r.take(3) else { fail .MissingData }
         Ok(U24(value: (u32.from(taken[0]) << 16) | (u32.from(taken[1]) << 8) | u32.from(taken[2])))
     }
 }
@@ -136,7 +136,7 @@ impl Codec for u32 {
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         if r.left() < 4 {
-            fail InvalidMessage.MissingData
+            fail .MissingData
         }
         let high = u32.from(u16.read(r)?)
         Ok((high << 16) | u32.from(u16.read(r)?))
@@ -158,7 +158,7 @@ impl Codec for u64 {
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         if r.left() < 8 {
-            fail InvalidMessage.MissingData
+            fail .MissingData
         }
         let high = u64.from(u32.read(r)?)
         Ok((high << 32) | u64.from(u32.read(r)?))

@@ -2,7 +2,7 @@
 
 use program.Program
 use program.audience.sees
-use program.def.{DefId, DefKind}
+use program.def.DefId
 use program.module.{Entity, Module, ModuleId}
 use program.use_path.{packages_named, used_path}
 use source.diagnostic.Note
@@ -94,10 +94,10 @@ pub fn named(program: &Program, at: Location) -> Brought {
     for module in &modules_named(program, from) {
         let Module(path:, items:, ..) = &program.sources.modules[*module]
         if is_before_dot && program.paths[*path].last() == Some(&name) {
-            found.add(Entity.Module(*module))
+            found.add(.Module(*module))
         }
         if items.get(&name) is Some(def) && is_seen(program, from, *def) {
-            found.add(Entity.Def(*def))
+            found.add(.Def(*def))
         }
     }
     found
@@ -108,9 +108,9 @@ pub fn traits_with(program: &Program, from: ModuleId, name: Symbol) -> Vec<DefId
     mut found = Vec<DefId>.new(program.heap)
     for module in &modules_named(program, from) {
         for (key: of, value: def) in &program.sources.modules[*module].items {
-            if program.defs[*def].kind == DefKind.Trait &&
+            if program.defs[*def].kind == .Trait &&
                     program.members.item(*def, name) is Some(item) &&
-                    program.defs[item].kind == DefKind.Fn &&
+                    program.defs[item].kind == .Fn &&
                     is_seen(program, from, *def) &&
                     !program.sources.modules[from].declares(*of) &&
                     program.sources.prelude.get(of) != Some(def) {

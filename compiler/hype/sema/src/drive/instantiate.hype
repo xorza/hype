@@ -6,20 +6,15 @@ use mir.{Mir, keep_mir}
 use mir.operators.{of_drop, of_operator}
 use mir.prepare.prepare
 use program.Program
-use program.body_state.BodyState
 use program.def.DefId
-use program.defs.Made
 use program.error.SemaError
-use program.error.instance_error.InstanceError
 use program.goal.Bounds
 use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
 use program.layouts.NO_BOUNDS
-use program.lazy.Lazy
 use program.progress.Part
 use program.reported.Reported
 use program.signature.{FnTypes, Signature}
-use program.trait_ref.BoundsOf
-use program.ty.{ArgsId, TyKind, TysId}
+use program.ty.{ArgsId, TysId}
 use program.used_effect.written_count
 use types.closure.{fill_closure, subst_tys}
 use types.fill.{fill, is_broken}
@@ -64,14 +59,14 @@ fn make_body(program: &mut Program, instance: InstanceId) -> Result<(), Reported
     let signature = signature_with(program, def, args)?
     // The body of one whose head is wrong says less than was written.
     if signature.holds_error(&program.types) ||
-            program.traits.unread_bounds.iter().any(|bound| bound.of == BoundsOf.Def(def)) {
+            program.traits.unread_bounds.iter().any(|bound| bound.of == .Def(def)) {
         fail program.assert_reported()
     }
     let passed = signature.of_types(
         FnTypes(params: passed_params(program, signature), ret: signature.ret),
     )
     let is_own = !is_supplied(program, called) &&
-        program.defs.bodies[def] == Lazy.Done(Ok(BodyState.OfEachInstance))
+        program.defs.bodies[def] == .Done(Ok(.OfEachInstance))
     if is_own {
         let own = declare_own(program, instance, signature)
         program.instances.begin(instance, passed)
@@ -125,7 +120,7 @@ fn write_body(
         mut mir = generic.copied(program.heap)
         mir.substitute(program, args)
         if holds_too_large(program, &mir) {
-            let error = SemaError.Instance(InstanceError.InstanceHoldsTooLarge(instance))
+            let error = SemaError.Instance(.InstanceHoldsTooLarge(instance))
             fail program.report(error)
         }
         mir.move()
@@ -166,7 +161,7 @@ fn passed_params(program: &mut Program, signature: Signature) -> TysId {
                     Some(of) => of.size == 0,
                     None => false,
                 }) {
-            params[nth] = program.types.intern(TyKind.Unit)
+            params[nth] = program.types.intern(.Unit)
         }
     }
     program.types.lists.intern(&params)
@@ -192,12 +187,12 @@ local fn check_defaults(
             continue
         }
         // One of what the compiler brings is not checked yet.
-        if program.defs.bodies[item] == Lazy.Pending {
+        if program.defs.bodies[item] == .Pending {
             check_body(program, item)
         }
         // One with parameters of its own holds for no arguments but a call's.
         if program.defs.generics[item].len() != program.types.args[args].len() ||
-                program.defs.bodies[item] != Lazy.Done(Ok(BodyState.OfEachInstance)) {
+                program.defs.bodies[item] != .Done(Ok(.OfEachInstance)) {
             continue
         }
         let instance = program.instances.name(Instance(def: item, args:))
@@ -232,11 +227,11 @@ local fn declare_own(program: &mut Program, instance: InstanceId, signature: Sig
     let trait_fn = match program.defs.trait_fns.get(&def) {
         Some(of_trait) => {
             let Instance(def:, args: given) = *of_trait
-            Some(Instance(def:, args: subst_args(program, given, args, Bounds.InForce(NO_BOUNDS))))
+            Some(Instance(def:, args: subst_args(program, given, args, .InForce(NO_BOUNDS))))
         },
         None => None,
     }
-    let own = program.make_def(program.defs[def], Made.Copy(of: instance, trait_fn:))
-    program.defs.signatures[own] = Lazy.Done(Ok(signature))
+    let own = program.make_def(program.defs[def], .Copy(of: instance, trait_fn:))
+    program.defs.signatures[own] = .Done(Ok(signature))
     own
 }

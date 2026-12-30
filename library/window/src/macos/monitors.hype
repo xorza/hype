@@ -1,9 +1,8 @@
 //! The screens of a Mac.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use monitor.{Monitor, MonitorId}
 use platform.macos.app_kit.AppKitMethods
 use platform.macos.core_graphics.{

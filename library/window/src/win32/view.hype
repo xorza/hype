@@ -1,11 +1,9 @@
 //! What Windows calls: the function of each window.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.ptr.from_address
 use core.target
-use core.target.Os
-use event.Event
 use platform.surface.Pixels
 use platform.windows.imm32.ISC_SHOWUICOMPOSITIONWINDOW
 use platform.windows.kernel32.GetModuleHandleW
@@ -117,7 +115,7 @@ unsafe fn take_own(state: *mut State, of: Message) -> isize {
     unsafe {
         if of.says(message_alarm.WM_ALARM) {
             message_alarm.take((*state).waker.alarm().number)
-            (*state).inbox.events.push_back(Event.Woken)
+            (*state).inbox.events.push_back(.Woken)
             return 0
         }
         if of.says(message_alarm.WM_PADS) {
@@ -136,7 +134,7 @@ unsafe fn take_own(state: *mut State, of: Message) -> isize {
             return 0
         }
         if of.says(user32.WM_DISPLAYCHANGE) {
-            (*state).inbox.events.push_back(Event.MonitorsChanged)
+            (*state).inbox.events.push_back(.MonitorsChanged)
         }
         if of.says(user32.WM_SETTINGCHANGE) {
             let is_dark = theme.is_dark((*state).heap)
@@ -385,8 +383,8 @@ fn button_of(of: Message) -> Option<(button: Button, is_down: bool)> {
     }
     for (button:, down:, up:) in [
         (button: Button.Left, down: user32.WM_LBUTTONDOWN, up: user32.WM_LBUTTONUP),
-        (button: Button.Right, down: user32.WM_RBUTTONDOWN, up: user32.WM_RBUTTONUP),
-        (button: Button.Middle, down: user32.WM_MBUTTONDOWN, up: user32.WM_MBUTTONUP),
+        (button: .Right, down: user32.WM_RBUTTONDOWN, up: user32.WM_RBUTTONUP),
+        (button: .Middle, down: user32.WM_MBUTTONDOWN, up: user32.WM_MBUTTONUP),
     ].iter() {
         if of.says(*down) || of.says(*up) {
             return Some((button: *button, is_down: of.says(*down)))

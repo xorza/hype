@@ -1,9 +1,8 @@
 //! What goes over a bus, by its [specification](https://dbus.freedesktop.org/doc/dbus-specification.html#message-protocol).
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
 use linux.bus.reader.Reader
 use linux.bus.writer.{Writer, shown}
 

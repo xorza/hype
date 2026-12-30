@@ -1,7 +1,6 @@
 //! What each system says of a child, and of the files of programs.
 
 use core.target
-use core.target.Os
 
 /// A child as the system starts it: its number, and the file that says that it ended, where there is one.
 @derive(Copy)
@@ -23,6 +22,6 @@ pub fn whole_ms(ns: i64, max: i64) -> i64 {
 pub struct Ready { export is_ended: bool, export is_output: bool, export is_error: bool }
 
 /// What the name of a program's file ends with.
-pub comptime PROGRAM_END: &Str = if target.os == Os.Windows { ".exe" } else { "" }
+pub comptime PROGRAM_END: &Str = if target.os == .Windows { ".exe" } else { "" }
 /// What parts the folders of `PATH`.
-pub comptime FOLDERS_PART: u8 = if target.os == Os.Windows { 0x3b } else { 0x3a }
+pub comptime FOLDERS_PART: u8 = if target.os == .Windows { 0x3b } else { 0x3a }

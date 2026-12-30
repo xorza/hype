@@ -1,6 +1,6 @@
 //! What may be written in a manifest where the cursor is.
 
-use completion.{Completion, Form, Item, ItemKind, Rank, word_at}
+use completion.{Completion, Form, Item, ItemKind, word_at}
 use manifest.offered.{ManifestFile, offered}
 use syntax.ast.Ast
 
@@ -18,9 +18,9 @@ export fn field_completion(
     for one in offered(heap, file, ast.tokens(), text, word) {
         let (kind:, form:) = match one.form {
             .Field => (kind: ItemKind.Field, form: Form.Label),
-            .Fields => (kind: ItemKind.Variant, form: Form.Call),
-            .Variant => (kind: ItemKind.Variant, form: Form.Nothing),
-            .Word => (kind: ItemKind.Keyword, form: Form.Nothing),
+            .Fields => (kind: .Variant, form: .Call),
+            .Variant => (kind: .Variant, form: .Nothing),
+            .Word => (kind: .Keyword, form: .Nothing),
         }
         let is_written = match form {
             .Label => after.starts_with(':'),
@@ -32,7 +32,7 @@ export fn field_completion(
                 name: one.name.move(),
                 kind:,
                 form: if is_written { Form.Nothing } else { form },
-                rank: Rank.Near,
+                rank: .Near,
                 detail: String.new(heap),
                 from: None,
                 docs: one.about.move(),

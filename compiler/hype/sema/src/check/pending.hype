@@ -12,15 +12,13 @@ use check.resolved.{resolved, resolved_args}
 use check.traits.{bound_unmet, goal_of, hides_other, infer_stated}
 use check.written_names.note_bindings
 use core.mem.replace
-use hir.{BindingId, Expr, ExprId}
+use hir.{BindingId, ExprId}
 use program.def.DefId
 use program.error.SemaError
-use program.error.check_error.CheckError
-use program.error.place_error.PlaceError
 use program.error.trait_error.TraitError
 use program.goal.StatedPair
 use program.reported.Reported
-use program.ty.{ArgsId, DynTy, InferVar, NO_THREADS, ThreadMarks, ThreadTrait, TyId, VarKind}
+use program.ty.{ArgsId, DynTy, InferVar, NO_THREADS, ThreadMarks, ThreadTrait, TyId}
 use resolve.MarkedArg
 use resolve.traits.conformance
 use resolve.types.marked_arg
@@ -128,7 +126,7 @@ local fn settle_body(checker: &mut Checker) {
             },
             .Constant(def:, generics:) => match settled_args(checker, generics) {
                 Ok(generics) => {
-                    checker.body.hir.exprs[expr] = Expr.Constant(def:, generics:)
+                    checker.body.hir.exprs[expr] = .Constant(def:, generics:)
                     settle_constant(checker, expr, def, generics)
                 },
                 Err(_) => checker.body.hir.tys[expr] = checker.error,
@@ -227,7 +225,7 @@ fn tell_open_names(checker: &mut Checker) {
         if !facts.holds_infer && !facts.holds_error {
             let name = checker.body.hir.bindings[binding].name
             let at = checker.names.at_token(checker.body.hir.binding_tokens[binding.index()])
-            checker.names.error(SemaError.Check(CheckError.NameWithoutType(name:, ty:, at:))).drop()
+            checker.names.error(.Check(.NameWithoutType(name:, ty:, at:))).drop()
         }
     }
     checker.body.pending.open_names.clear()
@@ -240,7 +238,7 @@ local fn is_known_there(checker: &mut Checker, ty: TyId, at: Location) -> bool {
         return true
     }
     if checker.body.pending.open_names.is_empty() {
-        checker.names.error(SemaError.Check(CheckError.TypeNotKnown(at))).drop()
+        checker.names.error(.Check(.TypeNotKnown(at))).drop()
         forget_ty(checker, ty)
         return false
     }
@@ -257,9 +255,7 @@ local fn settle_put_off(checker: &mut Checker) {
             let found = resolved(checker, *found)
             let expected = resolved(checker, *expected)
             if !fits(checker, found, expected, *at) {
-                checker.names
-                    .error(SemaError.Check(CheckError.Mismatch(expected:, found:, at: *at)))
-                    .drop()
+                checker.names.error(.Check(.Mismatch(expected:, found:, at: *at))).drop()
                 forget_ty(checker, found)
                 forget_ty(checker, expected)
             }
@@ -316,9 +312,9 @@ fn settle_moves(checker: &mut Checker) {
 local fn discarded(checker: &Checker, ty: TyId, at: Location) -> SemaError {
     if is_must_close(checker.names.program, ty) {
         // `.drop()` does not end it.
-        SemaError.Place(PlaceError.NotClosed(name: None, at:))
+        SemaError.Place(.NotClosed(name: None, at:))
     } else {
-        SemaError.Check(CheckError.UnusedResult(at))
+        SemaError.Check(.UnusedResult(at))
     }
 }
 
@@ -349,7 +345,7 @@ local fn settle_inferred(checker: &mut Checker) {
                 .Ty(ty) => {
                     let ty = checker.body.infer.resolve(&checker.names.program.types, ty)
                     match checker.kind(ty) {
-                        .Infer(var) if var.kind == VarKind.Any => Some(Free.Ty(var)),
+                        .Infer(var) if var.kind == .Any => Some(Free.Ty(var)),
                         _ => None,
                     }
                 },
@@ -359,7 +355,7 @@ local fn settle_inferred(checker: &mut Checker) {
                         Ok(value) => Ok(values[value]),
                         Err(reported) => Err(reported),
                     } {
-                        Ok(.Infer(index:, ..)) => Some(Free.Value(index)),
+                        Ok(.Infer(index:, ..)) => Some(.Value(index)),
                         _ => None,
                     }
                 },
@@ -368,7 +364,7 @@ local fn settle_inferred(checker: &mut Checker) {
                 let slot = start + position
                 let name = checker.names.program.defs.generic_params[slot].name
                 let at = checker.names.at(node)
-                let error = SemaError.Check(CheckError.CannotInfer(name:, at:))
+                let error = SemaError.Check(.CannotInfer(name:, at:))
                 let reported = checker.names.error(error)
                 match free {
                     .Ty(var) => checker.body.infer.bind(var, checker.error),
@@ -456,7 +452,7 @@ local fn settle_hidings(checker: &mut Checker) {
                 if hides_other(checker, ty, dyn_ty) is Some(StatedPair(item:, found:, stated:)) {
                     let at = checker.names.at(node)
                     let error = TraitError.StatedOther(ty:, item:, found:, stated:, at:)
-                    checker.names.error(SemaError.Trait(error)).drop()
+                    checker.names.error(.Trait(error)).drop()
                 },
         }
     }
@@ -479,7 +475,7 @@ local fn settle_crossings(checker: &mut Checker) {
         if checker.names.program.types.facts(ty).holds_error {
             continue
         }
-        let listed = [ThreadTrait.Send, ThreadTrait.Sync]
+        let listed = [ThreadTrait.Send, .Sync]
         for which in &listed {
             let program = &mut *checker.names.program
             if threads.has(*which) {

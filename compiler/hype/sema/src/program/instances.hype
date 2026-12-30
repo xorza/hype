@@ -71,9 +71,7 @@ impl Instances {
     pub fn name(self: &mut Self, instance: Instance) -> InstanceId {
         let id = self.named.intern(instance)
         if id.index() == self.rows.len() {
-            let row = self.rows.push(
-                InstanceRow(caller: None, body: InstanceBody.Named, is_runnable: false),
-            )
+            let row = self.rows.push(InstanceRow(caller: None, body: .Named, is_runnable: false))
             assert(row == id)
         }
         id
@@ -117,7 +115,7 @@ impl Instances {
     pub fn begin(self: &mut Self, id: InstanceId, signature: Signature) {
         let row = &mut self.rows[id]
         assert(row.body is .Named)
-        row.body = InstanceBody.Checking(signature)
+        row.body = .Checking(signature)
     }
 
     /// Keeps the body of `id`, a function of `signature` where no more was said as it was begun. It is a copy
@@ -129,7 +127,7 @@ impl Instances {
             .Made(_) | .Failed(_) => panic("an instance is made once"),
         }
         let made = self.made.push(MadeInstance(instance: id, mir: mir.copied(heap), signature:))
-        self.rows[id].body = InstanceBody.Made(made)
+        self.rows[id].body = .Made(made)
         if self.named[id].args != NO_ARGS {
             self.generic_count += 1
         }
@@ -139,7 +137,7 @@ impl Instances {
     pub fn give_up(self: &mut Self, id: InstanceId, reported: Reported) {
         let row = &mut self.rows[id]
         assert(!(row.body is .Made(_)))
-        row.body = InstanceBody.Failed(reported)
+        row.body = .Failed(reported)
     }
 
     /// Those with a body, each function with no generic parameters in the order declared, then each instance
@@ -222,13 +220,13 @@ test "an instance is named, checked, and then made or given up" fn(heap: Heap) {
     for nth in 1_usize..4 {
         ids.push(instances.name(Instance(def: DefId.new(nth), args: NO_ARGS)))
     }
-    assert(instances.body(ids[0]) == InstanceBody.Named)
+    assert(instances.body(ids[0]) == .Named)
     instances.begin(ids[0], signature)
-    assert(instances.body(ids[0]) == InstanceBody.Checking(signature))
+    assert(instances.body(ids[0]) == .Checking(signature))
     instances.keep(heap, ids[0], &main.mir, signature)
     // One that nothing checks by itself is made as it is.
     instances.keep(heap, ids[2], &main.mir, signature)
-    assert(instances.body(ids[2]) == InstanceBody.Made(Id.new(1)))
+    assert(instances.body(ids[2]) == .Made(Id.new(1)))
     assert(instances.made_of(ids[1]) is None)
     assert(instances.made().len() == 2)
     assert(instances.made()[Id.new(0)].instance == ids[0])

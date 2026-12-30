@@ -1,10 +1,7 @@
 use collections.bit_set.BitSet
 use collections.id.Run
 use collections.sparse_map.SparseMap
-use mir.{
-    Block, BlockId, ENTRY, LocalId, Mir, Operand, Place, Point, Projection, RESULT, Rvalue,
-    Statement,
-}
+use mir.{Block, BlockId, ENTRY, LocalId, Mir, Place, Point, RESULT, Statement}
 use mir.entry_states.EntryStates
 use mir.lowered.Lowered
 use mir.move_paths.{Effect, Found, MovePath, MovePathId, MovePaths, effects_at}
@@ -12,8 +9,6 @@ use mir.move_search.{MoveSearch, read_after}
 use mir.test_graph.graph
 use program.Program
 use program.adt.{field_count, field_ty_in}
-use program.def.DefKind
-use program.must_close.MustClose
 use program.ty.TyId
 use syntax.node.NodeId
 use types.ownership.{is_must_close, may_destroy}
@@ -98,8 +93,8 @@ impl CheckedMoves {
 /// What a path holds that holds these on two ways to one point: one it has not come into scope on
 /// gives it nothing.
 fn join(a: Option<Holding>, b: Option<Holding>) -> Holding {
-    let a = a else Holding.Nothing
-    let b = b else Holding.Nothing
+    let a = a else .Nothing
+    let b = b else .Nothing
     if a == b { a } else { Holding.Either }
 }
 
@@ -117,9 +112,8 @@ local fn may_lack(state: &State, path: MovePathId) -> bool {
 fn apply(paths: &MovePaths, mir: &Mir, effect_def: Effect, state: &mut State) {
     match effect_def {
         .Read(..) => { },
-        .Move(place) | .Drop(place) | .Deinit(place) =>
-            give(paths, mir, place, Holding.Nothing, state),
-        .Write(place) => give(paths, mir, place, Holding.Value, state),
+        .Move(place) | .Drop(place) | .Deinit(place) => give(paths, mir, place, .Nothing, state),
+        .Write(place) => give(paths, mir, place, .Value, state),
     }
 }
 
@@ -169,7 +163,7 @@ impl Dataflow {
         // The parameters hold their values where the function starts.
         mut state: State = SparseMap.new(heap, paths.len())
         for nth in 0..mir.param_count {
-            give(&paths, mir, Place.whole(Mir.param(nth)), Holding.Value, &mut state)
+            give(&paths, mir, Place.whole(Mir.param(nth)), .Value, &mut state)
         }
         mut effects = Vec<Effect>.new(heap)
         let entry = EntryStates.run(heap, mir, paths.len(), &mut state, join, |block, state| {
@@ -269,9 +263,9 @@ impl Dataflow {
     ) -> bool {
         let is_by_field = match program.types[ty] {
             // A struct that holds one, by a field or by an argument, is open where a field is.
-            .Adt(def:, ..) => program.defs[def].kind == DefKind.Struct &&
+            .Adt(def:, ..) => program.defs[def].kind == .Struct &&
                 match program.adts.facts().must_close.get(&def) {
-                    Some(found) => *found != MustClose.Marked,
+                    Some(found) => *found != .Marked,
                     None => true,
                 },
             .Tuple(..) => true,
@@ -294,7 +288,7 @@ impl Dataflow {
             // A part that is no path holds what the path it is in does.
             mut inner = Found(path: at.path, is_exact: false)
             if at.is_exact {
-                if self.paths.field(at.path, Projection.Field(field)) is Some(path) {
+                if self.paths.field(at.path, .Field(field)) is Some(path) {
                     inner = Found(path:, is_exact: true)
                 }
             }
@@ -376,8 +370,8 @@ fn starts(heap: Heap, ways: &[&[usize]], statements: &[&[Statement]]) -> Vec<Opt
 test "a local holds a value where every way to a block gave it one and took none" fn(heap: Heap) {
     let local = LocalId.new(1)
     let place = Place.whole(local)
-    let give = Statement.Assign(place:, value: Rvalue.Use(Operand.Const(ValueId.new(0))))
-    let take = Statement.Assign(place: Place.whole(RESULT), value: Rvalue.Use(Operand.Move(place)))
+    let give = Statement.Assign(place:, value: .Use(.Const(ValueId.new(0))))
+    let take = Statement.Assign(place: Place.whole(RESULT), value: .Use(.Move(place)))
     let end = Statement.StorageDead(local)
     let (value:, nothing:, either:) = (
         value: Some(Holding.Value),
@@ -390,7 +384,7 @@ test "a local holds a value where every way to a block gave it one and took none
     // One of two ways takes it, or both do, one by its parts.
     let of_one = starts(heap, ways, &[&[give], &[take]])
     assert(of_one.as_slice() == &[None, value, value, either])
-    let of_both = starts(heap, ways, &[&[give], &[take], &[Statement.Deinit(place)]])
+    let of_both = starts(heap, ways, &[&[give], &[take], &[.Deinit(place)]])
     assert(of_both.as_slice() == &[None, value, value, nothing])
     // A loop takes it, so its second turn may have none, unless each gives it again.
     let of_loop = starts(heap, turns, &[&[give], &[], &[take]])
@@ -408,9 +402,9 @@ test "a local holds a value where every way to a block gave it one and took none
 test "a walk gives every effect with what holds before it" fn(heap: Heap) {
     let local = LocalId.new(1)
     let place = Place.whole(local)
-    let give = Statement.Assign(place:, value: Rvalue.Use(Operand.Const(ValueId.new(0))))
-    let take = Statement.Assign(place: Place.whole(RESULT), value: Rvalue.Use(Operand.Move(place)))
-    let mir = graph(heap, &[&[1], &[]], &[&[give, Statement.StorageLive(local), take], &[give]])
+    let give = Statement.Assign(place:, value: .Use(.Const(ValueId.new(0))))
+    let take = Statement.Assign(place: Place.whole(RESULT), value: .Use(.Move(place)))
+    let mir = graph(heap, &[&[1], &[]], &[&[give, .StorageLive(local), take], &[give]])
     let flow = Dataflow.run(heap, &mir)
     mut walk = flow.walk(heap, &mir)
     let expected = [
@@ -421,27 +415,15 @@ test "a walk gives every effect with what holds before it" fn(heap: Heap) {
             effect_def: Effect.Write(place),
             holding: None,
         ),
-        (
-            block: 0,
-            statement: 2,
-            nth: 0,
-            effect_def: Effect.Move(place),
-            holding: Some(Holding.Value),
-        ),
+        (block: 0, statement: 2, nth: 0, effect_def: .Move(place), holding: Some(Holding.Value)),
         (
             block: 0,
             statement: 2,
             nth: 1,
-            effect_def: Effect.Write(Place.whole(RESULT)),
-            holding: Some(Holding.Nothing),
+            effect_def: .Write(Place.whole(RESULT)),
+            holding: Some(.Nothing),
         ),
-        (
-            block: 1,
-            statement: 0,
-            nth: 0,
-            effect_def: Effect.Write(place),
-            holding: Some(Holding.Nothing),
-        ),
+        (block: 1, statement: 0, nth: 0, effect_def: .Write(place), holding: Some(.Nothing)),
     ]
     for (block:, statement:, nth:, effect_def:, holding:) in &expected {
         assert(walk.step(&mir) == Some(*effect_def))

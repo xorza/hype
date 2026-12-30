@@ -3,20 +3,13 @@
 use collections.id.Run
 use program.Program
 use program.audience.{Audience, with_args, with_def}
-use program.def.{Def, DefId, DefKind}
-use program.error.SemaError
-use program.error.resolve_error.ResolveError
-use program.error.trait_error.TraitError
-use program.goal.{Bounds, self_arg}
+use program.def.{Def, DefId}
+use program.goal.self_arg
 use program.impl_block.ImplId
-use program.lazy.Lazy
-use program.progress.Read
-use program.running_type.LazyTy
 use program.trait_ref.{BoundsOf, TraitRef, UnreadBound}
 use program.traits.bounds_over
-use program.ty.{ArgsId, AssocTy, TyId, TyKind}
-use resolve.{Behind, Resolver, Wanted}
-use resolve.scope.TooEarly
+use program.ty.{ArgsId, AssocTy, TyId}
+use resolve.{Resolver, Wanted}
 use resolve.type_names.{circle, end_reading, start_reading}
 use resolve.types.ty_behind
 use source.location.Location
@@ -46,15 +39,15 @@ pub fn assoc_values(resolver: &mut Resolver) {
 fn assoc_value(resolver: &mut Resolver, def: DefId, block: ImplId, header: TraitRef) -> TyId {
     let known = match resolver.program.traits.assoc_values.get(&def) {
         Some(known) => *known,
-        None => Lazy.Pending,
+        None => .Pending,
     }
     let read = match known {
         .Done(value) => value,
-        .Running => return circle(resolver, LazyTy.Assoc(def)),
+        .Running => return circle(resolver, .Assoc(def)),
         .Pending => {
-            resolver.program.traits.assoc_values.insert(def, Lazy.Running).drop()
+            resolver.program.traits.assoc_values.insert(def, .Running).drop()
             let at = resolver.program.def_location(def)
-            start_reading(resolver.program, LazyTy.Assoc(def), at)
+            start_reading(resolver.program, .Assoc(def), at)
             let audience = audience_of_impl(resolver.program, block, header)
             let value = resolver.read_of(def, |resolver| {
                 let node = resolver.program.defs[def].node
@@ -64,26 +57,26 @@ fn assoc_value(resolver: &mut Resolver, def: DefId, block: ImplId, header: Trait
                 }
                 // What it may be, the trait says.
                 if !attributes.is_empty() || bounds is Some(_) {
-                    resolver.error(SemaError.Trait(TraitError.AssocBoundInImpl(at))).drop()
+                    resolver.error(.Trait(.AssocBoundInImpl(at))).drop()
                 }
                 if ty is Some(ty) {
-                    Ok(ty_behind(resolver, ty, audience, Behind.Mark))
+                    Ok(ty_behind(resolver, ty, audience, .Mark))
                 } else {
-                    Err(resolver.error(SemaError.Trait(TraitError.AssocTypeUnset(at))))
+                    Err(resolver.error(.Trait(.AssocTypeUnset(at))))
                 }
             })
-            end_reading(resolver.program, LazyTy.Assoc(def))
-            resolver.program.traits.assoc_values.insert(def, Lazy.Done(value)).drop()
+            end_reading(resolver.program, .Assoc(def))
+            resolver.program.traits.assoc_values.insert(def, .Done(value)).drop()
             value
         },
     }
-    read catch _ { resolver.intern(TyKind.Error) }
+    read catch _ { resolver.intern(.Error) }
 }
 
 /// Who sees what the impl `block` of `header` states: whoever sees its trait and every type of it.
 fn audience_of_impl(program: &Program, block: ImplId, header: TraitRef) -> Audience {
     let package = program.sources.modules[program.defs.impls[block].module].package
-    let audience = with_def(program, Audience.Everyone, header.def, package)
+    let audience = with_def(program, .Everyone, header.def, package)
     with_args(program, audience, header.args, package)
 }
 
@@ -93,12 +86,12 @@ fn audience_of_impl(program: &Program, block: ImplId, header: TraitRef) -> Audie
 local fn assoc_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     for (def:, ty:) in assoc_types(resolver, block) {
         let ty = assoc_with_values(resolver.program, def, ty)
-        if resolver.program.types[ty] == TyKind.Error {
+        if resolver.program.types[ty] == .Error {
             continue
         }
         let name = resolver.program.defs[def].name
         let item = resolver.program.members.item(header.def, name) else { continue }
-        if resolver.program.defs[item].kind != DefKind.AssocType {
+        if resolver.program.defs[item].kind != .AssocType {
             continue
         }
         hold_assoc(resolver, item, header, ty, resolver.program.def_location(def))
@@ -110,7 +103,7 @@ local fn assoc_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
 pub fn hold_assoc(resolver: &mut Resolver, item: DefId, of: TraitRef, ty: TyId, at: Location) {
     if is_unsized(resolver.program, ty) && !resolver.program.traits.unsized_assocs.contains(&item) {
         let declared = resolver.program.def_location(item)
-        resolver.error(SemaError.Trait(TraitError.AssocUnsized(ty:, at:, declared:))).drop()
+        resolver.error(.Trait(.AssocUnsized(ty:, at:, declared:))).drop()
     }
     for nth in own_assoc_bounds(resolver.program, item) {
         let bound = resolver.program.defs.predicates[nth]
@@ -134,7 +127,7 @@ local fn assoc_types(resolver: &Resolver, block: ImplId) -> Vec<(def: DefId, ty:
 /// Refuses `ty`, given at `at` for an associated type, where it is must-close.
 pub fn dropped_assoc(resolver: &mut Resolver, ty: TyId, at: Location) {
     if is_must_close(resolver.program, ty) {
-        resolver.error(SemaError.Trait(TraitError.AssocMustClose(ty:, at:))).drop()
+        resolver.error(.Trait(.AssocMustClose(ty:, at:))).drop()
     }
 }
 
@@ -150,7 +143,7 @@ pub fn names_each_param(resolver: &mut Resolver, args: ArgsId, row: Run) -> bool
             let param = resolver.program.defs.generic_params[row.start() + nth]
             if !may_hold {
                 let at = resolver.at(param.node)
-                resolver.error(SemaError.Trait(TraitError.ImplParamUnused(at))).drop()
+                resolver.error(.Trait(.ImplParamUnused(at))).drop()
             }
             is_whole = false
         }
@@ -162,7 +155,7 @@ pub fn names_each_param(resolver: &mut Resolver, args: ArgsId, row: Run) -> bool
 fn is_of_trait(resolver: &Resolver, block: ImplId, name: Symbol) -> bool {
     let header = resolver.program.defs.impls[block].header() else { return false }
     let item = resolver.program.members.item(header.def, name) else { return false }
-    resolver.program.defs[item].kind == DefKind.AssocType
+    resolver.program.defs[item].kind == .AssocType
 }
 
 /// The associated type `name` of the type `of`, which `base` names, written at `node`. A header and a bound name none.
@@ -180,9 +173,9 @@ pub fn member_ty(
         _ => None,
     }
     let is_open = own is Some(_) || resolver.program.types[of] is .Param(..) | .Assoc(..)
-    if is_open && !resolver.program.has_read(Read.Bounds) {
+    if is_open && !resolver.program.has_read(.Bounds) {
         let at = resolver.at(node)
-        return resolver.too_early(TooEarly.Assoc, ResolveError.AssocInHeader(at))
+        return resolver.too_early(.Assoc, .AssocInHeader(at))
     }
     match own {
         Some(self_ty) => own_assoc_ty(resolver, self_ty, name),
@@ -198,16 +191,16 @@ fn own_assoc_ty(resolver: &mut Resolver, self_ty: TyId, name: TokenId) -> TyId {
     }
     let symbol = resolver.symbol(name)
     let def = match resolver.program.members.impl_item(block, symbol) {
-        Some(def) if resolver.program.defs[def].kind == DefKind.AssocType => def,
+        Some(def) if resolver.program.defs[def].kind == .AssocType => def,
         // What the impl lacks of its trait is told of the impl.
-        _ if is_of_trait(resolver, block, symbol) => return resolver.intern(TyKind.Error),
+        _ if is_of_trait(resolver, block, symbol) => return resolver.intern(.Error),
         _ => return no_assoc_ty(resolver, self_ty, name),
     }
     resolver.note_def(name, def)
     match resolver.program.defs.impls[block].header() {
         Some(header) => assoc_value(resolver, def, block, header),
         // What is wrong with the header is reported.
-        None => resolver.intern(TyKind.Error),
+        None => resolver.intern(.Error),
     }
 }
 
@@ -219,30 +212,28 @@ fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node: NodeId) ->
         .Error => return base,
         _ => {
             let at = resolver.at(node)
-            resolver.error(SemaError.Resolve(ResolveError.AssocOfKnown(at))).drop()
-            return resolver.intern(TyKind.Error)
+            resolver.error(.Resolve(.AssocOfKnown(at))).drop()
+            return resolver.intern(.Error)
         },
     }
     let symbol = resolver.symbol(name)
     mut found: Option<(assoc: AssocTy, of: TraitRef)> = None
     for of in with_supertraits(resolver.program, bounds.move()) {
         let item = resolver.program.members.item(of.def, symbol) else { continue }
-        if resolver.program.defs[item].kind != DefKind.AssocType {
+        if resolver.program.defs[item].kind != .AssocType {
             continue
         }
         if found is Some((of: first, ..)) {
             let at = resolver.at_token(name)
-            resolver
-                .error(SemaError.Trait(TraitError.AssocOfTwo(ty: base, first:, second: of, at:)))
-                .drop()
-            return resolver.intern(TyKind.Error)
+            resolver.error(.Trait(.AssocOfTwo(ty: base, first:, second: of, at:))).drop()
+            return resolver.intern(.Error)
         }
         found = Some((assoc: AssocTy(item:, args: of.args), of:))
     }
     let (assoc:, ..) = found else { return no_assoc_ty(resolver, base, name) }
     resolver.note_def(name, assoc.item)
     let env = resolver.scope.env
-    stated_in(resolver.program, assoc, &env) else normalize(resolver.program, assoc, Bounds.Open)
+    stated_in(resolver.program, assoc, &env) else normalize(resolver.program, assoc, .Open)
 }
 
 /// What the item being read bounds `ty`, a parameter or an associated type, by.
@@ -288,7 +279,7 @@ pub fn has_unread_bound(resolver: &mut Resolver, ty: TyId) -> bool {
     let held = with_supertraits(resolver.program, bounds.move())
     let program = &*resolver.program
     program.traits.unread_bounds.iter().any(|unread| {
-        is_self(program, unread.ty) && held.iter().any(|held| unread.of == BoundsOf.Def(held.def))
+        is_self(program, unread.ty) && held.iter().any(|held| unread.of == .Def(held.def))
     })
 }
 
@@ -296,9 +287,9 @@ pub fn has_unread_bound(resolver: &mut Resolver, ty: TyId) -> bool {
 fn no_assoc_ty(resolver: &mut Resolver, ty: TyId, name: TokenId) -> TyId {
     if !has_unread_bound(resolver, ty) {
         let at = resolver.at_token(name)
-        resolver.error(SemaError.Trait(TraitError.NoAssocType(ty:, at:))).drop()
+        resolver.error(.Trait(.NoAssocType(ty:, at:))).drop()
     }
-    resolver.intern(TyKind.Error)
+    resolver.intern(.Error)
 }
 
 local fn is_wanted(resolver: &Resolver, def: DefId, wanted: Wanted) -> bool {

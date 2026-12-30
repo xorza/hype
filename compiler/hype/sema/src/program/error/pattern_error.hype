@@ -42,8 +42,8 @@ pub enum PatternError {
     ArmPatterns(expected: usize, found: usize, at: Location),
     /// `.Circle`, matched against a value of `ty`, which is no enum.
     VariantOfNoEnum(ty: TyId, at: Location),
-    /// `.Circle` where no pattern stands.
-    VariantOutOfPattern(name: Symbol, at: Location),
+    /// `.Circle` as a value whose place states no enum: it is of `ty`, or nothing states what it is of.
+    VariantOfPlace(name: Symbol, ty: Option<TyId>, at: Location),
     /// A pattern of a `let`, a `for` or a parameter that may not match: `missing` is a value it does not, and
     /// `grows` the enum it is of, where that is one whose variants may grow.
     Refutable(missing: Symbol, grows: Option<Location>, at: Location),
@@ -169,10 +169,17 @@ impl PatternError {
                 ),
                 location: at,
             ),
-            .VariantOutOfPattern(name:, at:) => (
+            .VariantOfPlace(name:, ty: Some(ty), at:) => (
                 message: String.from(
                     program.heap,
-                    "`.${program.symbols[name]}` leaves out the enum, as a pattern alone may: a value is written with it, as `Shape.Circle`",
+                    "`.${program.symbols[name]}` names a variant of an enum, and its place takes ${ty_phrase(program, ty)}",
+                ),
+                location: at,
+            ),
+            .VariantOfPlace(name:, ty: None, at:) => (
+                message: String.from(
+                    program.heap,
+                    "nothing here states the enum of `.${program.symbols[name]}`: it is written with it, as `Shape.Circle`",
                 ),
                 location: at,
             ),

@@ -51,18 +51,18 @@ impl News {
     pub fn next_event(self: &mut Self) -> Option<Event> {
         if self.is_close_asked {
             self.is_close_asked = false
-            return Some(Event.CloseAsked(self.id))
+            return Some(.CloseAsked(self.id))
         }
         let now = (pixels: self.pixels, scale: self.scale)
         if self.is_resized() {
             self.told = now
-            return Some(Event.Resized(window: self.id, size: now.pixels, scale: now.scale))
+            return Some(.Resized(window: self.id, size: now.pixels, scale: now.scale))
         }
         if !self.can_draw() {
             return None
         }
         self.pace.draw()
-        Some(Event.Redraw(self.id))
+        Some(.Redraw(self.id))
     }
 
     pub fn has_event(self: &Self) -> bool {
@@ -90,14 +90,14 @@ test "a size is told before the picture of it, and once" {
     news.open(small, 2.0)
     // What it was opened with is not told, and the close comes before all else.
     news.is_close_asked = true
-    assert(news.next_event() == Some(Event.CloseAsked(id)))
-    assert(news.next_event() == Some(Event.Redraw(id)))
+    assert(news.next_event() == Some(.CloseAsked(id)))
+    assert(news.next_event() == Some(.Redraw(id)))
     assert(!news.has_event())
     news.resize(large)
-    assert(news.next_event() == Some(Event.Resized(window: id, size: large, scale: 2.0)))
-    assert(news.next_event() == Some(Event.Redraw(id)))
+    assert(news.next_event() == Some(.Resized(window: id, size: large, scale: 2.0)))
+    assert(news.next_event() == Some(.Redraw(id)))
     news.scale = 1.0
-    assert(news.next_event() == Some(Event.Resized(window: id, size: large, scale: 1.0)))
+    assert(news.next_event() == Some(.Resized(window: id, size: large, scale: 1.0)))
     assert(news.next_event() is None)
     // One that nobody sees draws once it is seen.
     news.is_minimized = true
@@ -105,5 +105,5 @@ test "a size is told before the picture of it, and once" {
     assert(!news.has_event())
     assert(!news.wants_draw())
     news.resize(large)
-    assert(news.next_event() == Some(Event.Redraw(id)))
+    assert(news.next_event() == Some(.Redraw(id)))
 }

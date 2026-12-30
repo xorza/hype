@@ -134,7 +134,7 @@ impl Conditions {
             of_def: Map.new(heap),
             absent: Vec.new(heap),
         )
-        let always = conditions.kept(Condition.Always)
+        let always = conditions.kept(.Always)
         assert(always == ALWAYS)
         conditions
     }
@@ -157,7 +157,7 @@ impl Conditions {
     }
 
     pub fn fact(self: &mut Self, fact: Fact, holds: bool) -> ConditionId {
-        self.kept(Condition.Fact(fact:, holds:))
+        self.kept(.Fact(fact:, holds:))
     }
 
     /// The fact that the expression of the tokens `key` holds, `written` so.
@@ -175,18 +175,12 @@ impl Conditions {
         } else if self.implies(b, a) {
             b
         } else {
-            self.kept(Condition.And(a:, b:))
+            self.kept(.And(a:, b:))
         }
     }
 
     pub fn either(self: &mut Self, a: ConditionId, b: ConditionId) -> ConditionId {
-        if self.implies(a, b) {
-            b
-        } else if self.implies(b, a) {
-            a
-        } else {
-            self.kept(Condition.Or(a:, b:))
-        }
+        if self.implies(a, b) { b } else if self.implies(b, a) { a } else { self.kept(.Or(a:, b:)) }
     }
 
     /// What is known of `a && b`.
@@ -228,12 +222,12 @@ impl Conditions {
         needed: ConditionId,
         asked: &[AskedId],
     ) -> bool {
-        let systems = [Os.Linux, Os.Macos, Os.Windows]
-        let arches = [Arch.Aarch64, Arch.X86_64]
+        let systems = [Os.Linux, .Macos, .Windows]
+        let arches = [Arch.Aarch64, .X86_64]
         for holding in 0..1_usize << asked.len() {
             for os in &systems {
                 for arch in &arches {
-                    for tests in &[None, Some(TestKind.Test), Some(TestKind.Bench)] {
+                    for tests in &[None, Some(TestKind.Test), Some(.Bench)] {
                         let build = Build(tests: *tests, arch: *arch, os: *os, asked:, holding:)
                         if self.holds_in(known, &build) && !self.holds_in(needed, &build) {
                             return false
@@ -367,8 +361,8 @@ fn variant_name<T>(value: &T) -> &Str from static {
 pub fn is_test_there(program: &Program, def: DefId) -> bool {
     let module = program.defs[def].module
     let absent = &program.conditions.absent
-    !absent.contains(&Absent(module:, of: Under.Module)) &&
-        !absent.contains(&Absent(module:, of: Under.Def(def)))
+    !absent.contains(&Absent(module:, of: .Module)) &&
+        !absent.contains(&Absent(module:, of: .Def(def)))
 }
 
 pub fn condition_of_impl(program: &Program, block: ImplId) -> ConditionId {
@@ -401,15 +395,15 @@ pub fn condition_of(program: &mut Program, def: DefId) -> ConditionId {
 
 test "a condition implies what holds in each of its builds" fn(heap: Heap) {
     mut all = Conditions.new(heap)
-    let tested = all.fact(Fact.Built(TestKind.Test), true)
-    let shipped = all.fact(Fact.Built(TestKind.Test), false)
-    let benched = all.fact(Fact.Built(TestKind.Bench), true)
-    let linux = all.fact(Fact.Os(Os.Linux), true)
-    let macos = all.fact(Fact.Os(Os.Macos), true)
-    let windows = all.fact(Fact.Os(Os.Windows), true)
-    let not_windows = all.fact(Fact.Os(Os.Windows), false)
-    let arm = all.fact(Fact.Arch(Arch.Aarch64), true)
-    let not_x86 = all.fact(Fact.Arch(Arch.X86_64), false)
+    let tested = all.fact(.Built(.Test), true)
+    let shipped = all.fact(.Built(.Test), false)
+    let benched = all.fact(.Built(.Bench), true)
+    let linux = all.fact(.Os(.Linux), true)
+    let macos = all.fact(.Os(.Macos), true)
+    let windows = all.fact(.Os(.Windows), true)
+    let not_windows = all.fact(.Os(.Windows), false)
+    let arm = all.fact(.Arch(.Aarch64), true)
+    let not_x86 = all.fact(.Arch(.X86_64), false)
     let unix = all.either(linux, macos)
     let both = all.both(tested, linux)
     let never = all.both(tested, shipped)
@@ -473,10 +467,10 @@ test "a condition implies what holds in each of its builds" fn(heap: Heap) {
 
 test "a condition is written as it is taken" fn(heap: Heap) {
     mut all = Conditions.new(heap)
-    let tested = all.fact(Fact.Built(TestKind.Test), true)
-    let shipped = all.fact(Fact.Built(TestKind.Test), false)
-    let linux = all.fact(Fact.Os(Os.Linux), true)
-    let not_arm = all.fact(Fact.Arch(Arch.Aarch64), false)
+    let tested = all.fact(.Built(.Test), true)
+    let shipped = all.fact(.Built(.Test), false)
+    let linux = all.fact(.Os(.Linux), true)
+    let not_arm = all.fact(.Arch(.Aarch64), false)
     let one_of = all.either(shipped, linux)
     let all_of = all.both(one_of, not_arm)
     let last = all.either(all_of, tested)

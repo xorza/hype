@@ -2,11 +2,10 @@
 //!
 //! They are called and the protocol is not spoken anew, as Vulkan takes this library's pointers.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.cmp.min
 use core.{ptr, slice, target}
-use core.target.Os
 use linux.wayland_protocol.{Object, WlRegistry}
 
 /// The connection to the compositor that `name` says, or the one of the environment. Of `None`, `errno` says why.

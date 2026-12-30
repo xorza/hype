@@ -5,7 +5,7 @@ use position.{Range, range}
 use protocol.{SEVERITY_ERROR, SEVERITY_WARNING}
 use said.FilePlace
 use serial.encode.Encode
-use serial.name.{JsonNames, JsonOmit, Spelling}
+use serial.name.{JsonNames, JsonOmit}
 use source.diagnostic.{Diagnostic, Severity}
 use source.source_file.{FileId, SourceFile}
 use source.span.Span
@@ -14,7 +14,7 @@ use syntax.syntax_errors.told
 
 /// A `Diagnostic`.
 @derive(Encode, Eq)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 pub struct ToldError {
     range: Range,
     severity: u8,
@@ -25,7 +25,7 @@ pub struct ToldError {
 
 /// Whose the error is, for a person who has more than one tool.
 @derive(Encode, Eq)
-@JsonNames(spelling: Spelling.Kebab)
+@JsonNames(spelling: .Kebab)
 enum ErrorSource { Hype }
 
 @derive(Encode, Eq)
@@ -54,7 +54,7 @@ impl ErrorList {
                     .Error => SEVERITY_ERROR,
                     .Warning => SEVERITY_WARNING,
                 },
-                source: ErrorSource.Hype,
+                source: .Hype,
                 message: message.move(),
                 related_information: (!related.is_empty()).then(move || related.move()),
             ),

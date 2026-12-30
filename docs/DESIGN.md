@@ -1150,7 +1150,7 @@ A lifetime has no name. The compiler infers what a result depends on, and `from`
   - It never names a field that `self` owns, or what it reaches through a `&mut`. The impl of a trait's method states it as the trait does. `inner` is a word there alone.
   - It is an error of a parameter by value, whose name says the same, of one that holds no reference, beside its own name, and of an effect, which is no parameter.
   - Refused: a lifetime for each type argument apart, which no word of the signature tells from the struct's own.
-- **A `&` to a `comptime` value, or to a constant in place, refers to nothing lent**, where its type is `Copy`: [data known at compile time](#data-known-at-compile-time) lives as long as the program, so `fn weekend() -> &[Day] { &[Day.Sat, Day.Sun] }` has nothing to be `from`.
+- **A `&` to a `comptime` value, or to a constant in place, refers to nothing lent**, where its type is `Copy`: [data known at compile time](#data-known-at-compile-time) lives as long as the program, so `fn weekend() -> &[Day] { &[.Sat, .Sun] }` has nothing to be `from`.
 
 **What a function stores**
 
@@ -1761,7 +1761,7 @@ fn press{Out}(b: &Button) {
 
 ```
 fn parse(s: &Str) -> Result<i32, Error> {
-    if s.is_empty() { fail Error.Empty }                // an error is returned with `fail`
+    if s.is_empty() { fail .Empty }                     // an error is returned with `fail`
     Ok(42)                                              // a value is wrapped by hand
 }
 
@@ -1774,7 +1774,7 @@ impl From<ParseError> for Error {
 let n = i32.parse(text)?                                // ParseError becomes Error
 
 let w = player.weapon() else default_weapon()           // `else` for an Option: a default, or an exit
-let p = world.find(id) else { fail Error.NotFound }
+let p = world.find(id) else { fail .NotFound }
 
 let cfg = load(path) catch e {                          // `catch` for a Result, which names the error
     Out.print(&e)
@@ -1897,7 +1897,7 @@ comptime PRIMES: Array<u32, 4> = [2, 3, 5, 7]
 comptime NAMES = ["red", "green", "blue"]
 
 fn primes() -> &[u32] { &PRIMES }
-fn weekend() -> &[Day] { &[Day.Sat, Day.Sun] }  // a constant in place
+fn weekend() -> &[Day] { &[.Sat, .Sun] }        // a constant in place
 fn name(color: usize) -> &Str { NAMES[color] }
 
 sort(&mut PRIMES)                               // an error: `PRIMES` never changes
@@ -1946,7 +1946,7 @@ fn enter(map: &Map) {
 - **What the language names, `main` among it, takes no condition**, and the `@default` of an effect is there wherever the effect is. A test or a bench may take one: where it does not hold, it is not run.
 - **A name is still declared once.** Two items of one name are an error, whatever their conditions, and what differs from system to system is one function with a `comptime match`.
   - Refused: a function for each system, as Kotlin's [`expect` and `actual`](https://kotlinlang.org/docs/multiplatform-expect-actual.html), by which a name has several places.
-- **A whole file is under the condition of its first line, `@when(target.os == Os.Windows) module`**, after its doc comment.
+- **A whole file is under the condition of its first line, `@when(target.os == .Windows) module`**, after its doc comment.
   - Refused: a file's name, as Go's [`_windows.go`](https://pkg.go.dev/cmd/go#hdr-Build_constraints), a second way to say it.
 - **No module stands inside a file.** Else a path in a `use` would not say which file.
 

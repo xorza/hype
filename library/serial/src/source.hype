@@ -2,7 +2,7 @@
 
 use json.value.Json
 use name.{Names, TypeName}
-use read_error.{ReadError, ReadErrorKind}
+use read_error.ReadError
 
 /// The variant that is found.
 @derive(Copy)
@@ -66,9 +66,7 @@ export trait Source {
     fn signed_byte(self: &mut Self) -> Result<i8, ReadError> {
         let at = self.at()
         let value = self.signed()?
-        Ok(i8.checked_from(value) else {
-            fail ReadError.new(self.heap(), ReadErrorKind.OutOfRange, at)
-        })
+        Ok(i8.checked_from(value) else { fail ReadError.new(self.heap(), .OutOfRange, at) })
     }
 
     fn float32(self: &mut Self) -> Result<f32, ReadError>

@@ -215,7 +215,7 @@ pub fn broken(heap: Heap, source: SourceFile, ast: &Ast, errors: &[ManifestError
 export fn of_path<T>(heap: Heap, path: &Str, answer: Result<T, IoError>) -> Result<T, LoadError> {
     match answer.move() {
         Ok(value) => Ok(value.move()),
-        Err(cause) => fail LoadError.Io(path: String.from(heap, path), cause:),
+        Err(cause) => fail .Io(path: String.from(heap, path), cause:),
     }
 }
 
@@ -226,37 +226,31 @@ test "each error prints as a line, and below it what it leaves out" fn(heap: Hea
         heap,
         [
             (
-                error: LoadError.Io(path: text("p"), cause: IoError.NotFound),
+                error: .Io(path: text("p"), cause: .NotFound),
                 shown: "p: error: no such file or folder\n",
             ),
             (
-                error: LoadError.OldName(text("package.hype")),
+                error: .OldName(text("package.hype")),
                 shown:
                     "package.hype: error: a manifest is a `package.hon` or a `workspace.hon`, as `Package(name: \"mona.game\")` or `Workspace(members: (game: \"game\"))`\n",
             ),
-            (error: LoadError.TooDeep(text("p")), shown: "p: error: folders are nested too deep\n"),
+            (error: .TooDeep(text("p")), shown: "p: error: folders are nested too deep\n"),
             (
-                error: LoadError.Cycle(manifest: text("p"), folders: folders(&["", "a", ""])),
+                error: .Cycle(manifest: text("p"), folders: folders(&["", "a", ""])),
                 shown: "p: error: the package depends on itself: . -> a -> .\n",
             ),
             (
-                error: LoadError.StrayMember(workspace: text("w"), member: text("m")),
+                error: .StrayMember(workspace: text("w"), member: text("m")),
                 shown: "w: error: the member `m` is behind a link, or in a workspace of its own\n",
             ),
+            (error: .NoProgram(text("w")), shown: "w: error: no member has a `src/main.hype`\n"),
             (
-                error: LoadError.NoProgram(text("w")),
-                shown: "w: error: no member has a `src/main.hype`\n",
-            ),
-            (
-                error: LoadError.SeveralPrograms(
-                    workspace: text("w"),
-                    programs: folders(&["a", "b"]),
-                ),
+                error: .SeveralPrograms(workspace: text("w"), programs: folders(&["a", "b"])),
                 shown:
                     "w: error: several members have a program: `a`, `b`: the command takes the folder of one\n",
             ),
             (
-                error: LoadError.SameExecutable(
+                error: .SameExecutable(
                     workspace: text("w"),
                     name: text("n"),
                     first: text("a"),
@@ -266,61 +260,58 @@ test "each error prints as a line, and below it what it leaves out" fn(heap: Hea
                     "w: error: the executables of `a` and `b` are both `n`: an `executable` in the manifest of one names it another way\n",
             ),
             (
-                error: LoadError.Changed(path: text("p"), folder: text("f")),
+                error: .Changed(path: text("p"), folder: text("f")),
                 shown:
                     "p: error: this is not what was fetched: without the folder `f` it is fetched again\n",
             ),
             (
-                error: LoadError.WrittenSince(text("p")),
+                error: .WrittenSince(text("p")),
                 shown: "p: error: another program wrote the file, which is left as it is\n",
             ),
             (
-                error: LoadError.Release(
+                error: .Release(
                     by: text("p"),
                     repository: text("r"),
                     at: None,
-                    cause: ReleaseError.Git(text("a\nb")),
+                    cause: .Git(text("a\nb")),
                 ),
                 shown: "p: error: `r` is not fetched\nnote: a\nnote: b\n",
             ),
             (
-                error: LoadError.Edit(
+                error: .Edit(
                     path: text("p"),
-                    cause: EditError.Several(
-                        repository: text("r"),
-                        folders: folders(&["a", "b/c"]),
-                    ),
+                    cause: .Several(repository: text("r"), folders: folders(&["a", "b/c"])),
                 ),
                 shown:
                     "p: error: `r` has several packages, and the command takes the folder of one\nnote: one is in `a`\nnote: one is in `b/c`\n",
             ),
             (
-                error: LoadError.NoGit,
+                error: .NoGit,
                 shown:
                     "error: no `git` in the folders of `PATH`: a package of a repository is fetched by it\n",
             ),
             (
-                error: LoadError.NoCache(text("HOME")),
+                error: .NoCache(text("HOME")),
                 shown:
                     "error: `HYPE_CACHE` is not set and `HOME` holds no path from the root, so the cache has no place\n",
             ),
-            (error: LoadError.Variable(text("V")), shown: "error: the variable `V` is not UTF-8\n"),
+            (error: .Variable(text("V")), shown: "error: the variable `V` is not UTF-8\n"),
             (
-                error: LoadError.NoFiles(text("p")),
+                error: .NoFiles(text("p")),
                 shown:
                     "p: error: a line `//- ` with a path in the current folder is to start each file\n",
             ),
             (
-                error: LoadError.CacheLimit(text("p")),
+                error: .CacheLimit(text("p")),
                 shown: "p: error: this holds no limit: `hype cache --limit 5GB` writes it anew\n",
             ),
             // A path in it moves no cursor and ends no line.
             (
-                error: LoadError.Io(path: text("a\x1b]0;x\x07\n"), cause: IoError.NotFound),
+                error: .Io(path: text("a\x1b]0;x\x07\n"), cause: .NotFound),
                 shown: "a\\u{001B}]0;x\\u{0007}\\u{000A}: error: no such file or folder\n",
             ),
             (
-                error: LoadError.Cycle(manifest: text("p"), folders: folders(&["\n"])),
+                error: .Cycle(manifest: text("p"), folders: folders(&["\n"])),
                 shown: "p: error: the package depends on itself: \\u{000A}\n",
             ),
         ],

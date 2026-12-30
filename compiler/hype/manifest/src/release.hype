@@ -1,7 +1,7 @@
 use content_hash.{ContentHash, read_digits}
 use error.Form
 use folder_path.is_inward
-use offered.{About, Cursor, OfferedForm, Offers}
+use offered.{About, Cursor, Offers}
 use package_name.PackageName
 use reader.Reader
 use repository.Repository
@@ -57,9 +57,9 @@ impl At {
     /// The one written as `text`: a version's tag, or a commit's full name.
     export fn of_text(text: &Str) -> Option<Self> {
         if Version.of_tag(text) is Some(version) {
-            return Some(At.Tag(version))
+            return Some(.Tag(version))
         }
-        Some(At.Commit(CommitId.new(text)?))
+        Some(.Commit(CommitId.new(text)?))
     }
 
     /// As the name of a file has it: a tag, or the first digits of a commit.
@@ -127,20 +127,20 @@ impl Git {
 impl Written for At {
     fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
         if reader.variant(value, "Tag") is Some(tag) {
-            return Some(At.Tag(reader.read_text(tag, Form.Tag, |text| Version.of_tag(text))?))
+            return Some(.Tag(reader.read_text(tag, .Tag, |text| Version.of_tag(text))?))
         }
         if reader.variant(value, "Commit") is Some(commit) {
-            let commit = reader.read_text(commit, Form.Commit, |text| CommitId.new(text))?
-            return Some(At.Commit(commit))
+            let commit = reader.read_text(commit, .Commit, |text| CommitId.new(text))?
+            return Some(.Commit(commit))
         }
-        reader.expected(Form.At, value)
+        reader.expected(.At, value)
         None
     }
 
     fn offer(cursor: Cursor, offers: &mut Offers) {
         if cursor.is_here() {
-            offers.add("Tag", OfferedForm.Fields, "The tag of a version, as `\"v1.4.0\"`.")
-            offers.add("Commit", OfferedForm.Fields, "A commit by its whole name, 40 digits.")
+            offers.add("Tag", .Fields, "The tag of a version, as `\"v1.4.0\"`.")
+            offers.add("Commit", .Fields, "A commit by its whole name, 40 digits.")
         }
     }
 }
@@ -148,7 +148,7 @@ impl Written for At {
 impl Written for InwardPath {
     fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
         let heap = reader.heap
-        reader.read_text(value, Form.Inward, |text| {
+        reader.read_text(value, .Inward, |text| {
             is_inward(text).then(|| InwardPath(path: String.from(heap, text)))
         })
     }

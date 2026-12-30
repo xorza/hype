@@ -54,20 +54,18 @@ impl State {
     /// What became of a path, or `None` where the program would be told of nothing.
     fn change_to(self: &Self, now: &State) -> Option<ChangeKind> {
         if now.why is Some(why) && self.why != now.why {
-            return Some(ChangeKind.Unreadable(why))
+            return Some(.Unreadable(why))
         }
-        let seen = now.seen else {
-            return if *self != *now { Some(ChangeKind.Removed) } else { None }
-        }
+        let seen = now.seen else { return if *self != *now { Some(.Removed) } else { None } }
         if *self == ABSENT {
-            return Some(ChangeKind.Created)
+            return Some(.Created)
         }
         // What is in a folder is told by itself, whichever folder it is.
         let is_same = match self.seen {
             Some(before) => before == seen || before.is_folder() && seen.is_folder(),
             None => false,
         }
-        if is_same && self.why == now.why { None } else { Some(ChangeKind.Changed) }
+        if is_same && self.why == now.why { None } else { Some(.Changed) }
     }
 }
 
@@ -105,7 +103,7 @@ impl Tree {
 
     /// Notes that something may have changed, and gives whether that is somewhere the program is told of.
     pub fn ask(self: &mut Self, path: &Str, place: Where) -> bool {
-        if place == Where.Gone {
+        if place == .Gone {
             self.lose()
             return true
         }
@@ -113,14 +111,14 @@ impl Tree {
             return false
         }
         if self.places.get_mut(path) is Some(known) {
-            if place == Where.AllBelow {
+            if place == .AllBelow {
                 *known = place
             }
             return true
         }
         if self.places.len() == PLACES_MAX {
             self.places.clear()
-            self.places.insert(String.new(self.heap), Where.AllBelow).drop()
+            self.places.insert(String.new(self.heap), .AllBelow).drop()
             return true
         }
         self.places.insert(String.from(self.heap, path), place).drop()
@@ -165,7 +163,7 @@ impl Tree {
                 self.lose()
                 return Ok(())
             },
-            Err(why) => fail WatchError.Io(why),
+            Err(why) => fail .Io(why),
         }
         if self.known.get("") is Some(before) && before.seen.itself() != root.itself() {
             self.lose()
@@ -181,7 +179,7 @@ impl Tree {
             let count = self.known.len() - gone.known_count + found.len()
             if count > self.paths_max {
                 self.places.insert(path.move(), place).drop()
-                fail WatchError.TooMany
+                fail .TooMany
             }
             self.settle(watches, number, &gone.paths, found.move())
         }
@@ -217,17 +215,17 @@ impl Tree {
         let seen = match watches.look(&self.real(path)) {
             Ok(seen) => seen,
             Err(.NotFound) => return Ok(Some(found.move())),
-            Err(why) if path.is_empty() => fail WatchError.Io(why),
+            Err(why) if path.is_empty() => fail .Io(why),
             Err(_) => {
                 // That it may not be looked at is a matter of its folder, of which it is told once.
                 let folder = above(path)
                 if self.known.get(folder) is Some(known) && known.why is None {
-                    self.places.insert(String.from(self.heap, folder), Where.AllBelow).drop()
+                    self.places.insert(String.from(self.heap, folder), .AllBelow).drop()
                 }
                 return Ok(None)
             },
         }
-        if place == Where.Itself && self.known.get(path) is Some(known) && known.why is None {
+        if place == .Itself && self.known.get(path) is Some(known) && known.why is None {
             if known.seen == seen || seen.is_folder() && known.seen.itself() == seen.itself() {
                 return Ok(None)
             }
@@ -332,10 +330,10 @@ impl Tree {
             })
         }
         match listed {
-            _ if is_full => fail WatchError.TooMany,
+            _ if is_full => fail .TooMany,
             Ok(_) => Ok(None),
             Err(.NotFound | .NotAFolder) if !path.is_empty() => Ok(None),
-            Err(why) if is_shortage(why) => fail WatchError.Io(why),
+            Err(why) if is_shortage(why) => fail .Io(why),
             Err(why) => Ok(Some(why)),
         }
     }
@@ -366,7 +364,7 @@ impl Tree {
             match watches.look(&self.real(known)) {
                 Ok(seen) => {
                     if found.len() == self.paths_max {
-                        fail WatchError.TooMany
+                        fail .TooMany
                     }
                     found.push(Found(path: String.from(self.heap, known), known: Known.of(seen)))
                 },

@@ -18,7 +18,7 @@ impl From<Failure> for NetError {
     fn from(failure: Failure) -> NetError {
         match failure {
             .Error(error) => error,
-            .NoFamily => NetError.Unreachable,
+            .NoFamily => .Unreachable,
             .NotYet | .Again => panic("a call that does not wait was to be asked again"),
         }
     }

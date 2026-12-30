@@ -18,9 +18,9 @@ pub enum FloatOp { Add, Sub, Mul, Div }
 impl FloatSize {
     pub fn of_class(class: Class) -> Self {
         match class {
-            .F16 => FloatSize.H,
-            .F32 => FloatSize.S,
-            .F64 => FloatSize.D,
+            .F16 => .H,
+            .F32 => .S,
+            .F64 => .D,
             _ => panic("it is a float"),
         }
     }

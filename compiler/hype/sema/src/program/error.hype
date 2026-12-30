@@ -15,7 +15,7 @@ use program.error.resolve_error.ResolveError
 use program.error.trait_error.TraitError
 use program.names.{item_name, ty_phrase}
 use program.ty.TyId
-use source.diagnostic.{Diagnostic, Note, Place, Severity}
+use source.diagnostic.{Diagnostic, Note}
 use source.location.Location
 
 /// One thing wrong with the program that its syntax trees do not already say. `at` is the
@@ -86,9 +86,9 @@ impl SemaError {
 
 local fn told(message: String, location: Location, notes: Vec<Note>) -> Diagnostic {
     Diagnostic(
-        severity: Severity.Error,
+        severity: .Error,
         message: message.move(),
-        place: Place.Span(location),
+        place: .Span(location),
         notes: notes.move(),
     )
 }
@@ -102,8 +102,8 @@ impl FieldsOwner {
     /// The owner of what is named after a value of `ty`: its struct or enum, whatever its arguments.
     pub fn of_ty(program: &Program, ty: TyId) -> FieldsOwner {
         match program.types[ty] {
-            .Adt(def:, ..) => FieldsOwner.Def(def),
-            _ => FieldsOwner.Ty(ty),
+            .Adt(def:, ..) => .Def(def),
+            _ => .Ty(ty),
         }
     }
 

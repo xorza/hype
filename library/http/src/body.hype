@@ -1,7 +1,7 @@
 //! What a message carries.
 
 use core.cmp.{max, min}
-use error.{HttpError, Part}
+use error.HttpError
 use headers.Headers
 use pool.Held
 use std.clock.Clock
@@ -63,7 +63,7 @@ impl Body {
         // What it is unpacked to nobody says.
         let left = if self.unpacking is None { self.way().left().await()? } else { None }
         let most = match left {
-            Some(left) if left > u64.from(length_max) => fail HttpError.TooLong(Part.Body),
+            Some(left) if left > u64.from(length_max) => fail .TooLong(.Body),
             Some(left) => usize.from(left),
             None => length_max,
         }
@@ -86,7 +86,7 @@ impl Body {
             }
             length += count
             if length > length_max {
-                fail HttpError.TooLong(Part.Body)
+                fail .TooLong(.Body)
             }
         }
     }

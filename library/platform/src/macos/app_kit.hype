@@ -1,9 +1,8 @@
 //! What is used of AppKit and Foundation, by the names of their headers.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use macos.core_graphics.{CGPoint, CGRect, CGSize}
 use macos.objective_c.{Id, Method, MethodTable, NSRange, ObjectMethods, Selector}
 use macos.quartz_core.LayerMethods

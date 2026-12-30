@@ -12,7 +12,7 @@ fn pack(heap: Heap, bench: Bench, bytes: &Vec<u8>, effort: Effort) {
 }
 
 fn unpack(heap: Heap, bench: Bench, bytes: &Vec<u8>) {
-    let packed = Format.Zlib.pack(heap, bytes, Effort.Default)
+    let packed = Format.Zlib.pack(heap, bytes, .Default)
     bench.move().run(|| Format.Zlib.unpack(heap, &packed, bytes.len()) catch _ {
         panic("it was packed")
     })
@@ -20,10 +20,10 @@ fn unpack(heap: Heap, bench: Bench, bytes: &Vec<u8>) {
 
 /// Unpacks what comes in pieces of 64 KiB.
 fn unpack_by_parts(heap: Heap, bench: Bench, bytes: &Vec<u8>) {
-    let packed = Format.Zlib.pack(heap, bytes, Effort.Default)
+    let packed = Format.Zlib.pack(heap, bytes, .Default)
     let packed = packed.as_slice()
     bench.move().run(|| {
-        mut unpacker = Unpacker.new(heap, Format.Zlib)
+        mut unpacker = Unpacker.new(heap, .Zlib)
         mut read = 0_usize
         mut count = 0_usize
         loop {
@@ -59,21 +59,21 @@ bench "300 bytes are unpacked" fn(heap: Heap, bench: Bench) {
 }
 
 bench "300 bytes are packed" fn(heap: Heap, bench: Bench) {
-    pack(heap, bench.move(), &log_of(heap, 7), Effort.Default)
+    pack(heap, bench.move(), &log_of(heap, 7), .Default)
 }
 
 bench "1 MB of a log is packed, fast" fn(heap: Heap, bench: Bench) {
-    pack(heap, bench.move(), &log_of(heap, 23_000), Effort.Fast)
+    pack(heap, bench.move(), &log_of(heap, 23_000), .Fast)
 }
 
 bench "1 MB of a log is packed" fn(heap: Heap, bench: Bench) {
-    pack(heap, bench.move(), &log_of(heap, 23_000), Effort.Default)
+    pack(heap, bench.move(), &log_of(heap, 23_000), .Default)
 }
 
 bench "1 MB of a log is packed, the best" fn(heap: Heap, bench: Bench) {
-    pack(heap, bench.move(), &log_of(heap, 23_000), Effort.Best)
+    pack(heap, bench.move(), &log_of(heap, 23_000), .Best)
 }
 
 bench "1 MB of grain is packed" fn(heap: Heap, bench: Bench) {
-    pack(heap, bench.move(), &grain_of(heap, 1_000_000), Effort.Default)
+    pack(heap, bench.move(), &grain_of(heap, 1_000_000), .Default)
 }

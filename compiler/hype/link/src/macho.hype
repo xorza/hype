@@ -24,7 +24,6 @@
 use error.LinkError
 use file.{File, next_multiple, u32_at}
 use fixture.started
-use frame.Caller
 use identity.{DebugFile, identify}
 use linked.Linked
 use macho.commands.{
@@ -36,11 +35,11 @@ use macho.fixups.{DATA_CONST, FIXUP_NAMES_LEN_MAX, filled_places, fixups, put_da
 use macho.libraries.Libraries
 use macho.signature.{sign, signature_len}
 use object.Object
-use parts.{DatumKind, FUNCTION_ALIGN}
+use parts.FUNCTION_ALIGN
 use placed.{Addresses, DataLayout, Placed, SLOT_LEN, lay_out_data, patch_data}
 use relocation.{DataRelocation, DataTarget}
 use std.threads.Threads
-use target.platform.{Arch, LIB_SYSTEM}
+use target.platform.LIB_SYSTEM
 
 comptime MH_EXECUTE: usize = 2
 
@@ -144,7 +143,7 @@ impl Layout {
         }
         // The pages of the segment are counted in 16 bits.
         if next_multiple(data_const_size, PAGE_SIZE) / PAGE_SIZE > 0xffff {
-            fail LinkError.TooLarge
+            fail .TooLarge
         }
 
         let paths = libraries.paths.as_slice()
@@ -187,7 +186,7 @@ impl Layout {
         let signature = Part(offset: names_end, size: signature_len(names_end))
         // The format holds an offset in the file in 32 bits.
         if signature.end() >> 32 != 0 {
-            fail LinkError.TooLarge
+            fail .TooLarge
         }
         let slot_addrs = (0..import_count)
             .map(|nth| BASE + slots.offset + SLOT_LEN * nth)
@@ -361,14 +360,14 @@ pub fn link{Threads}(
         import_names_len += import.name.len() + 2
     }
     if import_names_len > FIXUP_NAMES_LEN_MAX {
-        fail LinkError.TooLarge
+        fail .TooLarge
     }
     let libraries = Libraries.new(heap, object)?
     mut data = lay_out_data(heap, object)
     let layout = Layout.new(heap, object, &libraries, &data, macos)?
     let addrs = layout.addrs()
     patch_data(object, &mut data, addrs)?
-    let placed = Placed(object:, arch: Arch.Aarch64, data: &data, addrs:)
+    let placed = Placed(object:, arch: .Aarch64, data: &data, addrs:)
 
     let import_count = object.imports.len()
     let paths = libraries.paths.as_slice()
@@ -426,7 +425,7 @@ test "the names of the imports fit the bits an import has for them" fn{Threads}(
         (len: (1_usize << 23) - 3, is_linked: true),
         (len: (1 << 23) - 2, is_linked: false),
     ] {
-        mut object = started(heap, &[0xc0, 0x03, 0x5f, 0xd6], Caller.Nobody)
+        mut object = started(heap, &[0xc0, 0x03, 0x5f, 0xd6], .Nobody)
         object.add_import(&text.as_str()[..*len], LIB_SYSTEM).drop()
         assert((link(heap, &object, "a", None) is Ok(_)) == *is_linked)
     }
@@ -456,13 +455,13 @@ test "the loader is told of as many segments as there are commands of one" fn{Th
         (has_import: true, has_address: false, count: 5),
         (has_import: false, has_address: true, count: 5),
     ] {
-        mut object = started(heap, &[0xc0, 0x03, 0x5f, 0xd6], Caller.Nobody)
-        let datum = object.add_datum(&[1], 1, DatumKind.Writable)
+        mut object = started(heap, &[0xc0, 0x03, 0x5f, 0xd6], .Nobody)
+        let datum = object.add_datum(&[1], 1, .Writable)
         if *has_import {
             object.add_import("f", LIB_SYSTEM).drop()
         }
         if *has_address {
-            let addresses = object.add_datum(&[0, 0, 0, 0, 0, 0, 0, 0], 8, DatumKind.Addresses)
+            let addresses = object.add_datum(&[0, 0, 0, 0, 0, 0, 0, 0], 8, .Addresses)
             let target = DataTarget.Address(datum:, offset: 0)
             object.add_data_relocation(DataRelocation(datum: addresses, offset: 0, target:))
         }

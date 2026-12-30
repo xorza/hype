@@ -1,9 +1,8 @@
 //! The menu that a Mac shows for every program: how it is hidden and how it ends.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use platform.macos.app_kit
 use platform.macos.app_kit.AppKitMethods
 use platform.macos.objective_c.{Id, class, objc_release, selector}

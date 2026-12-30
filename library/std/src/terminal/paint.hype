@@ -1,13 +1,13 @@
 //! Text in color, or without where nobody sees it.
 
-use terminal.color.{Code, Color}
+use terminal.color.Color
 use terminal.colors.Colors
 
 /// How text looks.
 @derive(Copy, Eq)
 export struct Style {
-    export color: Color = Color.Default,
-    export behind: Color = Color.Default,
+    export color: Color = .Default,
+    export behind: Color = .Default,
     export is_bold: bool = false,
     export is_dim: bool = false,
     export is_italic: bool = false,
@@ -17,7 +17,7 @@ export struct Style {
 /// What paints for a stream that shows `colors`. `Terminal.paint` gives that of a stream, and a program whose own argument tells
 /// of the colors makes one, `Paint(colors: Colors.Plain)`.
 @derive(Copy, Eq)
-export struct Paint { export colors: Colors = Colors.Plain }
+export struct Paint { export colors: Colors = .Plain }
 
 /// A value and how it looks. By `Paint.of`.
 @derive(Copy)
@@ -36,7 +36,7 @@ impl Paint {
 
 impl Show for Painted {
     fn show(self: &Self, out: &mut Writer) {
-        if self.colors == Colors.Plain || self.style == Style() {
+        if self.colors == .Plain || self.style == Style() {
             return self.value.show(out)
         }
         self.begin(out)
@@ -75,7 +75,7 @@ impl Painted {
         ] {
             let base = *of
             let code = color.code(self.colors)
-            if code == Code.Default {
+            if code == .Default {
                 continue
             }
             out.put(before)
@@ -98,9 +98,9 @@ test "text is painted for the colors there are" fn(heap: Heap) {
     let rgb = Color.Rgb(r: 250, g: 10, b: 10)
     let cases = [
         (style: Style(), sixteen: "a", all: "a"),
-        (style: Style(color: Color.Red), sixteen: "\x1b[31ma\x1b[0m", all: "\x1b[31ma\x1b[0m"),
+        (style: Style(color: .Red), sixteen: "\x1b[31ma\x1b[0m", all: "\x1b[31ma\x1b[0m"),
         (
-            style: Style(color: Color.BrightWhite, behind: Color.BrightBlack),
+            style: Style(color: .BrightWhite, behind: .BrightBlack),
             sixteen: "\x1b[97;100ma\x1b[0m",
             all: "\x1b[97;100ma\x1b[0m",
         ),
@@ -117,17 +117,17 @@ test "text is painted for the colors there are" fn(heap: Heap) {
     ]
     for case in &cases {
         let text = |colors: Colors| String.from(heap, Paint(colors:).of(&"a", case.style))
-        assert(text(Colors.Plain).as_str() == "a")
-        assert(text(Colors.Sixteen).as_str() == case.sixteen)
-        assert(text(Colors.All).as_str() == case.all)
+        assert(text(.Plain).as_str() == "a")
+        assert(text(.Sixteen).as_str() == case.sixteen)
+        assert(text(.All).as_str() == case.all)
     }
-    let of_palette = Paint(colors: Colors.Palette).of(&"a", Style(color: rgb))
+    let of_palette = Paint(colors: .Palette).of(&"a", Style(color: rgb))
     assert(String.from(heap, of_palette).as_str() == "\x1b[38;5;196ma\x1b[0m")
 }
 
 test "what is around a painted value goes on after it" fn(heap: Heap) {
-    let paint = Paint(colors: Colors.Sixteen)
-    let inner = paint.of(&"b", Style(color: Color.Green))
+    let paint = Paint(colors: .Sixteen)
+    let inner = paint.of(&"b", Style(color: .Green))
     let text = String.from(heap, paint.of(&"a${inner}c", Style(is_bold: true)))
     assert(text.as_str() == "\x1b[1ma\x1b[32mb\x1b[0m\x1b[1mc\x1b[0m")
 }

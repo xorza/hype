@@ -1,10 +1,9 @@
 //! Pictures that a program paints itself, in memory it shares with the compositor.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.{mem, slice, target}
 use core.ops.Destroy
-use core.target.Os
 use linux.listener.Listener
 use platform.linux.system
 use platform.linux.wayland_protocol.{Object, WlBuffer, WlShm, WlShmPool}

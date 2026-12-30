@@ -27,8 +27,7 @@ impl UnOp {
     /// number whose negative the type does not hold, the smallest.
     export fn eval_int(self: Self, ty: IntType, operand: u64) -> Result<u64, PanicKind> {
         match self {
-            .Neg =>
-                Ok(int.bits(ty, int.value(ty, operand).negated()) else { fail PanicKind.Overflow }),
+            .Neg => Ok(int.bits(ty, int.value(ty, operand).negated()) else { fail .Overflow }),
             .Not => Ok(int.extend(ty, !operand)),
             .CountOnes => Ok(u64.from(operand.count_ones())),
             .LeadingZeros => Ok(u64.from(operand.leading_zeros()) - (64 - ty.bits())),
@@ -40,7 +39,7 @@ impl UnOp {
     /// The operator on a float of the type `ty`, as its bits. A NaN is the [one](one_nan) of its type,
     /// but of a negation, which turns the bit of the sign.
     export fn eval_float(self: Self, ty: FloatType, operand: u64) -> u64 {
-        if self == UnOp.Neg {
+        if self == .Neg {
             return operand ^ 1 << match ty {
                 .F16 => 15_u64,
                 .F32 => 31,
@@ -85,14 +84,14 @@ fn minus(number: i64) -> u64 {
 
 test "a negative past its type is a panic" {
     let ty = int.named("i7")
-    assert(UnOp.Neg.eval_int(ty, minus(-64)) == Err(PanicKind.Overflow))
+    assert(UnOp.Neg.eval_int(ty, minus(-64)) == Err(.Overflow))
     assert(UnOp.Neg.eval_int(ty, minus(-63)) == Ok(63))
     assert(UnOp.Neg.eval_int(ty, 5) == Ok(minus(-5)))
     // Every bit the type has: 0b000_0101 becomes 0b111_1010, -6 or 122.
     assert(UnOp.Not.eval_int(ty, 5) == Ok(minus(-6)))
     assert(UnOp.Not.eval_int(int.named("u7"), 5) == Ok(122))
-    assert(UnOp.Neg.eval_float(FloatType.F64, f64_bits(1.5)) == f64_bits(-1.5))
-    assert(UnOp.Neg.eval_float(FloatType.F64, 0) == f64_bits(-0.0))
+    assert(UnOp.Neg.eval_float(.F64, f64_bits(1.5)) == f64_bits(-1.5))
+    assert(UnOp.Neg.eval_float(.F64, 0) == f64_bits(-0.0))
     // Of zero both counts of zeros are the width.
     let seven = int.named("u7")
     for (operand:, counts:) in &[
@@ -104,10 +103,10 @@ test "a negative past its type is a panic" {
         assert(UnOp.TrailingZeros.eval_int(seven, *operand) == Ok(counts[2]))
     }
     let below = f64_bits(-2.5)
-    assert(UnOp.Floor.eval_float(FloatType.F64, below) == f64_bits(-3.0))
-    assert(UnOp.Ceil.eval_float(FloatType.F64, below) == f64_bits(-2.0))
-    assert(UnOp.Trunc.eval_float(FloatType.F64, below) == f64_bits(-2.0))
-    assert(UnOp.Sqrt.eval_float(FloatType.F64, f64_bits(2.25)) == f64_bits(1.5))
+    assert(UnOp.Floor.eval_float(.F64, below) == f64_bits(-3.0))
+    assert(UnOp.Ceil.eval_float(.F64, below) == f64_bits(-2.0))
+    assert(UnOp.Trunc.eval_float(.F64, below) == f64_bits(-2.0))
+    assert(UnOp.Sqrt.eval_float(.F64, f64_bits(2.25)) == f64_bits(1.5))
     let part = u64.from(f32_bits(0.5))
-    assert(UnOp.Neg.eval_float(FloatType.F32, part) == u64.from(f32_bits(-0.5)))
+    assert(UnOp.Neg.eval_float(.F32, part) == u64.from(f32_bits(-0.5)))
 }

@@ -1,9 +1,8 @@
 //! Those of Win32.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 use layout.print_layout
 use platform.windows.{dwmapi, imm32, ole32, shobjidl, user32}
 use std.out.Out

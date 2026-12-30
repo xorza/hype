@@ -8,7 +8,7 @@ use sema.program.instance.InstanceId
 use sema.program.vector_intrinsic.VectorIntrinsic
 use sema.types.layouts.repr
 use sema.value.bin_op.BinOp
-use syntax.number_type.{FloatType, U64}
+use syntax.number_type.U64
 use vectors.{Vectors, vectors}
 
 /// The bytes of the smallest register.
@@ -31,7 +31,7 @@ local fn call(
     let number = match intrinsic {
         .Filled => {
             let part = b.scalar(args[0]).value
-            let all = b.push(Op.Splat(lanes: from.lanes, value: part), from.access.class())
+            let all = b.push(.Splat(lanes: from.lanes, value: part), from.access.class())
             for _ in 0..from.count {
                 b.by.values.push(all)
             }
@@ -43,17 +43,17 @@ local fn call(
         },
         .Converted => {
             let made = vectors(program, types.ret) else { panic("it gives a `Simd`") }
-            if from.lanes == Lanes.F16 && made.lanes == Lanes.F32 {
+            if from.lanes == .F16 && made.lanes == .F32 {
                 widened(b, args[0], from, made)
-            } else if from.lanes == Lanes.F32 && made.lanes == Lanes.F16 {
+            } else if from.lanes == .F32 && made.lanes == .F16 {
                 narrowed(b, args[0], from, made)
             } else {
                 return false
             }
             None
         },
-        .Shl => shifted(b, BinOp.Shl, args, from),
-        .Shr => shifted(b, BinOp.Shr, args, from),
+        .Shl => shifted(b, .Shl, args, from),
+        .Shr => shifted(b, .Shr, args, from),
         .MulAdd | .Select => of_three(b, intrinsic is .Select, args, from),
         .Sum => {
             read(b, args[0], from)
@@ -107,22 +107,22 @@ fn operator(intrinsic: VectorIntrinsic, lanes: Lanes) -> Option<VectorOp> {
     let is_float = lanes.is_float()
     let (op:, is_there:) = match intrinsic {
         .Add => (op: VectorOp.Add, is_there: true),
-        .Sub => (op: VectorOp.Sub, is_there: true),
-        .Mul => (op: VectorOp.Mul, is_there: is_float || bytes == 2 || bytes == 4),
-        .Div => (op: VectorOp.Div, is_there: is_float),
-        .SaturatingAdd => (op: VectorOp.AddSaturating, is_there: bytes <= 2),
-        .SaturatingSub => (op: VectorOp.SubSaturating, is_there: bytes <= 2),
-        .And => (op: VectorOp.And, is_there: true),
-        .Or => (op: VectorOp.Or, is_there: true),
-        .Xor => (op: VectorOp.Xor, is_there: true),
-        .EqEach => (op: VectorOp.Eq, is_there: true),
-        .LtEach => (op: VectorOp.Lt, is_there: true),
-        .LeEach => (op: VectorOp.Le, is_there: is_float),
-        .Min => (op: VectorOp.Min, is_there: is_float || bytes < 8),
-        .Max => (op: VectorOp.Max, is_there: is_float || bytes < 8),
-        .AesRound => (op: VectorOp.AesRound, is_there: true),
-        .AesLastRound => (op: VectorOp.AesLastRound, is_there: true),
-        .MulCarryless => (op: VectorOp.MulCarryless, is_there: true),
+        .Sub => (op: .Sub, is_there: true),
+        .Mul => (op: .Mul, is_there: is_float || bytes == 2 || bytes == 4),
+        .Div => (op: .Div, is_there: is_float),
+        .SaturatingAdd => (op: .AddSaturating, is_there: bytes <= 2),
+        .SaturatingSub => (op: .SubSaturating, is_there: bytes <= 2),
+        .And => (op: .And, is_there: true),
+        .Or => (op: .Or, is_there: true),
+        .Xor => (op: .Xor, is_there: true),
+        .EqEach => (op: .Eq, is_there: true),
+        .LtEach => (op: .Lt, is_there: true),
+        .LeEach => (op: .Le, is_there: is_float),
+        .Min => (op: .Min, is_there: is_float || bytes < 8),
+        .Max => (op: .Max, is_there: is_float || bytes < 8),
+        .AesRound => (op: .AesRound, is_there: true),
+        .AesLastRound => (op: .AesLastRound, is_there: true),
+        .MulCarryless => (op: .MulCarryless, is_there: true),
         _ => return None,
     }
     if is_there { Some(op) } else { None }
@@ -175,12 +175,12 @@ fn operated(
     if is_by_f32(b, of.lanes) && !(op is .And | .Or | .Xor) {
         return half_vector.of_two(b, op, bytes, class, lhs, rhs)
     }
-    b.push(Op.Vector(op:, lanes: of.lanes, lhs:, rhs:), class)
+    b.push(.Vector(op:, lanes: of.lanes, lhs:, rhs:), class)
 }
 
 /// Whether the processor computes with no parts of the kind but as `f32`.
 fn is_by_f32(b: &Building, lanes: Lanes) -> bool {
-    lanes == Lanes.F16 && float.computed(b, FloatType.F16) != FloatType.F16
+    lanes == .F16 && float.computed(b, .F16) != .F16
 }
 
 /// The `f32` of each `f16`: two vectors for one that fills its register, else one.
@@ -192,7 +192,7 @@ fn widened(b: &mut Building, operand: Operand, of: Vectors, to: Vectors) {
     for nth in 0..count {
         let value = b.by.values[start + nth]
         for part in 0..each {
-            let value = b.push(Op.Widened(is_upper: part == 1, value:), to.access.class())
+            let value = b.push(.Widened(is_upper: part == 1, value:), to.access.class())
             b.by.values.push(value)
         }
     }
@@ -208,7 +208,7 @@ fn narrowed(b: &mut Building, operand: Operand, of: Vectors, to: Vectors) {
     for nth in 0..usize.from(to.count) {
         let low = b.by.values[start + nth * each]
         let high = if each == 2 { Some(b.by.values[start + nth * 2 + 1]) } else { None }
-        let value = b.push(Op.Narrowed(low:, high:), to.access.class())
+        let value = b.push(.Narrowed(low:, high:), to.access.class())
         b.by.values.push(value)
     }
     settle(b, start, start + count)
@@ -226,11 +226,11 @@ fn of_three(b: &mut Building, is_select: bool, args: &[Operand], of: Vectors) ->
         let third = b.by.values[start + 2 * count + nth]
         let class = of.access.class()
         let value = if is_select {
-            b.push(Op.Select(mask: first, yes: second, no: third), class)
+            b.push(.Select(mask: first, yes: second, no: third), class)
         } else if is_by_f32(b, of.lanes) {
             half_vector.mul_add(b, of.access.bytes(), class, [first, second, third])
         } else {
-            b.push(Op.VectorMulAdd(lanes: of.lanes, a: first, b: second, c: third), class)
+            b.push(.VectorMulAdd(lanes: of.lanes, a: first, b: second, c: third), class)
         }
         b.by.values.push(value)
     }
@@ -262,11 +262,11 @@ fn rotated(b: &mut Building, operand: Operand, from: u64, of: Vectors) -> Option
         // As often as the register holds it.
         let lanes = match of.size() {
             2 => Lanes.U16,
-            4 => Lanes.U32,
-            _ => Lanes.U64,
+            4 => .U32,
+            _ => .U64,
         }
-        let part = b.push(Op.Bits(b.by.values[start]), Class.Word)
-        let value = b.push(Op.Splat(lanes:, value: part), class)
+        let part = b.push(.Bits(b.by.values[start]), .Word)
+        let value = b.push(.Splat(lanes:, value: part), class)
         b.by.values[start] = value
     }
     for nth in 0..of.count {
@@ -283,7 +283,7 @@ fn rotated(b: &mut Building, operand: Operand, from: u64, of: Vectors) -> Option
 }
 
 fn concat(b: &mut Building, by: u32, low: ValueId, high: ValueId, class: Class) -> ValueId {
-    if by == 0 { low } else { b.push(Op.Concat(by:, low:, high:), class) }
+    if by == 0 { low } else { b.push(.Concat(by:, low:, high:), class) }
 }
 
 fn reversed(b: &mut Building, operand: Operand, of: Vectors) -> Option<ValueId> {
@@ -293,7 +293,7 @@ fn reversed(b: &mut Building, operand: Operand, of: Vectors) -> Option<ValueId> 
     read(b, operand, of)
     for nth in 0..count {
         let value = b.by.values[start + count - 1 - nth]
-        let value = b.push(Op.Reversed(lanes: of.lanes, value:), class)
+        let value = b.push(.Reversed(lanes: of.lanes, value:), class)
         // Those of a part of a register are the last then.
         let past = u32.from(of.register() - of.access.bytes())
         let value = concat(b, past, value, value, class)
@@ -310,7 +310,7 @@ fn looked_up(b: &mut Building, operand: Operand, of: Vectors) -> Option<ValueId>
     read(b, operand, of)
     for nth in start..b.by.values.len() {
         let places = b.by.values[nth]
-        let value = b.push(Op.Lookup(table:, places:), of.access.class())
+        let value = b.push(.Lookup(table:, places:), of.access.class())
         b.by.values[nth] = value
     }
     settle(b, start - 1, start)
@@ -327,7 +327,7 @@ fn sum(b: &mut Building, start: usize, of: Vectors) -> ValueId {
         for nth in 0..count {
             let lhs = b.by.values[start + nth]
             let rhs = b.by.values[start + count + nth]
-            let value = operated(b, VectorOp.Add, of, of.access.bytes(), lhs, rhs)
+            let value = operated(b, .Add, of, of.access.bytes(), lhs, rhs)
             b.by.values[start + nth] = value
         }
     }
@@ -335,14 +335,14 @@ fn sum(b: &mut Building, start: usize, of: Vectors) -> ValueId {
     mut half = of.access.bytes() / 2
     while half >= lanes.bytes() {
         let rhs = concat(b, u32.from(half), left, left, class)
-        left = operated(b, VectorOp.Add, of, half, left, rhs)
+        left = operated(b, .Add, of, half, left, rhs)
         half /= 2
     }
-    let part = b.push(Op.Bits(left), Class.of_lanes(lanes))
+    let part = b.push(.Bits(left), Class.of_lanes(lanes))
     if lanes.is_float() || lanes.bytes() == 8 {
         return part
     }
-    b.push(Op.Extend(ty: lanes.int(), value: part), Class.Word)
+    b.push(.Extend(ty: lanes.int(), value: part), .Word)
 }
 
 /// A bit for each part of the masks from `start` on, the first part's the lowest.
@@ -351,17 +351,17 @@ fn bits(b: &mut Building, start: usize, of: Vectors) -> ValueId {
     mut all: Option<ValueId> = None
     for nth in 0..of.count {
         let mask = b.by.values[start + usize.from(nth)]
-        mut part = b.push(Op.LaneBits(lanes: of.lanes, mask:), Class.Word)
+        mut part = b.push(.LaneBits(lanes: of.lanes, mask:), .Word)
         if of.access.bytes() < LEAST {
             // The rest of the register is anything.
             let held = b.word((1 << each) - 1)
-            part = b.int(BinOp.BitAnd, part, held)
+            part = b.int(.BitAnd, part, held)
         }
         all = Some(match all {
             Some(all) => {
                 let by = b.word(nth * each)
-                let part = b.push(Op.Int(op: BinOp.Shl, ty: U64, lhs: part, rhs: by), Class.Word)
-                b.int(BinOp.BitOr, all, part)
+                let part = b.push(.Int(op: .Shl, ty: U64, lhs: part, rhs: by), .Word)
+                b.int(.BitOr, all, part)
             },
             None => part,
         })

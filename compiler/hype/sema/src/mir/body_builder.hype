@@ -138,7 +138,7 @@ impl BodyBuilder {
     /// Nothing goes on from here: the block goes to itself, and what is written after it to one
     /// nothing reaches.
     local fn stop(self: &mut Self, node: NodeId) {
-        self.leave(Terminator.Goto(self.current), node)
+        self.leave(.Goto(self.current), node)
     }
 
     /// Goes on where `value` is `bits`, and to `fail` where it is not.
@@ -167,7 +167,7 @@ impl BodyBuilder {
         node: NodeId,
     ) {
         let args = self.operands.push(args)
-        self.end(Terminator.Call(callee:, args:, dest:, next:), node)
+        self.end(.Call(callee:, args:, dest:, next:), node)
     }
 
     /// The value a place holds ends. Whether it holds one there is decided later, by the
@@ -175,23 +175,23 @@ impl BodyBuilder {
     /// to it.
     local fn drop_place(self: &mut Self, place: Place, node: NodeId) {
         let next = self.block()
-        self.end(Terminator.Drop(place:, next:), node)
+        self.end(.Drop(place:, next:), node)
         self.enter(next)
     }
 
     local fn push(self: &mut Self, place: Place, value: Rvalue, node: NodeId) {
         self.settle_reads()
-        self.statements.push(Statement.Assign(place:, value:))
+        self.statements.push(.Assign(place:, value:))
         self.nodes.push(node)
     }
 
     local fn begin_storage(self: &mut Self, local: LocalId, node: NodeId) {
-        self.statements.push(Statement.StorageLive(local))
+        self.statements.push(.StorageLive(local))
         self.nodes.push(node)
     }
 
     local fn end_storage(self: &mut Self, local: LocalId, node: NodeId) {
-        self.statements.push(Statement.StorageDead(local))
+        self.statements.push(.StorageDead(local))
         self.nodes.push(node)
     }
 
@@ -204,7 +204,7 @@ impl BodyBuilder {
             }),
         )
         self.settle_reads()
-        self.statements.push(Statement.Deinit(place))
+        self.statements.push(.Deinit(place))
         self.nodes.push(node)
     }
 
@@ -355,7 +355,7 @@ test "a block that nothing reaches is left out, and a read has the point of what
     let result = builder.local(ty)
     let one = builder.local(ty)
     let other = builder.local(ty)
-    let use_of = |place: Place| Rvalue.Use(Operand.Copy(place))
+    let use_of = |place: Place| Rvalue.Use(.Copy(place))
 
     // The read of `one` waits for the statement after the one that is written first.
     builder.note_read(one, NodeId.new(1))
@@ -367,25 +367,25 @@ test "a block that nothing reaches is left out, and a read has the point of what
     builder.push(result, use_of(one), NodeId.new(4))
     assert(builder.is_settled())
     let next = builder.block()
-    builder.leave(Terminator.Goto(next), NodeId.new(5))
+    builder.leave(.Goto(next), NodeId.new(5))
 
     // Between the two in the order entered, and reached by neither.
     builder.note_read(other, NodeId.new(6))
     builder.push(result, use_of(other), NodeId.new(7))
     builder.stop(NodeId.new(8))
-    builder.end(Terminator.Return, NodeId.new(9))
+    builder.end(.Return, NodeId.new(9))
 
     builder.enter(next)
     builder.note_read(one, NodeId.new(10))
     builder.push(other, use_of(one), NodeId.new(11))
-    builder.end(Terminator.Return, NodeId.new(12))
+    builder.end(.Return, NodeId.new(12))
 
     let env = Run.new(0, 0)
     let (mir:, reads:) = builder.move().finish(heap, 0, Vec.new(heap), env)
     let second = BlockId.new(1)
     assert(mir.blocks.len() == 2)
-    assert(mir.blocks[ENTRY].terminator == Terminator.Goto(second))
-    assert(mir.blocks[second].terminator == Terminator.Return)
+    assert(mir.blocks[ENTRY].terminator == .Goto(second))
+    assert(mir.blocks[second].terminator == .Return)
     assert(mir.nodes.as_slice() == &[NodeId.new(3), NodeId.new(4), NodeId.new(11)])
     let first = |statement: usize| Point(block: ENTRY, statement:)
     assert(

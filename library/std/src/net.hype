@@ -3,12 +3,10 @@
 use clock.{Clock, Duration}
 use core.marker.{Send, Sync}
 use core.target
-use core.target.Os
 use erased.Erased
 use monitor.Monitor
 use net.address.{Address, Ip}
 use net.{calls, names, readiness, socket}
-use net.calls.Kind
 use net.keep_alive.KeepAlive
 use net.net_error.NetError
 use net.raw_address.RawAddress
@@ -232,7 +230,7 @@ async fn connect_first{Net, Tasks}(
                 },
                 Err(error) => tries.lock(|tries| {
                     // The task itself was stopped, unless there is a connection already.
-                    if tries.error is None || error == NetError.Stopped {
+                    if tries.error is None || error == .Stopped {
                         tries.error = Some(error)
                     }
                     tries.failed_count += 1
@@ -246,7 +244,7 @@ async fn connect_first{Net, Tasks}(
     if won is Some(won) {
         return Ok(TcpStream(number: won.number, peer: won.peer, net:))
     }
-    fail error else NetError.Stopped
+    fail error else .Stopped
 }
 
 /// What takes connections, until `close`. It asks the `Net` that made it, whichever is in force.
@@ -422,11 +420,11 @@ struct SystemNet { }
 @default
 impl Net for SystemNet {
     fn listen_tcp(self: &Self, at: Address) -> Result<Bound, NetError> {
-        unsafe { socket.bind(at, Kind.Stream) }
+        unsafe { socket.bind(at, .Stream) }
     }
 
     fn bind_udp(self: &Self, at: Address) -> Result<Bound, NetError> {
-        unsafe { socket.bind(at, Kind.Datagram) }
+        unsafe { socket.bind(at, .Datagram) }
     }
 
     async fn accept(self: &Self, listener: usize) -> Result<Accepted, NetError> {
@@ -534,7 +532,7 @@ test "a connection that was reset has nobody to ask whether it is there" async f
     assert(near.write(&[1, 2]).await() is Ok(_))
     assert(far.read(&mut byte).await() == Ok(1))
     far.move().close()
-    assert(near.read(&mut byte).await() == Err(NetError.Reset))
+    assert(near.read(&mut byte).await() == Err(.Reset))
     assert(near.keep_alive(None) == Ok(()))
 }
 
@@ -587,7 +585,7 @@ test "what comes as a wait is stopped is there for the next" async fn{Net, Tasks
         match taken.move() {
             Ok(far) => far.move().close(),
             Err(why) => {
-                assert(why == NetError.Stopped)
+                assert(why == .Stopped)
                 if made is Err(why) {
                     panic("no connection is made: ${why}")
                 }
@@ -615,7 +613,7 @@ test "a byte that comes as a read is stopped is there for the next" async fn{Net
         ).await()
         assert(written == Ok(()))
         if count != Ok(1) {
-            assert(count == Err(NetError.Stopped))
+            assert(count == Err(.Stopped))
             let long = Duration.from_s(20)
             let count = Tasks.timeout(long, async || far.read(&mut into).await()).await()
             assert(count == Ok(1))
@@ -635,7 +633,7 @@ test "the record of a socket that is closed after a wait was stopped is free aga
     mut into = [0_u8]
     let short = Duration.from_ms(5)
     let count = Tasks.timeout(short, async || near.read(&mut into).await()).await()
-    assert(count == Err(NetError.TimedOut))
+    assert(count == Err(.TimedOut))
     let number = near.number
     near.move().close()
     mut is_free = false
@@ -653,7 +651,7 @@ test "the record of a socket that is closed after a wait was stopped is free aga
 }
 
 // macOS has room for 128 unless its owner says otherwise.
-@when(target.os != Os.Macos)
+@when(target.os != .Macos)
 test "as many connections wait to be accepted as were made" async fn{Net}(heap: Heap) {
     let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
     defer listener.move().close()

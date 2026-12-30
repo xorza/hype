@@ -6,8 +6,7 @@ use core.io_error.IoError
 use core.path.{join, parent}
 use core.sync.{Atomic, Mutex}
 use core.target
-use core.target.Os
-use fs.{File, FileKind, Fs, OpenMode}
+use fs.{File, Fs}
 use fs.tests.{make_empty, names_in, read_whole, write_text}
 use platform.{files, folders}
 use random.{Random, SeededRandom}
@@ -52,7 +51,7 @@ test "a file is replaced whole or not at all" fn{Fs}(heap: Heap) -> Result<(), I
         let at = "build/fs-replace/a"
         put(heap, at, "old")?
         assert(read_whole(heap, at)?.as_str() == "old")
-        let open = File.open(at, OpenMode.Read)?
+        let open = File.open(at, .Read)?
         defer open.move().close()
         put(heap, at, "new")?
         assert(read_whole(heap, at)?.as_str() == "new")
@@ -60,19 +59,19 @@ test "a file is replaced whole or not at all" fn{Fs}(heap: Heap) -> Result<(), I
 
         let tired: Result<(), Unwritten> = Fs.replace(heap, at, |file| {
             file.write("half".as_bytes())?
-            fail Unwritten.Tired
+            fail .Tired
         })
-        assert(tired == Err(Unwritten.Tired))
+        assert(tired == Err(.Tired))
         let none: Result<(), Unwritten> = Fs.replace(
             heap,
             "build/fs-replace/none/a",
-            |_| fail Unwritten.Tired,
+            |_| fail .Tired,
         )
-        assert(none == Err(Unwritten.Io(IoError.NotFound)))
+        assert(none == Err(.Io(.NotFound)))
         assert(read_whole(heap, at)?.as_str() == "new")
 
         Fs.make_folder("build/fs-replace/b")?
-        assert(put(heap, "build/fs-replace/b", "new") == Err(IoError.AlreadyExists))
+        assert(put(heap, "build/fs-replace/b", "new") == Err(.AlreadyExists))
         // Nothing is left beside what was there.
         let names = names_in(heap, folder)?
         assert(names.len() == 2)
@@ -102,7 +101,7 @@ test "a name that another file has is passed over" fn{Fs}(heap: Heap) -> Result<
 }
 
 // On Windows a link is one to a folder here, as one to a file takes a right that few have.
-@when(target.os != Os.Windows)
+@when(target.os != .Windows)
 test "a link stays one, and what it leads to is replaced" fn{Fs}(
     heap: Heap,
 ) -> Result<(), IoError> {
@@ -113,7 +112,7 @@ test "a link stays one, and what it leads to is replaced" fn{Fs}(
         let link = "build/fs-replace-link/link"
         unsafe { folders.make_folder_link(link, &target) }?
         // As yet it leads to nothing.
-        assert(put(heap, link, "new") == Err(IoError.NotFound))
+        assert(put(heap, link, "new") == Err(.NotFound))
         write_text(&target, "old")?
         put(heap, link, "new")?
         assert(read_whole(heap, &target)?.as_str() == "new")
@@ -121,8 +120,8 @@ test "a link stays one, and what it leads to is replaced" fn{Fs}(
         assert(Fs.list(heap, "build/fs-replace-link")?.len() == 2)
         assert(Fs.list(heap, &real)?.len() == 1)
         // What is no file stays.
-        assert(put(heap, "/dev/null", "new") == Err(IoError.AlreadyExists))
-        assert(Fs.info("/dev/null")?.kind == FileKind.Other)
+        assert(put(heap, "/dev/null", "new") == Err(.AlreadyExists))
+        assert(Fs.info("/dev/null")?.kind == .Other)
         Fs.remove_all(heap, "build/fs-replace-link")
     }
 }
@@ -140,7 +139,7 @@ test "below a link to a folder a file is replaced" fn{Fs}(heap: Heap) -> Result<
     }
 }
 
-@when(target.os != Os.Windows)
+@when(target.os != .Windows)
 test "a file keeps its mode, whatever the mask" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     with Random = SeededRandom.new(1) {
         make_empty(heap, "build/fs-replace-mode")?
@@ -160,7 +159,7 @@ test "a file keeps its mode, whatever the mask" fn{Fs}(heap: Heap) -> Result<(),
         }
         // One that may only be read stays as it is, though its folder may be written.
         unsafe { files.set_mode_of(at, 0o444) }
-        assert(put(heap, at, "newer") == Err(IoError.NoPermission))
+        assert(put(heap, at, "newer") == Err(.NoPermission))
         assert(read_whole(heap, at)?.as_str() == "new")
         assert(Fs.list(heap, "build/fs-replace-mode")?.len() == 1)
         Fs.remove_all(heap, "build/fs-replace-mode")
@@ -266,7 +265,7 @@ test "a file that is written meanwhile has its real path" fn{Fs, Threads}(
     heap: Heap,
 ) -> Result<(), IoError> {
     make_empty(heap, "build/fs-written")?
-    let file = File.open("build/fs-written/a", OpenMode.Append)?
+    let file = File.open("build/fs-written/a", .Append)?
     defer file.move().close()
     let real = Fs.real_path(heap, "build/fs-written")?
     let is_done = Atomic.new(false)

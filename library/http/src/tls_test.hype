@@ -5,29 +5,24 @@
 use client.Client
 use error.HttpError
 use headers.Headers
-use length.Length
 use limits.{ClientLimits, ServerLimits}
-use method.Method
 use pace.Pace
 use request.Request
 use status.Status
 use std.channel.Channel
 use std.clock.{Clock, Duration}
 use std.net.{Net, TcpStream}
-use std.net.net_error.NetError
 use std.random.Random
 use std.tasks.Tasks
 use test_world.{CALM, at_home, served}
 use tls.authorities.Authorities
-use tls.certificate_error.CertificateError
 use tls.client_config.ClientConfig
-use tls.error.Error
-use tls.server_config.{ClientCertificate, ServerConfig}
+use tls.server_config.ServerConfig
 use tls.server_name.ServerName
 use tls.stream.{TlsError, TlsStream}
 use tls.trust.Trust
 use tls_world.{AT, CERTIFICATE, bytes_of, certificate, its_authorities, trust_in_it}
-use transport.{Over, Transport}
+use transport.Transport
 use url.Url
 
 /// Tells who asks: where from, and how many certificates it shows.
@@ -48,7 +43,7 @@ async fn got{Clock, Net, Random, Tasks}(
     address: &Str,
 ) -> Result<String, HttpError> {
     let url = Url.parse(heap, address) catch why { panic("${why}") }
-    let answer = client.send(Method.Get, &url, &Headers.new(heap), "".as_bytes()).await()?
+    let answer = client.send(.Get, &url, &Headers.new(heap), "".as_bytes()).await()?
     let body = answer.body.read_all(heap, 1000).await()
     answer.move().close()
     Ok(String.from_bytes(body.move()?) else { panic("an answer is a text") })
@@ -61,7 +56,7 @@ test "https goes over one connection as http does, and each end knows the other"
     at_home(heap, CALM, 443, async |listener| {
         let known = ServerConfig.new{Clock, Random}(heap, certificate(heap))
         mut asks = ServerConfig.new{Clock, Random}(heap, certificate(heap))
-        asks.ask_certificate(its_authorities(heap), ClientCertificate.Required)
+        asks.ask_certificate(its_authorities(heap), .Required)
         let nobody = ClientConfig.new(heap, &trust)
         mut somebody = ClientConfig.new(heap, &trust)
         somebody.present_certificate(certificate(heap))
@@ -73,7 +68,7 @@ test "https goes over one connection as http does, and each end knows the other"
             served(
                 heap,
                 listener,
-                Over.Tls(*server),
+                .Tls(*server),
                 ServerLimits(),
                 async |request| who(heap, request.move()).await(),
                 async |_| {
@@ -105,7 +100,7 @@ test "a server that nobody trusts, or that is no name, is not asked" fn{Random, 
         served(
             heap,
             listener,
-            Over.Tls(&server),
+            .Tls(&server),
             ServerLimits(),
             async |request| {
                 let _ = request
@@ -116,18 +111,13 @@ test "a server that nobody trusts, or that is no name, is not asked" fn{Random, 
                 let client = Client.new(heap, &config, ClientLimits())
                 assert(
                     got(heap, &client, "https://a/").await() ==
-                        Err(
-                            HttpError.Tls(Error.InvalidCertificate(CertificateError.UnknownIssuer)),
-                        ),
+                        Err(.Tls(.InvalidCertificate(.UnknownIssuer))),
                 )
                 client.move().close()
 
                 let config = ClientConfig.new(heap, &of_it)
                 let client = Client.new(heap, &config, ClientLimits())
-                assert(
-                    got(heap, &client, "https://-a/").await() ==
-                        Err(HttpError.Net(NetError.NameNotFound)),
-                )
+                assert(got(heap, &client, "https://-a/").await() == Err(.Net(.NameNotFound)))
                 client.move().close()
             },
         ).await()
@@ -145,7 +135,7 @@ test "a client that says nothing holds a place for as long as a handshake may ta
         served(
             heap,
             listener,
-            Over.Tls(&server),
+            .Tls(&server),
             ServerLimits(),
             async |request| who(heap, request.move()).await(),
             async |_| {
@@ -223,11 +213,11 @@ test "a server says that an answer has ended only where it has" fn{Random, Tasks
         served(
             heap,
             listener,
-            Over.Tls(&server),
+            .Tls(&server),
             ServerLimits(),
             async |request| {
                 let is_whole = request.path() == "/whole"
-                let reply = request.move().start(Status.OK, Length.Unknown).await() catch why {
+                let reply = request.move().start(Status.OK, .Unknown).await() catch why {
                     panic("${why}")
                 }
                 reply.write("so far".as_bytes()).await() catch why { panic("${why}") }
@@ -345,7 +335,7 @@ test "what a slow client had no room for goes out before the answer has ended" f
         served(
             heap,
             listener,
-            Over.Tls(&server),
+            .Tls(&server),
             ServerLimits(),
             async |request| {
                 let body = Vec.filled(heap, COUNT, 7_u8)

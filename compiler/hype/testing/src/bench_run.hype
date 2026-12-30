@@ -7,13 +7,12 @@ use outcome.Outcome
 use package_tests.{PackageTest, PackageTests, TestLabel}
 use packages.load_error.LoadError
 use packages.streams.{Printed, print_all, tell}
-use sema.program.entry.TestRuns
 use source.hidden_char.Untrusted
 use source.page.Page
 use source.report.Report
 use std.clock.{Clock, Duration}
 use std.out.Out
-use std.process.{Command, Ended, Processes}
+use std.process.{Command, Processes}
 use std.terminal.width.cells
 use test_process.{ChildScript, Run, SLOW_S, Script, ScriptedChildren, TestPlace, run_to_end}
 
@@ -78,7 +77,7 @@ impl OlderBuild {
     ) -> Result<OlderBuild, OlderBuildError> {
         let place = TestPlace(executable: path, folder: ".")
         let given = run_to_end(heap, place, &[]) catch cause {
-            fail OlderBuildError.NotRun(executable: String.from(heap, path), cause:)
+            fail .NotRun(executable: String.from(heap, path), cause:)
         }
         let text = given.output.text(heap)
         mut benches = Vec<TestLabel>.new(heap)
@@ -91,7 +90,7 @@ impl OlderBuild {
             }
         }
         if !has_some || !given.is_passed() || !given.output.is_whole() {
-            fail OlderBuildError.NoBenches(String.from(heap, path))
+            fail .NoBenches(String.from(heap, path))
         }
         Ok(OlderBuild(executable: String.from(heap, path), benches: benches.move()))
     }
@@ -183,7 +182,7 @@ fn turns{Clock, Out, Processes}(
             folder: &package.folder,
         )
         let failure = |end: End| Failure(is_older: of_older is Some(_), end: end.move())
-        let not_run = |cause: IoError| failure(End.NotRun(cause))
+        let not_run = |cause: IoError| failure(.NotRun(cause))
         let args = [label.name.as_str()]
         let run = Run.start(heap, place, &args, &[]) catch cause { fail not_run(cause) }
         let until = (!is_told).then(|| at)
@@ -198,9 +197,9 @@ fn turns{Clock, Out, Processes}(
             },
         }
         if !outcome.is_passed() {
-            fail failure(End.Failed(outcome.move()))
+            fail failure(.Failed(outcome.move()))
         }
-        let turn = Turn.of_text(&outcome.output.text(heap)) else { fail failure(End.Untimed) }
+        let turn = Turn.of_text(&outcome.output.text(heap)) else { fail failure(.Untimed) }
         if of_older is Some(_) { before.push(turn) } else { now.push(turn) }
     }
     Ok((now: now.move(), before: before.move()))
@@ -270,9 +269,9 @@ impl Script for Benches {
                 (status: 0, output: if is_old { "\u{0}15 20 10\n" } else { "\u{0}12 0 10\n" }),
             "a: fails" => (status: 101, output: "no\n"),
             "a: ends" => (status: 0, output: ""),
-            _ => fail IoError.NotFound,
+            _ => fail .NotFound,
         }
-        Ok(ChildScript(ended: Some(Ended.Exited(status)), output:))
+        Ok(ChildScript(ended: Some(.Exited(status)), output:))
     }
 }
 
@@ -282,21 +281,21 @@ test "each error of an older build prints as a line" fn(heap: Heap) {
         heap,
         [
             (
-                error: OlderBuildError.NotRun(executable: text("p"), cause: IoError.NotFound),
+                error: .NotRun(executable: text("p"), cause: .NotFound),
                 shown: "p: error: no such file or folder\n",
             ),
             (
-                error: OlderBuildError.NoBenches(text("p")),
+                error: .NoBenches(text("p")),
                 shown:
                     "p: error: this tells no benches: `hype bench` of the older code builds one that does\n",
             ),
             (
-                error: OlderBuildError.Several(Vec.from(heap, [text("a"), text("b\n")])),
+                error: .Several(Vec.from(heap, [text("a"), text("b\n")])),
                 shown:
                     "error: `--against` takes an older build of one package, and several have benches: `a`, `b\\u{000A}`\n",
             ),
             (
-                error: OlderBuildError.IsNew(text("p")),
+                error: .IsNew(text("p")),
                 shown:
                     "p: error: this run writes the file: a copy under another name stays the older build\n",
             ),
@@ -315,7 +314,7 @@ test "benches run in turns with an older build" fn{Clock}(heap: Heap) {
         .map(
             |name| PackageTest(
                 label: TestLabel.new(heap, Some("p"), String.from(heap, *name)),
-                runs: TestRuns.Alike,
+                runs: .Alike,
                 has_effects: false,
                 has_passed: false,
             ),

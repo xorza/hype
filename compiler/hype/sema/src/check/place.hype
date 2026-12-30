@@ -2,10 +2,9 @@
 
 use check.{Checker, call, generic_args}
 use check.before_dot.constant_of
-use check.body_tables.Lending
 use check.captures.{capture_changed, captured_reach}
 use check.construct.{field_position, field_visible_ty, struct_fields, variant_without_fields}
-use check.expect.{Change, Expect, FieldName, FieldsOf, Reach}
+use check.expect.{Change, Expect, FieldName, Reach}
 use check.fit.{held_to, known, known_for}
 use check.name.{module_before_dot, named_before_dot, named_value}
 use check.offered.after_dot
@@ -16,20 +15,15 @@ use collections.list_pool.no_ids
 use hir.{Binding, BindingId, Borrow, Expr, ExprId}
 use program.adt
 use program.adt.adt_fields
-use program.def.{DefId, DefKind}
+use program.def.DefId
 use program.error.{FieldsOwner, SemaError}
-use program.error.check_error.CheckError
-use program.error.comptime_error.ComptimeError
-use program.error.pattern_error.PatternError
-use program.error.place_error.{PlaceError, Through}
-use program.error.resolve_error.{Expected, ResolveError}
-use program.lang.LangItem
+use program.error.place_error.Through
 use program.member_key.MemberKey
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use program.types.NO_ARGS
-use resolve.{Named, types}
 use resolve.reflection.reflected
 use resolve.signatures.signature
+use resolve.types
 use source.location.Location
 use syntax.node.{Mutability, NodeId}
 use syntax.token.TokenId
@@ -61,13 +55,13 @@ local fn reach(checker: &mut Checker, mut expr: ExprId) -> Option<Reach> {
             .Deref(through) => {
                 let ty = checker.ty(through)
                 return Some(
-                    Reach.Borrowed(match checker.kind(ty) {
-                        .Ptr(..) => Through.Pointer,
-                        _ => Through.Reference,
+                    .Borrowed(match checker.kind(ty) {
+                        .Ptr(..) => .Pointer,
+                        _ => .Reference,
                     }),
                 )
             },
-            .Index(..) | .Slice(..) => return Some(Reach.Indexed),
+            .Index(..) | .Slice(..) => return Some(.Indexed),
             .Field(base:, ..) => {
                 expr = base
                 is_field = true
@@ -84,7 +78,7 @@ fn is_guarded(checker: &Checker, binding: BindingId) -> bool {
 
 /// The error of a binding of an arm that its guard takes, at `at`.
 local fn taken_in_guard(checker: &Checker, binding: BindingId, at: Location) -> SemaError {
-    SemaError.Pattern(PatternError.GuardTakes(name: checker.body.hir.bindings[binding].name, at:))
+    SemaError.Pattern(.GuardTakes(name: checker.body.hir.bindings[binding].name, at:))
 }
 
 /// `&operand` or `&mut operand`
@@ -110,37 +104,37 @@ local fn reference(
                 } else {
                     Expect.Ty(pointee)
                 },
-                .Ptr(pointee:, ..) => Expect.Ty(pointee),
+                .Ptr(pointee:, ..) => .Ty(pointee),
                 // What is reported states nothing, and takes everything.
-                .Error => Expect.Ty(ty),
-                _ => Expect.Anything,
+                .Error => .Ty(ty),
+                _ => .Anything,
             }
         },
-        None => Expect.Anything,
+        None => .Anything,
     }
     // It is the reference that is held to its place, as one to an array is taken where a slice is stated.
     let place = checker.infer_expr(operand, hint)
-    if mutability == Mutability.Mutable {
-        changeable(checker, place, Change.Borrow)
+    if mutability == .Mutable {
+        changeable(checker, place, .Borrow)
     }
     let pointee = checker.ty(place)
     match checker.kind(pointee), reach(checker, place) {
         .Fn(..), Some(.Borrowed(_)) => { },
         .Fn(..), _ => {
             let at = checker.names.at(node)
-            checker.names.error(SemaError.Place(PlaceError.LendsOwnedFn(at))).drop()
+            checker.names.error(.Place(.LendsOwnedFn(at))).drop()
             return checker.error_expr(node)
         },
         _, _ => { },
     }
     let ty = types.reference(&mut checker.names, mutability, pointee)
     let borrow = Borrow.of(mutability)
-    checker.push(Expr.Ref(borrow:, place:), ty, node)
+    checker.push(.Ref(borrow:, place:), ty, node)
 }
 
 /// `*operand`
 local fn deref(checker: &mut Checker, operand: NodeId, node: NodeId) -> ExprId {
-    mut reference = place(checker, operand, Expect.Anything)
+    mut reference = place(checker, operand, .Anything)
     let ty = checker.ty(reference)
     if boxed(checker, ty) is Some(_) {
         if box_get(checker, reference) is Some(value) {
@@ -149,18 +143,18 @@ local fn deref(checker: &mut Checker, operand: NodeId, node: NodeId) -> ExprId {
     }
     let ty = known(checker, checker.body.hir.tys[reference], operand)
     match checker.kind(ty) {
-        .Ref(pointee:, ..) => checker.push(Expr.Deref(reference), pointee, node),
+        .Ref(pointee:, ..) => checker.push(.Deref(reference), pointee, node),
         .Ptr(pointee:, ..) => {
             if checker.walk.unsafe_depth == 0 {
                 let at = checker.names.at_token(checker.names.first_token(node))
-                checker.names.error(SemaError.Check(CheckError.UnsafeDeref(at))).drop()
+                checker.names.error(.Check(.UnsafeDeref(at))).drop()
             }
-            checker.push(Expr.Deref(reference), pointee, node)
+            checker.push(.Deref(reference), pointee, node)
         },
         .Error => checker.error_expr(node),
         _ => {
             let at = checker.names.at(operand)
-            checker.names.error(SemaError.Check(CheckError.Operand(ty:, at:))).drop()
+            checker.names.error(.Check(.Operand(ty:, at:))).drop()
             checker.error_expr(node)
         },
     }
@@ -171,11 +165,11 @@ local fn library_variable(checker: &mut Checker, def: DefId, node: NodeId) -> Ex
     let signature = signature(&mut checker.names, def) catch _ { return checker.error_expr(node) }
     if checker.walk.unsafe_depth == 0 {
         let at = checker.names.at(node)
-        checker.names.error(SemaError.Check(CheckError.UnsafeVariable(at))).drop()
+        checker.names.error(.Check(.UnsafeVariable(at))).drop()
     }
     let call = Expr.Call(callee: def, generics: NO_ARGS, args: no_ids())
     let address = checker.push(call, signature.ret, node)
-    checker.push(Expr.Deref(address), checker.names.program.pointee(signature.ret), node)
+    checker.push(.Deref(address), checker.names.program.pointee(signature.ret), node)
 }
 
 /// What an expression refers to through every reference, and itself where it is none.
@@ -186,7 +180,7 @@ local fn through_references(checker: &mut Checker, mut expr: ExprId) -> ExprId {
             .Ref(pointee:, ..) => pointee,
             _ => return expr,
         }
-        expr = checker.push(Expr.Deref(expr), pointee, checker.node(expr))
+        expr = checker.push(.Deref(expr), pointee, checker.node(expr))
     }
 }
 
@@ -201,7 +195,7 @@ local fn boxed(checker: &Checker, ty: TyId) -> Option<Boxed> {
         _ => return None,
     }
     let args = &checker.names.program.types.args[args]
-    if args.len() != 2 || checker.names.program.lang.get(LangItem.Box) != Some(def) {
+    if args.len() != 2 || checker.names.program.lang.get(.Box) != Some(def) {
         return None
     }
     match args[0], args[1] {
@@ -214,7 +208,7 @@ local fn boxed(checker: &Checker, ty: TyId) -> Option<Boxed> {
 /// library's `box_get`, which [`changeable`] turns into `box_get_mut`'s
 /// where the value is changed.
 local fn box_get(checker: &mut Checker, expr: ExprId) -> Option<ExprId> {
-    let def = checker.names.program.lang.get(LangItem.BoxGet)?
+    let def = checker.names.program.lang.get(.BoxGet)?
     let ty = checker.ty(expr)
     let ty = behind_references(checker, ty)
     boxed(checker, ty)?.drop()
@@ -227,13 +221,13 @@ local fn box_get(checker: &mut Checker, expr: ExprId) -> Option<ExprId> {
     let lent = borrowed(checker, place)
     // Its bounds are those of the type of the `Box`, held where that is written.
     let call = call_of_bounds_met(checker, def, &args, &[lent], checker.node(expr))
-    checker.body.lendings.insert(call, Lending.Box).drop()
+    checker.body.lendings.insert(call, .Box).drop()
     Some(call)
 }
 
 /// [`box_get`], but in the module of `Box`, whose code names its fields.
 fn value_of_box(checker: &mut Checker, expr: ExprId) -> Option<ExprId> {
-    let def = checker.names.program.lang.get(LangItem.Box)?
+    let def = checker.names.program.lang.get(.Box)?
     if checker.names.program.defs[def].module == checker.names.scope.module {
         return None
     }
@@ -260,7 +254,7 @@ local fn fn_field(checker: &mut Checker, base: ExprId, name: TokenId) -> Option<
         .Adt(def:, args:) => (def:, args:),
         _ => return None,
     }
-    let is_struct = checker.names.program.defs[def].kind == DefKind.Struct
+    let is_struct = checker.names.program.defs[def].kind == .Struct
     if !is_struct ||
             is_derived(checker.names.program, def) && !is_concrete(checker.names.program, ty) {
         return None
@@ -298,7 +292,7 @@ local fn changeable(checker: &mut Checker, place: ExprId, change: Change) {
 /// Reports, at `at`, what `holder` or a part of it, a `&mut`, leads to and is lent as
 /// `&mut`, where a `&` stands on the way.
 local fn changeable_through(checker: &mut Checker, holder: ExprId, at: Location) {
-    changeable_from(checker, holder, Change.Borrow, true, at)
+    changeable_from(checker, holder, .Borrow, true, at)
 }
 
 /// [`changeable`] from `expr` on. Past a `&mut`, `is_through_mut`, only
@@ -318,11 +312,11 @@ fn changeable_from(
             .Deref(reference) => {
                 if lent_mut(checker, reference) is Some((place: base, of:)) {
                     // What is indexed, or the `Box`, is lent, and needs to be no place of its own.
-                    if change == Change.Assign {
-                        change = Change.Borrow
+                    if change == .Assign {
+                        change = .Borrow
                     }
                     // An `index_mut` may change what it is lent, where `box_get_mut` reads it.
-                    if of == Lending.Index {
+                    if of == .Index {
                         is_through_mut = false
                     }
                     expr = base
@@ -331,31 +325,30 @@ fn changeable_from(
                 let ty = checker.ty(reference)
                 let (through:, mutability:) = match checker.kind(ty) {
                     .Ref(mutability:, ..) => (through: Through.Reference, mutability:),
-                    .Ptr(mutability:, ..) => (through: Through.Pointer, mutability:),
+                    .Ptr(mutability:, ..) => (through: .Pointer, mutability:),
                     // Its type was not known yet where it was read, and what asked for it
                     // since is reported.
                     .Error => return,
                     _ => panic("only a reference and a pointer are read through"),
                 }
-                if mutability == Mutability.Shared {
+                if mutability == .Shared {
                     let named = match checker.body.hir.exprs[reference] {
                         .Call(callee:, ..) if checker.names.program.defs[callee].kind ==
-                                DefKind.ExternLet => Some(callee),
+                                .ExternLet => Some(callee),
                         _ => None,
                     }
                     checker.names
                         .error(match change {
                             .Assign | .Borrow if named is Some(declared) =>
-                                SemaError.Place(PlaceError.LibraryLet(at:, declared:)),
-                            .Run => SemaError.Place(PlaceError.RunBehindShared(at)),
-                            .Assign | .Borrow =>
-                                SemaError.Place(PlaceError.BehindShared(through:, at:)),
+                                .Place(.LibraryLet(at:, declared:)),
+                            .Run => .Place(.RunBehindShared(at)),
+                            .Assign | .Borrow => .Place(.BehindShared(through:, at:)),
                         })
                         .drop()
                     return
                 }
                 // A `*mut` is copied out of whatever holds it, a `&` too.
-                if through == Through.Pointer {
+                if through == .Pointer {
                     return
                 }
                 is_through_mut = true
@@ -364,9 +357,7 @@ fn changeable_from(
             .Binding(binding) => {
                 if is_guarded(checker, binding) {
                     let name = checker.body.hir.bindings[binding].name
-                    checker.names
-                        .error(SemaError.Pattern(PatternError.GuardChanges(name:, at:)))
-                        .drop()
+                    checker.names.error(.Pattern(.GuardChanges(name:, at:))).drop()
                     return
                 }
                 // What a `&mut` a closure captures refers to is changed through it.
@@ -379,13 +370,11 @@ fn changeable_from(
             _ => {
                 if !is_through_mut && is_comptime(checker, expr) {
                     let at = checker.names.at(checker.node(expr))
-                    checker.names
-                        .error(SemaError.Comptime(ComptimeError.ComptimeChanged(at)))
-                        .drop()
+                    checker.names.error(.Comptime(.ComptimeChanged(at))).drop()
                     return
                 }
-                if change == Change.Assign && !is_through_mut {
-                    checker.names.error(SemaError.Place(PlaceError.NotAPlace(at))).drop()
+                if change == .Assign && !is_through_mut {
+                    checker.names.error(.Place(.NotAPlace(at))).drop()
                 }
                 return
             },
@@ -394,10 +383,10 @@ fn changeable_from(
     let binding = changed else { panic("the loop ends at a binding") }
     capture_changed(checker, binding, at)
     let Binding(name:, mutability:, ..) = checker.body.hir.bindings[binding]
-    if mutability == Mutability.Shared && change != Change.Run {
+    if mutability == .Shared && change != .Run {
         let declared = checker.body.hir.binding_tokens[binding.index()]
         let declared = checker.names.at_token(declared)
-        checker.names.error(SemaError.Place(PlaceError.NotMutable(name:, at:, declared:))).drop()
+        checker.names.error(.Place(.NotMutable(name:, at:, declared:))).drop()
     }
 }
 
@@ -428,14 +417,14 @@ local fn field(
     }
     if module_before_dot(checker, base) is Some(module) {
         return match checker.names.member(module, name) {
-            Ok(def) => named_value(checker, Named.Def(def), node, expect),
+            Ok(def) => named_value(checker, .Def(def), node, expect),
             Err(_) => checker.error_expr(node),
         }
     }
     if checker.names.token_kind(name) is .KwDrop | .KwMove {
         let word = checker.names.symbol(name)
         let at = checker.names.at(node)
-        checker.names.error(SemaError.Place(PlaceError.EndUncalled(word:, at:))).drop()
+        checker.names.error(.Place(.EndUncalled(word:, at:))).drop()
         return checker.error_expr(node)
     }
     // `Shape.Empty`, a variant with no fields.
@@ -450,29 +439,29 @@ local fn field(
                 .Struct => {
                     let at = checker.names.at_token(name)
                     let of = FieldsOwner.Def(def)
-                    checker.names.error(SemaError.Check(CheckError.NoConstant(of:, at:))).drop()
+                    checker.names.error(.Check(.NoConstant(of:, at:))).drop()
                     checker.error_expr(node)
                 },
                 // An operation is called, and is no value, where the effect alone is one.
                 .Effect => {
-                    checker.expected(Expected.Value, base)
+                    checker.expected(.Value, base)
                     checker.error_expr(node)
                 },
                 // A function's name is a closure, which has no fields.
                 _ => {
-                    let base = named_value(checker, Named.Def(def), base, Expect.Anything)
+                    let base = named_value(checker, .Def(def), base, .Anything)
                     let name = checker.field_name(name)
                     field_of(checker, base, name, node)
                 },
             },
             Ok(named) => {
-                named_value(checker, named, base, Expect.Anything).drop()
+                named_value(checker, named, base, .Anything).drop()
                 checker.error_expr(node)
             },
             Err(_) => checker.error_expr(node),
         }
     }
-    let base = place(checker, base, Expect.Anything)
+    let base = place(checker, base, .Anything)
     let name = checker.field_name(name)
     field_of(checker, base, name, node)
 }
@@ -492,20 +481,20 @@ local fn field_of(
     let base = through_references(checker, base)
     let ty = known(checker, checker.body.hir.tys[base], checker.node(base))
     let of = match checker.kind(ty) {
-        .Adt(def:, args:) if checker.names.program.defs[def].kind == DefKind.Struct =>
+        .Adt(def:, args:) if checker.names.program.defs[def].kind == .Struct =>
             struct_fields(checker, def, args, node) catch _ { return checker.error_expr(node) },
-        .Tuple(..) => FieldsOf.Tuple(ty),
+        .Tuple(..) => .Tuple(ty),
         .Error => return checker.error_expr(node),
         _ => {
             let of = FieldsOwner.of_ty(checker.names.program, ty)
             let FieldName(symbol:, at:, ..) = name
-            checker.names.error(SemaError.Check(CheckError.NoField(of:, name: symbol, at:))).drop()
+            checker.names.error(.Check(.NoField(of:, name: symbol, at:))).drop()
             return checker.error_expr(node)
         },
     }
     let field = field_position(checker, of, name) catch _ { return checker.error_expr(node) }
     let ty = field_visible_ty(checker, of, field, name) catch _ { return checker.error_expr(node) }
-    checker.push(Expr.Field(base:, field:), ty, node)
+    checker.push(.Field(base:, field:), ty, node)
 }
 
 /// `base[index]` or `base[start..end]`, where `base` is a value: a value of an array or
@@ -516,20 +505,20 @@ local fn index(checker: &mut Checker, base: NodeId, arg: NodeId, node: NodeId) -
         match named {
             Ok(_) => {
                 let at = checker.names.at(node)
-                checker.names.error(SemaError.Resolve(ResolveError.TypesInBrackets(at))).drop()
+                checker.names.error(.Resolve(.TypesInBrackets(at))).drop()
             },
             Err(_) => { },
         }
         return checker.error_expr(node)
     }
-    mut base = place(checker, base, Expect.Anything)
+    mut base = place(checker, base, .Anything)
     loop {
         let value = box_get(checker, base) else { break }
         base = value
     }
     let base = through_references(checker, base)
     let node_of_base = checker.node(base)
-    let ty = known_for(checker, checker.body.hir.tys[base], Some(LangItem.Index), node_of_base)
+    let ty = known_for(checker, checker.body.hir.tys[base], Some(.Index), node_of_base)
     let usize_ty = checker.usize_ty
     if ty == checker.error {
         return checker.error_expr(node)
@@ -542,25 +531,25 @@ local fn index(checker: &mut Checker, base: NodeId, arg: NodeId, node: NodeId) -
         .StrTy => if is_range {
             ty
         } else {
-            checker.names.error(SemaError.Check(CheckError.NotIndexable(ty:, at:))).drop()
+            checker.names.error(.Check(.NotIndexable(ty:, at:))).drop()
             return checker.error_expr(node)
         },
         _ => if !is_builtin_operand(checker, ty) {
             return index_trait(checker, base, arg, node)
         } else {
-            checker.names.error(SemaError.Check(CheckError.NotIndexable(ty:, at:))).drop()
+            checker.names.error(.Check(.NotIndexable(ty:, at:))).drop()
             return checker.error_expr(node)
         },
     }
     match checker.names.node(arg) {
         .Range(start:, end:, limits:) => {
-            let start = start.map(|start| checker.expr(start, Expect.Ty(usize_ty)))
-            let end = end.map(|end| checker.expr(end, Expect.Ty(usize_ty)))
-            let slice = if elem == ty { ty } else { checker.names.intern(TyKind.Slice(elem)) }
-            return checker.push(Expr.Slice(base:, start:, end:, limits:), slice, node)
+            let start = start.map(|start| checker.expr(start, .Ty(usize_ty)))
+            let end = end.map(|end| checker.expr(end, .Ty(usize_ty)))
+            let slice = if elem == ty { ty } else { checker.names.intern(.Slice(elem)) }
+            return checker.push(.Slice(base:, start:, end:, limits:), slice, node)
         },
         _ => { },
     }
-    let index = checker.expr(arg, Expect.Ty(usize_ty))
-    checker.push(Expr.Index(base:, index:), elem, node)
+    let index = checker.expr(arg, .Ty(usize_ty))
+    checker.push(.Index(base:, index:), elem, node)
 }

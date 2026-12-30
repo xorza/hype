@@ -1,9 +1,8 @@
 //! What tells on Windows that a socket has something to read or room to write.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 use tasks.operation.Operation
 use tasks.source.{Side, Source}
 

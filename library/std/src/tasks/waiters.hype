@@ -73,10 +73,10 @@ impl<T> Waiters<T> {
     pub unsafe fn poll(self: &mut Self, waiter: *mut Waiter<T>) -> Waited {
         unsafe {
             if (*waiter).is_done {
-                return Waited.Done
+                return .Done
             }
             if !Task.is_stopped((*waiter).task) {
-                return Waited.NotYet
+                return .NotYet
             }
             self.remove(waiter)
             Waited.Stopped

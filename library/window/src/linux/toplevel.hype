@@ -1,10 +1,9 @@
 //! One window, by its objects of Wayland.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.cmp.max
 use core.target
-use core.target.Os
 use cursor.Cursor
 use linux.bar_look.{Abilities, BAR_HEIGHT}
 use linux.globals.Globals
@@ -113,7 +112,7 @@ impl Toplevel {
                 listener:,
                 shared: SharedSurface.new(display, surface),
                 surface:,
-                cursor: Cursor.Default,
+                cursor: .Default,
                 takes_files: options.takes_files,
                 text_area: None,
                 xdg_surface:,
@@ -325,7 +324,7 @@ impl Toplevel {
 
     pub fn zone_of(self: &Self, surface: WlSurface) -> Option<Zone> {
         if self.surface.is_same(surface) {
-            return Some(Zone.Content)
+            return Some(.Content)
         }
         match &self.bar {
             Some(bar) => bar.zone_of(surface),
@@ -357,7 +356,7 @@ impl Toplevel {
     pub fn cursor_at(self: &Self, zone: Zone, place: Place) -> Cursor {
         match &self.bar {
             Some(bar) => bar.cursor(zone, place),
-            None => Cursor.Default,
+            None => .Default,
         }
     }
 

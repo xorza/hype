@@ -8,8 +8,7 @@ use manifest.package_option.SetOptions
 use packages.listed_fs.ListedFs
 use packages.made_key.{Key, KeyWriter}
 use packages.package_graph.PackageGraph
-use packages.package_texts.{PackageTexts, TextOf}
-use packages.reader.Reader
+use packages.package_texts.PackageTexts
 use source.source_file.SourceFile
 use std.clock.Clock
 use std.env.Env
@@ -74,7 +73,7 @@ impl PackageKeys {
 
 /// Where among `texts` the package of a node is.
 fn place_of(texts: &PackageTexts, node: usize) -> usize {
-    texts.packages.iter().position(|package| package.of == TextOf.Node(node)) else {
+    texts.packages.iter().position(|package| package.of == .Node(node)) else {
         panic("what is needed is read")
     }
 }
@@ -114,7 +113,7 @@ impl Keying {
             keys: Vec.filled(heap, texts.packages.len(), None),
         )
         // That of `std` is made of `core`'s.
-        for library in &[Library.Core, Library.Std] {
+        for library in &[Library.Core, .Std] {
             let of = texts.packages.iter().position(|one| one.library(graph) == Some(*library))
             if of is Some(place) {
                 let key = keying.key(place)
@@ -410,11 +409,9 @@ fn keyed{Clock, Env, Out, Processes, Threads}(
     let files = ListedFs.new(heap, "/", &listed)
     mut found = Map<String, Key>.new(heap)
     with Fs = &files {
-        mut graph = PackageGraph.asked{Fs}(
-            heap,
-            &join(heap, folder, asked),
-            Reader.Command,
-        ) catch _ { panic("each is read") }
+        mut graph = PackageGraph.asked{Fs}(heap, &join(heap, folder, asked), .Command) catch _ {
+            panic("each is read")
+        }
         let texts = PackageTexts.read{Clock, Env, Fs, Out, Processes}(heap, &mut graph) catch _ {
             panic("each is read")
         }
@@ -550,8 +547,8 @@ test "a key is another where anything that a check of its package reads is" fn{
     for other in &[
         BuildOf(compiler: Array.filled(2), target: x86, tests: None),
         BuildOf(compiler: Array.filled(1), target: arm, tests: None),
-        BuildOf(compiler: Array.filled(1), target: x86, tests: Some(TestKind.Test)),
-        BuildOf(compiler: Array.filled(1), target: x86, tests: Some(TestKind.Bench)),
+        BuildOf(compiler: Array.filled(1), target: x86, tests: Some(.Test)),
+        BuildOf(compiler: Array.filled(1), target: x86, tests: Some(.Bench)),
     ] {
         for (key: name, value: key) in &keyed(heap, &FILES, "a", "app", "", "", "", *other) {
             assert(first.get(name.as_str()) != Some(key))

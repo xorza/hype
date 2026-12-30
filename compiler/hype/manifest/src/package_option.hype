@@ -44,7 +44,7 @@ impl Entry for PackageOption {
             _ => false,
         }
         if !is_value {
-            reader.expected(Form.OptionValue, value)
+            reader.expected(.OptionValue, value)
             return None
         }
         Some(PackageOption(name:, at: field.name_at, field: field.field, written:))

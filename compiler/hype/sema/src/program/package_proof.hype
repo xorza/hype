@@ -4,7 +4,7 @@ use drive.{check, check_more, check_proven}
 use program.Program
 use program.effect_packages.EffectUse
 use program.kept_bodies.KeptBodies
-use program.package.{BodiesKnown, PackageId, Proven, Role}
+use program.package.{PackageId, Proven}
 use program.tests.{add_package, dependent_program, empty_program, rendered}
 use source.location.Location
 use source.source_file.{FileId, file_of}
@@ -30,7 +30,7 @@ export struct ProvenEffect { export name: String, export at: Location }
 export fn prove(program: &mut Program, proof: PackageProof) {
     let PackageProof(package:, effects:, bodies:) = proof.move()
     let proven = Proven(is_started: false, is_checked_too: false)
-    program.sources.packages[package].bodies = BodiesKnown.Proven(proven)
+    program.sources.packages[package].bodies = .Proven(proven)
     if program.editor is None &&
             !program.sources.is_ambiguous &&
             KeptBodies.new(program.heap, bodies.move()) is Some(bodies) {
@@ -98,7 +98,7 @@ export fn proofs(program: &Program) -> Vec<PackageProof> {
     }
     mut right = Set<PackageId>.new(program.heap)
     for package in program.sources.packages.ids() {
-        if program.sources.packages[package].bodies == BodiesKnown.Passed &&
+        if program.sources.packages[package].bodies == .Passed &&
                 !wrong.contains(&package) &&
                 !program.frames.is_left_out(package) {
             right.insert(package).drop()
@@ -178,7 +178,7 @@ fn three_packages(
     far: &Str,
 ) -> (program: Program, near: PackageId, far: PackageId) {
     (mut program:, package: let near) = dependent_program(heap, main, near)
-    let far_id = add_package(&mut program, "Package(name: \"test.far\")", Role.Dependency)
+    let far_id = add_package(&mut program, "Package(name: \"test.far\")", .Dependency)
     let name = program.symbols.intern("far")
     program.add_dependency(near, name, far_id)
     program.add_module(far_id, &["far"], file_of(heap, "far/src/far.hype", far)).drop()
@@ -367,7 +367,7 @@ test "a package known to be right has what it starts at made where an executable
         }
         let is_started = *starts || *starts_after
         let proven = Proven(is_started:, is_checked_too: *checks)
-        assert(program.sources.packages[package].bodies == BodiesKnown.Proven(proven))
+        assert(program.sources.packages[package].bodies == .Proven(proven))
         check(&mut program)
         assert(program.is_sound())
         assert((program.entry(package) is Some(_)) == (is_started || *checks))
@@ -382,7 +382,7 @@ test "a body that is kept is taken where each package has a name of its own" fn(
     ] {
         (mut program:, let package:) = dependent_program(heap, "fn main() { }", "fn near() { }")
         let manifest = String.from(heap, "Package(name: \"${other}\")")
-        add_package(&mut program, &manifest, Role.Dependency).drop()
+        add_package(&mut program, &manifest, .Dependency).drop()
         // The head of the bodies of a package that has none.
         let bodies = Vec.filled(heap, 12, 0_u8)
         prove(&mut program, PackageProof(package:, effects: Vec.new(heap), bodies: bodies.move()))
@@ -399,8 +399,8 @@ test "a dependency with a syntax error is not found right, though an editor has 
     ] {
         let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
         mut program = Program.for_editor(heap, target, None)
-        let root = add_package(&mut program, "Package(name: \"test.program\")", Role.Built)
-        let near = add_package(&mut program, "Package(name: \"test.lib\")", Role.Dependency)
+        let root = add_package(&mut program, "Package(name: \"test.program\")", .Built)
+        let near = add_package(&mut program, "Package(name: \"test.lib\")", .Dependency)
         let name = program.symbols.intern("lib")
         program.add_dependency(root, name, near)
         let main = file_of(heap, "src/main.hype", "use lib.lib.near\nfn main() { near() }")

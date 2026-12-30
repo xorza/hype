@@ -168,7 +168,7 @@ impl Encoding {
         let high = (reg >> 3 ^ 1) << 7
         let long: u8 = if size.is_long() { 1 } else { 0 }
         let rest = (15 - second) << 3 | long << 2 | of.prefix.number()
-        if of.table == Table.X0f && !size.is_wide() && index < 8 && rm < 8 {
+        if of.table == .X0f && !size.is_wide() && index < 8 && rm < 8 {
             self.byte(0xc5)
             self.byte(high | rest)
             return
@@ -187,11 +187,11 @@ impl Encoding {
 
     /// The opcode of the byte form is one less than that of the other widths.
     local fn sized_mem(self: &mut Self, width: Width, byte: u8, reg: Reg, at: Address) {
-        if width == Width.H {
+        if width == .H {
             self.byte(0x66)
         }
-        self.rex_at(width == Width.X, reg.number, at, width == Width.B)
-        self.byte(if width == Width.B { byte } else { byte + 1 })
+        self.rex_at(width == .X, reg.number, at, width == .B)
+        self.byte(if width == .B { byte } else { byte + 1 })
         self.indirect(reg.number, at)
     }
 

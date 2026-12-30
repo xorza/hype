@@ -2,7 +2,6 @@
 
 use certificate_error.CertificateError
 use core.target
-use core.target.Os
 use server_name.ServerName
 use std.clock.Duration
 use std.time.Time
@@ -10,11 +9,11 @@ use verification.{apple, windows}
 use webpki.end_entity.EndEntityCert
 
 /// Whether the system has a judgement of its own. A Linux has only a list of authorities.
-pub comptime IS_ASKED: bool = target.os != Os.Linux
+pub comptime IS_ASKED: bool = target.os != .Linux
 
 /// Writes the number of an error as the system's documents do: in base 16 for Windows, whose errors are negative else.
 pub fn write_code(code: i32, out: &mut Writer) {
-    if target.os == Os.Windows {
+    if target.os == .Windows {
         out.write("0x${u32.wrapping_from(code):x}")
     } else {
         out.write("${code}")

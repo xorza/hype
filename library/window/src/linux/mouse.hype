@@ -1,9 +1,8 @@
 //! The pointer of a seat, whether a mouse or a touchpad moves it.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
 use cursor.Cursor
 use inbox.Inbox
 use linux.globals.Globals
@@ -67,14 +66,14 @@ impl Mouse {
                     let place = Place(x: surface_x, y: surface_y)
                     self.over = Some(Over(window: windows[at].id, zone:, place:, serial:))
                     // What it looks like in a window is for the program to say, once for all of it.
-                    if zone == Zone.Content {
+                    if zone == .Content {
                         unsafe { self.show(windows[at].cursor) }
                     }
                     self.move_to(place, windows, inbox)
                 },
             .Leave(..) => {
                 if self.over is Some(over) {
-                    if over.zone == Zone.Content {
+                    if over.zone == .Content {
                         inbox.mouse.leave(over.window, &mut inbox.events)
                     } else if with_id(windows, over.window) is Some(window) {
                         window.hover(None, inbox.news_mut(over.window))
@@ -87,7 +86,7 @@ impl Mouse {
             .Button(serial:, time:, button:, state:) => if self.over is Some(over) {
                 let is_down = state == WL_POINTER_BUTTON_STATE_PRESSED
                 let button = button_of(button)
-                if over.zone == Zone.Content {
+                if over.zone == .Content {
                     inbox.mouse.press(over.window, button, is_down, &mut inbox.events)
                 } else if with_id(windows, over.window) is Some(window) {
                     let press = Press(
@@ -113,7 +112,7 @@ impl Mouse {
             .Frame => {
                 // Over a title bar it scrolls nothing.
                 let by = self.scrolled.take()
-                if self.over is Some(over) && over.zone == Zone.Content && by is Some(by) {
+                if self.over is Some(over) && over.zone == .Content && by is Some(by) {
                     inbox.mouse.scroll(over.window, by, &mut inbox.events)
                 }
             },
@@ -124,7 +123,7 @@ impl Mouse {
     fn move_to(self: &mut Self, place: Place, windows: &mut [Toplevel], inbox: &mut Inbox) {
         let Over(window: id, zone:, serial:, ..) = self.over else { return }
         self.over = Some(Over(window: id, zone:, place:, serial:))
-        if zone == Zone.Content {
+        if zone == .Content {
             inbox.mouse.move_to(id, place, &mut inbox.events).drop()
         } else if with_id(windows, id) is Some(window) {
             window.hover(Some((zone:, place:)), inbox.news_mut(id))
@@ -149,7 +148,7 @@ impl Mouse {
 
     /// Has the pointer look like `cursor`, where it is over `window`.
     pub unsafe fn set_cursor(self: &Self, window: WindowId, cursor: Cursor) {
-        if self.over is Some(over) && over.window == window && over.zone == Zone.Content {
+        if self.over is Some(over) && over.window == window && over.zone == .Content {
             unsafe { self.show(cursor) }
         }
     }
@@ -183,9 +182,9 @@ impl Scrolled {
         let Scrolled(points:, parts:) = *self
         *self = Scrolled()
         if parts.x != 0 || parts.y != 0 {
-            Some(Scroll.Notches(x: f64.from(parts.x) / 120.0, y: f64.from(parts.y) / 120.0))
+            Some(.Notches(x: f64.from(parts.x) / 120.0, y: f64.from(parts.y) / 120.0))
         } else if points.x != 0.0 || points.y != 0.0 {
-            Some(Scroll.Points(x: points.x, y: points.y))
+            Some(.Points(x: points.x, y: points.y))
         } else {
             None
         }
@@ -195,14 +194,14 @@ impl Scrolled {
 /// The button by its number in `linux/input-event-codes.h`. Mice say the two at the side by one pair of numbers or the other.
 fn button_of(number: u32) -> Button {
     match number {
-        0x110 => Button.Left,
-        0x111 => Button.Right,
-        0x112 => Button.Middle,
-        0x113 => Button.Back,
-        0x114 => Button.Forward,
-        0x115 => Button.Forward,
-        0x116 => Button.Back,
-        _ => Button.Other(number),
+        0x110 => .Left,
+        0x111 => .Right,
+        0x112 => .Middle,
+        0x113 => .Back,
+        0x114 => .Forward,
+        0x115 => .Forward,
+        0x116 => .Back,
+        _ => .Other(number),
     }
 }
 

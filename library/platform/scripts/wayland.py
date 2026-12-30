@@ -198,7 +198,7 @@ def events(name, interface, interface_events, listed):
             if reader == "as_object":
                 value = f"match arguments.add({nth}).read().as_optional_mut() {{ Some(proxy) => Some({kind[7:-1]}(proxy:)), None => None }}"
             values.append(value if len(fields) == 1 else f"{field}: {value}")
-        made = f"{camel(name)}Event.{camel(event.name)}" + (f"({', '.join(values)})" if fields else "")
+        made = f".{camel(event.name)}" + (f"({', '.join(values)})" if fields else "")
         arms.append(f"                {event.opcode} => {made},\n")
     return (
         f"@derive(Copy)\nexport enum {camel(name)}Event {{\n{''.join(variants)}}}\n\n"
@@ -225,10 +225,9 @@ HEAD = """\
 //!
 //! Written by `scripts/wayland.py`, which says what is taken: not to be changed by hand.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
 use linux.wayland.{{WL_MARSHAL_FLAG_DESTROY, interface, made, message, some, to_fixed}}
 use linux.wayland.{{wl_argument, wl_array, wl_interface, wl_message}}
 use linux.wayland.{{wl_proxy_destroy, wl_proxy_get_version, wl_proxy_marshal_flags}}
@@ -284,7 +283,7 @@ def main():
         text += events(name, interface, known, listed)
         if known:
             kinds.append(f"    {type_}(object: {type_}, event: {type_}Event),\n")
-            reads.append(f"                {nth} => Event.{type_}(object: {type_}(proxy:), event: {type_}Event.read(opcode, arguments)),\n")
+            reads.append(f"                {nth} => .{type_}(object: {type_}(proxy:), event: {type_}Event.read(opcode, arguments)),\n")
     text += (
         "/// An object of the protocols.\n"
         "export trait Object: Copy {\n"

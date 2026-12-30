@@ -77,8 +77,8 @@ impl Cases {
             seed: Some(seed),
             next:,
             end:,
-            of_values: Numbers.new(Source.Drawn(of_values.move())),
-            of_test: Numbers.new(Source.Endless(of_test.move())),
+            of_values: Numbers.new(.Drawn(of_values.move())),
+            of_test: Numbers.new(.Endless(of_test.move())),
             is_told: end - next == 1,
         )
     }
@@ -122,8 +122,8 @@ fn next_case(cases: &mut Cases) -> bool {
     }
     if cases.seed is Some(seed) {
         let CaseNumbers(of_values:, of_test:) = CaseNumbers.new(seed, cases.next)
-        cases.of_values = Numbers.new(Source.Drawn(of_values.move()))
-        cases.of_test = Numbers.new(Source.Endless(of_test.move()))
+        cases.of_values = Numbers.new(.Drawn(of_values.move()))
+        cases.of_test = Numbers.new(.Endless(of_test.move()))
     }
     cases.next += 1
     true
@@ -191,10 +191,7 @@ fn handed(heap: Heap) -> (of_values: Numbers, of_test: Numbers) {
     let count = usize.from(own)
     let of_test = Vec.from_slice(heap, &words[count..])
     words.truncate(count)
-    (
-        of_values: Numbers.new(Source.Handed(words.move())),
-        of_test: Numbers.new(Source.Handed(of_test.move())),
-    )
+    (of_values: Numbers.new(.Handed(words.move())), of_test: Numbers.new(.Handed(of_test.move())))
 }
 
 fn argument(at: usize) -> &Str {
@@ -235,8 +232,8 @@ test "zeros come after the numbers of a value" fn(heap: Heap) {
         seed: None,
         next: 0,
         end: 1,
-        of_values: Numbers.new(Source.Handed(words.move())),
-        of_test: Numbers.new(Source.Handed(Vec.from(heap, [7]))),
+        of_values: Numbers.new(.Handed(words.move())),
+        of_test: Numbers.new(.Handed(Vec.from(heap, [7]))),
         is_told: false,
     )
     let list: Vec<bool> = made_value(heap, "a", &cases)

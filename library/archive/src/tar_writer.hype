@@ -1,7 +1,7 @@
 use entry.{Entry, is_ascii}
 use std.time.Time
 use tar.extended.write_line
-use tar.head.{BLOCK, Head, Kind, More, filling_of}
+use tar.head.{BLOCK, Head, Kind, filling_of}
 
 /// Writes a tar as POSIX has it, which every program reads. The same entries give the same bytes, as nothing is said of who made it, where or when.
 export struct TarWriter { heap: Heap, out: Vec<u8> }
@@ -21,9 +21,9 @@ impl TarWriter {
         assert(entry.kind is .File || bytes.is_empty())
         let (kind:, link:) = match &entry.kind {
             .File => (kind: Kind.File, link: ""),
-            .Folder => (kind: Kind.Folder, link: ""),
-            .Link(to) => (kind: Kind.Link, link: to),
-            .SameAs(name) => (kind: Kind.SameAs, link: name),
+            .Folder => (kind: .Folder, link: ""),
+            .Link(to) => (kind: .Link, link: to),
+            .SameAs(name) => (kind: .SameAs, link: name),
         }
         mut name = String.from(self.heap, entry.name.as_str())
         assert(!name.is_empty())
@@ -42,7 +42,7 @@ impl TarWriter {
         if !lines.is_empty() {
             self.put(
                 Head(
-                    kind: Kind.More(More.Lines),
+                    kind: .More(.Lines),
                     name: cut(self.heap, "././@PaxHeader"),
                     link: Vec.new(self.heap),
                     size: u64.from(lines.len()),

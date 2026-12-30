@@ -4,7 +4,7 @@ use ide.colors.{NameColor, NameKind}
 use ide.hints.Hint
 use position.{Encoding, Position, position, units}
 use serial.encode.Encode
-use serial.name.{JsonNames, JsonOmit, Spelling}
+use serial.name.{JsonNames, JsonOmit}
 use source.source_file.SourceFile
 use told.text_of
 
@@ -48,7 +48,7 @@ fn token_type(kind: NameKind) -> &Str {
 pub struct SemanticTokensOptions { legend: SemanticTokensLegend, full: bool }
 
 @derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 struct SemanticTokensLegend { token_types: &[&Str], token_modifiers: &[&Str] }
 
 pub comptime COLOR_OPTIONS: SemanticTokensOptions = SemanticTokensOptions(
@@ -86,7 +86,7 @@ pub fn drawn_colors(
         if color.is_declaration {
             modifiers += 1
         }
-        if color.kind == NameKind.Constant {
+        if color.kind == .Constant {
             modifiers += 2
         }
         if color.is_deprecated {

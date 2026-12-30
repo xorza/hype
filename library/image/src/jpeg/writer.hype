@@ -1,6 +1,6 @@
 use core.cmp.{max, min}
 use core.simd.Simd
-use image.{Channels, Image}
+use image.Image
 use image_error.UnwritableError
 use jpeg.bit_writer.BitWriter
 use jpeg.code_maker.MadeCodes
@@ -40,12 +40,12 @@ pub fn write_file(heap: Heap, image: &Image, quality: u8) -> Result<Vec<u8>, Unw
     assert(quality >= 1)
     assert(quality <= 100)
     if image.width() > 0xffff || image.height() > 0xffff {
-        fail UnwritableError.TooLarge
+        fail .TooLarge
     }
     if image.channels().has_alpha() && !is_opaque(image) {
-        fail UnwritableError.HasAlpha
+        fail .HasAlpha
     }
-    let is_gray = image.channels() == Channels.Gray || image.channels() == Channels.GrayAlpha
+    let is_gray = image.channels() == .Gray || image.channels() == .GrayAlpha
     let count = if is_gray { 1_u8 } else { 3 }
     let is_halved = !is_gray && quality < FULL_FROM
     let tables = if is_gray { 1_usize } else { 2 }
@@ -57,7 +57,7 @@ pub fn write_file(heap: Heap, image: &Image, quality: u8) -> Result<Vec<u8>, Unw
         // Which is what one that says nothing is taken for.
         .Unsaid | .Srgb => (),
         .Profile(icc) => put_profile(&mut file, icc)?,
-        .Coded(_) | .Gamma(_) => fail UnwritableError.Color,
+        .Coded(_) | .Gamma(_) => fail .Color,
     }
     mut shares = Array<Shares, 2>.filled(Array.filled(0.0))
     for nth in 0..tables {
@@ -114,7 +114,7 @@ fn put_segment(file: &mut Vec<u8>, marker: u8, parts: &[&[u8]]) {
 fn put_profile(file: &mut Vec<u8>, icc: &[u8]) -> Result<(), UnwritableError> {
     let count = (icc.len() + PROFILE_PART - 1) / PROFILE_PART
     if count > 255 {
-        fail UnwritableError.Color
+        fail .Color
     }
     for nth in 0..count {
         let part = &icc[nth * PROFILE_PART..min((nth + 1) * PROFILE_PART, icc.len())]

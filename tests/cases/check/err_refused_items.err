@@ -70,9 +70,9 @@ struct Late<A, B = i32, C> { a: A, b: B, c: C }
 src/main.hype:48:16: error: `Late` takes 3 generic arguments, and 1 is written
 fn late(value: Late<i32>) { }
                ^^^^^^^^^
-src/main.hype:51:22: error: `.first` leaves out the enum, as a pattern alone may: a value is written with it, as `Shape.Circle`
-fn spaced() -> i32 { .          first }
-                     ^^^^^^^^^^^^^^^^
+src/main.hype:51:29: error: `.first` names a variant of an enum, and its place takes `i32`
+fn spaced() -> i32 { return .          first }
+                            ^^^^^^^^^^^^^^^^
 src/main.hype:58:18: error: `Missing3` is not declared
 struct Sorted<T: Missing3> { value: T }
                  ^^^^^^^^

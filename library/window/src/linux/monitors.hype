@@ -1,9 +1,8 @@
 //! The outputs of a compositor.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
 use monitor.{Monitor, MonitorId}
 use platform.linux.system.text
 use platform.linux.wayland_protocol.{Object, WL_OUTPUT_MODE_CURRENT, WlOutput, WlOutputEvent}

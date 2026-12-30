@@ -21,16 +21,16 @@ impl Show for AddressError {
     }
 }
 
-comptime ANY: Ip = Ip.V6(Array.filled(0))
+comptime ANY: Ip = .V6(Array.filled(0))
 
 /// This machine, which no other reaches.
-local comptime LOCAL_V4: Ip = Ip.V4([127, 0, 0, 1])
-local comptime LOCAL_V6: Ip = Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+local comptime LOCAL_V4: Ip = .V4([127, 0, 0, 1])
+local comptime LOCAL_V6: Ip = .V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
 
 impl Ip {
     /// Whether it is no machine's: a listener there takes what comes to any address of this one.
     export fn is_any(self: Self) -> bool {
-        self == ANY || self == Ip.V4([0, 0, 0, 0])
+        self == ANY || self == .V4([0, 0, 0, 0])
     }
 
     fn of_text(text: &Str) -> Option<Ip> {
@@ -46,20 +46,20 @@ impl Ip {
             bytes[count] = u8.checked_from(parse_decimal(part)?)?
             count += 1
         }
-        if count == 4 { Some(Ip.V4(bytes)) } else { None }
+        if count == 4 { Some(.V4(bytes)) } else { None }
     }
 
     local fn family(self: Self) -> Family {
         match self {
-            .V4(_) => Family.V4,
-            .V6(_) => Family.V6,
+            .V4(_) => .V4,
+            .V6(_) => .V6,
         }
     }
 
     /// An IPv4 address as an IPv6 one, as a socket of both kinds has it.
     local fn wide(self: Self) -> Ip {
         match self {
-            .V4(b) => Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, b[0], b[1], b[2], b[3]]),
+            .V4(b) => .V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, b[0], b[1], b[2], b[3]]),
             .V6(_) => self,
         }
     }
@@ -150,7 +150,7 @@ fn parse_decimal(text: &Str) -> Option<u64> {
 fn parse_v6(text: &Str) -> Option<Ip> {
     mut bytes = Array<u8, 16>.filled(0)
     let (before: start, after: end) = text.split_once("::") else {
-        return if parse_groups(text, &mut bytes)? == 16 { Some(Ip.V6(bytes)) } else { None }
+        return if parse_groups(text, &mut bytes)? == 16 { Some(.V6(bytes)) } else { None }
     }
     // An IPv4 address stands at the very end alone.
     if start.contains(".") {
@@ -164,7 +164,7 @@ fn parse_v6(text: &Str) -> Option<Ip> {
         return None
     }
     bytes[16 - ended..].copy_from(&last[..ended])
-    Some(Ip.V6(bytes))
+    Some(.V6(bytes))
 }
 
 /// Writes groups of two bytes, of which the last two may be an IPv4 address, and gives how many bytes.
@@ -278,24 +278,24 @@ test "an address is written as RFC 5952 has it" fn(heap: Heap) {
                 String.from(heap, "[${*text}]:80").as_str(),
         )
     }
-    let port = Address(ip: Ip.V4([192, 0, 2, 255]), port: 65535)
+    let port = Address(ip: .V4([192, 0, 2, 255]), port: 65535)
     assert(String.from(heap, "${port}").as_str() == "192.0.2.255:65535")
 }
 
 test "an address of both kinds is the plain one" {
     let v4 = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 10, 0, 0, 7]
-    assert(Ip.V6(v4).plain() == Ip.V4([10, 0, 0, 7]))
+    assert(Ip.V6(v4).plain() == .V4([10, 0, 0, 7]))
     let other = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0xff, 0xff, 10, 0, 0, 7]
-    assert(Ip.V6(other).plain() == Ip.V6(other))
+    assert(Ip.V6(other).plain() == .V6(other))
     let local = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
-    assert(Ip.V6(local).plain() == Ip.V6(local))
+    assert(Ip.V6(local).plain() == .V6(local))
     assert(Address.any(1).ip.is_any())
     assert(Ip.V4([0, 0, 0, 0]).is_any())
     assert(!Address.local(1).ip.is_any())
     // Every address of the kind there, `::ffff:0.0.0.0`.
     let none = Address(ip: Ip.V4([0, 0, 0, 0]).wide(), port: 1)
     assert(none.reached() == Address.local(1))
-    assert(Address(ip: Ip.V6(v4), port: 1).reached().ip == Ip.V4([10, 0, 0, 7]))
+    assert(Address(ip: .V6(v4), port: 1).reached().ip == .V4([10, 0, 0, 7]))
 }
 
 test "a text is read as an address, or is none" fn(heap: Heap) {
@@ -351,7 +351,7 @@ test "an address with its port is what is written of it" fn(heap: Heap) {
         let address = Address.parse(*text) catch _ { panic("`${*text}` is an address") }
         assert(String.from(heap, "${address}").as_str() == *text)
     }
-    assert(Address.parse("[::ffff:10.0.0.7]:1") == Ok(Address(ip: Ip.V4([10, 0, 0, 7]), port: 1)))
+    assert(Address.parse("[::ffff:10.0.0.7]:1") == Ok(Address(ip: .V4([10, 0, 0, 7]), port: 1)))
     let bad = [
         "",
         ":80",
@@ -383,7 +383,7 @@ test "an address made anew is the same key" fn(heap: Heap) {
     ports.insert(Address.local(1), 7).drop()
     ports.insert(Address.any(1), 8).drop()
     ports.insert(Address.local(2), 9).drop()
-    assert(ports.get(&Address(ip: Ip.V4([127, 0, 0, 1]), port: 1)) == Some(&7))
-    assert(ports.get(&Address(ip: Ip.V6(Array.filled(0)), port: 1)) == Some(&8))
+    assert(ports.get(&Address(ip: .V4([127, 0, 0, 1]), port: 1)) == Some(&7))
+    assert(ports.get(&Address(ip: .V6(Array.filled(0)), port: 1)) == Some(&8))
     assert(ports.get(&Address.local(3)) is None)
 }

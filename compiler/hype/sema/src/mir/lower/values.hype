@@ -1,7 +1,7 @@
 //! Values that are made of others, lent or assigned.
 
 use hir.{Borrow, ExprId, Init}
-use mir.{Operand, Place, Projection, Rvalue, WHOLE}
+use mir.{Operand, Place, Rvalue, WHOLE}
 use mir.constant_writer.{constant_data, is_constant}
 use mir.lower.{Dest, Lowerer}
 use mir.lower.bounds.check_again
@@ -14,8 +14,8 @@ use mir.lower.operands.{
 }
 use mir.lower.places.lower_place
 use mir.lower.scopes.temp
-use program.ty.{ArgsId, TyId, TyKind}
-use syntax.node.{Mutability, NodeId}
+use program.ty.{ArgsId, TyId}
+use syntax.node.NodeId
 use types.ownership.{is_copy, needs_drop}
 use value.bin_op.BinOp
 
@@ -62,7 +62,7 @@ local fn lower_struct(lowerer: &mut Lowerer, heap: Heap, expr: ExprId, inits: &[
     let ty = lowerer.ty(expr)
     let value = match hir.tables.exprs[expr] {
         .Variant(variant:, ..) => Rvalue.Variant(ty:, variant:, fields:),
-        _ => Rvalue.Aggregate(ty:, fields:),
+        _ => .Aggregate(ty:, fields:),
     }
     lowerer.builder.push(place, value, node)
 }
@@ -81,7 +81,7 @@ local fn lower_array(
     let fields = lowerer.builder.operands.push(&lowerer.operand_stack[mark..])
     lowerer.operand_stack.truncate(mark)
     let ty = lowerer.ty(expr)
-    lowerer.builder.push(place, Rvalue.Aggregate(ty:, fields:), lowerer.hir.tables.nodes[expr])
+    lowerer.builder.push(place, .Aggregate(ty:, fields:), lowerer.hir.tables.nodes[expr])
 }
 
 /// An operation on what is read, which one statement writes. It runs with nowhere for its value to go
@@ -90,14 +90,14 @@ local fn lower_operation(lowerer: &mut Lowerer, heap: Heap, expr: ExprId, dest: 
     let node = lowerer.hir.tables.nodes[expr]
     let value = match lowerer.hir.tables.exprs[expr] {
         .Unmark(value) => Rvalue.Use(lower_operand(lowerer, heap, value)),
-        .Implementation(passed) => Rvalue.Cast(lower_operand(lowerer, heap, passed)),
-        .Pointer(reference) => Rvalue.Pointer(lower_operand(lowerer, heap, reference)),
+        .Implementation(passed) => .Cast(lower_operand(lowerer, heap, passed)),
+        .Pointer(reference) => .Pointer(lower_operand(lowerer, heap, reference)),
         .Len(of) => {
             let of = lower_place(lowerer, heap, of)
             lowerer.builder.note_read(of, node)
             Rvalue.Len(of)
         },
-        .Unary(op:, operand:) => Rvalue.Unary(op:, operand: lower_operand(lowerer, heap, operand)),
+        .Unary(op:, operand:) => .Unary(op:, operand: lower_operand(lowerer, heap, operand)),
         .MulAdd(floats) => {
             let mark = lowerer.operand_stack.len()
             push_operands(lowerer, heap, 3, |nth| floats[nth])
@@ -107,7 +107,7 @@ local fn lower_operation(lowerer: &mut Lowerer, heap: Heap, expr: ExprId, dest: 
             Rvalue.MulAdd(floats)
         },
         .Convert(conversion:, value:, to:) =>
-            Rvalue.Convert(conversion:, operand: lower_operand(lowerer, heap, value), to:),
+            .Convert(conversion:, operand: lower_operand(lowerer, heap, value), to:),
         .Binary(op:, lhs:, rhs:) => {
             let pair = operand_pair(lowerer, heap, lhs, rhs)
             Rvalue.Binary(op:, lhs: pair[0], rhs: pair[1])
@@ -122,11 +122,11 @@ local fn lower_operation(lowerer: &mut Lowerer, heap: Heap, expr: ExprId, dest: 
 fn unsized_as(lowerer: &mut Lowerer, reference: Operand, pointee: TyId) -> Rvalue {
     match lowerer.program.types[pointee] {
         .Dyn(dyn_ty) => {
-            let ty = lowerer.program.types.intern(TyKind.Dyn(dyn_ty.unmarked()))
+            let ty = lowerer.program.types.intern(.Dyn(dyn_ty.unmarked()))
             Rvalue.Erase(operand: reference, ty:)
         },
-        .Fn(..) => Rvalue.Erase(operand: reference, ty: pointee),
-        _ => Rvalue.Unsize(reference),
+        .Fn(..) => .Erase(operand: reference, ty: pointee),
+        _ => .Unsize(reference),
     }
 }
 
@@ -163,21 +163,19 @@ fn lower_box_unsized(
     let alloc_ty = ty_arg(items[1])
     let whole = lower_operand(lowerer, heap, of)
     let held = temp(lowerer, lowerer.ty(of), node)
-    lowerer.builder.push(held, Rvalue.Use(whole), node)
-    let pointer_ty = lowerer.program.types.intern(
-        TyKind.Ptr(mutability: Mutability.Mutable, pointee:),
-    )
+    lowerer.builder.push(held, .Use(whole), node)
+    let pointer_ty = lowerer.program.types.intern(.Ptr(mutability: .Mutable, pointee:))
     let pointer = temp(lowerer, pointer_ty, node)
-    let from = lowerer.builder.part(held, Projection.Field(0))
-    let value = unsized_as(lowerer, Operand.Copy(from), pointee)
+    let from = lowerer.builder.part(held, .Field(0))
+    let value = unsized_as(lowerer, .Copy(from), pointee)
     lowerer.builder.push(pointer, value, node)
     let alloc = temp(lowerer, alloc_ty, node)
-    let from = lowerer.builder.part(held, Projection.Field(1))
-    lowerer.builder.push(alloc, Rvalue.Use(Operand.Copy(from)), node)
+    let from = lowerer.builder.part(held, .Field(1))
+    lowerer.builder.push(alloc, .Use(.Copy(from)), node)
     lowerer.builder.deinit(held, node)
-    let fields = lowerer.builder.operands.push(&[Operand.Copy(pointer), Operand.Move(alloc)])
+    let fields = lowerer.builder.operands.push(&[.Copy(pointer), .Move(alloc)])
     let place = lowerer.place_of(dest, expr)
-    lowerer.builder.push(place, Rvalue.Aggregate(ty:, fields:), node)
+    lowerer.builder.push(place, .Aggregate(ty:, fields:), node)
 }
 
 /// The `fn` that keeps `closure`.
@@ -188,11 +186,11 @@ local fn lower_own(lowerer: &mut Lowerer, heap: Heap, expr: ExprId, closure: Exp
     let place = if is_closure && is_constant(lowerer.program, hir, lowerer.env, closure) {
         let global = constant_data(lowerer.program, hir, closure)
         let ty = lowerer.program.types.intern(
-            TyKind.Ref(mutability: Mutability.Mutable, pointee: lowerer.ty(closure)),
+            .Ref(mutability: .Mutable, pointee: lowerer.ty(closure)),
         )
         let reference = temp(lowerer, ty, node)
-        lowerer.builder.push(reference, Rvalue.Lend(global), node)
-        lowerer.builder.part(reference, Projection.Deref)
+        lowerer.builder.push(reference, .Lend(global), node)
+        lowerer.builder.part(reference, .Deref)
     } else {
         let place = lower_place(lowerer, heap, closure)
         if is_closure {
@@ -202,7 +200,7 @@ local fn lower_own(lowerer: &mut Lowerer, heap: Heap, expr: ExprId, closure: Exp
     }
     let dest = lowerer.place_of(dest, expr)
     let ty = lowerer.ty(expr)
-    lowerer.builder.push(dest, Rvalue.Own(place:, ty:), node)
+    lowerer.builder.push(dest, .Own(place:, ty:), node)
 }
 
 /// A loan of the place `of`, or of the program's data that has its value.
@@ -218,19 +216,19 @@ local fn lower_ref(
     let node = hir.tables.nodes[expr]
     let is_closure = is_closure_written(lowerer, of)
     // One that holds nothing has nothing that a `&mut` to it changes.
-    let is_of_constant = (borrow == Borrow.Shared || is_closure) &&
+    let is_of_constant = (borrow == .Shared || is_closure) &&
         is_constant(lowerer.program, hir, lowerer.env, of)
     if is_of_constant && (is_closure || is_copy(lowerer.program, lowerer.ty(of), lowerer.env)) {
         let global = constant_data(lowerer.program, hir, of)
         let dest = lowerer.place_of(dest, expr)
-        lowerer.builder.push(dest, Rvalue.Lend(global), node)
+        lowerer.builder.push(dest, .Lend(global), node)
         return
     }
     let place = lower_place(lowerer, heap, of)
     if is_of_constant || is_closure || is_of_copied_name(lowerer, of) {
         lowerer.uncopied.push(place.local)
     }
-    if borrow.mutability() == Mutability.Mutable {
+    if borrow.mutability() == .Mutable {
         assert(!is_of_data(lowerer, of))
     }
     let dest = lowerer.place_of(dest, expr)
@@ -247,7 +245,7 @@ local fn lend_place(
     node: NodeId,
 ) {
     lowerer.builder.note_read(place, lowerer.hir.tables.nodes[of])
-    lowerer.builder.push(dest, Rvalue.Ref(borrow:, place:), node)
+    lowerer.builder.push(dest, .Ref(borrow:, place:), node)
 }
 
 /// Whether `value` is read where it is, from another binding than the one `target` is in and through no
@@ -281,7 +279,7 @@ local fn lower_assign(
             lowerer.builder.drop_place(place, node)
         }
         let value = made else lower_operand(lowerer, heap, value)
-        lowerer.builder.push(place, Rvalue.Use(value), node)
+        lowerer.builder.push(place, .Use(value), node)
         lowerer.write_unit(dest, expr)
         return
     }
@@ -298,11 +296,11 @@ local fn lower_assign(
         }
         lowerer.builder.drop_place(place, node)
         let value = made else lower_operand(lowerer, heap, value)
-        lowerer.builder.push(place, Rvalue.Use(value), node)
+        lowerer.builder.push(place, .Use(value), node)
     } else if place.projection == WHOLE &&
             is_written_once(lowerer, value) &&
             !reads_loan(lowerer, value) {
-        lowerer.lower(heap, value, Dest.Init(place))
+        lowerer.lower(heap, value, .Init(place))
     } else {
         // A part is written by one statement, the assignment's: what is wrong
         // with writing it is reported there. So is a value written in more than one,
@@ -313,7 +311,7 @@ local fn lower_assign(
         if !is_inert {
             check_again(lowerer, place, node)
         }
-        lowerer.builder.push(place, Rvalue.Use(value), node)
+        lowerer.builder.push(place, .Use(value), node)
     }
     lowerer.write_unit(dest, expr)
 }
@@ -338,18 +336,18 @@ local fn lower_compound_assign(
         if late.is_repeatable && is_used_in(lowerer, heap, late.from, value) {
             // The value uses what the place is lent from, which a `&` leaves it: so the place is
             // reached by one to be read, and once more to be written.
-            let read_at = reach(lowerer, late, Mutability.Shared, Since.Nothing)
+            let read_at = reach(lowerer, late, .Shared, .Nothing)
             lowerer.builder.note_read(read_at, place_node)
             let lhs = temp(lowerer, ty, place_node)
-            lowerer.builder.push(lhs, Rvalue.Use(Operand.Copy(read_at)), place_node)
+            lowerer.builder.push(lhs, .Use(.Copy(read_at)), place_node)
             let rhs = operand_in_temp(lowerer, heap, value)
             let since = Since.of(lowerer, value)
             let place = reach_last(lowerer, late, since)
-            lowerer.builder.push(place, Rvalue.Binary(op:, lhs: Operand.Copy(lhs), rhs:), node)
+            lowerer.builder.push(place, .Binary(op:, lhs: .Copy(lhs), rhs:), node)
             lowerer.write_unit(dest, expr)
             return
         }
-        reach_last(lowerer, late, Since.Nothing)
+        reach_last(lowerer, late, .Nothing)
     } else {
         lower_place(lowerer, heap, place)
     }
@@ -357,7 +355,7 @@ local fn lower_compound_assign(
     mut lhs = read(lowerer, place, ty)
     if !is_inert(lowerer, value) {
         let before = temp(lowerer, ty, place_node)
-        lowerer.builder.push(before, Rvalue.Use(lhs), place_node)
+        lowerer.builder.push(before, .Use(lhs), place_node)
         lhs = read(lowerer, before, ty)
     }
     let is_inert = is_inert(lowerer, value)
@@ -367,6 +365,6 @@ local fn lower_compound_assign(
     if !is_inert {
         check_again(lowerer, place, node)
     }
-    lowerer.builder.push(place, Rvalue.Binary(op:, lhs:, rhs:), node)
+    lowerer.builder.push(place, .Binary(op:, lhs:, rhs:), node)
     lowerer.write_unit(dest, expr)
 }

@@ -2,11 +2,8 @@
 
 use program.bodied_intrinsic.BodiedIntrinsic
 use program.def.DefId
-use program.error.SemaError
-use program.error.lang_error.LangError
 use program.fn_shape.Within
 use program.intrinsic.Intrinsic
-use program.lang.LangItem
 use program.reported.Reported
 use program.signature.Signature
 use program.ty.TyId
@@ -49,18 +46,18 @@ local fn intrinsic(
         return Ok(())
     }
     let intrinsic = found else {
-        let reported = resolver.error(SemaError.Lang(LangError.UnknownIntrinsic(at)))
+        let reported = resolver.error(.Lang(.UnknownIntrinsic(at)))
         resolver.program.intrinsics.insert(def, Err(reported))
         fail reported
     }
     let within = match self_ty {
         Some(self_ty) => Within.Block(self_ty),
-        None => Within.Item,
+        None => .Item,
     }
     let shape = resolver.program.lang_shapes.intrinsic(intrinsic)
     if !is_declared(resolver.program, def, signature, shape, within) ||
             !has_library(resolver, intrinsic, self_ty, signature) {
-        let reported = resolver.error(SemaError.Lang(LangError.IntrinsicShape(intrinsic:, at:)))
+        let reported = resolver.error(.Lang(.IntrinsicShape(intrinsic:, at:)))
         resolver.program.intrinsics.insert(def, Err(reported))
         fail reported
     }
@@ -76,15 +73,15 @@ fn has_library(
     signature: Signature,
 ) -> bool {
     match intrinsic {
-        .TargetOs => is_read_enum(resolver, LangItem.Os, signature.ret),
-        .TargetArch => is_read_enum(resolver, LangItem.Arch, signature.ret),
+        .TargetOs => is_read_enum(resolver, .Os, signature.ret),
+        .TargetArch => is_read_enum(resolver, .Arch, signature.ret),
         .Filled => {
             let array = self_ty else { return false }
             is_copy(resolver.program, elem(resolver.program, array), resolver.scope.env)
         },
         // What writes the message, and what prints the sides of a comparison.
-        .Panic => resolver.program.lang.get(LangItem.PanicAt) is Some(_),
-        .Assert => resolver.program.lang.get(LangItem.AssertFailedAt) is Some(_),
+        .Panic => resolver.program.lang.get(.PanicAt) is Some(_),
+        .Assert => resolver.program.lang.get(.AssertFailedAt) is Some(_),
         _ => true,
     }
 }

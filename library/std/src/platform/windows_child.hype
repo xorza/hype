@@ -3,12 +3,11 @@
 //! each, which ends as there are some and takes none of them, as
 //! [libdispatch](https://github.com/swiftlang/swift-corelibs-libdispatch/pull/501) waits.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.io_error.IoError
 use core.mem.size_of
 use core.target
-use core.target.Os
 use platform.buffer.new_buffer
 use platform.child.{Pipe, Ready, Started, whole_ms}
 use platform.{kernel32, windows}
@@ -54,7 +53,7 @@ local unsafe fn start(
 ) -> Result<Started, IoError> {
     mut line = WideText.line(command)
     if line.len > LINE_MAX {
-        fail IoError.Other(ERROR_FILENAME_EXCED_RANGE)
+        fail .Other(ERROR_FILENAME_EXCED_RANGE)
     }
     // Which it may have made some of where it fails.
     mut inherited = [0_isize, 0, 0]
@@ -401,7 +400,7 @@ local unsafe fn wait(process: i64) -> Result<Ended, IoError> {
     }
     let code = unsafe { last_error() }
     unsafe { kernel32.CloseHandle(process) }.drop()
-    if is_told { Ok(Ended.Exited(status)) } else { fail error(code) }
+    if is_told { Ok(.Exited(status)) } else { fail error(code) }
 }
 
 local unsafe fn kill(process: i64) -> Result<(), IoError> {

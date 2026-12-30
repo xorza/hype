@@ -34,7 +34,7 @@ pub enum Stop {
 }
 
 /// Where it is becomes known as the call ends.
-pub comptime MALFORMED: UnpackError = UnpackError.Malformed(0)
+pub comptime MALFORMED: UnpackError = .Malformed(0)
 
 pub struct Unpacking<S> {
     stages: S,
@@ -69,7 +69,7 @@ impl<S: Stages> Unpacking<S> {
             room: Vec.new(heap),
             place: Place(at: 0, begin: 0, past: 0, given: 0, window: 0),
             read: 0,
-            state: State.Reading,
+            state: .Reading,
         )
     }
 
@@ -87,7 +87,7 @@ impl<S: Stages> Unpacking<S> {
             },
             Err(why) => {
                 let why = if why is .Malformed(_) { UnpackError.Malformed(self.read) } else { why }
-                self.state = State.Failed(why)
+                self.state = .Failed(why)
                 fail why
             },
         }
@@ -107,15 +107,15 @@ impl<S: Stages> Unpacking<S> {
             let from = read
             let stop = it.run(bytes, &mut read)?
             if it.place.at > bytes_max {
-                fail UnpackError.TooLarge
+                fail .TooLarge
             }
             match stop {
-                .MoreInput => fail UnpackError.CutShort,
+                .MoreInput => fail .CutShort,
                 .MoreRoom => {
                     let left = it.stages.len_stated().map(|len| len - min(len, it.place.given)) else
                         0
                     if left > u64.from(bytes_max - it.place.at) {
-                        fail UnpackError.TooLarge
+                        fail .TooLarge
                     }
                     let likely = min(
                         max(usize.from(left), guessed),
@@ -132,7 +132,7 @@ impl<S: Stages> Unpacking<S> {
                         return Ok(it.room.move())
                     }
                     if read == from {
-                        fail UnpackError.Malformed(it.read)
+                        fail .Malformed(it.read)
                     }
                 },
             }

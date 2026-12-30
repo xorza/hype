@@ -9,14 +9,14 @@ use std.clock.{Clock, Duration}
 use std.env.Env
 use std.fs.Fs
 use std.net.{Net, TcpStream}
-use std.net.address.{Address, Ip}
+use std.net.address.Address
 use std.out.Out
 use std.random.Random
 use std.tasks.Tasks
 use std.terminal.Terminal
 use support.files.{certified, read_file}
 use tls.authorities.Authorities
-use tls.server_config.{ClientCertificate, ServerConfig}
+use tls.server_config.ServerConfig
 use tls.stream.{TlsError, TlsStream}
 
 @derive(Args)
@@ -52,10 +52,10 @@ async fn main{Clock, Env, Fs, Net, Out, Random, Tasks, Terminal}(heap: Heap) -> 
     if &asked.trusted is Some(trusted) {
         mut authorities = Authorities.new(heap)
         authorities.add_der(&read_file{Fs}(heap, trusted)) catch _ { panic("no authority") }
-        config.ask_certificate(authorities.move(), ClientCertificate.Required)
+        config.ask_certificate(authorities.move(), .Required)
     }
 
-    let listener = Net.listen(Address(ip: Ip.V4([127, 0, 0, 1]), port: 0)) catch _ {
+    let listener = Net.listen(Address(ip: .V4([127, 0, 0, 1]), port: 0)) catch _ {
         panic("cannot listen")
     }
     defer listener.move().close{Net}()
@@ -94,7 +94,7 @@ async fn serve{Clock, Net, Out, Random, Tasks}(
     while left > 0 {
         let count = stream.read{Clock, Net, Random}(&mut room).await()?
         if count == 0 {
-            fail TlsError.CutOff
+            fail .CutOff
         }
         stream.write{Net}(&room[..count]).await()?
         left -= count

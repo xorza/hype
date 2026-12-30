@@ -1,6 +1,6 @@
 //! A value that several tasks change, and that one waits at until it is as that one needs it.
 
-use channel.{Channel, ChannelError}
+use channel.Channel
 use clock.Duration
 use core.marker.{Send, Sync}
 use core.sync.{Atomic, Mutex}
@@ -34,7 +34,7 @@ impl<T> Monitor<T> {
     export fn lock<@must_close R>(self: &Self, job: fn(&mut T) -> R) -> R {
         self.state.lock(move |state| {
             let result = job(&mut state.value)
-            unsafe { state.settle(Caller.Other) }
+            unsafe { state.settle(.Other) }
             result.move()
         })
     }
@@ -84,7 +84,7 @@ impl<T> Monitor<T> {
         match taken.move() {
             Some(taken) => Ok(taken.move()),
             // Only one that was stopped has taken nothing.
-            None => fail WaitError.Stopped,
+            None => fail .Stopped,
         }
     }
 }
@@ -172,7 +172,7 @@ test "those that wait are served in the order they came" fn{Random, Tasks}(heap:
                 ).await(),
             ).await()
             assert(first == Ok(2))
-            assert(others.left == if *is_stopped { Err(WaitError.Stopped) } else { Ok(1) })
+            assert(others.left == if *is_stopped { Err(.Stopped) } else { Ok(1) })
             assert(others.right == if *is_stopped { Ok(1) } else { Ok(0) })
         })
     }
@@ -281,7 +281,7 @@ test "what must be closed comes out of a wait and of a lock" async fn{Tasks}() {
 test "a wait that is stopped takes nothing" async fn{Tasks}() {
     let count = Monitor.new(0_u32)
     let both = Tasks.race(async || count.wait(take_one).await(), async || sleep(1).await()).await()
-    assert(both.left == Err(WaitError.Stopped))
+    assert(both.left == Err(.Stopped))
     count.lock(|count| *count = 1)
     assert(count.lock(|count| *count) == 1)
 }
@@ -291,18 +291,9 @@ test "a wait whose time is up is told from one that is stopped" fn{Random, Tasks
         let count = Monitor.new(0_u32)
         let channel = Channel<u32>.new(heap, 0)
         let time = Duration.from_s(1)
-        assert(
-            Tasks.timeout(time, async || count.wait(take_one).await()).await() ==
-                Err(WaitError.TimedOut),
-        )
-        assert(
-            Tasks.timeout(time, async || channel.receive().await()).await() ==
-                Err(ChannelError.TimedOut),
-        )
-        assert(
-            Tasks.timeout(time, async || channel.send(1).await()).await() ==
-                Err(ChannelError.TimedOut),
-        )
+        assert(Tasks.timeout(time, async || count.wait(take_one).await()).await() == Err(.TimedOut))
+        assert(Tasks.timeout(time, async || channel.receive().await()).await() == Err(.TimedOut))
+        assert(Tasks.timeout(time, async || channel.send(1).await()).await() == Err(.TimedOut))
         // Stopped from outside with time left.
         let both = Tasks.race(
             async || Tasks.join(
@@ -311,8 +302,8 @@ test "a wait whose time is up is told from one that is stopped" fn{Random, Tasks
             ).await(),
             async || sleep(1).await(),
         ).await()
-        assert(both.left.left == Err(WaitError.Stopped))
-        assert(both.left.right == Err(ChannelError.Stopped))
+        assert(both.left.left == Err(.Stopped))
+        assert(both.left.right == Err(.Stopped))
     })
 }
 

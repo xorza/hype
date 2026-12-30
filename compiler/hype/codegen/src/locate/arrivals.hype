@@ -70,7 +70,7 @@ impl Arrivals {
             if !has_marks {
                 // One whose memory is at a value goes where that does.
                 if variable.home is Some(Home(base: .Value(_), ..)) {
-                    self.list.push(Arrival(block: ENTRY, cell:, state: State.Home))
+                    self.list.push(Arrival(block: ENTRY, cell:, state: .Home))
                 }
                 continue
             }
@@ -110,7 +110,7 @@ impl Arrivals {
                     )
                 }
                 for block in from..to + 1 {
-                    let state = self.at_start[block] else State.Gone
+                    let state = self.at_start[block] else .Gone
                     if state != here {
                         self.list.push(Arrival(block: BlockId.new(block), cell:, state:))
                     }
@@ -118,15 +118,15 @@ impl Arrivals {
                     self.at_start[block] = None
                 }
             }
-            if here != State.Gone && to + 1 < count {
-                self.list.push(Arrival(block: BlockId.new(to + 1), cell:, state: State.Gone))
+            if here != .Gone && to + 1 < count {
+                self.list.push(Arrival(block: BlockId.new(to + 1), cell:, state: .Gone))
             }
             for MarkAt(block:, ..) in cells.told_by(cell) {
                 self.at_end[block.index()] = None
             }
         }
         let list = &self.list
-        let blank = Arrival(block: ENTRY, cell: Id.new(0), state: State.Gone)
+        let blank = Arrival(block: ENTRY, cell: Id.new(0), state: .Gone)
         self.by_block.fill(count, blank, |give| {
             for arrival in list {
                 give(arrival.block.index(), *arrival)
@@ -234,9 +234,9 @@ impl Arrivals {
 local fn state_of(function: &Function, mark: usize) -> State {
     let Mark(variable:, shown:, ..) = function.marks[mark]
     match shown {
-        .Nowhere => State.Gone,
+        .Nowhere => .Gone,
         .Home => if function.variables[variable].home is Some(_) { State.Home } else { State.Gone },
-        _ => State.Marked(mark),
+        _ => .Marked(mark),
     }
 }
 

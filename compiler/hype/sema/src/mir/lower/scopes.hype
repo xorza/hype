@@ -3,8 +3,8 @@
 use collections.id.Run
 use core.iter.DoubleEndedIterator
 use hir.ExprId
-use mir.{BlockId, Local, LocalId, Mir, Operand, Place, Rvalue}
-use mir.lower.{Dest, Lowerer}
+use mir.{BlockId, Local, LocalId, Mir, Operand, Place}
+use mir.lower.Lowerer
 use program.ty.TyId
 use syntax.node.NodeId
 use types.ownership.needs_drop
@@ -137,7 +137,7 @@ local fn begin(lowerer: &mut Lowerer, local: LocalId, node: NodeId) {
 local fn forget(lowerer: &mut Lowerer, ty: TyId, value: Operand, node: NodeId) {
     let local = lowerer.builder.locals.push(Local(ty:, name: None, known: None))
     lowerer.builder.begin_storage(local, node)
-    lowerer.builder.push(Place.whole(local), Rvalue.Use(value), node)
+    lowerer.builder.push(Place.whole(local), .Use(value), node)
     lowerer.builder.end_storage(local, node)
 }
 
@@ -159,12 +159,12 @@ fn drop_local(lowerer: &mut Lowerer, local: LocalId, node: NodeId) {
 local fn lower_drop(lowerer: &mut Lowerer, heap: Heap, value: ExprId, node: NodeId) {
     let ty = lowerer.ty(value)
     if !needs_drop(lowerer.program, ty) {
-        lowerer.lower(heap, value, Dest.Discard)
+        lowerer.lower(heap, value, .Discard)
         return
     }
     let nth = lowerer.scopes.mark()
     let dropped = temp(lowerer, ty, lowerer.hir.tables.nodes[value])
-    lowerer.lower(heap, value, Dest.Init(dropped))
+    lowerer.lower(heap, value, .Init(dropped))
     end_local(lowerer, dropped.local, node)
     assert(lowerer.scopes.live.remove(nth) == dropped.local)
 }
@@ -209,7 +209,7 @@ local fn leave_scopes(lowerer: &mut Lowerer, heap: Heap, depth: usize, mark: usi
 /// A deferred call, run where its block is left.
 fn lower_deferred(lowerer: &mut Lowerer, heap: Heap, call: ExprId) {
     let mark = lowerer.scopes.live.len()
-    lowerer.lower(heap, call, Dest.Discard)
+    lowerer.lower(heap, call, .Discard)
     exit_to(lowerer, mark, lowerer.hir.tables.nodes[call])
 }
 

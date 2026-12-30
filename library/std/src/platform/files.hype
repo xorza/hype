@@ -4,10 +4,9 @@
 use core.cmp.min
 use core.io_error.IoError
 use core.{slice, target}
-use core.target.Os
-use fs.{FileInfo, FileKind, Itself, OpenMode, Seen}
+use fs.{FileInfo, Itself, OpenMode, Seen}
 use platform.clock.time
-use platform.contract.{PIECE_MAX, Tried, Wanted, check_path}
+use platform.contract.{PIECE_MAX, check_path}
 use platform.{linux, macos, posix_files, windows, windows_folder}
 use platform.memory.{map, unmap}
 use platform.posix.CURRENT
@@ -39,17 +38,17 @@ pub unsafe fn open_like(path: &Str, like: &Str) -> Result<i32, IoError> {
 /// Makes a file and opens it to write, for it to take the place of `old`: as `open_like` where there is one, else as a new one.
 pub unsafe fn open_for(path: &Str, old: &Str) -> Result<i32, IoError> {
     let there = match unsafe { itself(old) } {
-        Err(.NotFound) => return unsafe { open(path, OpenMode.WriteNew) },
+        Err(.NotFound) => return unsafe { open(path, .WriteNew) },
         there => there?,
     }
-    let kind = if there.kind == FileKind.Other { unsafe { info(old) }?.kind } else { there.kind }
-    if kind != FileKind.File {
-        fail IoError.AlreadyExists
+    let kind = if there.kind == .Other { unsafe { info(old) }?.kind } else { there.kind }
+    if kind != .File {
+        fail .AlreadyExists
     }
     match unsafe { open_like(path, old) } {
         // `old` was taken away since, so there is none to be like. One that comes again is not looked for, as that may go on
         // for ever.
-        Err(.NotFound) => unsafe { open(path, OpenMode.WriteNew) },
+        Err(.NotFound) => unsafe { open(path, .WriteNew) },
         opened => opened.move(),
     }
 }
@@ -105,14 +104,14 @@ pub unsafe fn info(path: &Str) -> Result<FileInfo, IoError> {
         }
     }?
     // Each system has a number of its own for what is no file.
-    if info.kind != FileKind.File {
+    if info.kind != .File {
         info.size = 0
     }
     Ok(info)
 }
 
 local unsafe fn is_folder(path: &Str) -> Result<bool, IoError> {
-    Ok(unsafe { info(path) }?.kind == FileKind.Folder)
+    Ok(unsafe { info(path) }?.kind == .Folder)
 }
 
 pub unsafe fn is_program(path: &Str) -> Result<bool, IoError> {
@@ -131,7 +130,7 @@ pub unsafe fn remove(path: &Str) -> Result<(), IoError> {
     check_path(path)?
     unsafe {
         comptime match target.os {
-            .Linux | .Macos => posix_files.remove_at(CURRENT, path.as_bytes(), Wanted.File),
+            .Linux | .Macos => posix_files.remove_at(CURRENT, path.as_bytes(), .File),
             .Windows => windows.remove(path),
         }
     }
@@ -139,7 +138,7 @@ pub unsafe fn remove(path: &Str) -> Result<(), IoError> {
 
 /// Whether a path has a separator at its end, so that it is a folder's.
 fn ends_as_folder(path: &Str) -> bool {
-    path.ends_with('/') || target.os == Os.Windows && path.ends_with('\\')
+    path.ends_with('/') || target.os == .Windows && path.ends_with('\\')
 }
 
 /// Moves a file or a folder. A file takes the place of another, and nothing that of a folder, or a
@@ -156,18 +155,17 @@ pub unsafe fn rename(from: &Str, to: &Str) -> Result<(), IoError> {
             .Linux | .Macos => posix_files.rename_new(from, to)?,
             .Windows => windows.rename_new(from, to)?,
         }
-        if tried == Tried.Moved {
+        if tried == .Moved {
             return Ok(())
         }
         let moved = itself(from)?
         match itself(to) {
             // One folder has two names where the case of a letter tells none apart.
             Ok(there) => if (moved.is_folder() || there.is_folder()) && moved != there {
-                fail IoError.AlreadyExists
+                fail .AlreadyExists
             },
             // It is gone since.
-            Err(.NotFound) if moved.is_folder() && tried == Tried.Taken =>
-                fail IoError.AlreadyExists,
+            Err(.NotFound) if moved.is_folder() && tried == .Taken => fail .AlreadyExists,
             Err(.NotFound) => { },
             Err(why) => fail why,
         }
@@ -177,7 +175,7 @@ pub unsafe fn rename(from: &Str, to: &Str) -> Result<(), IoError> {
         }
         match replaced {
             // Another put a folder there since.
-            Err(.IsAFolder) => fail IoError.AlreadyExists,
+            Err(.IsAFolder) => fail .AlreadyExists,
             replaced => replaced,
         }
     }
@@ -211,7 +209,7 @@ pub unsafe fn make_link(path: &Str, to: &Str) -> Result<(), IoError> {
     check_path(to)?
     // A link of no text is one that some systems make.
     if to.is_empty() {
-        fail IoError.NotFound
+        fail .NotFound
     }
     unsafe {
         comptime match target.os {
@@ -223,7 +221,7 @@ pub unsafe fn make_link(path: &Str, to: &Str) -> Result<(), IoError> {
 }
 
 /// The mode of what is at a path.
-@when(test && target.os != Os.Windows)
+@when(test && target.os != .Windows)
 pub unsafe fn permissions_of(path: &Str) -> Result<u16, IoError> {
     unsafe {
         comptime match target.os {
@@ -233,7 +231,7 @@ pub unsafe fn permissions_of(path: &Str) -> Result<u16, IoError> {
     }
 }
 
-@when(test && target.os != Os.Windows)
+@when(test && target.os != .Windows)
 pub unsafe fn set_mode_of(path: &Str, mode: usize) {
     unsafe {
         comptime match target.os {
@@ -245,7 +243,7 @@ pub unsafe fn set_mode_of(path: &Str, mode: usize) {
 }
 
 /// Makes a file in `folder` whose name is no text.
-@when(test && target.os != Os.Macos)
+@when(test && target.os != .Macos)
 pub unsafe fn make_odd_name(folder: &Str) -> Result<(), IoError> {
     unsafe {
         comptime match target.os {
@@ -257,7 +255,7 @@ pub unsafe fn make_odd_name(folder: &Str) -> Result<(), IoError> {
 }
 
 /// Has what the program makes from here on lack the bits of `mask`.
-@when(test && target.os != Os.Windows)
+@when(test && target.os != .Windows)
 pub unsafe fn set_mask(mask: usize) {
     unsafe {
         comptime match target.os {
@@ -313,7 +311,7 @@ pub unsafe fn size_of(file: i32) -> u64 {
         }
     }
     match info {
-        Ok(info) if info.kind == FileKind.File => info.size,
+        Ok(info) if info.kind == .File => info.size,
         _ => 0,
     }
 }
@@ -330,7 +328,7 @@ pub unsafe fn write(file: i32, bytes: &[u8]) -> Result<(), IoError> {
             }
         }
         if count == 0 {
-            fail IoError.NoProgress
+            fail .NoProgress
         }
         written += count
     }
@@ -347,12 +345,12 @@ pub unsafe fn close(file: i32) {
 }
 
 // The pages are never touched, so they take no memory. macOS refuses more than 2 GiB in one call.
-@when(target.os != Os.Windows)
+@when(target.os != .Windows)
 test "a file takes 3 GiB in one write" {
     let size = 3 << 30_usize
     unsafe {
         let pages = map(size, 4096) else { panic("no room for 3 GiB") }
-        let file = open("/dev/null", OpenMode.Write)
+        let file = open("/dev/null", .Write)
         assert(file is Ok(_))
         if file is Ok(file) {
             assert(write(file, slice.from_parts(pages, size)) == Ok(()))

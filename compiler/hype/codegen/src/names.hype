@@ -77,17 +77,17 @@ impl Names {
     }
 
     pub fn function(self: &mut Self, item: Item) -> Id<Named> {
-        self.name(Named.Function(item))
+        self.name(.Function(item))
     }
 
     /// What the program names itself.
     pub fn data(self: &mut Self, name: Name) -> Id<Named> {
         self.name(match name {
-            .Function(instance) => Named.Function(Item.Instance(instance)),
-            .ThreadEntry(runtime) => Named.Function(Item.ThreadEntry(runtime)),
-            .FaultEntry(runtime) => Named.Function(Item.FaultEntry(runtime)),
-            .SignalReturn => Named.Function(Item.SignalReturn),
-            _ => Named.Data(name),
+            .Function(instance) => .Function(.Instance(instance)),
+            .ThreadEntry(runtime) => .Function(.ThreadEntry(runtime)),
+            .FaultEntry(runtime) => .Function(.FaultEntry(runtime)),
+            .SignalReturn => .Function(.SignalReturn),
+            _ => .Data(name),
         })
     }
 
@@ -104,18 +104,18 @@ impl Names {
             },
             None => None,
         }
-        self.name(Named.Import(name:, library:))
+        self.name(.Import(name:, library:))
     }
 
     pub fn moved(self: &mut Self) -> Id<Named> {
-        self.name(Named.Moved)
+        self.name(.Moved)
     }
 
     /// A line that no panic prints.
     pub fn text(self: &mut Self, line: &Str) -> Id<Named> {
         let start = self.text.len()
         self.text.append(line)
-        self.name(Named.Text(Span.new(start, self.text.len())))
+        self.name(.Text(Span.new(start, self.text.len())))
     }
 
     /// The line a panic of a kind at a place prints.
@@ -125,6 +125,6 @@ impl Names {
         self.text.append("\n")
         let line = Span.new(start, self.text.len())
         let key = LineKey(kind:, file: at.file, at: at.span.start())
-        self.name(Named.Line(key:, line:))
+        self.name(.Line(key:, line:))
     }
 }

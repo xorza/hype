@@ -3,9 +3,9 @@
 use code.{Code, Motion}
 use code.reads.{Read, Uses, is_taken_for_another}
 use code.unstated.{OpenNumber, Unstated, unstated}
-use hir.{BindingId, ExprId, Pat, Role}
-use hir.parts.{Part, Turn, parts_of}
-use syntax.node.{Mutability, NodeId}
+use hir.{BindingId, ExprId}
+use hir.parts.{Part, parts_of}
+use syntax.node.NodeId
 use syntax.token.TokenId
 
 /// A `let` that its value may stand for wherever it is read.
@@ -22,11 +22,11 @@ export struct Put {
 export fn put(code: &Code, token: TokenId) -> Option<Put> {
     let hir = &code.body.hir
     let binding = bound_at(code, token)?
-    if hir.tables.bindings[binding].mutability == Mutability.Mutable {
+    if hir.tables.bindings[binding].mutability == .Mutable {
         return None
     }
     let declared = hir.tables.exprs.ids().find(|one| match hir.tables.exprs[*one] {
-        .Let(pat:, ..) => hir.tables.pats[pat] == Pat.Binding(binding),
+        .Let(pat:, ..) => hir.tables.pats[pat] == .Binding(binding),
         _ => false,
     })?
     let of = match hir.tables.exprs[declared] {
@@ -67,7 +67,7 @@ fn bound_at(code: &Code, token: TokenId) -> Option<BindingId> {
     mut found: Option<BindingId> = None
     for binding in hir.tables.bindings.ids() {
         if hir.tables.binding_tokens[binding.index()] != token ||
-                hir.tables.bindings[binding].role != Role.Named {
+                hir.tables.bindings[binding].role != .Named {
             continue
         }
         if found is Some(_) {
@@ -100,7 +100,7 @@ fn is_reached(code: &Code, expr: ExprId, declared: ExprId, moved: Motion) -> boo
         mut is_after = parent != block
         for Part(part:, turn:) in &parts {
             if *part == child {
-                if *turn != Turn.Once && !moved.is_free() {
+                if *turn != .Once && !moved.is_free() {
                     return false
                 }
                 break

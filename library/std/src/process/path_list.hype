@@ -4,7 +4,6 @@
 
 use core.io_error.IoError
 use core.{path, target}
-use core.target.Os
 use env.{ArgsError, Env, VarError}
 use fs.{File, Fs, OpenMode}
 use fs.tests.make_empty
@@ -43,22 +42,19 @@ test "a program is the first file of the name that may be run" fn{Fs}(
     for name in &["folder/tool", "folder/tool.exe", "data", "program"] {
         Fs.make_folders(&path.join(heap, whole, *name))?
     }
-    let modes = [
-        (folder: "data", mode: OpenMode.Write),
-        (folder: "program", mode: OpenMode.WriteProgram),
-    ]
+    let modes = [(folder: "data", mode: OpenMode.Write), (folder: "program", mode: .WriteProgram)]
     for (folder:, mode:) in &modes {
         for name in &["tool", "tool.exe"] {
             let folder = path.join(heap, whole, *folder)
             File.open(&path.join(heap, &folder, *name), *mode)?.close()
         }
     }
-    let is_windows = target.os == Os.Windows
+    let is_windows = target.os == .Windows
     let real = Fs.real_path(heap, whole)?
     assert(Fs.is_program(&at(heap, &real, "data/tool")) == Ok(is_windows))
     assert(Fs.is_program(&at(heap, &real, "program/tool")) == Ok(true))
     assert(Fs.is_program(&at(heap, &real, "folder/tool")) == Ok(false))
-    assert(Fs.is_program(&at(heap, &real, "none")) == Err(IoError.NotFound))
+    assert(Fs.is_program(&at(heap, &real, "none")) == Err(.NotFound))
 
     let part = if is_windows { ";" } else { ":" }
     // The first is not from the root, and the second is not there.

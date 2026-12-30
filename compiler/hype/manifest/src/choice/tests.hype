@@ -6,7 +6,7 @@
 
 use choice.{Choice, Fetched, Wanted}
 use choice.conflict.{Conflict, NODES_MAX}
-use choice.roots.{Naming, Roots}
+use choice.roots.Roots
 use choice.settled.{Settled, Taken}
 use collections.interner.StrInterner
 use core.number.Parse
@@ -134,7 +134,7 @@ fn settle(heap: Heap, root: Root, packages: &[Stated]) -> Result<Settled, Confli
         let one = written(folder)
         let stated = manifest(heap, one.name, one.version, "")
         let path = String.from(heap, "../${one.name}")
-        roots.add_folder(&stated, &path, node, Naming.Dependency)?
+        roots.add_folder(&stated, &path, node, .Dependency)?
         node += 1
     }
     node = 200
@@ -142,7 +142,7 @@ fn settle(heap: Heap, root: Root, packages: &[Stated]) -> Result<Settled, Confli
         let one = written(pin)
         if one.version == "" && one.commit == "" {
             let stated = manifest(heap, one.name, "", "")
-            roots.add_folder(&stated, one.name, node, Naming.Pin)?
+            roots.add_folder(&stated, one.name, node, .Pin)?
             node += 1
             continue
         }
@@ -398,12 +398,12 @@ test "what each package takes is told by the order of its manifest" fn(heap: Hea
     ")
     for (name:, taken:) in &[
         (name: "a", taken: Some(Taken.Release(1))),
-        (name: "b", taken: Some(Taken.Release(3))),
-        (name: "c", taken: Some(Taken.Release(5))),
-        (name: "d", taken: Some(Taken.Folder(101))),
-        (name: "e", taken: Some(Taken.Release(0))),
-        (name: "g", taken: Some(Taken.Folder(200))),
-        (name: "x", taken: Some(Taken.Folder(100))),
+        (name: "b", taken: Some(.Release(3))),
+        (name: "c", taken: Some(.Release(5))),
+        (name: "d", taken: Some(.Folder(101))),
+        (name: "e", taken: Some(.Release(0))),
+        (name: "g", taken: Some(.Folder(200))),
+        (name: "x", taken: Some(.Folder(100))),
         (name: "y", taken: None),
     ] {
         let name = String.from(heap, "mona.${*name}")
@@ -421,12 +421,12 @@ test "a pin puts another package in the place of one that lies in a folder" fn(h
     }
     mut roots = Roots.new(heap)
     assert(!roots.is_replaced("mona.a", 1))
-    assert(roots.add_folder(&of_folder, "../a", 1, Naming.Dependency) is Ok(_))
+    assert(roots.add_folder(&of_folder, "../a", 1, .Dependency) is Ok(_))
     // The second of one name is loaded as well, which the check reports.
-    assert(roots.add_folder(&of_folder, "../b", 2, Naming.Dependency) is Ok(_))
+    assert(roots.add_folder(&of_folder, "../b", 2, .Dependency) is Ok(_))
     assert(!roots.is_replaced("mona.a", 1))
     assert(!roots.is_replaced("mona.a", 2))
-    assert(roots.add_folder(&of_folder, "../c", 3, Naming.Pin) is Ok(_))
+    assert(roots.add_folder(&of_folder, "../c", 3, .Pin) is Ok(_))
     assert(roots.is_replaced("mona.a", 1))
     assert(!roots.is_replaced("mona.a", 3))
     assert(!roots.is_replaced("mona.b", 1))
@@ -460,7 +460,7 @@ test "a release with an error needs nothing and stops nothing" fn(heap: Heap) {
         _ => panic("they fit"),
     }
     assert(chosen.releases.len() == 3)
-    assert(chosen.releases[0].needs.as_slice() == &[Taken.Release(2), Taken.Release(1)])
+    assert(chosen.releases[0].needs.as_slice() == &[.Release(2), .Release(1)])
     assert(chosen.releases[1].needs.is_empty())
     assert(chosen.releases[2].needs.is_empty())
     // No name is known of the neighbour.
@@ -516,7 +516,7 @@ test "a build has so many packages and no more" fn(heap: Heap) {
             let stated = manifest(heap, &origin.folder, "1.0.0", needs)
             given = choice.give(&fetched(heap, origin, stated.move()))
         }
-        assert(given == (if *is_read { Ok(()) } else { Err(Conflict.TooMany) }))
+        assert(given == (if *is_read { Ok(()) } else { Err(.TooMany) }))
     }
 }
 

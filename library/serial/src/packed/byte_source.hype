@@ -55,7 +55,7 @@ impl ByteSource {
     /// Reads from `at` on.
     pub fn new(heap: Heap, bytes: &[u8], at: usize, lists: Lists) -> ByteSource {
         let all = Span(at:, end: bytes.len())
-        let columns = if lists == Lists.ByColumns {
+        let columns = if lists == .ByColumns {
             Some(
                 Columns(
                     depth: 0,
@@ -75,7 +75,7 @@ impl ByteSource {
     /// Nothing follows the value.
     pub fn finish(self: &Self) -> Result<(), ReadError> {
         if self.now.at < self.now.end {
-            fail self.error(ReadErrorKind.MoreAfter)
+            fail self.error(.MoreAfter)
         }
         Ok(())
     }
@@ -88,7 +88,7 @@ impl ByteSource {
     pub fn take(self: &mut Self, len: usize) -> Result<&[u8], ReadError> from inner(self) {
         let at = self.now.at
         if self.now.end - at < len {
-            fail self.error(ReadErrorKind.CutShort)
+            fail self.error(.CutShort)
         }
         self.now.at = at + len
         Ok(&self.bytes[at..at + len])
@@ -103,16 +103,14 @@ impl ByteSource {
     /// A text where it stands.
     pub fn str(self: &mut Self) -> Result<&Str, ReadError> from inner(self) {
         let at = self.now.at
-        Ok(Str.from_bytes(self.counted()?) else {
-            fail ReadError.new(self.heap, ReadErrorKind.NotUtf8, at)
-        })
+        Ok(Str.from_bytes(self.counted()?) else { fail ReadError.new(self.heap, .NotUtf8, at) })
     }
 
     /// The byte that stands for a value of which nothing is to be written.
     fn nothing(self: &mut Self) -> Result<(), ReadError> {
         let at = self.now.at
         if self.byte()? != 0 {
-            fail ReadError.new(self.heap, ReadErrorKind.Malformed, at)
+            fail ReadError.new(self.heap, .Malformed, at)
         }
         Ok(())
     }
@@ -122,7 +120,7 @@ impl ByteSource {
         let at = self.now.at
         let count = self.unsigned()?
         if count > u64.from(self.now.end - self.now.at) {
-            fail ReadError.new(self.heap, ReadErrorKind.CutShort, at)
+            fail ReadError.new(self.heap, .CutShort, at)
         }
         Ok(usize.wrapping_from(count))
     }
@@ -143,7 +141,7 @@ impl ByteSource {
 
     fn nest(self: &mut Self) -> Result<(), ReadError> {
         if self.nested == DEPTH_MAX {
-            fail self.error(ReadErrorKind.TooDeep)
+            fail self.error(.TooDeep)
         }
         self.nested += 1
         Ok(())
@@ -185,7 +183,7 @@ impl ByteSource {
             parts.push(Span(at: whole, end: whole + len))
             whole += len
             if whole > self.now.end - self.now.at {
-                fail self.error(ReadErrorKind.CutShort)
+                fail self.error(.CutShort)
             }
         }
         let start = self.now.at
@@ -207,7 +205,7 @@ impl ByteSource {
                 columns.list = None
                 for part in &columns.parts {
                     if part.at < part.end {
-                        fail ReadError.new(self.heap, ReadErrorKind.MoreAfter, part.at)
+                        fail ReadError.new(self.heap, .MoreAfter, part.at)
                     }
                 }
             }
@@ -244,14 +242,14 @@ impl Source for ByteSource {
         match self.byte()? {
             0 => Ok(false),
             1 => Ok(true),
-            _ => fail ReadError.new(self.heap, ReadErrorKind.Malformed, at),
+            _ => fail ReadError.new(self.heap, .Malformed, at),
         }
     }
 
     fn byte(self: &mut Self) -> Result<u8, ReadError> {
         let at = self.now.at
         if at == self.now.end {
-            fail self.error(ReadErrorKind.CutShort)
+            fail self.error(.CutShort)
         }
         self.now.at = at + 1
         Ok(self.bytes[at])
@@ -287,7 +285,7 @@ impl Source for ByteSource {
         if u32.checked_from(value) is Some(value) && char.checked_from(value) is Some(c) {
             return Ok(c)
         }
-        fail ReadError.new(self.heap, ReadErrorKind.OutOfRange, at)
+        fail ReadError.new(self.heap, .OutOfRange, at)
     }
 
     fn text(self: &mut Self) -> Result<String, ReadError> {
@@ -366,7 +364,7 @@ impl Source for ByteSource {
             return Ok(())
         }
         if nth >= columns.parts.len() {
-            fail self.error(ReadErrorKind.CutShort)
+            fail self.error(.CutShort)
         }
         list.next = Some(nth + 1)
         self.go(Some(nth))
@@ -401,7 +399,7 @@ impl Source for ByteSource {
         let at = self.now.at
         let place = self.unsigned()?
         if place >= u64.from(count) {
-            fail ReadError.new(self.heap, ReadErrorKind.Unknown, at)
+            fail ReadError.new(self.heap, .Unknown, at)
         }
         self.nest()?
         self.open()

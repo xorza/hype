@@ -1,11 +1,10 @@
 //! What a method of input writes, by `imm32`, which each of them answers to.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.cmp.{max, min}
 use core.deque.Deque
 use core.target
-use core.target.Os
 use event.Event
 use geometry.Points
 use platform.windows.imm32
@@ -127,12 +126,12 @@ impl Composition {
         })
         if text.move() is Some(text) && !text.is_empty() {
             self.end(window, events)
-            events.push_back(Event.Text(window:, text: text.move()))
+            events.push_back(.Text(window:, text: text.move()))
         }
         match composing.move() {
             Some((text:, caret:)) if !text.is_empty() => {
                 self.is_shown = true
-                events.push_back(Event.Composing(window:, text: text.move(), caret: Some(caret)))
+                events.push_back(.Composing(window:, text: text.move(), caret: Some(caret)))
             },
             Some(_) => self.end(window, events),
             // With neither of the two it is given up.
@@ -144,7 +143,7 @@ impl Composition {
     pub fn end(self: &mut Self, window: WindowId, events: &mut Deque<Event>) {
         if self.is_shown {
             self.is_shown = false
-            events.push_back(Event.Composing(window:, text: String.new(self.heap), caret: None))
+            events.push_back(.Composing(window:, text: String.new(self.heap), caret: None))
         }
     }
 }
@@ -208,9 +207,9 @@ test "a text area is the caret in whole pixels, all of it" {
     let area = TextArea(
         place: Place(x: 10.75, y: 20.0),
         size: Points(width: 1.25, height: 16.0),
-        purpose: TextPurpose.Email,
+        purpose: .Email,
     )
     // 10.75 * 1.5 is 16.125, 12 * 1.5 is 18, 20 * 1.5 is 30 and 36 * 1.5 is 54.
     let caret = RECT(left: 16, top: 30, right: 18, bottom: 54)
-    assert(KeptArea.new(&area, 1.5) == KeptArea(caret:, purpose: TextPurpose.Email))
+    assert(KeptArea.new(&area, 1.5) == KeptArea(caret:, purpose: .Email))
 }

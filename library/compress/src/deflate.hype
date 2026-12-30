@@ -56,7 +56,7 @@ impl Unpacker {
 /// About how many bytes are given. A gzip file says at its end how many the last of it is.
 fn len_guessed(format: Format, bytes: &[u8]) -> usize {
     let len = bytes.len()
-    if format != Format.Gzip || len < 4 {
+    if format != .Gzip || len < 4 {
         return len * 4
     }
     mut said = 0_usize

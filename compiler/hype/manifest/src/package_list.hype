@@ -1,4 +1,3 @@
-use error.{Form, ManifestError}
 use library.Library
 use package_name.PackageName
 use reader.Reader
@@ -25,7 +24,7 @@ impl Written for PackageList {
         let items = match ast.node(value) {
             .ArrayLiteral(items) => ast.list(items),
             _ => {
-                reader.expected(Form.Packages, value)
+                reader.expected(.Packages, value)
                 return None
             },
         }
@@ -34,9 +33,9 @@ impl Written for PackageList {
             let name = PackageName.read(reader, *item) else { continue }
             let at = ast.span(text, *item)
             if Library.named(&name.text) is Some(_) {
-                reader.error(ManifestError.LibraryGrant(at))
+                reader.error(.LibraryGrant(at))
             } else if list.place_of(&name.text) is Some(_) {
-                reader.error(ManifestError.DuplicatePackage(at))
+                reader.error(.DuplicatePackage(at))
             } else {
                 list.names.push(Listed(name: name.move(), at:))
             }

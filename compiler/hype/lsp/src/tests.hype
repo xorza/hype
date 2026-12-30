@@ -3,13 +3,11 @@
 @when(test) module
 
 use document.Homed
-use ide.file_kind.FileKind
 use messages.{ask, ask_as, ask_at, change, open, result, search, start, tell}
 use queue.QUESTION_COUNT_MAX
 use serial.decode.Decode
 use serial.json
 use serial.json.value.Json
-use server.{Next, Reason}
 use source.report.Report
 use source.uri
 use talk.{DRIVE, MANIFEST, Right, Talk, real_path, told}
@@ -36,7 +34,7 @@ test "a request out of its time is an error" fn(heap: Heap) {
         assert(talk.say(one.message).as_str().starts_with(expected.as_str()))
     }
     // Of a message that is no text no id can be read.
-    assert(talk.server.receive(&[0xff], &mut talk.out) == Next.Message)
+    assert(talk.server.receive(&[0xff], &mut talk.out) == .Message)
     assert(talk.heard().as_str().contains("\"id\":null,\"error\":{\"code\":-32700"))
     // What asks for no answer gets none, known or not.
     for message in &["{\"method\":\"initialized\",\"params\":{}}", "{\"id\":1,\"result\":null}"] {
@@ -60,9 +58,9 @@ test "only an editor that asks if a name may be changed is told that it can" fn(
 test "an end with no shutdown is a failure" fn(heap: Heap) {
     let exit = "{\"method\":\"exit\"}"
     mut talk = Talk.started(heap, "", &[])
-    assert(talk.send(exit) == Next.Exit(1))
+    assert(talk.send(exit) == .Exit(1))
     talk.say("{\"id\":3,\"method\":\"shutdown\"}").drop()
-    assert(talk.send(exit) == Next.Exit(0))
+    assert(talk.send(exit) == .Exit(0))
 }
 
 test "the errors of a text are told until it is right" fn(heap: Heap) {
@@ -195,7 +193,7 @@ test "a check stops where a message waits" fn(heap: Heap) {
     let files = [MANIFEST, (path: "/w/src/a.hype", text: "fn a() -> u8 { true }\n")]
     mut talk = Talk.started(heap, "", &files)
     let opening = open(heap, "/w/src/a.hype", 1, "fn a() -> u8 { true }")
-    assert(talk.send(&opening) == Next.Message)
+    assert(talk.send(&opening) == .Message)
     loop {
         let work = talk.work() else { panic("the check is not done") }
         if work is .Check {
@@ -404,16 +402,16 @@ test "what a dependency uses is told at the list of the manifest" fn(heap: Heap)
 test "a workspace that cannot be read says why at its manifest" fn(heap: Heap) {
     mut talk = Talk.started(heap, "", &[])
     let opening = open(heap, "/w/src/a.hype", 1, "fn")
-    assert(talk.send(&opening) == Next.Message)
+    assert(talk.send(&opening) == .Message)
     let path = real_path(heap, "/w/src/a.hype")
     let name = uri.of_path(heap, &path)
     talk.server.placed(&name, Some(path.move()), &mut talk.out)
-    let homed = Homed(folder: real_path(heap, "/w"), kind: FileKind.Module)
+    let homed = Homed(folder: real_path(heap, "/w"), kind: .Module)
     talk.server.housed(&name, Some(homed.move()), &mut talk.out)
     assert(talk.work() is Some(.Read(..)))
     let path = real_path(heap, "/w/package.hon")
     let why = Report.of_path(heap, path.move(), String.from(heap, "no such folder"))
-    talk.server.read(&real_path(heap, "/w"), Reason.Check, Err(why.move()), &mut talk.out)
+    talk.server.read(&real_path(heap, "/w"), .Check, Err(why.move()), &mut talk.out)
     let said = told(heap, &talk.heard())
     // The syntax of an open file is told still.
     assert(
@@ -885,7 +883,7 @@ fn said_outdated(
 ) -> String {
     mut talk = Talk.started(heap, "", &disks[0])
     talk.say(&open(heap, "/w/src/a.hype", 1, text)).drop()
-    assert(talk.send(message) == Next.Message)
+    assert(talk.send(message) == .Message)
     mut nth = 0_usize
     while talk.work() is Some(work) {
         match work.move() {
@@ -1086,7 +1084,7 @@ test "a package that is asked for and right is checked where a file of it is ope
         (method: "rename", sees_b: true),
     ] {
         mut talk = Talk.started(heap, "", &files)
-        talk.right = Right.All
+        talk.right = .All
         let opened = talk.say(&open(heap, "/w/src/a.hype", 1, "export fn a() { }\n"))
         assert(!opened.as_str().contains(wrong))
         let asked = ask_at(heap, *method, "/w/src/a.hype", 0, 10, more)
@@ -1105,7 +1103,7 @@ test "a package that is asked for and right is checked where a file of it is ope
         (path: "/w/lib/src/lib.hype", text: "export fn one() { }\nfn two() { one() }\n"),
     ]
     mut talk = Talk.started(heap, "", &with_lib)
-    talk.right = Right.Dependencies
+    talk.right = .Dependencies
     let a = "use lib.lib.one\nfn a() { one() }\nfn b() { a() }\n"
     talk.say(&open(heap, "/w/src/a.hype", 1, a)).drop()
     talk.say(&open(heap, "/w/lib/src/lib.hype", 1, with_lib[3].text)).drop()
@@ -1114,7 +1112,7 @@ test "a package that is asked for and right is checked where a file of it is ope
 
     // It is checked as it is asked about, though the program was checked to its end before it was opened.
     mut talk = Talk.started(heap, "", &files)
-    talk.right = Right.All
+    talk.right = .All
     talk.say(&open(heap, "/w/src/a.hype", 1, "export fn a() { }\n")).drop()
     talk.say(&open(heap, "/w/src/b.hype", 1, files[2].text)).drop()
     let hovered = talk.say(&ask_at(heap, "hover", "/w/src/b.hype", 1, 9, ""))
@@ -1122,7 +1120,7 @@ test "a package that is asked for and right is checked where a file of it is ope
 
     // What is open is checked, whatever is known of its package.
     mut talk = Talk.started(heap, "", &files)
-    talk.right = Right.All
+    talk.right = .All
     let opened = talk.say(&open(heap, "/w/src/b.hype", 1, files[2].text))
     assert(opened.as_str().contains(wrong))
 }

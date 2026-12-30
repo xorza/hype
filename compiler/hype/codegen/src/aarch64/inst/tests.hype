@@ -1,13 +1,12 @@
 @when(test) module
 
 use aarch64.inst.{
-    BRANCH_REACH, BinaryOp, COND_REACH, Cond, FloatUnaryOp, FpWidth, ImmOp, Inst, LogicalOp, Mask,
-    MulAddOp, SystemReg, cmp, cmp_imm, extend, mov, reaches, sign_of,
+    BRANCH_REACH, BinaryOp, COND_REACH, Cond, FloatUnaryOp, ImmOp, Inst, LogicalOp, Mask, MulAddOp,
+    cmp, cmp_imm, extend, mov, reaches, sign_of,
 }
 use aarch64.reg.{FP, LR, SP, V0, V1, X0, X1, X16, X2, X9, ZR}
 use extension.Extension
 use float.{FloatOp, FloatSize}
-use ir.inst.{SwapWidth, TurnWidth}
 use reg.{FpReg, Reg}
 use width.Width
 
@@ -29,11 +28,11 @@ fn movk(rd: Reg, imm: u64, word: u64) -> Inst {
 }
 
 fn imm(op: ImmOp, rd: Reg, rn: Reg, imm: u64) -> Inst {
-    Inst.Imm(width: Width.X, op:, rd:, rn:, imm:)
+    Inst.Imm(width: .X, op:, rd:, rn:, imm:)
 }
 
 fn binary(op: BinaryOp, rd: Reg, rn: Reg, rm: Reg) -> Inst {
-    Inst.Binary(width: Width.X, op:, rd:, rn:, rm:)
+    Inst.Binary(width: .X, op:, rd:, rn:, rm:)
 }
 
 fn float_unary(op: FloatUnaryOp, size: FloatSize, rd: FpReg, rn: FpReg) -> Inst {
@@ -41,7 +40,7 @@ fn float_unary(op: FloatUnaryOp, size: FloatSize, rd: FpReg, rn: FpReg) -> Inst 
 }
 
 fn mul_add(op: MulAddOp, rd: Reg, rn: Reg, rm: Reg, ra: Reg) -> Inst {
-    Inst.MulAdd(width: Width.X, op:, rd:, rn:, rm:, ra:)
+    Inst.MulAdd(width: .X, op:, rd:, rn:, rm:, ra:)
 }
 
 fn cset(rd: Reg, cond: Cond) -> Inst {
@@ -111,129 +110,126 @@ test "a word of a number is moved at each end" {
 
 test "a number is added in either half of 24 bits" {
     // The number at bit 10, and bit 22 where it is the upper half; `rn` at bit 5.
-    let narrow = |op: ImmOp, imm: u64| Inst.Imm(width: Width.W, op:, rd: X0, rn: X1, imm:)
-    encodes(narrow(ImmOp.Add, 1), 0x1100_0420)
-    encodes(narrow(ImmOp.Sub, 1), 0x5100_0420)
-    encodes(narrow(ImmOp.Adds, 4095), 0x313f_fc20)
-    encodes(narrow(ImmOp.Subs, 4096), 0x7140_0420)
-    encodes(imm(ImmOp.Add, X0, X0, 0), 0x9100_0000)
-    encodes(imm(ImmOp.Add, SP, SP, 4095), 0x9100_0000 | (0xfff << 10) | (31 << 5) | 31)
-    encodes(imm(ImmOp.Add, LR, LR, 4096), 0x9100_0000 | (1 << 22) | (1 << 10) | (30 << 5) | 30)
-    encodes(imm(ImmOp.Add, X16, SP, 0xff_f000), 0x917f_fff0)
+    let narrow = |op: ImmOp, imm: u64| Inst.Imm(width: .W, op:, rd: X0, rn: X1, imm:)
+    encodes(narrow(.Add, 1), 0x1100_0420)
+    encodes(narrow(.Sub, 1), 0x5100_0420)
+    encodes(narrow(.Adds, 4095), 0x313f_fc20)
+    encodes(narrow(.Subs, 4096), 0x7140_0420)
+    encodes(imm(.Add, X0, X0, 0), 0x9100_0000)
+    encodes(imm(.Add, SP, SP, 4095), 0x9100_0000 | (0xfff << 10) | (31 << 5) | 31)
+    encodes(imm(.Add, LR, LR, 4096), 0x9100_0000 | (1 << 22) | (1 << 10) | (30 << 5) | 30)
+    encodes(imm(.Add, X16, SP, 0xff_f000), 0x917f_fff0)
     // `cmn x0, #1`: the result goes to the zero register.
-    encodes(imm(ImmOp.Adds, ZR, X0, 1), 0xb100_0000 | (1 << 10) | 31)
-    encodes(imm(ImmOp.Adds, LR, LR, 4095), 0xb13f_ffde)
-    encodes(imm(ImmOp.Sub, SP, SP, 4095), 0xd13f_ffff)
-    encodes(imm(ImmOp.Sub, X0, LR, 0xff_f000), 0xd17f_ffc0)
+    encodes(imm(.Adds, ZR, X0, 1), 0xb100_0000 | (1 << 10) | 31)
+    encodes(imm(.Adds, LR, LR, 4095), 0xb13f_ffde)
+    encodes(imm(.Sub, SP, SP, 4095), 0xd13f_ffff)
+    encodes(imm(.Sub, X0, LR, 0xff_f000), 0xd17f_ffc0)
     encodes(cmp_imm(X0, 0), 0xf100_001f)
-    encodes(imm(ImmOp.Subs, LR, SP, 4095), 0xf13f_fffe)
+    encodes(imm(.Subs, LR, SP, 4095), 0xf13f_fffe)
 }
 
 test "two registers give a third" {
     // `rm` at bit 16, `rn` at bit 5, `rd` at bit 0.
-    let narrow = |op: BinaryOp| Inst.Binary(width: Width.W, op:, rd: X0, rn: X1, rm: X2)
-    encodes(narrow(BinaryOp.Add), 0x0b02_0020)
-    encodes(narrow(BinaryOp.Adds), 0x2b02_0020)
-    encodes(narrow(BinaryOp.Sub), 0x4b02_0020)
-    encodes(narrow(BinaryOp.Subs), 0x6b02_0020)
-    let product = Inst.MulAdd(width: Width.W, op: MulAddOp.Madd, rd: X0, rn: X1, rm: X2, ra: ZR)
+    let narrow = |op: BinaryOp| Inst.Binary(width: .W, op:, rd: X0, rn: X1, rm: X2)
+    encodes(narrow(.Add), 0x0b02_0020)
+    encodes(narrow(.Adds), 0x2b02_0020)
+    encodes(narrow(.Sub), 0x4b02_0020)
+    encodes(narrow(.Subs), 0x6b02_0020)
+    let product = Inst.MulAdd(width: .W, op: .Madd, rd: X0, rn: X1, rm: X2, ra: ZR)
     encodes(product, 0x1b02_7c20)
-    encodes(binary(BinaryOp.Add, X0, X0, X0), 0x8b00_0000)
-    encodes(binary(BinaryOp.Add, LR, LR, LR), 0x8b00_0000 | (30 << 16) | (30 << 5) | 30)
+    encodes(binary(.Add, X0, X0, X0), 0x8b00_0000)
+    encodes(binary(.Add, LR, LR, LR), 0x8b00_0000 | (30 << 16) | (30 << 5) | 30)
     // The same number is the stack pointer's here: `add x9, sp, x16`.
-    encodes(Inst.AddToBase(rd: X9, rn: SP, rm: X16), 0x8b30_63e9)
-    encodes(binary(BinaryOp.Adds, X0, LR, ZR), 0xab00_0000 | (31 << 16) | (30 << 5))
-    encodes(binary(BinaryOp.Sub, LR, X0, LR), 0xcb00_0000 | (30 << 16) | 30)
+    encodes(.AddToBase(rd: X9, rn: SP, rm: X16), 0x8b30_63e9)
+    encodes(binary(.Adds, X0, LR, ZR), 0xab00_0000 | (31 << 16) | (30 << 5))
+    encodes(binary(.Sub, LR, X0, LR), 0xcb00_0000 | (30 << 16) | 30)
     encodes(cmp(X0, LR), 0xeb00_0000 | (30 << 16) | 31)
-    encodes(binary(BinaryOp.And, X0, LR, X0), 0x8a00_0000 | (30 << 5))
+    encodes(binary(.And, X0, LR, X0), 0x8a00_0000 | (30 << 5))
     encodes(mov(LR, X0), 0xaa00_0000 | (31 << 5) | 30)
-    encodes(binary(BinaryOp.Eor, X0, X0, LR), 0xca00_0000 | (30 << 16))
+    encodes(binary(.Eor, X0, X0, LR), 0xca00_0000 | (30 << 16))
     // `mvn x30, x0`.
-    encodes(binary(BinaryOp.Orn, LR, ZR, X0), 0xaa20_0000 | (31 << 5) | 30)
-    encodes(binary(BinaryOp.Udiv, X0, LR, X0), 0x9ac0_0800 | (30 << 5))
-    encodes(binary(BinaryOp.Sdiv, LR, X0, LR), 0x9ac0_0c00 | (30 << 16) | 30)
-    encodes(binary(BinaryOp.Lsl, X0, LR, X0), 0x9ac0_2000 | (30 << 5))
-    encodes(binary(BinaryOp.Lsr, LR, X0, LR), 0x9ac0_2400 | (30 << 16) | 30)
-    encodes(binary(BinaryOp.Asr, X0, X0, LR), 0x9ac0_2800 | (30 << 16))
-    encodes(binary(BinaryOp.Smulh, LR, X0, X0), 0x9b40_7c00 | 30)
-    encodes(binary(BinaryOp.Umulh, X0, LR, LR), 0x9bc0_7c00 | (30 << 16) | (30 << 5))
+    encodes(binary(.Orn, LR, ZR, X0), 0xaa20_0000 | (31 << 5) | 30)
+    encodes(binary(.Udiv, X0, LR, X0), 0x9ac0_0800 | (30 << 5))
+    encodes(binary(.Sdiv, LR, X0, LR), 0x9ac0_0c00 | (30 << 16) | 30)
+    encodes(binary(.Lsl, X0, LR, X0), 0x9ac0_2000 | (30 << 5))
+    encodes(binary(.Lsr, LR, X0, LR), 0x9ac0_2400 | (30 << 16) | 30)
+    encodes(binary(.Asr, X0, X0, LR), 0x9ac0_2800 | (30 << 16))
+    encodes(binary(.Smulh, LR, X0, X0), 0x9b40_7c00 | 30)
+    encodes(binary(.Umulh, X0, LR, LR), 0x9bc0_7c00 | (30 << 16) | (30 << 5))
 }
 
 test "a number is turned" {
     // `ror x30, x0, #59` and `ror w0, w30, #25`.
+    encodes(.RotateRight(width: .W64, rd: LR, rn: X0, by: 59), 0x93c0_0000 | (59 << 10) | 30)
     encodes(
-        Inst.RotateRight(width: TurnWidth.W64, rd: LR, rn: X0, by: 59),
-        0x93c0_0000 | (59 << 10) | 30,
-    )
-    encodes(
-        Inst.RotateRight(width: TurnWidth.W32, rd: X0, rn: LR, by: 25),
+        .RotateRight(width: .W32, rd: X0, rn: LR, by: 25),
         0x1380_0000 | (30 << 16) | (25 << 10) | (30 << 5),
     )
 }
 
 test "a product is added to a register or taken from it" {
     // `rm` at bit 16, `ra` at bit 10, `rn` at bit 5. `mul x0, x30, x0` adds to zero.
-    encodes(mul_add(MulAddOp.Madd, X0, LR, X0, ZR), 0x9b00_0000 | (31 << 10) | (30 << 5))
-    encodes(mul_add(MulAddOp.Madd, LR, X0, LR, X0), 0x9b00_0000 | (30 << 16) | 30)
-    encodes(mul_add(MulAddOp.Msub, X0, X0, LR, LR), 0x9b00_8000 | (30 << 16) | (30 << 10))
-    encodes(mul_add(MulAddOp.Msub, LR, LR, X0, X0), 0x9b00_8000 | (30 << 5) | 30)
+    encodes(mul_add(.Madd, X0, LR, X0, ZR), 0x9b00_0000 | (31 << 10) | (30 << 5))
+    encodes(mul_add(.Madd, LR, X0, LR, X0), 0x9b00_0000 | (30 << 16) | 30)
+    encodes(mul_add(.Msub, X0, X0, LR, LR), 0x9b00_8000 | (30 << 16) | (30 << 10))
+    encodes(mul_add(.Msub, LR, LR, X0, X0), 0x9b00_8000 | (30 << 5) | 30)
 }
 
 test "the low bits of a register are extended" {
     // The count of bits less one at bit 10: `sbfx x0, x30, #0, #1`.
-    encodes(extend(Extension.Sign, X0, LR, 1), 0x9340_0000 | (30 << 5))
-    encodes(extend(Extension.Sign, LR, X0, 64), 0x9340_0000 | (63 << 10) | 30)
-    encodes(extend(Extension.Zero, X0, LR, 1), 0xd340_0000 | (30 << 5))
-    encodes(extend(Extension.Zero, LR, X0, 64), 0xd340_0000 | (63 << 10) | 30)
+    encodes(extend(.Sign, X0, LR, 1), 0x9340_0000 | (30 << 5))
+    encodes(extend(.Sign, LR, X0, 64), 0x9340_0000 | (63 << 10) | 30)
+    encodes(extend(.Zero, X0, LR, 1), 0xd340_0000 | (30 << 5))
+    encodes(extend(.Zero, LR, X0, 64), 0xd340_0000 | (63 << 10) | 30)
     // `asr x0, x30, #63`: the shift at bit 16.
     encodes(sign_of(X0, LR), 0x9340_0000 | (63 << 16) | (63 << 10) | (30 << 5))
 }
 
 test "a condition becomes a number" {
     // The condition that does not hold at bit 12: `ne`, 1, for `cset x0, eq`.
-    encodes(cset(X0, Cond.Eq), 0x9a9f_07e0 | (1 << 12))
-    encodes(cset(LR, Cond.Ne), 0x9a9f_07e0 | 30)
-    encodes(cset(X0, Cond.Hs), 0x9a9f_07e0 | (3 << 12))
-    encodes(cset(X0, Cond.Lo), 0x9a9f_07e0 | (2 << 12))
-    encodes(cset(X0, Cond.Mi), 0x9a9f_07e0 | (5 << 12))
-    encodes(cset(X0, Cond.Vs), 0x9a9f_07e0 | (7 << 12))
-    encodes(cset(X0, Cond.Hi), 0x9a9f_07e0 | (9 << 12))
-    encodes(cset(X0, Cond.Ls), 0x9a9f_07e0 | (8 << 12))
-    encodes(cset(X0, Cond.Ge), 0x9a9f_07e0 | (11 << 12))
-    encodes(cset(X0, Cond.Lt), 0x9a9f_07e0 | (10 << 12))
-    encodes(cset(X0, Cond.Gt), 0x9a9f_07e0 | (13 << 12))
-    encodes(cset(LR, Cond.Le), 0x9a9f_07e0 | (12 << 12) | 30)
+    encodes(cset(X0, .Eq), 0x9a9f_07e0 | (1 << 12))
+    encodes(cset(LR, .Ne), 0x9a9f_07e0 | 30)
+    encodes(cset(X0, .Hs), 0x9a9f_07e0 | (3 << 12))
+    encodes(cset(X0, .Lo), 0x9a9f_07e0 | (2 << 12))
+    encodes(cset(X0, .Mi), 0x9a9f_07e0 | (5 << 12))
+    encodes(cset(X0, .Vs), 0x9a9f_07e0 | (7 << 12))
+    encodes(cset(X0, .Hi), 0x9a9f_07e0 | (9 << 12))
+    encodes(cset(X0, .Ls), 0x9a9f_07e0 | (8 << 12))
+    encodes(cset(X0, .Ge), 0x9a9f_07e0 | (11 << 12))
+    encodes(cset(X0, .Lt), 0x9a9f_07e0 | (10 << 12))
+    encodes(cset(X0, .Gt), 0x9a9f_07e0 | (13 << 12))
+    encodes(cset(LR, .Le), 0x9a9f_07e0 | (12 << 12) | 30)
     // The number at bit 16, the condition at bit 12, the flags at bit 0.
-    encodes(ccmp(X0, 0, 0, Cond.Eq), 0xfa40_0800)
-    encodes(ccmp(LR, 31, 15, Cond.Le), 0xfa40_0800 | (31 << 16) | (13 << 12) | (30 << 5) | 15)
+    encodes(ccmp(X0, 0, 0, .Eq), 0xfa40_0800)
+    encodes(ccmp(LR, 31, 15, .Le), 0xfa40_0800 | (31 << 16) | (13 << 12) | (30 << 5) | 15)
 }
 
 test "a value is loaded and stored at each end of its reach" {
     // The offset counted in the bytes moved at bit 10, so 4095 of them is the last.
     let last: u64 = 0xfff << 10 | 31 << 5 | 30
-    encodes(load(Width.B, Extension.Zero, X0, LR, 0), 0x3940_0000 | (30 << 5))
-    encodes(load(Width.B, Extension.Zero, LR, SP, 4095), 0x3940_0000 | last)
-    encodes(load(Width.B, Extension.Sign, X0, LR, 0), 0x3980_0000 | (30 << 5))
-    encodes(load(Width.B, Extension.Sign, LR, SP, 4095), 0x3980_0000 | last)
-    encodes(load(Width.H, Extension.Zero, X0, LR, 0), 0x7940_0000 | (30 << 5))
-    encodes(load(Width.H, Extension.Zero, LR, SP, 8190), 0x7940_0000 | last)
-    encodes(load(Width.H, Extension.Sign, X0, LR, 0), 0x7980_0000 | (30 << 5))
-    encodes(load(Width.H, Extension.Sign, LR, SP, 8190), 0x7980_0000 | last)
-    encodes(load(Width.W, Extension.Zero, X0, LR, 0), 0xb940_0000 | (30 << 5))
-    encodes(load(Width.W, Extension.Zero, LR, SP, 16380), 0xb940_0000 | last)
-    encodes(load(Width.W, Extension.Sign, X0, LR, 0), 0xb980_0000 | (30 << 5))
-    encodes(load(Width.W, Extension.Sign, LR, SP, 16380), 0xb980_0000 | last)
-    encodes(load(Width.X, Extension.Zero, X0, LR, 0), 0xf940_0000 | (30 << 5))
-    encodes(load(Width.X, Extension.Zero, LR, SP, 32760), 0xf940_0000 | last)
-    encodes(store(Width.B, X0, LR, 0), 0x3900_0000 | (30 << 5))
-    encodes(store(Width.B, LR, SP, 4095), 0x3900_0000 | last)
-    encodes(store(Width.H, X0, LR, 0), 0x7900_0000 | (30 << 5))
-    encodes(store(Width.H, LR, SP, 8190), 0x7900_0000 | last)
-    encodes(store(Width.W, X0, LR, 0), 0xb900_0000 | (30 << 5))
-    encodes(store(Width.W, LR, SP, 16380), 0xb900_0000 | last)
-    encodes(store(Width.X, X0, LR, 0), 0xf900_0000 | (30 << 5))
+    encodes(load(.B, .Zero, X0, LR, 0), 0x3940_0000 | (30 << 5))
+    encodes(load(.B, .Zero, LR, SP, 4095), 0x3940_0000 | last)
+    encodes(load(.B, .Sign, X0, LR, 0), 0x3980_0000 | (30 << 5))
+    encodes(load(.B, .Sign, LR, SP, 4095), 0x3980_0000 | last)
+    encodes(load(.H, .Zero, X0, LR, 0), 0x7940_0000 | (30 << 5))
+    encodes(load(.H, .Zero, LR, SP, 8190), 0x7940_0000 | last)
+    encodes(load(.H, .Sign, X0, LR, 0), 0x7980_0000 | (30 << 5))
+    encodes(load(.H, .Sign, LR, SP, 8190), 0x7980_0000 | last)
+    encodes(load(.W, .Zero, X0, LR, 0), 0xb940_0000 | (30 << 5))
+    encodes(load(.W, .Zero, LR, SP, 16380), 0xb940_0000 | last)
+    encodes(load(.W, .Sign, X0, LR, 0), 0xb980_0000 | (30 << 5))
+    encodes(load(.W, .Sign, LR, SP, 16380), 0xb980_0000 | last)
+    encodes(load(.X, .Zero, X0, LR, 0), 0xf940_0000 | (30 << 5))
+    encodes(load(.X, .Zero, LR, SP, 32760), 0xf940_0000 | last)
+    encodes(store(.B, X0, LR, 0), 0x3900_0000 | (30 << 5))
+    encodes(store(.B, LR, SP, 4095), 0x3900_0000 | last)
+    encodes(store(.H, X0, LR, 0), 0x7900_0000 | (30 << 5))
+    encodes(store(.H, LR, SP, 8190), 0x7900_0000 | last)
+    encodes(store(.W, X0, LR, 0), 0xb900_0000 | (30 << 5))
+    encodes(store(.W, LR, SP, 16380), 0xb900_0000 | last)
+    encodes(store(.X, X0, LR, 0), 0xf900_0000 | (30 << 5))
     // `str xzr, [sp, #32760]`.
-    encodes(store(Width.X, ZR, SP, 32760), 0xf900_0000 | (0xfff << 10) | (31 << 5) | 31)
+    encodes(store(.X, ZR, SP, 32760), 0xf900_0000 | (0xfff << 10) | (31 << 5) | 31)
 
     // Past the last, or between two of them, a load takes an address in a register.
     assert(reaches(32760, 8))
@@ -258,98 +254,92 @@ test "a pair is pushed and popped" {
 
 test "a branch reaches each end of its field" {
     // 26 bits with a sign, counted in instructions.
-    encodes(Inst.B(0), 0x1400_0000)
-    encodes(Inst.B(1), 0x1400_0001)
-    encodes(Inst.B(-1), 0x17ff_ffff)
-    encodes(Inst.B(BRANCH_REACH - 1), 0x15ff_ffff)
-    encodes(Inst.B(-BRANCH_REACH), 0x1600_0000)
-    encodes(Inst.Bl(0), 0x9400_0000)
-    encodes(Inst.Bl(BRANCH_REACH - 1), 0x95ff_ffff)
-    encodes(Inst.Bl(-BRANCH_REACH), 0x9600_0000)
+    encodes(.B(0), 0x1400_0000)
+    encodes(.B(1), 0x1400_0001)
+    encodes(.B(-1), 0x17ff_ffff)
+    encodes(.B(BRANCH_REACH - 1), 0x15ff_ffff)
+    encodes(.B(-BRANCH_REACH), 0x1600_0000)
+    encodes(.Bl(0), 0x9400_0000)
+    encodes(.Bl(BRANCH_REACH - 1), 0x95ff_ffff)
+    encodes(.Bl(-BRANCH_REACH), 0x9600_0000)
     // 19 bits with a sign at bit 5, the condition at bit 0.
-    encodes(Inst.BCond(cond: Cond.Eq, offset: 0), 0x5400_0000)
-    encodes(Inst.BCond(cond: Cond.Le, offset: COND_REACH - 1), 0x5400_0000 | (0x3_ffff << 5) | 13)
-    encodes(Inst.BCond(cond: Cond.Ne, offset: -COND_REACH), 0x5400_0000 | (0x4_0000 << 5) | 1)
-    encodes(Inst.BCond(cond: Cond.Vs, offset: 1), 0x5400_0000 | (1 << 5) | 6)
-    encodes(Inst.Blr(X16), 0xd63f_0200)
-    encodes(Inst.Ret, 0xd65f_03c0)
-    encodes(Inst.Udf, 0)
-    encodes(Inst.Adrp(X0), 0x9000_0000)
-    encodes(Inst.Adrp(LR), 0x9000_001e)
-    encodes(Inst.Svc, 0xd400_0001)
+    encodes(.BCond(cond: .Eq, offset: 0), 0x5400_0000)
+    encodes(.BCond(cond: .Le, offset: COND_REACH - 1), 0x5400_0000 | (0x3_ffff << 5) | 13)
+    encodes(.BCond(cond: .Ne, offset: -COND_REACH), 0x5400_0000 | (0x4_0000 << 5) | 1)
+    encodes(.BCond(cond: .Vs, offset: 1), 0x5400_0000 | (1 << 5) | 6)
+    encodes(.Blr(X16), 0xd63f_0200)
+    encodes(.Ret, 0xd65f_03c0)
+    encodes(.Udf, 0)
+    encodes(.Adrp(X0), 0x9000_0000)
+    encodes(.Adrp(LR), 0x9000_001e)
+    encodes(.Svc, 0xd400_0001)
 }
 
 test "floats move and compute in both sizes" {
     // The source at bit 5 and the destination at bit 0, whichever kind each is.
-    encodes(to_fp(FloatSize.S, V0, LR), 0x1e27_0000 | (30 << 5))
-    encodes(to_fp(FloatSize.S, V31, X0), 0x1e27_0000 | 31)
-    encodes(to_fp(FloatSize.D, V0, LR), 0x9e67_0000 | (30 << 5))
-    encodes(to_fp(FloatSize.D, V31, X0), 0x9e67_0000 | 31)
-    encodes(from_fp(FloatSize.S, X0, V31), 0x1e26_0000 | (31 << 5))
-    encodes(from_fp(FloatSize.S, LR, V0), 0x1e26_0000 | 30)
-    encodes(from_fp(FloatSize.D, X0, V31), 0x9e66_0000 | (31 << 5))
-    encodes(from_fp(FloatSize.D, LR, V0), 0x9e66_0000 | 30)
-    encodes(to_fp(FloatSize.H, V31, LR), 0x1ee7_03df)
-    encodes(from_fp(FloatSize.H, LR, V31), 0x1ee6_03fe)
+    encodes(to_fp(.S, V0, LR), 0x1e27_0000 | (30 << 5))
+    encodes(to_fp(.S, V31, X0), 0x1e27_0000 | 31)
+    encodes(to_fp(.D, V0, LR), 0x9e67_0000 | (30 << 5))
+    encodes(to_fp(.D, V31, X0), 0x9e67_0000 | 31)
+    encodes(from_fp(.S, X0, V31), 0x1e26_0000 | (31 << 5))
+    encodes(from_fp(.S, LR, V0), 0x1e26_0000 | 30)
+    encodes(from_fp(.D, X0, V31), 0x9e66_0000 | (31 << 5))
+    encodes(from_fp(.D, LR, V0), 0x9e66_0000 | 30)
+    encodes(to_fp(.H, V31, LR), 0x1ee7_03df)
+    encodes(from_fp(.H, LR, V31), 0x1ee6_03fe)
     // An `f64` sets bit 22. `rm` at bit 16.
-    encodes(float(FloatOp.Mul, FloatSize.S, V0, V31, V0), 0x1e20_0800 | (31 << 5))
-    encodes(
-        float(FloatOp.Mul, FloatSize.D, V31, V0, V31),
-        0x1e20_0800 | (1 << 22) | (31 << 16) | 31,
-    )
-    encodes(float(FloatOp.Div, FloatSize.S, V0, V0, V31), 0x1e20_1800 | (31 << 16))
-    encodes(float(FloatOp.Div, FloatSize.D, V31, V31, V0), 0x1e20_1800 | (1 << 22) | (31 << 5) | 31)
-    encodes(float(FloatOp.Add, FloatSize.S, V0, V31, V31), 0x1e20_2800 | (31 << 16) | (31 << 5))
-    encodes(float(FloatOp.Add, FloatSize.D, V31, V0, V0), 0x1e20_2800 | (1 << 22) | 31)
-    encodes(float(FloatOp.Sub, FloatSize.S, V31, V0, V0), 0x1e20_3800 | 31)
-    encodes(float(FloatOp.Add, FloatSize.H, V31, V0, V1), 0x1ee1_281f)
-    encodes(
-        float(FloatOp.Sub, FloatSize.D, V0, V31, V31),
-        0x1e20_3800 | (1 << 22) | (31 << 16) | (31 << 5),
-    )
-    encodes(float_unary(FloatUnaryOp.Neg, FloatSize.S, V0, V31), 0x1e21_43e0)
-    encodes(float_unary(FloatUnaryOp.Neg, FloatSize.D, V31, V0), 0x1e61_401f)
-    encodes(float_unary(FloatUnaryOp.Sqrt, FloatSize.H, V0, V31), 0x1ee1_c3e0)
-    encodes(float_unary(FloatUnaryOp.Sqrt, FloatSize.S, V0, V31), 0x1e21_c3e0)
-    encodes(float_unary(FloatUnaryOp.Sqrt, FloatSize.D, V31, V0), 0x1e61_c01f)
-    encodes(float_unary(FloatUnaryOp.Floor, FloatSize.D, V0, V31), 0x1e65_43e0)
-    encodes(float_unary(FloatUnaryOp.Ceil, FloatSize.D, V0, V31), 0x1e64_c3e0)
-    encodes(float_unary(FloatUnaryOp.Trunc, FloatSize.S, V31, V0), 0x1e25_c01f)
-    encodes(Inst.Fmadd(size: FloatSize.S, rd: V0, rn: V31, rm: V1, ra: V0), 0x1f01_03e0)
-    encodes(Inst.Fmadd(size: FloatSize.D, rd: V31, rn: V0, rm: V31, ra: V1), 0x1f5f_041f)
-    encodes(Inst.Cnt(rd: V0, rn: V31), 0x0e20_5be0)
-    encodes(Inst.Addv(rd: V31, rn: V0), 0x0e31_b81f)
-    encodes(Inst.Clz(rd: X0, rn: LR), 0xdac0_13c0)
-    encodes(Inst.Clz(rd: LR, rn: X0), 0xdac0_101e)
-    encodes(Inst.SwapBytes(width: SwapWidth.B2, rd: X0, rn: LR), 0x5ac0_07c0)
-    encodes(Inst.SwapBytes(width: SwapWidth.B4, rd: LR, rn: X0), 0x5ac0_081e)
-    encodes(Inst.SwapBytes(width: SwapWidth.B8, rd: X0, rn: LR), 0xdac0_0fc0)
-    encodes(Inst.Rbit(rd: X0, rn: LR), 0xdac0_03c0)
-    encodes(Inst.Fmadd(size: FloatSize.H, rd: V0, rn: V31, rm: V1, ra: V0), 0x1fc1_03e0)
-    encodes(Inst.Fcmp(size: FloatSize.H, rn: V31, rm: V0), 0x1ee0_23e0)
-    encodes(Inst.Fcmp(size: FloatSize.S, rn: V0, rm: V31), 0x1e20_2000 | (31 << 16))
-    encodes(Inst.Fcmp(size: FloatSize.D, rn: V31, rm: V0), 0x1e20_2000 | (1 << 22) | (31 << 5))
+    encodes(float(.Mul, .S, V0, V31, V0), 0x1e20_0800 | (31 << 5))
+    encodes(float(.Mul, .D, V31, V0, V31), 0x1e20_0800 | (1 << 22) | (31 << 16) | 31)
+    encodes(float(.Div, .S, V0, V0, V31), 0x1e20_1800 | (31 << 16))
+    encodes(float(.Div, .D, V31, V31, V0), 0x1e20_1800 | (1 << 22) | (31 << 5) | 31)
+    encodes(float(.Add, .S, V0, V31, V31), 0x1e20_2800 | (31 << 16) | (31 << 5))
+    encodes(float(.Add, .D, V31, V0, V0), 0x1e20_2800 | (1 << 22) | 31)
+    encodes(float(.Sub, .S, V31, V0, V0), 0x1e20_3800 | 31)
+    encodes(float(.Add, .H, V31, V0, V1), 0x1ee1_281f)
+    encodes(float(.Sub, .D, V0, V31, V31), 0x1e20_3800 | (1 << 22) | (31 << 16) | (31 << 5))
+    encodes(float_unary(.Neg, .S, V0, V31), 0x1e21_43e0)
+    encodes(float_unary(.Neg, .D, V31, V0), 0x1e61_401f)
+    encodes(float_unary(.Sqrt, .H, V0, V31), 0x1ee1_c3e0)
+    encodes(float_unary(.Sqrt, .S, V0, V31), 0x1e21_c3e0)
+    encodes(float_unary(.Sqrt, .D, V31, V0), 0x1e61_c01f)
+    encodes(float_unary(.Floor, .D, V0, V31), 0x1e65_43e0)
+    encodes(float_unary(.Ceil, .D, V0, V31), 0x1e64_c3e0)
+    encodes(float_unary(.Trunc, .S, V31, V0), 0x1e25_c01f)
+    encodes(.Fmadd(size: .S, rd: V0, rn: V31, rm: V1, ra: V0), 0x1f01_03e0)
+    encodes(.Fmadd(size: .D, rd: V31, rn: V0, rm: V31, ra: V1), 0x1f5f_041f)
+    encodes(.Cnt(rd: V0, rn: V31), 0x0e20_5be0)
+    encodes(.Addv(rd: V31, rn: V0), 0x0e31_b81f)
+    encodes(.Clz(rd: X0, rn: LR), 0xdac0_13c0)
+    encodes(.Clz(rd: LR, rn: X0), 0xdac0_101e)
+    encodes(.SwapBytes(width: .B2, rd: X0, rn: LR), 0x5ac0_07c0)
+    encodes(.SwapBytes(width: .B4, rd: LR, rn: X0), 0x5ac0_081e)
+    encodes(.SwapBytes(width: .B8, rd: X0, rn: LR), 0xdac0_0fc0)
+    encodes(.Rbit(rd: X0, rn: LR), 0xdac0_03c0)
+    encodes(.Fmadd(size: .H, rd: V0, rn: V31, rm: V1, ra: V0), 0x1fc1_03e0)
+    encodes(.Fcmp(size: .H, rn: V31, rm: V0), 0x1ee0_23e0)
+    encodes(.Fcmp(size: .S, rn: V0, rm: V31), 0x1e20_2000 | (31 << 16))
+    encodes(.Fcmp(size: .D, rn: V31, rm: V0), 0x1e20_2000 | (1 << 22) | (31 << 5))
 }
 
 test "a number converts between an integer and a float and between floats" {
     // The words of LLVM's assembler, `llvm-mc -triple=aarch64 -show-encoding`.
-    encodes(to_float(Extension.Sign, FloatSize.D, V0, X0), 0x9e62_0000)
-    encodes(to_float(Extension.Sign, FloatSize.S, V0, X0), 0x9e22_0000)
-    encodes(to_float(Extension.Zero, FloatSize.D, V0, X0), 0x9e63_0000)
-    encodes(to_float(Extension.Zero, FloatSize.S, V0, X0), 0x9e23_0000)
-    encodes(to_float(Extension.Sign, FloatSize.D, V31, LR), 0x9e62_03df)
-    encodes(to_int(Extension.Sign, FloatSize.D, X0, V0), 0x9e78_0000)
-    encodes(to_int(Extension.Sign, FloatSize.S, X0, V0), 0x9e38_0000)
-    encodes(to_int(Extension.Zero, FloatSize.D, X0, V0), 0x9e79_0000)
-    encodes(to_int(Extension.Zero, FloatSize.S, X0, V0), 0x9e39_0000)
-    encodes(to_int(Extension.Sign, FloatSize.D, LR, V31), 0x9e78_03fe)
-    encodes(fcvt(FloatSize.S, FloatSize.D, V0, V0), 0x1e22_c000)
-    encodes(fcvt(FloatSize.D, FloatSize.S, V0, V0), 0x1e62_4000)
-    encodes(fcvt(FloatSize.D, FloatSize.S, V31, V30), 0x1e62_43df)
-    encodes(fcvt(FloatSize.H, FloatSize.S, V31, V30), 0x1ee2_43df)
-    encodes(fcvt(FloatSize.H, FloatSize.D, V30, V31), 0x1ee2_c3fe)
-    encodes(fcvt(FloatSize.S, FloatSize.H, V31, V30), 0x1e23_c3df)
-    encodes(fcvt(FloatSize.D, FloatSize.H, V30, V31), 0x1e63_c3fe)
+    encodes(to_float(.Sign, .D, V0, X0), 0x9e62_0000)
+    encodes(to_float(.Sign, .S, V0, X0), 0x9e22_0000)
+    encodes(to_float(.Zero, .D, V0, X0), 0x9e63_0000)
+    encodes(to_float(.Zero, .S, V0, X0), 0x9e23_0000)
+    encodes(to_float(.Sign, .D, V31, LR), 0x9e62_03df)
+    encodes(to_int(.Sign, .D, X0, V0), 0x9e78_0000)
+    encodes(to_int(.Sign, .S, X0, V0), 0x9e38_0000)
+    encodes(to_int(.Zero, .D, X0, V0), 0x9e79_0000)
+    encodes(to_int(.Zero, .S, X0, V0), 0x9e39_0000)
+    encodes(to_int(.Sign, .D, LR, V31), 0x9e78_03fe)
+    encodes(fcvt(.S, .D, V0, V0), 0x1e22_c000)
+    encodes(fcvt(.D, .S, V0, V0), 0x1e62_4000)
+    encodes(fcvt(.D, .S, V31, V30), 0x1e62_43df)
+    encodes(fcvt(.H, .S, V31, V30), 0x1ee2_43df)
+    encodes(fcvt(.H, .D, V30, V31), 0x1ee2_c3fe)
+    encodes(fcvt(.S, .H, V31, V30), 0x1e23_c3df)
+    encodes(fcvt(.D, .H, V30, V31), 0x1e63_c3fe)
 }
 
 test "a word changes at once" {
@@ -360,19 +350,19 @@ test "a word changes at once" {
     encodes(stlr(X0, X0), 0xc89f_fc00)
     encodes(stlr(X9, X16), 0xc89f_fe09)
     encodes(stlr(ZR, SP), 0xc89f_ffff)
-    encodes(Inst.Swpal(rs: X1, rt: X2, base: X16), 0xf8e1_8202)
-    encodes(Inst.Swpal(rs: LR, rt: ZR, base: SP), 0xf8fe_83ff)
-    encodes(Inst.Casal(rs: X1, rt: X2, base: X16), 0xc8e1_fe02)
-    encodes(Inst.Casal(rs: LR, rt: ZR, base: SP), 0xc8fe_ffff)
+    encodes(.Swpal(rs: X1, rt: X2, base: X16), 0xf8e1_8202)
+    encodes(.Swpal(rs: LR, rt: ZR, base: SP), 0xf8fe_83ff)
+    encodes(.Casal(rs: X1, rt: X2, base: X16), 0xc8e1_fe02)
+    encodes(.Casal(rs: LR, rt: ZR, base: SP), 0xc8fe_ffff)
 }
 
 test "a register of the system is read and written" {
     // The words of LLVM's assembler.
-    encodes(Inst.ReadSystem(rt: X0, from: SystemReg.Dit), 0xd53b_42a0)
-    encodes(Inst.ReadSystem(rt: X9, from: SystemReg.Features), 0xd538_0409)
-    encodes(Inst.WriteSystem(to: SystemReg.Dit, rt: X16), 0xd51b_42b0)
-    encodes(Inst.Dsb, 0xd503_379f)
-    encodes(Inst.Isb, 0xd503_3fdf)
+    encodes(.ReadSystem(rt: X0, from: .Dit), 0xd53b_42a0)
+    encodes(.ReadSystem(rt: X9, from: .Features), 0xd538_0409)
+    encodes(.WriteSystem(to: .Dit, rt: X16), 0xd51b_42b0)
+    encodes(.Dsb, 0xd503_379f)
+    encodes(.Isb, 0xd503_3fdf)
 }
 
 fn logical(op: LogicalOp, rd: Reg, rn: Reg, bits: u64) -> Inst {
@@ -391,38 +381,38 @@ fn store_at(width: Width, rt: Reg, is_scaled: bool) -> Inst {
 test "a number with more ones is moved turned" {
     // The words `llvm-mc` gives.
     // `movn x9, #0`.
-    encodes(Inst.MovN(rd: X9, imm: 0, word: 0), 0x9280_0009)
+    encodes(.MovN(rd: X9, imm: 0, word: 0), 0x9280_0009)
     // `movn x1, #0xfffe, lsl #48`.
-    encodes(Inst.MovN(rd: X1, imm: 0xfffe, word: 3), 0x92ff_ffc1)
+    encodes(.MovN(rd: X1, imm: 0xfffe, word: 3), 0x92ff_ffc1)
 }
 
 test "a register is compared with its low bytes" {
     // `cmp x1, w1, sxtb`: 0xeb20_001f, `rm` from bit 16, 4 from bit 13 and `rn` from bit 5.
-    encodes(Inst.CmpSigned(width: Width.B, reg: X1), 0xeb21_803f)
+    encodes(.CmpSigned(width: .B, reg: X1), 0xeb21_803f)
     // `cmp x30, w30, sxth`.
-    encodes(Inst.CmpSigned(width: Width.H, reg: LR), 0xeb3e_a3df)
+    encodes(.CmpSigned(width: .H, reg: LR), 0xeb3e_a3df)
     // `cmp x9, w9, sxtw`, the word `llvm-mc` gives.
-    encodes(Inst.CmpSigned(width: Width.W, reg: X9), 0xeb29_c13f)
+    encodes(.CmpSigned(width: .W, reg: X9), 0xeb29_c13f)
 }
 
 test "a run of ones in any element is held" {
     // The words `llvm-mc` gives.
     // `and x0, x1, #0xff`.
-    encodes(logical(LogicalOp.And, X0, X1, 0xff), 0x9240_1c20)
+    encodes(logical(.And, X0, X1, 0xff), 0x9240_1c20)
     // `orr x9, xzr, #0x5555555555555555`.
-    encodes(logical(LogicalOp.Orr, X9, ZR, 0x5555_5555_5555_5555), 0xb200_f3e9)
+    encodes(logical(.Orr, X9, ZR, 0x5555_5555_5555_5555), 0xb200_f3e9)
     // `eor sp, x2, #0xffff0000ffff0000`.
-    encodes(logical(LogicalOp.Eor, SP, X2, 0xffff_0000_ffff_0000), 0xd210_3c5f)
+    encodes(logical(.Eor, SP, X2, 0xffff_0000_ffff_0000), 0xd210_3c5f)
     // `ands xzr, x30, #0xffffffffffffff80`.
-    encodes(logical(LogicalOp.Ands, ZR, LR, 0xffff_ffff_ffff_ff80), 0xf279_e3df)
+    encodes(logical(.Ands, ZR, LR, 0xffff_ffff_ffff_ff80), 0xf279_e3df)
     // `and x1, x2, #0x8000000000000001`.
-    encodes(logical(LogicalOp.And, X1, X2, 0x8000_0000_0000_0001), 0x9241_0441)
+    encodes(logical(.And, X1, X2, 0x8000_0000_0000_0001), 0x9241_0441)
     // `orr x1, x2, #0xe0e0e0e0e0e0e0e0`.
-    encodes(logical(LogicalOp.Orr, X1, X2, 0xe0e0_e0e0_e0e0_e0e0), 0xb203_c841)
+    encodes(logical(.Orr, X1, X2, 0xe0e0_e0e0_e0e0_e0e0), 0xb203_c841)
     // `and x1, x2, #0x0ff0000000000000`.
-    encodes(logical(LogicalOp.And, X1, X2, 0x0ff0_0000_0000_0000), 0x924c_1c41)
+    encodes(logical(.And, X1, X2, 0x0ff0_0000_0000_0000), 0x924c_1c41)
     // `eor x1, x2, #0x7fffffffffffffff`.
-    encodes(logical(LogicalOp.Eor, X1, X2, 0x7fff_ffff_ffff_ffff), 0xd240_f841)
+    encodes(logical(.Eor, X1, X2, 0x7fff_ffff_ffff_ffff), 0xd240_f841)
     // None is of zeros or of ones alone, nor of two runs.
     assert(Mask.new(0) is None)
     assert(Mask.new(0xffff_ffff_ffff_ffff) is None)
@@ -433,139 +423,109 @@ test "a run of ones in any element is held" {
 test "an index is added to a base" {
     // The words `llvm-mc` gives.
     // `ldrb w1, [x2, x9]`.
-    encodes(load_at(Width.B, Extension.Zero, X1, false), 0x3869_6841)
+    encodes(load_at(.B, .Zero, X1, false), 0x3869_6841)
     // `ldrsb x1, [x2, x9]`.
-    encodes(load_at(Width.B, Extension.Sign, X1, false), 0x38a9_6841)
+    encodes(load_at(.B, .Sign, X1, false), 0x38a9_6841)
     // `ldrh w1, [x2, x9, lsl #1]`.
-    encodes(load_at(Width.H, Extension.Zero, X1, true), 0x7869_7841)
+    encodes(load_at(.H, .Zero, X1, true), 0x7869_7841)
     // `ldrsh x1, [x2, x9]`.
-    encodes(load_at(Width.H, Extension.Sign, X1, false), 0x78a9_6841)
+    encodes(load_at(.H, .Sign, X1, false), 0x78a9_6841)
     // `ldr w1, [x2, x9, lsl #2]`.
-    encodes(load_at(Width.W, Extension.Zero, X1, true), 0xb869_7841)
+    encodes(load_at(.W, .Zero, X1, true), 0xb869_7841)
     // `ldrsw x1, [x2, x9]`.
-    encodes(load_at(Width.W, Extension.Sign, X1, false), 0xb8a9_6841)
+    encodes(load_at(.W, .Sign, X1, false), 0xb8a9_6841)
     // `ldr x1, [x2, x9, lsl #3]`.
-    encodes(load_at(Width.X, Extension.Zero, X1, true), 0xf869_7841)
+    encodes(load_at(.X, .Zero, X1, true), 0xf869_7841)
     // `strb wzr, [x2, x9]`.
-    encodes(store_at(Width.B, ZR, false), 0x3829_685f)
+    encodes(store_at(.B, ZR, false), 0x3829_685f)
     // `strh w1, [x2, x9]`.
-    encodes(store_at(Width.H, X1, false), 0x7829_6841)
+    encodes(store_at(.H, X1, false), 0x7829_6841)
     // `str w1, [x2, x9, lsl #2]`.
-    encodes(store_at(Width.W, X1, true), 0xb829_7841)
+    encodes(store_at(.W, X1, true), 0xb829_7841)
     // `str x1, [x2, x9]`.
-    encodes(store_at(Width.X, X1, false), 0xf829_6841)
+    encodes(store_at(.X, X1, false), 0xf829_6841)
     // `ldr b31, [x16, x30]`.
-    encodes(
-        Inst.LoadFpAt(width: FpWidth.B, rt: V31, base: X16, index: LR, is_scaled: false),
-        0x3c7e_6a1f,
-    )
+    encodes(.LoadFpAt(width: .B, rt: V31, base: X16, index: LR, is_scaled: false), 0x3c7e_6a1f)
     // `ldr h31, [x16, x30]`.
-    encodes(
-        Inst.LoadFpAt(width: FpWidth.H, rt: V31, base: X16, index: LR, is_scaled: false),
-        0x7c7e_6a1f,
-    )
+    encodes(.LoadFpAt(width: .H, rt: V31, base: X16, index: LR, is_scaled: false), 0x7c7e_6a1f)
     // `ldr s31, [x16, x30, lsl #2]`.
-    encodes(
-        Inst.LoadFpAt(width: FpWidth.S, rt: V31, base: X16, index: LR, is_scaled: true),
-        0xbc7e_7a1f,
-    )
+    encodes(.LoadFpAt(width: .S, rt: V31, base: X16, index: LR, is_scaled: true), 0xbc7e_7a1f)
     // `ldr d31, [x16, x30]`.
-    encodes(
-        Inst.LoadFpAt(width: FpWidth.D, rt: V31, base: X16, index: LR, is_scaled: false),
-        0xfc7e_6a1f,
-    )
+    encodes(.LoadFpAt(width: .D, rt: V31, base: X16, index: LR, is_scaled: false), 0xfc7e_6a1f)
     // `ldr q31, [x16, x30]`.
-    encodes(
-        Inst.LoadFpAt(width: FpWidth.Q, rt: V31, base: X16, index: LR, is_scaled: false),
-        0x3cfe_6a1f,
-    )
+    encodes(.LoadFpAt(width: .Q, rt: V31, base: X16, index: LR, is_scaled: false), 0x3cfe_6a1f)
     // `str b30, [sp, x9]`.
-    encodes(
-        Inst.StoreFpAt(width: FpWidth.B, rt: V30, base: SP, index: X9, is_scaled: false),
-        0x3c29_6bfe,
-    )
+    encodes(.StoreFpAt(width: .B, rt: V30, base: SP, index: X9, is_scaled: false), 0x3c29_6bfe)
     // `str h30, [sp, x9]`.
-    encodes(
-        Inst.StoreFpAt(width: FpWidth.H, rt: V30, base: SP, index: X9, is_scaled: false),
-        0x7c29_6bfe,
-    )
+    encodes(.StoreFpAt(width: .H, rt: V30, base: SP, index: X9, is_scaled: false), 0x7c29_6bfe)
     // `str s30, [sp, x9]`.
-    encodes(
-        Inst.StoreFpAt(width: FpWidth.S, rt: V30, base: SP, index: X9, is_scaled: false),
-        0xbc29_6bfe,
-    )
+    encodes(.StoreFpAt(width: .S, rt: V30, base: SP, index: X9, is_scaled: false), 0xbc29_6bfe)
     // `str d30, [sp, x9, lsl #3]`.
-    encodes(
-        Inst.StoreFpAt(width: FpWidth.D, rt: V30, base: SP, index: X9, is_scaled: true),
-        0xfc29_7bfe,
-    )
+    encodes(.StoreFpAt(width: .D, rt: V30, base: SP, index: X9, is_scaled: true), 0xfc29_7bfe)
     // `str q30, [sp, x9]`.
-    encodes(
-        Inst.StoreFpAt(width: FpWidth.Q, rt: V30, base: SP, index: X9, is_scaled: false),
-        0x3ca9_6bfe,
-    )
+    encodes(.StoreFpAt(width: .Q, rt: V30, base: SP, index: X9, is_scaled: false), 0x3ca9_6bfe)
 }
 
 test "a float register moves as many bytes as asked" {
     // The words `llvm-mc` gives.
     // `ldr b31, [x1, #4095]`.
-    encodes(Inst.LoadFp(width: FpWidth.B, rt: V31, base: X1, offset: 4095), 0x3d7f_fc3f)
+    encodes(.LoadFp(width: .B, rt: V31, base: X1, offset: 4095), 0x3d7f_fc3f)
     // `ldr h31, [x1, #8190]`.
-    encodes(Inst.LoadFp(width: FpWidth.H, rt: V31, base: X1, offset: 8190), 0x7d7f_fc3f)
+    encodes(.LoadFp(width: .H, rt: V31, base: X1, offset: 8190), 0x7d7f_fc3f)
     // `ldr s31, [x1, #16380]`.
-    encodes(Inst.LoadFp(width: FpWidth.S, rt: V31, base: X1, offset: 16380), 0xbd7f_fc3f)
+    encodes(.LoadFp(width: .S, rt: V31, base: X1, offset: 16380), 0xbd7f_fc3f)
     // `ldr d31, [x1, #32760]`.
-    encodes(Inst.LoadFp(width: FpWidth.D, rt: V31, base: X1, offset: 32760), 0xfd7f_fc3f)
+    encodes(.LoadFp(width: .D, rt: V31, base: X1, offset: 32760), 0xfd7f_fc3f)
     // `ldr q31, [x1, #65520]`.
-    encodes(Inst.LoadFp(width: FpWidth.Q, rt: V31, base: X1, offset: 65520), 0x3dff_fc3f)
+    encodes(.LoadFp(width: .Q, rt: V31, base: X1, offset: 65520), 0x3dff_fc3f)
     // `str b30, [sp, #0]`.
-    encodes(Inst.StoreFp(width: FpWidth.B, rt: V30, base: SP, offset: 0), 0x3d00_03fe)
+    encodes(.StoreFp(width: .B, rt: V30, base: SP, offset: 0), 0x3d00_03fe)
     // `str h30, [sp, #2]`.
-    encodes(Inst.StoreFp(width: FpWidth.H, rt: V30, base: SP, offset: 2), 0x7d00_07fe)
+    encodes(.StoreFp(width: .H, rt: V30, base: SP, offset: 2), 0x7d00_07fe)
     // `str s30, [sp, #4]`.
-    encodes(Inst.StoreFp(width: FpWidth.S, rt: V30, base: SP, offset: 4), 0xbd00_07fe)
+    encodes(.StoreFp(width: .S, rt: V30, base: SP, offset: 4), 0xbd00_07fe)
     // `str d30, [sp, #8]`.
-    encodes(Inst.StoreFp(width: FpWidth.D, rt: V30, base: SP, offset: 8), 0xfd00_07fe)
+    encodes(.StoreFp(width: .D, rt: V30, base: SP, offset: 8), 0xfd00_07fe)
     // `str q30, [sp, #16]`.
-    encodes(Inst.StoreFp(width: FpWidth.Q, rt: V30, base: SP, offset: 16), 0x3d80_07fe)
+    encodes(.StoreFp(width: .Q, rt: V30, base: SP, offset: 16), 0x3d80_07fe)
     // `ldur q31, [x1, #255]`.
-    encodes(Inst.LoadFpUnscaled(width: FpWidth.Q, rt: V31, base: X1, offset: 255), 0x3ccf_f03f)
+    encodes(.LoadFpUnscaled(width: .Q, rt: V31, base: X1, offset: 255), 0x3ccf_f03f)
     // `ldur d31, [x1, #7]`.
-    encodes(Inst.LoadFpUnscaled(width: FpWidth.D, rt: V31, base: X1, offset: 7), 0xfc40_703f)
+    encodes(.LoadFpUnscaled(width: .D, rt: V31, base: X1, offset: 7), 0xfc40_703f)
     // `stur s30, [sp, #3]`.
-    encodes(Inst.StoreFpUnscaled(width: FpWidth.S, rt: V30, base: SP, offset: 3), 0xbc00_33fe)
+    encodes(.StoreFpUnscaled(width: .S, rt: V30, base: SP, offset: 3), 0xbc00_33fe)
     // `stur h30, [sp, #1]`.
-    encodes(Inst.StoreFpUnscaled(width: FpWidth.H, rt: V30, base: SP, offset: 1), 0x7c00_13fe)
+    encodes(.StoreFpUnscaled(width: .H, rt: V30, base: SP, offset: 1), 0x7c00_13fe)
     // `fmov d31, d0`.
-    encodes(Inst.Fmov(rd: V31, rn: V0), 0x1e60_401f)
+    encodes(.Fmov(rd: V31, rn: V0), 0x1e60_401f)
     // `fmov d0, d31`.
-    encodes(Inst.Fmov(rd: V0, rn: V31), 0x1e60_43e0)
+    encodes(.Fmov(rd: V0, rn: V31), 0x1e60_43e0)
 }
 
 test "a branch is by a register that is zero" {
     // The words `llvm-mc` gives.
     // `cbz x0, #4`.
-    encodes(Inst.Cbz(is_zero: true, rt: X0, offset: 1), 0xb400_0020)
+    encodes(.Cbz(is_zero: true, rt: X0, offset: 1), 0xb400_0020)
     // `cbnz x30, #-1048576`.
-    encodes(Inst.Cbz(is_zero: false, rt: LR, offset: -COND_REACH), 0xb580_001e)
+    encodes(.Cbz(is_zero: false, rt: LR, offset: -COND_REACH), 0xb580_001e)
     // `cbz xzr, #1048572`.
-    encodes(Inst.Cbz(is_zero: true, rt: ZR, offset: COND_REACH - 1), 0xb47f_ffff)
+    encodes(.Cbz(is_zero: true, rt: ZR, offset: COND_REACH - 1), 0xb47f_ffff)
     // `b.pl #4`.
-    encodes(Inst.BCond(cond: Cond.Pl, offset: 1), 0x5400_0025)
+    encodes(.BCond(cond: .Pl, offset: 1), 0x5400_0025)
     // `b.vc #4`.
-    encodes(Inst.BCond(cond: Cond.Vc, offset: 1), 0x5400_0027)
+    encodes(.BCond(cond: .Vc, offset: 1), 0x5400_0027)
 }
 
 test "the parts of a register are worked on together" {
     // The words `llvm-mc` gives.
     // `add v31.16b, v0.16b, v1.16b`.
-    encodes(Inst.Parts(word: 0x4e20_8400, rd: V31, rn: V0, rm: V1), 0x4e21_841f)
+    encodes(.Parts(word: 0x4e20_8400, rd: V31, rn: V0, rm: V1), 0x4e21_841f)
     // `sub v0.2d, v31.2d, v30.2d`.
-    encodes(Inst.Parts(word: 0x6ee0_8400, rd: V0, rn: V31, rm: V30), 0x6efe_87e0)
+    encodes(.Parts(word: 0x6ee0_8400, rd: V0, rn: V31, rm: V30), 0x6efe_87e0)
     // `dup v31.2d, x9`.
-    encodes(Inst.ToParts(word: 0x4e08_0c00, rd: V31, rn: X9), 0x4e08_0d3f)
+    encodes(.ToParts(word: 0x4e08_0c00, rd: V31, rn: X9), 0x4e08_0d3f)
     // `umov w16, v31.h[0]`.
-    encodes(Inst.FromParts(word: 0x0e02_3c00, rd: X16, rn: V31), 0x0e02_3ff0)
+    encodes(.FromParts(word: 0x0e02_3c00, rd: X16, rn: V31), 0x0e02_3ff0)
     // `movi v31.16b, #165`.
-    encodes(Inst.MovBytes(rd: V31, imm: 165), 0x4f05_e4bf)
+    encodes(.MovBytes(rd: V31, imm: 165), 0x4f05_e4bf)
 }

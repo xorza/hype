@@ -106,6 +106,8 @@ export enum SyntaxErrorKind {
     MinusBeforeNumber,
     /// `let mut n`, at the `mut`.
     LetMut,
+    /// `.Circle` where a statement starts, at its `.`.
+    VariantFirst,
     /// A name with no word before it in a statement that has none before its brackets, at the name.
     NameWithoutWord,
     /// The word of a name that one before the brackets is the word of already, at the second.
@@ -262,6 +264,8 @@ impl SyntaxErrorKind {
             .ItemInBody => "an item cannot stand inside a body",
             .VariantInBraces => "the fields of a variant stand in parentheses, as `Circle(r: f32)`",
             .LetMut => "a variable is declared by `mut` alone, as `mut n = 1`",
+            .VariantFirst =>
+                "a line that starts with `.` goes on with the one before, so no statement starts with one: a variant there is written with its enum, as `Shape.Circle`",
             .NameWithoutWord =>
                 "a new name takes a `let` or a `mut`, before it or before the brackets around it",
             .SecondWord =>

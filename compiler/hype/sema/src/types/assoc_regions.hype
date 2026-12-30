@@ -117,7 +117,7 @@ fn regions_at<R: Copy>(
     for nth in 0..args.len() {
         let param = param_index(program, args[nth]) else { continue }
         let regions = &env[param].regions
-        if nth == 0 && env[param].arg == Arg.Ty(ty) {
+        if nth == 0 && env[param].arg == .Ty(ty) {
             assert(regions.len() == count)
             for at in 0..count {
                 found.push(OfRegion(position: first + at, region: Some(regions[at])))

@@ -6,7 +6,7 @@ use collections.id.{NO_RUN, Run}
 use collections.sparse_map.SparseMap
 use collections.sparse_maps.SparseMaps
 use core.iter.DoubleEndedIterator
-use mir.{Block, BlockId, Local, LocalId, Mir, Operand, Place, Point, Projection, Statement}
+use mir.{Block, BlockId, Local, LocalId, Mir, Operand, Place, Point, Statement}
 
 /// The points where each local is live whose regions hold them: where what it holds is used later,
 /// with no assignment of the whole local before. A drop uses its local where its block is one of
@@ -240,7 +240,7 @@ impl Liveness {
         let projection = mir.projection(place)
         if projection.is_empty() {
             self.end_use(place.local)
-        } else if projection.contains(&Projection.Deref) {
+        } else if projection.contains(&.Deref) {
             self.start_use(place.local)
         }
         for local in mir.index_locals(place) {

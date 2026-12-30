@@ -21,9 +21,9 @@ impl ServerName {
     /// The server that a text names, by its DNS name or by its address.
     export fn parse(text: &Str) -> Option<ServerName> {
         if DnsName.parse(text) is Some(name) {
-            return Some(ServerName.DnsName(name))
+            return Some(.DnsName(name))
         }
-        Some(ServerName.IpAddress(Ip.parse(text) catch _ { return None }))
+        Some(.IpAddress(Ip.parse(text) catch _ { return None }))
     }
 }
 
@@ -51,15 +51,15 @@ pub enum OwnedServerName { DnsName(text: String), IpAddress(address: Ip) }
 impl OwnedServerName {
     pub fn from(heap: Heap, name: ServerName) -> OwnedServerName {
         match name {
-            .DnsName(name) => OwnedServerName.DnsName(String.from(heap, name.text)),
-            .IpAddress(address) => OwnedServerName.IpAddress(address),
+            .DnsName(name) => .DnsName(String.from(heap, name.text)),
+            .IpAddress(address) => .IpAddress(address),
         }
     }
 
     pub fn as_ref(self: &Self) -> ServerName {
         match self {
-            .DnsName(text) => ServerName.DnsName(DnsName(text:)),
-            .IpAddress(address) => ServerName.IpAddress(*address),
+            .DnsName(text) => .DnsName(DnsName(text:)),
+            .IpAddress(address) => .IpAddress(*address),
         }
     }
 }
@@ -126,22 +126,22 @@ fn validate(input: &[u8]) -> bool {
                 break
             }
             start = idx + 1
-            state = LabelState.Start
+            state = .Start
             continue
         }
         let lower = c | 0x20
         state = if 0x61 <= lower && lower <= 0x7a || c == UNDERSCORE {
             match state {
-                .Zero if lower == 0x78 => LabelState.HexNumber,
-                .HexNumber if lower <= 0x66 && c != UNDERSCORE => LabelState.HexNumber,
-                _ => LabelState.NonNumeric,
+                .Zero if lower == 0x78 => .HexNumber,
+                .HexNumber if lower <= 0x66 && c != UNDERSCORE => .HexNumber,
+                _ => .NonNumeric,
             }
         } else if 0x30 <= c && c <= 0x39 {
             match state {
-                .Start if c == 0x30 => LabelState.Zero,
-                .Start | .AllNumeric | .Zero => LabelState.AllNumeric,
-                .HexNumber => LabelState.HexNumber,
-                .NonNumeric | .EndsInHyphen => LabelState.NonNumeric,
+                .Start if c == 0x30 => .Zero,
+                .Start | .AllNumeric | .Zero => .AllNumeric,
+                .HexNumber => .HexNumber,
+                .NonNumeric | .EndsInHyphen => .NonNumeric,
             }
         } else if c == HYPHEN && idx != start {
             LabelState.EndsInHyphen
@@ -241,7 +241,7 @@ test "a server is named by its name or its address" {
             DnsName.parse("EXAMPLE.com.") is Some(other) &&
             name == other,
     )
-    assert(ServerName.parse("192.0.2.1") is Some(.IpAddress(ip)) && ip == Ip.V4([192, 0, 2, 1]))
+    assert(ServerName.parse("192.0.2.1") is Some(.IpAddress(ip)) && ip == .V4([192, 0, 2, 1]))
     assert(ServerName.parse("2001:db8::1") is Some(.IpAddress(.V6(_))))
     assert(ServerName.parse("192.0.2.") is None)
     assert(ServerName.parse("a b") is None)

@@ -6,10 +6,9 @@
 //!
 //! Written by `scripts/wayland.py`, which says what is taken: not to be changed by hand.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
 use linux.wayland.{
     WL_MARSHAL_FLAG_DESTROY, interface, made, message, some, to_fixed, wl_argument, wl_array,
     wl_interface, wl_message, wl_proxy_destroy, wl_proxy_get_version, wl_proxy_marshal_flags,
@@ -214,7 +213,7 @@ impl WlBufferEvent {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlBufferEvent {
         unsafe {
             match opcode {
-                0 => WlBufferEvent.Release,
+                0 => .Release,
                 _ => unreachable(),
             }
         }
@@ -263,7 +262,7 @@ impl WlCallbackEvent {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlCallbackEvent {
         unsafe {
             match opcode {
-                0 => WlCallbackEvent.Done(arguments.add(0).read().as_u32()),
+                0 => .Done(arguments.add(0).read().as_u32()),
                 _ => unreachable(),
             }
         }
@@ -440,11 +439,11 @@ impl WlDataDeviceEvent {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlDataDeviceEvent {
         unsafe {
             match opcode {
-                0 => WlDataDeviceEvent.DataOffer(match arguments.add(0).read().as_optional_mut() {
+                0 => .DataOffer(match arguments.add(0).read().as_optional_mut() {
                     Some(proxy) => Some(WlDataOffer(proxy:)),
                     None => None,
                 }),
-                1 => WlDataDeviceEvent.Enter(
+                1 => .Enter(
                     serial: arguments.add(0).read().as_u32(),
                     surface: match arguments.add(1).read().as_optional_mut() {
                         Some(proxy) => Some(WlSurface(proxy:)),
@@ -457,14 +456,14 @@ impl WlDataDeviceEvent {
                         None => None,
                     },
                 ),
-                2 => WlDataDeviceEvent.Leave,
-                3 => WlDataDeviceEvent.Motion(
+                2 => .Leave,
+                3 => .Motion(
                     time: arguments.add(0).read().as_u32(),
                     x: arguments.add(1).read().as_fixed(),
                     y: arguments.add(2).read().as_fixed(),
                 ),
-                4 => WlDataDeviceEvent.Drop,
-                5 => WlDataDeviceEvent.Selection(match arguments.add(0).read().as_optional_mut() {
+                4 => .Drop,
+                5 => .Selection(match arguments.add(0).read().as_optional_mut() {
                     Some(proxy) => Some(WlDataOffer(proxy:)),
                     None => None,
                 }),
@@ -672,9 +671,9 @@ impl WlDataOfferEvent {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlDataOfferEvent {
         unsafe {
             match opcode {
-                0 => WlDataOfferEvent.Offer(arguments.add(0).read().as_pointer()),
-                1 => WlDataOfferEvent.SourceActions(arguments.add(0).read().as_u32()),
-                2 => WlDataOfferEvent.Action(arguments.add(0).read().as_u32()),
+                0 => .Offer(arguments.add(0).read().as_pointer()),
+                1 => .SourceActions(arguments.add(0).read().as_u32()),
+                2 => .Action(arguments.add(0).read().as_u32()),
                 _ => unreachable(),
             }
         }
@@ -781,15 +780,15 @@ impl WlDataSourceEvent {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlDataSourceEvent {
         unsafe {
             match opcode {
-                0 => WlDataSourceEvent.Target(arguments.add(0).read().as_optional()),
-                1 => WlDataSourceEvent.Send(
+                0 => .Target(arguments.add(0).read().as_optional()),
+                1 => .Send(
                     mime_type: arguments.add(0).read().as_pointer(),
                     fd: arguments.add(1).read().as_i32(),
                 ),
-                2 => WlDataSourceEvent.Cancelled,
-                3 => WlDataSourceEvent.DndDropPerformed,
-                4 => WlDataSourceEvent.DndFinished,
-                5 => WlDataSourceEvent.Action(arguments.add(0).read().as_u32()),
+                2 => .Cancelled,
+                3 => .DndDropPerformed,
+                4 => .DndFinished,
+                5 => .Action(arguments.add(0).read().as_u32()),
                 _ => unreachable(),
             }
         }
@@ -945,12 +944,12 @@ impl WlKeyboardEvent {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlKeyboardEvent {
         unsafe {
             match opcode {
-                0 => WlKeyboardEvent.Keymap(
+                0 => .Keymap(
                     format: arguments.add(0).read().as_u32(),
                     fd: arguments.add(1).read().as_i32(),
                     size: arguments.add(2).read().as_u32(),
                 ),
-                1 => WlKeyboardEvent.Enter(
+                1 => .Enter(
                     serial: arguments.add(0).read().as_u32(),
                     surface: match arguments.add(1).read().as_optional_mut() {
                         Some(proxy) => Some(WlSurface(proxy:)),
@@ -958,27 +957,27 @@ impl WlKeyboardEvent {
                     },
                     keys: arguments.add(2).read().as_array(),
                 ),
-                2 => WlKeyboardEvent.Leave(
+                2 => .Leave(
                     serial: arguments.add(0).read().as_u32(),
                     surface: match arguments.add(1).read().as_optional_mut() {
                         Some(proxy) => Some(WlSurface(proxy:)),
                         None => None,
                     },
                 ),
-                3 => WlKeyboardEvent.Key(
+                3 => .Key(
                     serial: arguments.add(0).read().as_u32(),
                     time: arguments.add(1).read().as_u32(),
                     key: arguments.add(2).read().as_u32(),
                     state: arguments.add(3).read().as_u32(),
                 ),
-                4 => WlKeyboardEvent.Modifiers(
+                4 => .Modifiers(
                     serial: arguments.add(0).read().as_u32(),
                     mods_depressed: arguments.add(1).read().as_u32(),
                     mods_latched: arguments.add(2).read().as_u32(),
                     mods_locked: arguments.add(3).read().as_u32(),
                     group: arguments.add(4).read().as_u32(),
                 ),
-                5 => WlKeyboardEvent.RepeatInfo(
+                5 => .RepeatInfo(
                     rate: arguments.add(0).read().as_i32(),
                     delay: arguments.add(1).read().as_i32(),
                 ),
@@ -1070,7 +1069,7 @@ impl WlOutputEvent {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlOutputEvent {
         unsafe {
             match opcode {
-                0 => WlOutputEvent.Geometry(
+                0 => .Geometry(
                     x: arguments.add(0).read().as_i32(),
                     y: arguments.add(1).read().as_i32(),
                     physical_width: arguments.add(2).read().as_i32(),
@@ -1080,16 +1079,16 @@ impl WlOutputEvent {
                     model: arguments.add(6).read().as_pointer(),
                     transform: arguments.add(7).read().as_i32(),
                 ),
-                1 => WlOutputEvent.Mode(
+                1 => .Mode(
                     flags: arguments.add(0).read().as_u32(),
                     width: arguments.add(1).read().as_i32(),
                     height: arguments.add(2).read().as_i32(),
                     refresh: arguments.add(3).read().as_i32(),
                 ),
-                2 => WlOutputEvent.Done,
-                3 => WlOutputEvent.Scale(arguments.add(0).read().as_i32()),
-                4 => WlOutputEvent.Name(arguments.add(0).read().as_pointer()),
-                5 => WlOutputEvent.Description(arguments.add(0).read().as_pointer()),
+                2 => .Done,
+                3 => .Scale(arguments.add(0).read().as_i32()),
+                4 => .Name(arguments.add(0).read().as_pointer()),
+                5 => .Description(arguments.add(0).read().as_pointer()),
                 _ => unreachable(),
             }
         }
@@ -1205,7 +1204,7 @@ impl WlPointerEvent {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlPointerEvent {
         unsafe {
             match opcode {
-                0 => WlPointerEvent.Enter(
+                0 => .Enter(
                     serial: arguments.add(0).read().as_u32(),
                     surface: match arguments.add(1).read().as_optional_mut() {
                         Some(proxy) => Some(WlSurface(proxy:)),
@@ -1214,44 +1213,44 @@ impl WlPointerEvent {
                     surface_x: arguments.add(2).read().as_fixed(),
                     surface_y: arguments.add(3).read().as_fixed(),
                 ),
-                1 => WlPointerEvent.Leave(
+                1 => .Leave(
                     serial: arguments.add(0).read().as_u32(),
                     surface: match arguments.add(1).read().as_optional_mut() {
                         Some(proxy) => Some(WlSurface(proxy:)),
                         None => None,
                     },
                 ),
-                2 => WlPointerEvent.Motion(
+                2 => .Motion(
                     time: arguments.add(0).read().as_u32(),
                     surface_x: arguments.add(1).read().as_fixed(),
                     surface_y: arguments.add(2).read().as_fixed(),
                 ),
-                3 => WlPointerEvent.Button(
+                3 => .Button(
                     serial: arguments.add(0).read().as_u32(),
                     time: arguments.add(1).read().as_u32(),
                     button: arguments.add(2).read().as_u32(),
                     state: arguments.add(3).read().as_u32(),
                 ),
-                4 => WlPointerEvent.Axis(
+                4 => .Axis(
                     time: arguments.add(0).read().as_u32(),
                     axis: arguments.add(1).read().as_u32(),
                     value: arguments.add(2).read().as_fixed(),
                 ),
-                5 => WlPointerEvent.Frame,
-                6 => WlPointerEvent.AxisSource(arguments.add(0).read().as_u32()),
-                7 => WlPointerEvent.AxisStop(
+                5 => .Frame,
+                6 => .AxisSource(arguments.add(0).read().as_u32()),
+                7 => .AxisStop(
                     time: arguments.add(0).read().as_u32(),
                     axis: arguments.add(1).read().as_u32(),
                 ),
-                8 => WlPointerEvent.AxisDiscrete(
+                8 => .AxisDiscrete(
                     axis: arguments.add(0).read().as_u32(),
                     discrete: arguments.add(1).read().as_i32(),
                 ),
-                9 => WlPointerEvent.AxisValue120(
+                9 => .AxisValue120(
                     axis: arguments.add(0).read().as_u32(),
                     value120: arguments.add(1).read().as_i32(),
                 ),
-                10 => WlPointerEvent.AxisRelativeDirection(
+                10 => .AxisRelativeDirection(
                     axis: arguments.add(0).read().as_u32(),
                     direction: arguments.add(1).read().as_u32(),
                 ),
@@ -1315,12 +1314,12 @@ impl WlRegistryEvent {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlRegistryEvent {
         unsafe {
             match opcode {
-                0 => WlRegistryEvent.Global(
+                0 => .Global(
                     name: arguments.add(0).read().as_u32(),
                     interface: arguments.add(1).read().as_pointer(),
                     version: arguments.add(2).read().as_u32(),
                 ),
-                1 => WlRegistryEvent.GlobalRemove(arguments.add(0).read().as_u32()),
+                1 => .GlobalRemove(arguments.add(0).read().as_u32()),
                 _ => unreachable(),
             }
         }
@@ -1440,8 +1439,8 @@ impl WlSeatEvent {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlSeatEvent {
         unsafe {
             match opcode {
-                0 => WlSeatEvent.Capabilities(arguments.add(0).read().as_u32()),
-                1 => WlSeatEvent.Name(arguments.add(0).read().as_pointer()),
+                0 => .Capabilities(arguments.add(0).read().as_u32()),
+                1 => .Name(arguments.add(0).read().as_pointer()),
                 _ => unreachable(),
             }
         }
@@ -1513,7 +1512,7 @@ impl WlShmEvent {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlShmEvent {
         unsafe {
             match opcode {
-                0 => WlShmEvent.Format(arguments.add(0).read().as_u32()),
+                0 => .Format(arguments.add(0).read().as_u32()),
                 _ => unreachable(),
             }
         }
@@ -1944,16 +1943,16 @@ impl WlSurfaceEvent {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlSurfaceEvent {
         unsafe {
             match opcode {
-                0 => WlSurfaceEvent.Enter(match arguments.add(0).read().as_optional_mut() {
+                0 => .Enter(match arguments.add(0).read().as_optional_mut() {
                     Some(proxy) => Some(WlOutput(proxy:)),
                     None => None,
                 }),
-                1 => WlSurfaceEvent.Leave(match arguments.add(0).read().as_optional_mut() {
+                1 => .Leave(match arguments.add(0).read().as_optional_mut() {
                     Some(proxy) => Some(WlOutput(proxy:)),
                     None => None,
                 }),
-                2 => WlSurfaceEvent.PreferredBufferScale(arguments.add(0).read().as_i32()),
-                3 => WlSurfaceEvent.PreferredBufferTransform(arguments.add(0).read().as_u32()),
+                2 => .PreferredBufferScale(arguments.add(0).read().as_i32()),
+                3 => .PreferredBufferTransform(arguments.add(0).read().as_u32()),
                 _ => unreachable(),
             }
         }
@@ -2030,7 +2029,7 @@ impl WlTouchEvent {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlTouchEvent {
         unsafe {
             match opcode {
-                0 => WlTouchEvent.Down(
+                0 => .Down(
                     serial: arguments.add(0).read().as_u32(),
                     time: arguments.add(1).read().as_u32(),
                     surface: match arguments.add(2).read().as_optional_mut() {
@@ -2041,25 +2040,25 @@ impl WlTouchEvent {
                     x: arguments.add(4).read().as_fixed(),
                     y: arguments.add(5).read().as_fixed(),
                 ),
-                1 => WlTouchEvent.Up(
+                1 => .Up(
                     serial: arguments.add(0).read().as_u32(),
                     time: arguments.add(1).read().as_u32(),
                     id: arguments.add(2).read().as_i32(),
                 ),
-                2 => WlTouchEvent.Motion(
+                2 => .Motion(
                     time: arguments.add(0).read().as_u32(),
                     id: arguments.add(1).read().as_i32(),
                     x: arguments.add(2).read().as_fixed(),
                     y: arguments.add(3).read().as_fixed(),
                 ),
-                3 => WlTouchEvent.Frame,
-                4 => WlTouchEvent.Cancel,
-                5 => WlTouchEvent.Shape(
+                3 => .Frame,
+                4 => .Cancel,
+                5 => .Shape(
                     id: arguments.add(0).read().as_i32(),
                     major: arguments.add(1).read().as_fixed(),
                     minor: arguments.add(2).read().as_fixed(),
                 ),
-                6 => WlTouchEvent.Orientation(
+                6 => .Orientation(
                     id: arguments.add(0).read().as_i32(),
                     orientation: arguments.add(1).read().as_fixed(),
                 ),
@@ -2329,7 +2328,7 @@ impl WpFractionalScaleV1Event {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> WpFractionalScaleV1Event {
         unsafe {
             match opcode {
-                0 => WpFractionalScaleV1Event.PreferredScale(arguments.add(0).read().as_u32()),
+                0 => .PreferredScale(arguments.add(0).read().as_u32()),
                 _ => unreachable(),
             }
         }
@@ -2649,7 +2648,7 @@ impl XdgSurfaceEvent {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> XdgSurfaceEvent {
         unsafe {
             match opcode {
-                0 => XdgSurfaceEvent.Configure(arguments.add(0).read().as_u32()),
+                0 => .Configure(arguments.add(0).read().as_u32()),
                 _ => unreachable(),
             }
         }
@@ -2871,17 +2870,17 @@ impl XdgToplevelEvent {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> XdgToplevelEvent {
         unsafe {
             match opcode {
-                0 => XdgToplevelEvent.Configure(
+                0 => .Configure(
                     width: arguments.add(0).read().as_i32(),
                     height: arguments.add(1).read().as_i32(),
                     states: arguments.add(2).read().as_array(),
                 ),
-                1 => XdgToplevelEvent.Close,
-                2 => XdgToplevelEvent.ConfigureBounds(
+                1 => .Close,
+                2 => .ConfigureBounds(
                     width: arguments.add(0).read().as_i32(),
                     height: arguments.add(1).read().as_i32(),
                 ),
-                3 => XdgToplevelEvent.WmCapabilities(arguments.add(0).read().as_array()),
+                3 => .WmCapabilities(arguments.add(0).read().as_array()),
                 _ => unreachable(),
             }
         }
@@ -2972,7 +2971,7 @@ impl XdgWmBaseEvent {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> XdgWmBaseEvent {
         unsafe {
             match opcode {
-                0 => XdgWmBaseEvent.Ping(arguments.add(0).read().as_u32()),
+                0 => .Ping(arguments.add(0).read().as_u32()),
                 _ => unreachable(),
             }
         }
@@ -3200,25 +3199,25 @@ impl ZwpTextInputV3Event {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> ZwpTextInputV3Event {
         unsafe {
             match opcode {
-                0 => ZwpTextInputV3Event.Enter(match arguments.add(0).read().as_optional_mut() {
+                0 => .Enter(match arguments.add(0).read().as_optional_mut() {
                     Some(proxy) => Some(WlSurface(proxy:)),
                     None => None,
                 }),
-                1 => ZwpTextInputV3Event.Leave(match arguments.add(0).read().as_optional_mut() {
+                1 => .Leave(match arguments.add(0).read().as_optional_mut() {
                     Some(proxy) => Some(WlSurface(proxy:)),
                     None => None,
                 }),
-                2 => ZwpTextInputV3Event.PreeditString(
+                2 => .PreeditString(
                     text: arguments.add(0).read().as_optional(),
                     cursor_begin: arguments.add(1).read().as_i32(),
                     cursor_end: arguments.add(2).read().as_i32(),
                 ),
-                3 => ZwpTextInputV3Event.CommitString(arguments.add(0).read().as_optional()),
-                4 => ZwpTextInputV3Event.DeleteSurroundingText(
+                3 => .CommitString(arguments.add(0).read().as_optional()),
+                4 => .DeleteSurroundingText(
                     before_length: arguments.add(0).read().as_u32(),
                     after_length: arguments.add(1).read().as_u32(),
                 ),
-                5 => ZwpTextInputV3Event.Done(arguments.add(0).read().as_u32()),
+                5 => .Done(arguments.add(0).read().as_u32()),
                 _ => unreachable(),
             }
         }
@@ -3351,7 +3350,7 @@ impl ZxdgExportedV2Event {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> ZxdgExportedV2Event {
         unsafe {
             match opcode {
-                0 => ZxdgExportedV2Event.Handle(arguments.add(0).read().as_pointer()),
+                0 => .Handle(arguments.add(0).read().as_pointer()),
                 _ => unreachable(),
             }
         }
@@ -3499,7 +3498,7 @@ impl ZxdgToplevelDecorationV1Event {
     unsafe fn read(opcode: u32, arguments: *wl_argument) -> ZxdgToplevelDecorationV1Event {
         unsafe {
             match opcode {
-                0 => ZxdgToplevelDecorationV1Event.Configure(arguments.add(0).read().as_u32()),
+                0 => .Configure(arguments.add(0).read().as_u32()),
                 _ => unreachable(),
             }
         }
@@ -3571,80 +3570,75 @@ impl Event {
     ) -> Event {
         unsafe {
             match kind {
-                1 => Event.WlBuffer(
+                1 => .WlBuffer(
                     object: WlBuffer(proxy:),
                     event: WlBufferEvent.read(opcode, arguments),
                 ),
-                2 => Event.WlCallback(
+                2 => .WlCallback(
                     object: WlCallback(proxy:),
                     event: WlCallbackEvent.read(opcode, arguments),
                 ),
-                4 => Event.WlDataDevice(
+                4 => .WlDataDevice(
                     object: WlDataDevice(proxy:),
                     event: WlDataDeviceEvent.read(opcode, arguments),
                 ),
-                6 => Event.WlDataOffer(
+                6 => .WlDataOffer(
                     object: WlDataOffer(proxy:),
                     event: WlDataOfferEvent.read(opcode, arguments),
                 ),
-                7 => Event.WlDataSource(
+                7 => .WlDataSource(
                     object: WlDataSource(proxy:),
                     event: WlDataSourceEvent.read(opcode, arguments),
                 ),
-                9 => Event.WlKeyboard(
+                9 => .WlKeyboard(
                     object: WlKeyboard(proxy:),
                     event: WlKeyboardEvent.read(opcode, arguments),
                 ),
-                10 => Event.WlOutput(
+                10 => .WlOutput(
                     object: WlOutput(proxy:),
                     event: WlOutputEvent.read(opcode, arguments),
                 ),
-                11 => Event.WlPointer(
+                11 => .WlPointer(
                     object: WlPointer(proxy:),
                     event: WlPointerEvent.read(opcode, arguments),
                 ),
-                12 => Event.WlRegistry(
+                12 => .WlRegistry(
                     object: WlRegistry(proxy:),
                     event: WlRegistryEvent.read(opcode, arguments),
                 ),
-                13 => Event.WlSeat(
-                    object: WlSeat(proxy:),
-                    event: WlSeatEvent.read(opcode, arguments),
-                ),
-                14 => Event.WlShm(object: WlShm(proxy:), event: WlShmEvent.read(opcode, arguments)),
-                18 => Event.WlSurface(
+                13 => .WlSeat(object: WlSeat(proxy:), event: WlSeatEvent.read(opcode, arguments)),
+                14 => .WlShm(object: WlShm(proxy:), event: WlShmEvent.read(opcode, arguments)),
+                18 => .WlSurface(
                     object: WlSurface(proxy:),
                     event: WlSurfaceEvent.read(opcode, arguments),
                 ),
-                19 => Event.WlTouch(
-                    object: WlTouch(proxy:),
-                    event: WlTouchEvent.read(opcode, arguments),
-                ),
-                23 => Event.WpFractionalScaleV1(
+                19 =>
+                    .WlTouch(object: WlTouch(proxy:), event: WlTouchEvent.read(opcode, arguments)),
+                23 => .WpFractionalScaleV1(
                     object: WpFractionalScaleV1(proxy:),
                     event: WpFractionalScaleV1Event.read(opcode, arguments),
                 ),
-                27 => Event.XdgSurface(
+                27 => .XdgSurface(
                     object: XdgSurface(proxy:),
                     event: XdgSurfaceEvent.read(opcode, arguments),
                 ),
-                28 => Event.XdgToplevel(
+                28 => .XdgToplevel(
                     object: XdgToplevel(proxy:),
                     event: XdgToplevelEvent.read(opcode, arguments),
                 ),
-                29 => Event.XdgWmBase(
+                29 => .XdgWmBase(
                     object: XdgWmBase(proxy:),
                     event: XdgWmBaseEvent.read(opcode, arguments),
                 ),
-                31 => Event.ZwpTextInputV3(
+                31 => .ZwpTextInputV3(
                     object: ZwpTextInputV3(proxy:),
                     event: ZwpTextInputV3Event.read(opcode, arguments),
                 ),
-                33 => Event.ZxdgExportedV2(
+                33 => .ZxdgExportedV2(
                     object: ZxdgExportedV2(proxy:),
                     event: ZxdgExportedV2Event.read(opcode, arguments),
                 ),
-                35 => Event.ZxdgToplevelDecorationV1(
+                35 => .ZxdgToplevelDecorationV1(
                     object: ZxdgToplevelDecorationV1(proxy:),
                     event: ZxdgToplevelDecorationV1Event.read(opcode, arguments),
                 ),

@@ -2,7 +2,7 @@
 @when(test) module
 
 use color.Color
-use image.{Channels, Image, Samples}
+use image.Image
 use image_error.{ImageError, Unsupported}
 use jpeg.{read, write}
 use jpeg.suite.SUITE
@@ -140,12 +140,7 @@ test "no room is made for what is too large, or cannot be there" fn(heap: Heap) 
     file[size + 2] = 0x30
     assert(read(heap, &file, &ReadLimits()) is Err(ImageError.CutShort))
     // 160 by 160 with half as many colors each way: 38,400 samples, and 76,800 of the picture, which is there twice where it is turned.
-    let whole = Image.new(
-        160,
-        160,
-        Channels.Rgb,
-        Samples.Bits8(Vec.filled(heap, 160 * 160 * 3, 7_u8)),
-    )
+    let whole = Image.new(160, 160, .Rgb, .Bits8(Vec.filled(heap, 160 * 160 * 3, 7_u8)))
     let upright = write(heap, &whole, 50) catch why { panic("${why}") }
     mut exif = Vec<u8>.from_slice(heap, "Exif\0\0".as_bytes())
     exif.push_all(ON_ITS_SIDE)
@@ -177,17 +172,17 @@ test "what is not read is told" fn(heap: Heap) {
     let head = place(&file, 0xc0)
     // The marker is at 1, then come the length, the bits at 4, the height, the width, the count and three bytes a component.
     for (at:, byte:, wanted:) in &[
-        (at: 1_usize, byte: 0xc9_u8, wanted: ImageError.Unsupported(Unsupported.JpegArithmetic)),
-        (at: 1, byte: 0xca, wanted: ImageError.Unsupported(Unsupported.JpegArithmetic)),
-        (at: 1, byte: 0xc3, wanted: ImageError.Unsupported(Unsupported.JpegLossless)),
-        (at: 1, byte: 0xc5, wanted: ImageError.Unsupported(Unsupported.JpegLossless)),
-        (at: 4, byte: 12, wanted: ImageError.Unsupported(Unsupported.JpegBits)),
-        (at: 6, byte: 0, wanted: ImageError.Unsupported(Unsupported.JpegLateHeight)),
-        (at: 8, byte: 0, wanted: ImageError.Malformed(head)),
-        (at: 9, byte: 4, wanted: ImageError.Malformed(head)),
-        (at: 11, byte: 0x51, wanted: ImageError.Malformed(head)),
-        (at: 11, byte: 0x10, wanted: ImageError.Malformed(head)),
-        (at: 12, byte: 4, wanted: ImageError.Malformed(head)),
+        (at: 1_usize, byte: 0xc9_u8, wanted: ImageError.Unsupported(.JpegArithmetic)),
+        (at: 1, byte: 0xca, wanted: .Unsupported(.JpegArithmetic)),
+        (at: 1, byte: 0xc3, wanted: .Unsupported(.JpegLossless)),
+        (at: 1, byte: 0xc5, wanted: .Unsupported(.JpegLossless)),
+        (at: 4, byte: 12, wanted: .Unsupported(.JpegBits)),
+        (at: 6, byte: 0, wanted: .Unsupported(.JpegLateHeight)),
+        (at: 8, byte: 0, wanted: .Malformed(head)),
+        (at: 9, byte: 4, wanted: .Malformed(head)),
+        (at: 11, byte: 0x51, wanted: .Malformed(head)),
+        (at: 11, byte: 0x10, wanted: .Malformed(head)),
+        (at: 12, byte: 4, wanted: .Malformed(head)),
     ] {
         mut wrong = Vec<u8>.from_slice(heap, &file)
         wrong[head + *at] = *byte
@@ -206,7 +201,7 @@ test "what is not read is told" fn(heap: Heap) {
     odd[head + 14] = 0x21
     match read(heap, &odd, &ReadLimits()) {
         Ok(_) => panic("it is read"),
-        Err(error) => assert(error == ImageError.Unsupported(Unsupported.JpegSampling)),
+        Err(error) => assert(error == .Unsupported(.JpegSampling)),
     }
 }
 
@@ -220,7 +215,7 @@ test "a scan says each bit once, and needs its tables" fn(heap: Heap) {
     twice.push_all(&bytes[scan..])
     match read(heap, &twice, &ReadLimits()) {
         Ok(_) => panic("it is read"),
-        Err(error) => assert(error == ImageError.Malformed(end)),
+        Err(error) => assert(error == .Malformed(end)),
     }
     // No codes, no divisors, no picture before the scan, and none at all.
     for (marker:, at:) in &[
@@ -241,7 +236,7 @@ test "a scan says each bit once, and needs its tables" fn(heap: Heap) {
         let at = if *marker == 0xda { scan } else { *at }
         match read(heap, &without, &ReadLimits()) {
             Ok(_) => panic("it is read"),
-            Err(error) => assert(error == ImageError.Malformed(at)),
+            Err(error) => assert(error == .Malformed(at)),
         }
     }
 }

@@ -84,11 +84,11 @@ impl Scalar {
     /// The value the bits are. An address is no value: where it points is the machine's.
     pub fn value(self: Self, bits: u64) -> Value {
         match self {
-            .Bool => Value.Bool(bits != 0),
-            .Char => Value.Char(char_of(bits) else { panic("a `char` holds a character") }),
-            .Int(ty) => Value.Int(ty:, bits:),
-            .Float(ty) => Value.Float(ty:, bits:),
-            .Unit => Value.Unit,
+            .Bool => .Bool(bits != 0),
+            .Char => .Char(char_of(bits) else { panic("a `char` holds a character") }),
+            .Int(ty) => .Int(ty:, bits:),
+            .Float(ty) => .Float(ty:, bits:),
+            .Unit => .Unit,
             .Pointer => panic("an address is no value"),
         }
     }
@@ -97,11 +97,11 @@ impl Scalar {
 /// What its bits stand for. A text is no scalar: it is where the program holds it.
 export fn scalar_of(value: Value) -> Scalar {
     match value {
-        .Int(ty:, ..) => Scalar.Int(ty),
-        .Float(ty:, ..) => Scalar.Float(ty),
-        .Bool(..) => Scalar.Bool,
-        .Char(..) => Scalar.Char,
-        .Unit => Scalar.Unit,
+        .Int(ty:, ..) => .Int(ty),
+        .Float(ty:, ..) => .Float(ty),
+        .Bool(..) => .Bool,
+        .Char(..) => .Char,
+        .Unit => .Unit,
         .Text(..) => panic("a text is no scalar"),
         .Param(..) | .Named(..) | .Infer(..) =>
             panic("a parameter is a value of an instance alone"),
@@ -125,9 +125,9 @@ test "what lies in memory is a value of its type or none" {
     let of = |name: &Str| Scalar.Int(int.named(name))
     let cases = [
         (scalar: Scalar.Bool, raw: 1_u64, bits: Some(1_u64), takes_all: false),
-        (scalar: Scalar.Bool, raw: 2, bits: None, takes_all: false),
-        (scalar: Scalar.Char, raw: 0x10_ffff, bits: Some(0x10_ffff), takes_all: false),
-        (scalar: Scalar.Char, raw: 0xd800, bits: None, takes_all: false),
+        (scalar: .Bool, raw: 2, bits: None, takes_all: false),
+        (scalar: .Char, raw: 0x10_ffff, bits: Some(0x10_ffff), takes_all: false),
+        (scalar: .Char, raw: 0xd800, bits: None, takes_all: false),
         (scalar: of("u3"), raw: 7, bits: Some(7), takes_all: false),
         (scalar: of("u3"), raw: 8, bits: None, takes_all: false),
         // Below zero the byte has the sign in each bit above the type's.
@@ -142,12 +142,7 @@ test "what lies in memory is a value of its type or none" {
             bits: Some(0x8000_0000_0000_0000),
             takes_all: true,
         ),
-        (
-            scalar: Scalar.Float(FloatType.F32),
-            raw: 0xffff_ffff,
-            bits: Some(0xffff_ffff),
-            takes_all: true,
-        ),
+        (scalar: .Float(.F32), raw: 0xffff_ffff, bits: Some(0xffff_ffff), takes_all: true),
     ]
     for (scalar:, raw:, bits:, takes_all:) in &cases {
         assert(scalar.read(*raw) == *bits)

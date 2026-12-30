@@ -100,7 +100,7 @@ impl Inflate {
     pub fn new(heap: Heap) -> Inflate {
         Inflate(
             bits: Bits.new(),
-            phase: Phase.Block,
+            phase: .Block,
             is_last: false,
             tables: Box.new(
                 heap,
@@ -119,7 +119,7 @@ impl Inflate {
 
     pub fn restart(self: &mut Self) {
         self.bits = Bits.new()
-        self.phase = Phase.Block
+        self.phase = .Block
         self.is_last = false
     }
 
@@ -153,7 +153,7 @@ impl Inflate {
             self.bits.read(input, read)
             match self.phase {
                 Phase.Block => {
-                    let head = self.bits.take(3) else { return Ok(Stop.MoreInput) }
+                    let head = self.bits.take(3) else { return Ok(.MoreInput) }
                     self.is_last = head & 1 == 1
                     self.phase = match head >> 1 {
                         0 => {
@@ -164,16 +164,16 @@ impl Inflate {
                             self.tables.set_fixed()
                             Phase.Symbols
                         },
-                        2 => Phase.CodesHead,
+                        2 => .CodesHead,
                         _ => fail MALFORMED,
                     }
                 },
                 Phase.StoredHead => {
-                    let lens = self.bits.take(32) else { return Ok(Stop.MoreInput) }
+                    let lens = self.bits.take(32) else { return Ok(.MoreInput) }
                     if lens & 0xffff ^ lens >> 16 != 0xffff {
                         fail MALFORMED
                     }
-                    self.phase = Phase.Stored(usize.from(lens & 0xffff))
+                    self.phase = .Stored(usize.from(lens & 0xffff))
                 },
                 Phase.Stored(left) => {
                     if left == 0 {
@@ -183,50 +183,46 @@ impl Inflate {
                     self.bits.give_back(read)
                     let len = min(left, min(input.len() - *read, room.len() - *at))
                     if len == 0 {
-                        return if *read == input.len() {
-                            Ok(Stop.MoreInput)
-                        } else {
-                            Ok(Stop.MoreRoom)
-                        }
+                        return if *read == input.len() { Ok(.MoreInput) } else { Ok(.MoreRoom) }
                     }
                     (&mut room[*at..*at + len]).copy_from(&input[*read..*read + len])
                     *read += len
                     *at += len
-                    self.phase = Phase.Stored(left - len)
+                    self.phase = .Stored(left - len)
                 },
                 Phase.CodesHead => {
-                    let head = self.bits.take(14) else { return Ok(Stop.MoreInput) }
+                    let head = self.bits.take(14) else { return Ok(.MoreInput) }
                     self.tables.symbol_count = usize.from(head & 31) + 257
                     self.tables.distance_count = usize.from(head >> 5 & 31) + 1
                     if self.tables.symbol_count > 286 || self.tables.distance_count > 30 {
                         fail MALFORMED
                     }
                     self.tables.lens = Array.filled(0)
-                    self.phase = Phase.LensOfLens(nth: 0, count: usize.from(head >> 10) + 4)
+                    self.phase = .LensOfLens(nth: 0, count: usize.from(head >> 10) + 4)
                 },
                 Phase.LensOfLens(nth:, count:) => {
-                    let len = self.bits.take(3) else { return Ok(Stop.MoreInput) }
+                    let len = self.bits.take(3) else { return Ok(.MoreInput) }
                     self.tables.lens[usize.from(LENS_ORDER[nth])] = u8.wrapping_from(len)
-                    self.phase = Phase.LensOfLens(nth: nth + 1, count:)
+                    self.phase = .LensOfLens(nth: nth + 1, count:)
                     if nth + 1 == count {
                         if !self.tables.set_lens_code() {
                             fail MALFORMED
                         }
-                        self.phase = Phase.Lens(0)
+                        self.phase = .Lens(0)
                     }
                 },
                 Phase.Lens(nth) => if self.add_lens(nth)? is Some(stop) { return Ok(stop) },
                 Phase.Symbols => {
                     if room.len() - *at < ROOM_MIN {
-                        return Ok(Stop.MoreRoom)
+                        return Ok(.MoreRoom)
                     }
                     if input.len() - *read >= INPUT_MIN {
                         self.hurry(input, read, room, at, place)?
                     } else if !self.go_one(room, at, place)? {
-                        return Ok(Stop.MoreInput)
+                        return Ok(.MoreInput)
                     }
                 },
-                Phase.End => return Ok(Stop.End),
+                Phase.End => return Ok(.End),
             }
         }
     }
@@ -243,13 +239,13 @@ impl Inflate {
             if !tables.set_codes() {
                 fail MALFORMED
             }
-            self.phase = Phase.Symbols
+            self.phase = .Symbols
             return Ok(None)
         }
         let entry = tables.lens_code[usize.from(self.bits.low(LEN_BITS))]
         let len = entry & 0xff
         if len > self.bits.count {
-            return Ok(Some(Stop.MoreInput))
+            return Ok(Some(.MoreInput))
         }
         if entry & SPECIAL != 0 {
             fail MALFORMED
@@ -263,7 +259,7 @@ impl Inflate {
             _ => (bits: 0, least: 1),
         }
         if len + bits > self.bits.count {
-            return Ok(Some(Stop.MoreInput))
+            return Ok(Some(.MoreInput))
         }
         let more = self.bits.low(len + bits) >> len
         self.bits.drop_low(len + bits)
@@ -279,7 +275,7 @@ impl Inflate {
         for at in nth..nth + times {
             tables.lens[at] = value
         }
-        self.phase = Phase.Lens(nth + times)
+        self.phase = .Lens(nth + times)
         Ok(None)
     }
 

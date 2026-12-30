@@ -1,5 +1,5 @@
 use program.Program
-use program.def.{DefId, DefKind}
+use program.def.DefId
 use program.marker.MarkerKind
 
 /// A marker that hints how fast a function should be, and changes nothing it does.
@@ -17,14 +17,14 @@ export fn hint_of(program: &Program, def: DefId) -> Option<Hint> {
     let file = program.def_file(def)
     let ast = program.sources.ast(file)
     let attributes = match ast.node(program.defs[def].node) {
-        .Fn(attributes:, ..) if program.defs[def].kind == DefKind.Fn => attributes,
+        .Fn(attributes:, ..) if program.defs[def].kind == .Fn => attributes,
         _ => return None,
     }
     mut found: Option<Hint> = None
     for attribute in ast.list(attributes) {
         match MarkerKind.of(program, file, *attribute) {
-            .Cold => return Some(Hint.Cold),
-            .Inline => found = Some(Hint.Inline),
+            .Cold => return Some(.Cold),
+            .Inline => found = Some(.Inline),
             _ => { },
         }
     }

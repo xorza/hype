@@ -3,8 +3,7 @@
 use listed_fs.ListedFs
 use load_error.LoadError
 use package_files.has_program
-use package_graph.{PackageGraph, Stated}
-use reader.Reader
+use package_graph.PackageGraph
 use source.page.Page
 use std.fs.Fs
 
@@ -20,7 +19,7 @@ export fn all{Fs}(graph: &PackageGraph) -> Result<Vec<usize>, LoadError> {
         }
     }
     if programs.is_empty() {
-        fail LoadError.NoProgram(graph.workspace_file(place))
+        fail .NoProgram(graph.workspace_file(place))
     }
     Ok(programs.move())
 }
@@ -34,7 +33,7 @@ export fn only{Fs}(graph: &PackageGraph) -> Result<usize, LoadError> {
         if found is Some(one) {
             return Ok(*one)
         }
-        fail LoadError.SeveralPrograms(
+        fail .SeveralPrograms(
             workspace: graph.workspace_file(place),
             programs: programs
                 .iter()
@@ -55,7 +54,7 @@ export fn executable_name{Fs}(graph: &mut PackageGraph, node: usize) -> Result<S
     }
     mut members = Vec<usize>.new(heap)
     for path in graph.member_paths(place) {
-        members.push(graph.reach_from(Stated.Workspace(place), &path))
+        members.push(graph.reach_from(.Workspace(place), &path))
     }
     let manifest = graph.whole_manifest(node)
     let name = manifest.executable_name()
@@ -66,7 +65,7 @@ export fn executable_name{Fs}(graph: &mut PackageGraph, node: usize) -> Result<S
             other.executable_name() == name &&
             has_program(heap, &graph.nodes[*member].folder.at)?
         if is_shared {
-            fail LoadError.SameExecutable(
+            fail .SameExecutable(
                 workspace: graph.workspace_file(place),
                 name: String.from(heap, name),
                 first: String.from(heap, manifest.name().text.as_str()),
@@ -126,7 +125,7 @@ test "a command takes the members of a workspace, and the program of one" fn{Fs}
         ),
         (folder: "far", packages: far, programs: far, program: far),
     ] {
-        let asked = with Fs = &files { PackageGraph.asked(heap, *folder, Reader.Command) }
+        let asked = with Fs = &files { PackageGraph.asked(heap, *folder, .Command) }
         let graph = match asked.move() {
             Ok(graph) => graph.move(),
             Err(error) => {
@@ -186,7 +185,7 @@ test "two programs of a workspace have two names" fn(heap: Heap) {
         "workspace.hon: error: the executables of `mona.d` and `rita.d` are both `d`: an `executable` in the manifest of one names it another way\n"
     for (folder:, name:) in &[(folder: "a", name: "game"), (folder: "d", name: two)] {
         let found = with Fs = &files {
-            match PackageGraph.asked(heap, *folder, Reader.Command) {
+            match PackageGraph.asked(heap, *folder, .Command) {
                 Ok(graph) => {
                     mut graph = graph.move()
                     let node = graph.roots[0]

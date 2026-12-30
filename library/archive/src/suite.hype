@@ -4,7 +4,6 @@
 use compress.deflate.Format
 use entry.Entry
 use std.base64
-use std.base64.Alphabet
 
 @derive(Copy)
 pub struct Case {
@@ -17,7 +16,7 @@ pub struct Case {
 
 impl Case {
     pub fn bytes(self: &Self, heap: Heap) -> Vec<u8> {
-        let packed = base64.read(heap, self.packed, Alphabet.Standard) catch _ {
+        let packed = base64.read(heap, self.packed, .Standard) catch _ {
             panic("the suite is in base 64")
         }
         Format.Gzip.unpack(heap, &packed, 1 << 22) catch _ { panic("it was packed") }

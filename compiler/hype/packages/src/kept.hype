@@ -7,7 +7,7 @@ use package_files
 use package_files.{FOLDER_DEPTH_MAX, ModuleFile, read_bytes, source}
 use reader.Reader
 use source.source_file.SourceFile
-use std.fs.{File, Fs, OpenMode}
+use std.fs.{File, Fs}
 
 /// What a repository holds at one commit, as it lies in the cache: whatever was changed there since is an
 /// error, as a build is of what its manifests state.
@@ -30,13 +30,13 @@ impl Kept {
         let bytes = match read_bytes(heap, &at) {
             Ok(bytes) => bytes.move(),
             Err(.NotFound) => fail self.changed(heap, at.move()),
-            Err(cause) => fail LoadError.Io(path: at.move(), cause:),
+            Err(cause) => fail .Io(path: at.move(), cause:),
         }
         if !self.list.holds(path, &bytes) {
             fail self.changed(heap, at.move())
         }
         let text = String.from_bytes(bytes.move()) else {
-            fail LoadError.Io(path: at.move(), cause: IoError.NotUtf8)
+            fail .Io(path: at.move(), cause: .NotUtf8)
         }
         source(heap, shown.move(), text.move())
     }
@@ -89,7 +89,7 @@ test "a module is found as deep in a repository as in a folder" fn{Fs}(
     for path in &[deepest.as_str(), &past] {
         let at = join(heap, package, *path)
         Fs.make_folders(parent(&at) else "")?
-        File.open{Fs}(&at, OpenMode.Write)?.close{Fs}()
+        File.open{Fs}(&at, .Write)?.close{Fs}()
         let files = [ContentFile(path: String.from(heap, *path), bytes: Vec.new(heap))]
         let kept = Kept(folder: String.from(heap, package), list: ContentList.of(heap, &files))
         let too_deep = (*path == past.as_str()).then(|| join(heap, package, parent(&past) else ""))

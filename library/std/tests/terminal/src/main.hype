@@ -6,7 +6,7 @@ use args.args.Args
 use core.io_error.IoError
 use std.clock.Duration
 use std.env.Env
-use std.fs.{File, Fs, OpenMode}
+use std.fs.{File, Fs}
 use std.out.Out
 use std.signals.Signals
 use std.tasks.{Tasks, TimedOut}
@@ -33,9 +33,9 @@ async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Re
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
         return Ok(stop.tell{Out, Terminal}(heap))
     }
-    let file = File.open{Fs}(&asked.file, OpenMode.Append)?
+    let file = File.open{Fs}(&asked.file, .Append)?
     defer file.move().close{Fs}()
-    for stream in &[Stream.Output, Stream.Error] {
+    for stream in &[Stream.Output, .Error] {
         match Terminal.size(*stream) {
             Some(size) => say(heap, &file, &"${size.columns} columns, ${size.rows} rows"),
             None => say(heap, &file, &"no size"),

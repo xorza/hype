@@ -13,7 +13,7 @@ use tasks.group.Group
 use tasks.run.end_turn
 use tasks.scope.Scope
 use tasks.task.{BUDGET, Task, begin, let_others, spend, this_task}
-use tasks.timers.{Calls, Deadline, NEVER, Timer}
+use tasks.timers.{Deadline, NEVER, Timer}
 use tasks.waiters.Waited
 use thread_start.Call
 
@@ -51,7 +51,7 @@ impl Tasks for SystemTasks {
         let parent = this_task().await()
         unsafe {
             let scheduler = &*(*parent).scheduler
-            mut group = Group.new(parent, Some(0), until == Until.OneEnds)
+            mut group = Group.new(parent, Some(0), until == .OneEnds)
             let at: *mut Group = &mut group
             let worker = (*parent).worker
             mut a = Task.new((*parent).scheduler, worker, Erased.new(left), Some(at), 0)
@@ -116,11 +116,11 @@ impl Tasks for SystemTasks {
             let scheduler = &*(*task).scheduler
             mut deadline = Deadline(
                 scope: Scope.new(task, Some((*task).scope)),
-                timer: Timer.new(after(scheduler.now_ns(), time), Calls.Task(task)),
+                timer: Timer.new(after(scheduler.now_ns(), time), .Task(task)),
                 is_late: false,
             )
             let at: *mut Deadline = &mut deadline
-            deadline.timer.calls = Calls.Deadline(at)
+            deadline.timer.calls = .Deadline(at)
             deadline.timer.worker = (*task).worker
             scheduler.waits.lock(|_| unsafe {
                 let outer = (*task).scope
@@ -166,7 +166,7 @@ impl Tasks for SystemTasks {
         unsafe { begin(task).await()? }
         unsafe {
             let scheduler = &*(*task).scheduler
-            mut timer = Timer.new(after(scheduler.now_ns(), time), Calls.Task(task))
+            mut timer = Timer.new(after(scheduler.now_ns(), time), .Task(task))
             let at: *mut Timer = &mut timer
             scheduler.set(at, (*task).worker)
             loop {

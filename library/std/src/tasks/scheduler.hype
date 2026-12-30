@@ -11,7 +11,6 @@ use core.mem.size_of
 use core.ptr.from_address
 use core.sync.{Atomic, Mutex}
 use core.target
-use core.target.Os
 use erased.Erased
 use intrinsics.{atomic_compare_swap, atomic_load}
 use net.family.Family
@@ -88,7 +87,7 @@ fn runtime_run(job: &mut async fn()) {
         let worker = (*scheduler).workers
         mut task = Task.new(scheduler, worker, Erased.new(job), None, 0)
         (*scheduler).waits.lock(|waits| unsafe { Task.settle(&mut task, waits) })
-        (*scheduler).put(&mut task, Caller.Other)
+        (*scheduler).put(&mut task, .Other)
         Worker.run(worker)
     }
 }
@@ -166,14 +165,14 @@ impl Scheduler {
     pub unsafe fn tell(self: &Self, count: usize, worker: *mut Worker) {
         unsafe {
             self.poller.tell(count, worker)
-            self.requests.tell(Caller.Look(worker))
+            self.requests.tell(.Look(worker))
         }
     }
 
     /// As `open`, of a file that is no socket.
-    @when(target.os != Os.Macos)
+    @when(target.os != .Macos)
     pub unsafe fn open_file(self: &Self, number: usize) -> Result<*mut Source, i32> {
-        unsafe { self.open(number, Family.V4) }
+        unsafe { self.open(number, .V4) }
     }
 
     /// The record of an open socket, which the poller tells of from here on. It gives the system's error.
@@ -183,7 +182,7 @@ impl Scheduler {
             let scheduler = scheduler.cast_mut()
             let source = self.sources.lock(|free| unsafe {
                 if *free is None {
-                    let size = comptime if target.os == Os.Windows {
+                    let size = comptime if target.os == .Windows {
                         size_of<Source>() + size_of<Polls>()
                     } else {
                         size_of<Source>()
@@ -192,7 +191,7 @@ impl Scheduler {
                     for nth in 0..SOURCES_SIZE / size {
                         let source: *mut Source = made.add(nth * size).cast()
                         source.write(Source.new(scheduler, 0))
-                        comptime if target.os == Os.Windows {
+                        comptime if target.os == .Windows {
                             Polls.of(source).write(Polls.new(source))
                         }
                         (*source).next = *free
@@ -215,7 +214,7 @@ impl Scheduler {
     /// Takes back the record of a socket that is closed.
     pub unsafe fn close(self: &Self, source: *mut Source) {
         unsafe {
-            comptime if target.os == Os.Windows { Polls.end(source) } else { self.free(source) }
+            comptime if target.os == .Windows { Polls.end(source) } else { self.free(source) }
         }
     }
 
@@ -258,7 +257,7 @@ impl Scheduler {
             if self.idle.lock(|idle| idle.free_one()) is Some(nth) {
                 (*task).worker = self.workers.add(nth)
             }
-            self.put(task, Caller.Other)
+            self.put(task, .Other)
         }
     }
 
@@ -509,13 +508,13 @@ impl Scheduler {
             while timers.first() is Some(timer) && (*timer).at_ns <= now {
                 timers.remove(timer)
                 match (*timer).calls {
-                    .Task(task) => Task.call(task, Caller.Look(worker)),
+                    .Task(task) => Task.call(task, .Look(worker)),
                     .Source(source) => Source.tell(source, true, true, worker),
                     // Who set it waits for the lock of the timers before the scope ends.
                     .Deadline(deadline) => self.waits.lock(|_| unsafe {
                         if !(*deadline).scope.is_stopped.load() {
                             (*deadline).is_late = true
-                            Scope.stop(&mut (*deadline).scope, Caller.Look(worker))
+                            Scope.stop(&mut (*deadline).scope, .Look(worker))
                         }
                     }),
                 }

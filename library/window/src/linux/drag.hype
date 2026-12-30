@@ -1,13 +1,12 @@
 //! Files that a person drags from another program over a window, and drops there.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.deque.Deque
 use core.{mem, target}
-use core.target.Os
 use event.Event
 use linux.offer.{FILES, Offer}
-use linux.pipe.{End, Reading}
+use linux.pipe.Reading
 use linux.toplevel.{Toplevel, zone_of}
 use linux.uri_list.paths_of
 use platform.linux.system
@@ -53,7 +52,7 @@ impl Drag {
     unsafe fn give_up(self: &mut Self, events: &mut Deque<Event>) {
         if mem.replace(&mut self.dropped, None) is Some(dropped) {
             unsafe { dropped.over.offer.end() }
-            events.push_back(Event.FilesLeft(dropped.over.window))
+            events.push_back(.FilesLeft(dropped.over.window))
         }
     }
 
@@ -76,7 +75,7 @@ impl Drag {
                 offer.object.accept(serial, Some(FILES.as_bytes().as_ptr()))
                 offer.object.set_actions(copy, copy)
                 self.over = Some(Over(offer:, window:, place:, is_copied: false))
-                events.push_back(Event.FilesOver(window:, place:))
+                events.push_back(.FilesOver(window:, place:))
             } else {
                 offer.end()
             }
@@ -86,7 +85,7 @@ impl Drag {
     pub fn move_to(self: &mut Self, place: Place, events: &mut Deque<Event>) {
         if &mut self.over is Some(over) {
             over.place = place
-            events.push_back(Event.FilesOver(window: over.window, place:))
+            events.push_back(.FilesOver(window: over.window, place:))
         }
     }
 
@@ -100,7 +99,7 @@ impl Drag {
     pub unsafe fn leave(self: &mut Self, events: &mut Deque<Event>) {
         if mem.replace(&mut self.over, None) is Some(over) {
             unsafe { over.offer.end() }
-            events.push_back(Event.FilesLeft(over.window))
+            events.push_back(.FilesLeft(over.window))
         }
     }
 
@@ -110,7 +109,7 @@ impl Drag {
             let reading = if over.is_copied { over.offer.read(self.heap, FILES) } else { None }
             let reading = reading.move() else {
                 over.offer.end()
-                events.push_back(Event.FilesLeft(over.window))
+                events.push_back(.FilesLeft(over.window))
                 return
             }
             // One that is still being read is given up for it.
@@ -133,12 +132,12 @@ impl Drag {
             }
             let end = dropped.reading.go_on() else { return }
             let Dropped(over:, reading:) = mem.replace(&mut self.dropped, None) else { return }
-            if end == End.Whole {
+            if end == .Whole {
                 over.offer.object.finish()
             }
             over.offer.end()
             let paths = match reading.move().text() {
-                Some(text) if end == End.Whole => paths_of(self.heap, &text),
+                Some(text) if end == .Whole => paths_of(self.heap, &text),
                 _ => Vec.new(self.heap),
             }
             let Over(window:, place:, ..) = over

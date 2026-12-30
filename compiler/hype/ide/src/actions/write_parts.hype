@@ -8,7 +8,6 @@ use source.location.Location
 use source.source_file.FileId
 use source.span.Span
 use syntax.node.NodeId
-use syntax.token.TokenKind
 
 /// Puts a comma after the last of `written` where it has none, so that more may be written after it.
 pub fn end_list(program: &Program, file: FileId, written: &[NodeId], rewrite: &mut Rewrite) {
@@ -17,7 +16,7 @@ pub fn end_list(program: &Program, file: FileId, written: &[NodeId], rewrite: &m
     let last = ast.last_token(*last)
     let kind = ast.tokens().kind_at(last.index() + 1)
     // The colon of a field written short is after its last token.
-    if kind != TokenKind.Comma {
+    if kind != .Comma {
         let end = ast.tokens().span(program.sources.files()[file].text(), last).end()
         rewrite.put(Span.new(end, end), String.from(program.heap, ","))
     }

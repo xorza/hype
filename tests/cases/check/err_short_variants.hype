@@ -1,0 +1,59 @@
+//- package.hon
+Package(name: "corpus.err_short_variants")
+//- src/main.hype
+use core.target
+
+@derive(Eq)
+enum Kind { Comma, Num(of: i32), Span(at: u8, end: u8) }
+enum Other { Comma }
+enum Lost { Gone }
+enum Wide { Lost(why: Lost) }
+impl From<Lost> for Wide { fn from(why: Lost) -> Self { Wide.Lost(why.move()) } }
+struct Point { x: i32 }
+
+fn take(kind: Kind) { }
+fn lend(kind: &Kind) { }
+fn any<T>(a: T, b: T) { }
+
+fn unstated(kind: Kind) {
+    let a = .Comma
+    let b = .Num(1)
+    let c = [.Comma]
+    let d = (x: .Comma)
+    let e = .Comma == kind
+    any(.Comma, Kind.Comma)
+}
+fn of_others(kind: &Kind, n: i32, p: Point, s: Option<Kind>) {
+    lend(.Comma)
+    let a = kind == .Comma
+    let b = n == .Comma
+    let c: Point = .New(x: 1)
+    let d: Option<Kind> = .Comma
+    let e = 1 == .One
+    let f: (a: i32) = .Both(a: 1)
+    let g: Missing = .Comma
+    let h: Missing = .Num(1)
+}
+fn wrong() {
+    take(.Missing)
+    take(.Missing(1))
+    take(.Num)
+    take(.Comma(1))
+    take(.Num(of: 1))
+    take(.Num("a"))
+    take(.Span(at: 1))
+    take(.Comma.other())
+    take(.Comma())
+}
+fn failed() -> Result<i32, Wide> {
+    fail .Gone
+}
+fn returned() -> Result<i32, Lost> {
+    return .Err(.Gone)
+}
+fn given() -> Option<Kind> { return .Some(.Comma) }
+@when(target.os == .Linux) fn ours() { }
+@when(.Linux == target.os) fn theirs() { }
+@when(target.os == .Missing) fn missing() { }
+
+fn main() { ours() }

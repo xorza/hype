@@ -2,13 +2,12 @@
 //! so what is in one is opened by its whole path and then asked where it is: a link that was put in between is
 //! told by that, and nothing is done to what it leads to.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.cmp.min
 use core.io_error.IoError
 use core.path.name
 use core.{slice, target}
-use core.target.Os
 use fs.{FileInfo, FileKind, Itself, Seen}
 use platform.buffer.{SIZE, new_buffer}
 use platform.contract.{Links, RawEntry, TEXT_MAX, Told, Wanted}
@@ -88,7 +87,7 @@ unsafe fn kind_of(file: isize) -> Result<Kind, IoError> {
 
 /// Opens what is at a path, and no link as what it leads to, or gives the system's error.
 unsafe fn open_itself(path: *u16, access: u32) -> Result<isize, u32> {
-    unsafe { open_by(path, access, Links.Itself) }
+    unsafe { open_by(path, access, .Itself) }
 }
 
 unsafe fn open_by(path: *u16, access: u32, links: Links) -> Result<isize, u32> {
@@ -123,7 +122,7 @@ unsafe fn open_in(folder: isize, name: &[u8], access: u32) -> Result<isize, IoEr
     mut count = 0_usize
     for unit in Units.new(name) {
         if count == NAME_UNITS_MAX {
-            fail IoError.InvalidPath
+            fail .InvalidPath
         }
         units[count] = unit
         count += 1
@@ -152,7 +151,7 @@ unsafe fn open_in(folder: isize, name: &[u8], access: u32) -> Result<isize, IoEr
                 return Ok(file)
             }
             if status == STATUS_DELETE_PENDING {
-                fail IoError.NotFound
+                fail .NotFound
             }
             let code = u32.wrapping_from(ntdll.RtlNtStatusToDosError(status))
             if !moment.is_over(code) {
@@ -182,7 +181,7 @@ unsafe fn checked_folder(file: isize) -> Result<usize, IoError> {
 }
 
 local unsafe fn open_folder(path: &Str, links: Links) -> Result<usize, IoError> {
-    unsafe { checked_folder(open_at(path, READ_FOLDER, Wanted.Folder, links)?) }
+    unsafe { checked_folder(open_at(path, READ_FOLDER, .Folder, links)?) }
 }
 
 local unsafe fn open_below(folder: usize, name: &[u8]) -> Result<usize, IoError> {
@@ -203,8 +202,8 @@ local unsafe fn read_entries(
     let folder = isize.wrapping_from(folder)
     if is_first {
         *told = match unsafe { seen_of(folder) } {
-            Ok(seen) => Told.All(seen.disk),
-            Err(_) => Told.KindsAlone,
+            Ok(seen) => .All(seen.disk),
+            Err(_) => .KindsAlone,
         }
     }
     loop {
@@ -222,8 +221,8 @@ local unsafe fn read_entries(
             return Ok(into.len())
         }
         let code = unsafe { last_error() }
-        if is_first && is_no_way(code) && *told != Told.KindsAlone {
-            *told = Told.KindsAlone
+        if is_first && is_no_way(code) && *told != .KindsAlone {
+            *told = .KindsAlone
             continue
         }
         // The second is of a disk's root with nothing in it.
@@ -243,7 +242,7 @@ local unsafe fn entry_in(entries: &[u8], told: Told, text: &mut [u8]) -> RawEntr
         let words: *u32 = entries.as_ptr().cast()
         let next = usize.from(words.read())
         let kind = Kind(attributes: words.add(14).read(), tag: words.add(16).read())
-        let name: *u16 = words.add(if told == Told.KindsAlone { 17 } else { 26 }).cast()
+        let name: *u16 = words.add(if told == .KindsAlone { 17 } else { 26 }).cast()
         let units = slice.from_parts(name, usize.from(words.add(15).read()) / 2)
         RawEntry(
             is_folder: kind.is_folder(),
@@ -283,11 +282,11 @@ local unsafe fn look_below(folder: usize, name: &[u8]) -> Result<Seen, IoError> 
 }
 
 local unsafe fn remove_below(folder: usize, name: &[u8], what: Wanted) -> Result<(), IoError> {
-    unsafe { remove(Target.In(folder: isize.wrapping_from(folder), name:), what) }
+    unsafe { remove(.In(folder: isize.wrapping_from(folder), name:), what) }
 }
 
 local unsafe fn remove_at(path: &Str, what: Wanted) -> Result<(), IoError> {
-    unsafe { remove(Target.At(path), what) }
+    unsafe { remove(.At(path), what) }
 }
 
 /// What is to be taken away.
@@ -298,7 +297,7 @@ impl Target {
     unsafe fn open(self: Self, access: u32, what: Wanted) -> Result<isize, IoError> {
         unsafe {
             match self {
-                .At(path) => open_at(path, access, what, Links.Itself),
+                .At(path) => open_at(path, access, what, .Itself),
                 .In(folder:, name:) => open_in(folder, name, access),
             }
         }
@@ -312,8 +311,8 @@ unsafe fn remove(target: Target, what: Wanted) -> Result<(), IoError> {
         defer kernel32.CloseHandle(file).drop()
         let kind = kind_of(file)?
         match what {
-            .File if kind.is_folder() => fail IoError.IsAFolder,
-            .Folder if !kind.is_folder() => fail IoError.NotAFolder,
+            .File if kind.is_folder() => fail .IsAFolder,
+            .Folder if !kind.is_folder() => fail .NotAFolder,
             _ => { },
         }
         let how = REMOVED_AT_ONCE
@@ -354,7 +353,7 @@ unsafe fn remove_marked(file: isize, attributes: u32) -> u32 {
 local unsafe fn remove_marked_at(path: &Str) -> Result<(), IoError> {
     unsafe {
         let access = DELETE | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES
-        let file = open_at(path, access, Wanted.File, Links.Itself)?
+        let file = open_at(path, access, .File, .Itself)?
         defer kernel32.CloseHandle(file).drop()
         assert(remove_once_closed(file) == ERROR_ACCESS_DENIED)
         assert(remove_marked(file, kind_of(file)?.attributes) == 0)
@@ -390,7 +389,7 @@ local fn is_no_way(code: u32) -> bool {
 
 local unsafe fn itself(path: &Str) -> Result<Itself, IoError> {
     unsafe {
-        let file = open_at(path, FILE_READ_ATTRIBUTES, Wanted.File, Links.Itself)?
+        let file = open_at(path, FILE_READ_ATTRIBUTES, .File, .Itself)?
         defer kernel32.CloseHandle(file).drop()
         itself_of(file)
     }
@@ -398,11 +397,11 @@ local unsafe fn itself(path: &Str) -> Result<Itself, IoError> {
 
 local unsafe fn look(path: &Str) -> Result<Seen, IoError> {
     unsafe {
-        let file = open_at(path, FILE_READ_ATTRIBUTES, Wanted.File, Links.Itself)?
+        let file = open_at(path, FILE_READ_ATTRIBUTES, .File, .Itself)?
         defer kernel32.CloseHandle(file).drop()
         let seen = seen_of(file)?
         if name(path) is Some(name) && !is_named(file, name) {
-            fail IoError.NotFound
+            fail .NotFound
         }
         Ok(seen)
     }
@@ -514,7 +513,7 @@ local unsafe fn make_alias(path: &Str) -> Result<(), IoError> {
 @when(test)
 unsafe fn set_link(path: &Str, data: &[u32]) -> Result<(), IoError> {
     unsafe {
-        let file = open_at(path, GENERIC_WRITE, Wanted.Folder, Links.Itself)?
+        let file = open_at(path, GENERIC_WRITE, .Folder, .Itself)?
         defer kernel32.CloseHandle(file).drop()
         mut returned = 0_u32
         let len = 8 + (data[1] & 0xffff)

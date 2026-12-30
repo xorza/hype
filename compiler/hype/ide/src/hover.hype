@@ -7,7 +7,7 @@ use sema.program.names.ty_name
 use sema.program.record.{Holds, Meaning, TokenKey}
 use source.source_file.FileId
 use source.span.Span
-use syntax.node.{Mutability, NO_NODES}
+use syntax.node.NO_NODES
 use syntax.tokens.token_text
 
 /// `text` is Markdown, about the name at `at`.
@@ -34,7 +34,7 @@ fn said_of(program: &Program, meaning: Meaning) -> Option<String> {
         .Binding(place) => {
             let Holds(ty:, mutability:, ..) = program.editor.as_ref()?.record.holds_of(place)?
             let TokenKey(file:, token:, ..) = place
-            if mutability == Mutability.Mutable {
+            if mutability == .Mutable {
                 said.append("mut ")
             }
             let name = token_text(

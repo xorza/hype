@@ -18,7 +18,7 @@ impl Extension {
 
     pub fn unsupported(self: &Self, policy: UnknownExtensionPolicy) -> Result<(), Error> {
         if self.critical && policy is .Strict {
-            fail Error.UnsupportedCriticalExtension
+            fail .UnsupportedCriticalExtension
         }
         Ok(())
     }

@@ -6,7 +6,7 @@ use data.{Address, GpuData}
 use device.{Device, ROOT_SIZE_MAX}
 use driver.{CommandsHandle, RecorderHandles}
 use gpu_error.GpuError
-use memory.{BUFFER_SIZE_MAX, BufferPlace, Memory}
+use memory.{BUFFER_SIZE_MAX, BufferPlace}
 
 /// How much memory a recorder has at first, and keeps.
 comptime ROOM = 262_144_u64
@@ -72,7 +72,7 @@ impl Recorder {
     }
 
     fn add_room(self: &mut Self, device: &Device, size: u64) -> Result<(), GpuError> {
-        let place = device.take_buffer(size, Memory.Upload)?
+        let place = device.take_buffer(size, .Upload)?
         self.rooms.push(Room(place:, size:))
         Ok(())
     }

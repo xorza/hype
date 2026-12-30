@@ -1,4 +1,4 @@
-use archive_error.{ArchiveError, Unsupported}
+use archive_error.ArchiveError
 use std.time.Time
 
 /// One file of an archive, or what else has a name there.
@@ -6,7 +6,7 @@ use std.time.Time
 export struct Entry {
     /// As the archive has it, but with no `/` at the end of a folder's. It may lead anywhere.
     export name: String,
-    export kind: EntryKind = EntryKind.File,
+    export kind: EntryKind = .File,
     /// Whether it is a file that who owns it may run.
     export is_program: bool = false,
     export modified: Time = EARLIEST,
@@ -28,9 +28,9 @@ export enum EntryKind {
 /// the place that is wrong where it is none.
 pub fn text_of(heap: Heap, bytes: &[u8], at: u64) -> Result<String, ArchiveError> {
     if bytes.is_empty() || bytes.contains(&0) {
-        fail ArchiveError.Malformed(at)
+        fail .Malformed(at)
     }
-    let text = Str.from_bytes(bytes) else { fail ArchiveError.Unsupported(Unsupported.NameCoding) }
+    let text = Str.from_bytes(bytes) else { fail .Unsupported(.NameCoding) }
     Ok(String.from(heap, text))
 }
 

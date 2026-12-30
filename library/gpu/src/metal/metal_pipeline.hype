@@ -1,9 +1,8 @@
 //! How Metal is told what a pipeline does.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use driver.PipelineHandle
 use gpu_error.GpuError
 use metal.metal_driver.{MetalDriver, in_pool}

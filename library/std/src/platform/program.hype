@@ -1,7 +1,6 @@
 //! How the program starts, and the words that are its own from there on.
 
 use core.target
-use core.target.Os
 use intrinsics.{atomic_compare_swap, atomic_load, fault_entry, start_data}
 use platform.contract.bytes_at
 use platform.faults.enter_thread
@@ -35,7 +34,7 @@ pub unsafe fn start() {
 /// where the environment's are, a null after them, and seven that are the library's.
 pub unsafe fn start_words() -> *mut usize {
     let words: *mut usize = unsafe { start_data() }.cast()
-    comptime if target.os == Os.Windows {
+    comptime if target.os == .Windows {
         unsafe { windows.fill_start(words) }
     }
     words
@@ -98,5 +97,5 @@ pub unsafe fn arg(at: usize) -> &[u8] {
 
 /// Whether two names of variables of the environment are one.
 pub fn is_same_variable(a: &[u8], b: &[u8]) -> bool {
-    comptime if target.os == Os.Windows { windows.is_same_variable(a, b) } else { a == b }
+    comptime if target.os == .Windows { windows.is_same_variable(a, b) } else { a == b }
 }

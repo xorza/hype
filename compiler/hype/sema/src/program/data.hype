@@ -5,10 +5,10 @@ use collections.interner.StrInterner
 use collections.table.Table
 use program.comptime_value.{Constant, Global, GlobalId, GlobalLink, LinkTarget, push_wide}
 use program.def.DefId
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use program.types.Types
-use syntax.number_type.{BitWidth, IntType, Signedness}
-use value.{Value, ValueId}
+use syntax.number_type.{BitWidth, IntType}
+use value.ValueId
 
 export struct Data {
     globals: Table<Global>,
@@ -71,8 +71,8 @@ impl Data {
     /// What a block of the heap held: an array of numbers of the size it is aligned to.
     pub fn push_block(self: &mut Self, types: &mut Types, align: u64, data: &Constant) {
         let width = BitWidth.new(align * 8) else { panic("a value is aligned to 8 bytes at most") }
-        let elem = IntType.Bits(signedness: Signedness.Unsigned, width:)
-        let elem = types.intern(TyKind.Int(elem))
+        let elem = IntType.Bits(signedness: .Unsigned, width:)
+        let elem = types.intern(.Int(elem))
         self.push_list(types, elem, u64.from(data.bytes.len()) / align, data).drop()
     }
 
@@ -84,8 +84,8 @@ impl Data {
         len: u64,
         values: &Constant,
     ) -> GlobalId {
-        let len = types.values.intern(Value.Int(ty: IntType.Usize, bits: len))
-        let array = types.intern(TyKind.ArrayTy(elem:, len:))
+        let len = types.values.intern(.Int(ty: .Usize, bits: len))
+        let array = types.intern(.ArrayTy(elem:, len:))
         self.push(None, array, values)
     }
 
@@ -112,7 +112,7 @@ impl Data {
         }
         let array = self.push_list(types, text, u64.from(texts.len()), &value)
         mut value = Constant(bytes: Vec.new(heap), links: Vec.new(heap))
-        push_wide(&mut value, LinkTarget.Global(array), texts.len())
+        push_wide(&mut value, .Global(array), texts.len())
         self.push(None, ty, &value)
     }
 }

@@ -6,7 +6,7 @@ use core.cmp.min
 use core.io_error.IoError
 use core.path.{name, parent}
 use core.sync.Atomic
-use std.fs.{FileInfo, FileKind, Fs, NotUtf8Name, OpenMode}
+use std.fs.{FileInfo, Fs, NotUtf8Name, OpenMode}
 use std.time.Time
 
 /// It holds nothing until it was asked `asked_before` times what is at a path, and from then on the folder `folder` with one file, as
@@ -46,7 +46,7 @@ impl Fs for ArrivingFs {
     fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
         let is_it = parent(path) == Some(self.folder) && name(path) == Some(self.file)
         if !self.has_come() || !is_it {
-            fail IoError.NotFound
+            fail .NotFound
         }
         self.read_size.store(0)
         Ok(0)
@@ -66,13 +66,13 @@ impl Fs for ArrivingFs {
 
     fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
         if !self.has_come() || path != self.folder {
-            fail IoError.NotFound
+            fail .NotFound
         }
-        Ok(FileInfo(kind: FileKind.Folder, size: 0, modified: Time.from_unix(0, 0)))
+        Ok(FileInfo(kind: .Folder, size: 0, modified: Time.from_unix(0, 0)))
     }
 
     fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn list(
@@ -80,23 +80,23 @@ impl Fs for ArrivingFs {
         heap: Heap,
         path: &Str,
     ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn temp_folder(self: &Self, heap: Heap) -> Result<String, IoError> {
-        fail IoError.NotFound
+        fail .NotFound
     }
 
     fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn flush(self: &Self, file: i32) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn size_of(self: &Self, file: i32) -> u64 {
@@ -104,38 +104,38 @@ impl Fs for ArrivingFs {
     }
 
     fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn make_own_folder(self: &Self, path: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn make_folder(self: &Self, path: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn make_link(self: &Self, path: &Str, to: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn remove(self: &Self, path: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn remove_folder(self: &Self, path: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn rename(self: &Self, from: &Str, to: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 }

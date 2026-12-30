@@ -6,13 +6,12 @@ use aarch64.assembler.A64Assembler
 use collections.id.NO_RUN
 use draft.{Chosen, Draft, chosen}
 use ir.function.End
-use ir.inst.{Access, Address, Class, Cond, Op, Scaled, Test, ValueId}
+use ir.inst.{Access, Address, Class, Scaled, Test, ValueId}
 use machine.Machine
 use reg_set.NO_REGS
 use sema.value.bin_op.BinOp
 use sema.value.panic_kind.PanicKind
 use syntax.number_type.IntType
-use target.platform.Os
 use x86_64.assembler.X64Assembler
 
 /// The address of the load that a function ends with, as a machine takes it: of
@@ -24,23 +23,23 @@ fn selects<M: Machine>(heap: Heap, shift: u64, offset: u64, is_shared: bool, exp
     mut draft = Draft.new(heap)
     draft.block(&[word, word]).drop()
     let (base:, index:) = (base: ValueId.new(0), index: ValueId.new(1))
-    let by = draft.give(word, Op.Const(shift))
-    let scaled = draft.give(word, Op.Int(op: BinOp.Shl, ty: usize_ty, lhs: index, rhs: by))
+    let by = draft.give(word, .Const(shift))
+    let scaled = draft.give(word, .Int(op: .Shl, ty: usize_ty, lhs: index, rhs: by))
     let op = BinOp.AddWrapping
-    let sum = draft.give(word, Op.Int(op:, ty: usize_ty, lhs: base, rhs: scaled))
-    let more = draft.give(word, Op.Const(offset))
-    let at = draft.give(word, Op.Int(op:, ty: usize_ty, lhs: sum, rhs: more))
+    let sum = draft.give(word, .Int(op:, ty: usize_ty, lhs: base, rhs: scaled))
+    let more = draft.give(word, .Const(offset))
+    let at = draft.give(word, .Int(op:, ty: usize_ty, lhs: sum, rhs: more))
     if is_shared {
         let to = Address(base:, index: None, offset: 0)
-        draft.give(Class.Nothing, Op.Store(access: Access.Word, to:, value: sum)).drop()
+        draft.give(.Nothing, .Store(access: .Word, to:, value: sum)).drop()
     }
     let from = Address(base: at, index: None, offset: 0)
-    let load = draft.give(word, Op.Load(access: Access.Word, from:))
+    let load = draft.give(word, .Load(access: .Word, from:))
     let values = draft.function.push_list(&[load])
-    draft.end(End.Return(values))
+    draft.end(.Return(values))
 
-    let Chosen(selected:, ..) = chosen<M>(heap, &draft.function, M.registers(heap, Os.Linux))
-    assert(selected.insts[load.index()].op == Op.Load(access: Access.Word, from: expected))
+    let Chosen(selected:, ..) = chosen<M>(heap, &draft.function, M.registers(heap, .Linux))
+    assert(selected.insts[load.index()].op == .Load(access: .Word, from: expected))
     let inputs = selected.insts[load.index()].inputs.own()
     if expected.index is Some(scaled) {
         assert(inputs == &[expected.base, scaled.value])
@@ -73,15 +72,11 @@ test "an address takes in the sums it is of" fn(heap: Heap) {
 /// Holds what each of two calls loses in a block that ends as told after them.
 fn calls_lose<M: Machine>(heap: Heap, is_stopped: bool) {
     mut draft = Draft.new(heap)
-    draft.block(&[Class.Word]).drop()
+    draft.block(&[.Word]).drop()
     let first = draft.call(&[ValueId.new(0)])
     let last = draft.call(&[ValueId.new(0)])
     draft.end(if is_stopped { End.Stop } else { End.Return(NO_RUN) })
-    let Chosen(registers:, selected:) = chosen<M>(
-        heap,
-        &draft.function,
-        M.registers(heap, Os.Linux),
-    )
+    let Chosen(registers:, selected:) = chosen<M>(heap, &draft.function, M.registers(heap, .Linux))
     assert(selected.needs[first.index()].lost == registers.lost)
     let lost = if is_stopped { NO_REGS } else { registers.lost }
     assert(selected.needs[last.index()].lost == lost)
@@ -105,40 +100,40 @@ fn loads<M: Machine>(heap: Heap, use_of: Use, between: Between, access: Access) 
     mut draft = Draft.new(heap)
     draft.block(&[word, word]).drop()
     let (lhs:, base:) = (lhs: ValueId.new(0), base: ValueId.new(1))
-    let load = draft.give(word, Op.Load(access:, from: Address(base:, index: None, offset: 8)))
+    let load = draft.give(word, .Load(access:, from: Address(base:, index: None, offset: 8)))
     let kind = PanicKind.IndexOutOfBounds
     match between {
         .Nothing => { },
         .Check => {
-            let test = Test(cond: Cond.Ne, lhs:, rhs: base)
-            draft.give(Class.Nothing, Op.Check(test:, kind:)).drop()
+            let test = Test(cond: .Ne, lhs:, rhs: base)
+            draft.give(.Nothing, .Check(test:, kind:)).drop()
         },
         .Store => {
             let to = Address(base:, index: None, offset: 8)
-            draft.give(Class.Nothing, Op.Store(access:, to:, value: lhs)).drop()
+            draft.give(.Nothing, .Store(access:, to:, value: lhs)).drop()
         },
         .Other => {
             let to = Address(base:, index: None, offset: 16)
-            draft.give(Class.Nothing, Op.Store(access:, to:, value: load)).drop()
+            draft.give(.Nothing, .Store(access:, to:, value: load)).drop()
         },
     }
-    let test = Test(cond: Cond.Below, lhs:, rhs: load)
-    let check = if use_of == Use.Check {
-        draft.give(Class.Nothing, Op.Check(test:, kind:))
+    let test = Test(cond: .Below, lhs:, rhs: load)
+    let check = if use_of == .Check {
+        draft.give(.Nothing, .Check(test:, kind:))
     } else {
-        let op = if use_of == Use.Sum { BinOp.Add } else { BinOp.Sub }
-        let first = use_of == Use.First
+        let op = if use_of == .Sum { BinOp.Add } else { BinOp.Sub }
+        let first = use_of == .First
         let rhs = if first { lhs } else { load }
         let lhs = if first { load } else { lhs }
-        draft.give(word, Op.Int(op:, ty: IntType.Usize, lhs:, rhs:))
+        draft.give(word, .Int(op:, ty: .Usize, lhs:, rhs:))
     }
-    draft.end(End.Return(NO_RUN))
+    draft.end(.Return(NO_RUN))
 
-    let Chosen(selected:, ..) = chosen<M>(heap, &draft.function, M.registers(heap, Os.Linux))
+    let Chosen(selected:, ..) = chosen<M>(heap, &draft.function, M.registers(heap, .Linux))
     let needs = selected.needs[check.index()]
     let own = selected.insts[check.index()].inputs
     let is_loaded = needs.loaded is Some(_)
-    if use_of == Use.First {
+    if use_of == .First {
         assert(own.own() == &[load, lhs])
     } else {
         assert(own.own() == &[lhs, if is_loaded { base } else { load }])
@@ -148,13 +143,13 @@ fn loads<M: Machine>(heap: Heap, use_of: Use, between: Between, access: Access) 
 }
 
 test "an instruction does the load that it alone reads" fn(heap: Heap) {
-    for use_of in &[Use.Check, Use.Sum, Use.Difference] {
-        assert(loads<X64Assembler>(heap, *use_of, Between.Nothing, Access.Word))
-        assert(loads<X64Assembler>(heap, *use_of, Between.Check, Access.Word))
-        assert(!loads<X64Assembler>(heap, *use_of, Between.Store, Access.Word))
-        assert(!loads<X64Assembler>(heap, *use_of, Between.Other, Access.Word))
-        assert(!loads<X64Assembler>(heap, *use_of, Between.Nothing, Access.U32))
-        assert(!loads<A64Assembler>(heap, *use_of, Between.Nothing, Access.Word))
+    for use_of in &[Use.Check, .Sum, .Difference] {
+        assert(loads<X64Assembler>(heap, *use_of, .Nothing, .Word))
+        assert(loads<X64Assembler>(heap, *use_of, .Check, .Word))
+        assert(!loads<X64Assembler>(heap, *use_of, .Store, .Word))
+        assert(!loads<X64Assembler>(heap, *use_of, .Other, .Word))
+        assert(!loads<X64Assembler>(heap, *use_of, .Nothing, .U32))
+        assert(!loads<A64Assembler>(heap, *use_of, .Nothing, .Word))
     }
-    assert(!loads<X64Assembler>(heap, Use.First, Between.Nothing, Access.Word))
+    assert(!loads<X64Assembler>(heap, .First, .Nothing, .Word))
 }

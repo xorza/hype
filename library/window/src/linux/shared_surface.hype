@@ -1,10 +1,9 @@
 //! The connection to the compositor and the surfaces of windows, each of which is there until the last who holds it lets go: a
 //! window that was closed may still be presented to.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
 use placed.{end_placed, place}
 use platform.linux.wayland.{wl_display_disconnect, wl_display_flush}
 use platform.linux.wayland_protocol.WlSurface

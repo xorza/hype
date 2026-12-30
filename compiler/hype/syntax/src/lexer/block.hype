@@ -50,7 +50,7 @@ impl Block {
             if !is_blank(text, start) {
                 if white_space.len() <= margin.len() {
                     if !scan.is_at(text, start, '"') {
-                        return Opened.Open(at - 1)
+                        return .Open(at - 1)
                     }
                     let block = Block(
                         close: start,
@@ -118,7 +118,7 @@ local enum Reach {
 /// Where the text between three quotes and three more ends, or the first of them where none close it.
 local fn triple_end(text: &Str, at: usize, reach: Reach) -> usize {
     let after = quotes_end(text, at)
-    let end = if reach == Reach.Lines && is_blank(text, after) {
+    let end = if reach == .Lines && is_blank(text, after) {
         text.len()
     } else {
         line_break(text, after)

@@ -278,7 +278,7 @@ test "a body and a row are found by where they start" fn(heap: Heap) {
     assert(rows.push_row(second, &[9], false) == 1)
     assert(rows.row(first) == Some(FoundRow(nth: 0, is_shared: true)))
     assert(rows.row(second) == Some(FoundRow(nth: 1, is_shared: false)))
-    assert(rows.row(Named.Ty(TyId.new(3))) is None)
+    assert(rows.row(.Ty(TyId.new(3))) is None)
     // In the order they are checked in, which is not that of their places.
     rows.push_body(300, &[1, 2, 3])
     rows.push_body(2, &[4])

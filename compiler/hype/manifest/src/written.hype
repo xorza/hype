@@ -3,8 +3,8 @@
 
 use collections.id.Id
 use content_hash.ContentHash
-use error.{Form, ManifestError}
-use offered.{About, Cursor, OfferedForm, Offers}
+use error.Form
+use offered.{About, Cursor, Offers}
 use reader.{Named, NamedField, Reader}
 use repository.Repository
 use source.span.Span
@@ -77,9 +77,9 @@ pub trait Fields {
             reader.expected(Self.form(), value)
             return None
         }
-        mut slots = Slots<Self>(comptime for f in Self.fields { f.name: Slot.Missing })
+        mut slots = Slots<Self>(comptime for f in Self.fields { f.name: .Missing })
         for arg in ast.list(args) {
-            let field = reader.field(*arg, Form.Field) else { continue }
+            let field = reader.field(*arg, .Field) else { continue }
             mut is_known = false
             comptime for f in Self.fields {
                 if reader.text_at(field.name_at) == f.name {
@@ -88,7 +88,7 @@ pub trait Fields {
                 }
             }
             if !is_known {
-                reader.error(ManifestError.UnknownField(field.name_at))
+                reader.error(.UnknownField(field.name_at))
             }
         }
         mut is_whole = true
@@ -100,7 +100,7 @@ pub trait Fields {
                     where_missing<f.type>(reader.heap)
                 }
                 slots.field<f.name>() = match given.move() {
-                    Some(value) => Slot.Read(value.move()),
+                    Some(value) => .Read(value.move()),
                     None => {
                         is_whole = false
                         Slot.Wrong
@@ -109,7 +109,7 @@ pub trait Fields {
             }
         }
         if !is_whole {
-            reader.error(ManifestError.Expected(form: Self.form(), at:))
+            reader.error(.Expected(form: Self.form(), at:))
         }
         Some(
             Self(comptime for f in Self.fields {
@@ -124,7 +124,7 @@ pub trait Fields {
     /// Offers the struct, or what may be written in it.
     fn offer_fields(cursor: Cursor, offers: &mut Offers) {
         if cursor.is_here() {
-            offers.add(Self.name, OfferedForm.Fields, Self.attr<About>().text)
+            offers.add(Self.name, .Fields, Self.attr<About>().text)
         }
         let (field:, rest:) = cursor.within(Self.name) else { return }
         comptime for f in Self.fields {
@@ -133,7 +133,7 @@ pub trait Fields {
                     offer<f.type>(rest, offers)
                 }
             } else {
-                offers.add(f.name, OfferedForm.Field, f.attr<About>().text)
+                offers.add(f.name, .Field, f.attr<About>().text)
             }
         }
     }
@@ -152,7 +152,7 @@ pub trait Fields {
             comptime for f in Self.fields {
                 comptime if f.has<OfRoot>() {
                     if reader.text_at(at) == f.name {
-                        reader.error(ManifestError.OfWorkspace(at))
+                        reader.error(.OfWorkspace(at))
                     }
                 }
             }
@@ -162,12 +162,12 @@ pub trait Fields {
 
 fn fill<T: Written>(reader: &mut Reader, field: &NamedField, slot: &mut Slot<T>) {
     if !(slot is .Missing) {
-        reader.error(ManifestError.DuplicateField(field.name_at))
+        reader.error(.DuplicateField(field.name_at))
         return
     }
     *slot = match T.read(reader, field.value) {
-        Some(value) => Slot.Read(value.move()),
-        None => Slot.Wrong,
+        Some(value) => .Read(value.move()),
+        None => .Wrong,
     }
 }
 
@@ -197,7 +197,7 @@ impl<T: Entry> Written for Vec<T> {
             let text = reader.text
             let name = reader.symbols.intern(&text[field.name_at.start()..field.name_at.end()])
             if names.contains(&name) {
-                reader.error(ManifestError.DuplicateName(field.name_at))
+                reader.error(.DuplicateName(field.name_at))
                 continue
             }
             names.push(name)
@@ -246,13 +246,13 @@ impl<T: Written> Written for Option<T> {
 impl Written for Repository {
     fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
         let heap = reader.heap
-        reader.read_text(value, Form.Repository, |text| Repository.new(heap, text))
+        reader.read_text(value, .Repository, |text| Repository.new(heap, text))
     }
 }
 
 impl Written for ContentHash {
     fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
-        reader.read_text(value, Form.Hash, |text| ContentHash.new(text))
+        reader.read_text(value, .Hash, |text| ContentHash.new(text))
     }
 }
 
@@ -262,7 +262,7 @@ impl Written for bool {
             .True => Some(true),
             .False => Some(false),
             _ => {
-                reader.expected(Form.Bool, value)
+                reader.expected(.Bool, value)
                 None
             },
         }
@@ -270,8 +270,8 @@ impl Written for bool {
 
     fn offer(cursor: Cursor, offers: &mut Offers) {
         if cursor.is_here() {
-            offers.add("true", OfferedForm.Word, "")
-            offers.add("false", OfferedForm.Word, "")
+            offers.add("true", .Word, "")
+            offers.add("false", .Word, "")
         }
     }
 }

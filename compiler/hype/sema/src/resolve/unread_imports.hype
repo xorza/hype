@@ -1,9 +1,8 @@
 //! The names that a `use` brings into a file and that nothing in it reads.
 
 use program.Program
-use program.def.DefKind
 use program.module.{Module, ModuleId}
-use program.warning.{Warning, WarningKind, warn}
+use program.warning.{Warning, warn}
 use syntax.node.NodeId
 use syntax.token.TokenId
 use syntax.tokens.token_text
@@ -21,7 +20,7 @@ pub fn warn_unread_imports(program: &mut Program, module: ModuleId) {
     find_unread(program, module, &mut unread)
     for (name:, token:) in unread.move() {
         let at = program.token_location(file, token)
-        warn(program, Warning(kind: WarningKind.UnreadImport(name), at:))
+        warn(program, Warning(kind: .UnreadImport(name), at:))
     }
 }
 
@@ -52,7 +51,7 @@ fn find_unread(
         let target = import.target catch _ { continue }
         // A trait is what lets its methods be called, so one of their names reads it, whoever's method it is.
         let is_read = names.contains(name) || match target {
-            .Def(def) if program.defs[def].kind == DefKind.Trait => {
+            .Def(def) if program.defs[def].kind == .Trait => {
                 let items = program.members.items_of(def)
                 items.iter().any(|item| members.contains(&program.defs[*item].name))
             },

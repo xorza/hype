@@ -189,12 +189,12 @@ fn report_of(heap: Heap, names: &[&Str], left_out: usize) -> TestReport {
 test "a test is printed once those before it are" fn(heap: Heap) {
     mut report = report_of(heap, &["a", "b", "c", "d"], 0)
     assert(report.ended(1, passed(heap)).as_str() == "")
-    assert(report.ended(2, TestEnd.NotRun(IoError.NotFound)).as_str() == "")
+    assert(report.ended(2, .NotRun(.NotFound)).as_str() == "")
     assert(
         report.ended(0, passed(heap)).as_str() ==
             "test a ... ok\ntest b ... ok\ntest c ... failed\n    not run: no such file or folder\n",
     )
-    assert(report.ended(3, TestEnd.Cached).as_str() == "test d ... ok (cached)\n")
+    assert(report.ended(3, .Cached).as_str() == "test d ... ok (cached)\n")
     assert(report.summary().as_str() == "\n1 of 4 tests failed, 1 cached\n")
     assert(report.move().into_failed().as_slice() == &[false, false, true, false])
 }
@@ -202,9 +202,9 @@ test "a test is printed once those before it are" fn(heap: Heap) {
 test "a status no text tells of is told" fn(heap: Heap) {
     let cases = [
         (ended: Ended.Exited(1), told: ""),
-        (ended: Ended.Exited(101), told: ""),
-        (ended: Ended.Exited(3), told: "    ended by status 3\n"),
-        (ended: Ended.Killed(1), told: "    ended by signal 1\n"),
+        (ended: .Exited(101), told: ""),
+        (ended: .Exited(3), told: "    ended by status 3\n"),
+        (ended: .Killed(1), told: "    ended by signal 1\n"),
     ]
     for case in &cases {
         mut report = report_of(heap, &["a"], 0)
@@ -249,43 +249,39 @@ test "a failure says which case it is and how far it was made smaller" fn(heap: 
     let cases: Array<(seed: Option<u64>, case: Option<FailedCase>, told: &Str), 9> = [
         (seed: None, case: None, told: "test a ... failed\n    err\n"),
         (seed: Some(7_u64), case: None, told: "test a ... failed with --seed 7\n    err\n"),
-        (
-            seed: None,
-            case: found(CaseEnd.Least),
-            told: "test a ... failed at case 4 of 100\n    err\n",
-        ),
+        (seed: None, case: found(.Least), told: "test a ... failed at case 4 of 100\n    err\n"),
         (
             seed: Some(7),
-            case: found(CaseEnd.Stopped(Stop.TimeUp)),
+            case: found(.Stopped(.TimeUp)),
             told:
                 "test a ... failed at case 4 of 100 with --seed 7\n    err\n    the time to make it smaller is up, 10 s for all that fail\n",
         ),
         (
             seed: None,
-            case: found(CaseEnd.Stopped(Stop.NotRun(IoError.NoSpace))),
+            case: found(.Stopped(.NotRun(.NoSpace))),
             told:
                 "test a ... failed at case 4 of 100\n    err\n    no more was run to make it smaller: no space left\n",
         ),
         (
             seed: None,
-            case: found(CaseEnd.NotRepeated),
+            case: found(.NotRepeated),
             told:
                 "test a ... failed at case 4 of 100\n    err\n    not made smaller, as it does not fail so by the numbers it began with alone\n",
         ),
         (
             seed: None,
-            case: Some(FailedCase.Unsteady),
+            case: Some(.Unsteady),
             told: "test a ... failed\n    err\n    it does not fail each time\n",
         ),
         (
             seed: None,
-            case: Some(FailedCase.NotFound(IoError.NotFound)),
+            case: Some(.NotFound(.NotFound)),
             told:
                 "test a ... failed\n    err\n    which case it is was not found: no such file or folder\n",
         ),
         (
             seed: None,
-            case: Some(FailedCase.Found(nth: 3, count: 100, end: CaseEnd.Least, is_cut: true)),
+            case: Some(.Found(nth: 3, count: 100, end: .Least, is_cut: true)),
             told:
                 "test a ... failed at case 4 of 100\n    err\n    a try that ran far longer was stopped, so a smaller one may fail too\n",
         ),
@@ -294,7 +290,7 @@ test "a failure says which case it is and how far it was made smaller" fn(heap: 
         mut report = report_of(heap, &["a"], 0)
         report.seed = case.seed
         let outcome = outcome(heap, 101, "err\n")
-        let text = report.ended(0, TestEnd.Ran(outcome: outcome.move(), case: case.case))
+        let text = report.ended(0, .Ran(outcome: outcome.move(), case: case.case))
         assert(text.as_str() == case.told)
     }
 }

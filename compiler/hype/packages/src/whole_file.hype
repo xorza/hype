@@ -5,7 +5,7 @@ use core.io_error.IoError
 use core.path.{join, name, parent}
 use core.sync.Atomic
 use std.clock.{Clock, Instant}
-use std.fs.{File, FileInfo, FileKind, Fs, OpenMode}
+use std.fs.{File, FileInfo, Fs, OpenMode}
 use std.random.{Random, SeededRandom}
 use std.threads.Threads
 use std.time.Time
@@ -24,7 +24,7 @@ export fn write{Clock, Fs}(
     bytes: &[u8],
     mode: OpenMode,
 ) -> Result<FileInfo, IoError> {
-    let name = name(path) else { fail IoError.InvalidPath }
+    let name = name(path) else { fail .InvalidPath }
     let scratch = make_scratch(heap, parent(path) else "")?
     let new = join(heap, &scratch, name)
     let written = put(&new, path, bytes, mode)
@@ -101,7 +101,7 @@ pub fn replace{Clock, Fs}(
     before: &Str,
     text: &Str,
 ) -> Result<bool, IoError> {
-    let file = File.open{Fs}(path, OpenMode.Read)?
+    let file = File.open{Fs}(path, .Read)?
     let now = file.read_text{Fs}(heap)
     file.move().close{Fs}()
     let now = now.move()?
@@ -137,7 +137,7 @@ pub fn make_scratch{Clock, Fs}(heap: Heap, folder: &Str) -> Result<String, IoErr
             Err(cause) => fail cause,
         }
     }
-    fail IoError.AlreadyExists
+    fail .AlreadyExists
 }
 
 /// Takes away the folders that runs which were killed left in `folder` as they wrote: those older than `age_s`. One that cannot be
@@ -151,7 +151,7 @@ pub fn sweep_scratch{Clock, Fs}(heap: Heap, folder: &Str, age_s: i64) {
         }
         let path = join(heap, folder, &name)
         let info = Fs.info(&path) catch _ { continue }
-        if info.kind == FileKind.Folder && !is_recent(info.modified, age_s) {
+        if info.kind == .Folder && !is_recent(info.modified, age_s) {
             Fs.remove_all(heap, &path).drop()
         }
     }
@@ -165,7 +165,7 @@ pub fn is_recent{Clock}(time: Time, age_s: i64) -> bool {
 
 @when(test)
 fn text_of{Fs}(heap: Heap, path: &Str) -> Result<String, IoError> {
-    let file = File.open{Fs}(path, OpenMode.Read)?
+    let file = File.open{Fs}(path, .Read)?
     defer file.move().close{Fs}()
     file.read_text{Fs}(heap)
 }
@@ -176,7 +176,7 @@ test "a file is replaced where it holds what was read" fn{Clock, Fs}(
     let folder = "build/whole-file"
     Fs.remove_all(heap, folder).drop()
     Fs.make_folders(folder)?
-    let written = write(heap, "build/whole-file/a", "old".as_bytes(), OpenMode.Write)?
+    let written = write(heap, "build/whole-file/a", "old".as_bytes(), .Write)?
     assert(written.size == 3)
     assert(written == Fs.info("build/whole-file/a")?)
     assert(replace(heap, "build/whole-file/a", "older", "new")? == false)
@@ -187,12 +187,12 @@ test "a file is replaced where it holds what was read" fn{Clock, Fs}(
     assert(replace(heap, "build/whole-file/a", "old", "new")?)
     assert(replace(heap, "build/whole-file/a", "old", "newer")? == false)
     assert(text_of(heap, "build/whole-file/a")?.as_str() == "new")
-    assert(replace(heap, "build/whole-file/b", "", "new") == Err(IoError.NotFound))
+    assert(replace(heap, "build/whole-file/b", "", "new") == Err(.NotFound))
 
     // What cannot be moved leaves what is there, and nothing beside it.
     Fs.make_folder("build/whole-file/c")?
-    let taken = write(heap, "build/whole-file/c", "new".as_bytes(), OpenMode.Write)
-    assert(taken == Err(IoError.AlreadyExists))
+    let taken = write(heap, "build/whole-file/c", "new".as_bytes(), .Write)
+    assert(taken == Err(.AlreadyExists))
     let names = Fs.list(heap, folder)?
     assert(names.len() == 2)
     assert(names[0] == Ok(String.from(heap, "a")))
@@ -212,7 +212,7 @@ test "files that belong together are written all or none" fn{Clock, Fs}(
                 NewFile(
                     path: join(heap, folder, *path),
                     bytes: Vec.from_slice(heap, path.as_bytes()),
-                    mode: OpenMode.Write,
+                    mode: .Write,
                 ),
             )
         }
@@ -231,7 +231,7 @@ test "files that belong together are written all or none" fn{Clock, Fs}(
         Ok(_) => panic("a folder is there"),
         Err(Unwritten(path:, cause:)) => {
             assert(path.as_str() == "build/whole-together/c")
-            assert(cause == IoError.AlreadyExists)
+            assert(cause == .AlreadyExists)
         },
     }
     // `a`, `c` and `in`.
@@ -283,7 +283,7 @@ test "a folder that many write to at once has each file whole and nothing else" 
             }
             let name = String.from(heap, "${nth}")
             let path = join(heap, folder, &name)
-            let written = write(heap, &path, name.as_str().as_bytes(), OpenMode.Write)
+            let written = write(heap, &path, name.as_str().as_bytes(), .Write)
             assert(written is Ok(_))
         }
     })

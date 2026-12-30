@@ -87,7 +87,7 @@ impl Windows for Told {
     fn run(self: &mut Self, turn: &mut fn(&mut dyn Windows, &Event)) -> Result<(), DesktopError> {
         while !self.is_stopped {
             if self.events.is_empty() {
-                fail DesktopError.Lost(32)
+                fail .Lost(32)
             }
             let event = self.events.remove(0)
             turn(self, &event)
@@ -195,7 +195,7 @@ impl Windows for Told {
 @when(test)
 fn told(heap: Heap) -> Told {
     let id = WindowId(number: 7)
-    let events = Vec.from(heap, [Event.Redraw(id), Event.CloseAsked(id), Event.Woken])
+    let events = Vec.from(heap, [Event.Redraw(id), .CloseAsked(id), .Woken])
     Told(events: events.move(), is_stopped: false)
 }
 
@@ -218,7 +218,7 @@ test "a session ends with the error of the program, and with that of the desktop
     mut failing = told(heap)
     mut session = Session(windows: &mut failing)
     let of_program: Result<(), DesktopError> = session.run(|_session, event| {
-        if event is .CloseAsked(_) { fail DesktopError.Refused(5) } else { Ok(()) }
+        if event is .CloseAsked(_) { fail .Refused(5) } else { Ok(()) }
     })
     assert(of_program is Err(DesktopError.Refused(5)))
     mut lost = told(heap)

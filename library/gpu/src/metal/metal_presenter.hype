@@ -1,19 +1,18 @@
 //! The pictures of a window, by its `CAMetalLayer`.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.cmp.max
 use core.mem.replace
 use core.target
-use core.target.Os
 use device.Device
 use driver.{Frame, FrameSync, Presenter, ViewHandle}
 use format.Format
-use gpu_error.{GpuError, Lack}
+use gpu_error.GpuError
 use metal.metal_driver.{MetalDriver, in_pool}
 use metal.metal_handles.number_of_object
 use metal.metal_numbers.number_of
-use picture.{Picture, Samples}
+use picture.Picture
 use platform.macos.core_graphics
 use platform.macos.core_graphics.{CGColorSpaceCreateWithName, CGColorSpaceRelease, CGSize}
 use platform.macos.objective_c.{Id, objc_release, objc_retain}
@@ -45,9 +44,9 @@ impl MetalPresenter {
     ) -> Result<MetalPresenter, GpuError> {
         let layer = match window.system() {
             .Metal(layer) => Id(number: layer),
-            _ => fail GpuError.CannotPresent(Lack.Surface),
+            _ => fail .CannotPresent(.Surface),
         }
-        let is_extended = range == ColorRange.Extended
+        let is_extended = range == .Extended
         let format = if is_extended { EXTENDED_FORMAT } else { Format.Bgra8Srgb }
         in_pool(|| unsafe {
             let set = &(*of).methods.layer
@@ -137,7 +136,7 @@ impl Presenter for MetalPresenter {
             view: ViewHandle(number: number_of_object(texture)),
             format: self.format,
             size:,
-            samples: Samples.One,
+            samples: .One,
             frame: Some(frame.number),
         )
         self.shown = Some(Shown(drawable:, picture: picture.move()))

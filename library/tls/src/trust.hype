@@ -42,14 +42,14 @@ export enum TrustError {
 impl Trust {
     /// Trusts these authorities alone, on every system.
     export fn of(authorities: Authorities) -> Trust {
-        Trust(judge: Judge.WebPki(authorities.move()))
+        Trust(judge: .WebPki(authorities.move()))
     }
 
     /// Trusts whom the system trusts, and who is added. On macOS and Windows the system is asked about each certificate, and on Linux
     /// its list is read here.
     export fn system{Fs}(heap: Heap) -> Result<Trust, TrustError> {
         if system.IS_ASKED {
-            return Ok(Trust(judge: Judge.System(heap:, extra_roots: Vec.new(heap))))
+            return Ok(Trust(judge: .System(heap:, extra_roots: Vec.new(heap))))
         }
         let found = load_native_certs(heap, &CERTIFICATE_FILE_NAMES, &CERTIFICATE_DIRS)
         mut authorities = Authorities.new(heap)
@@ -244,7 +244,7 @@ test "a server is trusted by the word of who is added" fn(heap: Heap) {
 test "a text of certificates is trusted by the system too, or none of it" fn(heap: Heap) {
     let one = Party.new(heap, "one", 1)
     let text = pem(heap, &authority(heap, &one, &one))
-    mut trust = Trust(judge: Judge.System(heap:, extra_roots: Vec.new(heap)))
+    mut trust = Trust(judge: .System(heap:, extra_roots: Vec.new(heap)))
     let count = |trust: &Trust| match &trust.judge {
         .WebPki(_) => 0,
         .System(extra_roots:, ..) => extra_roots.len(),
@@ -252,7 +252,7 @@ test "a text of certificates is trusted by the system too, or none of it" fn(hea
     assert(trust.add_pem(text.as_str().as_bytes()) is Ok(_))
     assert(count(&trust) == 1)
     let bad = String.from(heap, "${text}${BAD_PEM}")
-    let expected = AddError.Certificate(CertificateError.BadEncoding)
+    let expected = AddError.Certificate(.BadEncoding)
     assert(trust.add_pem(bad.as_str().as_bytes()) == Err(expected))
     assert(count(&trust) == 1)
 }
@@ -261,7 +261,7 @@ test "a server is trusted by the word of who is added beside the system's" fn{Fs
     match Trust.system(heap) {
         Ok(trust) => hold(heap, trust.move()),
         // A Linux with no list, as one in a container.
-        Err(error) => assert(error == TrustError.NoAuthorities),
+        Err(error) => assert(error == .NoAuthorities),
     }
 }
 
@@ -276,7 +276,7 @@ test "a certificate is for whom it says, or for all where it says nothing" fn(he
     let san = dns_name(heap, "example.com")
     let name = some(ServerName.parse("example.com"))
     let now = Time.from_unix(1_750_000_000, 0)
-    let refused: Result<(), CertificateError> = Err(CertificateError.InvalidPurpose)
+    let refused: Result<(), CertificateError> = Err(.InvalidPurpose)
     let none: &[u8] = &[]
     for (usage:, as_server:, as_client:) in &[
         (usage: none, as_server: Ok(()), as_client: Ok(())),

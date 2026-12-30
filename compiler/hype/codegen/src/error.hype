@@ -2,7 +2,7 @@ use ir.error.Unbuilt
 use sema.program.Program
 use sema.program.instance.InstanceId
 use sema.program.names.instance_name
-use source.diagnostic.{Diagnostic, Place}
+use source.diagnostic.Diagnostic
 use target.platform.Target
 
 /// A program with nothing wrong that is no code.
@@ -25,7 +25,7 @@ impl CodegenError {
         match *self {
             .Unsupported(target) => Diagnostic.error(
                 heap,
-                Place.Nowhere,
+                .Nowhere,
                 String.from(heap, "no code is generated for `${target}` yet"),
             ),
             .Unbuilt(cause) => cause.diagnostic(program),
@@ -34,7 +34,7 @@ impl CodegenError {
                 let name = instance_name(program, instance)
                 Diagnostic.error(
                     heap,
-                    Place.Span(program.def_location(instance.def)),
+                    .Span(program.def_location(instance.def)),
                     String.from(heap, "`${name}` holds 16 MiB of locals or more"),
                 )
             },
@@ -48,7 +48,7 @@ impl CodegenError {
                 let name = instance_name(program, instance)
                 Diagnostic.error(
                     heap,
-                    Place.Span(program.def_location(instance.def)),
+                    .Span(program.def_location(instance.def)),
                     String.from(heap, "`${name}` is more than ${most} of code"),
                 )
             },

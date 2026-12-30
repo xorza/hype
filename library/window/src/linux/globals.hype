@@ -1,10 +1,9 @@
 //! What the compositor has of what is used here.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
-use desktop_error.{DesktopError, Need}
+use desktop_error.DesktopError
 use linux.listener.Listener
 use platform.linux.wayland.bind
 use platform.linux.wayland_protocol.{
@@ -85,10 +84,10 @@ impl Globals {
     /// Whether all is there that a window needs.
     pub fn check(self: &Self) -> Result<(), DesktopError> {
         if self.compositor is None {
-            fail DesktopError.Lacks(Need.WlCompositor)
+            fail .Lacks(.WlCompositor)
         }
         if self.wm_base is None {
-            fail DesktopError.Lacks(Need.XdgWmBase)
+            fail .Lacks(.XdgWmBase)
         }
         Ok(())
     }

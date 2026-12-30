@@ -68,14 +68,14 @@ impl Stretches {
     local fn branch(self: &mut Self, code: &mut Code, cond: Option<Cond>, to: Label) {
         let start = code.here()
         long_branch(cond).encode(&mut code.bytes)
-        self.push(code, Kind.Branch(cond:, to:), start)
+        self.push(code, .Branch(cond:, to:), start)
     }
 
     /// Fills the code up to where a loop may start.
     pub fn align_loop(self: &mut Self, code: &mut Code) {
         let start = code.here()
         fill(&mut code.bytes, filling(start))
-        self.push(code, Kind.Filling, start)
+        self.push(code, .Filling, start)
     }
 
     /// Adds what was written from `start` on.
@@ -178,14 +178,14 @@ fn distance(code: &Code, branch: &Stretch, to: Label) -> i64 {
 }
 
 fn long_branch(cond: Option<Cond>) -> Inst {
-    cond.map(|cond| Inst.Jcc(cond)) else Inst.Jmp
+    cond.map(|cond| Inst.Jcc(cond)) else .Jmp
 }
 
 fn short_branch(cond: Option<Cond>, distance: i64) -> Inst {
     let distance = i8.from(distance)
     match cond {
-        Some(cond) => Inst.JccShort(cond:, distance:),
-        None => Inst.JmpShort(distance),
+        Some(cond) => .JccShort(cond:, distance:),
+        None => .JmpShort(distance),
     }
 }
 

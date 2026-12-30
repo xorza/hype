@@ -64,7 +64,7 @@ impl<C: Cardinality> Codec for PayloadU24<C> {
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let len = usize.from(U24.read(r)?.value)
         if len < C.min() {
-            fail InvalidMessage.IllegalEmptyList
+            fail .IllegalEmptyList
         }
         mut sub = r.sub(len)?
         Ok(PayloadU24(bytes: Vec.from_slice(r.heap, sub.rest())))
@@ -95,7 +95,7 @@ impl<C: Cardinality> Codec for PayloadU16<C> {
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let len = usize.from(u16.read(r)?)
         if len < C.min() {
-            fail InvalidMessage.IllegalEmptyValue
+            fail .IllegalEmptyValue
         }
         mut sub = r.sub(len)?
         Ok(PayloadU16(bytes: Vec.from_slice(r.heap, sub.rest())))
@@ -130,7 +130,7 @@ impl<C: Cardinality> Codec for PayloadU8<C> {
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let len = usize.from(u8.read(r)?)
         if len < C.min() {
-            fail InvalidMessage.IllegalEmptyValue
+            fail .IllegalEmptyValue
         }
         mut sub = r.sub(len)?
         Ok(PayloadU8(bytes: Vec.from_slice(r.heap, sub.rest())))
@@ -141,7 +141,7 @@ impl<C: Cardinality> Codec for PayloadU8<C> {
 /// RFC8446: `PskBinderEntry binders<33..2^16-1>;`
 impl TlsListElement for PayloadU8<NonEmpty> {
     fn size_len() -> ListLength {
-        ListLength.NonZeroU16(InvalidMessage.IllegalEmptyList)
+        ListLength.NonZeroU16(.IllegalEmptyList)
     }
 }
 
@@ -154,10 +154,7 @@ impl TlsListElement for PayloadU16<MaybeEmpty> {
 
 impl TlsListElement for PayloadU24<MaybeEmpty> {
     fn size_len() -> ListLength {
-        ListLength.U24(
-            max: CERTIFICATE_MAX_SIZE_LIMIT,
-            error: InvalidMessage.CertificatePayloadTooLarge,
-        )
+        ListLength.U24(max: CERTIFICATE_MAX_SIZE_LIMIT, error: .CertificatePayloadTooLarge)
     }
 }
 

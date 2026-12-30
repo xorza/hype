@@ -1,7 +1,6 @@
 //! The folders that each system has for what a program keeps.
 
 use core.{path, target}
-use core.target.Os
 use env.Env
 
 /// What a program keeps, by who made it and who would miss it.
@@ -80,7 +79,7 @@ impl Folder {
     }
 
     /// Of the [specification](https://specifications.freedesktop.org/basedir-spec/latest/).
-    @when(target.os == Os.Linux)
+    @when(target.os == .Linux)
     fn xdg(self: Self) -> &Str from static {
         match self {
             .Config => "XDG_CONFIG_HOME",
@@ -90,7 +89,7 @@ impl Folder {
         }
     }
 
-    @when(target.os == Os.Linux)
+    @when(target.os == .Linux)
     fn xdg_default(self: Self) -> &Str from static {
         match self {
             .Config => ".config",
@@ -101,7 +100,7 @@ impl Folder {
     }
 
     /// Of the folder it has below the program's, where the system has one place for several.
-    @when(target.os != Os.Linux)
+    @when(target.os != .Linux)
     fn name(self: Self) -> &Str from static {
         match self {
             .Config => "config",
@@ -113,14 +112,14 @@ impl Folder {
 }
 
 fn below{Env}(heap: Heap, place: Place, program: &Str) -> Result<String, FolderError> from place {
-    let above = variable(place.variable)? else { fail FolderError.NotSet(place.variable) }
+    let above = variable(place.variable)? else { fail .NotSet(place.variable) }
     let folder = path.join(heap, above, place.inner)
     Ok(path.join(heap, &folder, program))
 }
 
 /// The value of a variable that is set to a path from the root.
 fn variable{Env}(name: &Str) -> Result<Option<&Str>, FolderError> {
-    let value = Env.var(name) catch _ { fail FolderError.NotUtf8(name) }
+    let value = Env.var(name) catch _ { fail .NotUtf8(name) }
     Ok(match value {
         Some(value) if path.is_absolute(value) => Some(value),
         _ => None,

@@ -184,7 +184,7 @@ impl Network {
         if is_local(name) {
             return Ok(Vec.from(heap, LOCAL))
         }
-        fail NetError.NameNotFound
+        fail .NameNotFound
     }
 
     /// Where what waits at a socket does so. It stays there until the socket is closed.
@@ -221,34 +221,32 @@ impl Network {
 
     pub fn listen(self: &mut Self, at: Address) -> Result<Bound, NetError> {
         let address = self.free(at, false)?
-        let socket = self.open(
-            Kind.Listener(place: Place.Port(address), waiting: Deque.new(self.heap)),
-        )
+        let socket = self.open(.Listener(place: .Port(address), waiting: Deque.new(self.heap)))
         Ok(Bound(socket:, address:))
     }
 
     pub fn bind(self: &mut Self, at: Address) -> Result<Bound, NetError> {
         let address = self.free(at, true)?
-        let socket = self.open(Kind.Messages(address:, inbox: Vec.new(self.heap)))
+        let socket = self.open(.Messages(address:, inbox: Vec.new(self.heap)))
         Ok(Bound(socket:, address:))
     }
 
     pub fn listen_at(self: &mut Self, path: &Str) -> Result<usize, NetError> {
         if RawAddress.at_path(path) is None {
-            fail NetError.BadPath
+            fail .BadPath
         }
         let place = Place.Path(String.from(self.heap, path))
         if self.listener_of(&place) is Some(_) {
-            fail NetError.AddressInUse
+            fail .AddressInUse
         }
-        Ok(self.open(Kind.Listener(place: place.move(), waiting: Deque.new(self.heap))))
+        Ok(self.open(.Listener(place: place.move(), waiting: Deque.new(self.heap))))
     }
 
     /// The address with a port of its own where it names none, unless it is taken.
     fn free(self: &mut Self, at: Address, is_of_messages: bool) -> Result<Address, NetError> {
         if at.port != 0 {
             if self.is_taken(at, is_of_messages) {
-                fail NetError.AddressInUse
+                fail .AddressInUse
             }
             return Ok(at)
         }
@@ -258,7 +256,7 @@ impl Network {
                 return Ok(address)
             }
         }
-        fail NetError.AddressInUse
+        fail .AddressInUse
     }
 
     fn next_port(self: &mut Self) -> u16 {
@@ -303,10 +301,10 @@ impl Network {
         for late in &self.late {
             if late.ip == to.ip {
                 let at_ns = if late.after_ns == NEVER { NEVER } else { now + late.after_ns }
-                return self.open(Kind.Asked(to: Place.Port(to), at_ns:))
+                return self.open(.Asked(to: .Port(to), at_ns:))
             }
         }
-        self.ask(Place.Port(to))
+        self.ask(.Port(to))
     }
 
     /// Has an address answer who asks for a connection after so long each time, or `NEVER`.
@@ -334,14 +332,14 @@ impl Network {
 
     pub fn connect_at(self: &mut Self, path: &Str) -> Result<usize, NetError> {
         if RawAddress.at_path(path) is None {
-            fail NetError.BadPath
+            fail .BadPath
         }
-        Ok(self.ask(Place.Path(String.from(self.heap, path))))
+        Ok(self.ask(.Path(String.from(self.heap, path))))
     }
 
     fn ask(self: &mut Self, to: Place) -> usize {
-        let socket = self.open(Kind.Asked(to: to.move(), at_ns: NEVER))
-        self.sent.push(Sent.Asked(socket))
+        let socket = self.open(.Asked(to: to.move(), at_ns: NEVER))
+        self.sent.push(.Asked(socket))
         socket
     }
 
@@ -349,13 +347,13 @@ impl Network {
     pub fn connected(self: &mut Self, near: usize, now: i64) -> Result<Answer<()>, NetError> {
         let heap = self.heap
         let (is_of_path:, from:, listener:) = match &self.socket(near).kind {
-            .Asked(at_ns:, ..) if *at_ns > now => return Ok(Answer.NotBefore(*at_ns)),
+            .Asked(at_ns:, ..) if *at_ns > now => return Ok(.NotBefore(*at_ns)),
             .Asked(to:, ..) => {
                 let to = match to {
                     .Port(to) => Place.Port(*to),
-                    .Path(path) => Place.Path(String.from(heap, path.as_str())),
+                    .Path(path) => .Path(String.from(heap, path.as_str())),
                 }
-                let listener = self.listener_of(&to) else { fail NetError.Refused }
+                let listener = self.listener_of(&to) else { fail .Refused }
                 match to {
                     .Port(to) => (
                         is_of_path: false,
@@ -367,18 +365,18 @@ impl Network {
             },
             _ => panic("it asked for a connection"),
         }
-        let far = self.open(Kind.Stream(Stream.new(heap, near, is_of_path)))
+        let far = self.open(.Stream(Stream.new(heap, near, is_of_path)))
         match &mut self.socket(listener).kind {
             .Listener(waiting:, ..) if waiting.len() < usize.from(WAITING_MAX) =>
                 waiting.push_back(Accepted(socket: far, from:)),
             _ => {
                 self.sockets[far] = None
-                fail NetError.Refused
+                fail .Refused
             },
         }
-        self.socket(near).kind = Kind.Stream(Stream.new(heap, far, is_of_path))
+        self.socket(near).kind = .Stream(Stream.new(heap, far, is_of_path))
         self.tell(listener)
-        Ok(Answer.Done(()))
+        Ok(.Done(()))
     }
 
     pub fn fail_accepts(self: &mut Self, errors: &[NetError]) {
@@ -394,7 +392,7 @@ impl Network {
         let answer = match &mut self.socket(listener).kind {
             .Listener(waiting:, ..) => match waiting.pop_front() {
                 Some(accepted) => Answer.Done(accepted),
-                None => Answer.NotBefore(NEVER),
+                None => .NotBefore(NEVER),
             },
             _ => panic("it takes connections"),
         }
@@ -409,22 +407,22 @@ impl Network {
     ) -> Result<Answer<usize>, NetError> {
         let stream = self.stream(socket)
         if stream.is_reset(now) {
-            fail NetError.Reset
+            fail .Reset
         }
         if into.is_empty() {
-            return Ok(Answer.Done(0))
+            return Ok(.Done(0))
         }
         let peer = stream.peer
-        let first = stream.pieces.first() else { return Ok(Answer.NotBefore(NEVER)) }
+        let first = stream.pieces.first() else { return Ok(.NotBefore(NEVER)) }
         if first.at_ns > now {
-            return Ok(Answer.NotBefore(first.at_ns))
+            return Ok(.NotBefore(first.at_ns))
         }
         let count = stream.take(into, now)
         // There is room for so many more.
         if count > 0 && peer is Some(peer) {
             self.tell(peer)
         }
-        Ok(Answer.Done(count))
+        Ok(.Done(count))
     }
 
     /// Takes the first of the bytes, as many as there is room for, and gives how many: one at least where there
@@ -437,10 +435,10 @@ impl Network {
     ) -> Result<Answer<usize>, NetError> {
         let stream = self.stream(socket)
         if stream.is_reset(now) || stream.is_finished {
-            fail NetError.Reset
+            fail .Reset
         }
         if bytes.is_empty() {
-            return Ok(Answer.Done(0))
+            return Ok(.Done(0))
         }
         let peer = stream.peer else {
             // Until it is known here that nobody reads them, so many are taken as there was room for.
@@ -449,7 +447,7 @@ impl Network {
                 _ => NEVER,
             }
             if told_ns <= now {
-                fail NetError.Reset
+                fail .Reset
             }
             let count = min(bytes.len(), UNREAD_MAX - stream.lost_count)
             stream.lost_count += count
@@ -458,13 +456,13 @@ impl Network {
         let unread = &mut self.stream(peer).unread
         let count = min(bytes.len(), UNREAD_MAX - unread.len())
         if count == 0 {
-            return Ok(Answer.NotBefore(NEVER))
+            return Ok(.NotBefore(NEVER))
         }
         for byte in &bytes[..count] {
             unread.push_back(*byte)
         }
-        self.sent.push(Sent.Piece(to: peer, holds: Holds.Bytes(count:, is_split: false)))
-        Ok(Answer.Done(count))
+        self.sent.push(.Piece(to: peer, holds: .Bytes(count:, is_split: false)))
+        Ok(.Done(count))
     }
 
     pub fn finish(self: &mut Self, socket: usize) {
@@ -473,7 +471,7 @@ impl Network {
         stream.is_finished = true
         let peer = stream.peer
         if is_told && peer is Some(peer) {
-            self.sent.push(Sent.Piece(to: peer, holds: Holds.End))
+            self.sent.push(.Piece(to: peer, holds: .End))
         }
     }
 
@@ -483,17 +481,17 @@ impl Network {
             _ => panic("it sends messages"),
         }
         if own.ip is .V4(_) && to.ip is .V6(_) {
-            fail NetError.Unreachable
+            fail .Unreachable
         }
         if bytes.len() > MESSAGE_MAX {
-            fail NetError.TooLong
+            fail .TooLong
         }
         let from = if own.ip.is_any() { Address(ip: to.ip, port: own.port) } else { own }
         for nth in 0..self.sockets.len() {
             if kind_of(&self.sockets[nth]) is Some(.Messages(address:, ..)) && takes(*address, to) {
                 let bytes = Vec.from_slice(self.heap, bytes)
                 let message = Message(at_ns: NEVER, from:, bytes: bytes.move())
-                self.sent.push(Sent.Message(to: nth, message: message.move()))
+                self.sent.push(.Message(to: nth, message: message.move()))
                 break
             }
         }
@@ -511,18 +509,18 @@ impl Network {
             _ => panic("it receives messages"),
         }
         if inbox.is_empty() {
-            return Ok(Answer.NotBefore(NEVER))
+            return Ok(.NotBefore(NEVER))
         }
         if inbox[0].at_ns > now {
-            return Ok(Answer.NotBefore(inbox[0].at_ns))
+            return Ok(.NotBefore(inbox[0].at_ns))
         }
         let message = inbox.remove(0)
         let count = message.bytes.len()
         if count > into.len() {
-            fail NetError.TooLong
+            fail .TooLong
         }
         into[..count].copy_from(&message.bytes)
-        Ok(Answer.Done(Received(count:, from: message.from)))
+        Ok(.Done(Received(count:, from: message.from)))
     }
 
     pub fn close(self: &mut Self, socket: usize) {
@@ -532,7 +530,7 @@ impl Network {
                 // Who asked for one of these has it, and nobody took it.
                 let waiting = replace(waiting, Deque.new(heap))
                 for accepted in &waiting {
-                    self.end_stream(accepted.socket, Holds.Reset)
+                    self.end_stream(accepted.socket, .Reset)
                 }
             },
             .Stream(stream) => {
@@ -552,7 +550,7 @@ impl Network {
         if stream.peer is Some(peer) {
             self.stream(peer).peer = None
             if !is_cut {
-                self.sent.push(Sent.Piece(to: peer, holds:))
+                self.sent.push(.Piece(to: peer, holds:))
             }
             // What waits there to write has nobody to wait for.
             self.tell(peer)
@@ -680,7 +678,7 @@ impl Stream {
     }
 
     fn is_reset(self: &Self, now: i64) -> bool {
-        if self.pieces.last() is Some(last) && last.holds == Holds.Reset && last.at_ns <= now {
+        if self.pieces.last() is Some(last) && last.holds == .Reset && last.at_ns <= now {
             return true
         }
         self.is_cut
@@ -725,7 +723,7 @@ impl Stream {
             if first > 0 {
                 let start = Holds.Bytes(count: first, is_split: true)
                 self.pieces.push_back(Piece(at_ns:, holds: start))
-                holds = Holds.Bytes(count: count - first, is_split: false)
+                holds = .Bytes(count: count - first, is_split: false)
             }
         }
         self.pieces.push_back(Piece(at_ns:, holds:))
@@ -758,12 +756,12 @@ test "who listens at an address is reached by what is sent there" {
 
 test "a message that cannot be sent is an error" fn(heap: Heap) {
     mut network = Network.new(heap, Weather.USUAL)
-    let from = Address(ip: Ip.V4([192, 0, 2, 1]), port: 53)
+    let from = Address(ip: .V4([192, 0, 2, 1]), port: 53)
     let bound = network.bind(from) catch why { panic("${why}") }
     let socket = bound.socket
     let wide = Address(ip: Address.any(0).ip, port: 53)
     let bytes = Vec<u8>.filled(heap, MESSAGE_MAX + 1, 1)
-    assert(network.send(socket, &bytes[..1], wide) == Err(NetError.Unreachable))
-    assert(network.send(socket, &bytes, from) == Err(NetError.TooLong))
+    assert(network.send(socket, &bytes[..1], wide) == Err(.Unreachable))
+    assert(network.send(socket, &bytes, from) == Err(.TooLong))
     assert(network.send(socket, &bytes[..MESSAGE_MAX], from) == Ok(()))
 }

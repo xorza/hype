@@ -1,5 +1,4 @@
 use source.span.Span
-use syntax.token.TokenKind
 use syntax.tokens.{Tokens, token_text}
 
 /// Whether a name at `at` of `text`, whose tokens are `tokens`, is `name`.
@@ -8,7 +7,7 @@ pub fn is_named_in(tokens: &Tokens, text: &Str, at: Span, name: &Str) -> bool {
         let start = tokens.get(token).start
         at.start() <= start &&
             start < at.end() &&
-            tokens.kind_at(token.index()) == TokenKind.Ident &&
+            tokens.kind_at(token.index()) == .Ident &&
             token_text(tokens, text, token) == name
     })
 }

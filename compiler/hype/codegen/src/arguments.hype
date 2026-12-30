@@ -1,7 +1,6 @@
 use any_reg.{AnyReg, kind_of}
 use core.cmp.max
 use ir.inst.{Access, Class, Leaf}
-use link.frame.RegKind
 use reg.{FpReg, Reg}
 use size.multiple_from
 
@@ -108,7 +107,7 @@ impl Arguments {
         }
         let reg = regs[*next]
         *next += 1
-        if convention.order == RegisterOrder.ByPosition {
+        if convention.order == .ByPosition {
             self.integer_next = max(self.integer_next, self.float_next)
             self.float_next = self.integer_next
         }
@@ -123,12 +122,12 @@ impl Arguments {
             .OnStack => {
                 let at = multiple_from(self.stack_size, STACK_SLOT)
                 self.stack_size = at + STACK_SLOT
-                (loc: ArgLoc.Stack(offset: at, bytes: STACK_SLOT), also: None)
+                (loc: .Stack(offset: at, bytes: STACK_SLOT), also: None)
             },
             .InBothKinds => {
                 let nth = self.integer_next
                 let loc = self.next(class, STACK_SLOT)
-                let is_float = kind_of(class) == RegKind.Float
+                let is_float = kind_of(class) == .Float
                 let also = (loc is .Reg(..) && is_float).then(|| self.convention.integers[nth])
                 (loc:, also:)
             },
@@ -139,10 +138,7 @@ impl Arguments {
     /// they lie in it.
     pub fn next_struct(self: &mut Self, parts: &[Leaf], into: &mut Vec<ArgLoc>) {
         let convention = self.convention
-        let words = parts
-            .iter()
-            .filter(|part| kind_of(part.access.class()) == RegKind.General)
-            .count()
+        let words = parts.iter().filter(|part| kind_of(part.access.class()) == .General).count()
         let floats = parts.len() - words
         if words <= STRUCT_WORDS_MAX {
             if self.integer_next + words <= convention.integers.len() &&
@@ -152,7 +148,7 @@ impl Arguments {
                 }
                 return
             }
-            if convention.no_room == NoRoom.Ends {
+            if convention.no_room == .Ends {
                 if words > 0 {
                     self.integer_next = convention.integers.len()
                 } else {
@@ -163,11 +159,11 @@ impl Arguments {
         let last = parts[parts.len() - 1]
         let size = last.offset + last.access.bytes()
         // Floats alone are packed, as each by itself would be.
-        let is_packed = convention.stack == StackSlots.Packed && words == 0
+        let is_packed = convention.stack == .Packed && words == 0
         let step = if is_packed { last.access.bytes() } else { STACK_SLOT }
         let start = multiple_from(self.stack_size, step)
         for part in parts {
-            into.push(ArgLoc.Stack(offset: start + part.offset, bytes: part.access.bytes()))
+            into.push(.Stack(offset: start + part.offset, bytes: part.access.bytes()))
         }
         self.stack_size = start + multiple_from(size, step)
     }
@@ -194,10 +190,10 @@ fn convention(heap: Heap, count: u8, past_params: PastParams) -> Convention {
     }
     let (order:, stack:, shadow_size:) = match past_params {
         .AsParam => (order: RegisterOrder.ByKind, stack: StackSlots.Words, shadow_size: 0_u64),
-        .OnStack => (order: RegisterOrder.ByKind, stack: StackSlots.Packed, shadow_size: 0),
-        .InBothKinds => (order: RegisterOrder.ByPosition, stack: StackSlots.Words, shadow_size: 32),
+        .OnStack => (order: .ByKind, stack: .Packed, shadow_size: 0),
+        .InBothKinds => (order: .ByPosition, stack: .Words, shadow_size: 32),
     }
-    let no_room = if stack == StackSlots.Packed { NoRoom.Ends } else { NoRoom.Leaves }
+    let no_room = if stack == .Packed { NoRoom.Ends } else { NoRoom.Leaves }
     Convention(
         integers: integers.move(),
         floats: floats.move(),
@@ -241,9 +237,9 @@ fn travel(
 }
 
 test "each kind fills its registers then the stack" fn(heap: Heap) {
-    let words = convention(heap, 2, PastParams.AsParam)
-    let packed = convention(heap, 2, PastParams.OnStack)
-    let positions = convention(heap, 4, PastParams.InBothKinds)
+    let words = convention(heap, 2, .AsParam)
+    let packed = convention(heap, 2, .OnStack)
+    let positions = convention(heap, 4, .InBothKinds)
     let word = (class: Class.Word, bytes: 8_u64)
     let half = (class: Class.Word, bytes: 4_u64)
     let byte = (class: Class.Word, bytes: 1_u64)
@@ -296,14 +292,14 @@ fn travels(heap: Heap, arguments: &mut Arguments, parts: &[Leaf], expected: &[Ar
 
 test "a struct is in registers whole, or on the stack whole" fn(heap: Heap) {
     let part = |offset: u64, access: Access| Leaf(offset:, access:)
-    let two = [part(0, Access.Word), part(8, Access.U32)]
-    let mixed = [part(0, Access.F64), part(8, Access.Word)]
-    let singles = [part(0, Access.F32), part(4, Access.F32), part(8, Access.F32)]
-    let byte = [part(0, Access.U8)]
-    let three = [part(0, Access.Word), part(8, Access.Word), part(16, Access.U16)]
+    let two = [part(0, .Word), part(8, .U32)]
+    let mixed = [part(0, .F64), part(8, .Word)]
+    let singles = [part(0, .F32), part(4, .F32), part(8, .F32)]
+    let byte = [part(0, .U8)]
+    let three = [part(0, .Word), part(8, .Word), part(16, .U16)]
 
     // System V: what one finds too few registers for, those after it take.
-    let words = convention(heap, 3, PastParams.AsParam)
+    let words = convention(heap, 3, .AsParam)
     mut arguments = Arguments.of(&words)
     travels(heap, &mut arguments, &two, &[integer(0), integer(1)])
     travels(heap, &mut arguments, &two, &[stack(0, 8), stack(8, 4)])
@@ -312,29 +308,29 @@ test "a struct is in registers whole, or on the stack whole" fn(heap: Heap) {
     travels(heap, &mut arguments, &three, &[stack(16, 8), stack(24, 8), stack(32, 2)])
     assert(arguments.stack_size == 40)
     // The one float register taken, both parts are on the stack.
-    let one = convention(heap, 1, PastParams.AsParam)
+    let one = convention(heap, 1, .AsParam)
     mut arguments = Arguments.of(&one)
-    assert(arguments.next(Class.F64, 8) == float(0))
+    assert(arguments.next(.F64, 8) == float(0))
     travels(heap, &mut arguments, &mixed, &[stack(0, 8), stack(8, 8)])
-    assert(arguments.next(Class.Word, 8) == integer(0))
+    assert(arguments.next(.Word, 8) == integer(0))
 
     // Apple's: no later argument takes what a struct found too few of. Floats are packed, 12 bytes from the next
     // multiple of 4, and anything else takes words.
-    let packed = convention(heap, 3, PastParams.OnStack)
+    let packed = convention(heap, 3, .OnStack)
     mut arguments = Arguments.of(&packed)
     travels(heap, &mut arguments, &two, &[integer(0), integer(1)])
     travels(heap, &mut arguments, &two, &[stack(0, 8), stack(8, 4)])
-    assert(arguments.next(Class.Word, 1) == stack(16, 1))
-    assert(arguments.next(Class.F32, 4) == float(0))
+    assert(arguments.next(.Word, 1) == stack(16, 1))
+    assert(arguments.next(.F32, 4) == float(0))
     travels(heap, &mut arguments, &singles, &[stack(20, 4), stack(24, 4), stack(28, 4)])
-    assert(arguments.next(Class.F32, 4) == stack(32, 4))
+    assert(arguments.next(.F32, 4) == stack(32, 4))
     travels(heap, &mut arguments, &byte, &[stack(40, 1)])
     assert(arguments.stack_size == 48)
 
     // Windows: one word, in the register of its place or above the 32 bytes.
-    let positions = convention(heap, 2, PastParams.InBothKinds)
+    let positions = convention(heap, 2, .InBothKinds)
     mut arguments = Arguments.of(&positions)
-    assert(arguments.next(Class.F64, 8) == float(0))
+    assert(arguments.next(.F64, 8) == float(0))
     travels(heap, &mut arguments, &byte, &[integer(1)])
     travels(heap, &mut arguments, &byte, &[stack(32, 1)])
     assert(arguments.stack_size == 40)
@@ -342,37 +338,37 @@ test "a struct is in registers whole, or on the stack whole" fn(heap: Heap) {
 
 test "an argument past the parameters has its own rule" fn(heap: Heap) {
     // In the registers left of its kind, then on the stack.
-    let words = convention(heap, 1, PastParams.AsParam)
+    let words = convention(heap, 1, .AsParam)
     mut arguments = Arguments.of(&words)
-    assert(arguments.next(Class.Word, 8) == integer(0))
-    let next = arguments.next_variadic(Class.F64)
+    assert(arguments.next(.Word, 8) == integer(0))
+    let next = arguments.next_variadic(.F64)
     assert(next.loc == float(0))
     assert(next.also == None)
-    let next = arguments.next_variadic(Class.Word)
+    let next = arguments.next_variadic(.Word)
     assert(next.loc == stack(0, 8))
     assert(next.also == None)
     assert(arguments.stack_size == 8)
 
     // On the stack from the next multiple of 8, whatever registers are left.
-    let packed = convention(heap, 1, PastParams.OnStack)
+    let packed = convention(heap, 1, .OnStack)
     mut arguments = Arguments.of(&packed)
-    assert(arguments.next(Class.Word, 8) == integer(0))
-    assert(arguments.next(Class.Word, 2) == stack(0, 2))
-    let next = arguments.next_variadic(Class.F64)
+    assert(arguments.next(.Word, 8) == integer(0))
+    assert(arguments.next(.Word, 2) == stack(0, 2))
+    let next = arguments.next_variadic(.F64)
     assert(next.loc == stack(8, 8))
     assert(next.also == None)
     assert(arguments.stack_size == 16)
 
     // In the register of its place, a float in one of both kinds, then above the 32 bytes.
-    let positions = convention(heap, 2, PastParams.InBothKinds)
+    let positions = convention(heap, 2, .InBothKinds)
     mut arguments = Arguments.of(&positions)
-    let next = arguments.next_variadic(Class.Word)
+    let next = arguments.next_variadic(.Word)
     assert(next.loc == integer(0))
     assert(next.also == None)
-    let next = arguments.next_variadic(Class.F64)
+    let next = arguments.next_variadic(.F64)
     assert(next.loc == float(1))
     assert(next.also == Some(AnyReg.general(Reg(number: 1))))
-    let next = arguments.next_variadic(Class.F64)
+    let next = arguments.next_variadic(.F64)
     assert(next.loc == stack(32, 8))
     assert(next.also == None)
     assert(arguments.stack_size == 40)

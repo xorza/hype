@@ -1,14 +1,13 @@
 //! All there is of a session on a Mac.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.mem.replace
 use core.target
-use core.target.Os
 use event.Event
 use inbox.{FOREIGN, Inbox}
 use macos.drag.Over
-use macos.frame.{Frame, Minimizing}
+use macos.frame.Frame
 use macos.keyboard.Keyboard
 use macos.mac_windows.MacWindows
 use macos.monitors
@@ -252,7 +251,7 @@ impl State {
                 .Asked(ask_count) => ask_count,
                 _ => return,
             }
-            frame.wish.minimized = Minimizing.No
+            frame.wish.minimized = .No
             let window = frame.window
             let methods = &(*state).methods.window
             // It has no place for one that is fullscreen.
@@ -261,7 +260,7 @@ impl State {
                     ask_count == ASK_COUNT_MAX {
                 return
             }
-            frame.wish.minimized = Minimizing.Waiting(ask_count + 1)
+            frame.wish.minimized = .Waiting(ask_count + 1)
             let perform = methods.performSelector_withObject_afterDelay_
             let again = selector("minimizeAgain:\0")
             (perform.call)(frame.view, perform.name, again, Id(), ASK_S)

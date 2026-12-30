@@ -3,26 +3,22 @@
 
 use add_run.write_formatted
 use core.io_error.IoError
-use manifest.choice.conflict.Conflict
 use manifest.content_hash.ContentHash
-use manifest.dependency.StatedBy
 use manifest.manifest_edit.{Moved, with_releases}
-use manifest.release.{At, Origin}
+use manifest.release.Origin
 use manifest.repository.Repository
 use manifest.version.Version
-use packages.edit_error.EditError
 use packages.listing.Listing
 use packages.load_error.LoadError
 use packages.package_files.read_text
 use packages.package_graph.Stated
-use packages.reader.Reader
 use packages.releases.Releases
 use packages.streams.{Printed, print_all, tell}
 use packages.whole_file
 use source.span.Span
 use std.clock.Clock
 use std.env.Env
-use std.fs.{Fs, OpenMode}
+use std.fs.Fs
 use std.out.Out
 use std.process.Processes
 
@@ -49,13 +45,13 @@ pub fn update{Clock, Env, Fs, Out, Processes}(
     for label in labels {
         let is_known = listing.files.iter().any(|file| listing.has_label(*file, *label))
         if !is_known {
-            fail LoadError.Edit(
+            fail .Edit(
                 path: listing.path(heap, listing.here),
-                cause: EditError.NoDependency(String.from(heap, *label)),
+                cause: .NoDependency(String.from(heap, *label)),
             )
         }
     }
-    mut releases = Releases.new(heap, Reader.Command)
+    mut releases = Releases.new(heap, .Command)
     mut newest = Map<Repository, Option<Version>>.new(heap)
     mut hashes = Map<Repository, ContentHash>.new(heap)
     mut edited = Vec<Edited>.new(heap)
@@ -79,7 +75,7 @@ pub fn update{Clock, Env, Fs, Out, Processes}(
             if hashes.get(repository) is None {
                 let hash = releases.hash{Clock, Env, Fs, Out, Processes}(
                     repository,
-                    At.Tag(latest),
+                    .Tag(latest),
                     &path,
                 )?
                 hashes.insert(repository.copy(heap), hash).drop()
@@ -88,7 +84,7 @@ pub fn update{Clock, Env, Fs, Out, Processes}(
             let origin = Origin(
                 repository: repository.copy(heap),
                 folder: String.from(heap, origin.folder.as_str()),
-                at: At.Tag(latest),
+                at: .Tag(latest),
                 hash:,
             )
             let manifest = listing.release{Clock, Env, Fs, Out, Processes}(
@@ -99,9 +95,9 @@ pub fn update{Clock, Env, Fs, Out, Processes}(
             )?
             let found = manifest.name().text.as_str()
             if found != name.as_str() {
-                fail LoadError.Conflict(
+                fail .Conflict(
                     root: String.from(heap, path.as_str()),
-                    conflict: Conflict.OtherName(
+                    conflict: .OtherName(
                         name: name.move(),
                         found: String.from(heap, found),
                         by: String.from(heap, path.as_str()),
@@ -167,7 +163,7 @@ fn candidates(
         let label = listing.graph.label(one)
         let is_named = labels.contains(&label)
         // What the workspace states is moved in its own file.
-        if !is_named && !labels.is_empty() || one.stated_by == StatedBy.Workspace {
+        if !is_named && !labels.is_empty() || one.stated_by == .Workspace {
             continue
         }
         match &one.source {
@@ -216,7 +212,7 @@ test "what is written before a manifest that cannot be is told of" fn{Clock, Fs}
     ] {
         let path = String.from(heap, "${folder}/${*name}")
         let held = String.from(heap, "// ${*name}\n")
-        whole_file.create{Fs}(&path, held.as_str().as_bytes(), OpenMode.Write)?
+        whole_file.create{Fs}(&path, held.as_str().as_bytes(), .Write)?
         edited.push(
             Edited(
                 path: path.move(),

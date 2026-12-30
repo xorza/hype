@@ -1,12 +1,11 @@
 //! Buffers and the memory of textures, and which of it the GPU has at hand.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use driver.{BlockHandles, BufferHandle, MemoryHandle}
 use gpu_error.GpuError
-use memory.{Kind, Memory}
+use memory.Kind
 use metal.metal_driver.MetalDriver
 use metal.metal_handles.{number_of_object, object}
 use platform.macos.metal
@@ -32,7 +31,7 @@ pub unsafe fn new_block(
                         memory: MemoryHandle(),
                         buffer: BufferHandle(number: number_of_object(buffer)),
                         address: (resource.gpuAddress.call)(buffer, resource.gpuAddress.name),
-                        mapped: if memory == Memory.Gpu {
+                        mapped: if memory == .Gpu {
                             None
                         } else {
                             Some((resource.contents.call)(buffer, resource.contents.name))
@@ -94,7 +93,7 @@ unsafe fn new_heap(driver: &MetalDriver, size: usize) -> Result<Id, GpuError> {
 /// Has the GPU have `allocation` at hand in all that is submitted from now on.
 pub unsafe fn keep(driver: &MetalDriver, allocation: Id) -> Result<Id, GpuError> {
     if allocation.number == 0 {
-        fail GpuError.OutOfMemory
+        fail .OutOfMemory
     }
     let queue = &driver.methods.queue
     driver.residency.lock(|set| unsafe {

@@ -43,7 +43,7 @@ escape  = "\" ( "n" | "r" | "t" | "0" | "\" | '"' | "'" | "$" | "x" hex hex | "u
 - **A struct is its name and its fields**, `Save(level: 7)`, and its brackets stand there with no field too, `Nothing()`. A file says so what it holds, and another type's is an error.
 - **A field stands once, in any order.** One that the type does not have is an error. One that is left out takes its default, is `None` where it may be absent, and is an error else.
 - **What may be absent is its value or `None`**, `place: None` or `place: Place(x: 1, y: 2)`. There is no `Some(...)`.
-- **A variant is its name**, without its enum's: `Key`. One field stands behind it without a name, `Potion(20)`, and several with theirs, `Map(of: "north", folds: 2)`.
+- **A variant is its name**, `Key`, with neither its enum's nor the `.` that stands for it in a program. One field stands behind it without a name, `Potion(20)`, and several with theirs, `Map(of: "north", folds: 2)`.
 - **Fields with no name before them** are those that the file names itself, as the dependencies of a package, `(json: Path("../json"))`, and `()` is the value of no parts.
 - **A map is a list of its entries**, `[(key: "Bo", value: 1_000)]`, and a key stands once.
 - **A number is exact.** One that its type does not hold is an error, as is one with a point or an exponent where the type is one of whole numbers. A whole one in base 10 may stand for a float, `x: 1`. A `_` stands between two digits, `1_000`. `007` is an error, as base 8 is `0o7`, and so are `1.`, `.5`, `1E5` and `1e+5`. A float may be `inf`, `-inf` or `NaN`.

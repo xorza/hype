@@ -1,5 +1,5 @@
 use core.float.{f32_bits, f64_bits, f64_of}
-use syntax.number_type.{FloatType, IntType, NumberType}
+use syntax.number_type.{FloatType, IntType}
 use value.conversion.{Conversion, ConvertTy}
 use value.{f32_of, float_of, half, int}
 use value.nan.{is_nan, one_nan, quiet}
@@ -47,8 +47,8 @@ pub enum Operands {
 impl BinOp {
     pub fn operands(self: Self) -> Operands {
         match self {
-            .Mul | .Div | .Add | .Sub => Operands.Numbers,
-            .Lt | .Le | .Gt | .Ge => Operands.Ordered,
+            .Mul | .Div | .Add | .Sub => .Numbers,
+            .Lt | .Le | .Gt | .Ge => .Ordered,
             // A float has no `%`: its exact remainder is a loop, which is a library's.
             .Rem |
             .Shl |
@@ -58,8 +58,8 @@ impl BinOp {
             .BitOr |
             .AddWrapping |
             .SubWrapping |
-            .MulWrapping => Operands.Integers,
-            .Eq | .Ne => Operands.Equal,
+            .MulWrapping => .Integers,
+            .Eq | .Ne => .Equal,
         }
     }
 
@@ -96,8 +96,8 @@ impl BinOp {
             .Sub => a.plus(b.negated()),
             .Mul => a.times(b),
             .Div | .Rem => if b.size() == 0 {
-                fail PanicKind.DivisionByZero
-            } else if self == BinOp.Div {
+                fail .DivisionByZero
+            } else if self == .Div {
                 Some(a.over(b))
             } else {
                 Some(a.left_over(b))
@@ -119,8 +119,8 @@ impl BinOp {
             .Gt => return Ok(bit(a > b)),
             .Ge => return Ok(bit(a >= b)),
         }
-        let fitting = value else { fail PanicKind.Overflow }
-        Ok(int.bits(ty, fitting) else { fail PanicKind.Overflow })
+        let fitting = value else { fail .Overflow }
+        Ok(int.bits(ty, fitting) else { fail .Overflow })
     }
 
     /// The operator on two floats of the type `ty`, each as its bits, by IEEE 754: nothing
@@ -200,7 +200,7 @@ export fn bit(is_true: bool) -> u64 {
 
 fn shift_count(ty: IntType, by: int.Number) -> Result<u64, PanicKind> {
     if by.is_negative() || by.size() >= ty.bits() {
-        fail PanicKind.Overflow
+        fail .Overflow
     }
     Ok(by.size())
 }
@@ -220,94 +220,94 @@ fn gives(op: BinOp, name: &Str, lhs: i64, rhs: i64, expected: Option<i64>) {
     let given = op.eval_int(ty, u64.wrapping_from(lhs), u64.wrapping_from(rhs))
     match expected {
         Some(number) => assert(given == Ok(u64.wrapping_from(number))),
-        None => assert(given == Err(PanicKind.Overflow)),
+        None => assert(given == Err(.Overflow)),
     }
 }
 
 test "an integer operation panics past the ends of its type" {
     // `i1` holds -1 and 0.
-    gives(BinOp.Add, "i1", -1, -1, None)
-    gives(BinOp.Add, "i1", -1, 0, Some(-1))
-    gives(BinOp.Sub, "i1", 0, -1, None)
-    gives(BinOp.Mul, "i1", -1, -1, None)
-    gives(BinOp.Div, "i1", -1, -1, None)
-    gives(BinOp.Rem, "i1", -1, -1, Some(0))
-    gives(BinOp.Shl, "i1", -1, 0, Some(-1))
-    gives(BinOp.Shl, "i1", -1, -1, None)
+    gives(.Add, "i1", -1, -1, None)
+    gives(.Add, "i1", -1, 0, Some(-1))
+    gives(.Sub, "i1", 0, -1, None)
+    gives(.Mul, "i1", -1, -1, None)
+    gives(.Div, "i1", -1, -1, None)
+    gives(.Rem, "i1", -1, -1, Some(0))
+    gives(.Shl, "i1", -1, 0, Some(-1))
+    gives(.Shl, "i1", -1, -1, None)
     // `u1` holds 0 and 1.
-    gives(BinOp.Add, "u1", 1, 1, None)
-    gives(BinOp.Sub, "u1", 0, 1, None)
-    gives(BinOp.Shr, "u1", 1, 1, None)
+    gives(.Add, "u1", 1, 1, None)
+    gives(.Sub, "u1", 0, 1, None)
+    gives(.Shr, "u1", 1, 1, None)
     // `i7` holds -64 to 63.
-    gives(BinOp.Add, "i7", 63, 1, None)
-    gives(BinOp.Add, "i7", 62, 1, Some(63))
-    gives(BinOp.Sub, "i7", -64, 1, None)
-    gives(BinOp.Sub, "i7", -63, 1, Some(-64))
-    gives(BinOp.Mul, "i7", 32, 2, None)
-    gives(BinOp.Mul, "i7", -32, 2, Some(-64))
-    gives(BinOp.Div, "i7", -64, -1, None)
+    gives(.Add, "i7", 63, 1, None)
+    gives(.Add, "i7", 62, 1, Some(63))
+    gives(.Sub, "i7", -64, 1, None)
+    gives(.Sub, "i7", -63, 1, Some(-64))
+    gives(.Mul, "i7", 32, 2, None)
+    gives(.Mul, "i7", -32, 2, Some(-64))
+    gives(.Div, "i7", -64, -1, None)
     // Toward zero, and the remainder has the sign of the left side.
-    gives(BinOp.Div, "i7", -7, 2, Some(-3))
-    gives(BinOp.Rem, "i7", -7, 2, Some(-1))
-    gives(BinOp.Rem, "i7", 7, -2, Some(1))
-    gives(BinOp.Rem, "i7", -64, -1, Some(0))
+    gives(.Div, "i7", -7, 2, Some(-3))
+    gives(.Rem, "i7", -7, 2, Some(-1))
+    gives(.Rem, "i7", 7, -2, Some(1))
+    gives(.Rem, "i7", -64, -1, Some(0))
     // Bit 6 is the sign.
-    gives(BinOp.Shl, "i7", 1, 6, Some(-64))
-    gives(BinOp.Shl, "i7", 1, 7, None)
+    gives(.Shl, "i7", 1, 6, Some(-64))
+    gives(.Shl, "i7", 1, 7, None)
     // 0b011_1111 becomes 0b111_1110.
-    gives(BinOp.Shl, "i7", 63, 1, Some(-2))
-    gives(BinOp.Shr, "i7", -64, 6, Some(-1))
-    gives(BinOp.Shr, "i7", 63, 6, Some(0))
-    gives(BinOp.BitAnd, "i7", -1, 63, Some(63))
-    gives(BinOp.BitXor, "i7", -1, 63, Some(-64))
-    gives(BinOp.BitOr, "i7", -64, 63, Some(-1))
-    gives(BinOp.Lt, "i7", -64, 63, Some(1))
-    gives(BinOp.Gt, "i7", -64, 63, Some(0))
-    gives(BinOp.Le, "i7", 5, 5, Some(1))
-    gives(BinOp.Ge, "i7", 4, 5, Some(0))
-    gives(BinOp.Eq, "i7", 5, 5, Some(1))
-    gives(BinOp.Ne, "i7", 5, 5, Some(0))
+    gives(.Shl, "i7", 63, 1, Some(-2))
+    gives(.Shr, "i7", -64, 6, Some(-1))
+    gives(.Shr, "i7", 63, 6, Some(0))
+    gives(.BitAnd, "i7", -1, 63, Some(63))
+    gives(.BitXor, "i7", -1, 63, Some(-64))
+    gives(.BitOr, "i7", -64, 63, Some(-1))
+    gives(.Lt, "i7", -64, 63, Some(1))
+    gives(.Gt, "i7", -64, 63, Some(0))
+    gives(.Le, "i7", 5, 5, Some(1))
+    gives(.Ge, "i7", 4, 5, Some(0))
+    gives(.Eq, "i7", 5, 5, Some(1))
+    gives(.Ne, "i7", 5, 5, Some(0))
     // 63 + 1 is 0b100_0000, -64, and 32 * 4 is 128, whose low seven bits are none.
-    gives(BinOp.AddWrapping, "i7", 63, 1, Some(-64))
-    gives(BinOp.SubWrapping, "i7", -64, 1, Some(63))
-    gives(BinOp.MulWrapping, "i7", 32, 4, Some(0))
+    gives(.AddWrapping, "i7", 63, 1, Some(-64))
+    gives(.SubWrapping, "i7", -64, 1, Some(63))
+    gives(.MulWrapping, "i7", 32, 4, Some(0))
     // The widest, whose sums and products no type holds.
     let min = -9_223_372_036_854_775_808_i64
     let max = 9_223_372_036_854_775_807_i64
-    gives(BinOp.Add, "i64", max, 1, None)
-    gives(BinOp.Sub, "i64", min, 1, None)
-    gives(BinOp.Mul, "i64", max, max, None)
-    gives(BinOp.Mul, "i64", min, -1, None)
-    gives(BinOp.Rem, "i64", min, -1, Some(0))
-    gives(BinOp.Shr, "i64", min, 63, Some(-1))
+    gives(.Add, "i64", max, 1, None)
+    gives(.Sub, "i64", min, 1, None)
+    gives(.Mul, "i64", max, max, None)
+    gives(.Mul, "i64", min, -1, None)
+    gives(.Rem, "i64", min, -1, Some(0))
+    gives(.Shr, "i64", min, 63, Some(-1))
     // -1 is the largest `u64`.
-    gives(BinOp.Add, "u64", -1, 1, None)
-    gives(BinOp.Mul, "u64", -1, 2, None)
-    gives(BinOp.Div, "u64", -1, 2, Some(max))
-    gives(BinOp.Lt, "u64", 1, -1, Some(1))
-    assert(BinOp.Div.eval_int(int.named("i7"), 5, 0) == Err(PanicKind.DivisionByZero))
-    assert(BinOp.Rem.eval_int(int.named("u1"), 1, 0) == Err(PanicKind.DivisionByZero))
+    gives(.Add, "u64", -1, 1, None)
+    gives(.Mul, "u64", -1, 2, None)
+    gives(.Div, "u64", -1, 2, Some(max))
+    gives(.Lt, "u64", 1, -1, Some(1))
+    assert(BinOp.Div.eval_int(int.named("i7"), 5, 0) == Err(.DivisionByZero))
+    assert(BinOp.Rem.eval_int(int.named("u1"), 1, 0) == Err(.DivisionByZero))
 }
 
 @when(test)
 fn wide(op: BinOp, lhs: f64, rhs: f64) -> u64 {
-    op.eval_float(FloatType.F64, f64_bits(lhs), f64_bits(rhs))
+    op.eval_float(.F64, f64_bits(lhs), f64_bits(rhs))
 }
 
 @when(test)
 fn narrow(op: BinOp, lhs: f32, rhs: f32) -> f32 {
-    let bits = op.eval_float(FloatType.F32, u64.from(f32_bits(lhs)), u64.from(f32_bits(rhs)))
+    let bits = op.eval_float(.F32, u64.from(f32_bits(lhs)), u64.from(f32_bits(rhs)))
     f32_of(bits)
 }
 
 test "a float operation follows IEEE 754" {
-    assert(wide(BinOp.Add, 0.1, 0.2) == f64_bits(0.300_000_000_000_000_04))
-    assert(wide(BinOp.Sub, 1.5, 2.25) == f64_bits(-0.75))
-    assert(wide(BinOp.Mul, 1.5, -2.0) == f64_bits(-3.0))
-    assert(wide(BinOp.Div, 1.0, 0.0) == 0x7ff0_0000_0000_0000)
+    assert(wide(.Add, 0.1, 0.2) == f64_bits(0.300_000_000_000_000_04))
+    assert(wide(.Sub, 1.5, 2.25) == f64_bits(-0.75))
+    assert(wide(.Mul, 1.5, -2.0) == f64_bits(-3.0))
+    assert(wide(.Div, 1.0, 0.0) == 0x7ff0_0000_0000_0000)
     // An `f32` rounds as an `f32`: 16777216 is 2^24, the first it cannot add 1 to.
-    assert(narrow(BinOp.Add, 16_777_216.0, 1.0) == 16_777_216.0)
-    assert(narrow(BinOp.Add, 1.5, 2.25) == 3.75)
+    assert(narrow(.Add, 16_777_216.0, 1.0) == 16_777_216.0)
+    assert(narrow(.Add, 1.5, 2.25) == 3.75)
     // 1024 + 0.5 lies between two, and goes to the even one; 60000 twice is past the largest.
     let half = FloatType.F16
     assert(BinOp.Add.eval_float(half, 0x6400, 0x3800) == 0x6400)
@@ -319,11 +319,11 @@ test "a float operation follows IEEE 754" {
     // An operator, and what it says of 1 and 2, 2 and 2, 2 and 1, and of a NaN.
     let cases = [
         (op: BinOp.Eq, less: 0_u64, equal: 1_u64, greater: 0_u64, unordered: 0_u64),
-        (op: BinOp.Ne, less: 1, equal: 0, greater: 1, unordered: 1),
-        (op: BinOp.Lt, less: 1, equal: 0, greater: 0, unordered: 0),
-        (op: BinOp.Le, less: 1, equal: 1, greater: 0, unordered: 0),
-        (op: BinOp.Gt, less: 0, equal: 0, greater: 1, unordered: 0),
-        (op: BinOp.Ge, less: 0, equal: 1, greater: 1, unordered: 0),
+        (op: .Ne, less: 1, equal: 0, greater: 1, unordered: 1),
+        (op: .Lt, less: 1, equal: 0, greater: 0, unordered: 0),
+        (op: .Le, less: 1, equal: 1, greater: 0, unordered: 0),
+        (op: .Gt, less: 0, equal: 0, greater: 1, unordered: 0),
+        (op: .Ge, less: 0, equal: 1, greater: 1, unordered: 0),
     ]
     for (op:, less:, equal:, greater:, unordered:) in &cases {
         assert(wide(*op, 1.0, 2.0) == *less)
@@ -332,15 +332,15 @@ test "a float operation follows IEEE 754" {
         assert(wide(*op, nan, 1.0) == *unordered)
         assert(wide(*op, nan, nan) == *unordered)
     }
-    assert(wide(BinOp.Eq, 0.0, -0.0) == 1)
+    assert(wide(.Eq, 0.0, -0.0) == 1)
 }
 
 test "a NaN that is computed has the same bits on every host" {
     let types = [
         (ty: FloatType.F16, one: 0x3c00_u64, sign: 0x8000_u64, signals: 0xfc01_u64),
-        (ty: FloatType.F32, one: 0x3f80_0000, sign: 0x8000_0000, signals: 0xff80_0001),
+        (ty: .F32, one: 0x3f80_0000, sign: 0x8000_0000, signals: 0xff80_0001),
         (
-            ty: FloatType.F64,
+            ty: .F64,
             one: 0x3ff0_0000_0000_0000,
             sign: 0x8000_0000_0000_0000,
             signals: 0xfff0_0000_0000_0001,
@@ -349,12 +349,12 @@ test "a NaN that is computed has the same bits on every host" {
     for (ty:, one:, sign:, signals:) in &types {
         let nan = quiet(*ty)
         assert(BinOp.Div.eval_float(*ty, 0, 0) == nan)
-        for op in &[BinOp.Add, BinOp.Sub, BinOp.Mul, BinOp.Div] {
+        for op in &[BinOp.Add, .Sub, .Mul, .Div] {
             assert(op.eval_float(*ty, *signals, *one) == nan)
             assert(op.eval_float(*ty, *one, nan | *sign) == nan)
         }
         assert(UnOp.Sqrt.eval_float(*ty, *one | *sign) == nan)
-        for op in &[UnOp.Sqrt, UnOp.Floor, UnOp.Ceil, UnOp.Trunc] {
+        for op in &[UnOp.Sqrt, .Floor, .Ceil, .Trunc] {
             assert(op.eval_float(*ty, *signals) == nan)
         }
         assert(mul_add(*ty, *one, *signals, *one) == nan)
@@ -377,7 +377,7 @@ test "a NaN that is computed has the same bits on every host" {
 
 @when(test)
 fn converted(from: FloatType, to: FloatType, bits: u64) -> u64 {
-    let to = ConvertTy.Number(NumberType.Float(to))
-    let given = Conversion.Exact.eval(ConvertTy.Number(NumberType.Float(from)), to, bits)
+    let to = ConvertTy.Number(.Float(to))
+    let given = Conversion.Exact.eval(.Number(.Float(from)), to, bits)
     given catch _ { panic("a NaN is one of every type") }
 }

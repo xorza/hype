@@ -1,11 +1,10 @@
 //! What a read and a write of Linux and macOS give where a signal cuts them short, and where another program set a
 //! file not to wait.
 
-@when(test && target.os != Os.Windows) module
+@when(test && target.os != .Windows) module
 
 use core.io_error.IoError
 use core.target
-use core.target.Os
 use intrinsics.start_thread
 use platform.{children, files, linux, macos, threads}
 use process.ChildFiles
@@ -20,7 +19,7 @@ impl ThreadWork for Writer {
     fn work(self: &Self) {
         unsafe {
             pass_20_ms()
-            comptime if target.os == Os.Linux {
+            comptime if target.os == .Linux {
                 linux.cut_short(self.reader)
             } else {
                 macos.cut_short(self.reader)
@@ -43,7 +42,7 @@ unsafe fn read_all(heap: Heap, waits: bool) -> Result<(), IoError> {
         let pipe = children.new_pipe()?
         defer files.close(pipe.from)
         defer files.close(pipe.to)
-        let reader = comptime if target.os == Os.Linux {
+        let reader = comptime if target.os == .Linux {
             if !waits {
                 linux.never_wait(pipe.from)
                 linux.never_wait(pipe.to)
@@ -83,7 +82,7 @@ test "a signal cuts no read or write short, and neither does a file that waits f
     let entry: extern fn(i32) = nothing
     let at: *extern fn(i32) = &entry
     unsafe {
-        comptime if target.os == Os.Linux {
+        comptime if target.os == .Linux {
             linux.on_cut(at.cast().read())
         } else {
             macos.on_cut(at.cast().read())

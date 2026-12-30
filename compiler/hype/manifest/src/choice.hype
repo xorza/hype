@@ -113,7 +113,7 @@ impl Choice {
         match self.fixed.get(&name.text) {
             Some(.Folder(folder:, version: Some(version), naming: .Dependency, ..)) => {
                 if at is .Tag(asked) && *version < asked {
-                    fail Conflict.OldFolder(
+                    fail .OldFolder(
                         name: String.from(self.heap, name.text.as_str()),
                         folder: String.from(self.heap, folder.as_str()),
                         version: *version,
@@ -148,7 +148,7 @@ impl Choice {
         }
         let place = self.nodes.len()
         if place == NODES_MAX {
-            fail Conflict.TooMany
+            fail .TooMany
         }
         self.nodes.push(
             Node(
@@ -182,7 +182,7 @@ impl Choice {
         for known in candidates {
             let known = &self.nodes[*known]
             if !known.origin.is_same_package(origin) {
-                fail Conflict.TwoOrigins(
+                fail .TwoOrigins(
                     name: String.from(heap, name.text.as_str()),
                     first: String.from(heap, &known.origin),
                     first_by: String.from(heap, known.by.as_str()),
@@ -191,7 +191,7 @@ impl Choice {
                 )
             }
             if known.origin.at == origin.at {
-                fail Conflict.TwoHashes(
+                fail .TwoHashes(
                     name: String.from(heap, name.text.as_str()),
                     at: origin.at,
                     first_by: String.from(heap, known.by.as_str()),
@@ -231,7 +231,7 @@ impl Choice {
         for (key: name, value: nodes) in &self.names {
             match self.latest(name, nodes)? {
                 .Node(node) => latest.push(node),
-                .History(history) => return Ok(Step.History(history)),
+                .History(history) => return Ok(.History(history)),
             }
         }
         mut names = Map<String, Taken>.new(heap)
@@ -239,14 +239,14 @@ impl Choice {
             let taken = match fixed {
                 .Folder(node:, ..) => Taken.Folder(*node),
                 .Release(release:, ..) => match self.places.get(&release.origin) {
-                    Some(place) => Taken.Release(*place),
+                    Some(place) => .Release(*place),
                     None => panic("a pin is asked for first"),
                 },
             }
             names.insert(String.from(heap, name.as_str()), taken).drop()
         }
         for (at: nth, item: (key: name, ..)) in self.names.iter().enumerate() {
-            names.insert(String.from(heap, name.as_str()), Taken.Release(latest[nth])).drop()
+            names.insert(String.from(heap, name.as_str()), .Release(latest[nth])).drop()
         }
         let taken = |name: &Str| match names.get(name) {
             Some(taken) => *taken,
@@ -261,13 +261,13 @@ impl Choice {
                     .Neighbour(neighbour) => match &self.nodes[*neighbour].name {
                         Some(name) => taken(&name.text),
                         // Its manifest has errors.
-                        None => Taken.Release(*neighbour),
+                        None => .Release(*neighbour),
                     },
                 })
             }
             releases.push(SettledRelease(origin: node.origin.copy(heap), needs: needs.move()))
         }
-        Ok(Step.Settled(Settled(releases: releases.move(), names: names.move())))
+        Ok(.Settled(Settled(releases: releases.move(), names: names.move())))
     }
 
     /// The packages that a question is of, which are at two commits of one repository.
@@ -285,7 +285,7 @@ impl Choice {
         mut best = nodes[0]
         for node in &nodes[1..] {
             let history = History(later: best, earlier: *node)
-            let is_later = self.is_later(history) else { return Ok(Latest.History(history)) }
+            let is_later = self.is_later(history) else { return Ok(.History(history)) }
             if !is_later {
                 best = *node
             }
@@ -296,16 +296,16 @@ impl Choice {
                 continue
             }
             let history = History(later: best, earlier: *node)
-            let is_later = self.is_later(history) else { return Ok(Latest.History(history)) }
+            let is_later = self.is_later(history) else { return Ok(.History(history)) }
             if !is_later {
-                fail Conflict.NoLatest(
+                fail .NoLatest(
                     name: String.from(self.heap, name),
                     first: self.nodes[*node].origin.at,
                     second: self.nodes[best].origin.at,
                 )
             }
         }
-        Ok(Latest.Node(best))
+        Ok(.Node(best))
     }
 
     /// `None` where it was not told yet, and versions do not say it.
@@ -338,7 +338,7 @@ impl Choice {
             },
         }
         if origin.at is .Tag(version) && manifest.version() != Some(version) {
-            fail Conflict.OtherVersion(
+            fail .OtherVersion(
                 name: String.from(heap, name.text.as_str()),
                 at: origin.at,
                 found: manifest.version(),
@@ -357,7 +357,7 @@ impl Choice {
                         .Workspace => &fetched.workspace,
                     }
                     let folder = within(heap, from, written) else {
-                        fail Conflict.OutsideRepository(
+                        fail .OutsideRepository(
                             path: String.from(heap, written.as_str()),
                             by: String.from(heap, path),
                         )

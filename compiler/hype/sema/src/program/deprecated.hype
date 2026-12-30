@@ -1,12 +1,9 @@
 use program.Program
 use program.def.DefId
-use program.error.SemaError
-use program.error.marker_error.MarkerError
 use program.goal.self_arg
 use program.impl_block.OwnerRef
 use program.marker.MarkerKind
 use program.member_key.NodeKey
-use program.record.Meaning
 use program.warning.{Warning, WarningKind, warn}
 use source.location.Location
 use source.source_file.FileId
@@ -18,7 +15,7 @@ use value.symbol.Symbol
 pub fn read_deprecated(program: &mut Program, file: FileId, of: NodeId, attributes: NodeList) {
     for nth in 0..attributes.len() {
         let attribute = program.sources.ast(file).list(attributes)[nth]
-        if MarkerKind.of(program, file, attribute) != MarkerKind.Deprecated {
+        if MarkerKind.of(program, file, attribute) != .Deprecated {
             continue
         }
         match deprecated_text(program, file, attribute) {
@@ -28,7 +25,7 @@ pub fn read_deprecated(program: &mut Program, file: FileId, of: NodeId, attribut
             },
             None => {
                 let at = program.node_location(file, attribute)
-                program.report(SemaError.Marker(MarkerError.DeprecatedForm(at))).drop()
+                program.report(.Marker(.DeprecatedForm(at))).drop()
             },
         }
         return
@@ -63,7 +60,7 @@ fn deprecated_text(program: &Program, file: FileId, attribute: NodeId) -> Option
 /// editor, and where it is deprecated.
 pub fn note_use(program: &mut Program, owner: DefId, of: NodeId, name: Symbol, at: Location) {
     let node = NodeKey(file: program.def_file(owner), node: of)
-    program.note(at.file, at.span.start(), Meaning.Declared(node))
+    program.note(at.file, at.span.start(), .Declared(node))
     let text = program.markers.deprecated.get(&node) else { return }
     let kind = WarningKind.Deprecated(name:, text: *text)
     warn(program, Warning(kind:, at:))

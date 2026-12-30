@@ -10,14 +10,14 @@ pub enum Power { Known(result: f64), OfMagnitude(is_negative: bool) }
 impl Power {
     pub fn new(base: f64, exponent: f64) -> Power {
         if base == 1.0 || exponent == 0.0 {
-            return Power.Known(1.0)
+            return .Known(1.0)
         }
         if base != base || exponent != exponent {
-            return Power.Known(NAN)
+            return .Known(NAN)
         }
         let magnitude = base.abs()
         if exponent.abs() == INFINITE {
-            return Power.Known(
+            return .Known(
                 if magnitude == 1.0 {
                     1.0
                 } else if (magnitude > 1.0) == (exponent > 0.0) {
@@ -34,10 +34,10 @@ impl Power {
         if magnitude == 0.0 || magnitude == INFINITE {
             let is_large = (magnitude == 0.0) == (exponent < 0.0)
             let result = if is_large { INFINITE } else { 0.0 }
-            return Power.Known(if is_negative { -result } else { result })
+            return .Known(if is_negative { -result } else { result })
         }
         if base < 0.0 && !is_whole {
-            return Power.Known(NAN)
+            return .Known(NAN)
         }
         Power.OfMagnitude(is_negative)
     }

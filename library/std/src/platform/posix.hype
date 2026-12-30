@@ -1,10 +1,9 @@
 //! What Linux and macOS have alike.
 
-@when(target.os != Os.Windows) module
+@when(target.os != .Windows) module
 
 use core.io_error.IoError
 use core.target
-use core.target.Os
 use fs.{FileInfo, FileKind, Seen}
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.child.Ready
@@ -15,7 +14,7 @@ use terminal.Size
 
 /// A number that the two have different ones of.
 local fn of(linux: i32, macos: i32) -> i32 {
-    if target.os == Os.Linux { linux } else { macos }
+    if target.os == .Linux { linux } else { macos }
 }
 
 /// `ENOTEMPTY`.
@@ -31,20 +30,20 @@ local comptime CURRENT = of(-100, -2)
 /// The error an `errno` stands for.
 pub fn error(code: i32) -> IoError {
     match code {
-        _ if code == NOT_EMPTY => IoError.NotEmpty,
-        _ if code == NAME_TOO_LONG => IoError.InvalidPath,
-        _ if code == QUOTA => IoError.NoSpace,
-        1 => IoError.NoPermission,
-        2 => IoError.NotFound,
-        13 => IoError.NoPermission,
-        17 => IoError.AlreadyExists,
-        20 => IoError.NotAFolder,
-        21 => IoError.IsAFolder,
-        28 => IoError.NoSpace,
+        _ if code == NOT_EMPTY => .NotEmpty,
+        _ if code == NAME_TOO_LONG => .InvalidPath,
+        _ if code == QUOTA => .NoSpace,
+        1 => .NoPermission,
+        2 => .NotFound,
+        13 => .NoPermission,
+        17 => .AlreadyExists,
+        20 => .NotAFolder,
+        21 => .IsAFolder,
+        28 => .NoSpace,
         // A disk that is not written to.
-        30 => IoError.NoPermission,
-        32 => IoError.BrokenPipe,
-        _ => IoError.Other(code),
+        30 => .NoPermission,
+        32 => .BrokenPipe,
+        _ => .Other(code),
     }
 }
 
@@ -90,9 +89,9 @@ local fn entry_of(entries: &[u8], kind: u8, name_at: usize, len: usize) -> RawEn
 /// What the mode of a file says that it is, by its highest four bits.
 local fn kind_of(mode: u16) -> FileKind {
     match mode & 0o170_000 {
-        0o040_000 => FileKind.Folder,
-        0o100_000 => FileKind.File,
-        _ => FileKind.Other,
+        0o040_000 => .Folder,
+        0o100_000 => .File,
+        _ => .Other,
     }
 }
 
@@ -107,7 +106,7 @@ local fn whole(call: &mut fn() -> Result<usize, IoError>) -> Result<usize, IoErr
     loop {
         let given = call()
         // `EINTR`.
-        if given != Err(IoError.Other(4)) {
+        if given != Err(.Other(4)) {
             return given
         }
     }
@@ -188,18 +187,18 @@ fn program_path(
         return Ok(zero_ended(program.as_bytes()))
     }
     if program.is_empty() {
-        fail IoError.NotFound
+        fail .NotFound
     }
     mut path = current_folder()?
     let len = text_in(&path, 0).len()
     let text = path.as_mut_slice()
     // A folder outside this program's root has no path from there.
     if text[0] != 0x2f {
-        fail IoError.NotFound
+        fail .NotFound
     }
     // A `/` before the program, and a zero after it.
     if len + program.len() + 2 > SIZE {
-        fail IoError.InvalidPath
+        fail .InvalidPath
     }
     text[len] = 0x2f
     text[len + 1..len + 1 + program.len()].copy_from(program.as_bytes())

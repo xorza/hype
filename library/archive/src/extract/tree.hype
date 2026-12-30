@@ -1,11 +1,10 @@
-use core.io_error.IoError
 use core.{path, target}
 use entry.Entry
 use extract.ExtractLimits
 use extract.name.{is_inside, place}
 use extract.new_file.NewFile
 use extract_error.ExtractError
-use std.fs.{File, FileKind, Fs, OpenMode}
+use std.fs.{File, Fs, OpenMode}
 
 /// The folder that an archive is unpacked in. Nothing was there before, and no link is there before all else is.
 pub struct Tree {
@@ -35,7 +34,7 @@ impl Tree {
             Err(why) => fail ExtractError.of_file(heap, folder, why),
         }
         if !is_free {
-            fail ExtractError.FolderNotEmpty(String.from(heap, folder))
+            fail .FolderNotEmpty(String.from(heap, folder))
         }
         Ok(
             Tree(
@@ -52,7 +51,7 @@ impl Tree {
     /// Counts what the archive gives.
     pub fn spend(self: &mut Self, count: u64) -> Result<(), ExtractError> {
         if count > self.bytes_left {
-            fail ExtractError.TooManyBytes
+            fail .TooManyBytes
         }
         self.bytes_left -= count
         Ok(())
@@ -66,7 +65,7 @@ impl Tree {
         self.count()?
         let name = entry.name.as_str()
         let at = place(self.heap, name, target.os) else {
-            fail ExtractError.BadName(String.from(self.heap, name))
+            fail .BadName(String.from(self.heap, name))
         }
         if entry.kind is .Folder {
             self.make_folder(name, &at, false)?
@@ -74,7 +73,7 @@ impl Tree {
         }
         // `a/.` is a folder.
         if at.is_empty() || !name.ends_with(path.name(&at) else "/") {
-            fail ExtractError.BadName(String.from(self.heap, name))
+            fail .BadName(String.from(self.heap, name))
         }
         if path.parent(&at) is Some(above) && !above.is_empty() {
             self.make_folder(name, above, true)?
@@ -132,7 +131,7 @@ impl Tree {
 
     fn count(self: &mut Self) -> Result<(), ExtractError> {
         if self.files_left == 0 {
-            fail ExtractError.TooManyFiles
+            fail .TooManyFiles
         }
         self.files_left -= 1
         Ok(())
@@ -176,8 +175,8 @@ impl Tree {
                     let info = Fs.info(&path) catch why {
                         fail ExtractError.of_file(self.heap, &path, why)
                     }
-                    if info.kind != FileKind.Folder {
-                        fail ExtractError.NameTaken(String.from(self.heap, name))
+                    if info.kind != .Folder {
+                        fail .NameTaken(String.from(self.heap, name))
                     }
                 },
                 Err(why) => fail ExtractError.of_file(self.heap, &path, why),
@@ -196,8 +195,8 @@ impl Tree {
         let path = self.path(place)
         let mode = if entry.is_program { OpenMode.WriteNewProgram } else { OpenMode.WriteNew }
         let file = File.open{Fs}(&path, mode) catch why {
-            if why == IoError.AlreadyExists {
-                fail ExtractError.NameTaken(String.from(self.heap, entry.name.as_str()))
+            if why == .AlreadyExists {
+                fail .NameTaken(String.from(self.heap, entry.name.as_str()))
             }
             fail ExtractError.of_file(self.heap, &path, why)
         }
@@ -218,7 +217,7 @@ impl Tree {
             fail self.bad_link(&entry.name, from)
         }
         let path = self.path(&earlier)
-        let source = File.open{Fs}(&path, OpenMode.Read) catch why {
+        let source = File.open{Fs}(&path, .Read) catch why {
             match why {
                 .NotFound | .NotAFolder | .IsAFolder => fail self.bad_link(&entry.name, from),
                 _ => fail ExtractError.of_file(self.heap, &path, why),
@@ -250,8 +249,8 @@ impl Tree {
     fn make_link{Fs}(self: &Self, link: &Link) -> Result<(), ExtractError> {
         let path = self.path(&link.place)
         Fs.make_link(&path, &link.to) catch why {
-            if why == IoError.AlreadyExists {
-                fail ExtractError.NameTaken(String.from(self.heap, link.name.as_str()))
+            if why == .AlreadyExists {
+                fail .NameTaken(String.from(self.heap, link.name.as_str()))
             }
             fail ExtractError.of_file(self.heap, &path, why)
         }

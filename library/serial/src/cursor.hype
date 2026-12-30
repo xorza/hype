@@ -36,7 +36,7 @@ impl Cursor {
     /// Nothing but space follows the value.
     pub fn finish(self: &mut Self) -> Result<(), ReadError> {
         self.skip_space()
-        if self.at == self.text.len() { Ok(()) } else { fail self.error(ReadErrorKind.MoreAfter) }
+        if self.at == self.text.len() { Ok(()) } else { fail self.error(.MoreAfter) }
     }
 
     pub fn error(self: &Self, kind: ReadErrorKind) -> ReadError {
@@ -59,7 +59,7 @@ impl Cursor {
         loop {
             let rest = &self.text.as_bytes()[at..]
             at += rest.iter().position(|byte| !is_space(*byte)) else rest.len()
-            if self.rules == Rules.Json {
+            if self.rules == .Json {
                 return at
             }
             let rest = &self.text[at..]
@@ -119,7 +119,7 @@ impl Cursor {
             return Ok(false)
         }
         if self.depth == DEPTH_MAX {
-            fail self.error(ReadErrorKind.TooDeep)
+            fail self.error(.TooDeep)
         }
         self.at += 1
         self.depth += 1
@@ -141,7 +141,7 @@ impl Cursor {
         self.at = end
         self.pass(0x2c)?
         self.skip_space()
-        Ok(self.rules == Rules.Json || !self.close(bracket))
+        Ok(self.rules == .Json || !self.close(bracket))
     }
 
     fn close(self: &mut Self, bracket: u8) -> bool {

@@ -7,7 +7,6 @@ use conn.{Connection, ConnectionCore}
 use core.cmp.min
 use core.mem.replace
 use core.sync.Mutex
-use enums.{ContentType, ProtocolVersion}
 use error.Error
 use msgs.deframer.buffers.DeframerVecBuffer
 use msgs.message.PlainMessage
@@ -166,7 +165,7 @@ impl TlsStream {
             })
             let handled = handled catch error {
                 self.send_left()
-                fail TlsError.Tls(error)
+                fail .Tls(error)
             }
             let in_handshake = match handled {
                 .Read(count) => return Ok(count),
@@ -177,12 +176,10 @@ impl TlsStream {
             self.send_left()
             // What was handled leaves room: a record has its end within it, and a message whose records take more is refused. It is an
             // error all the same, as the other end chooses what comes.
-            let room = buffer.unfilled(in_handshake) else {
-                fail TlsError.Tls(Error.PeerSentOversizedRecord)
-            }
+            let room = buffer.unfilled(in_handshake) else { fail .Tls(.PeerSentOversizedRecord) }
             let count = self.tcp.read{Net}(room).await()?
             if count == 0 {
-                fail TlsError.CutOff
+                fail .CutOff
             }
             buffer.received(count)
         }
@@ -246,7 +243,7 @@ impl TlsStream {
     }
 
     async fn finish_in_turn{Net}(self: &Self, queue: &mut ByteQueue) -> Result<(), TlsError> {
-        self.core.lock(|core| core.common_state.send_close_notify(Error.Finished))
+        self.core.lock(|core| core.common_state.send_close_notify(.Finished))
         self.write_in_turn(queue, &[]).await()?
         self.tcp.finish{Net}()?
         return Ok(())
@@ -328,7 +325,7 @@ impl TlsStream {
     @when(test)
     pub fn wear_out_after(self: &Self, max_messages: u64) {
         self.core.lock(|core| {
-            core.common_state.negotiated_version = Some(ProtocolVersion.Tls12)
+            core.common_state.negotiated_version = Some(.Tls12)
             core.common_state.record_layer.lower_write_seq_max(max_messages)
         })
     }
@@ -341,11 +338,7 @@ impl TlsStream {
             // `HelloRequest`, which has nothing but its header.
             let payload = Vec.from_slice(common.heap, &[0_u8, 0, 0, 0])
             common.send_msg(
-                &PlainMessage(
-                    typ: ContentType.Handshake,
-                    version: ProtocolVersion.Tls12,
-                    payload: payload.move(),
-                ),
+                &PlainMessage(typ: .Handshake, version: .Tls12, payload: payload.move()),
             )
         })
         self.write(&[]).await()
@@ -380,7 +373,7 @@ async fn shake_hands{Clock, Net, Random, Tasks}(
             let count = tcp.write_some{Net}(connection.sendable()).await() catch error {
                 // Why the other end is gone is told by what it sent, if that has come.
                 result?
-                fail TlsError.Net(error)
+                fail .Net(error)
             }
             connection.sent(count)
         }
@@ -389,10 +382,10 @@ async fn shake_hands{Clock, Net, Random, Tasks}(
             return Ok(())
         }
         // As in `read_in_turn`.
-        let room = connection.room() else { fail TlsError.Tls(Error.PeerSentOversizedRecord) }
+        let room = connection.room() else { fail .Tls(.PeerSentOversizedRecord) }
         let count = tcp.read{Net}(room).await()?
         if count == 0 {
-            fail TlsError.CutOff
+            fail .CutOff
         }
         connection.received(count)
     }
@@ -439,15 +432,15 @@ impl From<NetError> for TlsError {
 
 impl From<TimedOut> for TlsError {
     fn from(_error: TimedOut) -> TlsError {
-        TlsError.Net(NetError.TimedOut)
+        TlsError.Net(.TimedOut)
     }
 }
 
 impl From<ChannelError> for TlsError {
     fn from(error: ChannelError) -> TlsError {
         match error {
-            .Stopped => TlsError.Net(NetError.Stopped),
-            .TimedOut => TlsError.Net(NetError.TimedOut),
+            .Stopped => .Net(.Stopped),
+            .TimedOut => .Net(.TimedOut),
             // Neither of the two is ever closed.
             _ => unreachable(),
         }

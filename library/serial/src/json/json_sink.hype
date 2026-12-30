@@ -40,7 +40,7 @@ impl JsonSink {
     }
 
     fn colon(self: &mut Self) {
-        self.page.put(if self.page.layout == Layout.Pretty { ": " } else { ":" })
+        self.page.put(if self.page.layout == .Pretty { ": " } else { ":" })
     }
 
     fn quoted(self: &mut Self, value: &Str) {

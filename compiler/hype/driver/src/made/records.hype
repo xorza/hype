@@ -45,9 +45,9 @@ local struct KeptPassed { local names: Vec<String> }
 impl From<TestRuns> for KeptRuns {
     fn from(runs: TestRuns) -> KeptRuns {
         match runs {
-            .Alike => KeptRuns.Alike,
-            .Drawn => KeptRuns.Drawn,
-            .Cases(count) => KeptRuns.Cases(count),
+            .Alike => .Alike,
+            .Drawn => .Drawn,
+            .Cases(count) => .Cases(count),
         }
     }
 }
@@ -55,9 +55,9 @@ impl From<TestRuns> for KeptRuns {
 impl From<KeptRuns> for TestRuns {
     fn from(runs: KeptRuns) -> TestRuns {
         match runs {
-            .Alike => TestRuns.Alike,
-            .Drawn => TestRuns.Drawn,
-            .Cases(count) => TestRuns.Cases(count),
+            .Alike => .Alike,
+            .Drawn => .Drawn,
+            .Cases(count) => .Cases(count),
         }
     }
 }

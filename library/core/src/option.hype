@@ -17,9 +17,9 @@ impl<T: Ord> Ord for Option<T> {
     fn cmp(self: &Self, other: &Self) -> Ordering {
         match self, other {
             Some(one), Some(to) => Ord.cmp(one, to),
-            Some(_), None => Ordering.Greater,
-            None, Some(_) => Ordering.Less,
-            None, None => Ordering.Equal,
+            Some(_), None => .Greater,
+            None, Some(_) => .Less,
+            None, None => .Equal,
         }
     }
 }

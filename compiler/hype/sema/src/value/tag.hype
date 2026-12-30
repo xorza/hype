@@ -1,5 +1,5 @@
 use core.cmp.min
-use syntax.number_type.{BitWidth, IntType, Signedness}
+use syntax.number_type.{BitWidth, IntType}
 use value.scalar.Scalar
 use value.spare.{OF_ADDRESS, Spare, mask}
 
@@ -21,7 +21,7 @@ impl Tag {
     export fn value(self: Self, variant: usize) -> Option<TagValue> {
         match self {
             .Stated(ty:, offset:) =>
-                Some(TagValue(offset:, scalar: Scalar.Int(ty), number: u64.from(variant))),
+                Some(TagValue(offset:, scalar: .Int(ty), number: u64.from(variant))),
             .Hidden(tag) => {
                 let number = tag.number(variant)?
                 Some(TagValue(offset: tag.spare.offset, scalar: tag.spare.scalar, number:))
@@ -64,7 +64,7 @@ impl HiddenTag {
 }
 
 test "a number tells the variant it was given" {
-    let spare = Spare.of(Scalar.Bool) else { panic("a `bool` has some") }
+    let spare = Spare.of(.Bool) else { panic("a `bool` has some") }
     // The numbers of the four variants, the holder's its own.
     let cases = [
         (holder: 0_usize, numbers: [None, Some(2_u64), Some(3), Some(4)]),
@@ -85,10 +85,10 @@ test "a number tells the variant it was given" {
         }
     }
     // The numbers of an `i7` go on past the greatest one with a sign.
-    let ty = IntType.Bits(signedness: Signedness.Signed, width: BitWidth.new(7) else {
+    let ty = IntType.Bits(signedness: .Signed, width: BitWidth.new(7) else {
         panic("a type has 1 to 64 bits")
     })
-    let spare = Spare.of(Scalar.Int(ty)) else { panic("an `i7` has some") }
+    let spare = Spare.of(.Int(ty)) else { panic("an `i7` has some") }
     let signed = HiddenTag(spare:, holder: 0, variant_count: 66)
     assert(signed.number(64) == Some(0x7f))
     assert(signed.number(65) == Some(0x80))

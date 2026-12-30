@@ -11,7 +11,7 @@ use collections.groups.Groups
 use collections.id.Id
 use frame.Frame
 use ir.function.{ENTRY, Function}
-use ir.variable.{Bytes, Reach, Variable}
+use ir.variable.{Bytes, Variable}
 use link.variable
 use link.variable.ShownSpan
 use locate.arrivals.Arrivals
@@ -128,7 +128,7 @@ impl Locator {
                 for cell in self.cells.of(*variable) {
                     // What is told of one behind an address is all of it.
                     let Variable(reach:, size:, ..) = known.function.variables[*variable]
-                    let bytes = if reach == Reach.Own {
+                    let bytes = if reach == .Own {
                         self.cells.list[cell].bytes
                     } else {
                         Bytes(offset: 0, size:)

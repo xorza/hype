@@ -9,14 +9,14 @@ use sema.program.Program
 use sema.program.audience.sees
 use sema.program.builtin.Builtin
 use sema.program.def.DefId
-use sema.program.module.{Entity, ModuleId}
+use sema.program.module.ModuleId
 use sema.program.use_path.used_path
 use source.location.Location
 use source.source_file.FileId
 use source.span.Span
 use standing.Standing
 use syntax.ast.Ast
-use syntax.token.{TokenId, TokenKind}
+use syntax.token.TokenId
 use text_edit.{TextEdit, difference}
 use used_lines.UsedLines
 
@@ -112,7 +112,7 @@ impl Rewrite {
         let program = self.program
         let name = program.name(def)
         let of = program.defs[def]
-        if program.sources.named(self.module, of.name) == Some(Ok(Entity.Def(def))) {
+        if program.sources.named(self.module, of.name) == Some(Ok(.Def(def))) {
             return Ok(())
         }
         if program.sources.modules[self.module].declares(of.name) {
@@ -124,7 +124,7 @@ impl Rewrite {
         if !sees(program, self.module, of.module, of.visibility) {
             fail String.from(program.heap, "`${name}` is not seen in this module")
         }
-        let path = used_path(program, self.module, Entity.Def(def)) else {
+        let path = used_path(program, self.module, .Def(def)) else {
             fail String.from(
                 program.heap,
                 "`${name}` is of a package that this one does not depend on",
@@ -223,7 +223,7 @@ fn bared(heap: Heap, text: String) -> String {
         let close = span_of(tree.last_token(value))
         let end = tree.span(written, held).end()
         let after = tree.last_token(value).index() + 1
-        let rest = if tree.tokens().kind_at(after) == TokenKind.Comma {
+        let rest = if tree.tokens().kind_at(after) == .Comma {
             span_of(TokenId.new(after)).end()
         } else {
             close.end()

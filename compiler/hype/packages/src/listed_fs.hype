@@ -4,7 +4,7 @@ use core.io_error.IoError
 use core.path.{is_inside, join, name, parent}
 use core.sync.Mutex
 use folder.folded
-use std.fs.{FileInfo, FileKind, Fs, NotUtf8Name, OpenMode}
+use std.fs.{FileInfo, Fs, NotUtf8Name, OpenMode}
 use std.time.Time
 
 /// Files that are only read, by their paths, which are all there is. It keeps the path of each that was opened.
@@ -78,7 +78,7 @@ fn whole(heap: Heap, folder: &Str, path: &Str) -> String {
 impl Fs for &ListedFs {
     fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
         if !(mode is .Read) {
-            fail IoError.NoPermission
+            fail .NoPermission
         }
         let file = self.at(path) else {
             fail if self.has_folder(path) { IoError.IsAFolder } else { IoError.NotFound }
@@ -107,7 +107,7 @@ impl Fs for &ListedFs {
     }
 
     fn flush(self: &Self, file: i32) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn size_of(self: &Self, file: i32) -> u64 {
@@ -117,40 +117,40 @@ impl Fs for &ListedFs {
     }
 
     fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn make_link(self: &Self, path: &Str, to: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn make_own_folder(self: &Self, path: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn temp_folder(self: &Self, heap: Heap) -> Result<String, IoError> {
-        fail IoError.NotFound
+        fail .NotFound
     }
 
     fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
         let modified = Time.from_unix(0, 0)
         if self.at(path) is Some(file) {
             let size = u64.from(self.files[file].text.len())
-            return Ok(FileInfo(kind: FileKind.File, size:, modified:))
+            return Ok(FileInfo(kind: .File, size:, modified:))
         }
         if self.has_folder(path) {
-            return Ok(FileInfo(kind: FileKind.Folder, size: 0, modified:))
+            return Ok(FileInfo(kind: .Folder, size: 0, modified:))
         }
-        fail IoError.NotFound
+        fail .NotFound
     }
 
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
         if self.at(path) is None && !self.has_folder(path) {
-            fail IoError.NotFound
+            fail .NotFound
         }
         Ok(self.whole(heap, path))
     }
@@ -190,26 +190,26 @@ impl Fs for &ListedFs {
     }
 
     fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn make_folder(self: &Self, path: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn remove(self: &Self, path: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn remove_folder(self: &Self, path: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn rename(self: &Self, from: &Str, to: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 }

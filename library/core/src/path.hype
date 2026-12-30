@@ -4,7 +4,6 @@
 use alloc.Alloc
 use cmp.min
 use target
-use target.Os
 
 /// Whether a path is the same wherever it is read from. On Windows `/a` is not, which is on the drive a
 /// program runs on, and `C:a` is not, which is read from a folder of the drive's.
@@ -101,7 +100,7 @@ fn push_names<A: Alloc>(joined: &mut String<A>, path: &Str) {
 /// starts with `\\?\` is as it was, as Windows takes a `/` there for a part of a name.
 export fn slashed<A: Alloc>(alloc: A, path: &Str) -> String<A> {
     mut text = String.new(alloc.move())
-    if target.os != Os.Windows || has_mark(path.as_bytes()) {
+    if target.os != .Windows || has_mark(path.as_bytes()) {
         text.append(path)
         return text.move()
     }
@@ -156,19 +155,9 @@ impl Root {
 }
 
 fn root(path: &[u8]) -> Root {
-    let separators = if target.os != Os.Windows {
-        "/"
-    } else if has_mark(path) {
-        "\\"
-    } else {
-        "/\\"
-    }
+    let separators = if target.os != .Windows { "/" } else if has_mark(path) { "\\" } else { "/\\" }
     let separators = separators.as_bytes()
-    let volume = comptime if target.os == Os.Windows {
-        volume_len(path, separators)
-    } else {
-        0_usize
-    }
+    let volume = comptime if target.os == .Windows { volume_len(path, separators) } else { 0_usize }
     let has_separator = volume < path.len() && separators.contains(&path[volume])
     // A share is one with nothing after it too.
     let is_at_top = has_separator || volume > 0 && path[1] != 0x3a
@@ -177,18 +166,18 @@ fn root(path: &[u8]) -> Root {
         volume:,
         len: if has_separator { volume + 1 } else { volume },
         is_at_top:,
-        is_absolute: is_at_top && (volume > 0 || target.os != Os.Windows),
+        is_absolute: is_at_top && (volume > 0 || target.os != .Windows),
     )
 }
 
 /// Whether a path starts with `\\?\`, after which Windows takes each byte as it is written, so a `/` parts no names.
 fn has_mark(path: &[u8]) -> bool {
-    target.os == Os.Windows && path.starts_with("\\\\?\\".as_bytes())
+    target.os == .Windows && path.starts_with("\\\\?\\".as_bytes())
 }
 
 /// The bytes of `C:` or of `//server/share` at the start of a path, or 0. After a mark the first is
 /// `\\?\C:` and the second `\\?\UNC\server\share`.
-@when(target.os == Os.Windows)
+@when(target.os == .Windows)
 fn volume_len(path: &[u8], separators: &[u8]) -> usize {
     if path.len() < 2 {
         return 0
@@ -215,7 +204,7 @@ fn volume_len(path: &[u8], separators: &[u8]) -> usize {
 }
 
 /// Where the name that starts at `start` ends.
-@when(target.os == Os.Windows)
+@when(target.os == .Windows)
 fn name_end(path: &[u8], start: usize, separators: &[u8]) -> usize {
     mut at = start
     while at < path.len() && !separators.contains(&path[at]) {
@@ -259,13 +248,13 @@ test "a path is shown with one separator" fn(heap: Heap) {
         (path: "\\\\?\\C:\\a", shown: "\\\\?\\C:\\a"),
     ]
     for one in &paths {
-        let shown = if target.os == Os.Windows { one.shown } else { one.path }
+        let shown = if target.os == .Windows { one.shown } else { one.path }
         assert(slashed(heap, one.path).as_str() == shown)
     }
 }
 
 test "a path is inside of the folder it starts with" {
-    let is_windows = target.os == Os.Windows
+    let is_windows = target.os == .Windows
     let paths = [
         (folder: "/w", path: "/w/a", is_inside: true),
         (folder: "/w", path: "/w/a/b.hype", is_inside: true),

@@ -1,11 +1,10 @@
 //! A child of the program on macOS, by `posix_spawn` and a `kqueue` that says that it ended.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.cmp.max
 use core.io_error.IoError
 use core.target
-use core.target.Os
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.{c, macos, posix}
 use platform.child.{Pipe, Ready, Started, whole_ms}
@@ -94,7 +93,7 @@ fn end_of(process: i32) -> Result<i32, IoError> {
         return Ok(queue)
     }
     // One that has ended is not found any more, so the queue is made readable by hand.
-    let is_ended = unsafe { macos.error() } == IoError.Other(ESRCH)
+    let is_ended = unsafe { macos.error() } == .Other(ESRCH)
     let added = add(queue, kevent(0, EVFILT_USER, EV_ADD, NOTE_TRIGGER, 0))
     if is_ended && added is Ok(_) {
         return Ok(queue)
@@ -134,7 +133,7 @@ local unsafe fn input_of(bytes: &[u8]) -> Result<i32, IoError> {
 unsafe fn fill(pipe: i32, bytes: &[u8]) -> Result<(), IoError> {
     unsafe { macos.done(c.fcntl(pipe, F_SETFL, O_NONBLOCK)) }?
     let count = posix.whole(|| macos.result(unsafe { c.write(pipe, bytes.as_ptr(), bytes.len()) }))?
-    if count == bytes.len() { Ok(()) } else { fail IoError.NoSpace }
+    if count == bytes.len() { Ok(()) } else { fail .NoSpace }
 }
 
 /// No other child gets it, as each is given the files that are named for it alone.

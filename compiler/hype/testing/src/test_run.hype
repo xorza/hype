@@ -11,7 +11,7 @@ use packages.streams.{Printed, print_all, tell}
 use sema.program.entry.TestRuns
 use std.clock.{Clock, Duration}
 use std.out.Out
-use std.process.{Command, Ended, Processes}
+use std.process.{Command, Processes}
 use std.random.case_numbers.CaseNumbers
 use std.threads.Threads
 use test_process.{ChildScript, Run, SLOW_S, Script, ScriptedChildren, TestPlace}
@@ -88,7 +88,7 @@ export fn run{Clock, Out, Processes, Threads}(
                         }
                         TestEnd.Ran(outcome: outcome.move(), case: None)
                     },
-                    Err(cause) => TestEnd.NotRun(cause),
+                    Err(cause) => .NotRun(cause),
                 }
             }
             // Printed inside the lock, so the lines keep their order.
@@ -204,14 +204,14 @@ struct OneMissing { }
 impl Script for OneMissing {
     fn child(self: &Self, command: &Command) -> Result<ChildScript, IoError> from static {
         if command.args[0] == "c" {
-            fail IoError.NotFound
+            fail .NotFound
         }
-        Ok(ChildScript(ended: Some(Ended.Exited(0))))
+        Ok(ChildScript(ended: Some(.Exited(0))))
     }
 }
 
 test "a test that takes long is named once" fn{Clock, Threads}(heap: Heap) {
-    let package = package_of(heap, &["a", "b", "c"], TestRuns.Alike)
+    let package = package_of(heap, &["a", "b", "c"], .Alike)
     let children = ScriptedChildren.new(heap, OneMissing())
     let printed = Printed.new(heap)
     with Out = &printed {
@@ -236,7 +236,7 @@ test "a test that takes long is named once" fn{Clock, Threads}(heap: Heap) {
 }
 
 test "a test that is known to pass is not started" fn{Clock, Threads}(heap: Heap) {
-    mut package = package_of(heap, &["c", "a"], TestRuns.Alike)
+    mut package = package_of(heap, &["c", "a"], .Alike)
     package.tests[0].has_passed = true
     let children = ScriptedChildren.new(heap, OneMissing())
     let printed = Printed.new(heap)
@@ -277,14 +277,14 @@ struct SecondFirst { }
 impl Script for SecondFirst {
     fn child(self: &Self, command: &Command) -> Result<ChildScript, IoError> from static {
         let after = if command.args[0] == "a" { 1_usize } else { 0 }
-        Ok(ChildScript(ended: Some(Ended.Exited(1)), after:))
+        Ok(ChildScript(ended: Some(.Exited(1)), after:))
     }
 }
 
 test "failures are searched in the order of the tests, whichever ended first" fn{Clock, Threads}(
     heap: Heap,
 ) {
-    let package = package_of(heap, &["a", "b"], TestRuns.Cases(1))
+    let package = package_of(heap, &["a", "b"], .Cases(1))
     let children = ScriptedChildren.new(heap, SecondFirst())
     let printed = Printed.new(heap)
     with Out = &printed {
@@ -309,7 +309,7 @@ test "the tries of a test run at once where it uses no effect" fn(heap: Heap) {
         (jobs: Some(3), has_effects: true, width: 1),
         (jobs: None, has_effects: true, width: 1),
     ]
-    mut package = package_of(heap, &["a"], TestRuns.Cases(1))
+    mut package = package_of(heap, &["a"], .Cases(1))
     let test = &mut package.tests[0]
     let place = TestPlace(executable: "x", folder: ".")
     for case in &cases {

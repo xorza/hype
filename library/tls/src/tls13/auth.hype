@@ -7,9 +7,7 @@ use common_state.HandshakeFlight
 use enums.SignatureScheme
 use error.Error
 use hash_hs.HandshakeHash
-use msgs.handshake.{
-    CertificateDer, CertificatePayloadTls13, DigitallySignedStruct, HandshakePayload,
-}
+use msgs.handshake.{CertificateDer, CertificatePayloadTls13, DigitallySignedStruct}
 use provider.sign.SigningKey
 use std.random.Random
 use tls13.VerifyMessage
@@ -22,7 +20,7 @@ pub fn emit_certificate(
     certs: &[CertificateDer],
 ) {
     let payload = CertificatePayloadTls13.new(heap, certs)
-    flight.add(transcript, &HandshakePayload.CertificateTls13(payload.move()))
+    flight.add(transcript, &.CertificateTls13(payload.move()))
 }
 
 /// The signature of `message`, which `transcript` was made into before.
@@ -34,8 +32,8 @@ pub fn emit_certificate_verify{Random}(
     scheme: SignatureScheme,
     message: &VerifyMessage,
 ) -> Result<(), Error> {
-    let sig = key.sign(heap, scheme, message.as_slice()) else { fail Error.SigningFailed }
+    let sig = key.sign(heap, scheme, message.as_slice()) else { fail .SigningFailed }
     let verify = DigitallySignedStruct.new(scheme, sig.move())
-    flight.add(transcript, &HandshakePayload.CertificateVerify(verify.move()))
+    flight.add(transcript, &.CertificateVerify(verify.move()))
     return Ok(())
 }

@@ -1,9 +1,8 @@
 //! Places and sizes as the frameworks of macOS have them, screens and colors.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use macos.objective_c.Id
 
 @layout(c)

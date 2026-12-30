@@ -1,10 +1,9 @@
 //! Where a text can be parted, for what the compositor takes only so much of.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.cmp.min
 use core.target
-use core.target.Os
 
 /// How much of a window's name is sent. A message holds 4,096 bytes at most, and a longer one ends the connection.
 comptime NAME_LEN_MAX = 1_024_usize

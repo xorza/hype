@@ -2,13 +2,11 @@
 
 use collections.id.{Id, Run}
 use program.Program
-use program.def.DefKind
 use program.impl_block.Owner
 use program.intrinsic.Intrinsic
-use program.lang.LangItem
 use program.lang_shapes.{LangShapes, LangTy}
 use program.lang_shapes.text.write_ty
-use program.ty.{ArgsId, AssocTy, DynTy, FnHead, FnTy, ParamTy, TyId, TyKind}
+use program.ty.{ArgsId, AssocTy, DynTy, FnHead, FnTy, ParamTy, TyId}
 use program.types.NO_ARGS
 use syntax.node.{Asyncness, Safety}
 use value.symbol.Symbol
@@ -44,7 +42,7 @@ impl FnShape {
             write_ty(shapes, params[nth].ty, names, out)
         }
         out.put(")")
-        if shapes.ty(self.ret) != LangTy.Unit {
+        if shapes.ty(self.ret) != .Unit {
             out.put(" -> ")
             write_ty(shapes, self.ret, names, out)
         }
@@ -55,13 +53,13 @@ impl FnShape {
 @derive(Copy, Eq)
 pub struct FnKind { pub safety: Safety, pub asyncness: Asyncness }
 
-local comptime SAFE: FnKind = FnKind(safety: Safety.Safe, asyncness: Asyncness.Plain)
+local comptime SAFE: FnKind = FnKind(safety: .Safe, asyncness: .Plain)
 
-local comptime UNSAFE: FnKind = FnKind(safety: Safety.Unsafe, asyncness: Asyncness.Plain)
+local comptime UNSAFE: FnKind = FnKind(safety: .Unsafe, asyncness: .Plain)
 
-local comptime SAFE_ASYNC: FnKind = FnKind(safety: Safety.Safe, asyncness: Asyncness.Async)
+local comptime SAFE_ASYNC: FnKind = FnKind(safety: .Safe, asyncness: .Async)
 
-local comptime UNSAFE_ASYNC: FnKind = FnKind(safety: Safety.Unsafe, asyncness: Asyncness.Async)
+local comptime UNSAFE_ASYNC: FnKind = FnKind(safety: .Unsafe, asyncness: .Async)
 
 /// A function the compiler supplies, and where the library declares it.
 @derive(Copy)
@@ -136,10 +134,10 @@ impl FnText {
 impl Show for FnText {
     fn show(self: &Self, out: &mut Writer) {
         let FnText(shapes:, shape:) = *self
-        if shape.kind.asyncness == Asyncness.Async {
+        if shape.kind.asyncness == .Async {
             out.put("async ")
         }
-        if shape.kind.safety == Safety.Unsafe {
+        if shape.kind.safety == .Unsafe {
             out.put("unsafe ")
         }
         out.put("fn ")
@@ -159,7 +157,7 @@ pub fn is_shape(program: &Program, within: Within, ty: TyId, shape: LangTy) -> b
         .Assoc(name), .Assoc(AssocTy(item:, args:)) => &program.symbols[program.defs[item].name] ==
             program.lang_shapes.text(name) &&
             (match program.types.args[args][0] {
-                .Ty(of) => is_shape(program, Within.Trait, of, LangTy.SelfTy),
+                .Ty(of) => is_shape(program, .Trait, of, .SelfTy),
                 .Value(..) => false,
             }),
         .Ref(mutability: shared, pointee: inner), .Ref(mutability:, pointee:) =>
@@ -184,16 +182,15 @@ pub fn is_shape(program: &Program, within: Within, ty: TyId, shape: LangTy) -> b
             },
         .Fn(inner), .Fn(FnTy(params:, ret:, ..)) => {
             let params = &program.types.lists[params]
-            program.types[ret] == TyKind.Unit &&
+            program.types[ret] == .Unit &&
                 params.len() == 1 &&
                 is_shape_at(program, within, params[0], inner)
         },
         .AsyncFn, .Fn(FnTy(head: FnHead(asyncness: .Async, ..), params:, ret:, ..)) =>
-            program.types.lists[params].is_empty() && program.types[ret] == TyKind.Unit,
-        .OptionTy(inner), .Adt(def:, args:) => program.lang.get(LangItem.OptionTy) == Some(def) &&
+            program.types.lists[params].is_empty() && program.types[ret] == .Unit,
+        .OptionTy(inner), .Adt(def:, args:) => program.lang.get(.OptionTy) == Some(def) &&
             is_arg_shape(program, within, args, 0, inner),
-        .ResultTy(value:, error:), .Adt(def:, args:) => program.lang.get(LangItem.ResultTy) ==
-            Some(def) &&
+        .ResultTy(value:, error:), .Adt(def:, args:) => program.lang.get(.ResultTy) == Some(def) &&
             is_arg_shape(program, within, args, 0, value) &&
             is_arg_shape(program, within, args, 1, error),
         .Item(named), .Adt(def:, args:) => program.lang.get(named) == Some(def) && args == NO_ARGS,
@@ -205,8 +202,8 @@ pub fn is_shape(program: &Program, within: Within, ty: TyId, shape: LangTy) -> b
                     .Value(..) => false,
                 })
         },
-        .Any(_), .Adt(def:, args:) => program.defs[def].kind == DefKind.Struct && args == NO_ARGS,
-        .Named(name), .Adt(def:, args:) => program.defs[def].kind == DefKind.Struct &&
+        .Any(_), .Adt(def:, args:) => program.defs[def].kind == .Struct && args == NO_ARGS,
+        .Named(name), .Adt(def:, args:) => program.defs[def].kind == .Struct &&
             args == NO_ARGS &&
             &program.symbols[program.defs[def].name] == program.lang_shapes.text(name),
         .Dyn(named), .Dyn(DynTy(def:, args:, ..)) =>

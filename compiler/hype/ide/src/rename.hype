@@ -18,10 +18,9 @@ use source.location.Location
 use source.source_file.FileId
 use source.span.Span
 use syntax.name.is_name
-use syntax.node.Visibility
 use syntax.token.{Token, TokenId, TokenKind}
 use syntax.tokens.token_text
-use trial.{Trial, Tried}
+use trial.Tried
 
 /// A name that may be changed.
 export struct Renamable { export at: Span, export name: String, meaning: Meaning }
@@ -112,7 +111,7 @@ export fn rename(
                 let word = if before.kind is .KwLet | .KwMut {
                     let word = Span.new(before.start, at.start())
                     changes.push(Change(file: in_file, at: word, text: String.new(heap)))
-                    if before.kind == TokenKind.KwLet { "let " } else { "mut " }
+                    if before.kind == .KwLet { "let " } else { "mut " }
                 } else {
                     ""
                 }
@@ -144,7 +143,7 @@ export fn rename(
         renaming: Renaming(old: String.from(heap, old), new: String.from(heap, name)),
         entry_count: entry_count(program),
     )
-    Ok(Tried(changes: changes.move(), trial: Trial.Rename(rename.move())))
+    Ok(Tried(changes: changes.move(), trial: .Rename(rename.move())))
 }
 
 /// Whether the names of all files are known, or why not.
@@ -181,7 +180,7 @@ impl Reach {
                     let ast = program.sources.ast(file)
                     let text = program.sources.files()[file].text()
                     let item = ast.item_at(text, at) else { panic("a binding is in an item") }
-                    return Reach.Item(Location(file:, span: ast.span(text, item)))
+                    return .Item(Location(file:, span: ast.span(text, item)))
                 },
                 .Declared(node) => if is_private(program, node) {
                     private.insert(node.file).drop()
@@ -217,7 +216,7 @@ fn is_private(program: &Program, node: NodeKey) -> bool {
         .Impl(block) => program.defs.impls[block].of is .Ty(..),
         .Trait(_) | .Struct(..) | .Body(..) => false,
     }
-    is_apart && def.visibility == Visibility.Private
+    is_apart && def.visibility == .Private
 }
 
 /// Where a file has a name written `name` that the check says nothing of: in code for another machine, in a
@@ -238,7 +237,7 @@ fn unread_name(program: &Program, file: FileId, reach: Span, name: &Str) -> Opti
         // The language's word for a marker, and the name of a package.
         let is_apart = before is .At | .KwUse
         before = kind
-        if kind == TokenKind.Ident &&
+        if kind == .Ident &&
                 !is_apart &&
                 token_text(tokens, text, token) == name &&
                 known.at(start).is_empty() {

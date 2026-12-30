@@ -147,7 +147,7 @@ impl<T: Ord, A: Alloc> Ord for Deque<T, A> {
     fn cmp(self: &Self, other: &Self) -> Ordering {
         for (first:, second:) in self.iter().zip(other.iter()) {
             let order = first.cmp(second)
-            if order != Ordering.Equal {
+            if order != .Equal {
                 return order
             }
         }

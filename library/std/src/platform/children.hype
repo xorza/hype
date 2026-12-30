@@ -3,8 +3,6 @@
 use core.cmp.min
 use core.io_error.IoError
 use core.target
-use core.target.Os
-use fs.OpenMode
 use platform.child.{Pipe, Ready, Started}
 use platform.contract.{PIECE_MAX, check_path}
 use platform.files.{close, open, read, write}
@@ -23,18 +21,18 @@ pub unsafe fn start_child(
     }
     for arg in command.args {
         if arg.contains('\0') {
-            fail IoError.InvalidArgument
+            fail .InvalidArgument
         }
     }
     for nth in 0..command.vars.len() {
         let one = &command.vars[nth]
         let is_no_name = one.name.is_empty() || one.name.contains('=') || one.name.contains('\0')
         if is_no_name || (one.value else "").contains('\0') {
-            fail IoError.InvalidArgument
+            fail .InvalidArgument
         }
         for before in &command.vars[..nth] {
             if is_same_variable(before.name.as_bytes(), one.name.as_bytes()) {
-                fail IoError.InvalidArgument
+                fail .InvalidArgument
             }
         }
     }
@@ -51,10 +49,10 @@ pub unsafe fn start_child(
 pub unsafe fn input_of(bytes: &[u8]) -> Result<i32, IoError> {
     unsafe {
         if bytes.is_empty() {
-            return comptime if target.os == Os.Windows {
-                open("NUL", OpenMode.Read)
+            return comptime if target.os == .Windows {
+                open("NUL", .Read)
             } else {
-                open("/dev/null", OpenMode.Read)
+                open("/dev/null", .Read)
             }
         }
         comptime match target.os {
@@ -79,7 +77,7 @@ pub unsafe fn new_pipe() -> Result<Pipe, IoError> {
 /// As `read`, of what `wait_ready` says is there.
 pub unsafe fn read_pipe(pipe: i32, into: &mut [u8]) -> Result<usize, IoError> {
     unsafe {
-        comptime if target.os == Os.Windows {
+        comptime if target.os == .Windows {
             let len = min(into.len(), PIECE_MAX)
             let into = &mut into[..len]
             windows_child.read_pipe(pipe, into)

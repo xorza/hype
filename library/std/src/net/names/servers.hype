@@ -111,7 +111,7 @@ fn server_of(
 fn link_of(name: &Str) -> Result<Option<u32>, NetError> {
     match name {
         "eth0" => Ok(Some(3)),
-        "full" => fail NetError.TooManyOpen,
+        "full" => fail .TooManyOpen,
         _ => Ok(None),
     }
 }
@@ -163,7 +163,7 @@ test "a server may be of one link" {
         assert(server_of(*text, link_of) == Ok(*expected))
     }
     // That the system has no room to tell the number is no reason to ask nobody.
-    assert(server_of("fe80::1%full", link_of) == Err(NetError.TooManyOpen))
+    assert(server_of("fe80::1%full", link_of) == Err(.TooManyOpen))
     // An address alone has no link in it.
     assert(Ip.parse("fe80::1%7") is Err(_))
 }

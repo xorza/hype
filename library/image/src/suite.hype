@@ -6,7 +6,6 @@ use image.Image
 use image_error.ImageError
 use read_limits.ReadLimits
 use std.base64
-use std.base64.Alphabet
 
 @derive(Copy)
 pub struct Case {
@@ -19,7 +18,7 @@ pub struct Case {
 
 impl Case {
     pub fn bytes(self: Self, heap: Heap) -> Vec<u8> {
-        base64.read(heap, self.file, Alphabet.Standard) catch _ { panic("the suite is in base 64") }
+        base64.read(heap, self.file, .Standard) catch _ { panic("the suite is in base 64") }
     }
 }
 

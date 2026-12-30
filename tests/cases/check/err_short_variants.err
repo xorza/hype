@@ -1,0 +1,90 @@
+src/main.hype:16:13: error: nothing here states the enum of `.Comma`: it is written with it, as `Shape.Circle`
+    let a = .Comma
+            ^^^^^^
+src/main.hype:17:13: error: nothing here states the enum of `.Num`: it is written with it, as `Shape.Circle`
+    let b = .Num(1)
+            ^^^^
+src/main.hype:18:14: error: nothing here states the enum of `.Comma`: it is written with it, as `Shape.Circle`
+    let c = [.Comma]
+             ^^^^^^
+src/main.hype:19:17: error: nothing here states the enum of `.Comma`: it is written with it, as `Shape.Circle`
+    let d = (x: .Comma)
+                ^^^^^^
+src/main.hype:20:13: error: nothing here states the enum of `.Comma`: it is written with it, as `Shape.Circle`
+    let e = .Comma == kind
+            ^^^^^^
+src/main.hype:21:9: error: nothing here states the enum of `.Comma`: it is written with it, as `Shape.Circle`
+    any(.Comma, Kind.Comma)
+        ^^^^^^
+src/main.hype:24:10: error: `.Comma` names a variant of an enum, and its place takes `&Kind`
+    lend(.Comma)
+         ^^^^^^
+src/main.hype:25:21: error: `.Comma` names a variant of an enum, and its place takes `&Kind`
+    let a = kind == .Comma
+                    ^^^^^^
+src/main.hype:26:18: error: `.Comma` names a variant of an enum, and its place takes `i32`
+    let b = n == .Comma
+                 ^^^^^^
+src/main.hype:27:20: error: `.New` names a variant of an enum, and its place takes `Point`
+    let c: Point = .New(x: 1)
+                   ^^^^
+src/main.hype:28:28: error: `Option` has no variant `Comma`
+    let d: Option<Kind> = .Comma
+                           ^^^^^
+src/main.hype:29:18: error: `.One` names a variant of an enum, and its place takes an integer
+    let e = 1 == .One
+                 ^^^^
+src/main.hype:30:23: error: `.Both` names a variant of an enum, and its place takes `(a: i32)`
+    let f: (a: i32) = .Both(a: 1)
+                      ^^^^^
+src/main.hype:31:12: error: `Missing` is not declared
+    let g: Missing = .Comma
+           ^^^^^^^
+src/main.hype:32:12: error: `Missing` is not declared
+    let h: Missing = .Num(1)
+           ^^^^^^^
+src/main.hype:35:11: error: `Kind` has no variant `Missing`
+    take(.Missing)
+          ^^^^^^^
+src/main.hype:36:11: error: `Kind` has no variant `Missing`
+    take(.Missing(1))
+          ^^^^^^^
+src/main.hype:37:10: error: `Kind.Num` has fields, which a value of it sets, as a struct's
+    take(.Num)
+         ^^^^
+src/main.hype:38:10: error: `Kind.Comma` has no fields, and is written with no `()`
+    take(.Comma(1))
+         ^^^^^^^^^
+src/main.hype:39:15: error: a variant of one field is written without its name, as `Some(x)`
+    take(.Num(of: 1))
+              ^^
+src/main.hype:40:15: error: expected `i32`, found `&Str`
+    take(.Num("a"))
+              ^^^
+src/main.hype:41:10: error: the field `end` is missing
+    take(.Span(at: 1))
+         ^^^^^^^^^^^^
+src/main.hype:42:10: error: nothing here states the enum of `.Comma`: it is written with it, as `Shape.Circle`
+    take(.Comma.other())
+         ^^^^^^
+src/main.hype:43:10: error: `Kind.Comma` has no fields, and is written with no `()`
+    take(.Comma())
+         ^^^^^^^^
+src/main.hype:46:11: error: `Wide` has no variant `Gone`
+    fail .Gone
+          ^^^^
+src/main.hype:49:12: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
+    return .Err(.Gone)
+           ^^^^^^^^^^^
+src/main.hype:53:7: error: nothing here states the enum of `.Linux`: it is written with it, as `Shape.Circle`
+@when(.Linux == target.os) fn theirs() { }
+      ^^^^^^
+src/main.hype:54:21: error: `Os` has no variant `Missing`
+@when(target.os == .Missing) fn missing() { }
+                    ^^^^^^^
+src/main.hype:56:13: error: `ours` is there only where `target.os == Os.Linux` holds, which is not known here
+fn main() { ours() }
+            ^^^^
+src/main.hype:52:31: note: declared here
+@when(target.os == .Linux) fn ours() { }
+                              ^^^^

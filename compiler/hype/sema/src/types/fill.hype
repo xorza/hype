@@ -4,13 +4,9 @@ use collections.id.Run
 use drive.check
 use program.Program
 use program.adt.{adt_fields, captures}
-use program.error.SemaError
-use program.error.instance_error.InstanceError
-use program.error.resolve_error.ResolveError
-use program.goal.Bounds
-use program.layouts.{Filled, Lies}
+use program.layouts.Lies
 use program.tests.empty_program
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use source.source_file.file_of
 use types.closure.fill_closure
 use types.layouts.lay_out
@@ -40,14 +36,14 @@ fn fill_in(program: &mut Program, ty: TyId, env: &Run, open: &mut Vec<TyId>) -> 
     match program.types[ty] {
         .Adt(..) | .Tuple(_) | .Closure(..) => { },
         .ArrayTy(elem:, ..) | .Slice(elem) => return fill_in(program, elem, env, open),
-        _ => return FillEnd.Filled,
+        _ => return .Filled,
     }
     match program.layouts.get_in(&program.types, ty, env) {
         .Not => { },
         .Held(fields:, lies:) => {
             let depth = match lies {
                 .Filling(depth:, ..) => depth,
-                _ => return FillEnd.Filled,
+                _ => return .Filled,
             }
             // A value that a field of it needs, or of what it holds, needs it.
             let is_needed = program.comptimes.has_begun_after(depth)
@@ -58,25 +54,25 @@ fn fill_in(program: &mut Program, ty: TyId, env: &Run, open: &mut Vec<TyId>) -> 
                     open.as_slice().position(&ty) is Some(nth) &&
                         holds_itself(program, &open.as_slice()[nth..]) {
                 let lies = Lies.Filling(depth:, is_broken: true)
-                program.layouts.set(&program.types, ty, env, Filled.Held(fields:, lies:))
+                program.layouts.set(&program.types, ty, env, .Held(fields:, lies:))
             }
-            return FillEnd.Filled
+            return .Filled
         },
-        .Unknown | .Derived => return FillEnd.Filled,
+        .Unknown | .Derived => return .Filled,
     }
     // The body of a generic function hands on a value of one, and each instance has its fields.
     if waits_for_args(program, ty) {
-        program.layouts.set(&program.types, ty, env, Filled.Derived)
-        return FillEnd.Filled
+        program.layouts.set(&program.types, ty, env, .Derived)
+        return .Filled
     }
     let fields = field_tys(program, ty, env)
     let fields = fields.move() else {
-        program.layouts.set(&program.types, ty, env, Filled.Unknown)
-        return FillEnd.Filled
+        program.layouts.set(&program.types, ty, env, .Unknown)
+        return .Filled
     }
     let fields = program.layouts.push_fields(&fields)
     let lies = Lies.Filling(depth: program.comptimes.depth(), is_broken: false)
-    program.layouts.set(&program.types, ty, env, Filled.Held(fields:, lies:))
+    program.layouts.set(&program.types, ty, env, .Held(fields:, lies:))
     open.push(ty)
     mut end = FillEnd.Filled
     mut holds_broken = false
@@ -87,12 +83,12 @@ fn fill_in(program: &mut Program, ty: TyId, env: &Run, open: &mut Vec<TyId>) -> 
         } else {
             fill_in(program, field, env, open)
         }
-        if end == FillEnd.Endless ||
+        if end == .Endless ||
                 program.types.facts(field).holds_error ||
                 is_broken(program, field, env) {
             holds_broken = true
         }
-        if end == FillEnd.Endless {
+        if end == .Endless {
             break
         }
     }
@@ -104,7 +100,7 @@ fn fill_in(program: &mut Program, ty: TyId, env: &Run, open: &mut Vec<TyId>) -> 
     } else {
         Lies.Open
     }
-    program.layouts.set(&program.types, ty, env, Filled.Held(fields:, lies:))
+    program.layouts.set(&program.types, ty, env, .Held(fields:, lies:))
     end
 }
 
@@ -140,17 +136,17 @@ fn field_tys(program: &mut Program, ty: TyId, env: &Run) -> Option<Vec<TyId>> {
     let are_concrete = program.types.args_facts(args).is_concrete()
     for field in fields {
         let declared = program.adts.fields[field]
-        let ty_of_field = subst(program, declared.ty, args, Bounds.InForce(*env))
+        let ty_of_field = subst(program, declared.ty, args, .InForce(*env))
         let facts = program.types.facts(ty_of_field)
         if facts.is_too_large() {
             let at = program.field_location(def, &declared)
-            program.report(SemaError.Resolve(ResolveError.TypeTooLarge(at))).drop()
+            program.report(.Resolve(.TypeTooLarge(at))).drop()
         }
         // An argument has not the trait, which is reported where the type is named.
         let is_unmet = are_concrete && facts.holds_assoc
         found.push(
             if facts.is_too_large() || is_unmet {
-                program.types.intern(TyKind.Error)
+                program.types.intern(.Error)
             } else {
                 ty_of_field
             },
@@ -191,7 +187,7 @@ fn holds_itself(program: &mut Program, open: &[TyId]) -> bool {
                 .iter()
                 .any(|error| *error is .Instance(.HoldsItself(at: other, ..)) && other == at)
             if !is_reported {
-                program.report(SemaError.Instance(InstanceError.HoldsItself(ty:, at:))).drop()
+                program.report(.Instance(.HoldsItself(ty:, at:))).drop()
             }
             return true
         }

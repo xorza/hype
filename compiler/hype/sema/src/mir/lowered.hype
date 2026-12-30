@@ -1,7 +1,7 @@
 //! What a body is lowered to, and what an error about it points at.
 
 use collections.id.Run
-use mir.{BlockId, ENTRY, LocalId, Mir, Place, Point, Projection, Terminator}
+use mir.{BlockId, ENTRY, LocalId, Mir, Place, Point, Projection}
 use mir.body_builder.BodyBuilder
 use mir.move_paths.{Effect, effects_at}
 use program.Program
@@ -95,11 +95,11 @@ impl Lowered {
             effects_at(&self.mir, at, &mut effects)
             for effect_def in &effects {
                 match *effect_def {
-                    .Move(place) => self.moved_out(program, at, place, Taken.Moved, found),
+                    .Move(place) => self.moved_out(program, at, place, .Moved, found),
                     // One the body does not name is a `Box` made one of a `dyn`, whose parts
                     // the new one holds.
                     .Deinit(place) => if self.find_read(at, place) is Some(_) {
-                        self.moved_out(program, at, place, Taken.Apart, found)
+                        self.moved_out(program, at, place, .Apart, found)
                     },
                     .Read(..) | .Write(..) | .Drop(..) => { },
                 }
@@ -120,7 +120,7 @@ impl Lowered {
         let projection = self.mir.projection(place)
         mut ty = self.mir.locals[place.local].ty
         for depth in 0..=projection.len() {
-            if depth == projection.len() && taken == Taken.Moved {
+            if depth == projection.len() && taken == .Moved {
                 return
             }
             let is_destroyed = match program.types[ty] {
@@ -164,7 +164,7 @@ test "a read is found by its point and its place" fn(heap: Heap) {
     let place = |nth: usize| Place.whole(LocalId.new(nth))
     let at = |statement: usize| Point(block: ENTRY, statement:)
     mut builder = BodyBuilder.new(heap)
-    builder.end(Terminator.Return, NodeId.new(0))
+    builder.end(.Return, NodeId.new(0))
     let (mir:, ..) = builder.move().finish(heap, 0, Vec.new(heap), Run.new(0, 0))
     let lowered = Lowered(
         mir: mir.move(),

@@ -1,14 +1,13 @@
 //! The touchscreen of a seat.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
 use inbox.Inbox
 use linux.title_bar.{Press, Zone}
 use linux.toplevel.{Toplevel, zone_of}
 use platform.linux.wayland_protocol.{WlSeat, WlTouch, WlTouchEvent}
-use pointer.{Button, Place}
+use pointer.Place
 use window.WindowId
 
 /// The fingers in what a program draws are the inbox's.
@@ -40,7 +39,7 @@ impl Touch {
                 if zone_of(windows, surface) is Some((at:, zone:)) {
                     let place = Place(x:, y:)
                     let window = windows[at].id
-                    if zone == Zone.Content {
+                    if zone == .Content {
                         inbox.fingers.put_down(id, window, place, &mut inbox.events)
                         return
                     }
@@ -86,14 +85,6 @@ impl Touch {
 impl Finger {
     /// What it does to the title bar, where it is as the left button is.
     fn press(self: &Self, seat: WlSeat, serial: u32, time_ms: u32, is_down: bool) -> Press {
-        Press(
-            seat:,
-            serial:,
-            time_ms:,
-            button: Button.Left,
-            is_down:,
-            zone: self.zone,
-            place: self.place,
-        )
+        Press(seat:, serial:, time_ms:, button: .Left, is_down:, zone: self.zone, place: self.place)
     }
 }

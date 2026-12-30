@@ -12,8 +12,8 @@ pub enum HashAlgorithm { Sha256, Sha384 }
 impl HashAlgorithm {
     pub fn start(self: Self) -> HashContext {
         match self {
-            .Sha256 => HashContext.Sha256(sha256.Digest.new()),
-            .Sha384 => HashContext.Sha384(sha512.Digest.new384()),
+            .Sha256 => .Sha256(sha256.Digest.new()),
+            .Sha384 => .Sha384(sha512.Digest.new384()),
         }
     }
 
@@ -101,8 +101,8 @@ impl Hash for HashContext {
 
     fn clone(self: &Self) -> Self {
         match self {
-            .Sha256(context) => HashContext.Sha256(context.clone()),
-            .Sha384(context) => HashContext.Sha384(context.clone()),
+            .Sha256(context) => .Sha256(context.clone()),
+            .Sha384(context) => .Sha384(context.clone()),
         }
     }
 }

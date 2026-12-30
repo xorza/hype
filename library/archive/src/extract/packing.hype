@@ -1,5 +1,4 @@
 use compress.{deflate, xz, zstd}
-use compress.deflate.Format
 use compress.step.Step
 use compress.unpack_error.UnpackError
 
@@ -17,7 +16,7 @@ pub comptime TOLD_BY = 6_usize
 impl Packing {
     pub fn of(heap: Heap, start: &[u8], window_max: usize) -> Packing {
         if start.starts_with(&[0x1f, 0x8b]) {
-            Packing.Gzip(deflate.Unpacker.new(heap, Format.Gzip))
+            Packing.Gzip(deflate.Unpacker.new(heap, .Gzip))
         } else if start.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) || is_passed_over(start) {
             Packing.Zstd(zstd.Unpacker.new(heap, window_max))
         } else if start.starts_with(&[0xfd, 0x37, 0x7a, 0x58, 0x5a, 0]) {

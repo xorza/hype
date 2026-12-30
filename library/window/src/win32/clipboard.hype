@@ -1,10 +1,9 @@
 //! The clipboard, which one program has open at a time: where another has it, it is tried again a little later.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.mem.replace
 use core.{slice, target}
-use core.target.Os
 use event.Event
 use platform.windows.{kernel32, user32}
 use platform.windows.kernel32.{GlobalAlloc, GlobalFree, GlobalLock, GlobalSize, GlobalUnlock}
@@ -67,7 +66,7 @@ impl Clipboard {
             if self.is_asked {
                 self.is_asked = false
                 let text = if is_open { read(self.heap) } else { None }
-                told = Some(Event.ClipboardRead(text.move()))
+                told = Some(.ClipboardRead(text.move()))
             }
             if is_open {
                 CloseClipboard().drop()

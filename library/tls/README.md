@@ -35,7 +35,7 @@ use tls.trust.Trust
 let trust = Trust.system{Fs}(heap)?
 let config = ClientConfig.new(heap, &trust)
 
-let name = ServerName.parse("example.com") else { fail Problem.NoName }
+let name = ServerName.parse("example.com") else { fail .NoName }
 let tcp = Net.connect{Tasks}(heap, "example.com", 443).await()?
 let stream = TlsStream.connect{Clock, Net, Random, Tasks}(
     heap,

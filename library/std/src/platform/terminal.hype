@@ -2,7 +2,6 @@
 
 use core.io_error.IoError
 use core.target
-use core.target.Os
 use platform.contract.Mode
 use platform.files.{read, write}
 use platform.{linux, macos, windows}
@@ -11,7 +10,7 @@ use terminal.Size
 /// Reads the standard input as `read` does a file: from a console, as its characters.
 pub unsafe fn read_input(into: &mut [u8]) -> Result<usize, IoError> {
     unsafe {
-        comptime if target.os == Os.Windows {
+        comptime if target.os == .Windows {
             if windows.console(0) is Some(console) {
                 return windows.read_console(console, into)
             }
@@ -24,7 +23,7 @@ pub unsafe fn read_input(into: &mut [u8]) -> Result<usize, IoError> {
 /// as the characters they are.
 pub unsafe fn print(stream: i32, bytes: &[u8]) -> Result<(), IoError> {
     unsafe {
-        comptime if target.os == Os.Windows {
+        comptime if target.os == .Windows {
             if windows.console(stream) is Some(console) {
                 windows.turn_on_sequences(console).drop()
                 return windows.print(console, bytes)
@@ -57,7 +56,7 @@ unsafe fn told_size(stream: i32) -> Option<Size> {
 /// Whether a stream is a terminal that goes by escape sequences.
 pub unsafe fn has_sequences(stream: i32) -> bool {
     unsafe {
-        comptime if target.os == Os.Windows {
+        comptime if target.os == .Windows {
             match windows.console(stream) {
                 Some(console) => windows.turn_on_sequences(console),
                 None => false,
@@ -68,18 +67,16 @@ pub unsafe fn has_sequences(stream: i32) -> bool {
     }
 }
 
-@when(target.os != Os.Windows)
+@when(target.os != .Windows)
 pub unsafe fn mode_of(file: i32) -> Result<Mode, IoError> {
-    unsafe {
-        comptime if target.os == Os.Linux { linux.mode_of(file) } else { macos.mode_of(file) }
-    }
+    unsafe { comptime if target.os == .Linux { linux.mode_of(file) } else { macos.mode_of(file) } }
 }
 
 /// It holds at once: what is left to show does not wait for a terminal that a person has stopped.
-@when(target.os != Os.Windows)
+@when(target.os != .Windows)
 pub unsafe fn set_mode(file: i32, mode: &Mode) -> Result<(), IoError> {
     unsafe {
-        comptime if target.os == Os.Linux {
+        comptime if target.os == .Linux {
             linux.set_mode(file, mode)
         } else {
             macos.set_mode(file, mode)
@@ -88,7 +85,7 @@ pub unsafe fn set_mode(file: i32, mode: &Mode) -> Result<(), IoError> {
 }
 
 /// `mode` as `cfmakeraw` has it, but that a line that is printed still starts at the left. A read gives what there is, a byte or more.
-@when(target.os != Os.Windows)
+@when(target.os != .Windows)
 pub fn raw_mode(mode: &Mode) -> Mode {
-    comptime if target.os == Os.Linux { linux.raw_mode(mode) } else { macos.raw_mode(mode) }
+    comptime if target.os == .Linux { linux.raw_mode(mode) } else { macos.raw_mode(mode) }
 }

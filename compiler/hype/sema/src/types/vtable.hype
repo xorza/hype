@@ -1,15 +1,14 @@
 use machine.tests.Checked
 use program.Program
-use program.def.{DefId, DefKind}
+use program.def.DefId
 use program.error.trait_error.{DynWhy, NoDyn}
 use program.goal.self_arg
 use program.names.def_path
 use program.signature.Signature
 use program.trait_ref.{Bound, NO_STATED, StatedBound, TraitRef}
-use program.ty.{Arg, ArgsId, AssocTy, DynTy, TyId, TyKind}
+use program.ty.{Arg, ArgsId, AssocTy, DynTy, TyId}
 use program.used_effect.{is_effect, written_generic_count}
 use program.vtable.{VTable, VTableId}
-use syntax.node.Asyncness
 use types.bounds.{is_self, with_supertraits}
 use types.called.instance_of
 use types.stated.stated_of
@@ -45,7 +44,7 @@ pub fn dyn_assoc_ty(program: &mut Program, dyn_ty: DynTy, assoc: AssocTy) -> Opt
     if stated_ty(program, dyn_ty, assoc.item) is Some(ty) {
         return Some(ty)
     }
-    let ty = program.types.intern(TyKind.Dyn(dyn_ty))
+    let ty = program.types.intern(.Dyn(dyn_ty))
     let trait_ref = dyn_trait_ref(program, ty, dyn_ty)
     let held = Vec.from(program.heap, [StatedBound(trait_ref:, stated: NO_STATED)])
     stated_of(program, held.move(), assoc)
@@ -54,7 +53,7 @@ pub fn dyn_assoc_ty(program: &mut Program, dyn_ty: DynTy, assoc: AssocTy) -> Opt
 /// The trait of `dyn_ty` with `self_ty` for its `Self`.
 pub fn dyn_trait_ref(program: &mut Program, self_ty: TyId, dyn_ty: DynTy) -> TraitRef {
     mut args = Vec<Arg>.new(program.heap)
-    args.push(Arg.Ty(self_ty))
+    args.push(.Ty(self_ty))
     args.push_all(&program.types.args[dyn_ty.args][..trait_arg_count(program, dyn_ty)])
     let args = program.types.args.intern(&args)
     program.trait_ref(dyn_ty.def, args)
@@ -64,7 +63,7 @@ pub fn dyn_trait_ref(program: &mut Program, self_ty: TyId, dyn_ty: DynTy) -> Tra
 /// itself their `Self`: the traits a `dyn` implements. Traits that bound each other in a
 /// circle are reported, and this stops where they are.
 pub fn dyn_traits(program: &mut Program, dyn_ty: DynTy) -> Vec<TraitRef> {
-    let ty = program.types.intern(TyKind.Dyn(dyn_ty))
+    let ty = program.types.intern(.Dyn(dyn_ty))
     let held = Vec.from(program.heap, [dyn_trait_ref(program, ty, dyn_ty)])
     with_supertraits(program, held.move())
 }
@@ -78,7 +77,7 @@ pub fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec<(def: DefId, args:
     mut slots = Vec<(args: ArgsId, def: DefId)>.new(program.heap)
     for held in traits.move() {
         for item in program.members.items_of(held.def) {
-            if program.defs[*item].kind != DefKind.Fn {
+            if program.defs[*item].kind != .Fn {
                 continue
             }
             let signature = trait_signature(program, *item) else { continue }
@@ -128,7 +127,7 @@ fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option<NoDyn> {
     for held in dyn_traits(program, dyn_ty) {
         mut open = Vec<DefId>.new(program.heap)
         for item in program.members.items_of(held.def) {
-            if program.defs[*item].kind == DefKind.AssocType {
+            if program.defs[*item].kind == .AssocType {
                 open.push(*item)
             }
         }
@@ -154,16 +153,16 @@ pub fn has_dyn(program: &mut Program, of: TraitRef) -> bool {
 /// Why a `dyn` that has the trait `def` has no table, where nothing states the types `unstated` of it.
 fn trait_refusal(program: &Program, def: DefId, unstated: &[DefId]) -> Option<NoDyn> {
     if gives_self(program, def) {
-        return Some(NoDyn.SelfGiven(def))
+        return Some(.SelfGiven(def))
     }
     for item in program.members.items_of(def) {
-        if program.defs[*item].kind == DefKind.AssocType {
+        if program.defs[*item].kind == .AssocType {
             if unstated.contains(item) {
-                return Some(NoDyn.AssocType(*item))
+                return Some(.AssocType(*item))
             }
             continue
         }
-        if program.defs[*item].kind != DefKind.Fn {
+        if program.defs[*item].kind != .Fn {
             continue
         }
         let signature = trait_signature(program, *item) else { continue }
@@ -172,15 +171,15 @@ fn trait_refusal(program: &Program, def: DefId, unstated: &[DefId]) -> Option<No
         }
         // What is wrong with its `self` is told where it is declared.
         if signature.has_receiver &&
-                program.types[program.types.lists[signature.params][0]] == TyKind.Error {
+                program.types[program.types.lists[signature.params][0]] == .Error {
             continue
         }
         // An effect's is called with the room of the largest implementation, which are known.
-        if signature.asyncness == Asyncness.Async && !is_effect(program, def) {
-            return Some(NoDyn.Function(def: *item, why: DynWhy.Async))
+        if signature.asyncness == .Async && !is_effect(program, def) {
+            return Some(.Function(def: *item, why: .Async))
         }
         if dyn_why(program, def, *item, signature) is Some(why) {
-            return Some(NoDyn.Function(def: *item, why:))
+            return Some(.Function(def: *item, why:))
         }
     }
     None
@@ -197,7 +196,7 @@ fn gives_self(program: &Program, def: DefId) -> bool {
             return true
         }
         mut stated = program.types.lists[stated.tys].iter()
-        if stated.any(|ty| program.types.holds_param(Arg.Ty(*ty), 0)) {
+        if stated.any(|ty| program.types.holds_param(.Ty(*ty), 0)) {
             return true
         }
     }
@@ -217,15 +216,15 @@ pub fn dyn_why(
     if takes_value(program, signature) {
         None
     } else if written != program.defs.generics[owner].len() {
-        Some(DynWhy.Generic)
+        Some(.Generic)
     } else if written != program.defs.generics[item].len() {
-        Some(DynWhy.Effect)
+        Some(.Effect)
     } else if !signature.has_receiver {
-        Some(DynWhy.NoSelf)
+        Some(.NoSelf)
     } else {
         mut others = params[1..].iter()
-        let is_named = others.any(|ty| names_self(program, Arg.Ty(*ty))) ||
-            names_self(program, Arg.Ty(signature.ret))
+        let is_named = others.any(|ty| names_self(program, .Ty(*ty))) ||
+            names_self(program, .Ty(signature.ret))
         is_named.then(|| DynWhy.SelfType)
     }
 }
@@ -320,7 +319,7 @@ test "a call through a `dyn` finds the function of the type in the slot it count
     }
     mut found = Vec<usize>.new(heap)
     for held in dyn_traits(&mut program, dyn_ty) {
-        let own = program.types.args.intern(&[Arg.Ty(ty)])
+        let own = program.types.args.intern(&[.Ty(ty)])
         for name in &["s", "a", "d"] {
             let def = program.members
                 .items_of(held.def)

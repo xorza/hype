@@ -1,15 +1,14 @@
 //! What Windows is asked for, and does later, again and again.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.marker.Sync
 use core.target
-use core.target.Os
 use platform.kernel32
 use tasks.Stopped
 use tasks.bell.{Bell, wait_outside}
 use tasks.source.Source
-use tasks.task.{Caller, this_task}
+use tasks.task.this_task
 use tasks.worker.Worker
 
 /// It starts with what the system knows it by, an `OVERLAPPED`, and its memory is there until the system is done with it.
@@ -70,7 +69,7 @@ impl Operation {
         unsafe {
             let source = (*at).source
             let left = Source.locked(source, || unsafe {
-                (*at).bell.ring(Caller.Look(worker))
+                (*at).bell.ring(.Look(worker))
                 (*at).left
             })
             if left is Some(end) {

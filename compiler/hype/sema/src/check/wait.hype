@@ -4,9 +4,8 @@ use check.Checker
 use check.call.call
 use check.expect.Expect
 use hir.ExprId
-use program.def.DefKind
 use program.error.SemaError
-use program.error.check_error.{AwaitCallee, AwaitWhy, CheckError}
+use program.error.check_error.{AwaitCallee, AwaitWhy}
 use program.ty.{FnHead, FnTy}
 use resolve.signatures.signature
 use syntax.node.{Asyncness, NodeId}
@@ -23,18 +22,18 @@ local fn await_(checker: &mut Checker, value: NodeId, node: NodeId, expect: Expe
         // A struct's value is written as a call too. One whose callee has an error is reported.
         if !(checker.body.hir.exprs[called] is .Call(..) | .CallFn(..) | .Error) {
             let at = checker.names.at(node)
-            checker.names.error(SemaError.Check(CheckError.AwaitOfValue(at))).drop()
+            checker.names.error(.Check(.AwaitOfValue(at))).drop()
         }
         return checker.error_expr(node)
     }
-    if asyncness == Asyncness.Plain {
+    if asyncness == .Plain {
         let at = checker.names.at(node)
-        checker.names.error(SemaError.Check(CheckError.AwaitOfPlain(callee:, at:))).drop()
+        checker.names.error(.Check(.AwaitOfPlain(callee:, at:))).drop()
         return checker.error_expr(node)
     }
     if refusal(checker) is Some(why) {
         let at = checker.names.at(node)
-        checker.names.error(SemaError.Check(CheckError.AwaitPlace(callee:, why:, at:))).drop()
+        checker.names.error(.Check(.AwaitPlace(callee:, why:, at:))).drop()
         return checker.error_expr(node)
     }
     called
@@ -45,8 +44,8 @@ local fn held_to_await(checker: &mut Checker, called: ExprId, node: NodeId) -> E
     if callee_of(checker, called) is Some((callee:, asyncness: .Async)) {
         let at = checker.names.at(node)
         let error = match refusal(checker) {
-            Some(why) => SemaError.Check(CheckError.AwaitPlace(callee:, why:, at:)),
-            None => SemaError.Check(CheckError.NotAwaited(callee:, at:)),
+            Some(why) => SemaError.Check(.AwaitPlace(callee:, why:, at:)),
+            None => .Check(.NotAwaited(callee:, at:)),
         }
         checker.names.error(error).drop()
         return checker.error_expr(node)
@@ -62,7 +61,7 @@ fn callee_of(
     match checker.body.hir.exprs[called] {
         .Call(callee: def, ..) => {
             let signature = signature(&mut checker.names, def) catch _ { return None }
-            Some((callee: AwaitCallee.Function(def), asyncness: signature.asyncness))
+            Some((callee: .Function(def), asyncness: signature.asyncness))
         },
         .CallFn(callee:, ..) => {
             let ty = checker.ty(callee)
@@ -71,8 +70,7 @@ fn callee_of(
                 _ => ty,
             }
             match checker.kind(ty) {
-                .Fn(FnTy(head: FnHead(asyncness:, ..), ..)) =>
-                    Some((callee: AwaitCallee.Fn, asyncness:)),
+                .Fn(FnTy(head: FnHead(asyncness:, ..), ..)) => Some((callee: .Fn, asyncness:)),
                 _ => None,
             }
         },
@@ -83,15 +81,15 @@ fn callee_of(
 /// Why the code being checked may not wait, where it may not.
 fn refusal(checker: &mut Checker) -> Option<AwaitWhy> {
     if checker.flow.defer_loops is Some(_) {
-        return Some(AwaitWhy.Defer)
+        return Some(.Defer)
     }
     if checker.walk.closure_frames.last() is Some(frame) {
-        return (frame.asyncness == Asyncness.Plain).then(|| AwaitWhy.Closure)
+        return (frame.asyncness == .Plain).then(|| AwaitWhy.Closure)
     }
-    let function = checker.body.function else { return Some(AwaitWhy.Comptime) }
-    if checker.names.program.defs[function].kind != DefKind.Fn {
-        return Some(AwaitWhy.Comptime)
+    let function = checker.body.function else { return Some(.Comptime) }
+    if checker.names.program.defs[function].kind != .Fn {
+        return Some(.Comptime)
     }
     let signature = signature(&mut checker.names, function) catch _ { return None }
-    (signature.asyncness == Asyncness.Plain).then(|| AwaitWhy.Function(function))
+    (signature.asyncness == .Plain).then(|| AwaitWhy.Function(function))
 }

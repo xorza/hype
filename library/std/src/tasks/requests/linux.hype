@@ -1,9 +1,8 @@
 //! A request on Linux is a signal, whose handler ends the wait in the poller.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
 use platform.linux.end_by
 use platform.posix.{SIG_IGN, STOPS}
 use platform.signals.{action_of, set_action, set_handler}

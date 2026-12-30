@@ -7,7 +7,7 @@
 
 use certificate_error.CertificateError
 use enums.SignatureScheme
-use error.{Error, PeerMisbehaved}
+use error.Error
 use msgs.handshake.{CertificateChain, DigitallySignedStruct}
 use server_name.ServerName
 use std.time.Time
@@ -15,7 +15,6 @@ use verification.roots.RootCertStore
 use webpki.algs.Algorithm
 use webpki.end_entity.EndEntityCert
 use webpki.error
-use webpki.verify_cert.KeyUsage
 
 /// Will verify the certificate is valid in the following ways:
 /// - Signed by a trusted `RootCertStore` CA
@@ -39,7 +38,7 @@ pub fn verify_server_cert(
         &anchors,
         intermediates,
         now,
-        KeyUsage.ServerAuth,
+        .ServerAuth,
     ) catch error { fail CertificateError.of(error) }
     cert.verify_is_valid_for_subject_name(server_name) catch error {
         fail CertificateError.of(error)
@@ -68,7 +67,7 @@ pub fn verify_client_cert(
         &anchors,
         &intermediates,
         now,
-        KeyUsage.ClientAuth,
+        .ClientAuth,
     ) catch error { fail CertificateError.of(error) }
     return Ok(())
 }
@@ -104,9 +103,7 @@ pub fn verify_tls12_signature(
     Ok(())
 }
 
-comptime UNADVERTISED: Error = Error.PeerMisbehaved(
-    PeerMisbehaved.SignedHandshakeWithUnadvertisedSigScheme,
-)
+comptime UNADVERTISED: Error = .PeerMisbehaved(.SignedHandshakeWithUnadvertisedSigScheme)
 
 fn refused(error: error.Error) -> Error {
     Error.InvalidCertificate(CertificateError.of(error))
@@ -114,29 +111,29 @@ fn refused(error: error.Error) -> Error {
 
 /// The signatures of a handshake that are taken, as they are offered.
 pub comptime SUPPORTED_VERIFY_SCHEMES: Array<SignatureScheme, 9> = [
-    SignatureScheme.EcdsaNistp384Sha384,
-    SignatureScheme.EcdsaNistp256Sha256,
-    SignatureScheme.Ed25519,
-    SignatureScheme.RsaPssSha512,
-    SignatureScheme.RsaPssSha384,
-    SignatureScheme.RsaPssSha256,
-    SignatureScheme.RsaPkcs1Sha512,
-    SignatureScheme.RsaPkcs1Sha384,
-    SignatureScheme.RsaPkcs1Sha256,
+    .EcdsaNistp384Sha384,
+    .EcdsaNistp256Sha256,
+    .Ed25519,
+    .RsaPssSha512,
+    .RsaPssSha384,
+    .RsaPssSha256,
+    .RsaPkcs1Sha512,
+    .RsaPkcs1Sha384,
+    .RsaPkcs1Sha256,
 ]
 
 /// What verifies a signature of `scheme` in TLS 1.3, where the curve of ECDSA is that which it names.
 fn algorithm_of(scheme: SignatureScheme) -> Option<Algorithm> {
     match scheme {
-        .EcdsaNistp384Sha384 => Some(Algorithm.EcdsaP384Sha384),
-        .EcdsaNistp256Sha256 => Some(Algorithm.EcdsaP256Sha256),
-        .Ed25519 => Some(Algorithm.Ed25519),
-        .RsaPssSha512 => Some(Algorithm.RsaPssSha512),
-        .RsaPssSha384 => Some(Algorithm.RsaPssSha384),
-        .RsaPssSha256 => Some(Algorithm.RsaPssSha256),
-        .RsaPkcs1Sha512 => Some(Algorithm.RsaPkcs1Sha512),
-        .RsaPkcs1Sha384 => Some(Algorithm.RsaPkcs1Sha384),
-        .RsaPkcs1Sha256 => Some(Algorithm.RsaPkcs1Sha256),
+        .EcdsaNistp384Sha384 => Some(.EcdsaP384Sha384),
+        .EcdsaNistp256Sha256 => Some(.EcdsaP256Sha256),
+        .Ed25519 => Some(.Ed25519),
+        .RsaPssSha512 => Some(.RsaPssSha512),
+        .RsaPssSha384 => Some(.RsaPssSha384),
+        .RsaPssSha256 => Some(.RsaPssSha256),
+        .RsaPkcs1Sha512 => Some(.RsaPkcs1Sha512),
+        .RsaPkcs1Sha384 => Some(.RsaPkcs1Sha384),
+        .RsaPkcs1Sha256 => Some(.RsaPkcs1Sha256),
         .Unknown(_) => return None,
     }
 }
@@ -144,26 +141,26 @@ fn algorithm_of(scheme: SignatureScheme) -> Option<Algorithm> {
 /// ECDSA with the same hash and another curve.
 fn of_other_curve(algorithm: Algorithm) -> Option<Algorithm> {
     match algorithm {
-        .EcdsaP384Sha384 => Some(Algorithm.EcdsaP256Sha384),
-        .EcdsaP256Sha256 => Some(Algorithm.EcdsaP384Sha256),
+        .EcdsaP384Sha384 => Some(.EcdsaP256Sha384),
+        .EcdsaP256Sha256 => Some(.EcdsaP384Sha256),
         _ => return None,
     }
 }
 
 /// The signatures that a certificate may have.
 pub comptime SUPPORTED_SIG_ALGS: Array<Algorithm, 14> = [
-    Algorithm.EcdsaP256Sha256,
-    Algorithm.EcdsaP256Sha384,
-    Algorithm.EcdsaP384Sha256,
-    Algorithm.EcdsaP384Sha384,
-    Algorithm.Ed25519,
-    Algorithm.RsaPssSha256,
-    Algorithm.RsaPssSha384,
-    Algorithm.RsaPssSha512,
-    Algorithm.RsaPkcs1Sha256,
-    Algorithm.RsaPkcs1Sha384,
-    Algorithm.RsaPkcs1Sha512,
-    Algorithm.RsaPkcs1Sha256AbsentParams,
-    Algorithm.RsaPkcs1Sha384AbsentParams,
-    Algorithm.RsaPkcs1Sha512AbsentParams,
+    .EcdsaP256Sha256,
+    .EcdsaP256Sha384,
+    .EcdsaP384Sha256,
+    .EcdsaP384Sha384,
+    .Ed25519,
+    .RsaPssSha256,
+    .RsaPssSha384,
+    .RsaPssSha512,
+    .RsaPkcs1Sha256,
+    .RsaPkcs1Sha384,
+    .RsaPkcs1Sha512,
+    .RsaPkcs1Sha256AbsentParams,
+    .RsaPkcs1Sha384AbsentParams,
+    .RsaPkcs1Sha512AbsentParams,
 ]

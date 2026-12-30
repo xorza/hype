@@ -7,18 +7,18 @@ use ide.actions.ACTION_KINDS
 use protocol.action_kind
 use serial.encode.Encode
 use serial.json.value.Json
-use serial.name.{JsonNames, JsonOmit, Spelling}
+use serial.name.{JsonNames, JsonOmit}
 
 /// An `InitializeResult`.
 @derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 pub struct Introduction { capabilities: ServerCapabilities, server_info: ServerInfo }
 
 @derive(Encode)
 struct ServerInfo { name: &Str }
 
 @derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 struct ServerCapabilities {
     position_encoding: &Str,
     text_document_sync: TextDocumentSyncOptions = TextDocumentSyncOptions(),
@@ -42,15 +42,15 @@ struct ServerCapabilities {
 
 /// Files are told of as they open and close, and a change brings the whole text.
 @derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 struct TextDocumentSyncOptions { open_close: bool = true, change: u8 = 1, save: bool = true }
 
 @derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 struct CodeActionOptions { code_action_kinds: Vec<&Str>, resolve_provider: bool = true }
 
 @derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 struct TriggerOptions { trigger_characters: &[&Str] }
 
 impl Introduction {
@@ -62,7 +62,7 @@ impl Introduction {
         }
         let rename = if client.prepares_renames {
             mut options = OrderedMap<String, Json>.new(heap)
-            options.insert(String.from(heap, "prepareProvider"), Json.Bool(true)).drop()
+            options.insert(String.from(heap, "prepareProvider"), .Bool(true)).drop()
             Json.Object(options.move())
         } else {
             Json.Bool(true)
@@ -88,14 +88,14 @@ impl Introduction {
 pub struct RegistrationParams { registrations: Array<Registration, 1> }
 
 @derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 struct Registration { id: &Str, method: &Str, register_options: WatchOptions }
 
 @derive(Encode)
 struct WatchOptions { watchers: Array<Watcher, 2> }
 
 @derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 struct Watcher { glob_pattern: &Str }
 
 pub comptime FILE_WATCH: RegistrationParams = RegistrationParams(

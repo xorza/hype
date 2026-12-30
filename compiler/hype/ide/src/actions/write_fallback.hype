@@ -3,9 +3,8 @@
 use actions.asked.Asked
 use actions.form.{Rewritten, TestForm}
 use actions.rewrite.Rewrite
-use actions.slot.Slot
 use sema.code.tested.{Fallible, Matched, two_arms}
-use syntax.node.{Node, NodeId}
+use syntax.node.NodeId
 
 pub fn write_fallback(asked: &Asked, of: Fallible, rewrite: &mut Rewrite) -> Option<()> {
     let form = TestForm.new(asked, |node| node is .Match(..))?
@@ -19,12 +18,10 @@ pub fn write_fallback(asked: &Asked, of: Fallible, rewrite: &mut Rewrite) -> Opt
             (value: ast.list(scrutinees)[0], first: ast.list(arms)[0], second: ast.list(arms)[1]),
         _ => return None,
     }
-    let is_present = |nth: usize, matched: Matched| {
-        matched == Matched.Variant(nth:, is_whole: true)
-    }
+    let is_present = |nth: usize, matched: Matched| { matched == .Variant(nth:, is_whole: true) }
     let (absent:, arm:, is_rest:) =
         if arms.first.gives_bound && is_present(0, arms.first.test.matched) {
-            (absent: second, arm: arms.second, is_rest: arms.second.test.matched == Matched.Any)
+            (absent: second, arm: arms.second, is_rest: arms.second.test.matched == .Any)
         } else if arms.second.gives_bound && is_present(0, arms.second.test.matched) {
             (absent: first, arm: arms.first, is_rest: false)
         } else {
@@ -38,15 +35,15 @@ pub fn write_fallback(asked: &Asked, of: Fallible, rewrite: &mut Rewrite) -> Opt
         _ => return None,
     }
     mut written = Rewritten.new(&form)
-    written.value(value, Slot.Tried)
-    if of == Fallible.OptionTy {
+    written.value(value, .Tried)
+    if of == .OptionTy {
         written.text(" else ")
         if arm.gives_nothing {
             written.block(last)
         } else {
-            written.value(last, Slot.Fallback)
+            written.value(last, .Fallback)
         }
-        written.move().put(Node.Else(value:, otherwise: last), rewrite)
+        written.move().put(.Else(value:, otherwise: last), rewrite)
         return Some(())
     }
     written.text(" catch ")
@@ -57,7 +54,7 @@ pub fn write_fallback(asked: &Asked, of: Fallible, rewrite: &mut Rewrite) -> Opt
     }
     written.text(" ")
     written.block(last)
-    written.move().put(Node.Catch(value:, name: None, handler: last), rewrite)
+    written.move().put(.Catch(value:, name: None, handler: last), rewrite)
     Some(())
 }
 
@@ -65,7 +62,7 @@ pub fn write_fallback(asked: &Asked, of: Fallible, rewrite: &mut Rewrite) -> Opt
 fn error_of(form: &TestForm, pattern: NodeId) -> Option<NodeId> {
     let ast = form.ast()
     match ast.node(pattern) {
-        .Call(args:, ..) if args.len() == 1 && ast.node(ast.list(args)[0]) == Node.Name =>
+        .Call(args:, ..) if args.len() == 1 && ast.node(ast.list(args)[0]) == .Name =>
             Some(ast.list(args)[0]),
         _ => None,
     }

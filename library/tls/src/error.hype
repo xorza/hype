@@ -250,28 +250,27 @@ impl From<CertificateError> for Error {
 /// What the peer is told of a message that cannot be read.
 pub fn alert_of_message(error: InvalidMessage) -> AlertDescription {
     match error {
-        .PreSharedKeyIsNotFinalExtension | .DuplicateExtension(_) =>
-            AlertDescription.IllegalParameter,
-        .UnknownHelloRetryRequestExtension => AlertDescription.UnsupportedExtension,
-        _ => AlertDescription.DecodeError,
+        .PreSharedKeyIsNotFinalExtension | .DuplicateExtension(_) => .IllegalParameter,
+        .UnknownHelloRetryRequestExtension => .UnsupportedExtension,
+        _ => .DecodeError,
     }
 }
 
 /// What the peer is told of its certificate.
 pub fn alert_of_certificate(error: CertificateError) -> AlertDescription {
     match error {
-        .BadEncoding | .NotValidForName => AlertDescription.BadCertificate,
+        .BadEncoding | .NotValidForName => .BadCertificate,
         // RFC 5246/RFC 8446
         // certificate_expired
         //  A certificate has expired or **is not currently valid**.
-        .Expired(_) | .NotValidYet(_) => AlertDescription.CertificateExpired,
-        .Revoked => AlertDescription.CertificateRevoked,
-        .UnknownIssuer => AlertDescription.UnknownCa,
+        .Expired(_) | .NotValidYet(_) => .CertificateExpired,
+        .Revoked => .CertificateRevoked,
+        .UnknownIssuer => .UnknownCa,
         .BadSignature |
         .UnsupportedSignatureAlgorithm |
-        .UnsupportedSignatureAlgorithmForPublicKey => AlertDescription.DecryptError,
-        .InvalidPurpose => AlertDescription.UnsupportedCertificate,
-        .Other(_) | .System(_) => AlertDescription.CertificateUnknown,
+        .UnsupportedSignatureAlgorithmForPublicKey => .DecryptError,
+        .InvalidPurpose => .UnsupportedCertificate,
+        .Other(_) | .System(_) => .CertificateUnknown,
     }
 }
 

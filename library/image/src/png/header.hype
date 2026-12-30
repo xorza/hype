@@ -45,16 +45,16 @@ impl Header {
         let depth = data[8]
         let kind = match data[9] {
             0 => Kind.Gray,
-            2 => Kind.Rgb,
-            3 => Kind.Palette,
-            4 => Kind.GrayAlpha,
-            6 => Kind.Rgba,
+            2 => .Rgb,
+            3 => .Palette,
+            4 => .GrayAlpha,
+            6 => .Rgba,
             _ => return None,
         }
         let is_depth = match depth {
-            1 | 2 | 4 => kind == Kind.Gray || kind == Kind.Palette,
+            1 | 2 | 4 => kind == .Gray || kind == .Palette,
             8 => true,
-            16 => kind != Kind.Palette,
+            16 => kind != .Palette,
             _ => false,
         }
         if !is_depth || data[10] != 0 || data[11] != 0 || data[12] > 1 {

@@ -5,18 +5,15 @@ use core.cmp.max
 use program.Program
 use program.adt.{adt_fields, option_inner, variant_field_index, variants_of}
 use program.def.DefId
-use program.error.SemaError
-use program.error.instance_error.InstanceError
-use program.lang.LangItem
 use program.layouts.{Laid, Lies, Slot}
 use program.marker.is_c_layout
 use program.second_word.SecondWord
-use program.ty.{ClosureTy, TyId, TyKind}
-use syntax.number_type.{BitWidth, IntType, Signedness, U8}
+use program.ty.{ClosureTy, TyId}
+use syntax.number_type.{BitWidth, IntType, U8}
 use types.frame.room
 use types.ownership.is_unsized
 use value.layout.{BOOL, CHAR, EMPTY, Layout, POINTER, WIDE_POINTER}
-use value.scalar.{Repr, Scalar}
+use value.scalar.Repr
 use value.spare.{OF_ADDRESS, Spare, most}
 use value.tag.{HiddenTag, Tag}
 
@@ -28,26 +25,26 @@ export fn known_layout(program: &Program, ty: TyId) -> Layout {
 /// How a value of a type in a checked body is held.
 export fn repr(program: &Program, ty: TyId) -> Repr {
     match program.types[ty] {
-        .Bool => Repr.Scalar(Scalar.Bool),
-        .Char => Repr.Scalar(Scalar.Char),
-        .Int(ty) => Repr.Scalar(Scalar.Int(ty)),
-        .Float(ty) => Repr.Scalar(Scalar.Float(ty)),
-        .Unit | .NeverTy => Repr.Scalar(Scalar.Unit),
+        .Bool => .Scalar(.Bool),
+        .Char => .Scalar(.Char),
+        .Int(ty) => .Scalar(.Int(ty)),
+        .Float(ty) => .Scalar(.Float(ty)),
+        .Unit | .NeverTy => .Scalar(.Unit),
         // One that is an address, or 0 for its other variant, as C has a pointer that may be null.
-        .Adt(..) if is_address(known(program, ty).laid) => Repr.Scalar(Scalar.Pointer),
+        .Adt(..) if is_address(known(program, ty).laid) => .Scalar(.Pointer),
         // A closure's value is held in memory however small, so a function called
         // through a table is given where it is.
-        .Adt(..) | .Tuple(..) | .ArrayTy(..) | .Closure(..) => Repr.Aggregate,
+        .Adt(..) | .Tuple(..) | .ArrayTy(..) | .Closure(..) => .Aggregate,
         // The second word of an address of a `dyn` or a `fn`, and of a `fn` held by
         // value, is its table: in the interpreter the table's id, and its address in an
         // executable.
         .Ref(pointee:, ..) | .Ptr(pointee:, ..) => if is_unsized(program, pointee) {
-            Repr.Pair(first: Scalar.Pointer, second: Scalar.Int(IntType.Usize))
+            Repr.Pair(first: .Pointer, second: .Int(.Usize))
         } else {
-            Repr.Scalar(Scalar.Pointer)
+            Repr.Scalar(.Pointer)
         },
-        .Fn(..) => Repr.Pair(first: Scalar.Pointer, second: Scalar.Int(IntType.Usize)),
-        .ExternFn(..) => Repr.Scalar(Scalar.Pointer),
+        .Fn(..) => .Pair(first: .Pointer, second: .Int(.Usize)),
+        .ExternFn(..) => .Scalar(.Pointer),
         .StrTy | .Slice(..) | .Dyn(..) =>
             panic("a `Str`, a slice and a `dyn` are reached through an address alone"),
         .Param(..) | .Assoc(..) | .Infer(..) | .Error =>
@@ -114,16 +111,14 @@ pub fn position_ty(program: &Program, ty: TyId) -> TyId {
 
 /// The type of an integer of 8, 16, 32 or 64 bits or of a word.
 export fn int_ty(program: &Program, ty: IntType) -> TyId {
-    program.types.get(&TyKind.Int(ty)) else {
-        panic("each such type is interned as the check starts")
-    }
+    program.types.get(&.Int(ty)) else { panic("each such type is interned as the check starts") }
 }
 
 /// The integer that numbers the variants of an enum, `ty`: the narrowest of 8, 16 and 32 bits.
 export fn position(program: &Program, ty: TyId) -> IntType {
     let count = variants_of(program, ty).len()
     let bits = if count <= 1 << 8 { 8_u64 } else if count <= 1 << 16 { 16 } else { 32 }
-    IntType.Bits(signedness: Signedness.Unsigned, width: BitWidth.new(bits) else {
+    IntType.Bits(signedness: .Unsigned, width: BitWidth.new(bits) else {
         panic("8, 16 and 32 bits are widths")
     })
 }
@@ -159,9 +154,9 @@ fn spare(program: &Program, ty: TyId) -> Option<Spare> {
     match program.types[ty] {
         .Adt(..) | .Tuple(_) | .Closure(..) => known(program, ty).laid.spare,
         .ArrayTy(elem:, ..) if array_len(program, ty) != Some(0) => spare(program, elem),
-        .Bool => Spare.of(Scalar.Bool),
-        .Char => Spare.of(Scalar.Char),
-        .Int(ty) => Spare.of(Scalar.Int(ty)),
+        .Bool => Spare.of(.Bool),
+        .Char => Spare.of(.Char),
+        .Int(ty) => Spare.of(.Int(ty)),
         // The first word of one of two is an address too.
         .Ref(..) | .Ptr(..) | .Fn(..) | .ExternFn(..) => Some(OF_ADDRESS),
         _ => None,
@@ -198,14 +193,14 @@ export fn array_len(program: &Program, ty: TyId) -> Option<u64> {
 /// What the second word of a pointer to a value of `ty`, a type that states no size, is.
 export fn second_word(program: &Program, ty: TyId) -> SecondWord {
     match program.types[ty] {
-        .StrTy => SecondWord.Count(Layout(size: 1, align: 1)),
+        .StrTy => .Count(Layout(size: 1, align: 1)),
         .Slice(elem) => {
             let layout = layout(program, elem)
             SecondWord.Count(layout else {
                 panic("a value of a slice of a body that runs is laid out")
             })
         },
-        .Dyn(..) | .Fn(..) => SecondWord.Table,
+        .Dyn(..) | .Fn(..) => .Table,
         _ => panic("a pointer to a value of a size is one word"),
     }
 }
@@ -216,7 +211,7 @@ export fn elem(program: &Program, ty: TyId) -> TyId {
         .ArrayTy(elem:, ..) | .Slice(elem) => elem,
         // The body of a range of a text reads a byte of it.
         .StrTy => {
-            let byte = program.types.get(&TyKind.Int(U8))
+            let byte = program.types.get(&.Int(U8))
             byte else { panic("the check of a program interns it first") }
         },
         _ => panic("only an array, a slice or a `Str` is indexed"),
@@ -226,10 +221,10 @@ export fn elem(program: &Program, ty: TyId) -> TyId {
 /// The type of a range of an array, a slice or a `Str`, `ty`, once a place that ranges over
 /// it is interned.
 export fn range_ty(program: &Program, ty: TyId) -> TyId {
-    if program.types[ty] == TyKind.StrTy {
+    if program.types[ty] == .StrTy {
         return ty
     }
-    let slice = program.types.get(&TyKind.Slice(elem(program, ty)))
+    let slice = program.types.get(&.Slice(elem(program, ty)))
     slice else { panic("a slice a place ranges over is interned") }
 }
 
@@ -240,23 +235,23 @@ export fn range_ty(program: &Program, ty: TyId) -> TyId {
 pub fn lay_out(program: &mut Program, ty: TyId, fields: Run) -> Lies {
     mut offsets = Vec<u64>.new(program.heap)
     if parts_of(program, ty, fields, &mut offsets) is Some(Parts(layout:, spare:, tag:)) {
-        return Lies.At(program.layouts.push_laid(ty, layout, &offsets, spare, tag))
+        return .At(program.layouts.push_laid(ty, layout, &offsets, spare, tag))
     }
     for nth in fields {
         let field = program.layouts.field_ty(nth)
         if layout(program, field) is None && has_reported(program, field) {
             program.assert_reported().drop()
-            return Lies.Nowhere
+            return .Nowhere
         }
     }
     // One with arguments is told of where a body uses it: its declaration is not at fault.
     match program.types[ty] {
         .Adt(def:, args:) if program.types.args[args].is_empty() => {
             let at = program.def_location(def)
-            program.report(SemaError.Instance(InstanceError.TooLarge(at))).drop()
+            program.report(.Instance(.TooLarge(at))).drop()
             Lies.Nowhere
         },
-        _ => Lies.TooLarge,
+        _ => .TooLarge,
     }
 }
 
@@ -270,7 +265,7 @@ fn parts_of(program: &Program, ty: TyId, fields: Run, offsets: &mut Vec<u64>) ->
                 _ => lay_out_enum(program, ty, fields, offsets)?,
             }
             // Another thread may write a `Shared` while a tag is read.
-            let is_shared = program.lang.get(LangItem.Shared) == Some(def)
+            let is_shared = program.lang.get(.Shared) == Some(def)
             Parts(
                 layout: parts.layout,
                 spare: if is_shared { None } else { parts.spare },
@@ -373,21 +368,21 @@ fn lay_out_enum(program: &Program, ty: TyId, fields: Run, offsets: &mut Vec<u64>
         let others = u64.from(variant_count - 1)
         if tag.spare.count >= others {
             return Some(
-                Parts(layout: payload, spare: tag.spare.past(others), tag: Some(Tag.Hidden(tag))),
+                Parts(layout: payload, spare: tag.spare.past(others), tag: Some(.Hidden(tag))),
             )
         }
     }
     let ty = position(program, ty)
     let (layout:, offset:) = payload.extend(Layout.int(ty))?
-    let spare = Spare.of_position(Scalar.Int(ty), u64.from(variant_count))
+    let spare = Spare.of_position(.Int(ty), u64.from(variant_count))
         .map(|spare| spare.moved(offset))
-    Some(Parts(layout:, spare:, tag: Some(Tag.Stated(ty:, offset:))))
+    Some(Parts(layout:, spare:, tag: Some(.Stated(ty:, offset:))))
 }
 
 /// Whether an enum is one address, a number of which is its other variant.
 fn is_address(laid: &Laid) -> bool {
     match laid.tag {
-        Some(.Hidden(tag)) => tag.spare.scalar == Scalar.Pointer && laid.layout == POINTER,
+        Some(.Hidden(tag)) => tag.spare.scalar == .Pointer && laid.layout == POINTER,
         _ => false,
     }
 }

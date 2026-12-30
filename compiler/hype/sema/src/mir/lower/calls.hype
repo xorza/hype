@@ -1,7 +1,7 @@
 //! Calls.
 
 use hir.ExprId
-use mir.{Callee, Operand, Place, Rvalue, Terminator}
+use mir.{Callee, Operand, Place}
 use mir.lower.{Dest, Lowerer}
 use mir.lower.asserts.{lower_assert, lower_panic}
 use mir.lower.intrinsics.{behind, lower_intrinsic}
@@ -11,7 +11,6 @@ use program.def.DefId
 use program.intrinsic.Intrinsic
 use program.ty.ArgsId
 use syntax.node.NodeId
-use value.Value
 use value.panic_kind.PanicKind
 
 /// A call of an item, or what the compiler does in its place.
@@ -32,7 +31,7 @@ local fn lower_call(
         Some(Ok(intrinsic)) => Some(intrinsic),
         _ => None,
     }
-    if intrinsic == Some(Intrinsic.Assert) {
+    if intrinsic == Some(.Assert) {
         lower_assert(lowerer, heap, args[0], expr)
         lowerer.write_unit(dest, expr)
         return
@@ -46,21 +45,21 @@ local fn lower_call(
     }
     let ends = match intrinsic {
         Some(.OutOfMemory) => Some(PanicKind.OutOfMemory),
-        Some(.Unreachable) => Some(PanicKind.Unreachable),
-        Some(.NotImplemented) => Some(PanicKind.NotImplemented),
-        Some(.PanicEnd) => Some(PanicKind.Message),
+        Some(.Unreachable) => Some(.Unreachable),
+        Some(.NotImplemented) => Some(.NotImplemented),
+        Some(.PanicEnd) => Some(.Message),
         _ => None,
     }
     if ends is Some(kind) {
         lowerer.operand_stack.truncate(mark)
         let next = lowerer.builder.block()
-        let cond = Operand.Const(lowerer.program.types.values.intern(Value.Bool(false)))
-        lowerer.builder.end(Terminator.Assert(cond:, kind:, next:), node)
+        let cond = Operand.Const(lowerer.program.types.values.intern(.Bool(false)))
+        lowerer.builder.end(.Assert(cond:, kind:, next:), node)
         lowerer.builder.enter(next)
         // Nothing goes on after a panic, so nothing reads the value it is not.
         lowerer.builder.stop(node)
     } else {
-        if intrinsic == Some(Intrinsic.Panic) {
+        if intrinsic == Some(.Panic) {
             let message = lowerer.operand_stack[mark]
             lowerer.operand_stack.truncate(mark)
             let dest = lowerer.place_of(dest, expr)
@@ -100,7 +99,7 @@ fn lower_unit_call(
             let pointer = items[0]
             let value = items[1]
             let to = behind(lowerer, pointer, node)
-            lowerer.builder.push(to, Rvalue.Use(value), node)
+            lowerer.builder.push(to, .Use(value), node)
         },
         .Forget => {
             let value = lowerer.operand_stack[mark]
@@ -138,9 +137,9 @@ local fn lower_call_fn(
     let dest = lowerer.place_of(dest, expr)
     let callee = match lowerer.program.types[lowerer.ty(callee)] {
         .Fn(fn_ty) => Callee.Fn(fn_ty),
-        .ExternFn(params:, ret:) => Callee.Pointer(params:, ret:),
+        .ExternFn(params:, ret:) => .Pointer(params:, ret:),
         .Ref(pointee:, ..) => match lowerer.program.types[pointee] {
-            .Fn(fn_ty) => Callee.Fn(fn_ty),
+            .Fn(fn_ty) => .Fn(fn_ty),
             _ => panic("another type is called through no `fn`"),
         },
         _ => panic("another type is called through no `fn`"),
@@ -160,6 +159,6 @@ local fn call_item(
     dest: Place,
     node: NodeId,
 ) {
-    lowerer.builder.call(Callee.Item(def:, args:), &lowerer.operand_stack[mark..], dest, node)
+    lowerer.builder.call(.Item(def:, args:), &lowerer.operand_stack[mark..], dest, node)
     lowerer.operand_stack.truncate(mark)
 }

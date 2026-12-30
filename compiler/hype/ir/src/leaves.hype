@@ -8,7 +8,7 @@ use sema.program.Program
 use sema.program.adt.{field_count, is_enum, variant_fields, variants_of}
 use sema.program.ty.TyId
 use sema.types.layouts.{array_len, field_slot, repr, stride, tag, variant_field_slot}
-use sema.value.scalar.{PAIR_SECOND, Repr, Scalar}
+use sema.value.scalar.{PAIR_SECOND, Scalar}
 use syntax.node.Linkage
 use vectors.vectors
 
@@ -72,7 +72,7 @@ impl Leaves {
         ty: TyId,
     ) -> Passed {
         match linkage {
-            .Extern if repr(program, ty) == Repr.Aggregate => self.passed_to_c(program, way, ty),
+            .Extern if repr(program, ty) == .Aggregate => self.passed_to_c(program, way, ty),
             _ => self.passed_to_own(program, ty),
         }
     }
@@ -95,11 +95,11 @@ impl Leaves {
     /// function called through a table is given it where it is.
     fn passed_to_own(self: &mut Self, program: &Program, ty: TyId) -> Passed {
         if program.types[ty] is .Closure(..) {
-            return Passed.ByAddress
+            return .ByAddress
         }
         match self.of(program, ty) {
-            Some(run) if run.len() <= PASSED_MAX => Passed.Apart(run),
-            _ => Passed.ByAddress,
+            Some(run) if run.len() <= PASSED_MAX => .Apart(run),
+            _ => .ByAddress,
         }
     }
 
@@ -109,7 +109,7 @@ impl Leaves {
         if is_enum(program, ty) {
             // One that is hidden is in a scalar of the variant that holds it.
             if tag(program, ty) is .Stated(ty: stated, offset: at) &&
-                    !self.add_scalar(Scalar.Int(stated), offset + at, start) {
+                    !self.add_scalar(.Int(stated), offset + at, start) {
                 return false
             }
             for variant in 0..variants_of(program, ty).len() {
@@ -255,10 +255,10 @@ fn taken_apart(of: &Checked, name: &Str, held: Held, expected: &[Leaf]) {
         for _ in 0..2_u32 {
             match leaves.of(program, ty) {
                 Some(run) => assert(&leaves.list[run.start()..run.end()] == expected),
-                None => assert(held == Held.InMemory),
+                None => assert(held == .InMemory),
             }
         }
-        assert((leaves.passed_to_own(program, ty) is .Apart(..)) == (held == Held.Apart))
+        assert((leaves.passed_to_own(program, ty) is .Apart(..)) == (held == .Apart))
         return
     }
     panic("the program has `${name}`")
@@ -266,49 +266,49 @@ fn taken_apart(of: &Checked, name: &Str, held: Held, expected: &[Leaf]) {
 
 test "a type is taken apart into its scalars" fn(heap: Heap) {
     let of = Checked.new(heap, TYPES)
-    let tag = leaf(0, Access.U8)
+    let tag = leaf(0, .U8)
     // An `i9` lies in two bytes.
-    taken_apart(&of, "number", Held.Apart, &[leaf(0, Access.I16)])
-    taken_apart(&of, "nothing", Held.Apart, &[])
-    taken_apart(&of, "empty", Held.Apart, &[])
-    taken_apart(&of, "text", Held.Apart, &[leaf(0, Access.Word), leaf(8, Access.Word)])
-    let pair = [leaf(8, Access.U8), leaf(0, Access.Word)]
-    taken_apart(&of, "pair", Held.Apart, &pair)
+    taken_apart(&of, "number", .Apart, &[leaf(0, .I16)])
+    taken_apart(&of, "nothing", .Apart, &[])
+    taken_apart(&of, "empty", .Apart, &[])
+    taken_apart(&of, "text", .Apart, &[leaf(0, .Word), leaf(8, .Word)])
+    let pair = [leaf(8, .U8), leaf(0, .Word)]
+    taken_apart(&of, "pair", .Apart, &pair)
     // Six: more than are passed apart. `b`, of the smallest alignment, lies last.
     let wide = [
-        leaf(8, Access.U8),
-        leaf(0, Access.Word),
-        leaf(32, Access.F32),
-        leaf(36, Access.U32),
-        leaf(16, Access.Word),
-        leaf(24, Access.Word),
+        leaf(8, .U8),
+        leaf(0, .Word),
+        leaf(32, .F32),
+        leaf(36, .U32),
+        leaf(16, .Word),
+        leaf(24, .Word),
     ]
-    taken_apart(&of, "wide", Held.ByAddress, &wide)
+    taken_apart(&of, "wide", .ByAddress, &wide)
     mut numbers = [tag, tag, tag, tag, tag, tag, tag, tag]
     for nth in 0..numbers.len() {
-        numbers[nth] = leaf(2 * u64.from(nth), Access.U16)
+        numbers[nth] = leaf(2 * u64.from(nth), .U16)
     }
-    taken_apart(&of, "four", Held.Apart, &numbers[..4])
-    taken_apart(&of, "eight", Held.ByAddress, &numbers)
-    taken_apart(&of, "nine", Held.InMemory, &[])
-    taken_apart(&of, "many", Held.Apart, &[])
+    taken_apart(&of, "four", .Apart, &numbers[..4])
+    taken_apart(&of, "eight", .ByAddress, &numbers)
+    taken_apart(&of, "nine", .InMemory, &[])
+    taken_apart(&of, "many", .Apart, &[])
 
-    taken_apart(&of, "bare", Held.Apart, &[tag])
+    taken_apart(&of, "bare", .Apart, &[tag])
     // The variants' first fields are one leaf, and the tag is past the longest: 2 and 1 bytes.
-    let apart = [leaf(3, Access.U8), leaf(0, Access.I16), leaf(2, Access.U8)]
-    taken_apart(&of, "apart", Held.Apart, &apart)
+    let apart = [leaf(3, .U8), leaf(0, .I16), leaf(2, .U8)]
+    taken_apart(&of, "apart", .Apart, &apart)
     // What is held there differs, so it is the bytes.
-    taken_apart(&of, "alike", Held.Apart, &[leaf(8, Access.U8), leaf(0, Access.Word)])
-    let mixed = [leaf(5, Access.U8), leaf(4, Access.U8), leaf(0, Access.U32)]
-    taken_apart(&of, "mixed", Held.Apart, &mixed)
+    taken_apart(&of, "alike", .Apart, &[leaf(8, .U8), leaf(0, .Word)])
+    let mixed = [leaf(5, .U8), leaf(4, .U8), leaf(0, .U32)]
+    taken_apart(&of, "mixed", .Apart, &mixed)
     // An address is never zero alone, so three variants have a tag of their own, and a `bool` has
     // numbers for two others.
-    let hidden = [leaf(10, Access.U8), leaf(8, Access.U16), leaf(0, Access.Word)]
-    taken_apart(&of, "hidden", Held.Apart, &hidden)
-    taken_apart(&of, "most", Held.Apart, &[leaf(0, Access.Word), leaf(8, Access.U8)])
+    let hidden = [leaf(10, .U8), leaf(8, .U16), leaf(0, .Word)]
+    taken_apart(&of, "hidden", .Apart, &hidden)
+    taken_apart(&of, "most", .Apart, &[leaf(0, .Word), leaf(8, .U8)])
     // One variant's 8 bytes lie on two fields of 4 of the other.
-    taken_apart(&of, "in_part", Held.InMemory, &[])
-    taken_apart(&of, "holds", Held.InMemory, &[])
+    taken_apart(&of, "in_part", .InMemory, &[])
+    taken_apart(&of, "holds", .InMemory, &[])
     // However small, a closure is where it is.
-    taken_apart(&of, "{closure#0}", Held.ByAddress, &[leaf(0, Access.Word)])
+    taken_apart(&of, "{closure#0}", .ByAddress, &[leaf(0, .Word)])
 }

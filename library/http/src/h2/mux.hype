@@ -10,7 +10,7 @@ use core.sync.Atomic
 use end.End
 use error.HttpError
 use h2.frame.{HEADER_LENGTH, PAYLOAD_MAX}
-use h2.session.{Awaited, Role, Session}
+use h2.session.{Role, Session}
 use headers.Headers
 use input.Input
 use length.Length
@@ -22,7 +22,6 @@ use std.clock.{Clock, Duration, Instant}
 use std.monitor.Monitor
 use std.net.Net
 use std.net.address.Address
-use std.net.net_error.NetError
 use std.random.Random
 use std.tasks.Tasks
 use transport.Transport
@@ -59,7 +58,7 @@ impl Mux {
     ) -> Mux from (transport, end) {
         let role = match end {
             .Client(_) => Role.Client,
-            .Server(..) => Role.Server,
+            .Server(..) => .Server,
         }
         let reading = Channel<Input>.new(heap, 1)
         reading.try_send(Input.new(heap, ROOM)).drop()
@@ -104,7 +103,7 @@ impl Mux {
             let heard = Tasks.timeout(now, async || self.hear_all(&mut input).await()).await()
             self.reading.try_send(input.move()).drop()
             if heard is Err(.Net(.Stopped)) {
-                fail HttpError.Net(NetError.Stopped)
+                fail .Net(.Stopped)
             }
         }
         Ok(self.session.look(|session| session.is_open()))
@@ -178,7 +177,7 @@ impl Mux {
         loop {
             let awaited = self.session.wait(|session| {
                 let awaited = session.awaited()
-                if awaited == Awaited.Any { None } else { Some(awaited) }
+                if awaited == .Any { None } else { Some(awaited) }
             }).await() catch _ { return }
             let time = match awaited {
                 .Nothing => return,
@@ -190,7 +189,7 @@ impl Mux {
                     None
                 } else {
                     Some(())
-                }).await() catch _ { fail HttpError.Net(NetError.Stopped) }
+                }).await() catch _ { fail .Net(.Stopped) }
                 Ok(())
             }).await()
             changed catch error {
@@ -375,9 +374,7 @@ impl Mux {
             Ok(result) => Some(result.move()),
             Err(_) => None,
         }
-        let input = left.move() catch _ {
-            return taken.move() else { fail HttpError.Net(NetError.Stopped) }
-        }
+        let input = left.move() catch _ { return taken.move() else { fail .Net(.Stopped) } }
         mut input = input.move()
         let result = match taken.move() {
             Some(result) => result.move(),
@@ -407,7 +404,7 @@ impl Mux {
             return result.move()
         }
         // Where the connection has ended that is what it gives, unless this task is stopped.
-        self.session.lock(|session| take(session)) else { fail HttpError.Net(NetError.Stopped) }
+        self.session.lock(|session| take(session)) else { fail .Net(.Stopped) }
     }
 
     /// Reads until it is stopped, or the connection ends.
@@ -424,7 +421,7 @@ impl Mux {
             other => other,
         }
         let count = result catch error {
-            if error != HttpError.Net(NetError.Stopped) {
+            if error != .Net(.Stopped) {
                 self.session.lock(|session| session.break_off(error))
             }
             fail error
@@ -466,7 +463,7 @@ impl Mux {
     ) -> Result<R, HttpError> {
         Ok(self.write_by(put.move()).await() catch error {
             // What is of the wrong length was not put out.
-            if error == HttpError.BodyLength {
+            if error == .BodyLength {
                 fail error
             }
             fail self.gave_up_on(place, error)
@@ -489,7 +486,7 @@ impl Mux {
         let written = self.write_out(&mut outgoing).await()
         self.writing.try_send(outgoing.move()).drop()
         written catch error {
-            self.session.lock(|session| if error == HttpError.Net(NetError.Stopped) {
+            self.session.lock(|session| if error == .Net(.Stopped) {
                 session.leave()
             } else {
                 session.break_off(error)

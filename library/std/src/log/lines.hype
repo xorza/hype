@@ -75,7 +75,7 @@ impl LogForm for Bare {
 }
 
 test "a line after one that was torn stands on its own" fn(heap: Heap) {
-    let lines = Lines.new(Level.Info, &Bare())
+    let lines = Lines.new(.Info, &Bare())
     mut disk = String.new(heap)
     // How much more it holds.
     mut room = 0_usize
@@ -92,14 +92,14 @@ test "a line after one that was torn stands on its own" fn(heap: Heap) {
     ]
     for (text:, room: has) in &steps {
         room = *has
-        let record = Record(level: Level.Info, text:, fields: &none)
+        let record = Record(level: .Info, text:, fields: &none)
         lines.write(&record, |bytes| {
             writes += 1
-            let whole = Str.from_bytes(bytes) else { fail IoError.NotUtf8 }
+            let whole = Str.from_bytes(bytes) else { fail .NotUtf8 }
             if whole.len() > room {
                 disk.append(&whole[..room])
                 room = 0
-                fail IoError.NoSpace
+                fail .NoSpace
             }
             room -= whole.len()
             disk.append(whole)
@@ -116,12 +116,12 @@ test "nothing follows a piece that could not be written" fn(heap: Heap) {
         long.append("abc")
     }
     let none = Named(of: &())
-    let record = Record(level: Level.Info, text: &long, fields: &none)
+    let record = Record(level: .Info, text: &long, fields: &none)
     mut writes = 0_u32
     let told = write_line(&Bare(), &record, false, |_| {
         writes += 1
-        fail IoError.NoSpace
+        fail .NoSpace
     })
-    assert(told == Err(IoError.NoSpace))
+    assert(told == Err(.NoSpace))
     assert(writes == 1)
 }

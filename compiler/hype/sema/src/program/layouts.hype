@@ -96,7 +96,7 @@ impl Layouts {
         if is_open(types, ty) {
             return match self.open.get(&OpenTy(ty:, env: *env)) {
                 Some(filled) => *filled,
-                None => Filled.Not,
+                None => .Not,
             }
         }
         self.get(ty)
@@ -113,7 +113,7 @@ impl Layouts {
             return
         }
         while self.filled.len() <= ty.index() {
-            self.filled.push(Filled.Not).drop()
+            self.filled.push(.Not).drop()
         }
         self.filled[ty] = filled
     }

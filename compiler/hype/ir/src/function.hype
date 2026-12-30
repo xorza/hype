@@ -3,10 +3,8 @@ use collections.table.Table
 use core.iter.IntoIterator
 use inst.{Class, Inst, Op, Operands, Test, ValueId}
 use sema.program.instance.InstanceId
-use sema.value.bin_op.BinOp
 use syntax.node.NodeId
-use syntax.number_type.IntType
-use variable.{Mark, Shown, Variable}
+use variable.{Mark, Variable}
 
 export comptime BlockId = Id<Block>
 
@@ -100,8 +98,8 @@ impl End {
     /// The same way on, to the block that stands now for each.
     pub fn to(self: Self, now: &fn(BlockId) -> BlockId) -> Self {
         match self {
-            .Jump(to:, args:) => End.Jump(to: now(to), args:),
-            .Branch(test:, yes:, no:) => End.Branch(test:, yes: now(yes), no: now(no)),
+            .Jump(to:, args:) => .Jump(to: now(to), args:),
+            .Branch(test:, yes:, no:) => .Branch(test:, yes: now(yes), no: now(no)),
             .Return(..) | .Stop => self,
         }
     }
@@ -118,9 +116,9 @@ impl End {
     /// The same with one of its arms led to another block.
     pub fn led(self: Self, arm: Arm, to: BlockId) -> Self {
         match self {
-            .Jump(args:, ..) if arm == Arm.First => End.Jump(to:, args:),
-            .Branch(test:, no:, ..) if arm == Arm.First => End.Branch(test:, yes: to, no:),
-            .Branch(test:, yes:, ..) => End.Branch(test:, yes:, no: to),
+            .Jump(args:, ..) if arm == .First => .Jump(to:, args:),
+            .Branch(test:, no:, ..) if arm == .First => .Branch(test:, yes: to, no:),
+            .Branch(test:, yes:, ..) => .Branch(test:, yes:, no: to),
             .Jump(..) | .Return(..) | .Stop => panic("it has no such arm"),
         }
     }
@@ -263,7 +261,7 @@ impl Function {
     fn push_lost(self: &mut Self, before: usize, other: BlockId, said: Run, start: usize) {
         for nth in self.blocks[other].marks {
             let Mark(variable:, bytes:, ..) = self.marks[nth]
-            let mark = Mark(before:, variable:, bytes:, shown: Shown.Nowhere)
+            let mark = Mark(before:, variable:, bytes:, shown: .Nowhere)
             let is_said = items_of(&self.marks, said).contains(&mark) ||
                 self.marks[start..].contains(&mark)
             if !is_said {
@@ -296,7 +294,7 @@ impl Function {
             return
         }
         for nth in marks {
-            self.marks[nth].shown = Shown.Nowhere
+            self.marks[nth].shown = .Nowhere
         }
         self.forget(block, other)
     }
@@ -311,7 +309,7 @@ impl Function {
         }
         match block.end {
             .Branch(test:, yes:, no:) =>
-                self.blocks[id].end = End.Branch(test: test.by(now), yes:, no:),
+                self.blocks[id].end = .Branch(test: test.by(now), yes:, no:),
             .Jump(args:, ..) | .Return(args) => self.replace_listed(args, now),
             .Stop => { },
         }
@@ -352,12 +350,12 @@ impl Function {
     export fn start_block(self: &mut Self, params: &[Class], origin: Id<Origin>) -> BlockId {
         let start = self.insts.len()
         for class in params {
-            self.insts.push(Inst(op: Op.Param, class: *class, origin:)).drop()
+            self.insts.push(Inst(op: .Param, class: *class, origin:)).drop()
         }
         let end = self.insts.len()
         let marks = Run.new(self.marks.len(), self.marks.len())
         let params = Run.new(start, end)
-        self.blocks.push(Block(params:, insts: Run.new(end, end), marks:, end: End.Stop, origin:))
+        self.blocks.push(Block(params:, insts: Run.new(end, end), marks:, end: .Stop, origin:))
     }
 
     /// Ends the block begun last.
@@ -377,16 +375,16 @@ test "a place in a slot is a slot and the constants added to it" fn(heap: Heap) 
     let origin = Id<Origin>.new(0)
     let given = [
         Op.Slot(slot),
-        Op.Const(8),
+        .Const(8),
         sum(0, 1),
-        Op.Const(16),
+        .Const(16),
         sum(2, 3),
-        Op.Param,
+        .Param,
         sum(5, 1),
         sum(0, 5),
     ]
     for op in &given {
-        function.insts.push(Inst(op: *op, class: Class.Word, origin:)).drop()
+        function.insts.push(Inst(op: *op, class: .Word, origin:)).drop()
     }
     let places = [Some(0_u64), None, Some(8), None, Some(24), None, None, None]
     for nth in 0..places.len() {
@@ -396,7 +394,7 @@ test "a place in a slot is a slot and the constants added to it" fn(heap: Heap) 
     // As many sums as are gone through, and one more.
     mut last = 0_usize
     for nth in 1..=SUMS_MAX + 1 {
-        let next = function.insts.push(Inst(op: sum(last, 1), class: Class.Word, origin:))
+        let next = function.insts.push(Inst(op: sum(last, 1), class: .Word, origin:))
         last = next.index()
         assert((function.slot_place(next) is Some(_)) == (nth <= SUMS_MAX))
     }
@@ -406,5 +404,5 @@ test "a place in a slot is a slot and the constants added to it" fn(heap: Heap) 
 @when(test)
 fn sum(lhs: usize, rhs: usize) -> Op {
     let (lhs:, rhs:) = (lhs: ValueId.new(lhs), rhs: ValueId.new(rhs))
-    Op.Int(op: BinOp.AddWrapping, ty: IntType.Usize, lhs:, rhs:)
+    Op.Int(op: .AddWrapping, ty: .Usize, lhs:, rhs:)
 }

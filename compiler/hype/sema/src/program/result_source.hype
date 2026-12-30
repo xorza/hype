@@ -44,8 +44,8 @@ impl ResultSource {
     /// The same of the parameter at `nth`.
     pub fn at(self: Self, nth: usize) -> Self {
         match self {
-            .Param(..) => ResultSource.Param(nth),
-            .Inner(..) => ResultSource.Inner(nth),
+            .Param(..) => .Param(nth),
+            .Inner(..) => .Inner(nth),
         }
     }
 }
@@ -78,7 +78,7 @@ pub fn sources_meant(
     }
     let first = match of {
         .Method => {
-            sources.push(ResultSource.Param(0))
+            sources.push(.Param(0))
             return sources
         },
         .Function => 0_usize,
@@ -86,7 +86,7 @@ pub fn sources_meant(
     }
     for nth in first..params.len() {
         if region_count(program, params[nth]) > 0 {
-            sources.push(ResultSource.Param(nth))
+            sources.push(.Param(nth))
         }
     }
     sources

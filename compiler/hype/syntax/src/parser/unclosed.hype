@@ -7,7 +7,6 @@
 use core.cmp.min
 use error.DEPTH_MAX
 use parser.Parser
-use token.TokenKind
 
 /// A `{` that nothing closes.
 @derive(Copy)
@@ -121,7 +120,7 @@ impl Unclosed {
             }
             read = start
             if is_first && is_item_line(parser, scan.items.last(), line_column) {
-                scan.start(at, docs else at, line_column, kind == TokenKind.At)
+                scan.start(at, docs else at, line_column, kind == .At)
             }
             match kind {
                 .Doc => docs = Some(docs else at),
@@ -157,7 +156,7 @@ impl Unclosed {
 /// Whether the line that starts here, at `column`, starts an item. A `comptime` starts one where it
 /// stands no deeper than the item before, and else a statement of that.
 fn is_item_line(parser: &Parser, before: Option<&Open>, column: usize) -> bool {
-    if parser.at(TokenKind.KwComptime) && !(parser.nth(1) is .KwIf | .KwFor | .KwMatch) {
+    if parser.at(.KwComptime) && !(parser.nth(1) is .KwIf | .KwFor | .KwMatch) {
         return match before {
             Some(item) => column <= item.column,
             None => true,

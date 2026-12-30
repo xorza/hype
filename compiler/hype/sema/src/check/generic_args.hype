@@ -8,16 +8,12 @@ use check.pending.Inferred
 use check.resolved.resolved
 use collections.id.Run
 use core.cmp.min
-use program.audience.Audience
-use program.def.{DefId, DefKind}
-use program.error.SemaError
+use program.def.DefId
 use program.error.check_error.CheckError
-use program.error.resolve_error.{ArgOf, ResolveError}
-use program.goal.Bounds
 use program.impl_block.{Owner, OwnerRef}
 use program.names.owner_ref
 use program.reported.Reported
-use program.ty.{Arg, ArgsId, Closing, DynTy, FnTy, Marks, Sizing, TyId, VarKind}
+use program.ty.{Arg, ArgsId, DynTy, FnTy, Marks, TyId}
 use program.types.NO_ARGS
 use program.used_effect.{outer_generic_count, written_generic_count}
 use resolve.{MarkedArg, types}
@@ -32,7 +28,7 @@ local fn declared(checker: &mut Checker, ty: TyId, args: ArgsId) -> TyId {
     if checker.names.program.types.args[args].is_empty() {
         return ty
     }
-    subst(checker.names.program, ty, args, Bounds.InForce(checker.names.scope.env))
+    subst(checker.names.program, ty, args, .InForce(checker.names.scope.env))
 }
 
 /// The generic arguments of `def` where it is named at `node`, with the arguments
@@ -88,7 +84,7 @@ local fn method_args(
                 }
             },
             // A pointer points to a value of any type.
-            .Ptr(..) => Marks(closing: Closing.MustClose, sizing: Sizing.Unsized),
+            .Ptr(..) => Marks(closing: .MustClose, sizing: .Unsized),
             // The values of an array and a slice are of a type with neither mark.
             .Builtin(..) | .Integer | .StrTy | .ArrayTy | .Slice | .Effect(..) => break,
         }
@@ -97,7 +93,7 @@ local fn method_args(
             .Ty(marks:, ..), .Ty(ty) => if marks != type_marks {
                 let at = checker.names.at(node)
                 checker.body.pending.held.push(
-                    MarkedArg(ty:, of: ArgOf.Param(def:, name: of_impl.name), marks:, at:),
+                    MarkedArg(ty:, of: .Param(def:, name: of_impl.name), marks:, at:),
                 )
             },
             _, _ => { },
@@ -150,7 +146,7 @@ fn args_of_header(
         checker.names.program,
         target.args,
         args,
-        Bounds.InForce(checker.names.scope.env),
+        .InForce(checker.names.scope.env),
     )
     let types = &mut checker.names.program.types
     let found = OwnerRef(owner: target.owner, args: owner_args).ty(types)
@@ -165,7 +161,7 @@ fn args_of_header(
         at:,
         declared: checker.names.program.def_location(def),
     )
-    fail checker.names.error(SemaError.Check(error))
+    fail checker.names.error(.Check(error))
 }
 
 /// Pushes the arguments of the generic parameters `params` of `def`, a part of its run,
@@ -189,7 +185,7 @@ local fn push_args(
     let end = first + written_generic_count(checker.names.program, def)
     if written is Some(written) && params.start() + found > min(end, params.end()) {
         let at = checker.names.at(written.node)
-        fail checker.names.error(SemaError.Resolve(ResolveError.GenericArgCount(def:, found:, at:)))
+        fail checker.names.error(.Resolve(.GenericArgCount(def:, found:, at:)))
     }
     mut result: Result<Inference, Reported> = Ok(
         if found < count { Inference.SomeLeft } else { Inference.NothingLeft },
@@ -198,25 +194,25 @@ local fn push_args(
         let param = checker.names.program.defs.generic_params[params.start() + nth]
         // A trait's `Self` is a type of no size too, a `dyn` of the trait.
         let is_trait_self = params.start() + nth == first &&
-            checker.names.program.defs[def].kind == DefKind.Trait
+            checker.names.program.defs[def].kind == .Trait
         let stated = match written {
             Some(written) => (nth < found).then(|| checker.names.nth(written.args, nth)),
             None => None,
         }
         let arg: Result<Arg, Reported> = match stated, param.kind {
-            Some(arg), _ => types.arg(&mut checker.names, def, param, arg, Audience.Module),
+            Some(arg), _ => types.arg(&mut checker.names, def, param, arg, .Module),
             None, .Ty(marks: stated, ..) => {
                 mut marks = stated
                 if is_trait_self {
-                    marks.sizing = Sizing.Unsized
+                    marks.sizing = .Unsized
                 }
                 let types = &mut checker.names.program.types
-                let ty = checker.body.infer.fresh(VarKind.Any, types)
+                let ty = checker.body.infer.fresh(.Any, types)
                 let at = checker.names.at(node)
                 checker.body.pending.held.push(
-                    MarkedArg(ty:, of: ArgOf.Param(def:, name: param.name), marks:, at:),
+                    MarkedArg(ty:, of: .Param(def:, name: param.name), marks:, at:),
                 )
-                Ok(Arg.Ty(ty))
+                Ok(.Ty(ty))
             },
             None, .Value(ty) => match ty {
                 Ok(ty) => Ok({
@@ -248,7 +244,7 @@ local fn take_args(
 ) -> ArgsId {
     let args = checker.names.program.types.args.intern(&checker.walk.arg_stack[mark..])
     checker.walk.arg_stack.truncate(mark)
-    if inference == Inference.SomeLeft {
+    if inference == .SomeLeft {
         checker.body.pending.inferred.push(Inferred(def:, args:, node:))
     }
     args

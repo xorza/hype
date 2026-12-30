@@ -103,7 +103,7 @@ unsafe fn open_instance(
         mut names = Vec<*u8>.new(heap)
         mut presents = Presents.No
         if SURFACE_EXTENSIONS.iter().all(|it| has(&found, *it)) {
-            presents = Presents.Yes
+            presents = .Yes
             for name in &SURFACE_EXTENSIONS {
                 names.push(name.as_bytes().as_ptr())
             }
@@ -111,7 +111,7 @@ unsafe fn open_instance(
                 names.push(COLORS_EXTENSION.as_bytes().as_ptr())
             }
             if SURFACE_FENCES_EXTENSIONS.iter().all(|it| has(&found, *it)) {
-                presents = Presents.WithFences
+                presents = .WithFences
                 for name in &SURFACE_FENCES_EXTENSIONS {
                     names.push(name.as_bytes().as_ptr())
                 }
@@ -187,20 +187,19 @@ unsafe fn open_on(
                 best = Some((physical: *physical, family:, rank:))
             }
         }
-        let (physical:, family:, ..) = best else { fail GpuError.NoDevice }
+        let (physical:, family:, ..) = best else { fail .NoDevice }
         let extensions = listed(heap, VkExtensionProperties(), |count, to| {
             (commands.vkEnumerateDeviceExtensionProperties)(physical, None, count, to)
         })?
         let named = Extras(
-            has_present_fences: presents == Presents.WithFences &&
-                has(&extensions, FENCES_EXTENSION),
+            has_present_fences: presents == .WithFences && has(&extensions, FENCES_EXTENSION),
             has_meshes: has(&extensions, MESHES_EXTENSION),
             has_rays: RAY_EXTENSIONS.iter().all(|it| has(&extensions, *it)),
         )
         let extras = Features.extras(&commands, physical, named)
         let presents = if !has(&extensions, SWAPCHAIN_EXTENSION) {
             Presents.No
-        } else if presents == Presents.WithFences && !extras.has_present_fences {
+        } else if presents == .WithFences && !extras.has_present_fences {
             Presents.Yes
         } else {
             presents
@@ -301,10 +300,10 @@ unsafe fn open_handle(
     )
     mut features = Features.needed()
     mut names = Vec<*u8>.new(heap)
-    if presents != Presents.No {
+    if presents != .No {
         names.push(SWAPCHAIN_EXTENSION.as_bytes().as_ptr())
     }
-    if presents == Presents.WithFences {
+    if presents == .WithFences {
         names.push(FENCES_EXTENSION.as_bytes().as_ptr())
     }
     if extras.has_meshes {
@@ -350,17 +349,16 @@ impl Shared {
         extras: Extras,
     ) -> Result<Shared, GpuError> {
         unsafe {
-            let presenting = if presents != Presents.No {
+            let presenting = if presents != .No {
                 Some(
                     Presenting(
                         surface: load(loader.commands(heap, instance))?,
                         window: comptime match target.os {
-                            .Windows =>
-                                WindowCommands.Win32(load(loader.commands(heap, instance))?),
-                            _ => WindowCommands.Wayland(load(loader.commands(heap, instance))?),
+                            .Windows => .Win32(load(loader.commands(heap, instance))?),
+                            _ => .Wayland(load(loader.commands(heap, instance))?),
                         },
                         swapchain: load(device_commands(heap, instance_commands, device))?,
-                        has_fences: presents == Presents.WithFences,
+                        has_fences: presents == .WithFences,
                     ),
                 )
             } else {

@@ -180,9 +180,9 @@ fn by_digest<H: Hash>(heap: Heap, new: H, asked: &Request) -> Option<Vec<u8>> {
 
 fn ecdh_curve(asked: &Request) -> ecdh.Curve {
     match asked.name(0) {
-        "x25519" => ecdh.Curve.X25519,
-        "p256" => ecdh.Curve.P256,
-        _ => ecdh.Curve.P384,
+        "x25519" => .X25519,
+        "p256" => .P256,
+        _ => .P384,
     }
 }
 
@@ -192,16 +192,16 @@ fn ecdsa_curve(asked: &Request) -> ecdsa.Curve {
 
 fn hash_name(asked: &Request) -> HashName {
     match asked.name(0) {
-        "sha224" => HashName.Sha224,
-        "sha256" => HashName.Sha256,
-        "sha384" => HashName.Sha384,
-        "sha512" => HashName.Sha512,
-        "sha512_224" => HashName.Sha512_224,
-        "sha512_256" => HashName.Sha512_256,
-        "sha3_224" => HashName.Sha3_224,
-        "sha3_256" => HashName.Sha3_256,
-        "sha3_384" => HashName.Sha3_384,
-        "sha3_512" => HashName.Sha3_512,
+        "sha224" => .Sha224,
+        "sha256" => .Sha256,
+        "sha384" => .Sha384,
+        "sha512" => .Sha512,
+        "sha512_224" => .Sha512_224,
+        "sha512_256" => .Sha512_256,
+        "sha3_224" => .Sha3_224,
+        "sha3_256" => .Sha3_256,
+        "sha3_384" => .Sha3_384,
+        "sha3_512" => .Sha3_512,
         _ => panic("no signature is of this hash"),
     }
 }

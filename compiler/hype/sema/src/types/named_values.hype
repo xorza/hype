@@ -7,28 +7,21 @@ use check.comptime_value.value_of
 use program.Program
 use program.adt.adt_fields
 use program.comptime_value.Comptime
-use program.def.{DefId, DefKind}
-use program.error.SemaError
-use program.error.resolve_error.ResolveError
-use program.goal.Bounds
-use program.lazy.Lazy
+use program.def.DefId
 use program.named_values.{Misplaced, ValuePlace}
-use program.progress.Read
 use program.reported.Reported
 use program.signature.{FnTypes, Signature}
-use program.ty.{Arg, ArgsId, TyId, TyKind}
+use program.ty.{ArgsId, TyId}
 use program.types.NO_ARGS
 use source.location.Location
 use types.named_type.hold_named
 use types.subst.{subst, subst_args}
-use value.{NamedId, Value, ValueId, ValueTy}
+use value.{NamedId, ValueId, ValueTy}
 
 /// The value of the `comptime` binding `def`, named at `at` as an argument of the type `ty`.
 pub fn named_value(program: &mut Program, def: DefId, ty: ValueTy, at: Location) -> ValueId {
     let name = program.defs[def].name
-    let value = program.types.values.intern(
-        Value.Named(def: NamedId(index: def.index()), name:, ty:),
-    )
+    let value = program.types.values.intern(.Named(def: NamedId(index: def.index()), name:, ty:))
     program.named_values.push(program.heap, value, at)
     value
 }
@@ -41,7 +34,7 @@ pub fn def_named(named: NamedId) -> DefId {
 /// Whether what `value` names is a type, which is no value and is told of once values are computed.
 fn is_type_named(program: &Program, value: ValueId) -> bool {
     program.types.values[value] is .Named(def:, ..) &&
-        program.defs[def_named(def)].kind == DefKind.TypeName
+        program.defs[def_named(def)].kind == .TypeName
 }
 
 /// What the `comptime` binding `def`, named at `at`, computes, where it is an argument of the type
@@ -59,8 +52,8 @@ pub fn computed_arg(
 /// What `computed` is as an argument of the type `ty`: `None` where it is of another.
 fn as_arg(program: &Program, computed: Comptime, ty: ValueTy) -> Option<ValueId> {
     let is_of = match ty, program.types[computed.ty] {
-        .Int(ty), kind => kind == TyKind.Int(ty),
-        .Text, .Ref(pointee:, ..) => program.types[pointee] == TyKind.StrTy,
+        .Int(ty), kind => kind == .Int(ty),
+        .Text, .Ref(pointee:, ..) => program.types[pointee] == .StrTy,
         .Text, _ => false,
     }
     match computed.value {
@@ -89,7 +82,7 @@ pub fn compute_named(program: &mut Program, place: ValuePlace) -> Result<(), Rep
     }
     if program.named_values.refuse(named, nth) {
         let ty = program.types.ty_of_value(ty)
-        program.report(SemaError.Resolve(ResolveError.ValueArg(ty:, at:))).drop()
+        program.report(.Resolve(.ValueArg(ty:, at:))).drop()
     }
     fail program.assert_reported()
 }
@@ -106,15 +99,15 @@ pub fn names_value(program: &Program, ty: TyId) -> bool {
         return false
     }
     mut named = Vec<ValueId>.new(program.heap)
-    program.types.values_named(Arg.Ty(ty), &mut named)
+    program.types.values_named(.Ty(ty), &mut named)
     named.iter().any(|value| !is_type_named(program, *value))
 }
 
 /// Keeps that `def`, a name for the type `ty`, is written at `at`, where it may bring the name of a
 /// value: of a type that is wrong it is not known.
 pub fn name_written(program: &mut Program, def: DefId, ty: TyId, at: Location) {
-    let may_name_value = program.types[ty] == TyKind.Error || program.types.facts(ty).names_value
-    if may_name_value && !program.has_read(Read.Structs) {
+    let may_name_value = program.types[ty] == .Error || program.types.facts(ty).names_value
+    if may_name_value && !program.has_read(.Structs) {
         let declared = def_text(program, def)
         program.named_values.push_name(at, declared)
     }
@@ -123,11 +116,11 @@ pub fn name_written(program: &mut Program, def: DefId, ty: TyId, at: Location) {
 /// `ty`, which is written in `within`, with each value it names in the name's place once values may
 /// be computed: the error where one cannot be, which is reported.
 pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
-    if !program.has_read(Read.Structs) || !program.types.facts(ty).names_value {
+    if !program.has_read(.Structs) || !program.types.facts(ty).names_value {
         return ty
     }
     mut named = Vec<ValueId>.new(program.heap)
-    program.types.values_named(Arg.Ty(ty), &mut named)
+    program.types.values_named(.Ty(ty), &mut named)
     let written = if named.iter().all(|value| is_computed(program, *value)) {
         Vec.new(program.heap)
     } else {
@@ -152,10 +145,10 @@ pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
         }
     }
     if !is_known {
-        return program.types.intern(TyKind.Error)
+        return program.types.intern(.Error)
     }
     hold_named(program, &named)
-    subst(program, ty, NO_ARGS, Bounds.Open)
+    subst(program, ty, NO_ARGS, .Open)
 }
 
 /// `args`, each of whose values is computed, with each in its name's place: the error for a type that names one
@@ -168,12 +161,12 @@ pub fn args_with_values(program: &mut Program, args: ArgsId) -> ArgsId {
             named.clear()
             program.types.values_named(*arg, &mut named)
             if !named.iter().all(|value| is_computed(program, *value)) {
-                *arg = Arg.Ty(program.types.intern(TyKind.Error))
+                *arg = .Ty(program.types.intern(.Error))
             }
         }
     }
     let settled = program.types.args.intern(&settled)
-    subst_args(program, settled, NO_ARGS, Bounds.Open)
+    subst_args(program, settled, NO_ARGS, .Open)
 }
 
 /// Tells of a type that does not stand where it is written: once the values it names are known, where
@@ -188,7 +181,7 @@ pub fn refuse_misplaced(program: &mut Program, misplaced: Misplaced) {
         program.named_values.misplaced.push(misplaced)
         return
     }
-    program.report(SemaError.Resolve(ResolveError.Misplaced(ty:, fault:, at:))).drop()
+    program.report(.Resolve(.Misplaced(ty:, fault:, at:))).drop()
 }
 
 /// Tells of the types that waited for the values they name.
@@ -210,13 +203,13 @@ pub fn compute_within(program: &mut Program, within: Location) {
 
 /// Puts the values that the fields of `def`, a struct or an enum, name into their types.
 pub fn settle_fields(program: &mut Program, def: DefId) {
-    if !program.has_read(Read.Structs) || !program.named_values.of_fields.contains(&def) {
+    if !program.has_read(.Structs) || !program.named_values.of_fields.contains(&def) {
         return
     }
     let fields = adt_fields(program, def) else { panic("its fields are read") }
     for nth in fields {
         let field = program.adts.fields[nth]
-        let is_wrong = program.types[field.ty] == TyKind.Error
+        let is_wrong = program.types[field.ty] == .Error
         if !is_wrong && !program.types.facts(field.ty).names_value {
             continue
         }
@@ -246,14 +239,13 @@ pub fn is_unsure(program: &Program, types: FnTypes) -> bool {
 
 pub fn holds_error(program: &Program, types: FnTypes) -> bool {
     let params = &program.types.lists[types.params]
-    program.types[types.ret] == TyKind.Error ||
-        params.iter().any(|ty| program.types[*ty] == TyKind.Error)
+    program.types[types.ret] == .Error || params.iter().any(|ty| program.types[*ty] == .Error)
 }
 
 /// `signature`, of the function `def`, with the values its types name.
 pub fn signature_with_values(program: &mut Program, def: DefId, signature: Signature) -> Signature {
     let types = signature.types()
-    if !program.has_read(Read.Structs) || !is_unsure(program, types) {
+    if !program.has_read(.Structs) || !is_unsure(program, types) {
         return signature
     }
     let within = def_text(program, def)
@@ -274,7 +266,7 @@ pub fn assoc_with_values(program: &mut Program, def: DefId, ty: TyId) -> TyId {
     let within = def_text(program, def)
     let settled = with_values(program, ty, within)
     if settled != ty {
-        program.traits.assoc_values.insert(def, Lazy.Done(Ok(settled))).drop()
+        program.traits.assoc_values.insert(def, .Done(Ok(settled))).drop()
     }
     settled
 }

@@ -1,12 +1,10 @@
 //! The keyboard, as the windows are told of it.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
-use event.Event
 use inbox.{Inbox, ToldKey}
-use keyboard.{Key, KeyPress, KeyState, Modifiers}
+use keyboard.{KeyPress, KeyState, Modifiers}
 use macos.keys.{CAPS_LOCK, GRAVE, SECTION, code_of}
 use macos.layout.{Layout, Level}
 use platform.macos.app_kit
@@ -47,16 +45,16 @@ impl Keyboard {
         unsafe {
             // It says when the lock goes on or off, and not how long the key is held.
             if number == CAPS_LOCK {
-                self.tell(before, KeyState.Pressed, inbox)
-                self.tell(before, KeyState.Released, inbox)
+                self.tell(before, .Pressed, inbox)
+                self.tell(before, .Released, inbox)
                 return
             }
             let is_held = is_held(number, message.flags) else { return }
             let was_told = inbox.keys() is Some(keys) && keys.is_told(number)
             if !is_held {
-                self.tell(before, KeyState.Released, inbox)
+                self.tell(before, .Released, inbox)
             } else if !was_told {
-                self.tell(before, KeyState.Pressed, inbox)
+                self.tell(before, .Pressed, inbox)
             }
         }
     }
@@ -74,7 +72,7 @@ impl Keyboard {
         }
         let layout = unsafe { Layout.current() }
         let level = level_of(message.flags)
-        if state == KeyState.Repeated && layout.key(message.number, &level) == Key.Dead {
+        if state == .Repeated && layout.key(message.number, &level) == .Dead {
             return None
         }
         mut text = String.new(self.heap)
@@ -94,7 +92,7 @@ impl Keyboard {
             code: code_of(place_of(number, unsafe { KBGetLayoutType(i16.from(LMGetKbdType())) })),
             modifiers: modifiers_of(flags),
         )
-        inbox.events.push_back(Event.Key(window:, press:))
+        inbox.events.push_back(.Key(window:, press:))
     }
 }
 

@@ -3,7 +3,7 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/deframer/handshake.rs
 
-use enums.{ContentType, ProtocolVersion}
+use enums.ProtocolVersion
 use error.InvalidMessage
 use msgs.deframer.buffers.{BufferProgress, MAX_HANDSHAKE_SIZE}
 use msgs.message.MessageSpan
@@ -97,7 +97,7 @@ impl HandshakeDeframer {
             self.outer_discard = 0
         }
         let message = MessageSpan(
-            typ: ContentType.Handshake,
+            typ: .Handshake,
             version: span.version,
             start: span.start,
             end: span.end,
@@ -128,7 +128,7 @@ impl HandshakeDeframer {
         // check resulting spans pass our imposed length limit
         for span in &self.spans {
             if span.size is Some(size) && size > MAX_HANDSHAKE_SIZE {
-                fail InvalidMessage.HandshakePayloadTooLarge
+                fail .HandshakePayloadTooLarge
             }
         }
         return Ok(())
@@ -201,7 +201,7 @@ impl FragmentSpan {
 
 /// Accepts the bytes from `start` to `end` as the text of a record that ends with them.
 fn add_bytes(hs: &mut HandshakeDeframer, within: &[u8], start: usize, end: usize) {
-    hs.input_message(ProtocolVersion.Tls13, start, end, within, end)
+    hs.input_message(.Tls13, start, end, within, end)
 }
 
 test "parts of a message are moved together" fn(heap: Heap) {
@@ -221,7 +221,7 @@ test "parts of a message are moved together" fn(heap: Heap) {
     assert(hs.has_message_ready())
     assert(!hs.is_aligned())
     let (message:, discard:) = hs.take_message() else { panic("no message") }
-    assert(message.version == ProtocolVersion.Tls13)
+    assert(message.version == .Tls13)
     assert(&input[message.start..message.end] == &[0x21, 0x00, 0x00, 0x01, 0xff])
     assert(discard == 10)
     assert(hs.is_aligned())
@@ -252,7 +252,7 @@ test "a message of 64 KiB is refused, also by a header that came in parts" fn(he
         add_bytes(&mut hs, &input, 4, 6)
         hs.coalesce(&mut input)
     }
-    assert(coalesced([0x21, 0x01, 0x00, 0x00]) == Err(InvalidMessage.HandshakePayloadTooLarge))
+    assert(coalesced([0x21, 0x01, 0x00, 0x00]) == Err(.HandshakePayloadTooLarge))
     assert(coalesced([0x21, 0x00, 0xff, 0xff]) == Ok(()))
 }
 

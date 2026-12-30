@@ -2,8 +2,7 @@
 
 use collections.id.{Run, items_of}
 use program.Program
-use program.error.SemaError
-use program.error.instance_error.{InstanceError, RingStep}
+use program.error.instance_error.RingStep
 use program.instance.InstanceId
 use source.location.Location
 
@@ -54,10 +53,10 @@ impl FrameErrors {
     pub fn report(self: &Self, program: &mut Program) {
         for ring in &self.rings {
             let ring = program.told.keep_ring(items_of(&self.steps, *ring))
-            program.report(SemaError.Instance(InstanceError.AsyncRing(ring))).drop()
+            program.report(.Instance(.AsyncRing(ring))).drop()
         }
         for at in &self.too_large {
-            program.report(SemaError.Instance(InstanceError.FrameTooLarge(*at))).drop()
+            program.report(.Instance(.FrameTooLarge(*at))).drop()
         }
     }
 }

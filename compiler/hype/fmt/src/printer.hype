@@ -1,4 +1,4 @@
-use layout.{DERIVE, Fit, Group, GroupKind, Layout, Op, spelled}
+use layout.{DERIVE, Group, Layout, Op, spelled}
 use source.span.Span
 use std.terminal.width
 
@@ -62,7 +62,7 @@ pub fn print(heap: Heap, text: &Str, layout: &Layout) -> String {
         ops: &layout.ops,
         out: String.new(heap),
         column: 0,
-        pending: Pending.Nothing,
+        pending: .Nothing,
         indent: 0,
         line_indent: 0,
         text_indent: None,
@@ -97,11 +97,11 @@ impl Printer {
             .Text(span) => self.write(source(self.text, span)),
             .Token(kind) => self.write(spelled(kind)),
             .Derive => self.write(DERIVE),
-            .Space => self.pend(Pending.Space),
+            .Space => self.pend(.Space),
             .Line(is_spaced:, is_blank:) => if self.is_broken() {
                 self.line_end(is_blank)
             } else if is_spaced {
-                self.pend(Pending.Space)
+                self.pend(.Space)
             },
             .Fill => {
                 let is_taken = self.is_broken() && !self.next_fits(at)
@@ -118,14 +118,14 @@ impl Printer {
                 self.text_indent = None
             },
             .Comment(span) => {
-                self.pend(Pending.LineEnd)
+                self.pend(.LineEnd)
                 self.write(source(self.text, span))
-                self.pend(Pending.LineEnd)
+                self.pend(.LineEnd)
             },
             .Trailing(span) => {
-                self.pend(Pending.Space)
+                self.pend(.Space)
                 self.write(source(self.text, span))
-                self.pend(Pending.LineEnd)
+                self.pend(.LineEnd)
             },
             .CommaIfBroken => if self.is_broken() { self.write(",") },
             .Open(group) => {
@@ -144,7 +144,7 @@ impl Printer {
     }
 
     fn is_broken(self: &Self) -> bool {
-        self.mode() == Mode.Broken
+        self.mode() == .Broken
     }
 
     fn pend(self: &mut Self, pending: Pending) {
@@ -158,14 +158,14 @@ impl Printer {
     }
 
     fn text_line(self: &mut Self) {
-        assert(self.pending == Pending.Nothing)
+        assert(self.pending == .Nothing)
         self.out.append("\n")
         self.column = 0
     }
 
     fn write(self: &mut Self, text: &Str) {
         let pending = self.pending
-        self.pending = Pending.Nothing
+        self.pending = .Nothing
         if !self.out.is_empty() {
             match pending {
                 .Nothing => { },
@@ -197,7 +197,7 @@ impl Printer {
     /// How the group that opens at `at` is written, by the group around it and what fits.
     fn choose(self: &Self, at: usize, group: Group) -> Mode {
         match self.mode() {
-            .Flat => return Mode.Flat,
+            .Flat => return .Flat,
             .UpTo(tail) => return if at == tail {
                 Mode.Broken
             } else if at < tail && tail < at + group.len {
@@ -207,21 +207,21 @@ impl Printer {
             },
             .Head | .Broken => { },
         }
-        if group.kind != GroupKind.Whole {
-            let is_head = group.fit != Fit.Broken && self.starts_here(at, group)
+        if group.kind != .Whole {
+            let is_head = group.fit != .Broken && self.starts_here(at, group)
             return if is_head { Mode.Head } else { Mode.Broken }
         }
-        if group.fit == Fit.Line && self.fits(at, Until.End, self.next_column()) {
-            return Mode.Flat
+        if group.fit == .Line && self.fits(at, .End, self.next_column()) {
+            return .Flat
         }
         let tail = at + group.tail
-        if group.fit != Fit.Broken && tail != at {
+        if group.fit != .Broken && tail != at {
             let len = match self.ops[tail] {
                 .Open(last) => last.len,
                 _ => panic("a tail is a group"),
             }
-            if self.fits(at, Until.Tail(at: tail, end: tail + len), self.next_column()) {
-                return Mode.UpTo(tail)
+            if self.fits(at, .Tail(at: tail, end: tail + len), self.next_column()) {
+                return .UpTo(tail)
             }
         }
         Mode.Broken
@@ -236,10 +236,10 @@ impl Printer {
             let until = Until.Of(at + group.tail)
             return self.fits(at, until, self.next_column()) || !self.fits(at, until, below)
         }
-        let is_whole_below = group.kind == GroupKind.Arm &&
-            !self.fits(at, Until.End, self.next_column()) &&
-            self.fits(at, Until.End, below)
-        !is_whole_below && self.fits(at, Until.First, self.next_column())
+        let is_whole_below = group.kind == .Arm &&
+            !self.fits(at, .End, self.next_column()) &&
+            self.fits(at, .End, below)
+        !is_whole_below && self.fits(at, .First, self.next_column())
     }
 
     /// The column the next piece is written at.
@@ -287,7 +287,7 @@ impl Printer {
                 .Line(..) | .Fill => {
                     let is_taken = if is_after {
                         // One of a group not chosen yet may be.
-                        depth > 0 || around == 0 || self.modes[around - 1] == Mode.Broken
+                        depth > 0 || around == 0 || self.modes[around - 1] == .Broken
                     } else {
                         match until {
                             .End => false,
@@ -314,7 +314,7 @@ impl Printer {
                 .Hard(..) | .TextLine | .TextEnd | .Comment(..) | .Trailing(..) => return true,
                 .Open(..) => {
                     depth += 1
-                    if until == Until.Of(next) {
+                    if until == .Of(next) {
                         depth_of_tail = depth
                     }
                 },
@@ -324,10 +324,9 @@ impl Printer {
                 } else {
                     around -= 1
                 },
-                .CommaIfBroken =>
-                    if is_after && depth == 0 && self.modes[around - 1] == Mode.Broken {
-                        column += 1
-                    },
+                .CommaIfBroken => if is_after && depth == 0 && self.modes[around - 1] == .Broken {
+                    column += 1
+                },
                 .Indent(..) | .Dedent(..) | .TextStart => { },
             }
             if column > COLUMNS {

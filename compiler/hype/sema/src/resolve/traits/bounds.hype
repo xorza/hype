@@ -3,27 +3,23 @@
 use collections.id.Run
 use program.Program
 use program.audience.{Audience, audience_of}
-use program.def.{Def, DefId, DefKind, Parent}
-use program.error.SemaError
-use program.error.trait_error.TraitError
+use program.def.{Def, DefId}
 use program.generic_param.{own_args, param_arg}
 use program.goal.{SUPERTRAITS_MAX, self_arg}
 use program.held_later.StatedWritten
 use program.impl_block.{ImplBlock, ImplId}
-use program.lang.LangItem
 use program.member_key.TraitItem
-use program.progress.{Progress, Read}
 use program.reported.Reported
 use program.trait_ref.{Bound, BoundsOf, NO_STATED, Stated, StatedBound, UnreadBound}
-use program.ty.{Arg, AssocTy, TyId, TyKind}
+use program.ty.{AssocTy, TyId}
 use program.types.NO_ITEMS
 use program.used_effect.outer_generic_count
-use resolve.{Resolver, Wanted}
+use resolve.Resolver
 use resolve.effect_uses.{effect_bounds, read_uses}
 use resolve.scope.Scope
 use resolve.stated_types.{StatedTypes, stated_types}
-use resolve.traits.{Stating, bound_list, trait_ref, trait_ref_with}
 use resolve.traits.assoc.{has_unread_bound, stated_bounds}
+use resolve.traits.{bound_list, trait_ref, trait_ref_with}
 use syntax.node.{NodeId, NodeList}
 use types.bounds.{is_self, own_assoc_bounds, supertraits_past, with_self, with_supertraits}
 
@@ -32,7 +28,7 @@ use types.bounds.{is_self, own_assoc_bounds, supertraits_past, with_self, with_s
 /// in, a trait's item after `Self`'s bound by the trait.
 pub fn bounds(resolver: &mut Resolver) {
     for def in resolver.program.defs.ids() {
-        if resolver.program.defs[def].parent == Parent.Module {
+        if resolver.program.defs[def].parent == .Module {
             def_bounds(resolver, def)
         }
     }
@@ -44,12 +40,12 @@ pub fn bounds(resolver: &mut Resolver) {
         resolver.program.defs.impl_bounds[block] = run
     }
     for def in resolver.program.defs.ids() {
-        if resolver.program.defs[def].parent != Parent.Module {
+        if resolver.program.defs[def].parent != .Module {
             def_bounds(resolver, def)
         }
     }
     effect_bounds(resolver)
-    resolver.program.progress = Progress.Reading(Read.Bounds)
+    resolver.program.progress = .Reading(.Bounds)
     for def in resolver.program.defs.ids() {
         match resolver.program.defs[def] {
             Def(kind: .AssocType, parent: .Trait(trait_def), ..) if !own_assoc_bounds(
@@ -62,10 +58,10 @@ pub fn bounds(resolver: &mut Resolver) {
     }
     if !resolver.program.traits.unread_bounds.is_empty() {
         for block in resolver.program.defs.impls.ids() {
-            assume_copied(resolver, BoundsOf.Impl(block))
+            assume_copied(resolver, .Impl(block))
         }
         for def in resolver.program.defs.ids() {
-            assume_copied(resolver, BoundsOf.Def(def))
+            assume_copied(resolver, .Def(def))
         }
     }
 }
@@ -74,7 +70,7 @@ pub fn bounds(resolver: &mut Resolver) {
 /// a bound of its own is of, be copied inside `of`: what is wrong with the bound is told, and that
 /// its type is not copied would be told for it again.
 fn assume_copied(resolver: &mut Resolver, of: BoundsOf) {
-    let copy = resolver.program.lang.get(LangItem.Copy) else { return }
+    let copy = resolver.program.lang.get(.Copy) else { return }
     resolver.scope = match of {
         .Def(def) => Scope.of_def(resolver.program, def),
         .Impl(block) => Scope.of_impl(resolver.program, block),
@@ -92,11 +88,9 @@ fn assume_copied(resolver: &mut Resolver, of: BoundsOf) {
         for bound in with_supertraits(resolver.program, bounds.move()) {
             for nth in 0..resolver.program.traits.unread_bounds.len() {
                 match resolver.program.traits.unread_bounds[nth].of {
-                    .Def(item) if resolver.program.defs[item].kind == DefKind.AssocType &&
-                            resolver.program.defs[item].parent == Parent.Trait(bound.def) =>
-                        copied.push(
-                            resolver.intern(TyKind.Assoc(AssocTy(item:, args: bound.args))),
-                        ),
+                    .Def(item) if resolver.program.defs[item].kind == .AssocType &&
+                            resolver.program.defs[item].parent == .Trait(bound.def) =>
+                        copied.push(resolver.intern(.Assoc(AssocTy(item:, args: bound.args)))),
                     _ => { },
                 }
             }
@@ -112,7 +106,7 @@ fn assume_copied(resolver: &mut Resolver, of: BoundsOf) {
     )
     let node = resolver.program.sources.ast(resolver.scope.file).root()
     for ty in copied.move() {
-        let args = resolver.program.types.args.intern(&[Arg.Ty(ty)])
+        let args = resolver.program.types.args.intern(&[.Ty(ty)])
         let trait_ref = resolver.program.trait_ref(copy, args)
         bounds.push(Bound(trait_ref:, stated: NO_STATED, node:))
     }
@@ -147,7 +141,7 @@ fn block_bounds(resolver: &mut Resolver, block: ImplId, bounds: &mut Vec<Bound>)
                 .Impl(generics:, ..) => generics,
                 _ => panic("a written block's node is its `impl`"),
             }
-            param_bounds(resolver, generics, 0, Audience.Module, bounds)
+            param_bounds(resolver, generics, 0, .Module, bounds)
         },
     }
 }
@@ -184,7 +178,7 @@ fn read_bounds(resolver: &mut Resolver, def: DefId, bounds: &mut Vec<Bound>) {
                 bounds.push(Bound(trait_ref:, stated: NO_STATED, node: owner_node))
             } else {
                 let ty = trait_self(resolver)
-                resolver.program.traits.unread_bounds.push(UnreadBound(of: BoundsOf.Def(def), ty:))
+                resolver.program.traits.unread_bounds.push(UnreadBound(of: .Def(def), ty:))
             }
             resolver.program.defs.bounds[owner]
         },
@@ -208,10 +202,10 @@ fn read_bounds(resolver: &mut Resolver, def: DefId, bounds: &mut Vec<Bound>) {
         .AssocType(bounds: written, ty:, ..) => if parent is .Trait(owner) {
             if ty is Some(_) {
                 let at = resolver.program.def_location(def)
-                resolver.error(SemaError.Trait(TraitError.AssocTypeSet(at))).drop()
+                resolver.error(.Trait(.AssocTypeSet(at))).drop()
             }
             if written is Some(written) && own_args(resolver.program, owner) is Some(args) {
-                let ty = resolver.intern(TyKind.Assoc(AssocTy(item: def, args:)))
+                let ty = resolver.intern(.Assoc(AssocTy(item: def, args:)))
                 let audience = audience_of(resolver.program, owner)
                 bounds_of(resolver, written, ty, audience, bounds)
             }
@@ -283,7 +277,7 @@ fn asked_in_bound(
     audience: Audience,
     of: BoundsOf,
 ) -> Result<StatedBound, Reported> {
-    let trait_ref = trait_ref_with(resolver, node, ty, audience, Wanted.Trait, Stating.Allowed)?
+    let trait_ref = trait_ref_with(resolver, node, ty, audience, .Trait, .Allowed)?
     let StatedTypes(items:, tys:, at:) = stated_types(resolver, trait_ref.def, node, audience)?
     if items == NO_ITEMS {
         return Ok(StatedBound(trait_ref:, stated: NO_STATED))
@@ -302,7 +296,7 @@ fn settle_supertraits(resolver: &mut Resolver) {
     let heap = resolver.program.heap
     mut traits = Vec<DefId>.new(heap)
     for def in resolver.program.defs.ids() {
-        if resolver.program.defs[def].kind == DefKind.Trait {
+        if resolver.program.defs[def].kind == .Trait {
             traits.push(def)
         }
     }
@@ -324,10 +318,10 @@ fn settle_supertraits(resolver: &mut Resolver) {
     }
     for (def:, bounds:) in in_circle.move() {
         let at = resolver.program.def_location(def)
-        resolver.error(SemaError.Trait(TraitError.TraitCycle(at))).drop()
+        resolver.error(.Trait(.TraitCycle(at))).drop()
         cut_supertraits(resolver, def, &bounds)
     }
-    resolver.program.progress = Progress.Reading(Read.Supertraits)
+    resolver.program.progress = .Reading(.Supertraits)
     // One that builds on a trait with too many has them too: it is told of the innermost, and what is
     // left of the others is asked again. No circle is left, so there is an innermost one.
     mut asked = traits.move()
@@ -348,9 +342,7 @@ fn settle_supertraits(resolver: &mut Resolver) {
             })
             if is_innermost {
                 let at = resolver.program.def_location(*def)
-                resolver
-                    .error(SemaError.Trait(TraitError.SupertraitsTooMany(def: *def, at:)))
-                    .drop()
+                resolver.error(.Trait(.SupertraitsTooMany(def: *def, at:))).drop()
                 cut_supertraits(resolver, *def, &bounds)
             }
         }
@@ -408,8 +400,7 @@ fn cut_supertraits(resolver: &mut Resolver, def: DefId, cut: &[usize]) {
     let run = resolver.program.defs.keep_bounds(&left)
     resolver.program.defs.bounds[def] = run
     match param_arg(resolver.program, resolver.program.defs.generics[def], 0) {
-        Ok(.Ty(ty)) =>
-            resolver.program.traits.unread_bounds.push(UnreadBound(of: BoundsOf.Def(def), ty:)),
+        Ok(.Ty(ty)) => resolver.program.traits.unread_bounds.push(UnreadBound(of: .Def(def), ty:)),
         _ => panic("a trait's first parameter is its type, `Self`"),
     }
 }

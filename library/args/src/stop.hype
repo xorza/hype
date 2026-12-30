@@ -1,6 +1,5 @@
 use std.out.Out
-use std.terminal.{Stream, Terminal}
-use std.terminal.color.Color
+use std.terminal.Terminal
 use std.terminal.paint.{Painted, Style}
 use usage_error.UsageError
 
@@ -18,7 +17,7 @@ export enum Stop {
 }
 
 fn error_label{Terminal}() -> Painted {
-    Terminal.paint(Stream.Error).of(&"error", Style(color: Color.Red, is_bold: true))
+    Terminal.paint(.Error).of(&"error", Style(color: .Red, is_bold: true))
 }
 
 impl Stop {

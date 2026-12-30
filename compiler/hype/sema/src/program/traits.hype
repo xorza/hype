@@ -11,7 +11,7 @@ use program.lazy.Lazy
 use program.member_key.{ImplItemKey, TraitItem}
 use program.reported.Reported
 use program.trait_ref.{BoundsOf, UnreadBound}
-use program.ty.{DynTy, TyId, TyKind}
+use program.ty.{DynTy, TyId}
 use program.used_effect.EffectsId
 
 /// All is found once the declarations are read, but for each `dyn` that a body writes and what is wrong
@@ -97,10 +97,10 @@ pub fn bounds_over(
             }
             let around = match program.defs[item].parent {
                 .Impl(block) => Some(BoundsOf.Impl(block)),
-                .Trait(owner) | .Struct(owner) => Some(BoundsOf.Def(owner)),
+                .Trait(owner) | .Struct(owner) => Some(.Def(owner)),
                 .Module | .Body(..) => None,
             }
-            (own: BoundsOf.Def(item), around:)
+            (own: .Def(item), around:)
         },
         // A derived one has the bounds of its type.
         .Impl(block) => {
@@ -119,7 +119,7 @@ pub fn is_bound_unread(program: &Program, def: DefId) -> bool {
     if program.traits.unread_bounds.is_empty() {
         return false
     }
-    let (own:, around:) = bounds_over(program, BoundsOf.Def(def))
+    let (own:, around:) = bounds_over(program, .Def(def))
     program.traits.unread_bounds.iter().any(|unread| unread.of == own || Some(unread.of) == around)
 }
 
@@ -128,5 +128,5 @@ pub fn is_bound_unread(program: &Program, def: DefId) -> bool {
 pub fn is_param_refused(program: &Program, def: DefId) -> bool {
     program.traits.unread_bounds
         .iter()
-        .any(|unread| unread.of == BoundsOf.Def(def) && program.types[unread.ty] == TyKind.Error)
+        .any(|unread| unread.of == .Def(def) && program.types[unread.ty] == .Error)
 }

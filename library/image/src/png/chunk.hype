@@ -32,17 +32,17 @@ pub enum ChunkKind {
 impl ChunkKind {
     fn of(letters: &[u8]) -> ChunkKind {
         match Str.from_bytes(letters) {
-            Some("IHDR") => ChunkKind.Header,
-            Some("PLTE") => ChunkKind.Palette,
-            Some("IDAT") => ChunkKind.Data,
-            Some("IEND") => ChunkKind.End,
-            Some("tRNS") => ChunkKind.Clear,
-            Some("cICP") => ChunkKind.Cicp,
-            Some("iCCP") => ChunkKind.Profile,
-            Some("sRGB") => ChunkKind.Srgb,
-            Some("gAMA") => ChunkKind.Gamma,
-            Some("eXIf") => ChunkKind.Exif,
-            _ => ChunkKind.Other(letters[0] & 0x20 != 0),
+            Some("IHDR") => .Header,
+            Some("PLTE") => .Palette,
+            Some("IDAT") => .Data,
+            Some("IEND") => .End,
+            Some("tRNS") => .Clear,
+            Some("cICP") => .Cicp,
+            Some("iCCP") => .Profile,
+            Some("sRGB") => .Srgb,
+            Some("gAMA") => .Gamma,
+            Some("eXIf") => .Exif,
+            _ => .Other(letters[0] & 0x20 != 0),
         }
     }
 }
@@ -54,14 +54,14 @@ impl Chunk {
     /// The one that starts at `at`.
     pub fn read(bytes: &[u8], at: usize) -> Result<Chunk, ImageError> {
         if bytes.len() - at < AROUND {
-            fail ImageError.CutShort
+            fail .CutShort
         }
         let len = number(&bytes[at..at + 4])
         if len > 0x7fff_ffff {
-            fail ImageError.Malformed(at)
+            fail .Malformed(at)
         }
         if bytes.len() - at - AROUND < usize.from(len) {
-            fail ImageError.CutShort
+            fail .CutShort
         }
         let end = at + 8 + usize.from(len)
         mut crc = Crc32.new()

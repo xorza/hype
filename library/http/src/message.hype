@@ -49,7 +49,7 @@ impl RequestHead {
 
     /// Whether the length is told. A request that has no body most often says nothing of one.
     pub fn says_length(self: &Self) -> bool {
-        self.length != Length.Known(0) || self.method is .Post | .Put | .Patch
+        self.length != .Known(0) || self.method is .Post | .Put | .Patch
     }
 }
 
@@ -80,10 +80,10 @@ impl ReplyHead {
         let is_bare = self.status.is_bare()
         ReplyShape(
             length: match self.length {
-                .Known(_) if is_bare => Length.Known(0),
+                .Known(_) if is_bare => .Known(0),
                 length => length,
             },
-            is_silent: to_head || is_bare && self.length == Length.Unknown,
+            is_silent: to_head || is_bare && self.length == .Unknown,
             says_length: !is_bare,
             date: if self.headers.get("date") is None {
                 Some(HttpDate(time: self.now))
@@ -124,16 +124,16 @@ pub fn length_said(headers: &Headers) -> Result<Option<u64>, Malformed> {
     mut lengths = headers.all("content-length")
     let length = lengths.next() else { return Ok(None) }
     if lengths.next() is Some(_) || length.contains(",") {
-        fail Malformed.TwoLengths
+        fail .TwoLengths
     }
-    Ok(Some(decimal(length.as_bytes()) else { fail Malformed.BadLength }))
+    Ok(Some(decimal(length.as_bytes()) else { fail .BadLength }))
 }
 
 /// Whether the client wants to be told that its body is read, before it sends that.
 pub fn expects(headers: &Headers) -> Result<bool, Malformed> {
     let expected = headers.get("expect") else { return Ok(false) }
     if !expected.eq_ignoring_ascii_case("100-continue") {
-        fail Malformed.UnknownExpectation
+        fail .UnknownExpectation
     }
     Ok(true)
 }
@@ -146,17 +146,17 @@ pub fn host_of(
     mut hosts = headers.all("host")
     let said = hosts.next()
     if hosts.next() is Some(_) {
-        fail Malformed.BadHost
+        fail .BadHost
     }
     if named is Some(named) {
         let is_other = said is Some(said) && !named.eq_ignoring_ascii_case(said)
         if named.is_empty() || is_other {
-            fail Malformed.BadHost
+            fail .BadHost
         }
     }
     let host = named else said else { return Ok(None) }
     if !is_host(host) {
-        fail Malformed.BadHost
+        fail .BadHost
     }
     Ok(Some(host))
 }

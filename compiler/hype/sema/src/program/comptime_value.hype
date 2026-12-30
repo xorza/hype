@@ -74,7 +74,7 @@ impl Constant {
     pub fn write_value(self: &mut Self, program: &Program, at: u64, value: Value) {
         match value {
             .Text(text) => {
-                self.reference(at, LinkTarget.Text(text))
+                self.reference(at, .Text(text))
                 self.len(at, program.text_len(text))
             },
             value => self.put(at, scalar_of(value).size(), bits_of(value)),
@@ -137,7 +137,7 @@ export fn dump_global(program: &Program, global: GlobalId, out: &mut String) {
         out.append("${link.at}: ")
         match link.target {
             .Text(text) => out.append(
-                "${ValueText(value: Value.Text(text), texts: &program.symbols, is_typed: false)}",
+                "${ValueText(value: .Text(text), texts: &program.symbols, is_typed: false)}",
             ),
             .Global(global) => dump_global(program, global, out),
         }

@@ -586,6 +586,9 @@ Node *statement(Parser *p) {
     } else if (worded_pattern(p)) {
         binding = name_pattern(p, EACH_WORD, pattern);
     } else {
+        if (k == T_DOT && nth(p, 1) == T_IDENT) {
+            problem(p, p->at, ERR_VARIANT_FIRST);
+        }
         return action(p);
     }
     Node *type = eat(p, T_COLON) ? ty(p) : NULL;
@@ -820,6 +823,7 @@ static bool starts(Kind k) {
     case T_LP:
     case T_LB:
     case T_LC:
+    case T_DOT:
     case T_IF:
     case T_MATCH:
     case T_LOOP:

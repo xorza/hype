@@ -3,7 +3,7 @@ use collections.interner.{SliceInterner, StrInterner}
 use core.cmp.max
 use manifest.error.ManifestError
 use manifest.library.Library
-use manifest.package.{Manifest, UnsafeCode}
+use manifest.package.Manifest
 use manifest.standing.Standing
 use manifest.workspace.Workspace
 use mir.Mir
@@ -20,8 +20,6 @@ use program.defs.{Defs, Made}
 use program.editor.Editor
 use program.entry.Tests
 use program.error.SemaError
-use program.error.comptime_error.ComptimeError
-use program.error.package_error.PackageError
 use program.field.Field
 use program.frames.Frames
 use program.impl_block.{ImplBlock, ImplId}
@@ -42,7 +40,7 @@ use program.module.{Module, ModuleId}
 use program.named_values.NamedValues
 use program.names.{PathKind, args_ty}
 use program.options.{OPTIONS, Options, Shared}
-use program.package.{BodiesKnown, Package, PackageId, PackagePlace}
+use program.package.{Package, PackageId, PackagePlace}
 use program.program_size.ProgramSize
 use program.progress.{Progress, Read}
 use program.record.Meaning
@@ -54,7 +52,7 @@ use program.told.Told
 use program.trait_ref.{BoundsOf, TraitRef}
 use program.traits.Traits
 use program.trees.{KnownFile, Trees}
-use program.ty.{ArgsId, TupleField, TyId, TyKind}
+use program.ty.{ArgsId, TupleField, TyId}
 use program.type_ids.TypeIds
 use program.types.{NO_ARGS, Types}
 use program.vtable.Tables
@@ -62,7 +60,7 @@ use source.location.Location
 use source.source_file.{FileId, SourceFile}
 use syntax.ast.{Ast, Unreadable}
 use syntax.name.is_name
-use syntax.node.{Asyncness, Linkage, NodeId, TestKind, Visibility}
+use syntax.node.{Linkage, NodeId, TestKind}
 use syntax.token.TokenId
 use target.platform.Target
 use value.{Value, ValueId}
@@ -119,7 +117,7 @@ impl Program {
         Program(
             heap:,
             target:,
-            sources: Sources.new(heap, Trees.new(heap, Unreadable.Kept)),
+            sources: Sources.new(heap, Trees.new(heap, .Kept)),
             symbols: StrInterner.new(heap),
             paths: SliceInterner.new(heap),
             defs: Defs.new(heap),
@@ -146,7 +144,7 @@ impl Program {
             markers: Markers.new(heap),
             conditions: Conditions.new(heap),
             builds: None,
-            progress: Progress.Unread,
+            progress: .Unread,
             bodies: BodyStore.new(heap),
             editor: None,
         )
@@ -159,7 +157,7 @@ impl Program {
         mut program = Program.new(heap, target)
         program.sources.trees = match before.move() {
             Some(before) => before.sources.move().into_trees(heap),
-            None => Trees.new(heap, Unreadable.LeftOut),
+            None => Trees.new(heap, .LeftOut),
         }
         program.editor = Some(Editor.new(heap))
         program
@@ -185,7 +183,7 @@ impl Program {
 
     fn add_manifest_errors(self: &mut Self, file: FileId, errors: &[ManifestError]) {
         for error in errors {
-            self.report(SemaError.Package(PackageError.Manifest(file:, error: *error))).drop()
+            self.report(.Package(.Manifest(file:, error: *error))).drop()
         }
     }
 
@@ -200,8 +198,8 @@ impl Program {
         let standing = match place.workspace {
             None => Standing.Alone,
             Some(workspace) => match self.sources.workspaces.get(&workspace) {
-                Some(Ok(workspace)) => Standing.Member(Some(workspace)),
-                Some(Err(_)) => Standing.Member(None),
+                Some(Ok(workspace)) => .Member(Some(workspace)),
+                Some(Err(_)) => .Member(None),
                 None => panic("the file of a workspace"),
             },
         }
@@ -232,13 +230,13 @@ impl Program {
                 tests: None,
                 declared: Run.new(0, 0),
                 options: None,
-                bodies: BodiesKnown.Unknown,
+                bodies: .Unknown,
             ),
         )
         if library is Some(library) {
             if place.library is None || self.sources.library(library) is Some(_) {
                 self.sources.is_ambiguous = true
-                self.report(SemaError.Package(PackageError.LibraryName(package))).drop()
+                self.report(.Package(.LibraryName(package))).drop()
             } else {
                 match library {
                     .Core => self.sources.core = Some(package),
@@ -247,7 +245,7 @@ impl Program {
             }
         } else if first is Some(first) {
             self.sources.is_ambiguous = true
-            self.report(SemaError.Package(PackageError.PackageTwice(package:, first:))).drop()
+            self.report(.Package(.PackageTwice(package:, first:))).drop()
         }
         if declares_options {
             let path = self.paths.intern(&[self.symbols.intern(OPTIONS)])
@@ -332,16 +330,16 @@ impl Program {
             let part = symbols[nth]
             let name = &names[nth]
             if !is_name(*name) {
-                self.report(SemaError.Package(PackageError.ModuleName(module:, part:))).drop()
+                self.report(.Package(.ModuleName(module:, part:))).drop()
             }
         }
         if Library.labelled(names[0]) is Some(_) {
-            self.report(SemaError.Package(PackageError.LibraryModule(module))).drop()
+            self.report(.Package(.LibraryModule(module))).drop()
         }
         if self.sources.packages[package].modules.get(&path) is Some(first) {
             // A package has one module at a path.
             assert(self.sources.packages[package].options == Some(*first))
-            self.report(SemaError.Package(PackageError.OptionsModule(module))).drop()
+            self.report(.Package(.OptionsModule(module))).drop()
         } else {
             self.sources.packages[package].modules.insert(path, module).drop()
         }
@@ -446,8 +444,8 @@ impl Program {
         owner: Option<DefId>,
     ) -> DefId {
         let kind = DefKind.Comptime
-        let def = Def(kind:, name:, module:, node:, visibility: Visibility.Private, parent:)
-        self.make_def(def, Made.Computed(owner))
+        let def = Def(kind:, name:, module:, node:, visibility: .Private, parent:)
+        self.make_def(def, .Computed(owner))
     }
 
     /// Holds what a [`Reported`] says where a part of the program is left out for it: some
@@ -474,7 +472,7 @@ impl Program {
             .Def(def) => self.defs.comptimes[def],
             .Instance(instance) => match self.comptimes.of_instances.get(&instance) {
                 Some(found) => *found,
-                None => Lazy.Pending,
+                None => .Pending,
             },
         }
     }
@@ -513,13 +511,13 @@ impl Program {
             fail reported
         }
         let done = self.nested(waited, move |program| {
-            program.set_comptime(of, Lazy.Running)
+            program.set_comptime(of, .Running)
             let asked = program.type_ids.asked()
             let done = compute(program)
             if program.type_ids.asked() != asked {
                 program.type_ids.note_value(of)
             }
-            program.set_comptime(of, Lazy.Done(done))
+            program.set_comptime(of, .Done(done))
             Ok(done)
         })?
         done
@@ -535,17 +533,11 @@ impl Program {
     ) -> Result<T, Reported> {
         let at = waited.at
         if self.comptimes.depth() > COMPTIME_DEPTH_MAX {
-            fail self.report(
-                SemaError.Comptime(ComptimeError.ComptimeTooDeep(max: COMPTIME_DEPTH_MAX, at:)),
-            )
+            fail self.report(.Comptime(.ComptimeTooDeep(max: COMPTIME_DEPTH_MAX, at:)))
         }
         let height = self.def_height(waited.def)
         if self.comptimes.levels() + height > COMPTIME_LEVELS_MAX {
-            fail self.report(
-                SemaError.Comptime(
-                    ComptimeError.ComptimeNestsTooDeep(max: COMPTIME_LEVELS_MAX, at:),
-                ),
-            )
+            fail self.report(.Comptime(.ComptimeNestsTooDeep(max: COMPTIME_LEVELS_MAX, at:)))
         }
         self.comptimes.enter(waited, height)
         let done = work(self)
@@ -582,7 +574,7 @@ impl Program {
         if !self.comptimes.note_circular(def) {
             return self.assert_reported()
         }
-        self.report(SemaError.Comptime(ComptimeError.ComptimeCycle(def:, at:)))
+        self.report(.Comptime(.ComptimeCycle(def:, at:)))
     }
 
     /// Adds what an item of a file declares, or the default of a field.
@@ -640,7 +632,7 @@ impl Program {
         let def = self.defs[id]
         let file = self.sources.modules[def.module].file
         editor.record.declare(NodeKey(file:, node: def.node), id)
-        if def.kind == DefKind.Closure {
+        if def.kind == .Closure {
             return
         }
         let ast = self.sources.ast(file)
@@ -649,7 +641,7 @@ impl Program {
             return
         }
         let start = ast.tokens().get(def.name_token(ast)).start
-        self.note(file, start, Meaning.Declared(NodeKey(file:, node: def.node)))
+        self.note(file, start, .Declared(NodeKey(file:, node: def.node)))
     }
 
     export fn size(self: &Self) -> ProgramSize {
@@ -718,7 +710,7 @@ impl Program {
     pub fn package_prefix(self: &Self, package: PackageId, path: PathKind, out: &mut Writer) {
         let name = self.package_name(package) else { return }
         out.put(name)
-        if path == PathKind.File && self.sources.packages[package].place.release is Some(release) {
+        if path == .File && self.sources.packages[package].place.release is Some(release) {
             out.write("@${self.symbols[release]}")
         }
         out.put("/")
@@ -749,7 +741,7 @@ impl Program {
     /// runs with no body: `drop_in_place` has one, which a table names.
     export fn intrinsic_of(self: &Self, instance: InstanceId) -> Option<Intrinsic> {
         match self.intrinsics.get(self.instances[instance].def) {
-            Some(Ok(intrinsic)) => (intrinsic != Intrinsic.DropInPlace).then(|| intrinsic),
+            Some(Ok(intrinsic)) => (intrinsic != .DropInPlace).then(|| intrinsic),
             _ => None,
         }
     }
@@ -771,8 +763,7 @@ impl Program {
     /// The type of the parts of a type that is the library's `Simd`.
     export fn simd_part(self: &Self, ty: TyId) -> Option<TyId> {
         match self.types[ty] {
-            .Adt(def:, args:) if self.lang.get(LangItem.Simd) == Some(def) =>
-                Some(args_ty(self, args, 0)),
+            .Adt(def:, args:) if self.lang.get(.Simd) == Some(def) => Some(args_ty(self, args, 0)),
             _ => None,
         }
     }
@@ -786,13 +777,13 @@ impl Program {
     /// The instance of what an executable's panic calls before it prints, where the library
     /// declares it.
     export fn panic_lock(self: &Self) -> Option<InstanceId> {
-        self.lang_instance(LangItem.RuntimePanicLock)
+        self.lang_instance(.RuntimePanicLock)
     }
 
     /// The instance of what an executable calls before its first function, where the library
     /// declares it.
     export fn runtime_start(self: &Self) -> Option<InstanceId> {
-        self.lang_instance(LangItem.RuntimeStart)
+        self.lang_instance(.RuntimeStart)
     }
 
     /// How a program starts a thread, and how it waits for one: the library's functions, and those that
@@ -802,13 +793,10 @@ impl Program {
     ) -> Array<(alone: Option<InstanceId>, linked: Option<InstanceId>), 2> {
         [
             (
-                alone: self.lang_instance(LangItem.StartThread),
-                linked: self.lang_instance(LangItem.StartLinkedThread),
+                alone: self.lang_instance(.StartThread),
+                linked: self.lang_instance(.StartLinkedThread),
             ),
-            (
-                alone: self.lang_instance(LangItem.WaitThread),
-                linked: self.lang_instance(LangItem.WaitLinkedThread),
-            ),
+            (alone: self.lang_instance(.WaitThread), linked: self.lang_instance(.WaitLinkedThread)),
         ]
     }
 
@@ -829,7 +817,7 @@ impl Program {
     export fn linkage(self: &Self, def: DefId) -> Linkage {
         match self.sources.ast(self.def_file(def)).node(self.defs[def].node) {
             .Fn(linkage:, ..) => linkage,
-            _ => Linkage.Own,
+            _ => .Own,
         }
     }
 
@@ -841,7 +829,7 @@ impl Program {
     /// Whether the function `def`, whose declaration is read, may wait.
     export fn is_async(self: &Self, def: DefId) -> bool {
         match self.defs.signatures[def] {
-            .Done(Ok(signature)) => signature.asyncness == Asyncness.Async,
+            .Done(Ok(signature)) => signature.asyncness == .Async,
             _ => false,
         }
     }
@@ -891,7 +879,7 @@ impl Program {
 
     /// Whether a type is `Never`, which no value has.
     export fn is_never(self: &Self, ty: TyId) -> bool {
-        self.types[ty] == TyKind.NeverTy
+        self.types[ty] == .NeverTy
     }
 
     /// A value a body names.
@@ -940,8 +928,8 @@ impl Program {
     /// whole. No two fields have one name.
     pub fn tuple(self: &mut Self, fields: &mut [TupleField]) -> TyId {
         assert(!fields.is_empty())
-        if fields.iter().any(|field| self.types[field.ty] == TyKind.Error) {
-            return self.types.intern(TyKind.Error)
+        if fields.iter().any(|field| self.types[field.ty] == .Error) {
+            return self.types.intern(.Error)
         }
         let symbols = &self.symbols
         fields.sort_by(|a, b| symbols[a.name].cmp(&symbols[b.name]))
@@ -949,7 +937,7 @@ impl Program {
             assert(fields[nth - 1].name != fields[nth].name)
         }
         let fields = self.types.tuples.intern(fields)
-        self.types.intern(TyKind.Tuple(fields))
+        self.types.intern(.Tuple(fields))
     }
 
     /// What a function of a program with nothing wrong declares of its types.
@@ -1036,7 +1024,7 @@ impl Program {
     pub fn is_unsafe_refused(self: &Self, module: ModuleId) -> bool {
         // A manifest that is wrong states nothing, so nothing is refused by it.
         match self.sources.packages[self.sources.modules[module].package].manifest() {
-            Ok(manifest) => manifest.unsafe_code() == UnsafeCode.Refused,
+            Ok(manifest) => manifest.unsafe_code() == .Refused,
             Err(_) => false,
         }
     }

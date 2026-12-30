@@ -6,15 +6,13 @@ use any_reg.AnyReg
 use collections.id.Id
 use draft.{Chosen, Draft, chosen}
 use frame.{Frame, SIZE_MAX, bounded}
-use ir.function.{End, Function, Origin, Slot}
-use ir.inst.{Access, Address, Class, Cond, Inst, Op, Test, ValueId}
+use ir.function.{Function, Origin, Slot}
+use ir.inst.{Address, Class, Inst, Op, Test, ValueId}
 use machine.Machine
-use plan.{Action, Plan}
+use plan.Plan
 use reg.{FpReg, Reg}
 use select.Selected
-use sema.value.panic_kind.PanicKind
 use size.SIZE_PAST_ALL
-use target.platform.Os
 use x86_64.assembler.X64Assembler
 
 test "a frame is a multiple of 16 bytes up to its bound" {
@@ -43,8 +41,8 @@ test "a value is kept in as many bytes as its class has" fn(heap: Heap) {
     mut function = Function.new(heap)
     mut plan = Plan.new(heap)
     let origin = Id<Origin>.new(0)
-    for class in &[Class.Word, Class.V256, Class.F32, Class.V128, Class.Word] {
-        plan.spilled.push(function.insts.push(Inst(op: Op.Param, class: *class, origin:)))
+    for class in &[Class.Word, .V256, .F32, .V128, .Word] {
+        plan.spilled.push(function.insts.push(Inst(op: .Param, class: *class, origin:)))
     }
     let last = plan.spilled[4]
     plan.spilled.truncate(4)
@@ -67,17 +65,17 @@ test "a value is kept in as many bytes as its class has" fn(heap: Heap) {
 /// The address of a new slot.
 fn slot(draft: &mut Draft, size: u64) -> ValueId {
     let slot = draft.function.slots.push(Slot(size:, align: 8))
-    draft.give(Class.Word, Op.Slot(slot))
+    draft.give(.Word, .Slot(slot))
 }
 
 fn load(draft: &mut Draft, base: ValueId) -> ValueId {
     let from = Address(base:, index: None, offset: 0)
-    draft.give(Class.Word, Op.Load(access: Access.Word, from:))
+    draft.give(.Word, .Load(access: .Word, from:))
 }
 
 /// The frame of a function for x86-64, by a plan.
 fn laid_out(heap: Heap, function: &Function, plan: &Plan) -> Frame {
-    let registers = X64Assembler.registers(heap, Os.Linux)
+    let registers = X64Assembler.registers(heap, .Linux)
     let Chosen(selected:, ..) = chosen<X64Assembler>(heap, function, registers.move())
     mut frame = Frame.new(heap)
     assert(frame.lay_out(function, &selected, plan))
@@ -97,10 +95,10 @@ test "what is named most for its size is near the ends of a frame" fn(heap: Heap
     ] {
         let base = slot(&mut draft, *size)
         for _ in 0..*uses {
-            plan.actions.push(Action.Inst(load(&mut draft, base)))
+            plan.actions.push(.Inst(load(&mut draft, base)))
         }
     }
-    draft.end(End.Stop)
+    draft.end(.Stop)
     let frame = laid_out(heap, &draft.function, &plan)
     // The 128 bytes that the frame pointer reaches by a byte are those of the second and the third: 544 - 120 and
     // 544 - 128. The fourth is by the stack pointer, the first after it up to 408, and then the 8 bytes that round 536 up.
@@ -113,21 +111,21 @@ test "what is named most for its size is near the ends of a frame" fn(heap: Heap
 
 test "a load that a check or a branch does itself names its slot" fn(heap: Heap) {
     mut draft = Draft.new(heap)
-    let param = ValueId.new(draft.block(&[Class.Word]))
+    let param = ValueId.new(draft.block(&[.Word]))
     mut plan = Plan.new(heap)
     let by_loads = slot(&mut draft, 120)
     let by_others = slot(&mut draft, 120)
     for _ in 0..4_u32 {
-        plan.actions.push(Action.Inst(load(&mut draft, by_loads)))
-        let test = Test(cond: Cond.Below, lhs: param, rhs: load(&mut draft, by_others))
-        let check = Op.Check(test:, kind: PanicKind.IndexOutOfBounds)
-        plan.actions.push(Action.Inst(draft.give(Class.Nothing, check)))
+        plan.actions.push(.Inst(load(&mut draft, by_loads)))
+        let test = Test(cond: .Below, lhs: param, rhs: load(&mut draft, by_others))
+        let check = Op.Check(test:, kind: .IndexOutOfBounds)
+        plan.actions.push(.Inst(draft.give(.Nothing, check)))
     }
     let last = load(&mut draft, by_others)
-    draft.branch(Cond.Below, param, last, (yes: 1, no: 2))
+    draft.branch(.Below, param, last, (yes: 1, no: 2))
     for _ in 0..2_u32 {
         draft.block(&[]).drop()
-        draft.end(End.Stop)
+        draft.end(.Stop)
     }
     let frame = laid_out(heap, &draft.function, &plan)
     // Four times and five: the second is the one of the 128 bytes that the frame pointer reaches by a byte.

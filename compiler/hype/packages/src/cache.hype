@@ -23,7 +23,7 @@ use set_clock.SetClock
 use std.clock.Clock
 use std.env.Env
 use std.folder.Folder
-use std.fs.{FileKind, Fs, OpenMode}
+use std.fs.Fs
 use std.hex
 use whole_file
 
@@ -88,7 +88,7 @@ impl Cache {
     export fn set_limit{Clock, Fs}(self: &Self, limit: ByteSize) -> Result<(), LoadError> {
         let place = join(self.heap, &self.root, LIMIT)
         let text = String.from(self.heap, "${limit.bytes}\n")
-        let written = whole_file.write(self.heap, &place, text.as_str().as_bytes(), OpenMode.Write)
+        let written = whole_file.write(self.heap, &place, text.as_str().as_bytes(), .Write)
         of_path(self.heap, &place, written.move())?.drop()
         of_path(self.heap, &self.root, self.made()?.trim())
     }
@@ -99,17 +99,17 @@ impl Cache {
         match read_text(self.heap, &place) {
             Ok(text) => match u64.parse(text.as_str().strip_suffix("\n") else "") {
                 Ok(bytes) => Ok(ByteSize(bytes:)),
-                Err(_) => fail LoadError.CacheLimit(place.move()),
+                Err(_) => fail .CacheLimit(place.move()),
             },
             Err(.NotFound) => Ok(DEFAULT_LIMIT),
-            Err(cause) => fail LoadError.Io(path: place.move(), cause:),
+            Err(cause) => fail .Io(path: place.move(), cause:),
         }
     }
 
     /// How much room what was fetched takes.
     export fn fetched_size{Fs}(self: &Self) -> Result<ByteSize, LoadError> {
         mut size = 0_u64
-        for kind in &[CacheKind.Repository, CacheKind.Commit, CacheKind.History] {
+        for kind in &[CacheKind.Repository, .Commit, .History] {
             let folder = join(self.heap, &self.root, kind.folder())
             size += size_of(self.heap, &folder, 0)?
         }
@@ -119,7 +119,7 @@ impl Cache {
     /// What a repository holds whose hash is `hash`, where it is here.
     pub fn files{Fs}(self: &Self, hash: ContentHash) -> Result<Option<Kept>, LoadError> {
         let heap = self.heap
-        let folder = self.place(CacheKind.Repository, &hash.digits(heap))
+        let folder = self.place(.Repository, &hash.digits(heap))
         // Before its list is read: another run may move the whole folder there at any moment, so a list that was not there says nothing
         // of a folder that is there after.
         if !exists(heap, &folder)? {
@@ -129,11 +129,11 @@ impl Cache {
         let bytes = match read_bytes(heap, &place) {
             Ok(bytes) => bytes.move(),
             Err(.NotFound) => Vec.new(heap),
-            Err(cause) => fail LoadError.Io(path: place.move(), cause:),
+            Err(cause) => fail .Io(path: place.move(), cause:),
         }
         match ContentList.read(heap, bytes.move(), hash) {
             Some(list) => Ok(Some(Kept(folder: folder.move(), list: list.move()))),
-            None => fail LoadError.Changed(path: place.move(), folder: folder.move()),
+            None => fail .Changed(path: place.move(), folder: folder.move()),
         }
     }
 
@@ -156,15 +156,15 @@ impl Cache {
         }
         self.write(&join(heap, &new, LIST), list.text.as_str().as_bytes())?
         let name = list.hash.digits(heap)
-        self.keep(&new, CacheKind.Repository, &name)?
-        Ok(self.place(CacheKind.Repository, &name))
+        self.keep(&new, .Repository, &name)?
+        Ok(self.place(.Repository, &name))
     }
 
     /// The folder of the library this compiler holds, whose [`library_hash`] is `hash`. It is written where it is
     /// not there yet.
     export fn library{Clock, Fs}(self: &Self, hash: ContentHash) -> Result<String, LoadError> {
         let heap = self.heap
-        let folder = self.place(CacheKind.Repository, &hash.digits(heap))
+        let folder = self.place(.Repository, &hash.digits(heap))
         if !exists(heap, &folder)? {
             let files = library_contents(heap)
             let list = ContentList.of(heap, &files)
@@ -178,7 +178,7 @@ impl Cache {
     /// it is of what it held too.
     pub fn commit{Fs}(self: &Self, origin: &Origin) -> Option<CommitId> {
         let name = self.tag_name(&origin.repository, origin.at, origin.hash)
-        CommitId.new(&self.text(CacheKind.Commit, &name)?)
+        CommitId.new(&self.text(.Commit, &name)?)
     }
 
     pub fn keep_commit{Fs}(
@@ -190,13 +190,13 @@ impl Cache {
         commit: CommitId,
     ) -> Result<(), LoadError> {
         let name = self.tag_name(repository, tag, hash)
-        self.keep_text(scratch, CacheKind.Commit, &name, &String.from(self.heap, commit))
+        self.keep_text(scratch, .Commit, &name, &String.from(self.heap, commit))
     }
 
     /// Whether `commit` has `other` in its history, where it was asked before. It never changes.
     pub fn history{Fs}(self: &Self, commit: CommitId, other: CommitId) -> Option<bool> {
         let name = String.from(self.heap, "${commit}-${other}")
-        let text = self.text(CacheKind.History, &name)?
+        let text = self.text(.History, &name)?
         if text.as_str() == YES {
             return Some(true)
         }
@@ -211,7 +211,7 @@ impl Cache {
         holds: bool,
     ) -> Result<(), LoadError> {
         let name = String.from(self.heap, "${commit}-${other}")
-        self.keep_text(scratch, CacheKind.History, &name, if holds { YES } else { NO })
+        self.keep_text(scratch, .History, &name, if holds { YES } else { NO })
     }
 
     /// Runs `work` with a new folder of the cache that no other run writes to, and takes it away after.
@@ -234,7 +234,7 @@ impl Cache {
     }
 
     fn write{Fs}(self: &Self, at: &Str, bytes: &[u8]) -> Result<(), LoadError> {
-        of_path(self.heap, at, whole_file.create(at, bytes, OpenMode.Write))
+        of_path(self.heap, at, whole_file.create(at, bytes, .Write))
     }
 
     /// What a small file holds, where there is one: one that cannot be read is asked for again.
@@ -264,7 +264,7 @@ impl Cache {
         let place = join(self.heap, &folder, name)
         match Fs.rename(new, &place) {
             Ok(_) | Err(.AlreadyExists) => Ok(()),
-            Err(cause) => fail LoadError.Io(path: place.move(), cause:),
+            Err(cause) => fail .Io(path: place.move(), cause:),
         }
     }
 
@@ -298,7 +298,7 @@ fn list{Fs}(heap: Heap, folder: &Str) -> Result<Vec<String>, LoadError> {
     let names = match Fs.list(heap, folder) {
         Ok(names) => names.move(),
         Err(.NotFound) => return Ok(Vec.new(heap)),
-        Err(cause) => fail LoadError.Io(path: String.from(heap, folder), cause:),
+        Err(cause) => fail .Io(path: String.from(heap, folder), cause:),
     }
     mut kept = Vec<String>.new(heap)
     for name in names.move() {
@@ -310,14 +310,14 @@ fn list{Fs}(heap: Heap, folder: &Str) -> Result<Vec<String>, LoadError> {
 /// The room of a file, or of all that a folder holds.
 fn size_of{Fs}(heap: Heap, path: &Str, depth: usize) -> Result<u64, LoadError> {
     if depth == DEPTH_MAX {
-        fail LoadError.TooDeep(String.from(heap, path))
+        fail .TooDeep(String.from(heap, path))
     }
     let info = match Fs.info(path) {
         Ok(info) => info,
         Err(.NotFound) => return Ok(0),
-        Err(cause) => fail LoadError.Io(path: String.from(heap, path), cause:),
+        Err(cause) => fail .Io(path: String.from(heap, path), cause:),
     }
-    if info.kind != FileKind.Folder {
+    if info.kind != .Folder {
         return Ok(ByteSize.on_disk(info.size).bytes)
     }
     mut size = 0_u64
@@ -335,12 +335,12 @@ fn root{Env}(heap: Heap) -> Result<String, LoadError> {
     match Env.var(CACHE_VARIABLE) {
         Ok(None | Some("")) => { },
         Ok(Some(folder)) => return Ok(String.from(heap, folder)),
-        Err(_) => fail LoadError.Variable(String.from(heap, CACHE_VARIABLE)),
+        Err(_) => fail .Variable(String.from(heap, CACHE_VARIABLE)),
     }
     match Folder.Cache.of{Env}(heap, "hype") {
         Ok(folder) => Ok(folder.move()),
-        Err(.NotSet(variable)) => fail LoadError.NoCache(String.from(heap, variable)),
-        Err(.NotUtf8(variable)) => fail LoadError.Variable(String.from(heap, variable)),
+        Err(.NotSet(variable)) => fail .NoCache(String.from(heap, variable)),
+        Err(.NotUtf8(variable)) => fail .Variable(String.from(heap, variable)),
     }
 }
 
@@ -354,7 +354,7 @@ test "what a fetch that was killed left is taken away by one a day later" fn{Clo
     Fs.remove_all(heap, root).drop()
     let git = "build/cache-killed/scratch/.hype-1/git"
     Fs.make_folders(git)?
-    whole_file.create(&join(heap, git, "x"), &[1], OpenMode.Write)?
+    whole_file.create(&join(heap, git, "x"), &[1], .Write)?
     let cache = Cache(heap:, root: String.from(heap, root))
     let now_s = Clock.time().unix_s()
     for (at_s:, is_there:) in &[
@@ -375,7 +375,7 @@ test "a repository that another run puts there meanwhile is whole or not there y
     let files = [ContentFile(path: String.from(heap, "a.hype"), bytes: Vec.new(heap))]
     let list = ContentList.of(heap, &files)
     let cache = Cache(heap:, root: String.from(heap, "/cache"))
-    let folder = cache.place(CacheKind.Repository, &list.hash.digits(heap))
+    let folder = cache.place(.Repository, &list.hash.digits(heap))
     // It comes before the first question, between the two, and after both.
     for (asked_before:, is_there:) in &[
         (asked_before: 0_usize, is_there: true),

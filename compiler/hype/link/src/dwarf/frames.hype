@@ -5,7 +5,7 @@ use collections.id.items_of
 use error.LinkError
 use file.File
 use fixture.add
-use frame.{Caller, RegKind, SavedReg}
+use frame.{RegKind, SavedReg}
 use object.Object
 use parts.Function
 use target.platform.Arch
@@ -138,14 +138,14 @@ local fn section(
     end(&mut file, start)?
     for function in &object.functions {
         // The system's own frame, whose layout is the system's to change, is left out.
-        if function.caller == Caller.Interrupted {
+        if function.caller == .Interrupted {
             continue
         }
         // It goes on from the first entry of the section.
         let start = begin(&mut file, 0)
         file.put_u64(text + function.code.start())
         file.put_u64(function.code.len())
-        if function.caller == Caller.Nobody {
+        if function.caller == .Nobody {
             file.put_u8(DW_CFA_UNDEFINED)
             file.put_uleb(frames.return_address)
         } else {
@@ -244,15 +244,15 @@ test "a function's entry says where its caller's registers are" fn(
     heap: Heap,
 ) -> Result<(), LinkError> {
     mut object = Object.new(heap)
-    add(&mut object, "start", &[0, 0, 0, 0, 0, 0, 0, 0], Caller.Nobody).drop()
-    add(&mut object, "handled", &[0, 0, 0, 0], Caller.Interrupted).drop()
-    object.add_saved(saved(8, RegKind.General, 7, 8))
-    object.add_saved(saved(12, RegKind.General, 12, 16))
-    object.add_saved(saved(268, RegKind.Float, 8, 32))
+    add(&mut object, "start", &[0, 0, 0, 0, 0, 0, 0, 0], .Nobody).drop()
+    add(&mut object, "handled", &[0, 0, 0, 0], .Interrupted).drop()
+    object.add_saved(saved(8, .General, 7, 8))
+    object.add_saved(saved(12, .General, 12, 16))
+    object.add_saved(saved(268, .Float, 8, 32))
     object.add_return(272)
-    add(&mut object, "last", &[0, 0, 0, 0], Caller.OfRecord).drop()
+    add(&mut object, "last", &[0, 0, 0, 0], .OfRecord).drop()
 
-    let x64 = section(heap, &object, Arch.X86_64, 0x1000)?
+    let x64 = section(heap, &object, .X86_64, 0x1000)?
     let expected = [
         // 20 bytes. The caller's stack pointer is 8 above `rsp`, 7, and the address to return to, 16, one word
         // below that.
@@ -272,7 +272,7 @@ test "a function's entry says where its caller's registers are" fn(
     ]
     assert(x64.as_slice() == expected.as_slice())
 
-    let a64 = section(heap, &object, Arch.Aarch64, 0x1000)?
+    let a64 = section(heap, &object, .Aarch64, 0x1000)?
     let expected = [
         // Each instruction is of 4 bytes, and the address to return to is in `x30`.
         0x14_u8, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 4, 0, 8, 0, 4, 0x78, 30, 0x0c, 31, 0, 0, 0, 0, 0,

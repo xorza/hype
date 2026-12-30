@@ -1,10 +1,9 @@
 //! What another program has to give, by the clipboard or as something that is dragged.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.cmp.min
 use core.target
-use core.target.Os
 use linux.pipe.{File, Reading}
 use platform.linux.system
 use platform.linux.wayland_protocol.WlDataOffer

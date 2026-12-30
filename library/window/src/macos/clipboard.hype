@@ -1,9 +1,8 @@
 //! The text that programs give each other.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use platform.macos.app_kit.{AppKitMethods, NSPasteboardTypeString}
 use platform.macos.objective_c.{Id, class, objc_release}
 

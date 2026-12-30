@@ -1,8 +1,7 @@
 //! Where a body reads a binding, and what may stand there for it.
 
-use code.{Code, Motion, Use}
+use code.{Code, Motion}
 use hir.{BindingId, Expr, ExprId}
-use program.ty.TyKind
 use syntax.node.NodeId
 use types.ownership.acts_at_end
 
@@ -23,7 +22,7 @@ impl Uses {
         mut exprs = Vec<ExprId>.new(code.program.heap)
         for expr in hir.tables.exprs.ids() {
             // A closure names what it captures in its body too.
-            if hir.tables.exprs[expr] == Expr.Binding(binding) && !is_capture(code, expr) {
+            if hir.tables.exprs[expr] == .Binding(binding) && !is_capture(code, expr) {
                 exprs.push(expr)
             }
         }
@@ -35,7 +34,7 @@ impl Uses {
         for expr in &self.exprs {
             let read = Read(
                 node: self.code.body.hir.tables.nodes[*expr],
-                is_given: self.code.use_of(*expr) == Use.Gives,
+                is_given: self.code.use_of(*expr) == .Gives,
             )
             // One node is here for each turn of a `comptime for`.
             if !reads.contains(&read) {
@@ -49,13 +48,13 @@ impl Uses {
     local fn may_be(self: &Self, moved: Motion) -> bool {
         let code = self.code
         let ty = code.body.hir.tables.bindings[self.binding].ty
-        let is_part = self.exprs.iter().any(|one| code.use_of(*one) == Use.GivesPart)
-        if is_part || code.program.types[ty] == TyKind.Unit {
+        let is_part = self.exprs.iter().any(|one| code.use_of(*one) == .GivesPart)
+        if is_part || code.program.types[ty] == .Unit {
             return false
         }
         if self.exprs.len() == 1 {
             // Its end is where it was, as it is whoever takes it that ends it.
-            return !acts_at_end(code.program, ty) || code.use_of(self.exprs[0]) == Use.Gives
+            return !acts_at_end(code.program, ty) || code.use_of(self.exprs[0]) == .Gives
         }
         let is_again = code.body.copied.contains(&ty) || code.is_mut_reference(ty)
         moved.is_free() && is_again && !acts_at_end(code.program, ty)

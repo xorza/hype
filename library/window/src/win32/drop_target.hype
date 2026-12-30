@@ -1,11 +1,10 @@
 //! Files that a person drags from another program over a window, and drops there: an object of COM, whose functions Windows calls.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.deque.Deque
 use core.mem.replace
 use core.target
-use core.target.Os
 use event.Event
 use placed.{end_placed, room}
 use platform.windows.ole32
@@ -157,7 +156,7 @@ extern fn enter(this: *mut u8, data: *mut IDataObject, _keys: u32, at: u64, done
         if has_files && *done & ole32.DROPEFFECT_COPY != 0 {
             let place = (*target).place(at)
             (*target).over = Some(place)
-            (*target).tell(Event.FilesOver(window: (*target).window, place:))
+            (*target).tell(.FilesOver(window: (*target).window, place:))
             *done = ole32.DROPEFFECT_COPY
         } else {
             *done = ole32.DROPEFFECT_NONE
@@ -174,7 +173,7 @@ extern fn move_over(this: *mut u8, _keys: u32, at: u64, done: *mut u32) -> i32 {
             let place = (*target).place(at)
             if place != before {
                 (*target).over = Some(place)
-                (*target).tell(Event.FilesOver(window: (*target).window, place:))
+                (*target).tell(.FilesOver(window: (*target).window, place:))
             }
             *done = ole32.DROPEFFECT_COPY
         } else {
@@ -188,7 +187,7 @@ extern fn leave(this: *mut u8) -> i32 {
     unsafe {
         let target = target_of(this)
         if replace(&mut (*target).over, None) is Some(_) {
-            (*target).tell(Event.FilesLeft((*target).window))
+            (*target).tell(.FilesLeft((*target).window))
         }
     }
     ole32.S_OK
@@ -210,11 +209,11 @@ extern fn drop_files(
         let paths = paths_of((*target).heap, data)
         let window = (*target).window
         if paths.is_empty() {
-            (*target).tell(Event.FilesLeft(window))
+            (*target).tell(.FilesLeft(window))
         } else {
             *done = ole32.DROPEFFECT_COPY
             let place = (*target).place(at)
-            (*target).tell(Event.FilesDropped(window:, place:, paths: paths.move()))
+            (*target).tell(.FilesDropped(window:, place:, paths: paths.move()))
         }
     }
     ole32.S_OK

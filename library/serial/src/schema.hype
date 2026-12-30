@@ -23,12 +23,12 @@ impl Node {
     pub fn form(self: Self) -> Form {
         match self {
             .Plain(form) => form,
-            .Maybe(_) => Form.Maybe,
-            .List(_) => Form.List,
-            .Row(len:, ..) => Form.Row(len),
-            .Map(..) => Form.Map,
-            .Fields(..) => Form.Struct,
-            .Variants(..) => Form.Enum,
+            .Maybe(_) => .Maybe,
+            .List(_) => .List,
+            .Row(len:, ..) => .Row(len),
+            .Map(..) => .Map,
+            .Fields(..) => .Struct,
+            .Variants(..) => .Enum,
         }
     }
 }
@@ -55,29 +55,29 @@ impl Schema {
             match node {
                 .Plain(form) => out.push(plain_mark(*form)),
                 .Maybe(of) => {
-                    out.push(made_mark(Made.Maybe))
+                    out.push(made_mark(.Maybe))
                     out.number(u64.from(*of))
                 },
                 .List(of) => {
-                    out.push(made_mark(Made.List))
+                    out.push(made_mark(.List))
                     out.number(u64.from(*of))
                 },
                 .Row(of:, len:) => {
-                    out.push(made_mark(Made.Row))
+                    out.push(made_mark(.Row))
                     out.number(u64.from(*of))
                     out.number(u64.from(*len))
                 },
                 .Map(key:, value:) => {
-                    out.push(made_mark(Made.Map))
+                    out.push(made_mark(.Map))
                     out.number(u64.from(*key))
                     out.number(u64.from(*value))
                 },
                 .Fields(start:, len:) => {
-                    out.push(made_mark(Made.Fields))
+                    out.push(made_mark(.Fields))
                     self.add_members(*start, *len, &mut out)
                 },
                 .Variants(start:, len:) => {
-                    out.push(made_mark(Made.Variants))
+                    out.push(made_mark(.Variants))
                     self.add_members(*start, *len, &mut out)
                 },
             }
@@ -98,33 +98,26 @@ impl Schema {
 
 /// The types that are made of no other, each marked by its place here.
 pub comptime PLAIN: Array<Form, 13> = [
-    Form.Bool,
-    Form.Unsigned(8),
-    Form.Unsigned(16),
-    Form.Unsigned(32),
-    Form.Unsigned(64),
-    Form.Signed(8),
-    Form.Signed(16),
-    Form.Signed(32),
-    Form.Signed(64),
-    Form.Float(32),
-    Form.Float(64),
-    Form.Char,
-    Form.Text,
+    .Bool,
+    .Unsigned(8),
+    .Unsigned(16),
+    .Unsigned(32),
+    .Unsigned(64),
+    .Signed(8),
+    .Signed(16),
+    .Signed(32),
+    .Signed(64),
+    .Float(32),
+    .Float(64),
+    .Char,
+    .Text,
 ]
 
 /// Those that are, each marked by its place here after all of `PLAIN`.
 @derive(Copy, Eq)
 pub enum Made { Maybe, List, Row, Map, Fields, Variants }
 
-pub comptime MADE: Array<Made, 6> = [
-    Made.Maybe,
-    Made.List,
-    Made.Row,
-    Made.Map,
-    Made.Fields,
-    Made.Variants,
-]
+pub comptime MADE: Array<Made, 6> = [.Maybe, .List, .Row, .Map, .Fields, .Variants]
 
 fn plain_mark(form: Form) -> u8 {
     let place = PLAIN.as_slice().position(&form) else { unreachable() }

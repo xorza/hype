@@ -31,7 +31,7 @@ impl Libraries {
             numbers.push(paths.len())
         }
         if paths.len() > LIBRARIES_MAX {
-            fail LinkError.TooLarge
+            fail .TooLarge
         }
         Ok(Libraries(paths: paths.move(), numbers: numbers.move()))
     }

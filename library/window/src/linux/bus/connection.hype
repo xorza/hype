@@ -1,9 +1,8 @@
 //! A connection with the bus of the person's session, over which nothing is waited for.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
 use linux.bus.{address, message}
 use linux.bus.message.{Broken, Message, Method}
 use linux.pipe.{File, TURN_LEN, is_later}

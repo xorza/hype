@@ -1,9 +1,8 @@
 //! What is used of the shell's objects, by the names of `shobjidl_core.h`: the dialogs for files. A function that is not used is a number, for its place.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 use windows.ole32.GUID
 
 export comptime CLSID_FileOpenDialog = GUID(

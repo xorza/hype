@@ -135,7 +135,7 @@ local fn write{Threads}(
     let debug_part = Part(offset: next_multiple(names_part.end(), PAGE_SIZE), size: debug_len)
     // The format holds an offset in the file in 32 bits.
     if debug_part.end() >> 32 != 0 {
-        fail LinkError.TooLarge
+        fail .TooLarge
     }
     let layout = Layout(symbols:, names: names_part, debug: debug_part)
     let commands = layout.commands(heap, object, segments, &debug, end, macos)

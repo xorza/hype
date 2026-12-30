@@ -90,7 +90,7 @@ impl Moves {
     pub fn push(self: &mut Self, to: To, from: From, class: Class) {
         let from = match from {
             .Reg(reg) => To.Reg(reg),
-            .Memory(value) => To.Memory(value),
+            .Memory(value) => .Memory(value),
             .Nowhere(value) => {
                 self.made.push(Remade(to:, value:, class:))
                 return
@@ -119,7 +119,7 @@ impl Moves {
                 .Memory(value) => load(value, scratch.of(*class), out),
                 .Nowhere(value) => remake(value, scratch.of(*class), out),
             }
-            out.push(Action.Pass(offset: *offset, bytes: *bytes, from:))
+            out.push(.Pass(offset: *offset, bytes: *bytes, from:))
         }
         self.passed.clear()
         for nth in 0..self.list.len() {
@@ -141,8 +141,8 @@ impl Moves {
                 continue
             }
             let reg = scratch.of(class)
-            write_move(Move(to: To.Reg(reg), from:, class:), scratch, None, out)
-            self.list[nth].from = To.Reg(reg)
+            write_move(Move(to: .Reg(reg), from:, class:), scratch, None, out)
+            self.list[nth].from = .Reg(reg)
             self.readers[reg.index()] += 1
             self.leave(from)
             self.write_ready(scratch, Some(reg), out)
@@ -154,7 +154,7 @@ impl Moves {
                 .Reg(reg) => remake(*value, reg, out).drop(),
                 .Memory(to) => {
                     let from = remake(*value, scratch.of(*class), out)
-                    out.push(Action.Store(value: to, from:))
+                    out.push(.Store(value: to, from:))
                 },
             }
         }
@@ -186,12 +186,12 @@ impl Moves {
 
 /// Brings a value from memory to a register.
 fn load(value: ValueId, to: AnyReg, out: &mut Vec<Action>) -> AnyReg {
-    out.push(Action.Load(to:, value:))
+    out.push(.Load(to:, value:))
     to
 }
 
 fn remake(value: ValueId, to: AnyReg, out: &mut Vec<Action>) -> AnyReg {
-    out.push(Action.Remake(to:, value:))
+    out.push(.Remake(to:, value:))
     to
 }
 
@@ -199,15 +199,15 @@ fn remake(value: ValueId, to: AnyReg, out: &mut Vec<Action>) -> AnyReg {
 fn write_move(next: Move, scratch: Scratch, held: Option<AnyReg>, out: &mut Vec<Action>) {
     let Move(to:, from:, class:) = next
     match to, from {
-        .Reg(to), .Reg(from) => out.push(Action.Move(to:, from:, class:)),
+        .Reg(to), .Reg(from) => out.push(.Move(to:, from:, class:)),
         .Reg(to), .Memory(value) => load(value, to, out).drop(),
-        .Memory(value), .Reg(from) => out.push(Action.Store(value:, from:)),
+        .Memory(value), .Reg(from) => out.push(.Store(value:, from:)),
         .Memory(to), .Memory(from) => if held == Some(scratch.float) {
-            out.push(Action.CopyWords(to:, from:))
+            out.push(.CopyWords(to:, from:))
         } else {
             // The general one may keep a place of a ring.
             let through = load(from, scratch.float, out)
-            out.push(Action.Store(value: to, from: through))
+            out.push(.Store(value: to, from: through))
         },
     }
 }

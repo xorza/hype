@@ -1,11 +1,10 @@
 //! The `epoll` of Linux, which tells of a socket once, as something comes. An `eventfd` in it ends a
 //! wait.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.ptr.from_address
 use core.target
-use core.target.{Arch, Os}
 use intrinsics.syscall
 use platform.linux.number
 use tasks.poller.System
@@ -36,7 +35,7 @@ comptime ENOSYS = 38_isize
 
 /// How many words of 4 bytes an `epoll_event` has: what is told of, and a number of 8 bytes, which x86-64
 /// has right after it and others at a multiple of 8.
-comptime WORDS: usize = if target.arch == Arch.X86_64 { 3 } else { 4 }
+comptime WORDS: usize = if target.arch == .X86_64 { 3 } else { 4 }
 
 pub unsafe fn new() -> System {
     unsafe {

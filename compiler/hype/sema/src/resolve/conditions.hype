@@ -5,16 +5,14 @@ use program.condition.{
     ALWAYS, ConditionId, ConditionSplit, Fact, Followed, StatedCondition, Under, condition_of,
     condition_of_impl,
 }
-use program.def.{Def, DefId, DefKind}
-use program.error.SemaError
-use program.error.resolve_error.ResolveError
+use program.def.{Def, DefId}
 use program.impl_block.ImplBlock
 use program.lang.LangItem
 use resolve.Resolver
 use resolve.imports.imported_module
 use resolve.scope.Scope
-use syntax.node.{BinaryOp, NodeId, NodeList, TestKind}
-use syntax.token.{TokenId, TokenKind}
+use syntax.node.{NodeId, NodeList, TestKind}
+use syntax.token.TokenId
 use value.symbol.Symbol
 
 /// What of the target is asked.
@@ -40,7 +38,7 @@ pub fn conditions(resolver: &mut Resolver) {
             _ => None,
         }
         if when is Some(when) {
-            let condition = stated(resolver, when, Under.Module)
+            let condition = stated(resolver, when, .Module)
             resolver.program.conditions.set_module(module, condition)
         }
     }
@@ -51,10 +49,10 @@ pub fn conditions(resolver: &mut Resolver) {
         if resolver.node(node) is .Impl(when: Some(when), ..) {
             if of is .Trait(..) {
                 let at = resolver.at(when)
-                resolver.error(SemaError.Resolve(ResolveError.WhenOfPart(at))).drop()
+                resolver.error(.Resolve(.WhenOfPart(at))).drop()
                 continue
             }
-            let stated = stated(resolver, when, Under.Block)
+            let stated = stated(resolver, when, .Block)
             let condition = resolver.program.conditions.both(resolver.scope.known, stated)
             resolver.program.conditions.set_impl(block, condition)
         }
@@ -97,14 +95,14 @@ fn def_condition(resolver: &mut Resolver, def: DefId) {
     if when is Some(when) {
         if is_part {
             let at = resolver.at(when)
-            resolver.error(SemaError.Resolve(ResolveError.WhenOfPart(at))).drop()
+            resolver.error(.Resolve(.WhenOfPart(at))).drop()
             return
         }
-        let stated = stated(resolver, when, Under.Def(def))
+        let stated = stated(resolver, when, .Def(def))
         condition = resolver.program.conditions.both(condition, stated)
     }
-    if kind == DefKind.Fn && resolver.node(node) is .Test(kind:, ..) {
-        let tested = resolver.program.conditions.fact(Fact.Built(kind), true)
+    if kind == .Fn && resolver.node(node) is .Test(kind:, ..) {
+        let tested = resolver.program.conditions.fact(.Built(kind), true)
         condition = resolver.program.conditions.both(condition, tested)
     }
     if condition != resolver.scope.known {
@@ -116,7 +114,7 @@ fn def_condition(resolver: &mut Resolver, def: DefId) {
 fn always(resolver: &mut Resolver, def: DefId) {
     if condition_of(resolver.program, def) != ALWAYS {
         let at = resolver.program.def_location(def)
-        resolver.error(SemaError.Resolve(ResolveError.WhenOfLanguage(at))).drop()
+        resolver.error(.Resolve(.WhenOfLanguage(at))).drop()
     }
 }
 
@@ -129,7 +127,7 @@ fn stated(resolver: &mut Resolver, node: NodeId, of: Under) -> ConditionId {
     let module = resolver.scope.module
     let known = resolver.scope.known
     resolver.program.conditions.stated.push(StatedCondition(module:, node:, known:, of:))
-    implied(resolver, condition, TestIs.Word, 0).holds
+    implied(resolver, condition, .Word, 0).holds
 }
 
 /// What `test` and `bench` are where something is asked.
@@ -150,14 +148,14 @@ fn implied(resolver: &mut Resolver, node: NodeId, test: TestIs, depth: u32) -> C
         .Binary(op:, lhs:, rhs:) if op is .And | .Or => {
             let lhs = implied(resolver, lhs, test, depth)
             let rhs = implied(resolver, rhs, test, depth)
-            if op == BinaryOp.And {
+            if op == .And {
                 resolver.program.conditions.split_both(lhs, rhs)
             } else {
                 resolver.program.conditions.split_either(lhs, rhs)
             }
         },
-        .Name if test == TestIs.Word && built_word(resolver, node) is Some(kind) =>
-            split(resolver, Some(Fact.Built(kind))),
+        .Name if test == .Word && built_word(resolver, node) is Some(kind) =>
+            split(resolver, Some(.Built(kind))),
         .Name | .Field(..) => {
             if depth < BINDING_DEPTH_MAX && told_by_binding(resolver, node, depth) is Some(told) {
                 return told
@@ -170,7 +168,7 @@ fn implied(resolver: &mut Resolver, node: NodeId, test: TestIs, depth: u32) -> C
                 return expression_split(resolver, node)
             }
             let told = split(resolver, fact)
-            if op == BinaryOp.Eq { told } else { told.negated() }
+            if op == .Eq { told } else { told.negated() }
         },
         .Is(value:, pattern:) => {
             mut matched = Matched.new(value, depth)
@@ -205,10 +203,7 @@ fn told_by_binding(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option<
         return *told
     }
     let scope = Scope.of_module(resolver.program, resolver.program.defs[def].module)
-    let split = resolver.away(
-        scope.move(),
-        |resolver| implied(resolver, value, TestIs.Name, depth + 1),
-    )
+    let split = resolver.away(scope.move(), |resolver| implied(resolver, value, .Name, depth + 1))
     let conditions = &mut resolver.program.conditions
     let fact_count = max(conditions.fact_count(split.holds), conditions.fact_count(split.fails))
     let told = (fact_count <= FACT_COUNT_MAX).then(|| split)
@@ -278,7 +273,7 @@ fn push_key(resolver: &Resolver, node: NodeId, key: &mut String) -> bool {
 fn push_tokens(resolver: &Resolver, start: usize, end: usize, key: &mut String) {
     let tokens = resolver.program.sources.ast(resolver.scope.file).tokens()
     for index in start..end {
-        if tokens.kind_at(index) != TokenKind.Newline {
+        if tokens.kind_at(index) != .Newline {
             key.append("${resolver.token_text(TokenId.new(index))} ")
         }
     }
@@ -299,7 +294,7 @@ fn symbol_at(resolver: &Resolver, token: TokenId) -> Option<Symbol> {
 
 /// What is known where the condition at `node`, of a `comptime if` here, is `holds`.
 pub fn known_where(resolver: &mut Resolver, node: NodeId, holds: bool) -> ConditionId {
-    let split = implied(resolver, node, TestIs.Word, 0)
+    let split = implied(resolver, node, .Word, 0)
     let implied = if holds { split.holds } else { split.fails }
     resolver.program.conditions.both(resolver.scope.known, implied)
 }
@@ -363,7 +358,7 @@ impl Matched {
         if self.told is Some(told) {
             return told
         }
-        let told = implied(resolver, self.node, TestIs.Name, self.depth)
+        let told = implied(resolver, self.node, .Name, self.depth)
         self.told = Some(told)
         told
     }
@@ -420,7 +415,7 @@ fn asked(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option<Asked> {
         let def = resolver.program.defs[declared_at(resolver, callee)?]
         let (asked:, item:) = match &resolver.program.symbols[def.name] {
             "target_os" => (asked: Asked.Os, item: LangItem.Os),
-            "target_arch" => (asked: Asked.Arch, item: LangItem.Arch),
+            "target_arch" => (asked: .Arch, item: .Arch),
             _ => return None,
         }
         let of = resolver.program.defs[resolver.program.lang.get(item)?]
@@ -439,7 +434,7 @@ fn asked(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option<Asked> {
 fn variant_asked(resolver: &Resolver, asked: Asked, node: NodeId) -> Option<Fact> {
     let item = match asked {
         .Arch => LangItem.Arch,
-        .Os => LangItem.Os,
+        .Os => .Os,
     }
     let name = match resolver.node(node) {
         .VariantName(name) => name,
@@ -453,8 +448,8 @@ fn variant_asked(resolver: &Resolver, asked: Asked, node: NodeId) -> Option<Fact
     }
     let name = resolver.token_text(name)
     match asked {
-        .Arch => Some(Fact.Arch(variant_named(name)?)),
-        .Os => Some(Fact.Os(variant_named(name)?)),
+        .Arch => Some(.Arch(variant_named(name)?)),
+        .Os => Some(.Os(variant_named(name)?)),
     }
 }
 

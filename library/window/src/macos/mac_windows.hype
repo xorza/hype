@@ -1,11 +1,10 @@
 //! The windows of a Mac's desktop, by AppKit.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.mem.replace
 use core.ops.Destroy
 use core.target
-use core.target.Os
 use cursor.Cursor
 use desktop_error.DesktopError
 use event.Event
@@ -13,7 +12,7 @@ use feature.Feature
 use file_dialog.{ASKED, FileDialog}
 use inbox.{FOREIGN, Inbox}
 use macos.{clipboard, cursors, drag, file_panel, loop_alarm, menu, monitors, view}
-use macos.frame.{Frame, Minimizing, Wish}
+use macos.frame.{Frame, Wish}
 use macos.keyboard.Keyboard
 use macos.pad_devices.PadDevices
 use macos.session_state.{Listener, State}
@@ -50,7 +49,7 @@ comptime ANY = 0xffff_ffff_ffff_ffff_u64
 pub fn connect(heap: Heap) -> Result<Box<dyn Windows>, DesktopError> {
     let session = unsafe { CGSessionCopyCurrentDictionary() }
     if session.number == 0 {
-        fail DesktopError.NoDesktop
+        fail .NoDesktop
     }
     unsafe { CFRelease(session) }
     let windows: Box<dyn Windows> = Box.new(heap, in_pool(|| unsafe { new_session(heap) }))
@@ -134,7 +133,7 @@ unsafe fn start_application(heap: Heap, methods: &AppKitMethods, application: Id
 /// Another thread raised the alarm.
 extern fn woken(info: *mut u8) {
     let state: *mut State = info.cast()
-    unsafe { (*state).inbox.events.push_back(Event.Woken) }
+    unsafe { (*state).inbox.events.push_back(.Woken) }
 }
 
 /// The thread is about to wait for the person, in this loop or in one of AppKit's.
@@ -264,7 +263,7 @@ impl MacWindows {
                 is_linked: false,
                 input: (init.call)(input, init.name, view),
                 shared:,
-                cursor: Cursor.Default,
+                cursor: .Default,
                 text_area: None,
                 panel: None,
                 state: WindowState(),
@@ -387,7 +386,7 @@ impl Windows for MacWindows {
         let state = self.state
         in_pool(|| unsafe {
             let text = clipboard.text((*state).heap, &(*state).methods)
-            (*state).inbox.events.push_back(Event.ClipboardRead(text.move()))
+            (*state).inbox.events.push_back(.ClipboardRead(text.move()))
         })
     }
 
@@ -538,7 +537,7 @@ impl Windows for MacWindows {
         unsafe {
             let wish = &mut (*state).window_mut(window).wish
             if !(wish.minimized is .Waiting(_)) {
-                wish.minimized = Minimizing.Asked(0)
+                wish.minimized = .Asked(0)
             }
         }
         in_pool(|| unsafe { State.grant(state, window) })

@@ -8,9 +8,8 @@ use program.limits.Limits
 use program.module.ModuleId
 use program.options.set_options
 use program.package.PackageId
-use program.progress.{Checking, Progress, Read}
+use program.progress.Checking
 use program.trees.Trees
-use program.ty.TyKind
 use program.types.NO_ARGS
 use program.unsafe_packages.hold_to_own_words
 use resolve.{Declarations, Resolver}
@@ -28,7 +27,6 @@ use resolve.traits.bounds.bounds
 use resolve.traits.coherence.coherence
 use resolve.traits.conformance.{trait_impls, trait_signatures}
 use resolve.type_names.{find_type_names, type_names}
-use syntax.ast.Unreadable
 use types.fill.fill
 use types.named_type.hold_named
 
@@ -42,32 +40,32 @@ export fn read_program(program: &mut Program, limits: Limits) {
     hold_to_own_words(program)
     for file in program.sources.files().ids() {
         // What a manifest means says what every module of its package does.
-        let is_whole = program.sources.trees.unreadable == Unreadable.Kept ||
+        let is_whole = program.sources.trees.unreadable == .Kept ||
             program.sources.module_of(file) is None
         if is_whole && !program.sources.ast(file).errors().is_empty() {
-            program.progress = Progress.Stopped
+            program.progress = .Stopped
             return
         }
     }
     // Each pass starts at the first module, and a program with none has nothing in it.
     let first = program.sources.modules.ids().next() else {
-        program.progress = Progress.Done(Checking.new(program, 0, Vec.new(program.heap)))
+        program.progress = .Done(Checking.new(program, 0, Vec.new(program.heap)))
         return
     }
     Collector(program:).run()
     set_options(program)
-    program.progress = Progress.Reading(Read.Names)
+    program.progress = .Reading(.Names)
     let nested = read_declarations(program, first)
     // Before any value is computed, so each knows every name for a type that brings it.
     type_names(&mut Resolver.new(program, first))
     hold_named(program, &[])
     program.named_values.sort_names()
-    program.progress = Progress.Reading(Read.Structs)
+    program.progress = .Reading(.Structs)
     type_names(&mut Resolver.new(program, first))
     // Each after those it holds, so none waits on the depth they nest to.
     for def in nested.move() {
         let args = NO_ARGS
-        let ty = program.types.intern(TyKind.Adt(def:, args:))
+        let ty = program.types.intern(.Adt(def:, args:))
         fill(program, ty, &NO_BOUNDS)
     }
     refuse_dyns(&mut Resolver.new(program, first), 0)
@@ -76,7 +74,7 @@ export fn read_program(program: &mut Program, limits: Limits) {
     compute_conditions(program)
     tell_circular(program)
     if program.lang.wrong is Some(_) {
-        program.progress = Progress.Stopped
+        program.progress = .Stopped
         return
     }
     let left = in_order(program, |package| {
@@ -89,7 +87,7 @@ export fn read_program(program: &mut Program, limits: Limits) {
             !program.sources.packages[package].is_built() &&
             !program.is_taken(package)
     })
-    program.progress = Progress.Checking(Checking.new(program, program.defs.len(), left.move()))
+    program.progress = .Checking(Checking.new(program, program.defs.len(), left.move()))
 }
 
 /// The packages that `is_left` says are to be checked, each before those it depends on, as they are taken from the end.
@@ -124,7 +122,7 @@ fn read_declarations(program: &mut Program, first: ModuleId) -> Vec<DefId> {
     conditions(&mut resolver)
     find_type_names(&mut resolver)
     impl_targets(&mut resolver)
-    resolver.program.progress = Progress.Reading(Read.Members)
+    resolver.program.progress = .Reading(.Members)
     bounds(&mut resolver)
     assoc_values(&mut resolver)
     coherence(&mut resolver)

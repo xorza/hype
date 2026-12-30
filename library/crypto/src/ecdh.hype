@@ -250,7 +250,7 @@ test "the vectors of NIST and of RFC 7748" fn{Random}(heap: Heap) {
             shared: "46fc62106420ff012e54a434fbdd2d25ccc5852060561e68040dd7778997bd7b",
         ),
         (
-            curve: Curve.P384,
+            curve: .P384,
             private_key:
                 "3cc3122a68f0d95027ad38c067916ba0eb8c38894d22e1b15618b6818a661774ad463b205da88cf699ab4d43c9cf98a1",
             public_key:
@@ -261,7 +261,7 @@ test "the vectors of NIST and of RFC 7748" fn{Random}(heap: Heap) {
                 "5f9d29dc5e31a163060356213669c8ce132e22f57c9a04f40ba7fcead493b457e5621e766c40a2e3d4d6a04b25e533f1",
         ),
         (
-            curve: Curve.X25519,
+            curve: .X25519,
             private_key: "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
             public_key: "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a",
             peer: "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
@@ -275,7 +275,7 @@ test "the vectors of NIST and of RFC 7748" fn{Random}(heap: Heap) {
         let peer = some(PublicKey.from_bytes(*curve, &unhex(heap, *peer)))
         assert(hex(heap, some(key.ecdh(&peer)).as_bytes()).as_str() == *shared)
 
-        for other in &[Curve.X25519, Curve.P256, Curve.P384] {
+        for other in &[Curve.X25519, .P256, .P384] {
             let other = PrivateKey.generate(*other)
             assert(key.ecdh(other.public_key()) is None || other.public_key().curve() == *curve)
         }
@@ -304,7 +304,7 @@ test "X25519 a thousand times over, by RFC 7748" fn(heap: Heap) {
 }
 
 test "both sides have the same secret" fn{Random}(heap: Heap) {
-    for curve in &[Curve.X25519, Curve.P256, Curve.P384] {
+    for curve in &[Curve.X25519, .P256, .P384] {
         let a = PrivateKey.generate(*curve)
         let b = PrivateKey.generate(*curve)
         assert(a.as_bytes() != b.as_bytes())
@@ -323,7 +323,7 @@ test "a key that is none is refused" fn{Random}(heap: Heap) {
             order: "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
         ),
         (
-            curve: Curve.P384,
+            curve: .P384,
             order:
                 "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973",
         ),
@@ -364,10 +364,10 @@ test "a key that is none is refused" fn{Random}(heap: Heap) {
         assert(PublicKey.from_bytes(curve, &point.as_slice()[..key.len() + 1]) is None)
     }
 
-    let key = PrivateKey.generate(Curve.X25519)
-    assert(PrivateKey.from_bytes(Curve.X25519, &key.as_bytes()[1..]) is None)
-    assert(PublicKey.from_bytes(Curve.X25519, &key.as_bytes()[1..]) is None)
-    let low_order = some(PublicKey.from_bytes(Curve.X25519, &Array<u8, 32>.filled(0)))
+    let key = PrivateKey.generate(.X25519)
+    assert(PrivateKey.from_bytes(.X25519, &key.as_bytes()[1..]) is None)
+    assert(PublicKey.from_bytes(.X25519, &key.as_bytes()[1..]) is None)
+    let low_order = some(PublicKey.from_bytes(.X25519, &Array<u8, 32>.filled(0)))
     assert(key.ecdh(&low_order) is None)
 }
 

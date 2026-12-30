@@ -3,13 +3,11 @@
 @when(test) module
 
 use draft.{Chosen, Draft, chosen}
-use ir.function.{BlockId, End}
-use ir.inst.{Class, Cond, ValueId}
+use ir.function.BlockId
+use ir.inst.ValueId
 use ir.preds.Preds
 use lives.Lives
 use machine.Machine
-use sema.value.bin_op.BinOp
-use target.platform.Os
 use x86_64.assembler.X64Assembler
 
 fn v(nth: usize) -> ValueId {
@@ -36,20 +34,20 @@ fn lives(lives: &Lives, value: usize, reads: &[u32], reach: u32) {
 /// ```
 test "a value is held to its last read and all around a loop" fn(heap: Heap) {
     mut draft = Draft.new(heap)
-    draft.block(&[Class.Word, Class.Word]).drop()
-    let sum = draft.int(BinOp.Add, v(0), v(1))
+    draft.block(&[.Word, .Word]).drop()
+    let sum = draft.int(.Add, v(0), v(1))
     draft.jump(1, &[sum])
-    draft.block(&[Class.Word]).drop()
-    let next = draft.int(BinOp.Add, v(3), v(0))
-    draft.branch(Cond.Lt, next, v(0), (yes: 2, no: 3))
+    draft.block(&[.Word]).drop()
+    let next = draft.int(.Add, v(3), v(0))
+    draft.branch(.Lt, next, v(0), (yes: 2, no: 3))
     draft.block(&[]).drop()
     draft.jump(1, &[next])
     draft.block(&[]).drop()
     let values = draft.function.push_list(&[v(1)])
-    draft.end(End.Return(values))
+    draft.end(.Return(values))
     let function = draft.function.move()
 
-    let registers = X64Assembler.registers(heap, Os.Linux)
+    let registers = X64Assembler.registers(heap, .Linux)
     let Chosen(selected:, ..) = chosen<X64Assembler>(heap, &function, registers.move())
     mut preds = Preds.new(heap)
     preds.find(&function)

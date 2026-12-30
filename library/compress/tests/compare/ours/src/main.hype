@@ -33,15 +33,15 @@ fn answer(heap: Heap, line: &Str) -> Option<Vec<u8>> {
     let operation = words.next()?
     let format = match words.next()? {
         "zstd" => Format.Zstd,
-        "raw" => Format.Deflate(deflate.Format.Raw),
-        "zlib" => Format.Deflate(deflate.Format.Zlib),
-        "gzip" => Format.Deflate(deflate.Format.Gzip),
+        "raw" => .Deflate(.Raw),
+        "zlib" => .Deflate(.Zlib),
+        "gzip" => .Deflate(.Gzip),
         _ => panic("no such format"),
     }
     let effort = match words.next()? {
         "fast" => Effort.Fast,
-        "default" => Effort.Default,
-        "best" => Effort.Best,
+        "default" => .Default,
+        "best" => .Best,
         _ => panic("no such effort"),
     }
     let bytes = match words.next()? {

@@ -67,39 +67,39 @@ pub enum Slot {
 }
 
 /// A side of an `&&`, which gives the same however several of them are grouped.
-pub comptime JOINED: Slot = Slot.Operand(op: BinaryOp.And, is_left: true)
+pub comptime JOINED: Slot = .Operand(op: .And, is_left: true)
 
 impl Slot {
     /// Where `place`, a node of `ast`, stands.
     pub fn of(ast: &Ast, parents: &Parents, place: NodeId) -> Slot {
-        let above = parents.of(place) else { return Slot.Free }
+        let above = parents.of(place) else { return .Free }
         match ast.node(above) {
             .Let(pattern:, ..) => if ast.node(pattern) is .Name | .MutBind(_) {
                 Slot.Free
             } else {
                 Slot.TakenApart
             },
-            .Match(..) => Slot.Head,
+            .Match(..) => .Head,
             .If(condition: of, ..) |
             .While(condition: of, ..) |
             .For(iterable: of, ..) |
             .With(value: of, ..) |
-            .Arm(guard: Some(of), ..) if of == place => Slot.Head,
-            .Else(otherwise: of, ..) if of == place => Slot.Fallback,
-            .Else(..) => Slot.Tried,
-            .Catch(value: of, ..) if of == place => Slot.Tried,
-            .Range(..) => Slot.Bound,
-            .Binary(op:, lhs:, ..) => if lhs != place && Power.of(op) == Power.of(BinaryOp.Assign) {
+            .Arm(guard: Some(of), ..) if of == place => .Head,
+            .Else(otherwise: of, ..) if of == place => .Fallback,
+            .Else(..) => .Tried,
+            .Catch(value: of, ..) if of == place => .Tried,
+            .Range(..) => .Bound,
+            .Binary(op:, lhs:, ..) => if lhs != place && Power.of(op) == Power.of(.Assign) {
                 Slot.Free
             } else {
                 Slot.Operand(op:, is_left: lhs == place)
             },
-            .Is(value: of, ..) if of == place => Slot.Tested,
-            .Unary(op:, ..) => Slot.Prefixed(op),
-            .Call(callee: of, ..) if of == place => Slot.Callee,
-            .Index(base: of, ..) if of == place => Slot.Postfix,
-            .Field(..) | .Try(_) | .Await(_) => Slot.Postfix,
-            _ => Slot.Free,
+            .Is(value: of, ..) if of == place => .Tested,
+            .Unary(op:, ..) => .Prefixed(op),
+            .Call(callee: of, ..) if of == place => .Callee,
+            .Index(base: of, ..) if of == place => .Postfix,
+            .Field(..) | .Try(_) | .Await(_) => .Postfix,
+            _ => .Free,
         }
     }
 
@@ -127,12 +127,12 @@ impl Slot {
             .Bound => is_open || value is .Range(..),
             .Operand(op:, is_left:) => is_open || match value {
                 .Range(..) => true,
-                .Is(..) => is_looser(BinaryOp.Eq, op, is_left),
+                .Is(..) => is_looser(.Eq, op, is_left),
                 .Binary(op: inner, ..) => is_looser(inner, op, is_left),
                 .Unary(op: .Not, ..) => is_left && op.is_comparison(),
                 _ => false,
             },
-            .Tested => Slot.Operand(op: BinaryOp.Eq, is_left: true).is_apart(value),
+            .Tested => Slot.Operand(op: .Eq, is_left: true).is_apart(value),
             .Prefixed(op) => is_open || match value {
                 .Binary(..) | .Range(..) | .Is(..) => true,
                 .Unary(op: inner, ..) => op == inner && op is .Neg | .Not,

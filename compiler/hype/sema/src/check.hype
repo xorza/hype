@@ -3,9 +3,9 @@ use check.body_tables.BodyTables
 use check.call.call
 use check.closure.closure
 use check.comptime_value.{comptime_if, comptime_match}
-use check.construct.{array_value, tuple_value}
+use check.construct.{array_value, placed_variant, tuple_value, unit_variant}
 use check.effects.with_
-use check.expect.{Expect, FieldName, Names}
+use check.expect.{Expect, FieldName}
 use check.fallible.{catch_, else_, fail_, try_}
 use check.fit.given_to
 use check.flow.Flow
@@ -18,32 +18,27 @@ use check.place.{field, index}
 use check.reflection.{comptime_for, holds_items}
 use check.resolved.resolved
 use check.statement.{
-    ArmValues, block, condition_alone, condition_of, if_else, jump, loop_body, match_, return_,
-    unsafe_block,
+    block, condition_alone, condition_of, if_else, jump, loop_body, match_, return_, unsafe_block,
 }
 use check.wait.{await_, held_to_await}
 use check.walk.Walk
 use collections.id.Run
 use collections.list_pool.IdList
 use drive.check
-use hir.{Binding, BindingId, Borrow, Expr, ExprId, Init, Role}
+use hir.{Binding, BindingId, Borrow, Expr, ExprId, Init}
 use program.Program
-use program.error.SemaError
-use program.error.comptime_error.ComptimeError
-use program.error.pattern_error.PatternError
-use program.error.resolve_error.{Expected, ResolveError}
+use program.error.resolve_error.Expected
 use program.local.Local
 use program.module.ModuleId
 use program.tests.empty_program
-use program.ty.{InferVar, TyId, TyKind, VarKind}
+use program.ty.{InferVar, TyId, TyKind}
 use resolve.Resolver
 use resolve.stated_types.stated_elsewhere
 use resolve.types.reference
 use source.source_file.file_of
 use syntax.node.{Mutability, NodeId}
-use syntax.number_type.{IntType, U8}
+use syntax.number_type.U8
 use syntax.token.TokenId
-use value.Value
 use value.symbol.Symbol
 
 /// Checks the body of each function: builds its [`Hir`], from one with no error its `Mir`,
@@ -76,13 +71,13 @@ impl Checker {
     pub fn new(program: &mut Program, module: ModuleId) -> Self {
         let heap = program.heap
         mut names = Resolver.new(program, module)
-        let unit = names.intern(TyKind.Unit)
-        let bool_ty = names.intern(TyKind.Bool)
-        let usize_ty = names.intern(TyKind.Int(IntType.Usize))
-        let never = names.intern(TyKind.NeverTy)
-        let text = names.intern(TyKind.StrTy)
-        let text_ref = reference(&mut names, Mutability.Shared, text)
-        let error = names.intern(TyKind.Error)
+        let unit = names.intern(.Unit)
+        let bool_ty = names.intern(.Bool)
+        let usize_ty = names.intern(.Int(.Usize))
+        let never = names.intern(.NeverTy)
+        let text = names.intern(.StrTy)
+        let text_ref = reference(&mut names, .Shared, text)
+        let error = names.intern(.Error)
         Checker(
             heap:,
             names: names.move(),
@@ -108,7 +103,7 @@ impl Checker {
             return ty
         }
         let at = self.names.at(node)
-        self.names.error(SemaError.Resolve(ResolveError.TypeTooLarge(at))).drop()
+        self.names.error(.Resolve(.TypeTooLarge(at))).drop()
         self.error
     }
 
@@ -129,7 +124,7 @@ impl Checker {
 
     /// An expression that stands where an error is already reported.
     pub fn error_expr(self: &mut Self, node: NodeId) -> ExprId {
-        self.push(Expr.Error, self.error, node)
+        self.push(.Error, self.error, node)
     }
 
     /// The list of the expressions pushed on the stack since it was `mark` long.
@@ -172,7 +167,7 @@ impl Checker {
         // The language's name stays the language's.
         if self.names.declarable(token) is Ok(_) {
             let name = self.body.hir.bindings[binding].name
-            self.names.scope.declare_local(name, Local.Binding(binding))
+            self.names.scope.declare_local(name, .Binding(binding))
         }
         binding
     }
@@ -185,7 +180,7 @@ impl Checker {
         mutability: Mutability,
     ) -> BindingId {
         let name = self.names.symbol(token)
-        self.add_binding(token, Binding(name:, ty:, mutability:, role: Role.Named))
+        self.add_binding(token, Binding(name:, ty:, mutability:, role: .Named))
     }
 
     /// A binding that the compiler makes for what is written at `token`, called `name` in a dump and an
@@ -197,7 +192,7 @@ impl Checker {
         ty: TyId,
         mutability: Mutability,
     ) -> BindingId {
-        self.add_binding(token, Binding(name:, ty:, mutability:, role: Role.Made))
+        self.add_binding(token, Binding(name:, ty:, mutability:, role: .Made))
     }
 
     /// The only place that adds a binding of a body.
@@ -210,14 +205,14 @@ impl Checker {
     /// what the place takes. What does not fit is reported, and has the error type from then
     /// on, so the places around it say nothing more.
     pub fn expr(self: &mut Self, node: NodeId, expect: Expect) -> ExprId {
-        self.lent_as(node, expect, Borrow.Mutable)
+        self.lent_as(node, expect, .Mutable)
     }
 
     /// Checks an argument of a call, as [`expr`](Checker.expr): a `&mut` it lends on is lent
     /// in two phases, so the call's other arguments still read what it refers to, as rustc
     /// lends one ([two-phase borrows](https://rustc-dev-guide.rust-lang.org/borrow-check/two-phase-borrows.html)).
     pub fn argument(self: &mut Self, node: NodeId, expect: Expect) -> ExprId {
-        self.lent_as(node, expect, Borrow.TwoPhase)
+        self.lent_as(node, expect, .TwoPhase)
     }
 
     /// Checks an expression whose value is given to the place it is written in, a `&mut`
@@ -246,10 +241,10 @@ impl Checker {
             // What the parentheses stand in decides what is done with what they hold.
             .Paren(inner) => self.infer_expr(inner, expect),
             .Int | .Float => literal(self, node, node, false, expect),
-            .True => constant(self, Value.Bool(true), self.bool_ty, node),
-            .False => constant(self, Value.Bool(false), self.bool_ty, node),
+            .True => constant(self, .Bool(true), self.bool_ty, node),
+            .False => constant(self, .Bool(false), self.bool_ty, node),
             .Char => character(self, node),
-            .Unit => constant(self, Value.Unit, self.unit, node),
+            .Unit => constant(self, .Unit, self.unit, node),
             .StrLiteral(pieces) => string(self, pieces, node, expect),
             .Name => name(self, node, expect),
             .Closure(asyncness:, capture:, params:, body:) =>
@@ -262,7 +257,7 @@ impl Checker {
                 if_else(self, condition, then, otherwise, node, expect),
             .Comptime(inner) => if holds_items(self, inner) {
                 let at = self.names.at(node)
-                self.names.error(SemaError.Comptime(ComptimeError.ComptimeFields(at))).drop()
+                self.names.error(.Comptime(.ComptimeFields(at))).drop()
                 self.error_expr(node)
             } else {
                 match self.names.node(inner) {
@@ -275,28 +270,26 @@ impl Checker {
             },
             .Is(..) => condition_alone(self, node),
             .VariantName(name) => {
-                let at = self.names.at(node)
-                let name = self.names.symbol(name)
-                self.names
-                    .error(SemaError.Pattern(PatternError.VariantOutOfPattern(name:, at:)))
-                    .drop()
-                self.error_expr(node)
+                let (def:, variant:) = placed_variant(self, name, node, expect) catch _ {
+                    return self.error_expr(node)
+                }
+                unit_variant(self, def, .Unstated, variant, node)
             },
             .While(condition:, body:) => {
                 let scope = self.names.scope.locals_mark()
-                let cond = condition_of(self, condition, Names.Read)
+                let cond = condition_of(self, condition, .Read)
                 let (expr: body, ..) = loop_body(self, body)
                 self.names.scope.leave(scope)
-                self.push(Expr.While(cond:, body:), self.unit, node)
+                self.push(.While(cond:, body:), self.unit, node)
             },
             .For(pattern:, iterable:, body:) => for_(self, pattern, iterable, body, node),
             .Loop(body) => {
                 let (expr: body, is_left: has_break) = loop_body(self, body)
                 let ty = if has_break { self.unit } else { self.never }
-                self.push(Expr.Loop(body), ty, node)
+                self.push(.Loop(body), ty, node)
             },
-            .Break => jump(self, Expr.Break, node),
-            .Continue => jump(self, Expr.Continue, node),
+            .Break => jump(self, .Break, node),
+            .Continue => jump(self, .Continue, node),
             .Return(value) => return_(self, value, node),
             .Unary(op:, operand:) => unary(self, op, operand, node, expect),
             .Binary(op:, lhs:, rhs:) => binary(self, op, lhs, rhs, node, expect),
@@ -313,15 +306,14 @@ impl Checker {
             .ArrayLiteral(items) => array_value(self, items, node, expect),
             .Index(base:, index: at) => index(self, base, at, node),
             .Generic(base:, args:) => generic_value(self, base, args, node, expect),
-            .Match(scrutinees:, arms:) =>
-                match_(self, scrutinees, arms, ArmValues.Written, node, expect),
+            .Match(scrutinees:, arms:) => match_(self, scrutinees, arms, .Written, node, expect),
             .Fail(value) => fail_(self, value, node),
             .Try(value) => try_(self, value, node),
             .Else(value:, otherwise:) => else_(self, value, otherwise, node),
             .Catch(value:, name:, handler:) => catch_(self, value, name, handler, node),
             .Rest => {
                 let at = self.names.at(node)
-                self.names.error(SemaError.Pattern(PatternError.RestOutsidePattern(at))).drop()
+                self.names.error(.Pattern(.RestOutsidePattern(at))).drop()
                 self.error_expr(node)
             },
             .StatedType(..) => {
@@ -329,7 +321,7 @@ impl Checker {
                 self.error_expr(node)
             },
             _ => {
-                self.expected(Expected.Value, node)
+                self.expected(.Value, node)
                 self.error_expr(node)
             },
         }
@@ -356,12 +348,12 @@ test "a type with a variable in it is an error as a body ends" fn(heap: Heap) {
     check(&mut program)
     mut checker = Checker.new(&mut program, module)
     let types = &mut checker.names.program.types
-    let var = checker.body.infer.fresh(VarKind.Any, types)
-    let len = types.values.intern(Value.Int(ty: IntType.Usize, bits: 2))
-    let row = types.intern(TyKind.ArrayTy(elem: var, len:))
-    let byte = types.intern(TyKind.Int(U8))
-    let bytes = types.intern(TyKind.ArrayTy(elem: byte, len:))
+    let var = checker.body.infer.fresh(.Any, types)
+    let len = types.values.intern(.Int(ty: .Usize, bits: 2))
+    let row = types.intern(.ArrayTy(elem: var, len:))
+    let byte = types.intern(.Int(U8))
+    let bytes = types.intern(.ArrayTy(elem: byte, len:))
     assert(settled(&mut checker, row) == checker.error)
-    checker.body.infer.bind(InferVar(kind: VarKind.Any, index: 0), byte)
+    checker.body.infer.bind(InferVar(kind: .Any, index: 0), byte)
     assert(settled(&mut checker, row) == bytes)
 }

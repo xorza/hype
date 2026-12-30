@@ -1,9 +1,8 @@
 //! What is used of `dwmapi.dll`, the compositor of Windows, by the names of its header.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 
 export comptime DWMWA_CLOAK = 13_u32
 export comptime DWMWA_USE_IMMERSIVE_DARK_MODE = 20_u32

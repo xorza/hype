@@ -41,9 +41,9 @@ export fn compile{Threads}(
     let target = program.target
     let system = match target.arch, target.os {
         _, .Linux => Os.Linux,
-        .Aarch64, .Macos => Os.Macos,
-        .X86_64, .Windows => Os.Windows,
-        _, _ => fail CodegenError.Unsupported(target),
+        .Aarch64, .Macos => .Macos,
+        .X86_64, .Windows => .Windows,
+        _, _ => fail .Unsupported(target),
     }
     match target.arch {
         .Aarch64 => object_of<A64Assembler>(heap, system, program, functions.move(), entry, verify),
@@ -86,7 +86,7 @@ fn object_of<M: Machine + Send>{Threads}(
         writer.count(&mut parts)
     }
     symbols.reserve(parts)
-    symbols.function(Item.Start).drop()
+    symbols.function(.Start).drop()
     // A function is named once, so this ends after the program's functions and the few of the runtime.
     while symbols.next() is Some(item) {
         let (writer:, index:) = match places.get(&item) {

@@ -7,12 +7,10 @@ use core.mem.replace
 use destination
 use host.host
 use ir.forms.Forms
-use ir.verify.Verify
-use made.{Bodies, KnownRoot, Made, RootProof, Roots}
+use made.{KnownRoot, Made, RootProof, Roots}
 use metrics.Metrics
 use package_key.PackageKeys
 use packages.package_graph.PackageGraph
-use packages.reader.Reader
 use packages.streams.tell_report
 use sema.program.names.test_name
 use source.report.Report
@@ -128,7 +126,7 @@ impl FoundTests {
         options: Option<TestOptions>,
         made: &mut Made,
     ) -> Option<FoundTests> from static {
-        mut graph = match PackageGraph.asked{Fs}(heap, folder, Reader.Command) {
+        mut graph = match PackageGraph.asked{Fs}(heap, folder, .Command) {
             Ok(graph) => graph.move(),
             Err(error) => {
                 tell_report{Out, Terminal}(heap, &error.move().report(heap))
@@ -164,13 +162,13 @@ impl FoundTests {
             )
         } else {
             let roots = Roots(known: proofs.move(), started: started.move())
-            let checked = read.move().check(heap, &graph, Bodies.Taken, &roots, None, made)?
+            let checked = read.move().check(heap, &graph, .Taken, &roots, None, made)?
             let declared = declared_tests(heap, &checked, known.move(), kind)?
             made.keep_roots(&checked.keys, &checked.session.program, &declared)
             if checked.is_silent {
                 made.keep_right(&checked.keys)
             }
-            (stage: Stage.Checked(checked.move()), declared: declared.move())
+            (stage: .Checked(checked.move()), declared: declared.move())
         }
         mut packages = Vec<PackageTests>.new(heap)
         mut of = Vec<FoundPackage>.new(heap)
@@ -286,10 +284,10 @@ impl FoundTests {
                 .map(|one| self.of[one].root)
                 .collect(heap)
             if self.stage is .Read(..) &&
-                    replace(&mut self.stage, Stage.Wrong) is .Read(packages:, known:) {
+                    replace(&mut self.stage, .Wrong) is .Read(packages:, known:) {
                 let roots = Roots(known: known.move(), started: started.move())
-                self.stage = Stage.Checked(
-                    packages.move().check(heap, &self.graph, Bodies.Taken, &roots, None, made)?,
+                self.stage = .Checked(
+                    packages.move().check(heap, &self.graph, .Taken, &roots, None, made)?,
                 )
             }
             let checked = match &mut self.stage {
@@ -306,7 +304,7 @@ impl FoundTests {
                 root,
                 tests.entry,
                 output,
-                Verify.Skip,
+                .Skip,
                 &mut forms,
                 made,
             )?
@@ -332,16 +330,16 @@ impl FoundTests {
                 .iter()
                 .map(|package| String.from(heap, package.folder.as_str()))
                 .collect(heap)
-            fail OlderBuildError.Several(folders.move())
+            fail .Several(folders.move())
         }
         let real = Fs.real_path(heap, executable) catch cause {
-            fail OlderBuildError.NotRun(executable: String.from(heap, executable), cause:)
+            fail .NotRun(executable: String.from(heap, executable), cause:)
         }
         for package in &self.packages {
             // One that is not there yet is no file.
             let output = Fs.real_path(heap, &package.executable) catch _ { continue }
             if output == real {
-                fail OlderBuildError.IsNew(String.from(heap, executable))
+                fail .IsNew(String.from(heap, executable))
             }
         }
         let package = match self.of.first() {
@@ -382,9 +380,7 @@ fn declared_tests{Out, Terminal}(
                 let runs = test.runs
                 listed.push(DeclaredTest(name: name.move(), runs:, has_effects: test.has_effects))
             }
-        } else if kind == TestKind.Test &&
-                program.sources.core == Some(*root) &&
-                program.has_tests(*root) {
+        } else if kind == .Test && program.sources.core == Some(*root) && program.has_tests(*root) {
             // It has no benches, as what times one is `std`'s.
             tell_report{Out, Terminal}(heap, &Report.nowhere(heap, String.from(heap, CORE_ALONE)))
             return None

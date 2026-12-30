@@ -3,7 +3,6 @@
 
 use core.io_error.IoError
 use core.{slice, target}
-use core.target.Os
 use fs.Seen
 use platform.buffer.SIZE
 
@@ -30,7 +29,7 @@ pub unsafe fn bytes_at(start: *mut u8) -> &[u8] {
 /// Each system reads a path up to a zero, and is given one shorter than a buffer.
 pub fn check_path(path: &Str) -> Result<(), IoError> {
     if path.len() >= PATH_MAX || path.contains('\0') {
-        fail IoError.InvalidPath
+        fail .InvalidPath
     }
     Ok(())
 }
@@ -74,14 +73,14 @@ pub struct RawEntry {
 }
 
 /// The most bytes that a name of Windows takes as UTF-8, three for each unit of UTF-16 that a buffer holds. No other has one to be written so.
-pub comptime TEXT_MAX: usize = if target.os == Os.Windows { SIZE / 2 * 3 } else { 0 }
+pub comptime TEXT_MAX: usize = if target.os == .Windows { SIZE / 2 * 3 } else { 0 }
 
 /// How a terminal goes about what is typed and shown: a `termios`, or the modes of the two sides of a console.
 pub comptime Mode = Array<u64, 9>
 
 /// Whether a byte of a path parts two names.
 pub fn is_separator(byte: u8) -> bool {
-    byte == 0x2f || target.os == Os.Windows && byte == 0x5c
+    byte == 0x2f || target.os == .Windows && byte == 0x5c
 }
 
 /// How often a file is opened whose path the system gives is not its own once that is read, as another program has replaced or moved it meanwhile.

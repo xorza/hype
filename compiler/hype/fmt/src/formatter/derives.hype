@@ -5,7 +5,7 @@ use formatter.item.attribute
 use formatter.run_line.RunLine
 use layout.Op
 use syntax.node.{NodeId, NodeList}
-use syntax.token.{TokenId, TokenKind}
+use syntax.token.TokenId
 
 /// A `@derive(…)` of a run of them.
 struct Derive { traits: Vec<NodeId>, line: RunLine }
@@ -25,7 +25,7 @@ local fn write_attributes(f: &mut Formatter, attributes: NodeList, when: Option<
         let list = derived(f.ast, f.text, attributes[nth]) else {
             attribute(f, attributes[nth])
             f.trailing()
-            f.layout.push(Op.Hard(false))
+            f.layout.push(.Hard(false))
             continue
         }
         mut traits = Vec<NodeId>.new(heap)
@@ -57,7 +57,7 @@ fn is_before(f: &Formatter, a: NodeId, b: NodeId) -> bool {
 fn write_when(f: &mut Formatter, marker: NodeId) {
     when(f, marker)
     f.trailing()
-    f.layout.push(Op.Hard(false))
+    f.layout.push(.Hard(false))
 }
 
 /// `@when(condition)`.
@@ -66,11 +66,11 @@ local fn when(f: &mut Formatter, marker: NodeId) {
         .When(condition) => condition,
         _ => panic("a condition's node is its marker"),
     }
-    f.take(TokenKind.At)
-    f.take(TokenKind.Ident)
-    f.take(TokenKind.LParen)
+    f.take(.At)
+    f.take(.Ident)
+    f.take(.LParen)
     value(f, condition)
-    f.take(TokenKind.RParen)
+    f.take(.RParen)
 }
 
 /// Neighbouring derives: those with no comment are one, where the first of them stands, and the
@@ -98,20 +98,20 @@ fn derive_run(f: &mut Formatter, run: Vec<Derive>) {
             .as_mut_slice()
             .sort_by(|a, b| path_text(heap, ast, text, *a).cmp(&path_text(heap, ast, text, *b)))
         line.write(f, |f| write_derive(f, &traits))
-        f.layout.push(Op.Hard(false))
+        f.layout.push(.Hard(false))
     }
 }
 
 /// A `@derive(…)` with no comment in it.
 fn write_derive(f: &mut Formatter, traits: &[NodeId]) {
-    f.layout.push(Op.Derive)
+    f.layout.push(.Derive)
     let gap = Op.Line(is_spaced: true, is_blank: false)
-    f.made_list(traits.len(), gap, TokenKind.RParen, |f, nth| {
+    f.made_list(traits.len(), gap, .RParen, |f, nth| {
         let tokens = f.ast.tokens()
         for at in f.ast.first_token(traits[nth]).index()..f.ast.last_token(traits[nth]).index() +
             1 {
-            if tokens.kind_at(at) != TokenKind.Newline {
-                f.layout.push(Op.Text(tokens.span(f.text, TokenId.new(at))))
+            if tokens.kind_at(at) != .Newline {
+                f.layout.push(.Text(tokens.span(f.text, TokenId.new(at))))
             }
         }
     })

@@ -6,10 +6,9 @@ use archive.entry.Entry
 use archive.extract.{ExtractLimits, extract}
 use archive.tar_reader.TarReader
 use archive.tar_writer.TarWriter
-use archive.zip_writer.{ZipMethod, ZipWriter}
-use compress.effort.Effort
+use archive.zip_writer.ZipWriter
 use core.io_error.IoError
-use std.fs.{File, Fs, OpenMode}
+use std.fs.{File, Fs}
 use std.input.In
 use std.out.Out
 
@@ -40,13 +39,13 @@ fn main{Fs, In, Out}(heap: Heap) -> Result<(), IoError> {
 }
 
 fn read{Fs}(heap: Heap, path: &Str) -> Result<Vec<u8>, IoError> {
-    let file = File.open{Fs}(path, OpenMode.Read)?
+    let file = File.open{Fs}(path, .Read)?
     defer file.move().close{Fs}()
     file.read_all{Fs}(heap)
 }
 
 fn write{Fs}(path: &Str, bytes: &[u8]) -> Result<(), IoError> {
-    let file = File.open{Fs}(path, OpenMode.WriteNew)?
+    let file = File.open{Fs}(path, .WriteNew)?
     defer file.move().close{Fs}()
     file.write{Fs}(bytes)
 }
@@ -66,7 +65,7 @@ fn again{Fs}(heap: Heap, bytes: &[u8], as_tar: &Str, as_zip: &Str) -> Result<(),
         }
     }
     mut tar = TarWriter.new(heap)
-    mut zip = ZipWriter.new(heap, ZipMethod.Deflate(Effort.Default))
+    mut zip = ZipWriter.new(heap, .Deflate(.Default))
     // A zip has a file twice that a tar says is the same as another.
     mut places = Map<String, usize>.new(heap)
     for (at: nth, item: value) in entries.iter().enumerate() {

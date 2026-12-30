@@ -17,21 +17,17 @@ use program.Program
 use program.body_state.BodyState
 use program.def.{Def, DefId, DefKind}
 use program.effect_packages.note_effect_use
-use program.error.SemaError
-use program.error.lang_error.LangError
-use program.error.resolve_error.ResolveError
-use program.lazy.Lazy
 use program.marker.MarkerKind
 use program.member_key.TraitItem
 use program.progress.Part
 use program.reported.Reported
 use program.signature.Signature
-use program.used_effect.{Passing, effects_of_impl, written_count}
+use program.used_effect.{effects_of_impl, written_count}
 use resolve.dyn_types.refuse_dyns
 use resolve.scope.Scope
 use resolve.signatures.signature
 use syntax.function.Function
-use syntax.node.{Linkage, NodeId}
+use syntax.node.NodeId
 use types.bounds.own_assoc_bounds
 use types.layouts.{is_passed_to_c, is_returned_by_c}
 use types.reflects.reflects
@@ -102,7 +98,7 @@ pub fn definition(checker: &mut Checker, def: DefId) {
 
 /// Holds an associated type, `def`, to its bounds where it is not held to them yet.
 fn assoc_type(checker: &mut Checker, def: DefId) {
-    if checker.names.program.defs.bodies[def] != Lazy.Pending {
+    if checker.names.program.defs.bodies[def] != .Pending {
         return
     }
     let error_count = checker.names.program.told.count_here()
@@ -112,7 +108,7 @@ fn assoc_type(checker: &mut Checker, def: DefId) {
     } else {
         Err(checker.names.assert_reported())
     }
-    checker.names.program.defs.bodies[def] = Lazy.Done(body)
+    checker.names.program.defs.bodies[def] = .Done(body)
 }
 
 /// Holds what an impl gives for an associated type, `def`, to each bound of the trait's that writes
@@ -165,10 +161,10 @@ pub fn check_body(program: &mut Program, def: DefId) {
 /// Checks `def`, a function or a constant of a block with parameters, where it is not checked
 /// yet: its signature, and its body, which becomes its `Mir` where nothing is wrong with it.
 fn function(checker: &mut Checker, def: DefId) {
-    if checker.names.program.defs.bodies[def] != Lazy.Pending {
+    if checker.names.program.defs.bodies[def] != .Pending {
         return
     }
-    checker.names.program.defs.bodies[def] = Lazy.Running
+    checker.names.program.defs.bodies[def] = .Running
     checker.body.function = Some(def)
     let Def(kind:, node:, ..) = checker.names.program.defs[def]
     checker.names.scope = Scope.of_def(checker.names.program, def)
@@ -179,7 +175,7 @@ fn function(checker: &mut Checker, def: DefId) {
     let told = checker.names.program.told.errors().len()
     let asked = checker.names.program.type_ids.asked()
     let use_count = checker.names.program.told.effect_use_count
-    let checked = if kind == DefKind.Comptime {
+    let checked = if kind == .Comptime {
         constant_body(checker, def)
     } else {
         body(checker, def, kind, node)
@@ -190,9 +186,9 @@ fn function(checker: &mut Checker, def: DefId) {
     } else {
         checked
     }
-    checker.names.program.defs.bodies[def] = Lazy.Done(body)
+    checker.names.program.defs.bodies[def] = .Done(body)
     for closure in &closures {
-        checker.names.program.defs.bodies[*closure] = Lazy.Done(body)
+        checker.names.program.defs.bodies[*closure] = .Done(body)
     }
     let program = &mut *checker.names.program
     if program.is_declared(def) {
@@ -203,7 +199,7 @@ fn function(checker: &mut Checker, def: DefId) {
     let has_uses_told = program.is_declared(def) || program.told.effect_use_count == use_count
     if program.type_ids.asked() != asked {
         note_asked(program, def, &closures)
-    } else if kind == DefKind.Fn && body == Ok(BodyState.Kept) && has_uses_told {
+    } else if kind == .Fn && body == Ok(.Kept) && has_uses_told {
         leave_body(program, def, &closures)
     }
 }
@@ -226,7 +222,7 @@ pub fn body(
             let used = checker.names.program.types.effects[signature.effects][nth]
             note_effect_use(checker.names.program, def, used.def, at)
         }
-        return Ok(BodyState.OfEachInstance)
+        return Ok(.OfEachInstance)
     }
     match kind, written.body {
         .Fn, Some(body) => {
@@ -234,9 +230,9 @@ pub fn body(
             let mir = lower_body(checker, def, root, signature)
             let mir = mir.move() else { fail checker.names.assert_reported() }
             keep_lowered(checker, def, mir.move(), signature)
-            Ok(BodyState.Kept)
+            Ok(.Kept)
         },
-        _, _ => Ok(BodyState.Absent),
+        _, _ => Ok(.Absent),
     }
 }
 
@@ -245,8 +241,7 @@ fn is_marked_intrinsic(checker: &Checker, def: DefId) -> bool {
     let attributes = checker.names.function(checker.names.program.defs[def].node).attributes
     for nth in 0..attributes.len() {
         let marker = checker.names.nth(attributes, nth)
-        if MarkerKind.of(checker.names.program, checker.names.scope.file, marker) ==
-                MarkerKind.Intrinsic {
+        if MarkerKind.of(checker.names.program, checker.names.scope.file, marker) == .Intrinsic {
             return true
         }
     }
@@ -271,15 +266,15 @@ fn body_head(
         // supplies an intrinsic's.
         .Fn, None => if is_required || is_intrinsic || is_marked_intrinsic(checker, def) { } else {
             let at = checker.names.at_token(name)
-            checker.names.error(SemaError.Resolve(ResolveError.MissingBody(at))).drop()
+            checker.names.error(.Resolve(.MissingBody(at))).drop()
         },
         .Fn, Some(body) => if is_intrinsic {
             let at = checker.names.at(body)
-            checker.names.error(SemaError.Lang(LangError.IntrinsicBody(at))).drop()
+            checker.names.error(.Lang(.IntrinsicBody(at))).drop()
         } else { },
         .ExternFn, Some(body) => {
             let at = checker.names.at(body)
-            checker.names.error(SemaError.Resolve(ResolveError.ExternBody(at))).drop()
+            checker.names.error(.Resolve(.ExternBody(at))).drop()
         },
         _, _ => { },
     }
@@ -298,15 +293,15 @@ fn body_params(checker: &mut Checker, written: &Function, signature: Signature) 
             }
         let ty = checker.names.program.types.lists[signature.params][nth]
         checker.declare(name, ty, mutability).drop()
-        if linkage == Linkage.Extern && !is_passed_to_c(checker.names.program, ty) {
+        if linkage == .Extern && !is_passed_to_c(checker.names.program, ty) {
             let at = checker.names.at(written)
-            checker.names.error(SemaError.Resolve(ResolveError.ExternType(at))).drop()
+            checker.names.error(.Resolve(.ExternType(at))).drop()
         }
     }
     match linkage, ret {
         .Extern, Some(written) => if !is_returned_by_c(checker.names.program, signature.ret) {
             let at = checker.names.at(written)
-            checker.names.error(SemaError.Resolve(ResolveError.ExternType(at))).drop()
+            checker.names.error(.Resolve(.ExternType(at))).drop()
         },
         _, _ => { },
     }
@@ -334,8 +329,8 @@ fn body_block(
     )
     mut nth_next = first
     for used in &passed {
-        if used.passing == Passing.Nothing {
-            checker.walk.in_force.push(InForce(effect_def: used.def, source: InForceBy.Nothing))
+        if used.passing == .Nothing {
+            checker.walk.in_force.push(InForce(effect_def: used.def, source: .Nothing))
             continue
         }
         let nth = nth_next

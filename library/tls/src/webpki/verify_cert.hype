@@ -44,7 +44,7 @@ impl ChainOptions {
         budget: &mut Budget,
     ) -> Result<(), Error> {
         if self.is_distrusted(path.head().spki) {
-            fail Error.CertDistrusted
+            fail .CertDistrusted
         }
 
         let role = path.role()
@@ -59,7 +59,7 @@ impl ChainOptions {
                 continue
             }
             if self.is_distrusted(trust_anchor.subject_public_key_info) {
-                error = error.most_specific(Error.CertDistrusted)
+                error = error.most_specific(.CertDistrusted)
                 continue
             }
             self.check_anchored(path, trust_anchor, budget) catch new {
@@ -99,14 +99,14 @@ impl ChainOptions {
             Err(error) => fail *error,
         }
         if potential_issuer.subject != path.head().issuer {
-            fail Error.UnknownIssuer
+            fail .UnknownIssuer
         }
 
         // Prevent loops; see RFC 4158 section 5.2.
         for index in 0..=path.used {
             let prev = path.get(index)
             if potential_issuer.spki == prev.spki && potential_issuer.subject == prev.subject {
-                fail Error.UnknownIssuer
+                fail .UnknownIssuer
             }
         }
 
@@ -192,7 +192,7 @@ impl Budget {
 
     pub fn consume_signature(self: &mut Self) -> Result<(), Error> {
         if self.signatures == 0 {
-            fail Error.MaximumSignatureChecksExceeded
+            fail .MaximumSignatureChecksExceeded
         }
         self.signatures -= 1
         Ok(())
@@ -200,7 +200,7 @@ impl Budget {
 
     fn consume_build_chain_call(self: &mut Self) -> Result<(), Error> {
         if self.build_chain_calls == 0 {
-            fail Error.MaximumPathBuildCallsExceeded
+            fail .MaximumPathBuildCallsExceeded
         }
         self.build_chain_calls -= 1
         Ok(())
@@ -208,7 +208,7 @@ impl Budget {
 
     pub fn consume_name_constraint_comparison(self: &mut Self) -> Result<(), Error> {
         if self.name_constraint_comparisons == 0 {
-            fail Error.MaximumNameConstraintComparisonsExceeded
+            fail .MaximumNameConstraintComparisonsExceeded
         }
         self.name_constraint_comparisons -= 1
         Ok(())
@@ -238,17 +238,17 @@ pub fn check_validity(input: &[u8], time: Time) -> Result<(), Error> {
     let not_after = time_from_der(&mut input)?
 
     if not_before > not_after {
-        fail Error.InvalidCertValidity
+        fail .InvalidCertValidity
     }
     // A certificate names whole seconds, and is valid through the last of them.
     if time.unix_s() < not_before.unix_s() {
-        fail Error.CertNotValidYet(time:, not_before:)
+        fail .CertNotValidYet(time:, not_before:)
     }
     if time.unix_s() > not_after.unix_s() {
-        fail Error.CertExpired(time:, not_after:)
+        fail .CertExpired(time:, not_after:)
     }
 
-    input.end(Error.BadDer)
+    input.end(.BadDer)
 }
 
 // https://tools.ietf.org/html/rfc5280#section-4.2.1.9
@@ -270,13 +270,13 @@ fn check_basic_constraints(
     }
 
     match role {
-        .EndEntity if is_ca => fail Error.CaUsedAsEndEntity,
-        .Issuer if !is_ca => fail Error.EndEntityUsedAsCa,
+        .EndEntity if is_ca => fail .CaUsedAsEndEntity,
+        .Issuer if !is_ca => fail .EndEntityUsedAsCa,
         .Issuer if path_len_constraint is Some(len) && sub_ca_count > len =>
-            fail Error.PathLenConstraintViolated,
+            fail .PathLenConstraintViolated,
         _ => { },
     }
-    input.end(Error.BadDer)
+    input.end(.BadDer)
 }
 
 /// The expected key usage of a certificate.
@@ -308,7 +308,7 @@ comptime EKU_CLIENT_AUTH: Array<u8, 8> = [40 + 3, 6, 1, 5, 5, 7, 3, 2]
 fn check_eku(input: Option<&[u8]>, eku: KeyUsage) -> Result<(), Error> {
     let bytes = input else { return Ok(()) }
     if bytes.is_empty() {
-        fail Error.EmptyEkuExtension
+        fail .EmptyEkuExtension
     }
     mut input = Reader.new(bytes)
     while !input.at_end() {
@@ -316,7 +316,7 @@ fn check_eku(input: Option<&[u8]>, eku: KeyUsage) -> Result<(), Error> {
             return Ok(())
         }
     }
-    fail Error.RequiredEkuNotFound
+    fail .RequiredEkuNotFound
 }
 
 /// A path for consideration in path building.
@@ -342,7 +342,7 @@ impl PartialPath {
 
     fn push(self: &mut Self, at: usize) -> Result<(), Error> {
         if self.used >= SUB_CA_COUNT_MAX {
-            fail Error.MaximumPathDepthExceeded
+            fail .MaximumPathDepthExceeded
         }
         self.places[self.used] = at
         self.used += 1
@@ -489,8 +489,8 @@ fn found(
     let anchor = anchor_from_trusted_cert(trust_anchor)?
     let trust_anchors = [anchor]
     let options = ChainOptions(
-        eku: KeyUsage.ServerAuth,
-        supported_sig_algs: &[Algorithm.EcdsaP256Sha256],
+        eku: .ServerAuth,
+        supported_sig_algs: &[.EcdsaP256Sha256],
         trust_anchors: &trust_anchors,
         distrusted_spkis:,
     )
@@ -569,7 +569,7 @@ test "work without end is refused" fn(heap: Heap) {
     let other = Party.new(heap, "Bogus Subject", 9)
     let untrusted = authority(heap, &other, &other)
     let error = error_of(found(heap, &server, &authorities, &untrusted, &[], Budget.new()))
-    assert(error == Error.MaximumSignatureChecksExceeded)
+    assert(error == .MaximumSignatureChecksExceeded)
 
     // Where no authority has the name, no signature is asked for, and the calls are what ends it.
     (mut authorities:, let server:) = chain(heap, &root, 10, true)
@@ -578,7 +578,7 @@ test "work without end is refused" fn(heap: Heap) {
     let untrusted = authority(heap, &other, &other)
     let budget = Budget(signatures: 100, build_chain_calls: 2000, name_constraint_comparisons: 0)
     let error = error_of(found(heap, &server, &authorities, &untrusted, &[], budget.move()))
-    assert(error == Error.MaximumPathBuildCallsExceeded)
+    assert(error == .MaximumPathBuildCallsExceeded)
 }
 
 test "a path has six authorities at most between the one trusted and a server" fn(heap: Heap) {
@@ -596,7 +596,7 @@ test "a path has six authorities at most between the one trusted and a server" f
     }
     let (authorities:, server:) = chain(heap, &root, 7, false)
     let error = error_of(found(heap, &server, &authorities, &trusted, &[], Budget.new()))
-    assert(error == Error.MaximumPathDepthExceeded)
+    assert(error == .MaximumPathDepthExceeded)
 }
 
 test "a comparison of names counts for the certificates of the path alone" fn(heap: Heap) {
@@ -625,7 +625,7 @@ test "a comparison of names counts for the certificates of the path alone" fn(he
     }
     assert(path.as_slice() == &[4])
     let error = error_of(found(heap, &server, &authorities, &trusted, &[], budget(2)))
-    assert(error == Error.MaximumNameConstraintComparisonsExceeded)
+    assert(error == .MaximumNameConstraintComparisonsExceeded)
 }
 
 test "a key that is distrusted ends each path through it" fn(heap: Heap) {
@@ -652,7 +652,7 @@ test "a key that is distrusted ends each path through it" fn(heap: Heap) {
     // One that is in no path, though it has the name of one that is.
     assert(path_without(&unrelated, &authorities) is Ok(path) && path.as_slice() == &[1, 2])
     for key in &[&root, &issuing, &intermediate, &server] {
-        assert(error_of(path_without(*key, &authorities)) == Error.CertDistrusted)
+        assert(error_of(path_without(*key, &authorities)) == .CertDistrusted)
     }
 
     // Another certificate of the same key leads around its issuer, and not around the key.
@@ -665,5 +665,5 @@ test "a key that is distrusted ends each path through it" fn(heap: Heap) {
         ],
     )
     assert(path_without(&issuing, &crossed) is Ok(path) && path.as_slice() == &[2])
-    assert(error_of(path_without(&intermediate, &crossed)) == Error.CertDistrusted)
+    assert(error_of(path_without(&intermediate, &crossed)) == .CertDistrusted)
 }

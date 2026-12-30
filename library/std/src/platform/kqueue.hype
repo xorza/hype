@@ -1,9 +1,8 @@
 //! What a `kqueue` of macOS is asked of.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 
 pub comptime EVFILT_READ = 0xffff_u64
 pub comptime EVFILT_WRITE = 0xfffe_u64

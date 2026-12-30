@@ -3,7 +3,7 @@
 use one_line.in_one_line
 use source.span.Span
 use syntax.ast.Ast
-use syntax.node.{NO_NODES, Node, NodeId, NodeList}
+use syntax.node.{NO_NODES, NodeId, NodeList}
 use syntax.token.TokenId
 use syntax.tokens.token_text
 
@@ -43,10 +43,8 @@ export struct Symbol {
 export fn outline(heap: Heap, ast: &Ast, text: &Str) -> Vec<Symbol> {
     mut outline = Outline(heap:, ast:, text:, symbols: Vec.new(heap))
     match ast.node(ast.root()) {
-        .File(items:, ..) => outline.add_all(items, SymbolKind.Function),
-        .Hon(value) => if ast.node(value) is .Call(args:, ..) {
-            outline.add_all(args, SymbolKind.Function)
-        },
+        .File(items:, ..) => outline.add_all(items, .Function),
+        .Hon(value) => if ast.node(value) is .Call(args:, ..) { outline.add_all(args, .Function) },
         _ => panic("a tree is of a module or a value"),
     }
     outline.symbols.move()
@@ -66,22 +64,19 @@ impl Outline {
         let ast = self.ast
         match ast.node(id) {
             .Fn(docs:, name:, ..) => self.named(id, docs, name, function, None),
-            .Test(docs:, name:, ..) => self.named(id, docs, name, SymbolKind.Function, None),
+            .Test(docs:, name:, ..) => self.named(id, docs, name, .Function, None),
             .Struct(docs:, name:, members:, ..) =>
-                self.named(id, docs, name, SymbolKind.Struct, Some(members)),
-            .Enum(docs:, name:, variants:, ..) =>
-                self.named(id, docs, name, SymbolKind.Enum, Some(variants)),
-            .Variant(docs:, name:, ..) => self.named(id, docs, name, SymbolKind.Variant, None),
+                self.named(id, docs, name, .Struct, Some(members)),
+            .Enum(docs:, name:, variants:, ..) => self.named(id, docs, name, .Enum, Some(variants)),
+            .Variant(docs:, name:, ..) => self.named(id, docs, name, .Variant, None),
             .FieldDecl(docs:, name:, ..) if !self.is_missing(name) =>
-                self.named(id, docs, ast.first_token(name), SymbolKind.Field, None),
-            .Trait(docs:, name:, items:, ..) =>
-                self.named(id, docs, name, SymbolKind.Trait, Some(items)),
-            .Effect(docs:, name:, items:, ..) =>
-                self.named(id, docs, name, SymbolKind.Effect, Some(items)),
-            .AssocType(docs:, name:, ..) => self.named(id, docs, name, SymbolKind.AssocType, None),
-            .ComptimeLet(docs:, name:, ..) => self.named(id, docs, name, SymbolKind.Constant, None),
-            .ExternLet(docs:, name:, ..) => self.named(id, docs, name, SymbolKind.Variable, None),
-            .Labeled(name:, ..) => self.named(id, NO_NODES, name, SymbolKind.Entry, None),
+                self.named(id, docs, ast.first_token(name), .Field, None),
+            .Trait(docs:, name:, items:, ..) => self.named(id, docs, name, .Trait, Some(items)),
+            .Effect(docs:, name:, items:, ..) => self.named(id, docs, name, .Effect, Some(items)),
+            .AssocType(docs:, name:, ..) => self.named(id, docs, name, .AssocType, None),
+            .ComptimeLet(docs:, name:, ..) => self.named(id, docs, name, .Constant, None),
+            .ExternLet(docs:, name:, ..) => self.named(id, docs, name, .Variable, None),
+            .Labeled(name:, ..) => self.named(id, NO_NODES, name, .Entry, None),
             .Impl(docs:, implemented:, ty:, items:, ..) if !self.is_missing(ty) => {
                 mut name = String.from(self.heap, "impl ")
                 if implemented is Some(implemented) {
@@ -90,7 +85,7 @@ impl Outline {
                 }
                 self.append(ty, &mut name)
                 let name_at = ast.span(self.text, ty)
-                self.push(id, docs, name.move(), name_at, SymbolKind.Impl, Some(items))
+                self.push(id, docs, name.move(), name_at, .Impl, Some(items))
             },
             // A `use`, an error, what has no name yet, and what is declared for one target alone.
             _ => { },
@@ -99,7 +94,7 @@ impl Outline {
 
     /// Whether `name` could not be read, so that it stands at what comes after the item.
     fn is_missing(self: &Self, name: NodeId) -> bool {
-        self.ast.node(name) == Node.Error
+        self.ast.node(name) == .Error
     }
 
     fn named(
@@ -133,7 +128,7 @@ impl Outline {
         let place = self.symbols.len()
         self.symbols.push(Symbol(name: name.move(), kind:, at:, name_at:, end: place + 1))
         if inner is Some(inner) {
-            self.add_all(inner, SymbolKind.Method)
+            self.add_all(inner, .Method)
         }
         let end = self.symbols.len()
         self.symbols[place].end = end

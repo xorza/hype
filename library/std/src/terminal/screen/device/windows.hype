@@ -1,11 +1,10 @@
 //! The console of Windows. It gives keys as events, whose characters are those that a terminal of another system sends, and a new
 //! size among them.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.io_error.IoError
 use core.target
-use core.target.Os
 use platform.{kernel32, windows}
 use terminal.screen.{OpenError, ScreenOptions}
 use terminal.screen.device.{Came, Device, REST_NS}
@@ -27,15 +26,15 @@ local unsafe fn find(options: ScreenOptions, last: Option<Device>) -> Result<Dev
         } else if windows.console(2) is Some(_) {
             2
         } else {
-            fail OpenError.NoTerminal
+            fail .NoTerminal
         }
-        let console = windows.console(output) else { fail OpenError.NoTerminal }
+        let console = windows.console(output) else { fail .NoTerminal }
         // The console of the program, where the standard input is a file or a pipe.
         let input = match windows.console(0) {
             Some(input) => input,
             None => match last {
                 Some(last) => last.input,
-                None => windows.typed_at() else { fail OpenError.NoTerminal },
+                None => windows.typed_at() else { fail .NoTerminal },
             },
         }
         mut before = [0_u64, 0, 0, 0, 0, 0, 0, 0, 0]
@@ -45,7 +44,7 @@ local unsafe fn find(options: ScreenOptions, last: Option<Device>) -> Result<Dev
         kernel32.GetConsoleMode(console, &mut mode).drop()
         before[1] = u64.from(mode)
         if !windows.turn_on_sequences(console) {
-            fail OpenError.NoSequences
+            fail .NoSequences
         }
         let event = match last {
             Some(last) => last.woken,
@@ -53,7 +52,7 @@ local unsafe fn find(options: ScreenOptions, last: Option<Device>) -> Result<Dev
             None => kernel32.CreateEventW(0, 0, 0, 0),
         }
         if event == 0 {
-            fail OpenError.Io(windows.error(windows.last_error()))
+            fail .Io(windows.error(windows.last_error()))
         }
         Ok(
             Device(
@@ -93,10 +92,10 @@ local unsafe fn wait(device: &Device, into: &mut [u8], is_waiting: bool) -> Came
         let handles = [device.woken, device.input]
         let ms = if is_waiting { REST_MS } else { INFINITE }
         match kernel32.WaitForMultipleObjects(2, handles.as_slice().as_ptr(), 0, ms) {
-            0 => Came.Woken,
+            0 => .Woken,
             1 => read(device.input, into),
-            failed if failed == WAIT_FAILED => Came.Gone,
-            _ => Came.Nothing,
+            failed if failed == WAIT_FAILED => .Gone,
+            _ => .Nothing,
         }
     }
 }
@@ -116,15 +115,15 @@ unsafe fn read(input: isize, into: &mut [u8]) -> Came {
                 &mut count,
             ) ==
                     0 {
-                return Came.Gone
+                return .Gone
             }
             // Of a console that sends nothing before it is asked, so nothing is left behind.
             if event.is_new_size() && typed.is_empty() {
-                return Came.Woken
+                return .Woken
             }
             typed.take(&event)
             if typed.is_full() || !has_more(input, typed.is_inside_character()) {
-                return Came.Typed(typed.write(into))
+                return .Typed(typed.write(into))
             }
         }
     }

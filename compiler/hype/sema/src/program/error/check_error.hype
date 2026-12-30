@@ -268,7 +268,7 @@ impl CheckError {
                     .Unit => "()",
                     .Value | .Place => written,
                 }
-                let given = if value == ToWrap.Place { ".move()" } else { "" }
+                let given = if value == .Place { ".move()" } else { "" }
                 let text = String.from(
                     program.heap,
                     "expected ${ty_phrase(program, expected)}, found ${ty_phrase(program, found)}: write `${of.present()}(${shown}${given})`",
@@ -727,9 +727,9 @@ impl NumberFunction {
     /// The function of a type of the kind `of` that `name` names, where it names one.
     pub fn of(of: TyKind, name: &Str) -> Option<Self> {
         match of, name {
-            .Int(..) | .Float(..) | .Char, "from" => Some(NumberFunction.From),
-            .Int(..) | .Float(..) | .Char, "checked_from" => Some(NumberFunction.CheckedFrom),
-            .Int(..) | .Float(..), "wrapping_from" => Some(NumberFunction.WrappingFrom),
+            .Int(..) | .Float(..) | .Char, "from" => Some(.From),
+            .Int(..) | .Float(..) | .Char, "checked_from" => Some(.CheckedFrom),
+            .Int(..) | .Float(..), "wrapping_from" => Some(.WrappingFrom),
             _, _ => None,
         }
     }
@@ -783,8 +783,8 @@ impl FallibleForm {
     pub fn takes(self: Self) -> Option<FallibleKind> {
         match self {
             .Try => None,
-            .Else => Some(FallibleKind.OptionTy),
-            .Catch => Some(FallibleKind.ResultTy),
+            .Else => Some(.OptionTy),
+            .Catch => Some(.ResultTy),
         }
     }
 }

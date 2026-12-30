@@ -1,11 +1,10 @@
 //! Gamepads by GameController, which calls on the first thread, in the loops of AppKit too.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.deque.Deque
 use core.mem.size_of
 use core.target
-use core.target.Os
 use event.Event
 use macos.session_state.State
 use pad.PadId

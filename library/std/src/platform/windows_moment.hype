@@ -1,10 +1,9 @@
 //! What stands in the way of an operation on Windows for a moment alone, and is no error where it passes.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.io_error.IoError
 use core.target
-use core.target.Os
 use fs.{File, Fs, OpenMode}
 use fs.tests.make_empty
 use platform.{kernel32, ntdll}
@@ -123,11 +122,11 @@ test "a file that another program holds for a moment is moved and removed" fn{Fs
     let (one:, other:) = (one: "build/fs-held/one", other: "build/fs-held/other")
     let inner = "build/fs-held/in/a"
     for path in &[one, other, inner] {
-        touch(*path, OpenMode.WriteNew)?
+        touch(*path, .WriteNew)?
     }
     let held = [other, other, one, inner]
     for nth in 0..held.len() {
-        mut done: Result<(), IoError> = Err(IoError.NotFound)
+        mut done: Result<(), IoError> = Err(.NotFound)
         for _ in 0..HOLDS_MAX {
             let file = hold(held[nth], GENERIC_READ, 0)
             let (left:, ..) = Threads.join(
@@ -152,13 +151,13 @@ test "a file that another program holds for a moment is moved and removed" fn{Fs
 test "an open file says that it is gone" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     make_empty(heap, "build/fs-gone")?
     // One that is taken away by another, and one that is to go as the last lets go of it.
-    touch("build/fs-gone/one", OpenMode.WriteNew)?
+    touch("build/fs-gone/one", .WriteNew)?
     let one = hold("build/fs-gone/one", GENERIC_READ, SHARE_ALL)
     assert(!unsafe { is_open_file_gone(one) })
     Fs.remove("build/fs-gone/one")?
     assert(unsafe { is_open_file_gone(one) })
     let_go(one, 0)
-    touch("build/fs-gone/other", OpenMode.WriteNew)?
+    touch("build/fs-gone/other", .WriteNew)?
     let other = let_go_away("build/fs-gone/other")
     assert(unsafe { is_open_file_gone(other) })
     let_go(other, 0)
@@ -171,10 +170,10 @@ test "a file that is held for good is neither moved nor removed" fn{Fs}(
     make_empty(heap, "build/fs-kept")?
     let (one:, other:) = (one: "build/fs-kept/one", other: "build/fs-kept/other")
     for path in &[one, other] {
-        touch(*path, OpenMode.WriteNew)?
+        touch(*path, .WriteNew)?
     }
     let file = hold(other, GENERIC_READ, 0)
-    let is_held: Result<(), IoError> = Err(IoError.Other(i32.from(ERROR_SHARING_VIOLATION)))
+    let is_held: Result<(), IoError> = Err(.Other(i32.from(ERROR_SHARING_VIOLATION)))
     assert(Fs.rename(one, other) == is_held)
     assert(Fs.rename(other, one) == is_held)
     assert(Fs.remove(other) == is_held)
@@ -187,30 +186,30 @@ test "a file that is about to go is none, and its name is free once it is gone" 
 ) -> Result<(), IoError> {
     make_empty(heap, "build/fs-going")?
     let (one:, other:) = (one: "build/fs-going/one", other: "build/fs-going/other")
-    touch(other, OpenMode.WriteNew)?
+    touch(other, .WriteNew)?
     for nth in 0..4_u32 {
-        touch(one, OpenMode.WriteNew)?
+        touch(one, .WriteNew)?
         let file = let_go_away(one)
-        assert(Fs.info(one) == Err(IoError.NotFound))
-        assert(touch(one, OpenMode.Read) == Err(IoError.NotFound))
-        assert(Fs.real_path(heap, one) == Err(IoError.NotFound))
-        assert(Fs.rename(one, other) == Err(IoError.NotFound))
-        assert(Fs.remove(one) == Err(IoError.NotFound))
+        assert(Fs.info(one) == Err(.NotFound))
+        assert(touch(one, .Read) == Err(.NotFound))
+        assert(Fs.real_path(heap, one) == Err(.NotFound))
+        assert(Fs.rename(one, other) == Err(.NotFound))
+        assert(Fs.remove(one) == Err(.NotFound))
         // It never goes, as it is held here.
-        assert(Fs.make_folder(one) == Err(IoError.NoPermission))
-        assert(Fs.rename(other, one) == Err(IoError.NoPermission))
-        assert(touch(one, OpenMode.WriteNew) == Err(IoError.NoPermission))
+        assert(Fs.make_folder(one) == Err(.NoPermission))
+        assert(Fs.rename(other, one) == Err(.NoPermission))
+        assert(touch(one, .WriteNew) == Err(.NoPermission))
         let_go(file, 0)
-        mut done: Result<(), IoError> = Err(IoError.NotFound)
+        mut done: Result<(), IoError> = Err(.NotFound)
         for _ in 0..HOLDS_MAX {
-            touch(one, OpenMode.WriteNew)?
+            touch(one, .WriteNew)?
             let file = let_go_away(one)
             let (left:, ..) = Threads.join(
                 || match nth {
                     0 => Fs.make_folder(one),
                     1 => Fs.rename(other, one),
-                    2 => touch(one, OpenMode.Write),
-                    _ => touch(one, OpenMode.WriteNew),
+                    2 => touch(one, .Write),
+                    _ => touch(one, .WriteNew),
                 },
                 || let_go(file, 10),
             )

@@ -1,7 +1,7 @@
 //! What is found by a name in a type, a trait or an impl.
 
 use collections.id.{Run, items_of}
-use program.def.{Def, DefId, DefKind}
+use program.def.{Def, DefId}
 use program.defs.Defs
 use program.impl_block.{ImplId, Owner}
 use program.member_key.{ImplItemKey, MemberKey, OwnedName}
@@ -74,13 +74,13 @@ impl Members {
     /// The function that a type's `impl` blocks declare under a name.
     pub fn method(self: &Self, defs: &Defs, owner: Owner, name: Symbol) -> Option<DefId> {
         let own = self.of_type(owner, name)?
-        (defs[own].kind == DefKind.Fn).then(|| own)
+        (defs[own].kind == .Fn).then(|| own)
     }
 
     /// The constant that they declare under a name.
     pub fn constant(self: &Self, defs: &Defs, owner: Owner, name: Symbol) -> Option<DefId> {
         let own = self.of_type(owner, name)?
-        (defs[own].kind != DefKind.Fn).then(|| own)
+        (defs[own].kind != .Fn).then(|| own)
     }
 
     /// What they declare under a name.
@@ -128,7 +128,7 @@ impl Members {
     pub fn list_functions(self: &mut Self, defs: &Defs) {
         for item in &self.items {
             let Def(kind:, name:, parent:, ..) = defs[*item]
-            if kind == DefKind.Fn && parent is .Trait(of) {
+            if kind == .Fn && parent is .Trait(of) {
                 self.trait_functions.push(TraitFunction(name:, of:))
             }
         }

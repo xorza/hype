@@ -3,8 +3,7 @@
 use add_run.Wanted
 use args.commands.Commands
 use command.{Command, Dump, Formatted, about, folder, target, text, texts}
-use format_run.FormatMode
-use manifest.release.{At, CommitId}
+use manifest.release.CommitId
 use manifest.repository.Repository
 use manifest.version.Version
 use target.platform.Target
@@ -55,8 +54,8 @@ test "a check is of a package for a target" fn(heap: Heap) {
             dump: None,
         ),
         (args: &["check", "a", "--dump", "hir"], package: "a", target: "", dump: Some(Dump.Hir)),
-        (args: &["check", "--dump", "mir"], package: ".", target: "", dump: Some(Dump.Mir)),
-        (args: &["check", "--dump=ir", "--metrics"], package: ".", target: "", dump: Some(Dump.Ir)),
+        (args: &["check", "--dump", "mir"], package: ".", target: "", dump: Some(.Mir)),
+        (args: &["check", "--dump=ir", "--metrics"], package: ".", target: "", dump: Some(.Ir)),
     ] {
         match asked(heap, case.args) {
             .Check(check) => {
@@ -191,12 +190,9 @@ test "a run of benches names them and an older build" fn(heap: Heap) {
 
 test "a package is formatted or held to be, or a text of the input" fn(heap: Heap) {
     for case in &[
-        (args: ["fmt"].as_slice(), asks: Formatted.Package(folder: ".", mode: FormatMode.Write)),
-        (
-            args: &["fmt", "--check", "pong"],
-            asks: Formatted.Package(folder: "pong", mode: FormatMode.Check),
-        ),
-        (args: &["fmt", "--stdin"], asks: Formatted.Input),
+        (args: ["fmt"].as_slice(), asks: Formatted.Package(folder: ".", mode: .Write)),
+        (args: &["fmt", "--check", "pong"], asks: .Package(folder: "pong", mode: .Check)),
+        (args: &["fmt", "--stdin"], asks: .Input),
     ] {
         match asked(heap, case.args) {
             .Format(format) => {
@@ -230,7 +226,7 @@ test "a package is added from an address" fn(heap: Heap) {
                 repository: address(heap),
                 folder: Some("library/json"),
                 label: Some("j"),
-                at: Some(At.Tag(version)),
+                at: Some(.Tag(version)),
             ),
         ),
         (
@@ -239,7 +235,7 @@ test "a package is added from an address" fn(heap: Heap) {
                 repository: address(heap),
                 folder: None,
                 label: None,
-                at: Some(At.Commit(commit)),
+                at: Some(.Commit(commit)),
             ),
         ),
     ] {

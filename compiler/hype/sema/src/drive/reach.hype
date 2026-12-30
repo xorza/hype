@@ -7,20 +7,17 @@ use machine.tests.Checked
 use mir.{BlockId, Callee, Mir, Statement, virtual_callee}
 use program.Program
 use program.def.DefId
-use program.error.SemaError
-use program.error.comptime_error.ComptimeError
 use program.error.instance_error.InstanceError
 use program.goal.Bounds
 use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
 use program.lang.OF_BACKEND
 use program.layouts.NO_BOUNDS
-use program.lazy.Lazy
 use program.limits.INSTANCE_DEPTH_MAX
 use program.package.PackageId
 use program.package_proof.package_of_file
 use program.progress.Part
 use program.reported.Reported
-use program.ty.{Arg, ArgsId, ClosureTy, DynTy, FnHead, FnTy, TyId}
+use program.ty.{ArgsId, ClosureTy, DynTy, FnHead, FnTy, TyId}
 use program.types.NO_ARGS
 use program.vtable.{VTable, VTableId}
 use syntax.node.NodeId
@@ -53,7 +50,7 @@ pub enum RunBy {
 /// again, as most values run the same few functions.
 pub fn reach_instances(program: &mut Program, root: InstanceId) -> Result<(), Reported> {
     let roots = Vec.from(program.heap, [(instance: root, depth: 0_usize)])
-    mut reach = Reach.new(program, roots.move(), RunBy.Compiler)
+    mut reach = Reach.new(program, roots.move(), .Compiler)
     let reached = reach.run(program, || false) else { unreachable() }
     let asked = program.type_ids.asked()
     for (instance:, ..) in &reach.queue {
@@ -147,7 +144,7 @@ pub fn reached_of(program: &mut Program, package: PackageId) -> ReachedOf {
     if &of.tests is Some(tests) {
         roots.push((instance: tests.entry, depth: 0))
     }
-    mut reach = Reach.new(program, roots.move(), RunBy.Executable)
+    mut reach = Reach.new(program, roots.move(), .Executable)
     reach.own_tables = Some(Vec.new(heap))
     let reached = reach.run(program, || false) else { unreachable() }
     assert(reached is Ok(_))
@@ -232,7 +229,7 @@ impl Reach {
         for item in &OF_BACKEND {
             let def = program.lang.get(*item) else { continue }
             // What is wrong with it is reported.
-            if program.defs.bodies[def] == Lazy.Pending {
+            if program.defs.bodies[def] == .Pending {
                 check_body(program, def)
             }
         }
@@ -326,7 +323,7 @@ impl Reach {
     /// Keeps that `caller` cannot run. An executable's has no frame.
     fn break_at(self: &mut Self, program: &mut Program, caller: InstanceId, reported: Reported) {
         self.reached = Err(reported)
-        if self.run_by == RunBy.Executable {
+        if self.run_by == .Executable {
             program.frames.fail_of(caller)
         }
     }
@@ -350,9 +347,9 @@ impl Reach {
         }
         // What an executable runs is made with the rooms of its closures' runs, which are known after
         // every instance.
-        if self.run_by == RunBy.Compiler && holds_room(program, mir) {
+        if self.run_by == .Compiler && holds_room(program, mir) {
             let at = program.def_location(program.instances[caller].def)
-            fail program.report(SemaError.Comptime(ComptimeError.ComptimeAsync(at)))
+            fail program.report(.Comptime(.ComptimeAsync(at)))
         }
         for block in mir.blocks.ids() {
             let node = mir.blocks[block].node
@@ -396,9 +393,9 @@ impl Reach {
         nth: usize,
     ) -> Result<(), Reported> {
         let (def:, node:) = self.functions[nth]
-        if self.run_by == RunBy.Compiler {
+        if self.run_by == .Compiler {
             let at = program.location(program.instances[caller].def, node)
-            fail program.report(SemaError.Comptime(ComptimeError.ComptimeExternFn(at)))
+            fail program.report(.Comptime(.ComptimeExternFn(at)))
         }
         let instance = reached_by(program, Instance(def:, args: NO_ARGS), caller, node)
         self.reaches.push((instance:, node:))
@@ -473,7 +470,7 @@ impl Reach {
         }
         self.slots.clear()
         if program.intrinsics.drop_in_place() is Some(def) {
-            let args = program.types.args.intern(&[Arg.Ty(ty)])
+            let args = program.types.args.intern(&[.Ty(ty)])
             self.slots.push(reached_by(program, Instance(def:, args:), caller, node))
         }
         let trait_slots = match program.types[of] {
@@ -491,7 +488,7 @@ impl Reach {
         mut whole: Result<(), Reported> = Ok(())
         for (def:, args: trait_args) in trait_slots.move() {
             mut args = Vec.from_slice(program.heap, &program.types.args[trait_args])
-            args[0] = Arg.Ty(ty)
+            args[0] = .Ty(ty)
             let args = program.types.args.intern(&args)
             match called_of(program, def, args, caller, node) {
                 Ok(.Instance(called)) => self.slots.push(reached_by(program, called, caller, node)),
@@ -536,7 +533,7 @@ impl Reach {
         if self.queued.contains(&instance) || program.is_extern(instance) {
             return Ok(())
         }
-        if self.run_by == RunBy.Compiler && program.instances.is_runnable(instance) {
+        if self.run_by == .Compiler && program.instances.is_runnable(instance) {
             return Ok(())
         }
         let called = program.instances[instance]
@@ -546,20 +543,20 @@ impl Reach {
         let is_generic = !program.types.args[called.args].is_empty()
         match program.instances.body(instance) {
             .Made(_) => { },
-            .Failed(reported) => fail Refused.Broken(reported),
-            .Checking(_) => fail Refused.Broken(needs_itself(program, node, caller)),
+            .Failed(reported) => fail .Broken(reported),
+            .Checking(_) => fail .Broken(needs_itself(program, node, caller)),
             .Named => {
                 // The check of any other function made its one instance.
                 assert(is_generic)
                 if depth + 1 > INSTANCE_DEPTH_MAX {
                     let error = InstanceError.InstanceTooDeep(instance)
-                    fail Refused.Broken(program.report(SemaError.Instance(error)))
+                    fail .Broken(program.report(.Instance(error)))
                 }
                 let max = program.limits.instance_count_max
                 if program.instances.generic_count() >= max {
                     let at = program.location(program.instances[caller].def, node)
                     let error = InstanceError.TooManyInstances(at:, max:)
-                    fail Refused.Full(program.report(SemaError.Instance(error)))
+                    fail .Full(program.report(.Instance(error)))
                 }
                 instantiate(program, instance)?
             },
@@ -591,7 +588,7 @@ fn called_of(
 ) -> Result<Called, Reported> {
     if program.types.args_facts(args).is_too_large() {
         let at = program.location(program.instances[caller].def, node)
-        fail program.report(SemaError.Instance(InstanceError.InstanceTooLarge(def:, caller:, at:)))
+        fail program.report(.Instance(.InstanceTooLarge(def:, caller:, at:)))
     }
     instance_of(program, def, args)
 }
@@ -618,7 +615,7 @@ fn check_called(
     node: NodeId,
     caller: InstanceId,
 ) -> Result<(), Reported> {
-    if program.defs.bodies[def] == Lazy.Pending {
+    if program.defs.bodies[def] == .Pending {
         let height = program.def_height(def)
         program.comptimes.enter_body(height)
         check_body(program, def)
@@ -679,7 +676,7 @@ test "what a comptime value was found to reach is not walked for another" fn(hea
         let root = named(program, *name)
         assert(program.instances.is_runnable(root) == *is_runnable)
         let roots = Vec.from(heap, [(instance: root, depth: 0_usize)])
-        mut reach = Reach.new(program, roots.move(), RunBy.Compiler)
+        mut reach = Reach.new(program, roots.move(), .Compiler)
         assert(reach.run(program, || false) == Some(Ok(())))
         assert(reach.queue.len() == *count)
     }

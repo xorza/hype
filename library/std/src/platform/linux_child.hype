@@ -2,11 +2,10 @@
 //! another program, as [musl](https://git.musl-libc.org/cgit/musl/tree/src/process/posix_spawn.c)
 //! does it: a copy takes the longer the more the program holds.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.io_error.IoError
 use core.target
-use core.target.Os
 use intrinsics.{clone_child, syscall}
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.child.{Pipe, Ready, Started}
@@ -111,7 +110,7 @@ local unsafe fn input_of(bytes: &[u8]) -> Result<i32, IoError> {
             },
             Ok(_) => {
                 close(file)
-                fail IoError.NoSpace
+                fail .NoSpace
             },
             Err(why) => {
                 close(file)
@@ -132,7 +131,7 @@ local unsafe fn new_pipe() -> Result<Pipe, IoError> {
 unsafe fn begin(task: &mut Task) -> Result<Started, IoError> {
     unsafe {
         // The two do not share a stack: what one writes there the other would read.
-        let stack = map(STACK) else { fail IoError.Other(12) }
+        let stack = map(STACK) else { fail .Other(12) }
         let top: *mut *mut u8 = stack.add(STACK - 16).cast()
         let argument: *mut Task = task
         top.write(argument.cast())

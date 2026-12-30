@@ -2,7 +2,7 @@ use collections.id.Id
 use core.hash.Hasher
 use core.iter.DoubleEndedIterator
 use function.{Function, Origin}
-use inst.{Class, Cond, Inst, Op, Test, ValueId}
+use inst.{Class, Inst, Op, Test, ValueId}
 
 /// Values available on the path down the dominator tree.
 pub struct KnownValues {
@@ -64,7 +64,7 @@ impl KnownValues {
                 continue
             }
             let matches = match entry.test {
-                Some(test) => class == Class.Word && *op == Op.Compare(test),
+                Some(test) => class == .Word && *op == .Compare(test),
                 None => {
                     let inst = &function.insts[entry.value]
                     inst.class == class && inst.op == *op
@@ -85,7 +85,7 @@ impl KnownValues {
 
     /// Writes an instruction with no effects only on the first use in its scope.
     pub fn intern(self: &mut Self, function: &mut Function, inst: Inst) -> ValueId {
-        if inst.op is .Const(word) && word <= 1 && inst.class == Class.Word {
+        if inst.op is .Const(word) && word <= 1 && inst.class == .Word {
             let index = usize.from(word)
             if self.bits[index] is Some(value) {
                 return value
@@ -105,11 +105,11 @@ impl KnownValues {
 
     pub fn compared(self: &Self, function: &Function, test: Test) -> Option<ValueId> {
         let op = Op.Compare(test)
-        self.find(function, &op, Class.Word, hash_of(&op, Class.Word))
+        self.find(function, &op, .Word, hash_of(&op, .Word))
     }
 
     pub fn learn(self: &mut Self, test: Test, value: ValueId) {
-        self.add(hash_of(&Op.Compare(test), Class.Word), value, Some(test))
+        self.add(hash_of(&.Compare(test), .Word), value, Some(test))
     }
 
     pub fn mark(self: &Self) -> Mark {
@@ -133,24 +133,24 @@ test "equal hashes keep distinct instructions and the innermost fact wins" fn(he
     known.clear(0)
     let origin = Id<Origin>.new(0)
     let op = Op.Const(2)
-    let word = Inst(op:, class: Class.Word, origin:)
+    let word = Inst(op:, class: .Word, origin:)
     let two = known.intern(&mut function, word)
-    let hash = hash_of(&op, Class.Word)
+    let hash = hash_of(&op, .Word)
     let mark = known.mark()
-    let float = function.insts.push(Inst(op:, class: Class.F64, origin:))
-    let one = function.insts.push(Inst(op: Op.Const(1), class: Class.Word, origin:))
+    let float = function.insts.push(Inst(op:, class: .F64, origin:))
+    let one = function.insts.push(Inst(op: .Const(1), class: .Word, origin:))
     known.add(hash, float, None)
     known.add(hash, one, None)
     assert(known.intern(&mut function, word) == two)
-    assert(known.find(&function, &op, Class.F64, hash) == Some(float))
+    assert(known.find(&function, &op, .F64, hash) == Some(float))
     known.truncate(mark)
-    assert(known.find(&function, &op, Class.F64, hash) is None)
+    assert(known.find(&function, &op, .F64, hash) is None)
     assert(known.intern(&mut function, word) == two)
 
-    let word = Inst(op: Op.Const(0), class: Class.Word, origin:)
+    let word = Inst(op: .Const(0), class: .Word, origin:)
     let zero = known.intern(&mut function, word)
-    let test = Test(cond: Cond.Eq, lhs: two, rhs: one)
-    let compare = Inst(op: Op.Compare(test), class: Class.Word, origin:)
+    let test = Test(cond: .Eq, lhs: two, rhs: one)
+    let compare = Inst(op: .Compare(test), class: .Word, origin:)
     let value = known.intern(&mut function, compare)
     let mark = known.mark()
     known.learn(test, one)
@@ -168,14 +168,14 @@ test "zero and one belong to the scope that first wrote them" fn(heap: Heap) {
     mut known = KnownValues.new(heap)
     known.clear(0)
     let origin = Id<Origin>.new(0)
-    let zero = Inst(op: Op.Const(0), class: Class.Word, origin:)
-    let one = Inst(op: Op.Const(1), class: Class.Word, origin:)
+    let zero = Inst(op: .Const(0), class: .Word, origin:)
+    let one = Inst(op: .Const(1), class: .Word, origin:)
     assert(known.intern(&mut function, zero) == ValueId.new(0))
     let outer = known.mark()
     assert(known.intern(&mut function, one) == ValueId.new(1))
     assert(known.intern(&mut function, zero) == ValueId.new(0))
     assert(known.intern(&mut function, one) == ValueId.new(1))
-    let float = Inst(op: Op.Const(0), class: Class.F64, origin:)
+    let float = Inst(op: .Const(0), class: .F64, origin:)
     assert(known.intern(&mut function, float) == ValueId.new(2))
     known.truncate(outer)
     assert(known.intern(&mut function, one) == ValueId.new(3))

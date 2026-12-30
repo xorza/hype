@@ -41,7 +41,7 @@ impl Shown {
         unsafe {
             let shown = &mut *made()
             if shown.is_open.swap(true) {
-                fail OpenError.IsOpen
+                fail .IsOpen
             }
             let opened = shown.start(&*Scheduler.of_program(), heap, options)
             if opened is Err(_) {
@@ -68,7 +68,7 @@ impl Shown {
             self.is_changed.store(true)
             device.change(resized) catch why {
                 self.end(scheduler, &device)
-                fail OpenError.Io(why)
+                fail .Io(why)
             }
             Ok(())
         }
@@ -110,11 +110,11 @@ impl Shown {
                     return Ok(event.move())
                 }
                 if shown.is_ended {
-                    return Ok(Event.Ended)
+                    return Ok(.Ended)
                 }
                 if device.size() is Some(size) && shown.size != Some(size) {
                     shown.size = Some(size)
-                    return Ok(Event.Resized(size))
+                    return Ok(.Resized(size))
                 }
                 if Task.is_stopped(task) {
                     fail Stopped()
@@ -128,7 +128,7 @@ impl Shown {
                 scheduler.pool.run(&mut request)
                 wait_outside(task, || unsafe {
                     if scheduler.pool.is_done(&mut request) {
-                        return Waited.Done
+                        return .Done
                     }
                     // The thread is done with all of this first.
                     if Task.is_stopped(task) {
@@ -136,7 +136,7 @@ impl Shown {
                     }
                     Waited.NotYet
                 }).await().drop()
-                is_all = given == Came.Nothing
+                is_all = given == .Nothing
                 match given {
                     .Typed(len) => came.push(&shown.bytes.as_slice()[..len]),
                     .Nothing => { },

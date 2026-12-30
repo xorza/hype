@@ -2,7 +2,7 @@
 
 use answer_head.AnswerHead
 use core.cmp.min
-use error.{HttpError, Malformed, Part}
+use error.HttpError
 use h1.head.{
     Folding, Framing, RequestLine, StatusLine, Version, chunk_size, framing, machine_of, push_line,
 }
@@ -59,7 +59,7 @@ impl Reader {
         Reader(
             heap:,
             input: Input.new(heap, limits.line_bytes_max + LINE_END),
-            next: Next.Nothing,
+            next: .Nothing,
             limits:,
             is_last: false,
             count: 0,
@@ -90,7 +90,7 @@ impl Reader {
 
     /// Says that a request of the method goes out, so its answer comes next.
     pub fn await_answer(self: &mut Self, to: Method) {
-        self.next = Next.Answer(to:, interim_count: 0)
+        self.next = .Answer(to:, interim_count: 0)
         self.trailers.clear()
     }
 
@@ -105,20 +105,20 @@ impl Reader {
         transport: &Transport,
     ) -> Result<(asked: Asked, version: Version), HttpError> {
         // Some of its lines may be read where it fails.
-        self.next = Next.Failed(HttpError.CutOff)
+        self.next = .Failed(.CutOff)
         self.trailers.clear()
-        let too_long = HttpError.TooLong(Part.FirstLine)
+        let too_long = HttpError.TooLong(.FirstLine)
         let first = Vec.from_slice(self.heap, self.line(transport, too_long).await()?)
         let line = RequestLine.parse(&first)?
-        mut headers = self.headers(transport, Folding.Refused).await()?
+        mut headers = self.headers(transport, .Refused).await()?
         let host = String.from(self.heap, machine_of(line.host, &headers, line.version)?)
         let framing = framing(&headers, line.version)?
-        let has_body = framing != Framing.Unsaid && framing != Framing.Length(0)
-        let waits = line.version == Version.V11 && expects(&headers)? && has_body
+        let has_body = framing != .Unsaid && framing != .Length(0)
+        let waits = line.version == .V11 && expects(&headers)? && has_body
         self.start_body(next_of(framing))
         self.named.clear()
         self.strip(&mut headers)
-        self.is_last = line.version == Version.V10 || is_listed(&self.named, "close")
+        self.is_last = line.version == .V10 || is_listed(&self.named, "close")
         let asked = Asked(
             method: line.method,
             target: String.from(self.heap, line.target),
@@ -144,7 +144,7 @@ impl Reader {
         let result = self.read_answer(transport, method, interim_count).await()
         if (&result) is .Err(error) {
             // Some of its lines may be read.
-            self.next = Next.Failed(*error)
+            self.next = .Failed(*error)
         }
         result
     }
@@ -155,21 +155,21 @@ impl Reader {
         method: Method,
         interim_count: usize,
     ) -> Result<Option<AnswerHead>, HttpError> {
-        let too_long = HttpError.TooLong(Part.FirstLine)
+        let too_long = HttpError.TooLong(.FirstLine)
         let first = StatusLine.parse(self.line(transport, too_long).await()?)?
-        mut headers = self.headers(transport, Folding.Joined).await()?
+        mut headers = self.headers(transport, .Joined).await()?
         let status = Status.new(first.code) else {
             let interim_count = interim_count + 1
             if first.code == SWITCHING_PROTOCOLS || interim_count > INTERIM_COUNT_MAX {
-                fail HttpError.Malformed(Malformed.BadInterim)
+                fail .Malformed(.BadInterim)
             }
-            self.next = Next.Answer(to: method, interim_count:)
+            self.next = .Answer(to: method, interim_count:)
             return Ok(None)
         }
         let framing = framing(&headers, first.version)?
-        let next = if method == Method.Head || status.is_bare() {
+        let next = if method == .Head || status.is_bare() {
             Next.Nothing
-        } else if framing == Framing.Unsaid {
+        } else if framing == .Unsaid {
             Next.ToEnd
         } else {
             next_of(framing)
@@ -177,9 +177,7 @@ impl Reader {
         self.start_body(next)
         self.named.clear()
         self.strip(&mut headers)
-        self.is_last = first.version == Version.V10 ||
-            next is .ToEnd ||
-            is_listed(&self.named, "close")
+        self.is_last = first.version == .V10 || next is .ToEnd || is_listed(&self.named, "close")
         Ok(Some(AnswerHead(status:, headers: headers.move(), length: framing.length())))
     }
 
@@ -204,7 +202,7 @@ impl Reader {
     ) -> Result<usize, HttpError> {
         let result = self.read_piece(transport, into).await()
         if result is .Err(error) && !error.is_of_wait() {
-            self.next = Next.Failed(error)
+            self.next = .Failed(error)
         }
         result
     }
@@ -221,7 +219,7 @@ impl Reader {
                 .Failed(error) => fail error,
                 .Length(left) => {
                     let count = self.some(transport, into, left).await()?
-                    self.next = next_of(Framing.Length(left - u64.from(count)))
+                    self.next = next_of(.Length(left - u64.from(count)))
                     return Ok(count)
                 },
                 .Chunk(left) => {
@@ -234,7 +232,7 @@ impl Reader {
                     if !self.line(transport, BAD_CHUNK).await()?.is_empty() {
                         fail BAD_CHUNK
                     }
-                    self.next = Next.ChunkSize
+                    self.next = .ChunkSize
                 },
                 .ChunkSize => {
                     let line = self.line(transport, BAD_CHUNK).await()?
@@ -243,25 +241,25 @@ impl Reader {
                     if size > 0 {
                         self.framing_excess = excess_of(self.framing_excess, line_len, size)
                         if self.framing_excess > FRAMING_EXCESS_MAX {
-                            fail HttpError.Malformed(Malformed.TooMuchFraming)
+                            fail .Malformed(.TooMuchFraming)
                         }
-                        self.next = Next.Chunk(size)
+                        self.next = .Chunk(size)
                         continue
                     }
                     // What was read of them is lost where the wait ends, so nothing is read after that.
-                    self.next = Next.Failed(HttpError.CutOff)
-                    mut trailers = self.headers(transport, Folding.Refused).await()?
+                    self.next = .Failed(.CutOff)
+                    mut trailers = self.headers(transport, .Refused).await()?
                     if has_bad_trailer(&trailers) {
-                        fail HttpError.Malformed(Malformed.BadTrailer)
+                        fail .Malformed(.BadTrailer)
                     }
                     self.strip(&mut trailers)
                     self.trailers = trailers.move()
-                    self.next = Next.Nothing
+                    self.next = .Nothing
                 },
                 .ToEnd => {
                     let count = self.fetch(transport, into).await()?
                     if count == 0 && !into.is_empty() {
-                        self.next = Next.Nothing
+                        self.next = .Nothing
                     }
                     return Ok(count)
                 },
@@ -342,7 +340,7 @@ impl Reader {
         let into = &mut into[..usize.wrapping_from(room)]
         let count = self.fetch(transport, into).await()?
         if count == 0 && !into.is_empty() {
-            fail HttpError.CutOff
+            fail .CutOff
         }
         Ok(count)
     }
@@ -378,14 +376,14 @@ impl Reader {
         mut headers = Headers.new(self.heap)
         loop {
             let limits = self.limits
-            let line = self.line(transport, HttpError.TooLong(Part.Headers)).await()?
+            let line = self.line(transport, .TooLong(.Headers)).await()?
             if line.is_empty() {
                 return Ok(headers.move())
             }
             push_line(&mut headers, line, folding)?
             if headers.len() > limits.header_count_max ||
                     headers.size() > limits.headers_bytes_max {
-                fail HttpError.TooLong(Part.Headers)
+                fail .TooLong(.Headers)
             }
         }
     }
@@ -399,7 +397,7 @@ impl Reader {
         loop {
             let has_line = self.input.has_line() catch error {
                 fail match error {
-                    .BareEnd => HttpError.Malformed(Malformed.BareLineEnd),
+                    .BareEnd => .Malformed(.BareLineEnd),
                     .TooLong => too_long,
                 }
             }
@@ -408,7 +406,7 @@ impl Reader {
             }
             let count = transport.read(self.input.unfilled()).await()?
             if count == 0 {
-                fail HttpError.CutOff
+                fail .CutOff
             }
             self.input.filled(count)
         }
@@ -418,7 +416,7 @@ impl Reader {
     }
 }
 
-comptime BAD_CHUNK: HttpError = HttpError.Malformed(Malformed.BadChunk)
+comptime BAD_CHUNK: HttpError = .Malformed(.BadChunk)
 
 /// How much the lines of chunks may have that small chunks do not need, before a body is one that costs its reader more than who
 /// sends it.
@@ -439,8 +437,8 @@ comptime SWITCHING_PROTOCOLS = 101_u16
 
 fn next_of(framing: Framing) -> Next {
     match framing {
-        .Unsaid | .Length(0) => Next.Nothing,
-        .Length(left) => Next.Length(left),
-        .Chunks => Next.ChunkSize,
+        .Unsaid | .Length(0) => .Nothing,
+        .Length(left) => .Length(left),
+        .Chunks => .ChunkSize,
     }
 }

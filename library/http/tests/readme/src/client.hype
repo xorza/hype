@@ -1,9 +1,7 @@
 use http.client.Client
 use http.error.HttpError
 use http.headers.Headers
-use http.length.Length
 use http.limits.ClientLimits
-use http.method.Method
 use http.url.Url
 use problem.Problem
 use std.clock.Clock
@@ -35,12 +33,7 @@ export async fn write{Clock, Net, Random, Tasks}(
 ) -> Result<(), HttpError> {
     let headers = Headers.new(heap)
     mut room = [0_u8, 0, 0, 0]
-    let exchange = client.start{Clock, Net, Random, Tasks}(
-        Method.Post,
-        &url,
-        &headers,
-        Length.Unknown,
-    ).await()?
+    let exchange = client.start{Clock, Net, Random, Tasks}(.Post, &url, &headers, .Unknown).await()?
     defer exchange.move().close{Net}()
     exchange.write{Clock, Net, Random, Tasks}(piece).await()?
     exchange.finish{Clock, Net, Tasks}().await()?

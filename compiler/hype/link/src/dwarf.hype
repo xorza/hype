@@ -14,7 +14,6 @@ use dwarf.numbers.{
 use dwarf.written.Written
 use error.LinkError
 use file.{File, joined_len}
-use frame.Caller
 use object.Object
 use placed.Placed
 use row.{Row, SourcePlace, body_row}
@@ -339,7 +338,7 @@ test "a row is one opcode where its line and its address are near enough" fn(hea
     }
     object.add_row(Row(offset: 46, place: None, scope: None))
     let code = Vec.filled(heap, 50, 0_u8)
-    object.add_function("start", &code, Caller.Nobody).drop()
+    object.add_function("start", &code, .Nobody).drop()
 
     mut file = File.new(heap)
     line_program(&object, 0x1000, &mut file)

@@ -1,10 +1,9 @@
 //! The menus of a program in the bar of a Mac. No other system has one, so a program calls this under `comptime if target.os == Os.Macos`.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.character.encode
 use core.target
-use core.target.Os
 use macos.mac_windows.in_pool
 use platform.macos.app_kit
 use platform.macos.app_kit.{ApplicationMethods, MenuMethods}

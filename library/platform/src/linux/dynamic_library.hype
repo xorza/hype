@@ -1,9 +1,8 @@
 //! A library that is opened as the program runs.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
 
 // `libc.so.6` has them since glibc 2.34 and leads to it from this name, which musl answers to too.
 unsafe extern "libdl.so.2" fn dlopen(name: *u8, flags: i32) -> Option<*mut u8>

@@ -3,20 +3,18 @@ use code.Label
 use collections.id.{Id, Run}
 use frame.{Frame, WHOLE_FLOAT}
 use ir.function.{BlockId, ENTRY, Function, OWN, Origin}
-use ir.inst.{Class, ValueId}
+use ir.inst.ValueId
 use ir.name.slot_offset
-use machine.{BranchStep, Machine, MemoryOperand, Next, Place, Places, Step}
-use names.{Item, Named, Names}
-use needs.{Loaded, Need, Needs}
+use machine.{BranchStep, Machine, MemoryOperand, Places, Step}
+use names.{Named, Names}
+use needs.{Loaded, Needs}
 use plan.{Action, Plan, Reads}
 use registers.Registers
 use rows.{CodeCall, CodePlace}
 use select.Selected
 use sema.program.Program
 use sema.program.def.DefId
-use sema.program.signature.Arity
 use spots.{BlockSpot, Spot, Spots}
-use syntax.node.Linkage
 
 /// What writing a function fills on its way, kept for the next one.
 pub struct Buffers {
@@ -259,11 +257,11 @@ impl<M: Machine> Emitter<M> {
         match op {
             .Call(callee:, ..) => match callee {
                 .Function(callee) => {
-                    let name = self.names.function(Item.Instance(callee))
+                    let name = self.names.function(.Instance(callee))
                     self.asm.call(name)
                 },
                 .Extern(callee) if !program.is_extern(callee) => {
-                    let name = self.names.function(Item.Instance(callee))
+                    let name = self.names.function(.Instance(callee))
                     self.asm.call(name)
                 },
                 .Pointer(..) => {
@@ -273,7 +271,7 @@ impl<M: Machine> Emitter<M> {
                 .Extern(callee) => {
                     let def = program.instances[callee].def
                     let name = self.import(def)
-                    let is_variadic = program.arity(def) == Arity.Variadic
+                    let is_variadic = program.arity(def) == .Variadic
                     let passed = self.selected.needs[value.index()].passed
                     let floats = is_variadic.then(|| self.float_count(passed))
                     self.asm.call_import(name, floats)
@@ -287,7 +285,7 @@ impl<M: Machine> Emitter<M> {
             .Syscall(run:, ..) => {
                 self.asm.syscall()
                 if run is Some(run) {
-                    let run = self.names.function(Item.Instance(run))
+                    let run = self.names.function(.Instance(run))
                     self.asm.run_thread(run)
                 }
             },
@@ -308,7 +306,7 @@ impl<M: Machine> Emitter<M> {
                 self.asm.write(step, self.buffers.checks.at(value, inst.origin))
             },
         }
-        if inst.class != Class.Nothing {
+        if inst.class != .Nothing {
             self.keep(value)
         }
     }
@@ -334,15 +332,15 @@ impl<M: Machine> Emitter<M> {
 
     /// Where an instruction reads each value of its own.
     fn places(self: &Self, own: &[ValueId], needs: Needs, reads: Reads) -> Places {
-        mut places: Places = [Place.Const(0), Place.Const(0), Place.Const(0)]
+        mut places: Places = [.Const(0), .Const(0), .Const(0)]
         for nth in 0..own.len() {
             places[nth] = match reads[nth] {
-                Some(reg) => Place.Reg(reg),
+                Some(reg) => .Reg(reg),
                 None => {
-                    assert(needs.operands[nth] == Need.Inside)
+                    assert(needs.operands[nth] == .Inside)
                     match self.function.insts[own[nth]].op {
-                        .Const(bits) => Place.Const(bits),
-                        .Slot(slot) => Place.Frame(self.frame.slot(slot)),
+                        .Const(bits) => .Const(bits),
+                        .Slot(slot) => .Frame(self.frame.slot(slot)),
                         _ => panic("an instruction holds a constant or an address of the frame"),
                     }
                 },
@@ -367,7 +365,7 @@ impl<M: Machine> Emitter<M> {
             },
             .Return(..) => {
                 self.row(block.origin)
-                if self.selected.linkage == Linkage.Extern {
+                if self.selected.linkage == .Extern {
                     self.asm.hand_to_c()
                 }
                 for nth in 0..self.plan.saved_floats.len() {
@@ -398,9 +396,9 @@ impl<M: Machine> Emitter<M> {
                     let fall = self.label(if is_yes_next { no } else { yes })
                     let direct = self.label(to)
                     if is_yes_next {
-                        self.asm.branch_by(step, direct, fall, Next.No)
+                        self.asm.branch_by(step, direct, fall, .No)
                     } else {
-                        self.asm.branch_by(step, fall, direct, Next.Yes)
+                        self.asm.branch_by(step, fall, direct, .Yes)
                     }
                     self.block(if is_yes_next { yes } else { no })
                     return next + 1
@@ -408,10 +406,10 @@ impl<M: Machine> Emitter<M> {
                 let here = self.asm.code_mut().label()
                 if is_yes_next {
                     let no = self.way_aside(id, 1, no)
-                    self.asm.branch_by(step, here, no, Next.Yes)
+                    self.asm.branch_by(step, here, no, .Yes)
                 } else {
                     let yes = self.way_aside(id, 0, yes)
-                    self.asm.branch_by(step, yes, here, Next.No)
+                    self.asm.branch_by(step, yes, here, .No)
                 }
                 self.asm.code_mut().bind(here)
                 if is_yes_next { self.go(id, 0, yes) } else { self.go(id, 1, no) }
@@ -450,7 +448,7 @@ impl<M: Machine> Emitter<M> {
             self.row(check.origin)
             let line = self.names.line(self.program, check.kind, at)
             self.asm.address_of(self.registers.hype.integers[0].reg(), line)
-            let panic = self.names.function(Item.Panic)
+            let panic = self.names.function(.Panic)
             self.asm.call(panic)
             self.buffers.spots.checks.push(Spot(start:, end: self.here()))
         }

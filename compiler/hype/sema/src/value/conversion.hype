@@ -18,18 +18,18 @@ export enum ConvertTy {
 impl ConvertTy {
     export fn of(scalar: Scalar) -> Option<Self> {
         match scalar {
-            .Int(ty) => Some(ConvertTy.Number(NumberType.Int(ty))),
-            .Float(ty) => Some(ConvertTy.Number(NumberType.Float(ty))),
-            .Char => Some(ConvertTy.Char),
+            .Int(ty) => Some(.Number(.Int(ty))),
+            .Float(ty) => Some(.Number(.Float(ty))),
+            .Char => Some(.Char),
             .Bool | .Pointer | .Unit => None,
         }
     }
 
     export fn scalar(self: Self) -> Scalar {
         match self {
-            .Number(.Int(ty)) => Scalar.Int(ty),
-            .Number(.Float(ty)) => Scalar.Float(ty),
-            .Char => Scalar.Char,
+            .Number(.Int(ty)) => .Int(ty),
+            .Number(.Float(ty)) => .Float(ty),
+            .Char => .Char,
         }
     }
 
@@ -37,7 +37,7 @@ impl ConvertTy {
     export fn number(self: Self) -> NumberType {
         match self {
             .Number(ty) => ty,
-            .Char => NumberType.Int(CHAR_NUMBER),
+            .Char => .Int(CHAR_NUMBER),
         }
     }
 }
@@ -81,7 +81,7 @@ impl Conversion {
                 // A number below zero is held as one past every character's.
                 let is_char = char_of(bits) is Some(_)
                 return match self {
-                    .Exact => if is_char { Ok(bits) } else { fail PanicKind.NotChar },
+                    .Exact => if is_char { Ok(bits) } else { fail .NotChar },
                     .Fits => Ok(bit(is_char)),
                     .Wrapping => panic("a `char` has no `wrapping_from`"),
                 }
@@ -101,8 +101,7 @@ impl Conversion {
 
 fn exact(from: NumberType, to: NumberType, bits: u64) -> Result<u64, PanicKind> {
     match from, to {
-        .Int(from), .Int(to) =>
-            Ok(int.bits(to, int.value(from, bits)) else { fail PanicKind.Overflow }),
+        .Int(from), .Int(to) => Ok(int.bits(to, int.value(from, bits)) else { fail .Overflow }),
         .Int(from), .Float(to) => int_to_float(int.value(from, bits), to),
         .Float(from), .Int(to) => float_to_int(float_of(from, bits), to),
         .Float(from), .Float(to) => if from == to {
@@ -139,12 +138,12 @@ fn float_to_float(value: f64, to: FloatType) -> Result<u64, PanicKind> {
         .F16 => {
             let narrow = half.bits(value)
             if narrow & 0x7fff == half.INFINITE && value - value == 0.0 {
-                fail PanicKind.Overflow
+                fail .Overflow
             }
             narrow
         },
         .F32 => {
-            let narrow = f32.checked_from(value) else { fail PanicKind.Overflow }
+            let narrow = f32.checked_from(value) else { fail .Overflow }
             u64.from(f32_bits(narrow))
         },
         .F64 => f64_bits(value),
@@ -155,8 +154,8 @@ fn float_to_float(value: f64, to: FloatType) -> Result<u64, PanicKind> {
 /// The integer of the type `to` that `value` is with its fraction dropped, or a panic on a
 /// NaN and on a number the type does not hold.
 fn float_to_int(value: f64, to: IntType) -> Result<u64, PanicKind> {
-    let size = u64.checked_from(value.abs()) else { fail PanicKind.Overflow }
-    Ok(int.bits(to, Number.new(value < 0.0, size)) else { fail PanicKind.Overflow })
+    let size = u64.checked_from(value.abs()) else { fail .Overflow }
+    Ok(int.bits(to, Number.new(value < 0.0, size)) else { fail .Overflow })
 }
 
 @when(test)
@@ -237,17 +236,17 @@ test "a number becomes the nearest float" {
     let sign = 1_u64 << 63
     assert(exact_f32("f64", half - 1) == Ok(0x7f7f_ffff))
     assert(exact_f32("f64", half - 1 | sign) == Ok(0xff7f_ffff))
-    assert(exact_f32("f64", half) == Err(PanicKind.Overflow))
-    assert(exact_f32("f64", half | sign) == Err(PanicKind.Overflow))
+    assert(exact_f32("f64", half) == Err(.Overflow))
+    assert(exact_f32("f64", half | sign) == Err(.Overflow))
     assert(exact_f32("f64", f64_bits(-1.0 / 0.0)) == narrow(-1.0 / 0.0))
     assert(Conversion.Fits.eval(number("f64"), number("f32"), half) == Ok(0))
     assert(exact_f32("f64", f64_bits(0.1)) == narrow(0.1))
     // An `f16` holds 65519 as 65504, and is the first that does not hold each integer.
     let to = number("f16")
     assert(Conversion.Exact.eval(number("i32"), to, 65_519) == Ok(0x7bff))
-    assert(Conversion.Exact.eval(number("i32"), to, 65_520) == Err(PanicKind.Overflow))
+    assert(Conversion.Exact.eval(number("i32"), to, 65_520) == Err(.Overflow))
     assert(Conversion.Exact.eval(number("i32"), to, u64.wrapping_from(-3_i64)) == Ok(0xc200))
-    assert(Conversion.Exact.eval(number("f64"), to, f64_bits(-65_520.0)) == Err(PanicKind.Overflow))
+    assert(Conversion.Exact.eval(number("f64"), to, f64_bits(-65_520.0)) == Err(.Overflow))
     assert(Conversion.Exact.eval(number("f64"), to, f64_bits(-1.0 / 0.0)) == Ok(0xfc00))
     assert(Conversion.Exact.eval(to, number("i8"), 0xc200) == Ok(u64.wrapping_from(-3_i64)))
     // 2^64 - 1 rounds up to 2^64.
@@ -283,9 +282,9 @@ test "a character is made of its number alone" {
         (number: 0x1_0000_0061, is_char: false),
     ]
     for (number: bits, is_char:) in &cases {
-        let made = Conversion.Exact.eval(number("u64"), ConvertTy.Char, *bits)
-        assert(made == (if *is_char { Ok(*bits) } else { Err(PanicKind.NotChar) }))
-        assert(Conversion.Fits.eval(number("u64"), ConvertTy.Char, *bits) == Ok(bit(*is_char)))
+        let made = Conversion.Exact.eval(number("u64"), .Char, *bits)
+        assert(made == (if *is_char { Ok(*bits) } else { Err(.NotChar) }))
+        assert(Conversion.Fits.eval(number("u64"), .Char, *bits) == Ok(bit(*is_char)))
     }
-    assert(Conversion.Exact.eval(ConvertTy.Char, number("u32"), 0x10_ffff) == Ok(0x10_ffff))
+    assert(Conversion.Exact.eval(.Char, number("u32"), 0x10_ffff) == Ok(0x10_ffff))
 }

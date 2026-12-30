@@ -5,18 +5,16 @@
 use core.mem.replace
 use core.number.Parse
 use core.target
-use core.target.Os
 use document.Homed
 use ide.file_kind.FileKind
-use manifest.choice.Chooser
 use messages.start
 use position.Range
 use sema.program.Program
-use sema.program.package.{LibraryFrom, PackageId, PackagePlace, Role}
+use sema.program.package.{PackageId, PackagePlace, Role}
 use sema.program.package_proof.{PackageProof, package_of_file, prove}
 use serial.decode.Decode
 use serial.json
-use serial.name.{JsonNames, Spelling}
+use serial.name.JsonNames
 use server.{Next, Server, Work}
 use source.source_file.SourceFile
 use source.uri
@@ -24,7 +22,7 @@ use target.platform.Target
 
 /// What the paths and the names of the files that a test has are written without: on Windows no path is absolute that
 /// has no drive.
-pub comptime DRIVE: &Str = if target.os == Os.Windows { "C:" } else { "" }
+pub comptime DRIVE: &Str = if target.os == .Windows { "C:" } else { "" }
 
 /// The path from the root that a test has as `path`.
 pub fn real_path(heap: Heap, path: &Str) -> String {
@@ -69,7 +67,7 @@ impl Talk {
             server: Server.new(heap),
             files: Vec.from_slice(heap, files),
             out: String.new(heap),
-            right: Right.Nothing,
+            right: .Nothing,
         )
     }
 
@@ -181,7 +179,7 @@ impl Talk {
 
     /// Sends a message, and hears what the server says to it once it has nothing left to do.
     pub fn say(self: &mut Self, message: &Str) -> String {
-        assert(self.send(message) == Next.Message)
+        assert(self.send(message) == .Message)
         self.until_idle()
         self.heard()
     }
@@ -224,7 +222,7 @@ struct ToldNotice { params: ToldParams }
 struct ToldParams { uri: String, version: Option<i32>, diagnostics: Vec<ToldError> }
 
 @derive(Decode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 struct ToldError { range: Range, message: String, related_information: Option<Vec<ToldRelated>> }
 
 @derive(Decode)
@@ -289,8 +287,8 @@ fn program(
             let place = PackagePlace(
                 workspace: None,
                 role: if packages.is_empty() { Role.Built } else { Role.Dependency },
-                library: Some(LibraryFrom.Program),
-                chooser: Chooser.Root,
+                library: Some(.Program),
+                chooser: .Root,
                 release: None,
             )
             let added = program.add_package(source.move(), place)

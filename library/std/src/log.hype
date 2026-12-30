@@ -72,19 +72,19 @@ impl Log {
     /// Logs `text` with `fields`, a tuple whose names are theirs: `Log.error("not saved", (path:, why: error))`. `()` is for none.
     /// They stand in the order of their names, whichever they are written in.
     export fn error<M: Show, T>{Log}(text: M, fields: T) {
-        Log.put(Level.Error, &text, &fields)
+        Log.put(.Error, &text, &fields)
     }
 
     export fn warn<M: Show, T>{Log}(text: M, fields: T) {
-        Log.put(Level.Warn, &text, &fields)
+        Log.put(.Warn, &text, &fields)
     }
 
     export fn info<M: Show, T>{Log}(text: M, fields: T) {
-        Log.put(Level.Info, &text, &fields)
+        Log.put(.Info, &text, &fields)
     }
 
     export fn debug<M: Show, T>{Log}(text: M, fields: T) {
-        Log.put(Level.Debug, &text, &fields)
+        Log.put(.Debug, &text, &fields)
     }
 
     fn put<M: Show, T>{Log}(level: Level, text: &M, fields: &T) {
@@ -107,7 +107,7 @@ struct SystemLog { }
 @default
 impl Log for SystemLog {
     fn is_on(self: &Self, level: Level) -> bool {
-        level <= Level.Info
+        level <= .Info
     }
 
     fn write(self: &Self, record: &Record) {
@@ -132,7 +132,7 @@ impl Log for NoLog {
 }
 
 test "what matters more is the less" {
-    let levels = [Level.Error, Level.Warn, Level.Info, Level.Debug]
+    let levels = [Level.Error, .Warn, .Info, .Debug]
     for a in 0..4_usize {
         for b in 0..4_usize {
             assert((levels[a] <= levels[b]) == (a <= b))

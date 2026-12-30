@@ -126,14 +126,14 @@ impl MoveSearch {
                     },
                     // The end of what a pattern leaves of a value is of the value it took.
                     .Drop(place) => match lowered.find_read(at, place) {
-                        Some(node) => Before.Moved(node:, at:),
-                        None => Before.Given,
+                        Some(node) => .Moved(node:, at:),
+                        None => .Given,
                     },
-                    .Write(..) | .Read(..) => Before.Given,
+                    .Write(..) | .Read(..) => .Given,
                 }
             }
             if at.statement == 0 {
-                return Before.Start
+                return .Start
             }
             at.statement -= 1
             effects_at(mir, at, &mut self.effects)

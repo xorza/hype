@@ -3,7 +3,6 @@ use sema.program.def.DefId
 use sema.program.instance.InstanceId
 use sema.program.names.instance_name
 use source.diagnostic.{Diagnostic, Note, Place}
-use target.platform.Os
 
 /// A program with nothing wrong that asks for what its target has none of.
 @derive(Copy, Eq)
@@ -31,7 +30,7 @@ impl Unbuilt {
         let at = |def: DefId| Place.Span(program.def_location(def))
         match *self {
             .NoSyscall(caller) => {
-                let system = if program.target.os == Os.Macos { "macOS" } else { "Windows" }
+                let system = if program.target.os == .Macos { "macOS" } else { "Windows" }
                 let caller = program.instances[caller]
                 let message = String.from(
                     heap,
@@ -50,7 +49,7 @@ impl Unbuilt {
             // What it lacks is written nowhere.
             .NoRuntime(callee) => Diagnostic.error(
                 heap,
-                Place.Nowhere,
+                .Nowhere,
                 String.from(
                     heap,
                     "an executable's `${program.name(callee)}` calls a function of the standard library, which no package declares",

@@ -59,7 +59,7 @@ impl Decimal {
             }
         }
         if at == start {
-            fail ParseError.NotANumber(at)
+            fail .NotANumber(at)
         }
         if is_at(text, at, 0x2e) {
             at += 1
@@ -73,7 +73,7 @@ impl Decimal {
                 }
             }
             if at == first {
-                fail ParseError.NotANumber(at)
+                fail .NotANumber(at)
             }
         }
         if is_at(text, at, 0x65) || is_at(text, at, 0x45) {
@@ -93,12 +93,12 @@ impl Decimal {
                 }
             }
             if at == first {
-                fail ParseError.NotANumber(at)
+                fail .NotANumber(at)
             }
             number.point += if is_negative { -exponent } else { exponent }
         }
         if at < text.len() {
-            fail ParseError.NotANumber(at)
+            fail .NotANumber(at)
         }
         Ok(number.move())
     }
@@ -123,7 +123,7 @@ impl Decimal {
             return Ok(0)
         }
         if self.point > 309 {
-            fail ParseError.OutOfRange
+            fail .OutOfRange
         }
 
         // It is `value / unit`.
@@ -178,7 +178,7 @@ impl Decimal {
         let exponent = u64.from(most - len)
         let found = (exponent << u64.from(format.mantissa_bits - 1)) + mantissa
         if found >= format.infinite {
-            fail ParseError.OutOfRange
+            fail .OutOfRange
         }
         Ok(found)
     }

@@ -28,7 +28,7 @@ impl Fingers {
         self.cancel(number, events)
         let finger = Finger(number:, window:, place:)
         self.list.push(finger)
-        events.push_back(finger.event(TouchPhase.Down))
+        events.push_back(finger.event(.Down))
     }
 
     /// Windows says it of a finger that is held still too.
@@ -36,7 +36,7 @@ impl Fingers {
         let finger = self.list.iter_mut().find(|it| it.number == number) else { return }
         if finger.place != place {
             finger.place = place
-            events.push_back(finger.event(TouchPhase.Moved))
+            events.push_back(finger.event(.Moved))
         }
     }
 
@@ -45,18 +45,18 @@ impl Fingers {
         let at = self.list.iter().position(|it| it.number == number) else { return }
         mut finger = self.list.remove(at)
         finger.place = place else finger.place
-        events.push_back(finger.event(TouchPhase.Up))
+        events.push_back(finger.event(.Up))
     }
 
     /// The system took it for something of its own.
     pub fn cancel(self: &mut Self, number: i32, events: &mut Deque<Event>) {
         let at = self.list.iter().position(|it| it.number == number) else { return }
-        events.push_back(self.list.remove(at).event(TouchPhase.Cancelled))
+        events.push_back(self.list.remove(at).event(.Cancelled))
     }
 
     pub fn cancel_all(self: &mut Self, events: &mut Deque<Event>) {
         for finger in &self.list {
-            events.push_back(finger.event(TouchPhase.Cancelled))
+            events.push_back(finger.event(.Cancelled))
         }
         self.list.clear()
     }
@@ -102,15 +102,15 @@ test "a finger is told from when it is down until it is up, and once of each pla
     fingers.cancel_all(&mut events)
     let expected = [
         (window: first, finger: 3_i32, phase: TouchPhase.Down, x: 1.0_f64),
-        (window: first, finger: 3, phase: TouchPhase.Moved, x: 2.0),
-        (window: second, finger: 4, phase: TouchPhase.Down, x: 7.0),
-        (window: second, finger: 4, phase: TouchPhase.Up, x: 8.0),
-        (window: first, finger: 3, phase: TouchPhase.Cancelled, x: 2.0),
-        (window: second, finger: 3, phase: TouchPhase.Down, x: 3.0),
-        (window: second, finger: 3, phase: TouchPhase.Up, x: 3.0),
-        (window: first, finger: 3, phase: TouchPhase.Down, x: 4.0),
-        (window: second, finger: 3, phase: TouchPhase.Down, x: 5.0),
-        (window: second, finger: 3, phase: TouchPhase.Cancelled, x: 5.0),
+        (window: first, finger: 3, phase: .Moved, x: 2.0),
+        (window: second, finger: 4, phase: .Down, x: 7.0),
+        (window: second, finger: 4, phase: .Up, x: 8.0),
+        (window: first, finger: 3, phase: .Cancelled, x: 2.0),
+        (window: second, finger: 3, phase: .Down, x: 3.0),
+        (window: second, finger: 3, phase: .Up, x: 3.0),
+        (window: first, finger: 3, phase: .Down, x: 4.0),
+        (window: second, finger: 3, phase: .Down, x: 5.0),
+        (window: second, finger: 3, phase: .Cancelled, x: 5.0),
     ]
     for (window:, finger:, phase:, x:) in &expected {
         let event = Event.Touched(window: *window, finger: *finger, phase: *phase, place: place(*x))

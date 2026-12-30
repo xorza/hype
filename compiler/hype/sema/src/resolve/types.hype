@@ -2,24 +2,15 @@
 
 use collections.id.Run
 use program.audience.{Audience, audience_of, is_seen_by}
-use program.builtin.Builtin
-use program.def.{DefId, DefKind}
-use program.error.SemaError
-use program.error.check_error.CheckError
-use program.error.comptime_error.ComptimeError
-use program.error.effect_error.{EffectDynWhy, EffectError}
-use program.error.resolve_error.{ArgOf, Expected, ResolveError, TyFault}
-use program.error.trait_error.TraitError
+use program.def.DefId
+use program.error.effect_error.EffectDynWhy
 use program.generic_param.{GenericParam, TyDefault}
-use program.goal.Bounds
 use program.held_later.DynWritten
 use program.lang.LangItem
 use program.lazy.Lazy
 use program.named_values.{Misplaced, NamedType}
-use program.progress.Read
 use program.reflected.Reflected
 use program.reported.Reported
-use program.running_type.LazyTy
 use program.signature.FnTypes
 use program.ty.{
     Arg, ArgsId, DynTy, FnHead, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, TupleField, TyId,
@@ -27,24 +18,23 @@ use program.ty.{
 }
 use program.types.{NO_ARGS, NO_POSITIONS, READ_DEPTH_MAX}
 use program.used_effect.{effect_pair, effect_reference, is_effect, is_shared_effect}
-use resolve.{Behind, MarkedArg, Named, Resolver, Wanted, effect_uses, types}
+use resolve.{Behind, MarkedArg, Resolver, effect_uses, types}
 use resolve.borrowed_from.{FromParams, Returned, fn_from}
-use resolve.effect_uses.{UsesOf, used_effects}
+use resolve.effect_uses.used_effects
 use resolve.impl_constant.constant_before_dot
 use resolve.reflection.{reflected, reflected_ty}
-use resolve.scope.{Scope, SelfOf, TooEarly}
+use resolve.scope.{Scope, TooEarly}
 use resolve.stated_types.{StatedTypes, stated_elsewhere, stated_types}
-use resolve.traits.{Stating, trait_written}
 use resolve.traits.assoc.member_ty
+use resolve.traits.trait_written
 use resolve.type_names.{circle, end_reading, named_ty, start_reading}
 use source.location.Location
-use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList}
+use syntax.node.{Asyncness, Mutability, NodeId, NodeList}
 use syntax.number_literal.NumberLiteral
-use syntax.number_type.{IntType, NumberType}
+use syntax.number_type.NumberType
 use syntax.token.TokenId
 use types.layouts.{is_passed_to_c, is_returned_by_c}
 use types.named_values.{computed_arg, name_written, named_value, refuse_misplaced, with_values}
-use types.open_fns.FromOf
 use types.ownership.is_unsized
 use types.regions.gives_param
 use types.stated.asked_by
@@ -56,7 +46,7 @@ use value.{Value, ValueId, ValueTy, int_value}
 /// else, as a body, which names any. A private type named for a `pub` item is reported
 /// and is the type all the same.
 pub fn ty(resolver: &mut Resolver, node: NodeId, audience: Audience) -> TyId {
-    let ty = ty_behind(resolver, node, audience, Behind.Nothing)
+    let ty = ty_behind(resolver, node, audience, .Nothing)
     resolver.in_instance(ty)
 }
 
@@ -71,8 +61,8 @@ local fn ty_behind(
     let at = resolver.at(node)
     // A name for a type and a default lead on to what they stand for, with no end that is written.
     if resolver.type_depth > READ_DEPTH_MAX {
-        resolver.error(SemaError.Resolve(ResolveError.TypeReadTooDeep(at))).drop()
-        return resolver.intern(TyKind.Error)
+        resolver.error(.Resolve(.TypeReadTooDeep(at))).drop()
+        return resolver.intern(.Error)
     }
     resolver.type_depth += 1
     let ty = ty_of_any_size(resolver, node, audience, behind)
@@ -80,8 +70,8 @@ local fn ty_behind(
     if !resolver.program.types.facts(ty).is_too_large() {
         return ty
     }
-    resolver.error(SemaError.Resolve(ResolveError.WrittenTypeTooLarge(at))).drop()
-    resolver.intern(TyKind.Error)
+    resolver.error(.Resolve(.WrittenTypeTooLarge(at))).drop()
+    resolver.intern(.Error)
 }
 
 fn ty_of_any_size(
@@ -91,21 +81,19 @@ fn ty_of_any_size(
     behind: Behind,
 ) -> TyId {
     let (base:, written:) = match resolver.node(node) {
-        .Unit => return resolver.intern(TyKind.Unit),
+        .Unit => return resolver.intern(.Unit),
         .Paren(inner) => return ty_behind(resolver, inner, audience, behind),
         .Tuple(fields) => return tuple_ty(resolver, fields, audience),
         .Unary(op: .Ref, operand:) => {
-            let pointee = ty_behind(resolver, operand, audience, Behind.Shared)
-            return reference(resolver, Mutability.Shared, pointee)
+            let pointee = ty_behind(resolver, operand, audience, .Shared)
+            return reference(resolver, .Shared, pointee)
         },
         .Unary(op: .RefMut, operand:) => {
-            let pointee = ty_behind(resolver, operand, audience, Behind.Address)
-            return reference(resolver, Mutability.Mutable, pointee)
+            let pointee = ty_behind(resolver, operand, audience, .Address)
+            return reference(resolver, .Mutable, pointee)
         },
-        .Unary(op: .Deref, operand:) =>
-            return pointer(resolver, Mutability.Shared, operand, audience),
-        .Unary(op: .DerefMut, operand:) =>
-            return pointer(resolver, Mutability.Mutable, operand, audience),
+        .Unary(op: .Deref, operand:) => return pointer(resolver, .Shared, operand, audience),
+        .Unary(op: .DerefMut, operand:) => return pointer(resolver, .Mutable, operand, audience),
         .Dyn(ty:, marks:) => return dyn_ty(resolver, ty, marks, audience, behind, node),
         .FnType(asyncness:, params:, ret:, from:, used_effects:, marks:) => {
             let returned = Returned(ret:, from:)
@@ -114,18 +102,18 @@ fn ty_of_any_size(
         .ExternFnType(params:, ret:) => return extern_fn_ty(resolver, params, ret, audience),
         .StatedType(..) => {
             stated_elsewhere(resolver, node).drop()
-            return resolver.intern(TyKind.Error)
+            return resolver.intern(.Error)
         },
         .Generic(base:, args:) => (base:, written: Some(args)),
         // `[u8]`: a slice.
         .ArrayLiteral(items) if items.len() == 1 => {
             let elem = ty(resolver, resolver.nth(items, 0), audience)
-            if resolver.program.types[elem] == TyKind.Error {
+            if resolver.program.types[elem] == .Error {
                 return elem
             }
             let at = resolver.at(node)
-            marked_arg(resolver, MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:))
-            let ty = resolver.intern(TyKind.Slice(elem))
+            marked_arg(resolver, MarkedArg(ty: elem, of: .Element, marks: NO_MARKS, at:))
+            let ty = resolver.intern(.Slice(elem))
             return stands(resolver, ty, behind, node)
         },
         _ => (base: node, written: None),
@@ -137,7 +125,7 @@ fn ty_of_any_size(
             given.push(base)
             let name = resolver.symbol(resolver.first_token(base))
             let marks = NO_MARKS
-            return resolver.intern(TyKind.Param(ParamTy(index:, name:, marks:)))
+            return resolver.intern(.Param(ParamTy(index:, name:, marks:)))
         }
         return match reflected {
             Ok(ty) => if written is Some(_) {
@@ -145,7 +133,7 @@ fn ty_of_any_size(
             } else {
                 stands(resolver, ty, behind, node)
             },
-            Err(_) => resolver.intern(TyKind.Error),
+            Err(_) => resolver.intern(.Error),
         }
     }
     let named = match resolver.node(base) {
@@ -165,7 +153,7 @@ fn ty_of_any_size(
                         stands(resolver, ty, behind, node)
                     },
                     Ok(_), Some(_) => not_generic(resolver, node),
-                    Err(_), _ => resolver.intern(TyKind.Error),
+                    Err(_), _ => resolver.intern(.Error),
                 }
             }
             resolver.name_of_item(token)
@@ -174,19 +162,19 @@ fn ty_of_any_size(
             if written is Some(_) {
                 return not_generic(resolver, node)
             }
-            let of = ty_behind(resolver, base, audience, Behind.Mark)
+            let of = ty_behind(resolver, base, audience, .Mark)
             let ty = member_ty(resolver, base, of, name, node)
             return stands(resolver, ty, behind, node)
         } else {
             match resolver.module_at(base) {
                 Ok(module) => match resolver.member(module, name) {
-                    Ok(def) => Ok(Named.Def(def)),
+                    Ok(def) => Ok(.Def(def)),
                     Err(reported) => Err(reported),
                 },
                 Err(reported) => Err(reported),
             }
         },
-        _ => Err(resolver.expected(Expected.Ty, base)),
+        _ => Err(resolver.expected(.Ty, base)),
     }
     match named {
         Ok(.Def(def)) => {
@@ -194,21 +182,18 @@ fn ty_of_any_size(
                 held_to(resolver, audience, def, base)
                 return adt_ty(resolver, def, written, audience, node)
             }
-            if resolver.program.defs[def].kind == DefKind.TypeName {
+            if resolver.program.defs[def].kind == .TypeName {
                 held_to(resolver, audience, def, base)
                 let named = named_ty(resolver, def)
                 let named = resolver.kept_here(named)
                 if written is Some(_) {
                     let ty = named catch _ { return not_generic(resolver, node) }
                     // What is wrong with the name may be why it is no struct's.
-                    if resolver.program.types[ty] != TyKind.Error {
+                    if resolver.program.types[ty] != .Error {
                         let at = resolver.at(node)
-                        refuse_misplaced(
-                            resolver.program,
-                            Misplaced(ty:, fault: TyFault.Named, at:),
-                        )
+                        refuse_misplaced(resolver.program, Misplaced(ty:, fault: .Named, at:))
                     }
-                    return resolver.intern(TyKind.Error)
+                    return resolver.intern(.Error)
                 }
                 let ty = match named {
                     Ok(ty) => ty,
@@ -224,7 +209,7 @@ fn ty_of_any_size(
         },
         _ => { },
     }
-    if named == Ok(Named.Builtin(Builtin.ArrayTy)) {
+    if named == Ok(.Builtin(.ArrayTy)) {
         return array_ty(resolver, written, audience, node)
     }
     if written is Some(_) && named is Ok(_) {
@@ -232,12 +217,12 @@ fn ty_of_any_size(
     }
     let ty = match named {
         Ok(.Builtin(.Number(.Int(ty)))) => TyKind.Int(ty),
-        Ok(.Builtin(.Number(.Float(ty)))) => TyKind.Float(ty),
-        Ok(.Builtin(.Bool)) => TyKind.Bool,
-        Ok(.Builtin(.Char)) => TyKind.Char,
-        Ok(.Builtin(.NeverTy)) => TyKind.NeverTy,
+        Ok(.Builtin(.Number(.Float(ty)))) => .Float(ty),
+        Ok(.Builtin(.Bool)) => .Bool,
+        Ok(.Builtin(.Char)) => .Char,
+        Ok(.Builtin(.NeverTy)) => .NeverTy,
         Ok(.Builtin(.StrTy)) => {
-            let ty = resolver.intern(TyKind.StrTy)
+            let ty = resolver.intern(.StrTy)
             return stands(resolver, ty, behind, node)
         },
         Ok(.Builtin(.SelfType)) => panic("`Self` is named as the struct it stands for"),
@@ -252,7 +237,7 @@ fn ty_of_any_size(
             .AssocType => panic("an associated type is named after its type"),
         },
         Ok(.Module(..) | .Variant(..)) => not_a_type(resolver, node),
-        Err(_) => TyKind.Error,
+        Err(_) => .Error,
     }
     resolver.intern(ty)
 }
@@ -260,10 +245,10 @@ fn ty_of_any_size(
 /// `ty` written at `node`, whose value stands as `behind` says: one of no size its type
 /// states stands behind an address alone.
 fn stands(resolver: &mut Resolver, ty: TyId, behind: Behind, node: NodeId) -> TyId {
-    if behind == Behind.Nothing && is_unsized(resolver.program, ty) {
+    if behind == .Nothing && is_unsized(resolver.program, ty) {
         let at = resolver.at(node)
-        refuse_misplaced(resolver.program, Misplaced(ty:, fault: TyFault.UnsizedValue, at:))
-        return resolver.intern(TyKind.Error)
+        refuse_misplaced(resolver.program, Misplaced(ty:, fault: .UnsizedValue, at:))
+        return resolver.intern(.Error)
     }
     ty
 }
@@ -282,24 +267,19 @@ fn dyn_ty(
 ) -> TyId {
     let threads = thread_marks(resolver, marks, audience)
     mut args = Vec<Arg>.new(resolver.program.heap)
-    let def = trait_written(
-        resolver,
-        trait_node,
-        audience,
-        Wanted.Either,
-        Stating.Allowed,
-        &mut args,
-    ) catch _ { return resolver.intern(TyKind.Error) }
-    let stated = stated_types(resolver, def, trait_node, audience) catch _ {
-        return resolver.intern(TyKind.Error)
+    let def = trait_written(resolver, trait_node, audience, .Either, .Allowed, &mut args) catch _ {
+        return resolver.intern(.Error)
     }
-    let threads = threads catch _ { return resolver.intern(TyKind.Error) }
+    let stated = stated_types(resolver, def, trait_node, audience) catch _ {
+        return resolver.intern(.Error)
+    }
+    let threads = threads catch _ { return resolver.intern(.Error) }
     if is_effect(resolver.program, def) {
         return effect_dyn(resolver, def, marks, behind, node)
     }
     let StatedTypes(items: stated, tys:, at: stated_at) = stated.move()
     for ty in &tys {
-        args.push(Arg.Ty(*ty))
+        args.push(.Ty(*ty))
     }
     let args = resolver.program.types.args.intern(&args)
     let dyn_ty = DynTy(def:, args:, stated:, threads:)
@@ -308,7 +288,7 @@ fn dyn_ty(
     resolver.program.traits.dyns_written.push(
         DynWritten(ty: dyn_ty, of:, at:, stated_at: stated_at.move()),
     )
-    let ty = resolver.intern(TyKind.Dyn(dyn_ty))
+    let ty = resolver.intern(.Dyn(dyn_ty))
     stands(resolver, ty, behind, node)
 }
 
@@ -322,7 +302,7 @@ fn effect_dyn(
 ) -> TyId {
     let why = if !is_shared_effect(resolver.program, effect_def) {
         EffectDynWhy.Changed
-    } else if behind != Behind.Shared {
+    } else if behind != .Shared {
         EffectDynWhy.Behind
     } else if !marks.is_empty() {
         EffectDynWhy.Marked
@@ -331,8 +311,8 @@ fn effect_dyn(
         return resolver.program.pointee(reference)
     }
     let at = resolver.at(node)
-    resolver.error(SemaError.Effect(EffectError.EffectDyn(effect_def:, why:, at:))).drop()
-    resolver.intern(TyKind.Error)
+    resolver.error(.Effect(.EffectDyn(effect_def:, why:, at:))).drop()
+    resolver.intern(.Error)
 }
 
 /// `+ Send + Sync`: the names `marks` at the end of a `fn` or a `dyn` type.
@@ -349,8 +329,8 @@ fn thread_marks(
             resolver,
             mark,
             audience,
-            Wanted.Trait,
-            Stating.Refused,
+            .Trait,
+            .Refused,
             &mut Vec.new(resolver.program.heap),
         )
         let which = match named {
@@ -368,7 +348,7 @@ fn thread_marks(
             Ok(Some(.Sync)) => threads.is_sync = true,
             Ok(None) => {
                 let at = resolver.at(mark)
-                result = Err(resolver.error(SemaError.Trait(TraitError.NoThreadMark(at))))
+                result = Err(resolver.error(.Trait(.NoThreadMark(at))))
             },
             Err(reported) => result = Err(reported),
         }
@@ -395,21 +375,21 @@ pub fn array_ty(
         Some(written), 2 => written,
         _, _ => {
             let at = resolver.at(node)
-            resolver.error(SemaError.Resolve(ResolveError.ArrayArgs(found:, at:))).drop()
-            return resolver.intern(TyKind.Error)
+            resolver.error(.Resolve(.ArrayArgs(found:, at:))).drop()
+            return resolver.intern(.Error)
         },
     }
     let elem_node = resolver.nth(written, 0)
     let len_node = resolver.nth(written, 1)
     let elem = ty(resolver, elem_node, audience)
-    let len = value_arg(resolver, len_node, ValueTy.Int(IntType.Usize))
-    if resolver.program.types[elem] != TyKind.Error {
+    let len = value_arg(resolver, len_node, .Int(.Usize))
+    if resolver.program.types[elem] != .Error {
         let at = resolver.at(elem_node)
-        marked_arg(resolver, MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:))
+        marked_arg(resolver, MarkedArg(ty: elem, of: .Element, marks: NO_MARKS, at:))
     }
     match len {
-        Ok(len) => resolver.intern(TyKind.ArrayTy(elem:, len:)),
-        Err(_) => resolver.intern(TyKind.Error),
+        Ok(len) => resolver.intern(.ArrayTy(elem:, len:)),
+        Err(_) => resolver.intern(.Error),
     }
 }
 
@@ -426,8 +406,7 @@ fn param_ty(
         return not_generic(resolver, node)
     }
     match param.kind {
-        .Ty(marks:, ..) =>
-            resolver.intern(TyKind.Param(ParamTy(index: nth, name: param.name, marks:))),
+        .Ty(marks:, ..) => resolver.intern(.Param(ParamTy(index: nth, name: param.name, marks:))),
         .Value(..) => {
             let kind = not_a_type(resolver, node)
             resolver.intern(kind)
@@ -451,7 +430,7 @@ local fn self_ty(resolver: &mut Resolver, owner: DefId) -> TyId {
             let args = resolver.program.types.args.intern(&resolver.args[mark..])
             TyKind.Adt(def: owner, args:)
         },
-        Err(_) => TyKind.Error,
+        Err(_) => .Error,
     }
     resolver.args.truncate(mark)
     resolver.intern(ty)
@@ -464,7 +443,7 @@ fn is_type_name(resolver: &mut Resolver, node: NodeId) -> bool {
     if resolver.node(node) is .Field(base:, ..) {
         return is_type_name(resolver, base)
     }
-    if resolver.node(node) != Node.Name {
+    if resolver.node(node) != .Name {
         return false
     }
     let token = resolver.first_token(node)
@@ -476,7 +455,7 @@ fn is_type_name(resolver: &mut Resolver, node: NodeId) -> bool {
 /// The type parameter named at `node`, or the `Self` of a trait, before the dot of a call
 /// of a function its bounds give it.
 pub fn param_before_dot(resolver: &mut Resolver, node: NodeId) -> Option<TyId> {
-    if resolver.node(node) != Node.Name {
+    if resolver.node(node) != .Name {
         return None
     }
     let token = resolver.first_token(node)
@@ -499,16 +478,16 @@ pub fn param_before_dot(resolver: &mut Resolver, node: NodeId) -> Option<TyId> {
             _ => { },
         }
     }
-    (resolver.is_self_name(token) && resolver.scope.self_of == Some(Ok(SelfOf.Trait))).then(
-        || resolver.self_of_ty(SelfOf.Trait),
+    (resolver.is_self_name(token) && resolver.scope.self_of == Some(Ok(.Trait))).then(
+        || resolver.self_of_ty(.Trait),
     )
 }
 
 /// Reports arguments written for what takes none, at `node`.
 fn not_generic(resolver: &mut Resolver, node: NodeId) -> TyId {
     let at = resolver.at(node)
-    resolver.error(SemaError.Resolve(ResolveError.NotGeneric(at))).drop()
-    resolver.intern(TyKind.Error)
+    resolver.error(.Resolve(.NotGeneric(at))).drop()
+    resolver.intern(.Error)
 }
 
 /// The struct or enum `def` written at `node`, with the arguments `written`: a
@@ -538,7 +517,7 @@ fn adt_ty(
     }
     let at = resolver.at(node)
     mut result = if found > count || found < least {
-        Err(resolver.error(SemaError.Resolve(ResolveError.GenericArgCount(def:, found:, at:))))
+        Err(resolver.error(.Resolve(.GenericArgCount(def:, found:, at:))))
     } else {
         Ok(())
     }
@@ -563,26 +542,25 @@ fn adt_ty(
                 }
                 // Which regions of what a `fn` gives and takes its argument brings is not known while
                 // the fields that hold them are read.
-                if !resolver.program.has_read(Read.Structs) &&
-                        gives_param(resolver.program, default) {
-                    result = Err(resolver.error(SemaError.Resolve(ResolveError.DefaultHoldsFn(at))))
+                if !resolver.program.has_read(.Structs) && gives_param(resolver.program, default) {
+                    result = Err(resolver.error(.Resolve(.DefaultHoldsFn(at))))
                     break
                 }
                 let before = resolver.program.types.args.intern(&resolver.args[mark..])
-                let ty = subst(resolver.program, default, before, Bounds.Open)
+                let ty = subst(resolver.program, default, before, .Open)
                 marked_arg(
                     resolver,
-                    MarkedArg(ty:, of: ArgOf.Param(def:, name: param.name), marks:, at:),
+                    MarkedArg(ty:, of: .Param(def:, name: param.name), marks:, at:),
                 )
-                Ok(Arg.Ty(ty))
+                Ok(.Ty(ty))
             },
             _, _ => panic("an argument left out has a default"),
         }
         match arg {
-            Ok(.Ty(ty)) => if resolver.program.types[ty] == TyKind.Error {
+            Ok(.Ty(ty)) => if resolver.program.types[ty] == .Error {
                 result = Err(resolver.assert_reported())
             } else {
-                resolver.args.push(Arg.Ty(ty))
+                resolver.args.push(.Ty(ty))
             },
             Ok(arg) => resolver.args.push(arg),
             Err(reported) => result = Err(reported),
@@ -594,13 +572,13 @@ fn adt_ty(
             // What a loop gives the member of a struct is known in each type of it, where the
             // member is read again.
             let is_reflected = resolver.reflected_ty_count > reflected_ty_count
-            let is_stand_in = is_reflected && !resolver.program.has_read(Read.Structs)
+            let is_stand_in = is_reflected && !resolver.program.has_read(.Structs)
             if !is_stand_in && resolver.scope.given is None {
                 hold_type(resolver, def, args, at)
             }
             TyKind.Adt(def:, args:)
         },
-        Err(_) => TyKind.Error,
+        Err(_) => .Error,
     }
     resolver.args.truncate(mark)
     resolver.intern(ty)
@@ -613,7 +591,7 @@ fn hold_type(resolver: &mut Resolver, def: DefId, args: ArgsId, at: Location) {
         return
     }
     let named = NamedType(def:, args:, of: resolver.scope.reading, at:)
-    if resolver.program.has_read(Read.Structs) {
+    if resolver.program.has_read(.Structs) {
         hold_args(resolver, named)
     } else {
         resolver.program.named_values.types.push(named)
@@ -633,7 +611,7 @@ fn hold_args(resolver: &mut Resolver, named: NamedType) {
     let NamedType(def:, args:, at:, ..) = named
     for nth in resolver.program.defs.bounds[def] {
         let bound = resolver.program.defs.predicates[nth]
-        let asked = asked_by(resolver.program, bound, args, Bounds.Open)
+        let asked = asked_by(resolver.program, bound, args, .Open)
         let bound_at = resolver.program.node_location(resolver.program.def_file(def), bound.node)
         resolver.hold(asked, at, bound_at)
     }
@@ -660,21 +638,18 @@ pub fn arg(
 ) -> Result<Arg, Reported> {
     match param.kind {
         .Ty(marks:, ..) => {
-            let ty = ty_behind(resolver, node, audience, Behind.Mark)
+            let ty = ty_behind(resolver, node, audience, .Mark)
             let ty = resolver.in_instance(ty)
-            if resolver.program.types[ty] == TyKind.Error {
+            if resolver.program.types[ty] == .Error {
                 fail resolver.assert_reported()
             }
             let at = resolver.at(node)
-            marked_arg(
-                resolver,
-                MarkedArg(ty:, of: ArgOf.Param(def:, name: param.name), marks:, at:),
-            )
-            Ok(Arg.Ty(ty))
+            marked_arg(resolver, MarkedArg(ty:, of: .Param(def:, name: param.name), marks:, at:))
+            Ok(.Ty(ty))
         },
         .Value(ty) => {
             let value = value_arg(resolver, node, ty?)?
-            Ok(Arg.Value(resolver.value_in_instance(value)))
+            Ok(.Value(resolver.value_in_instance(value)))
         },
     }
 }
@@ -683,10 +658,10 @@ pub fn arg(
 /// literal or a text, a value parameter of the type, or a comptime value of it.
 pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: ValueTy) -> Result<ValueId, Reported> {
     let (literal:, is_negative:) = match resolver.node(node) {
-        .StrLiteral(pieces) if ty == ValueTy.Text => return text_arg(resolver, node, pieces),
+        .StrLiteral(pieces) if ty == .Text => return text_arg(resolver, node, pieces),
         .StatedType(..) => fail stated_elsewhere(resolver, node),
         .Int => (literal: node, is_negative: false),
-        .Unary(op: .Neg, operand:) if resolver.node(operand) == Node.Int =>
+        .Unary(op: .Neg, operand:) if resolver.node(operand) == .Int =>
             (literal: operand, is_negative: true),
         .Name => {
             let token = resolver.first_token(node)
@@ -698,7 +673,7 @@ pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: ValueTy) -> Result<V
                 },
                 Some(.Binding(..) | .Payload(..) | .Outer) => {
                     let at = resolver.at(node)
-                    fail resolver.error(SemaError.Comptime(ComptimeError.NotComptime(at)))
+                    fail resolver.error(.Comptime(.NotComptime(at)))
                 },
                 Some(.Reflected(read)) => return reflected_arg(resolver, node, read, ty),
                 None => { },
@@ -743,7 +718,7 @@ pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: ValueTy) -> Result<V
     let number = NumberLiteral.read(text) else { fail resolver.assert_reported() }
     let is_typed = match number.suffix {
         None => !number.has_point_or_exponent,
-        Some(suffix) => suffix == NumberType.Int(int),
+        Some(suffix) => suffix == .Int(int),
     }
     if !is_typed {
         fail value_arg_error(resolver, node, ty)
@@ -755,7 +730,7 @@ pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: ValueTy) -> Result<V
     let value = value else {
         let at = resolver.at(node)
         let ty = NumberType.Int(int)
-        fail resolver.error(SemaError.Check(CheckError.LiteralOutOfRange(ty:, at:)))
+        fail resolver.error(.Check(.LiteralOutOfRange(ty:, at:)))
     }
     Ok(resolver.program.types.values.intern(value))
 }
@@ -769,7 +744,7 @@ fn reflected_arg(
 ) -> Result<ValueId, Reported> {
     let value = match read, ty {
         .Text(text), .Text => Value.Text(text),
-        .Index(nth), .Int(.Usize) => Value.Int(ty: IntType.Usize, bits: u64.from(nth)),
+        .Index(nth), .Int(.Usize) => .Int(ty: .Usize, bits: u64.from(nth)),
         _, _ => fail value_arg_error(resolver, node, ty),
     }
     Ok(resolver.program.types.values.intern(value))
@@ -781,7 +756,7 @@ fn text_arg(resolver: &mut Resolver, node: NodeId, pieces: NodeList) -> Result<V
     for nth in 0..pieces.len() {
         let piece = resolver.nth(pieces, nth)
         if resolver.node(piece) is .Subst(..) {
-            fail value_arg_error(resolver, node, ValueTy.Text)
+            fail value_arg_error(resolver, node, .Text)
         }
         resolver.push_text(resolver.first_token(piece), &mut text)
     }
@@ -802,10 +777,10 @@ fn comptime_arg(
     }
     let at = resolver.at(node)
     let is_refused = resolver.scope.in_header && resolver.scope.kept is None
-    if is_refused && resolver.program.defs[def].kind == DefKind.Comptime {
-        fail resolver.error(SemaError.Resolve(ResolveError.ValueInHeader(at)))
+    if is_refused && resolver.program.defs[def].kind == .Comptime {
+        fail resolver.error(.Resolve(.ValueInHeader(at)))
     }
-    if !resolver.program.has_read(Read.Structs) {
+    if !resolver.program.has_read(.Structs) {
         let value = named_value(resolver.program, def, ty, at)
         // Of a name for a type that it is no value is told where it is computed.
         if is_refused {
@@ -823,7 +798,7 @@ fn comptime_arg(
 fn value_arg_error(resolver: &mut Resolver, node: NodeId, ty: ValueTy) -> Reported {
     let ty = resolver.program.types.ty_of_value(ty)
     let at = resolver.at(node)
-    resolver.error(SemaError.Resolve(ResolveError.ValueArg(ty:, at:)))
+    resolver.error(.Resolve(.ValueArg(ty:, at:)))
 }
 
 /// The type the type parameter at the position `nth` of `def` takes where its argument
@@ -839,16 +814,16 @@ local fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Result<T
         .Done(Ok(ty)) => {
             let within = resolver.program.node_location(resolver.program.def_file(def), node)
             let ty = with_values(resolver.program, ty, within)
-            keep_default(resolver, slot, Lazy.Done(Ok(ty)))
+            keep_default(resolver, slot, .Done(Ok(ty)))
             return Ok(ty)
         },
-        .Done(Err(_)) => return Ok(resolver.intern(TyKind.Error)),
-        .Running => return Ok(circle(resolver, LazyTy.Default(slot))),
+        .Done(Err(_)) => return Ok(resolver.intern(.Error)),
+        .Running => return Ok(circle(resolver, .Default(slot))),
         .Pending => { },
     }
-    keep_default(resolver, slot, Lazy.Running)
+    keep_default(resolver, slot, .Running)
     let at = resolver.program.node_location(resolver.program.def_file(def), node)
-    start_reading(resolver.program, LazyTy.Default(slot), at)
+    start_reading(resolver.program, .Default(slot), at)
     mut scope = Scope.of_def(resolver.program, def)
     let start = scope.generic_scope.start()
     scope.generic_scope = Run.new(start, start + nth)
@@ -857,7 +832,7 @@ local fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Result<T
         let audience = audience_of(resolver.program, def)
         types.ty(resolver, node, audience)
     })
-    end_reading(resolver.program, LazyTy.Default(slot))
+    end_reading(resolver.program, .Default(slot))
     keep_default(resolver, slot, if ty is Ok(ty) { Lazy.Done(Ok(ty)) } else { Lazy.Pending })
     ty
 }
@@ -893,16 +868,16 @@ fn fn_ty(
         }
         names.push(name)
         let ty = ty(resolver, written, audience)
-        if resolver.program.types[ty] == TyKind.Error {
+        if resolver.program.types[ty] == .Error {
             is_known = false
         }
         tys.push(ty)
     }
     let ret = match returned.ret {
         Some(ret) => ty(resolver, ret, audience),
-        None => resolver.intern(TyKind.Unit),
+        None => resolver.intern(.Unit),
     }
-    let effects = effect_uses.used_effects(resolver, used_effects, UsesOf.FnTy, audience)
+    let effects = effect_uses.used_effects(resolver, used_effects, .FnTy, audience)
     let threads = thread_marks(resolver, marks, audience)
     let result_from = match effects.move() {
         Ok(read) => {
@@ -912,7 +887,7 @@ fn fn_ty(
                 let item = effect_pair(resolver.program, *def)
                 tys.push(item)
             }
-            let named_as = FromParams(names: &names, effects: &defs, tys: &tys, of: FromOf.Function)
+            let named_as = FromParams(names: &names, effects: &defs, tys: &tys, of: .Function)
             let types = FnTypes(params: resolver.program.types.lists.intern(&tys), ret:)
             fn_from(resolver, params, returned, named_as, types)
         },
@@ -920,12 +895,12 @@ fn fn_ty(
     }
     let listed = resolver.program.types.lists.intern(&tys)
     let (threads:, result_from:) =
-        match threads, result_from, is_known && resolver.program.types[ret] != TyKind.Error {
+        match threads, result_from, is_known && resolver.program.types[ret] != .Error {
             Ok(threads), Ok(result_from), true => (threads:, result_from:),
-            _, _, _ => return resolver.intern(TyKind.Error),
+            _, _, _ => return resolver.intern(.Error),
         }
     resolver.intern(
-        TyKind.Fn(
+        .Fn(
             FnTy(
                 head: FnHead(asyncness:, result_from:, threads:),
                 params: listed,
@@ -961,21 +936,21 @@ fn extern_fn_ty(
             let ret = ty(resolver, written, audience)
             if is_returned_by_c(resolver.program, ret) { ret } else { no_c_type(resolver, written) }
         },
-        None => resolver.intern(TyKind.Unit),
+        None => resolver.intern(.Unit),
     }
-    let error = resolver.intern(TyKind.Error)
+    let error = resolver.intern(.Error)
     if ret == error || tys.contains(&error) {
         return error
     }
     let params = resolver.program.types.lists.intern(&tys)
-    resolver.intern(TyKind.ExternFn(params:, ret:))
+    resolver.intern(.ExternFn(params:, ret:))
 }
 
 /// Reports the type written at `node`, which no function called as C's are takes or returns.
 fn no_c_type(resolver: &mut Resolver, node: NodeId) -> TyId {
     let at = resolver.at(node)
-    resolver.error(SemaError.Resolve(ResolveError.ExternType(at))).drop()
-    resolver.intern(TyKind.Error)
+    resolver.error(.Resolve(.ExternType(at))).drop()
+    resolver.intern(.Error)
 }
 
 /// A tuple type, `(w: i32, h: i32)`: a field each name once, in any order.
@@ -988,7 +963,7 @@ fn tuple_ty(resolver: &mut Resolver, fields: NodeList, audience: Audience) -> Ty
             .Labeled(name:, value:) => (name:, value:),
             _ => {
                 let at = resolver.at(field)
-                result = Err(resolver.error(SemaError.Check(CheckError.UnlabeledField(at))))
+                result = Err(resolver.error(.Check(.UnlabeledField(at))))
                 continue
             },
         }
@@ -1000,9 +975,7 @@ fn tuple_ty(resolver: &mut Resolver, fields: NodeList, audience: Audience) -> Ty
             .any(|field| field.name == name_symbol)
         if is_twice {
             let at = resolver.at_token(name)
-            result = Err(
-                resolver.error(SemaError.Check(CheckError.SetTwice(name: name_symbol, at:))),
-            )
+            result = Err(resolver.error(.Check(.SetTwice(name: name_symbol, at:))))
             continue
         }
         resolver.tuple_fields.push(TupleField(name: name_symbol, ty:))
@@ -1013,7 +986,7 @@ fn tuple_ty(resolver: &mut Resolver, fields: NodeList, audience: Audience) -> Ty
             let fields = &mut resolver.tuple_fields[mark..field_count]
             resolver.program.tuple(fields)
         },
-        Err(_) => resolver.intern(TyKind.Error),
+        Err(_) => resolver.intern(.Error),
     }
     resolver.tuple_fields.truncate(mark)
     ty
@@ -1021,10 +994,10 @@ fn tuple_ty(resolver: &mut Resolver, fields: NodeList, audience: Audience) -> Ty
 
 /// The type of a reference to a `pointee`.
 pub fn reference(resolver: &mut Resolver, mutability: Mutability, pointee: TyId) -> TyId {
-    if resolver.program.types[pointee] == TyKind.Error {
+    if resolver.program.types[pointee] == .Error {
         return pointee
     }
-    resolver.intern(TyKind.Ref(mutability:, pointee:))
+    resolver.intern(.Ref(mutability:, pointee:))
 }
 
 /// Reports `def`, named at `node`, where not all of `audience`, which sees what names it, sees it.
@@ -1033,14 +1006,12 @@ local fn held_to(resolver: &mut Resolver, audience: Audience, def: DefId, node: 
     if !is_seen_by(resolver.program, seen, audience) {
         let at = resolver.at(node)
         let declared = resolver.program.def_location(def)
-        resolver
-            .error(SemaError.Resolve(ResolveError.SeenByFewer(at:, declared:, seen:, audience:)))
-            .drop()
+        resolver.error(.Resolve(.SeenByFewer(at:, declared:, seen:, audience:))).drop()
     }
 }
 
 local fn not_a_type(resolver: &mut Resolver, node: NodeId) -> TyKind {
-    resolver.expected(Expected.Ty, node).drop()
+    resolver.expected(.Ty, node).drop()
     TyKind.Error
 }
 
@@ -1051,9 +1022,9 @@ fn pointer(
     node: NodeId,
     audience: Audience,
 ) -> TyId {
-    let pointee = ty_behind(resolver, node, audience, Behind.Address)
-    if resolver.program.types[pointee] == TyKind.Error {
+    let pointee = ty_behind(resolver, node, audience, .Address)
+    if resolver.program.types[pointee] == .Error {
         return pointee
     }
-    resolver.intern(TyKind.Ptr(mutability:, pointee:))
+    resolver.intern(.Ptr(mutability:, pointee:))
 }

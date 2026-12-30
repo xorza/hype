@@ -7,7 +7,6 @@ use webpki.der
 use webpki.error.Error
 use webpki.reader.Reader
 use webpki.subject_name.{dns_name, ip_address}
-use webpki.subject_name.dns_name.IdRole
 use webpki.verify_cert.{Budget, PartialPath}
 
 /// Whether the certificates of `path` up to `index`, the one with the constraints among them, have only names that these
@@ -29,9 +28,9 @@ pub fn check_name_constraints(
             check_presented_id_conforms_to_constraints(name?, subtrees, budget)?
         }
 
-        check_presented_id_conforms_to_constraints(GeneralName.DirectoryName, subtrees, budget)?
+        check_presented_id_conforms_to_constraints(.DirectoryName, subtrees, budget)?
     }
-    constraints.end(Error.BadDer)
+    constraints.end(.BadDer)
 }
 
 fn parse_subtrees(
@@ -52,7 +51,7 @@ fn check_presented_id_conforms_to_constraints(
     constraints: Constraints,
     budget: &mut Budget,
 ) -> Result<(), Error> {
-    for subtrees in &[Subtrees.Permitted, Subtrees.Excluded] {
+    for subtrees in &[Subtrees.Permitted, .Excluded] {
         let constraints = match *subtrees {
             .Permitted => constraints.permitted,
             .Excluded => constraints.excluded,
@@ -71,13 +70,13 @@ fn check_presented_id_conforms_to_constraints(
             // equivalent to saying that neither minimum or maximum must be encoded.
             mut subtree = Reader.new(der.expect_tag(&mut constraints, der.SEQUENCE)?)
             let base = GeneralName.from_der(&mut subtree)?
-            subtree.end(Error.TrailingData)?
+            subtree.end(.TrailingData)?
 
             // Avoid having a catch-all branch here which might fail open on new variants
             let matches = match name, base {
                 .DnsName(name), .DnsName(base) => dns_name.presented_id_matches_reference_id(
                     name,
-                    IdRole.NameConstraint(*subtrees),
+                    .NameConstraint(*subtrees),
                     base,
                 )?,
                 .DnsName(_), _ => continue,
@@ -94,7 +93,7 @@ fn check_presented_id_conforms_to_constraints(
                 // TODO: rustls/webpki#19
                 //
                 // Rejection is achieved by not matching any PermittedSubtrees, and matching all ExcludedSubtrees.
-                .DirectoryName, .DirectoryName => *subtrees == Subtrees.Excluded,
+                .DirectoryName, .DirectoryName => *subtrees == .Excluded,
                 .DirectoryName, _ => continue,
 
                 .IpAddress(name), .IpAddress(base) =>
@@ -104,8 +103,7 @@ fn check_presented_id_conforms_to_constraints(
                 // We currently don't support URI constraints -- fail closed for now.
                 //
                 // Rejection is achieved by not matching any PermittedSubtrees, and matching all ExcludedSubtrees.
-                .UniformResourceIdentifier, .UniformResourceIdentifier =>
-                    *subtrees == Subtrees.Excluded,
+                .UniformResourceIdentifier, .UniformResourceIdentifier => *subtrees == .Excluded,
                 .UniformResourceIdentifier, _ => continue,
 
                 // RFC 4280 says "If a name constraints extension that is marked as critical imposes constraints on a
@@ -114,7 +112,7 @@ fn check_presented_id_conforms_to_constraints(
                 // the certificate." Later, the CABForum agreed to support non-critical constraints, so it is important to
                 // reject the cert without considering whether the name constraint it critical.
                 .Unsupported(name_tag), .Unsupported(base_tag) if name_tag == base_tag =>
-                    fail Error.NameConstraintViolation,
+                    fail .NameConstraintViolation,
                 .Unsupported(_), _ => continue,
             }
 
@@ -124,14 +122,14 @@ fn check_presented_id_conforms_to_constraints(
                 } else {
                     has_permitted_subtrees_mismatch = true
                 },
-                .Excluded => if matches { fail Error.NameConstraintViolation },
+                .Excluded => if matches { fail .NameConstraintViolation },
             }
         }
 
         if has_permitted_subtrees_mismatch && !has_permitted_subtrees_match {
             // If there was any entry of the given type in permittedSubtrees, then it required that at least one of them must
             // match. Since none of them did, we have a failure.
-            fail Error.NameConstraintViolation
+            fail .NameConstraintViolation
         }
     }
     Ok(())
@@ -201,13 +199,13 @@ impl GeneralName {
     fn from_der(reader: &mut Reader) -> Result<GeneralName, Error> from inner(reader) {
         let der.Tagged(tag:, value:) = der.read_tag_and_get_value(reader)?
         if tag == DNS_NAME_TAG {
-            Ok(GeneralName.DnsName(value))
+            Ok(.DnsName(value))
         } else if tag == DIRECTORY_NAME_TAG {
-            Ok(GeneralName.DirectoryName)
+            Ok(.DirectoryName)
         } else if tag == IP_ADDRESS_TAG {
-            Ok(GeneralName.IpAddress(value))
+            Ok(.IpAddress(value))
         } else if tag == UNIFORM_RESOURCE_IDENTIFIER_TAG {
-            Ok(GeneralName.UniformResourceIdentifier)
+            Ok(.UniformResourceIdentifier)
         } else if [
             OTHER_NAME_TAG,
             RFC822_NAME_TAG,
@@ -217,15 +215,15 @@ impl GeneralName {
         ]
             .as_slice()
             .contains(&tag) {
-            Ok(GeneralName.Unsupported(tag & !(der.CONTEXT_SPECIFIC | der.CONSTRUCTED)))
+            Ok(.Unsupported(tag & !(der.CONTEXT_SPECIFIC | der.CONSTRUCTED)))
         } else {
-            fail Error.BadDer
+            fail .BadDer
         }
     }
 }
 
 test "names end after an error" {
     mut names = NameIterator.new(Some(&[0x30]))
-    assert(names.next() is Some(Err(error)) && error == Error.BadDer)
+    assert(names.next() is Some(Err(error)) && error == .BadDer)
     assert(names.next() is None)
 }

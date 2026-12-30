@@ -13,7 +13,7 @@ export struct Outcome { export ended: Ended, export output: Tail, export error: 
 
 impl Outcome {
     export fn is_passed(self: &Self) -> bool {
-        self.ended == Ended.Exited(0)
+        self.ended == .Exited(0)
     }
 
     /// Writes what it wrote under the name of its test, and how it ended where that says something.
@@ -113,7 +113,7 @@ impl Tail {
 pub fn outcome(heap: Heap, status: u32, wrote: &Str) -> Outcome {
     mut error = Tail.new(heap)
     error.push(wrote.as_bytes())
-    Outcome(ended: Ended.Exited(status), output: Tail.new(heap), error: error.move())
+    Outcome(ended: .Exited(status), output: Tail.new(heap), error: error.move())
 }
 
 test "two failures are one by the status and the place of the panic" fn(heap: Heap) {

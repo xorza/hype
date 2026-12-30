@@ -6,23 +6,19 @@ use core.iter.DoubleEndedIterator
 use core.mem.replace
 use program.adt.variant_field_index
 use program.adt_region.region_count
-use program.audience.Audience
 use program.def.DefId
-use program.error.SemaError
-use program.error.resolve_error.ResolveError
-use program.error.trait_error.TraitError
 use program.field.Field
 use program.local.Local
 use program.member_key.MemberKey
 use program.reported.Reported
 use program.shape.{OfRegion, ShapeRegions}
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use resolve.{Resolver, types}
 use resolve.adts.{each_member, member_markers, stored_ty}
 use resolve.conditions.known_where
 use resolve.reflection.{Turns, field_type, holds, reflected, turns}
 use resolve.scope.Scope
-use syntax.node.{Node, NodeId, NodeList}
+use syntax.node.{NodeId, NodeList}
 use types.assoc_regions.through
 use types.regions
 use types.regions.{arg_regions, field_regions}
@@ -56,7 +52,7 @@ fn declared_member(resolver: &mut Resolver, def: DefId, member: NodeId) -> Resul
             member_markers(resolver, def, member, attributes)?
             if default is Some(default) {
                 let at = resolver.at(default)
-                fail resolver.error(SemaError.Resolve(ResolveError.DefaultInDerived(at)))
+                fail resolver.error(.Resolve(.DefaultInDerived(at)))
             }
             let first = resolver.first_token(name)
             match resolver.node(name) {
@@ -64,7 +60,7 @@ fn declared_member(resolver: &mut Resolver, def: DefId, member: NodeId) -> Resul
                 .Field(..) => { },
                 _ => {
                     let at = resolver.at(name)
-                    fail resolver.error(SemaError.Trait(TraitError.DerivedName(at)))
+                    fail resolver.error(.Trait(.DerivedName(at)))
                 },
             }
             let seen = resolver.member_audience(def, visibility)
@@ -94,7 +90,7 @@ fn declared_member(resolver: &mut Resolver, def: DefId, member: NodeId) -> Resul
         .For(pattern:, iterable:, body:) => {
             let Turns(name:, first:, ..) = turns(resolver, pattern, iterable, &mut 0)?
             let scope = resolver.scope.locals_mark()
-            resolver.scope.declare_local(name, Local.Reflected(first))
+            resolver.scope.declare_local(name, .Reflected(first))
             let read = declared_member(resolver, def, body)
             resolver.scope.leave(scope)
             read
@@ -178,7 +174,7 @@ fn read_member(
                     _ => regions_of(resolver, reading, iterable),
                 }
                 let scope = resolver.scope.locals_mark()
-                resolver.scope.declare_local(name, Local.Reflected(reflected))
+                resolver.scope.declare_local(name, .Reflected(reflected))
                 reading.around.push((name:, regions: regions.move()))
                 result = match read_member(resolver, reading, body) {
                     Ok(_) => result,
@@ -238,11 +234,11 @@ fn derived_field(
             Some(first) {
         let first = resolver.fields[*first]
         let first = resolver.program.field_location(shape, &first)
-        fail resolver.error(SemaError.Trait(TraitError.DerivedTwice(name: symbol, at:, first:)))
+        fail resolver.error(.Trait(.DerivedTwice(name: symbol, at:, first:)))
     }
     // Who sees the type is told where the member is declared.
-    let ty = stored_ty(resolver, written, Audience.Module)?
-    if resolver.program.types[ty] == TyKind.Error {
+    let ty = stored_ty(resolver, written, .Module)?
+    if resolver.program.types[ty] == .Error {
         fail resolver.assert_reported()
     }
     resolver.program.adts.field_indices.insert(MemberKey(def: shape, name: symbol), position).drop()
@@ -256,7 +252,7 @@ fn derived_field(
 /// The name written at `node` in a `comptime` block of fields: a plain one, or the `name` of
 /// what a loop goes through.
 pub fn written_name(resolver: &mut Resolver, node: NodeId) -> Result<Symbol, Reported> {
-    if resolver.node(node) == Node.Name {
+    if resolver.node(node) == .Name {
         return Ok(resolver.symbol(resolver.first_token(node)))
     }
     match reflected(resolver, node) {
@@ -264,7 +260,7 @@ pub fn written_name(resolver: &mut Resolver, node: NodeId) -> Result<Symbol, Rep
         Some(Err(reported)) => fail reported,
         Some(Ok(_)) | None => {
             let at = resolver.at(node)
-            fail resolver.error(SemaError.Trait(TraitError.DerivedName(at)))
+            fail resolver.error(.Trait(.DerivedName(at)))
         },
     }
 }
@@ -278,7 +274,7 @@ fn member_regions(resolver: &mut Resolver, reading: &mut Reading, node: NodeId, 
     }
     let args = replace(&mut resolver.scope.instance_args, None)
     resolver.scope.given = Some(Vec.new(resolver.program.heap))
-    let declared = types.ty(resolver, node, Audience.Module)
+    let declared = types.ty(resolver, node, .Module)
     let nodes = replace(&mut resolver.scope.given, None) else { unreachable() }
     resolver.scope.instance_args = args
     mut given = Vec<Vec<OfRegion<usize>>>.new(resolver.program.heap)

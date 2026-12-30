@@ -5,8 +5,7 @@ use emit.{Buffers, Emitter}
 use error.CodegenError
 use frame.Frame
 use ir.function.Function
-use ir.name.Name
-use ir.verify.{Stage, Verify, verify}
+use ir.verify.{Verify, verify}
 use link.frame.{Caller, SavedReg}
 use link.object.FunctionParts
 use link.variable.ShownSpan
@@ -23,7 +22,6 @@ use sema.program.Program
 use sema.program.instance.InstanceId
 use sema.program.names.instance_path
 use sema.types.layouts.repr
-use sema.value.scalar.{Repr, Scalar}
 use target.platform.Os
 use written.{CalledAt, CodeLine, LinePlace, NamedSpan, ScopeAt, VariableAt, WrittenFunction}
 
@@ -143,7 +141,7 @@ impl<M: Machine> Writer<M> {
             },
             Err(error) => Some(error),
         }
-        self.keep(job, Item.Instance(instance), error)
+        self.keep(job, .Instance(instance), error)
     }
 
     /// The function at `index` of those it wrote.
@@ -266,16 +264,14 @@ impl<M: Machine> Writer<M> {
     /// Names what runs the program.
     fn main(self: &mut Self, job: Job) -> Main {
         let program = job.program
-        let function = self.names.function(Item.Instance(job.entry))
+        let function = self.names.function(.Instance(job.entry))
         let ret = program.signature_types(job.entry).ret
-        let status = if repr(program, ret) == Repr.Scalar(Scalar.Unit) {
+        let status = if repr(program, ret) == .Scalar(.Unit) {
             Status.Zero
         } else {
             Status.Returned
         }
-        let runtime = program
-            .runtime_start()
-            .map(|runtime| self.names.function(Item.Instance(runtime)))
+        let runtime = program.runtime_start().map(|runtime| self.names.function(.Instance(runtime)))
         Main(runtime:, function:, status:)
     }
 
@@ -283,16 +279,16 @@ impl<M: Machine> Writer<M> {
     pub fn write_runtime(self: &mut Self, job: Job, item: Item) {
         let program = job.program
         let system = job.system
-        self.asm.clear(BranchForm.Near)
+        self.asm.clear(.Near)
         match item {
             .Start => {
-                let is_linked = system == Os.Linux && job.calls_library
+                let is_linked = system == .Linux && job.calls_library
                 let then = if is_linked {
-                    Then.Library(self.names.function(Item.Main))
+                    Then.Library(self.names.function(.Main))
                 } else {
                     Then.Run(self.main(job))
                 }
-                let words = self.names.data(Name.StartData)
+                let words = self.names.data(.StartData)
                 self.asm.write_start(&mut self.names, system, Start(words:, then:))
             },
             .Main => {
@@ -300,15 +296,15 @@ impl<M: Machine> Writer<M> {
                 write_main(&mut self.asm, main, job.registers.results[0])
             },
             .Panic => {
-                let lock = program.panic_lock().map(|lock| self.names.function(Item.Instance(lock)))
+                let lock = program.panic_lock().map(|lock| self.names.function(.Instance(lock)))
                 self.asm.write_panic(&mut self.names, system, lock)
             },
             .ThreadEntry(runtime) => {
-                let run = self.names.function(Item.Instance(runtime))
+                let run = self.names.function(.Instance(runtime))
                 self.asm.write_thread_entry(&mut self.names, system, run)
             },
             .FaultEntry(runtime) => {
-                let run = self.names.function(Item.Instance(runtime))
+                let run = self.names.function(.Instance(runtime))
                 self.asm.write_fault_entry(&mut self.names, system, run)
             },
             .SignalReturn => self.asm.write_signal_return(),
@@ -333,8 +329,8 @@ impl<M: Machine> Writer<M> {
         let linkage = program.linkage(program.instances[instance].def)
         self.selected.select(&self.asm, Target(program:, registers:, linkage:), function)
         self.allocator.allocate(function, &self.selected, registers, &mut self.plan)
-        if job.verify == Verify.Every {
-            if verify(self.heap, function, Stage.Finished) is Err(fault) {
+        if job.verify == .Every {
+            if verify(self.heap, function, .Finished) is Err(fault) {
                 let path = instance_path(program, program.instances[instance])
                 panic("`${path}` is not well formed: ${fault}")
             }
@@ -345,7 +341,7 @@ impl<M: Machine> Writer<M> {
             }
         }
         if !self.frame.lay_out(function, &self.selected, &self.plan) {
-            fail CodegenError.FrameTooLarge(instance)
+            fail .FrameTooLarge(instance)
         }
         mut emitter = Emitter(
             program:,
@@ -358,7 +354,7 @@ impl<M: Machine> Writer<M> {
             names: &mut self.names,
             buffers: &mut self.buffers,
         )
-        for form in &[BranchForm.Near, BranchForm.Far] {
+        for form in &[BranchForm.Near, .Far] {
             emitter.asm.clear(*form)
             emitter.emit()
             if emitter.asm.finish() {
@@ -366,16 +362,16 @@ impl<M: Machine> Writer<M> {
                 return Ok(())
             }
         }
-        fail CodegenError.FunctionTooLarge(instance)
+        fail .FunctionTooLarge(instance)
     }
 }
 
 /// What is above a function on the stack. Windows calls the first as any other, so it has a frame record too.
 fn caller(item: Item, system: Os) -> Caller {
     match item {
-        .Start if system != Os.Windows => Caller.Nobody,
-        .SignalReturn => Caller.Interrupted,
-        _ => Caller.OfRecord,
+        .Start if system != .Windows => .Nobody,
+        .SignalReturn => .Interrupted,
+        _ => .OfRecord,
     }
 }
 

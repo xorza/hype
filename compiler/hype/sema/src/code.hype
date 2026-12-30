@@ -3,17 +3,16 @@
 use collections.id.items_of
 use collections.table.SideTable
 use hir.{Expr, ExprId, Hir}
-use hir.parts.{Part, Turn, parts_of}
+use hir.parts.{Part, parts_of}
 use program.Program
 use program.adt_region.region_count
-use program.def.{Def, DefId, DefKind}
+use program.def.{Def, DefId}
 use program.record.CheckedBody
 use program.ty.TyId
 use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
-use syntax.node.{Mutability, NodeId}
-use syntax.token.TokenKind
+use syntax.node.NodeId
 use types.ownership.{acts_at_end, is_unsized}
 
 /// The body of a function or a test with nothing wrong in it.
@@ -79,7 +78,7 @@ pub struct Motion {
 impl Motion {
     /// Whether it is the same wherever it is evaluated.
     pub fn is_steady(self: &Self) -> bool {
-        self.weight == Weight.Quiet && !self.reads_changing
+        self.weight == .Quiet && !self.reads_changing
     }
 
     /// Whether it is the same wherever it is evaluated, and however often.
@@ -90,7 +89,7 @@ impl Motion {
 
 impl Weight {
     fn or(self: Self, other: Weight) -> Weight {
-        if self == Weight.Acts || other == Weight.Quiet { self } else { other }
+        if self == .Acts || other == .Quiet { self } else { other }
     }
 }
 
@@ -103,7 +102,7 @@ impl Code {
         let bodies = &program.editor.as_ref()?.record.bodies
         for (key: def, value: body) in bodies {
             let Def(kind:, module: of, node:, parent:, ..) = program.defs[*def]
-            if of != module || kind != DefKind.Fn || parent is .Body(_) {
+            if of != module || kind != .Fn || parent is .Body(_) {
                 continue
             }
             let around = program.sources.ast(file).span(text, node)
@@ -188,7 +187,7 @@ impl Code {
     fn is_checked(self: &Self, node: NodeId) -> bool {
         let ast = self.ast()
         mut tokens = ast.first_token(node).index()..ast.last_token(node).index() + 1
-        let is_named = tokens.any(|nth| ast.tokens().kind_at(nth) == TokenKind.Ident)
+        let is_named = tokens.any(|nth| ast.tokens().kind_at(nth) == .Ident)
         !is_named || self.body.hir.tables.nodes.iter().any(|one| self.is_in(*one, node))
     }
 
@@ -234,7 +233,7 @@ impl Code {
             }
             for Part(part:, turn:) in &parts {
                 if *part == child {
-                    if *turn != Turn.Once {
+                    if *turn != .Once {
                         return None
                     }
                     break
@@ -255,8 +254,7 @@ impl Code {
             _ => return None,
         }
         match ast.node(callee) {
-            .Field(base:, name:) if ast.tokens().kind_at(name.index()) == TokenKind.KwMove =>
-                Some(base),
+            .Field(base:, name:) if ast.tokens().kind_at(name.index()) == .KwMove => Some(base),
             _ => None,
         }
     }
@@ -368,7 +366,7 @@ impl Code {
         while self.parents[child] is Some(parent) {
             parts.clear()
             parts_of(hir, parent, &mut parts)
-            if parts.iter().any(|one| one.part == child && one.turn != Turn.Once) {
+            if parts.iter().any(|one| one.part == child && one.turn != .Once) {
                 return false
             }
             child = parent
@@ -379,9 +377,9 @@ impl Code {
     /// Whether it makes no difference which of the two is evaluated first.
     pub fn passes(self: &Self, moved: Motion, part: ExprId) -> bool {
         match moved.weight {
-            .Quiet => !moved.reads_changing || self.weight(part) != Weight.Acts,
-            .Panics => self.weight(part) == Weight.Quiet,
-            .Acts => self.weight(part) == Weight.Quiet && !self.reads_changing(part),
+            .Quiet => !moved.reads_changing || self.weight(part) != .Acts,
+            .Panics => self.weight(part) == .Quiet,
+            .Acts => self.weight(part) == .Quiet && !self.reads_changing(part),
         }
     }
 
@@ -411,19 +409,19 @@ impl Code {
             .Break |
             .Continue |
             .Return(..) |
-            .Error => Weight.Acts,
+            .Error => .Acts,
             // It may end where it is.
             .Struct(_) | .Variant(..) | .Move(_) if acts_at_end(
                 self.program,
                 hir.tables.tys[expr],
-            ) => Weight.Acts,
+            ) => .Acts,
             // What is behind a pointer may be changed by anyone.
             .Deref(value) => if self.program.types[hir.tables.tys[value]] is .Ref(..) {
                 Weight.Quiet
             } else {
                 Weight.Acts
             },
-            .Index(..) | .Slice(..) | .Convert(conversion: .Exact, ..) => Weight.Panics,
+            .Index(..) | .Slice(..) | .Convert(conversion: .Exact, ..) => .Panics,
             .Unary(op: .Neg, operand:) => if is_int(operand) {
                 Weight.Panics
             } else {
@@ -431,7 +429,7 @@ impl Code {
             },
             .Binary(op: .Mul | .Div | .Rem | .Add | .Sub | .Shl | .Shr, lhs:, ..) =>
                 if is_int(lhs) { Weight.Panics } else { Weight.Quiet },
-            _ => Weight.Quiet,
+            _ => .Quiet,
         }
     }
 
@@ -439,8 +437,7 @@ impl Code {
     fn reads_changing(self: &Self, expr: ExprId) -> bool {
         let hir = &self.body.hir
         match hir.tables.exprs[expr] {
-            .Binding(binding) =>
-                return hir.tables.bindings[binding].mutability == Mutability.Mutable,
+            .Binding(binding) => return hir.tables.bindings[binding].mutability == .Mutable,
             .Deref(_) => return true,
             // The place alone matters, and not what it holds.
             .Ref(place:, ..) => return self.is_moving(place),
@@ -468,14 +465,14 @@ impl Code {
         mut child = expr
         mut is_behind = false
         loop {
-            let parent = self.parents[child] else { return Use.Reads }
+            let parent = self.parents[child] else { return .Reads }
             let is_whole = child == expr
             match hir.tables.exprs[parent] {
                 .Field(..) => { },
                 .Index(base:, ..) | .Slice(base:, ..) if base == child => { },
                 .Deref(_) if self.is_mut_reference(hir.tables.tys[child]) => is_behind = true,
                 .Ref(borrow:, ..) => return match borrow.mutability() {
-                    .Shared => Use.Lends,
+                    .Shared => .Lends,
                     .Mutable => if is_behind { Use.ChangesBehind } else { Use.Changes },
                 },
                 .Move(_) => return if is_whole { Use.Gives } else { Use.GivesPart },

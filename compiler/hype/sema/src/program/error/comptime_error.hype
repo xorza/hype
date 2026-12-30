@@ -1,5 +1,5 @@
 use program.Program
-use program.def.{DefId, DefKind}
+use program.def.DefId
 use program.error.{note, text_at, told}
 use program.limits.{COMPTIME_CALLS_MAX, STACK_BYTES_MAX}
 use program.names.{item_name, ty_name, ty_phrase}
@@ -288,7 +288,7 @@ impl ComptimeError {
             .ComptimeExtern(def:, callee:) => {
                 notes = note(program, "declared here", program.def_location(callee))
                 let name = item_name(program, callee)
-                let does = if program.defs[callee].kind == DefKind.ExternFn {
+                let does = if program.defs[callee].kind == .ExternFn {
                     String.from(program.heap, "calls `${name}`, an `extern fn`, which runs")
                 } else {
                     String.from(

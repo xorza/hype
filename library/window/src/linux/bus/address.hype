@@ -1,9 +1,8 @@
 //! Where the bus of the person's session is, by the [form of its addresses](https://dbus.freedesktop.org/doc/dbus-specification.html#addresses).
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
 use linux.pipe.File
 use platform.linux.system
 use platform.linux.system.{sockaddr_un, text}

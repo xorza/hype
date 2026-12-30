@@ -3,7 +3,6 @@
 use manifest.source_folder.{EXTENSION, FOLDER}
 use program.Program
 use program.module.ModuleId
-use program.names.PathKind
 use source.location.Location
 use source.source_file.{FileId, LineCol}
 use value.panic_kind.PanicKind
@@ -65,7 +64,7 @@ pub struct RunPlace { local file: RunFile, local at: LineCol }
 impl Show for RunFile {
     fn show(self: &Self, out: &mut Writer) {
         let RunFile(program:, module:) = *self
-        program.package_prefix(program.sources.modules[module].package, PathKind.File, out)
+        program.package_prefix(program.sources.modules[module].package, .File, out)
         out.put(FOLDER)
         for part in &program.paths[program.sources.modules[module].path] {
             out.write("/${program.symbols[*part]}")

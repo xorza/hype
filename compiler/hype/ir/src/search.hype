@@ -4,14 +4,14 @@
 use collections.id.{Id, NO_RUN, Run}
 use core.iter.IntoIterator
 use function.{Block, BlockId, ENTRY, End, Function, Origin}
-use inst.{Class, Cond, Inst, Op, Test, ValueId}
+use inst.{Inst, Op, Test, ValueId}
 use order.Order
 use preds.Preds
-use run.{Ended, trace}
+use run.trace
 use simplify.constant
 use syntax.node.NodeId
-use variable.{Bytes, Mark, Shown, word_variable}
-use verify.{Stage, verify}
+use variable.{Bytes, Mark, word_variable}
+use verify.verify
 
 pub struct Searcher {
     preds: Preds,
@@ -235,20 +235,20 @@ impl Searcher {
         let count = end - start
         let parts = &self.parts
         if count == 1 {
-            return End.Jump(to: parts[start].to, args: NO_RUN)
+            return .Jump(to: parts[start].to, args: NO_RUN)
         }
         if count == 3 &&
                 parts[start].to == parts[start + 2].to &&
                 parts[start + 1].word + 1 == parts[start + 2].word {
             let rhs = self.word(function, parts[start + 1].word, origin)
-            let test = Test(cond: Cond.Eq, lhs: value, rhs:)
-            return End.Branch(test:, yes: parts[start + 1].to, no: parts[start].to)
+            let test = Test(cond: .Eq, lhs: value, rhs:)
+            return .Branch(test:, yes: parts[start + 1].to, no: parts[start].to)
         }
         let middle = start + count / 2
         let rhs = self.word(function, parts[middle].word, origin)
         let yes = self.half(function, value, origin, start, middle)
         let no = self.half(function, value, origin, middle, end)
-        End.Branch(test: Test(cond: Cond.Below, lhs: value, rhs:), yes:, no:)
+        End.Branch(test: Test(cond: .Below, lhs: value, rhs:), yes:, no:)
     }
 
     /// Where some parts are told from each other, or the one there is leads.
@@ -270,7 +270,7 @@ impl Searcher {
 
     /// A constant, which is made again where it is read, so it stands in no block.
     fn word(self: &Self, function: &mut Function, bits: u64, origin: Id<Origin>) -> ValueId {
-        function.insts.push(Inst(op: Op.Const(bits), class: Class.Word, origin:))
+        function.insts.push(Inst(op: .Const(bits), class: .Word, origin:))
     }
 }
 
@@ -282,7 +282,7 @@ fn own_test(function: &Function, preds: &Preds, case: Case) -> Option<Test> {
     }
     match function.blocks[case.to].end {
         .Branch(test:, ..) if test.cond is .Eq | .Ne &&
-                function.insts[test.lhs].class == Class.Word &&
+                function.insts[test.lhs].class == .Word &&
                 constant(function, test.rhs) == Some(case.word) => Some(test),
         _ => None,
     }
@@ -406,7 +406,7 @@ fn link(function: &Function, id: BlockId) -> Option<Link> {
         .Branch(test:, yes:, no:) => (test:, yes:, no:),
         _ => return None,
     }
-    if function.insts[test.lhs].class != Class.Word {
+    if function.insts[test.lhs].class != .Word {
         return None
     }
     let word = constant(function, test.rhs) else { return None }
@@ -427,9 +427,9 @@ test "a chain is searched once" fn(heap: Heap) {
     // are after them, and that of no case is the last.
     let value = ValueId.new(0)
     for nth in 0..8_usize {
-        function.start_block(if nth == 0 { &[Class.Word] } else { &[] }, origin).drop()
+        function.start_block(if nth == 0 { &[.Word] } else { &[] }, origin).drop()
         let word = Op.Const(u64.from(10 * (nth + 1)))
-        let rhs = function.insts.push(Inst(op: word, class: Class.Word, origin:))
+        let rhs = function.insts.push(Inst(op: word, class: .Word, origin:))
         // Each says of a local of its own what it is.
         let variable = function.variables.push(word_variable(nth))
         function.marks.push(
@@ -437,19 +437,19 @@ test "a chain is searched once" fn(heap: Heap) {
                 before: function.insts.len(),
                 variable:,
                 bytes: Bytes(offset: 0, size: 8),
-                shown: Shown.Const(1),
+                shown: .Const(1),
             ),
         )
         let no = BlockId.new(if nth == 7 { 16 } else { nth + 1 })
-        let test = Test(cond: Cond.Eq, lhs: value, rhs:)
-        function.end_block(End.Branch(test:, yes: BlockId.new(8 + nth), no:), origin)
+        let test = Test(cond: .Eq, lhs: value, rhs:)
+        function.end_block(.Branch(test:, yes: BlockId.new(8 + nth), no:), origin)
     }
     // Each gives its own number, that of no case 8.
     for nth in 0..9_u64 {
         function.start_block(&[], origin).drop()
-        let nth = function.insts.push(Inst(op: Op.Const(nth), class: Class.Word, origin:))
+        let nth = function.insts.push(Inst(op: .Const(nth), class: .Word, origin:))
         let values = function.push_list(&[nth])
-        function.end_block(End.Return(values), origin)
+        function.end_block(.Return(values), origin)
     }
     let hold = |function: &Function| {
         for (word:, nth:) in &[
@@ -462,7 +462,7 @@ test "a chain is searched once" fn(heap: Heap) {
             (word: 81, nth: 8),
         ] {
             let run = trace(heap, function, &[*word])
-            assert(run.ended == Ended.Returned(Vec.from(heap, [*nth])))
+            assert(run.ended == .Returned(Vec.from(heap, [*nth])))
         }
     }
     hold(&function)
@@ -484,7 +484,7 @@ test "a chain is searched once" fn(heap: Heap) {
     for nth in 0..marks.len() {
         let mark = function.marks[marks.start() + nth]
         assert(mark.variable.index() == nth)
-        assert((mark.shown == Shown.Nowhere) == (nth > 0))
+        assert((mark.shown == .Nowhere) == (nth > 0))
     }
 }
 
@@ -496,50 +496,50 @@ test "only a chain that is taken can lose a debug location" fn(heap: Heap) {
     let variable = function.variables.push(word_variable(0))
     let lhs = ValueId.new(0)
     for nth in 0..6_usize {
-        function.start_block(if nth == 0 { &[Class.Word] } else { &[] }, origin).drop()
+        function.start_block(if nth == 0 { &[.Word] } else { &[] }, origin).drop()
         let op = Op.Const(u64.from(nth) + 1)
-        let rhs = function.insts.push(Inst(op:, class: Class.Word, origin:))
-        let test = Test(cond: Cond.Eq, lhs:, rhs:)
+        let rhs = function.insts.push(Inst(op:, class: .Word, origin:))
+        let test = Test(cond: .Eq, lhs:, rhs:)
         let yes = BlockId.new(nth + 6)
         let no = BlockId.new(if nth == 5 { 12 } else { nth + 1 })
-        function.end_block(End.Branch(test:, yes:, no:), origin)
+        function.end_block(.Branch(test:, yes:, no:), origin)
     }
     // The six cases pass the same value on, but each knows another constant for the local.
     for nth in 1..=6_u64 {
         function.start_block(&[], origin).drop()
-        let value = function.insts.push(Inst(op: Op.Const(7), class: Class.Word, origin:))
+        let value = function.insts.push(Inst(op: .Const(7), class: .Word, origin:))
         function.marks.push(
             Mark(
                 before: function.insts.len(),
                 variable:,
                 bytes: Bytes(offset: 0, size: 8),
-                shown: Shown.Const(nth),
+                shown: .Const(nth),
             ),
         )
         let args = function.push_list(&[value])
-        function.end_block(End.Jump(to: BlockId.new(13), args:), origin)
+        function.end_block(.Jump(to: BlockId.new(13), args:), origin)
     }
     function.start_block(&[], origin).drop()
     let other = function.push_list(&[lhs])
-    function.end_block(End.Return(other), origin)
-    let end = function.start_block(&[Class.Word], origin)
+    function.end_block(.Return(other), origin)
+    let end = function.start_block(&[.Word], origin)
     let result = function.push_list(&[ValueId.new(function.blocks[end].params.start())])
-    function.end_block(End.Return(result), origin)
-    assert(verify(heap, &function, Stage.Finished) is Ok(_))
+    function.end_block(.Return(result), origin)
+    assert(verify(heap, &function, .Finished) is Ok(_))
     mut searcher = Searcher.new(heap)
     assert(!searcher.join(&mut function))
     assert(function.marks.len() == 6)
     for nth in 0..6_usize {
         let marks = function.blocks[BlockId.new(nth + 6)].marks
         assert(marks.len() == 1)
-        assert(function.marks[marks.start()].shown == Shown.Const(u64.from(nth) + 1))
+        assert(function.marks[marks.start()].shown == .Const(u64.from(nth) + 1))
     }
     assert(searcher.search(&mut function))
-    assert(verify(heap, &function, Stage.Between) is Ok(_))
+    assert(verify(heap, &function, .Between) is Ok(_))
     mut count = 0_usize
     for block in function.blocks.ids() {
         for nth in function.blocks[block].marks {
-            assert(function.marks[nth].shown == Shown.Nowhere)
+            assert(function.marks[nth].shown == .Nowhere)
             count += 1
         }
     }
@@ -552,6 +552,6 @@ test "only a chain that is taken can lose a debug location" fn(heap: Heap) {
         (word: 8, expected: 8),
     ] {
         let run = trace(heap, &function, &[*word])
-        assert(run.ended == Ended.Returned(Vec.from(heap, [*expected])))
+        assert(run.ended == .Returned(Vec.from(heap, [*expected])))
     }
 }

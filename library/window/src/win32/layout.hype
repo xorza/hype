@@ -1,9 +1,8 @@
 //! What the keys of a person's layout give.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 use keyboard.Key
 use platform.windows.user32
 use platform.windows.user32.{GetKeyboardLayoutList, MapVirtualKeyExW, ToUnicodeEx}
@@ -113,7 +112,7 @@ impl Layout {
 
 unsafe fn key_of(layout: isize, key: u32, level: usize) -> Key {
     if named_of(key) is Some(named) {
-        return Key.Named(named)
+        return .Named(named)
     }
     mut held = Array<u8, KEY_COUNT>.filled(0)
     if level & 1 != 0 {
@@ -140,14 +139,14 @@ unsafe fn key_of(layout: isize, key: u32, level: usize) -> Key {
         )
     }
     if count < 0 {
-        return Key.Dead
+        return .Dead
     }
     if count == 0 {
-        return Key.Unknown
+        return .Unknown
     }
     match character(typed[0], typed[1]) {
-        Some(value) if !value.is_control() => Key.Char(value),
-        _ => Key.Unknown,
+        Some(value) if !value.is_control() => .Char(value),
+        _ => .Unknown,
     }
 }
 

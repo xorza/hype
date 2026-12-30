@@ -193,9 +193,9 @@ test "the server that came first makes room for one more" fn(heap: Heap) {
     let second = some(ServerName.parse("SERVER-1.example"))
     assert(cache.kx_hint(first) == Some(group))
     // One that is known takes no room.
-    cache.set_kx_hint(second, KxGroup.X25519)
+    cache.set_kx_hint(second, .X25519)
     assert(cache.kx_hint(first) == Some(group))
     cache.set_kx_hint(some(ServerName.parse("another.example")), group)
     assert(cache.kx_hint(first) is None)
-    assert(cache.kx_hint(second) == Some(KxGroup.X25519))
+    assert(cache.kx_hint(second) == Some(.X25519))
 }

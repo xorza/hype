@@ -1,9 +1,8 @@
 //! The sockets of Windows, through `ws2_32.dll`. No call waits.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 use net.{Net, readiness, socket}
 use net.address.Address
 use net.calls.{Kind, Message, ws2_32}
@@ -41,7 +40,7 @@ pub unsafe fn start() -> Result<(), Failure> {
 pub unsafe fn new_socket(family: Family, kind: Kind) -> Result<usize, Failure> {
     unsafe {
         start()?
-        let number = if kind == Kind.Stream { SOCK_STREAM } else { SOCK_DGRAM }
+        let number = if kind == .Stream { SOCK_STREAM } else { SOCK_DGRAM }
         let socket = ws2_32.WSASocketW(i32.from(family.number()), number, 0, 0, 0, FLAGS)
         if socket == INVALID_SOCKET {
             fail last()
@@ -51,7 +50,7 @@ pub unsafe fn new_socket(family: Family, kind: Kind) -> Result<usize, Failure> {
             close_socket(socket)
             fail failure
         }
-        if kind == Kind.Datagram {
+        if kind == .Datagram {
             // No other system tells it, and whoever receives has nothing to do with it.
             let no = 0_u32
             mut count = 0_u32
@@ -84,7 +83,7 @@ pub unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result<(), Fail
     let len = i32.from(to.len)
     match unsafe { done(ws2_32.bind(socket, to.pointer(), len)) } {
         // So it says of a port that another socket has for itself, as each here does.
-        Err(.Error(.NoPermission)) if !to.is_path() => fail Failure.Error(NetError.AddressInUse),
+        Err(.Error(.NoPermission)) if !to.is_path() => fail .Error(.AddressInUse),
         bound => bound,
     }
 }
@@ -92,7 +91,7 @@ pub unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result<(), Fail
 pub unsafe fn listen_at(socket: usize, family: Family, waiting_max: i32) -> Result<(), Failure> {
     // A number above 200 is taken as that, but for one written so,
     // [`SOMAXCONN_HINT`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-listen), which is TCP's alone.
-    let count = if family == Family.Unix { waiting_max } else { -waiting_max }
+    let count = if family == .Unix { waiting_max } else { -waiting_max }
     unsafe { done(ws2_32.listen(socket, count)) }
 }
 
@@ -129,7 +128,7 @@ pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usize,
     }
     match unsafe { last() } {
         // Of a connection that was gone, or lost its way, before it was accepted: the next may be there.
-        .Error(.Reset | .Unreachable) => fail Failure.Again,
+        .Error(.Reset | .Unreachable) => fail .Again,
         failure => fail failure,
     }
 }
@@ -168,7 +167,7 @@ pub unsafe fn receive_from(
 
 pub unsafe fn send_to(socket: usize, bytes: &[u8], to: &mut RawAddress) -> Result<usize, Failure> {
     if bytes.len() > PIECE_MAX {
-        fail Failure.Error(NetError.TooLong)
+        fail .Error(.TooLong)
     }
     let len = i32.from(bytes.len())
     let to_len = i32.from(to.len)
@@ -235,20 +234,20 @@ unsafe fn last() -> Failure {
 pub fn failure(code: i32) -> Failure {
     let error = match code {
         // `WSAEWOULDBLOCK`.
-        10035 => return Failure.NotYet,
-        10047 => return Failure.NoFamily,
+        10035 => return .NotYet,
+        10047 => return .NoFamily,
         5 | 10013 => NetError.NoPermission,
-        8 | 14 | 1450 | 10055 => NetError.OutOfMemory,
-        10024 => NetError.TooManyOpen,
-        10053 | 10054 | 10057 | 10058 => NetError.Reset,
-        10040 => NetError.TooLong,
-        10048 => NetError.AddressInUse,
-        10049 => NetError.NotLocal,
-        10050 | 10051 | 10064 | 10065 => NetError.Unreachable,
+        8 | 14 | 1450 | 10055 => .OutOfMemory,
+        10024 => .TooManyOpen,
+        10053 | 10054 | 10057 | 10058 => .Reset,
+        10040 => .TooLong,
+        10048 => .AddressInUse,
+        10049 => .NotLocal,
+        10050 | 10051 | 10064 | 10065 => .Unreachable,
         // 10052 is of a connection whose other end did not say that it is there.
-        10052 | 10060 => NetError.TimedOut,
-        10061 => NetError.Refused,
-        _ => NetError.Other(code),
+        10052 | 10060 => .TimedOut,
+        10061 => .Refused,
+        _ => .Other(code),
     }
     Failure.Error(error)
 }
@@ -256,11 +255,11 @@ pub fn failure(code: i32) -> Failure {
 test "an error of the system is told by what it means" fn() {
     for (code:, error:) in &[
         (code: 8_i32, error: NetError.OutOfMemory),
-        (code: 14, error: NetError.OutOfMemory),
-        (code: 1450, error: NetError.OutOfMemory),
-        (code: 10055, error: NetError.OutOfMemory),
-        (code: 10024, error: NetError.TooManyOpen),
-        (code: 10022, error: NetError.Other(10022)),
+        (code: 14, error: .OutOfMemory),
+        (code: 1450, error: .OutOfMemory),
+        (code: 10055, error: .OutOfMemory),
+        (code: 10024, error: .TooManyOpen),
+        (code: 10022, error: .Other(10022)),
     ] {
         assert(failure(*code) is .Error(told) && told == *error)
     }

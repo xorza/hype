@@ -80,10 +80,10 @@ impl Listener {
 
 impl Workspace {
     fn change(self: &mut Self) {
-        self.state = match replace(&mut self.state, State.Unread) {
-            .Changed(before) => State.Changed(before.move()),
-            .Unread => State.Changed(None),
-            .Read(program:, ..) => State.Changed(Some(program.move())),
+        self.state = match replace(&mut self.state, .Unread) {
+            .Changed(before) => .Changed(before.move()),
+            .Unread => .Changed(None),
+            .Read(program:, ..) => .Changed(Some(program.move())),
         }
     }
 }
@@ -117,7 +117,7 @@ impl Workspaces {
                 .Read(program:, stage:) => match file_at(program, uri) {
                     Some(file) if text == Some(program.sources.files()[file].text()) => {
                         has_text = true
-                        *stage = Stage.Declared
+                        *stage = .Declared
                         true
                     },
                     Some(_) => false,
@@ -148,7 +148,7 @@ impl Workspaces {
             let folder = document.folder() else { continue }
             if self.all.iter().all(|one| one.folder.as_str() != folder) {
                 let folder = String.from(self.heap, folder)
-                self.all.push(Workspace(folder: folder.move(), state: State.Changed(None)))
+                self.all.push(Workspace(folder: folder.move(), state: .Changed(None)))
             }
         }
     }
@@ -178,10 +178,10 @@ impl Workspaces {
             match given.move() {
                 Ok(mut program) => {
                     read_program(&mut program, RUN)
-                    workspace.state = State.Read(program: program.move(), stage: Stage.Declared)
+                    workspace.state = .Read(program: program.move(), stage: .Declared)
                 },
                 Err(report) => {
-                    workspace.state = State.Unread
+                    workspace.state = .Unread
                     tell_unread(self.heap, folder, &report, listener)
                 },
             }
@@ -193,7 +193,7 @@ impl Workspaces {
     pub fn lend(self: &mut Self, folder: &Str) -> Option<Program> {
         for workspace in &mut self.all {
             if workspace.folder.as_str() == folder {
-                return match replace(&mut workspace.state, State.Changed(None)) {
+                return match replace(&mut workspace.state, .Changed(None)) {
                     .Changed(before) => before.move(),
                     .Unread => None,
                     .Read(program:, ..) => Some(program.move()),
@@ -207,7 +207,7 @@ impl Workspaces {
     pub fn take_back(self: &mut Self, folder: &Str, program: Program) {
         for workspace in &mut self.all {
             if workspace.folder.as_str() == folder {
-                workspace.state = State.Changed(Some(program.move()))
+                workspace.state = .Changed(Some(program.move()))
                 return
             }
         }
@@ -217,31 +217,31 @@ impl Workspaces {
     /// are checked at once, whatever waits, as the editor waits for the answer.
     pub fn checked(self: &mut Self, document: &Document, reach: Reach) -> Standing {
         if document.is_unsettled() {
-            return Standing.Waits
+            return .Waits
         }
-        let folder = document.folder() else { return Standing.Alone }
-        let uri = document.uri() else { return Standing.Alone }
+        let folder = document.folder() else { return .Alone }
+        let uri = document.uri() else { return .Alone }
         for workspace in &mut self.all {
             if workspace.folder.as_str() != folder {
                 continue
             }
             return match &mut workspace.state {
-                .Changed(..) => Standing.Waits,
-                .Unread => Standing.Alone,
-                .Read(stage:, ..) if reach != Reach.File && *stage != Stage.All => Standing.Waits,
+                .Changed(..) => .Waits,
+                .Unread => .Alone,
+                .Read(stage:, ..) if reach != .File && *stage != .All => .Waits,
                 .Read(program:, stage:) => {
-                    let file = file_at(program, uri) else { return Standing.Alone }
+                    let file = file_at(program, uri) else { return .Alone }
                     // Another document stands for the file, and a place in this one is none in that.
                     if program.sources.files()[file].text() != document.source.text() {
-                        return Standing.Alone
+                        return .Alone
                     }
                     check_file(program, file, || false).drop()
                     if reach is .Uses(offset) {
                         let unseen = unseen(program, file, offset)
                         if !unseen.is_empty() {
                             check_proven(program, &unseen)
-                            *stage = Stage.Open
-                            return Standing.Waits
+                            *stage = .Open
+                            return .Waits
                         }
                     }
                     Standing.Checked(Checked(program:, file:, folder: &workspace.folder))
@@ -294,7 +294,7 @@ impl Workspaces {
                 if *stage is .Open | .All {
                     continue
                 }
-                if *stage == Stage.Declared {
+                if *stage == .Declared {
                     let last = match listener.documents.last_uri() {
                         Some(uri) => file_at(program, uri),
                         None => None,
@@ -303,11 +303,11 @@ impl Workspaces {
                         if !check_file(program, file, pause) {
                             return None
                         }
-                        *stage = Stage.Typed
-                        tell(heap, &workspace.folder, program, Extent.File(file), listener)
+                        *stage = .Typed
+                        tell(heap, &workspace.folder, program, .File(file), listener)
                         return None
                     }
-                    *stage = Stage.Typed
+                    *stage = .Typed
                 }
                 for file in program.sources.files().ids() {
                     let uri = uri_of(heap, &program.sources.files()[file]) else { continue }
@@ -317,21 +317,21 @@ impl Workspaces {
                         }
                     }
                 }
-                *stage = Stage.Open
-                tell(heap, &workspace.folder, program, Extent.Open, listener)
+                *stage = .Open
+                tell(heap, &workspace.folder, program, .Open, listener)
                 return None
             }
         }
         for (at: nth, item: workspace) in self.all.iter_mut().enumerate() {
             if &mut workspace.state is .Read(program:, stage:) {
-                if *stage == Stage.All {
+                if *stage == .All {
                     continue
                 }
                 if !check_more(program, pause) {
                     return None
                 }
-                *stage = Stage.All
-                tell(heap, &workspace.folder, program, Extent.All, listener)
+                *stage = .All
+                tell(heap, &workspace.folder, program, .All, listener)
                 return Some(nth)
             }
         }
@@ -372,7 +372,7 @@ fn tell(heap: Heap, folder: &Str, program: &Program, extent: Extent, listener: &
         let document = documents.get(&name)
         let is_told = match document {
             Some(document) => document.is_in(folder),
-            None => extent == Extent.All && !listener.told.is_of_another(&name, folder),
+            None => extent == .All && !listener.told.is_of_another(&name, folder),
         }
         if !is_told {
             continue
@@ -392,7 +392,7 @@ fn tell(heap: Heap, folder: &Str, program: &Program, extent: Extent, listener: &
         return
     }
     tell_others(heap, folder, &mut still, listener)
-    if extent == Extent.All {
+    if extent == .All {
         listener.told.take_back_others(folder, &still, listener.out)
     }
 }

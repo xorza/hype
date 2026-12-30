@@ -21,11 +21,11 @@ export enum BodiedIntrinsic {
 impl BodiedIntrinsic {
     pub fn find(name: &Str) -> Option<Self> {
         Some(match name {
-            "mul_wide" => BodiedIntrinsic.MulWide,
-            "hidden_address" => BodiedIntrinsic.HiddenAddress,
-            "set_even_timing" => BodiedIntrinsic.SetEvenTiming,
+            "mul_wide" => .MulWide,
+            "hidden_address" => .HiddenAddress,
+            "set_even_timing" => .SetEvenTiming,
             _ => match VectorIntrinsic.find(name) {
-                Some(vector) => BodiedIntrinsic.Vector(vector),
+                Some(vector) => .Vector(vector),
                 None => return None,
             },
         })

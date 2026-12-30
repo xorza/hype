@@ -27,11 +27,11 @@ pub struct Edit { pub at: Span, pub pieces: Vec<Piece> }
 pub fn splice(file: FileId, at: Span, edits: Vec<Edit>, out: &mut Vec<Piece>) {
     mut done = at.start()
     for edit in edits.move() {
-        out.push(Piece.Kept(file:, at: Span.new(done, edit.at.start())))
+        out.push(.Kept(file:, at: Span.new(done, edit.at.start())))
         done = edit.at.end()
         for piece in edit.pieces.move() {
             out.push(piece.move())
         }
     }
-    out.push(Piece.Kept(file:, at: Span.new(done, at.end())))
+    out.push(.Kept(file:, at: Span.new(done, at.end())))
 }

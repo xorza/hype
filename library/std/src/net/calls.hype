@@ -2,7 +2,6 @@
 
 use core.cmp.min
 use core.target
-use core.target.Os
 use net.calls.{linux, macos, windows}
 use net.failure.Failure
 use net.family.Family
@@ -22,13 +21,13 @@ pub struct Message {
     pub is_cut: bool,
 }
 
-comptime SOL_SOCKET: i32 = if target.os == Os.Linux { 1 } else { 0xffff }
-comptime SO_REUSEADDR: i32 = if target.os == Os.Linux { 2 } else { 4 }
-@when(target.os == Os.Windows)
+comptime SOL_SOCKET: i32 = if target.os == .Linux { 1 } else { 0xffff }
+comptime SO_REUSEADDR: i32 = if target.os == .Linux { 2 } else { 4 }
+@when(target.os == .Windows)
 comptime SO_EXCLUSIVEADDRUSE = -5_i32
-comptime SO_KEEPALIVE: i32 = if target.os == Os.Linux { 9 } else { 8 }
-comptime SO_BROADCAST: i32 = if target.os == Os.Linux { 6 } else { 0x20 }
-comptime IPV6_V6ONLY: i32 = if target.os == Os.Linux { 26 } else { 27 }
+comptime SO_KEEPALIVE: i32 = if target.os == .Linux { 9 } else { 8 }
+comptime SO_BROADCAST: i32 = if target.os == .Linux { 6 } else { 0x20 }
+comptime IPV6_V6ONLY: i32 = if target.os == .Linux { 26 } else { 27 }
 comptime IPPROTO_TCP = 6_i32
 comptime IPPROTO_IPV6 = 41_i32
 comptime TCP_NODELAY = 1_i32
@@ -46,7 +45,7 @@ comptime KEEP: KeepOptions = match target.os {
 /// Has a listener take a port the last one of the program has connections at that are not forgotten yet.
 /// Windows lets it without being asked, where this would let two programs have one port at once.
 local unsafe fn reuse_port(socket: usize) -> Result<(), Failure> {
-    comptime if target.os == Os.Windows {
+    comptime if target.os == .Windows {
         Ok(())
     } else {
         unsafe { set_option(socket, SOL_SOCKET, SO_REUSEADDR, 1) }
@@ -57,7 +56,7 @@ local unsafe fn reuse_port(socket: usize) -> Result<(), Failure> {
 /// takes the connections of this machine from the first with no word. Linux does not. macOS does and has no way to forbid it, but by an
 /// error for each server that is started again.
 local unsafe fn have_alone(socket: usize) -> Result<(), Failure> {
-    comptime if target.os == Os.Windows {
+    comptime if target.os == .Windows {
         unsafe { set_option(socket, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, 1) }
     } else {
         Ok(())

@@ -1,7 +1,6 @@
 use collections.id.Id
 use function.{Function, Origin}
 use inst.{Class, Inst, Op, ValueId}
-use sema.value.bin_op.BinOp
 use syntax.number_type.U64
 use target.platform.Arch
 
@@ -21,16 +20,13 @@ impl Halves {
         mut push = |op: Op, class: Class| function.insts.push(Inst(op:, class:, origin:))
         match arch {
             .X86_64 => {
-                let call = push(Op.MulWide(lhs:, rhs:), Class.Nothing)
-                let low = push(Op.Given(call:, nth: 0), Class.Word)
-                Halves(low:, high: push(Op.Given(call:, nth: 1), Class.Word))
+                let call = push(.MulWide(lhs:, rhs:), .Nothing)
+                let low = push(.Given(call:, nth: 0), .Word)
+                Halves(low:, high: push(.Given(call:, nth: 1), .Word))
             },
             .Aarch64 => {
-                let high = push(Op.MulHigh(lhs:, rhs:), Class.Word)
-                Halves(
-                    high:,
-                    low: push(Op.Int(op: BinOp.MulWrapping, ty: U64, lhs:, rhs:), Class.Word),
-                )
+                let high = push(.MulHigh(lhs:, rhs:), .Word)
+                Halves(high:, low: push(.Int(op: .MulWrapping, ty: U64, lhs:, rhs:), .Word))
             },
         }
     }

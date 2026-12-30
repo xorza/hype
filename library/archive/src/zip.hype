@@ -1,4 +1,4 @@
-use archive_error.{ArchiveError, Unsupported}
+use archive_error.ArchiveError
 use compress.crc32.Crc32
 use compress.deflate.Format
 use compress.zstd
@@ -22,7 +22,7 @@ impl Zip {
     export fn open(heap: Heap, bytes: &[u8], files_max: usize) -> Result<Zip, ArchiveError> {
         let end = End.find(bytes)?
         if end.count > u64.from(files_max) {
-            fail ArchiveError.TooLarge
+            fail .TooLarge
         }
         mut files = Vec<(listed: Listed, data: usize)>.new(heap)
         mut at = end.from
@@ -32,7 +32,7 @@ impl Zip {
             files.push((listed:, data: 0))
         }
         if at < end.to || u64.from(files.len()) < end.count {
-            fail ArchiveError.Malformed(u64.from(at))
+            fail .Malformed(u64.from(at))
         }
 
         // They stand one behind another, from the first byte to the directory, in whatever order it has.
@@ -42,7 +42,7 @@ impl Zip {
         }
         order.as_mut_slice().sort_by(|a, b| files[*a].listed.from.cmp(&files[*b].listed.from))
         if (if files.is_empty() { end.from } else { files[order[0]].listed.from }) != 0 {
-            fail ArchiveError.Malformed(0)
+            fail .Malformed(0)
         }
         for nth in 0..order.len() {
             let to = if nth + 1 < order.len() {
@@ -61,14 +61,14 @@ impl Zip {
             let text = text_of(heap, listed.name, from)?
             let name = if listed.kind is .Folder { without_end(&text) } else { &text }
             if it.names.insert(String.from(heap, name), nth) is Some(_) {
-                fail ArchiveError.Malformed(from)
+                fail .Malformed(from)
             }
             let kind = match listed.kind {
                 .File => EntryKind.File,
-                .Folder => EntryKind.Folder,
+                .Folder => .Folder,
                 .Link => {
                     if listed.len > u64.from(LINK_MAX) {
-                        fail ArchiveError.Malformed(from)
+                        fail .Malformed(from)
                     }
                     let to = it.read(heap, nth, LINK_MAX)?
                     EntryKind.Link(text_of(heap, &to, from)?)
@@ -106,7 +106,7 @@ impl Zip {
     ) -> Result<Vec<u8>, ArchiveError> {
         let (listed:, data:) = self.files[nth]
         if listed.len > u64.from(bytes_max) {
-            fail ArchiveError.TooLarge
+            fail .TooLarge
         }
         let len = usize.from(listed.len)
         let packed = &self.bytes[data..data + usize.from(listed.packed_len)]
@@ -117,20 +117,20 @@ impl Zip {
         }
         let unpacked = unpacked.move() catch why {
             match why {
-                .Malformed(at) => fail ArchiveError.Malformed(u64.from(data) + at),
-                .WrongChecksum => fail ArchiveError.WrongChecksum,
+                .Malformed(at) => fail .Malformed(u64.from(data) + at),
+                .WrongChecksum => fail .WrongChecksum,
                 // It ends before its bytes do, or gives more than was said.
-                .CutShort | .TooLarge => fail ArchiveError.Malformed(u64.from(data)),
-                _ => fail ArchiveError.Unsupported(Unsupported.Method),
+                .CutShort | .TooLarge => fail .Malformed(u64.from(data)),
+                _ => fail .Unsupported(.Method),
             }
         }
         if unpacked.len() != len {
-            fail ArchiveError.Malformed(u64.from(data))
+            fail .Malformed(u64.from(data))
         }
         mut sum = Crc32.new()
         sum.add(&unpacked)
         if sum.get() != listed.sum {
-            fail ArchiveError.WrongChecksum
+            fail .WrongChecksum
         }
         Ok(unpacked.move())
     }

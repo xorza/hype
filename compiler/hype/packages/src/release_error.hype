@@ -80,16 +80,13 @@ test "each error says what is wrong with the release" fn(heap: Heap) {
     let text = |text: &Str| String.from(heap, text)
     let cases = [
         (error: ReleaseError.TooLarge, shown: "holds more than 64 MiB of `.hype` and `.hon` files"),
+        (error: .TooManyNames, shown: "has more files or tags than `git` lists in 64 MiB"),
         (
-            error: ReleaseError.TooManyNames,
-            shown: "has more files or tags than `git` lists in 64 MiB",
-        ),
-        (
-            error: ReleaseError.GitListing,
+            error: .GitListing,
             shown: "is not read: `git cat-file` prints something else than it was asked for",
         ),
         (
-            error: ReleaseError.NameNotText(text("\u{fffd}\x1b.hype")),
+            error: .NameNotText(text("\u{fffd}\x1b.hype")),
             shown: "holds the file `\u{fffd}\\u{001B}.hype`, whose name is not UTF-8",
         ),
     ]
@@ -107,10 +104,7 @@ test "what a release is refused for is told below it" fn(heap: Heap) {
     report.render(Page(), &mut out)
     assert(out.as_str() == "error: wrong\nnote: \u{4d0}\\u{001B}[A\u{fffd}\nnote: b\n")
     mut report = Report.nowhere(heap, String.from(heap, "wrong"))
-    let not_run = ReleaseError.NotRun(
-        program: String.from(heap, "a/git\n"),
-        cause: IoError.NoPermission,
-    )
+    let not_run = ReleaseError.NotRun(program: String.from(heap, "a/git\n"), cause: .NoPermission)
     not_run.remark(heap, &mut report)
     out.clear()
     report.render(Page(), &mut out)

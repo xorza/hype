@@ -5,10 +5,8 @@ use core.cmp.min
 use core.io_error.IoError
 use core.path.{join, name, parent}
 use core.target
-use core.target.Os
 use fs.Seen
 use fs.system.real_path_of
-use platform.contract.Links
 use platform.files
 use platform.folders.{Names, OpenFolder}
 use tasks.{Stopped, Tasks, TimedOut}
@@ -126,7 +124,7 @@ impl From<TimedOut> for WatchError {
 
 impl From<IoError> for WatchError {
     fn from(error: IoError) -> WatchError {
-        if error == IoError.NotFound { WatchError.NotFound } else { WatchError.Io(error) }
+        if error == .NotFound { WatchError.NotFound } else { WatchError.Io(error) }
     }
 }
 
@@ -144,7 +142,7 @@ impl Show for WatchError {
     }
 }
 
-comptime TOO_MANY: &Str = if target.os == Os.Linux {
+comptime TOO_MANY: &Str = if target.os == .Linux {
     "too many files to watch: a million, or `fs.inotify.max_user_watches` or `max_user_instances`"
 } else {
     "too many files to watch"
@@ -196,7 +194,7 @@ impl Watch {
                 return Ok(changes.move())
             }
             if self.tree.is_gone {
-                fail WatchError.Gone
+                fail .Gone
             }
         }
     }
@@ -273,7 +271,7 @@ fn start{Watches}(
     let only = if is_folder { None } else { name(real) }
     mut tree = Tree.new(heap, root, only, options.skip, PATHS_MAX)
     let number = Watches.start(heap, root, below)?
-    tree.ask("", Where.AllBelow).drop()
+    tree.ask("", .AllBelow).drop()
     let compared = tree.compare(Watches, number)
     if compared is Err(why) {
         Watches.end(number)
@@ -281,12 +279,12 @@ fn start{Watches}(
     }
     if tree.is_gone {
         Watches.end(number)
-        fail WatchError.NotFound
+        fail .NotFound
     }
     // Where a name alone is no text, the rest is told of.
-    if tree.trouble() is Some(why) && why != IoError.NotUtf8 {
+    if tree.trouble() is Some(why) && why != .NotUtf8 {
         Watches.end(number)
-        fail WatchError.Io(why)
+        fail .Io(why)
     }
     Ok(
         Watch(
@@ -315,11 +313,11 @@ impl Watches for SystemWatches {
     }
 
     fn add(self: &Self, number: usize, folder: &Str) -> Result<usize, WatchError> {
-        comptime if target.os == Os.Linux { unsafe { linux.add(number, folder) } } else { Ok(0) }
+        comptime if target.os == .Linux { unsafe { linux.add(number, folder) } } else { Ok(0) }
     }
 
     fn forget(self: &Self, number: usize, folder: &Str, place: usize) {
-        comptime if target.os == Os.Linux {
+        comptime if target.os == .Linux {
             unsafe { linux.forget(number, folder, place) }
         }
     }
@@ -368,7 +366,7 @@ impl Watches for SystemWatches {
     fn list(self: &Self, path: &Str, give: &mut fn(&Str, Seen)) -> Result<(), IoError> {
         mut first_error: Option<IoError> = None
         unsafe {
-            let folder = OpenFolder.open(path, Links.Itself)?
+            let folder = OpenFolder.open(path, .Itself)?
             defer folder.close()
             mut names = Names.new(folder)
             while names.next()? is Some(entry) {
@@ -382,7 +380,7 @@ impl Watches for SystemWatches {
                         Err(.NotFound) => continue,
                         Err(why) => why,
                     },
-                    None => IoError.NotUtf8,
+                    None => .NotUtf8,
                 }
                 first_error = Some(first_error else why)
             }

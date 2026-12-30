@@ -1,9 +1,8 @@
 //! When a key that is held is told again. The compositor says how fast, and the program counts, as Wayland has it.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
 
 pub struct Repeat {
     /// The time from one to the next, 0 where nothing repeats.

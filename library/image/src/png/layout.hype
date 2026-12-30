@@ -59,8 +59,8 @@ impl Layout {
             .Gray => if self.clear is Some(_) { Channels.GrayAlpha } else { Channels.Gray },
             .Rgb => if self.clear is Some(_) { Channels.Rgba } else { Channels.Rgb },
             .Palette => if self.palette.has_alpha { Channels.Rgba } else { Channels.Rgb },
-            .GrayAlpha => Channels.GrayAlpha,
-            .Rgba => Channels.Rgba,
+            .GrayAlpha => .GrayAlpha,
+            .Rgba => .Rgba,
         }
     }
 }

@@ -7,8 +7,8 @@ use program.lang_shapes.LangShapes
 use program.reported.Reported
 use program.ty.{ThreadTrait, TyKind}
 use syntax.ast.{Ast, Marker}
-use syntax.node.{Node, NodeId}
-use syntax.number_type.{FloatType, NumberType}
+use syntax.node.NodeId
+use syntax.number_type.NumberType
 
 /// A library item the compiler must find, which a marker `@lang(option)` names: a closed list, as
 /// rustc's lang items are.
@@ -106,15 +106,15 @@ export enum LangItem {
 /// What a backend calls though no body does: as a program starts and as one panics, and in the place of
 /// [`LangItem.StartThread`] and [`LangItem.WaitThread`] in one that loads a library.
 pub comptime OF_BACKEND: Array<LangItem, 4> = [
-    LangItem.RuntimeStart,
-    LangItem.RuntimePanicLock,
-    LangItem.StartLinkedThread,
-    LangItem.WaitLinkedThread,
+    .RuntimeStart,
+    .RuntimePanicLock,
+    .StartLinkedThread,
+    .WaitLinkedThread,
 ]
 
 /// The functions a call of `panic` and of `assert` runs: a panic in one is where the program calls
 /// it.
-pub comptime PLACED: Array<LangItem, 2> = [LangItem.PanicAt, LangItem.AssertFailedAt]
+pub comptime PLACED: Array<LangItem, 2> = [.PanicAt, .AssertFailedAt]
 
 impl LangItem {
     /// How many there are.
@@ -123,8 +123,8 @@ impl LangItem {
     /// Which of the two traits of threads it is.
     pub fn thread_trait(self: Self) -> Option<ThreadTrait> {
         match self {
-            .Send => Some(ThreadTrait.Send),
-            .Sync => Some(ThreadTrait.Sync),
+            .Send => Some(.Send),
+            .Sync => Some(.Sync),
             _ => None,
         }
     }
@@ -138,10 +138,10 @@ pub enum PieceKind { Text, Signed, Unsigned, Hex, F16, F32, F64, Fixed, Bool, Ch
 impl PieceKind {
     /// The type the number a piece holds is first made one of, where it is a number.
     pub fn number(self: Self, shapes: &LangShapes) -> Option<NumberType> {
-        let variant = shapes.variants(LangItem.Piece)[self.variant_index()]
+        let variant = shapes.variants(.Piece)[self.variant_index()]
         match shapes.ty(shapes.fields_at(variant.fields)[0].ty) {
-            .Int(ty) => Some(NumberType.Int(ty)),
-            .Float(ty) => Some(NumberType.Float(ty)),
+            .Int(ty) => Some(.Int(ty)),
+            .Float(ty) => Some(.Float(ty)),
             _ => None,
         }
     }
@@ -151,14 +151,14 @@ impl PieceKind {
     pub fn of(ty: TyKind) -> Option<Self> {
         Some(match ty {
             .Int(ty) => match ty.signedness() {
-                .Signed => PieceKind.Signed,
-                .Unsigned => PieceKind.Unsigned,
+                .Signed => .Signed,
+                .Unsigned => .Unsigned,
             },
-            .Float(.F16) => PieceKind.F16,
-            .Float(.F32) => PieceKind.F32,
-            .Float(.F64) => PieceKind.F64,
-            .Bool => PieceKind.Bool,
-            .Char => PieceKind.Char,
+            .Float(.F16) => .F16,
+            .Float(.F32) => .F32,
+            .Float(.F64) => .F64,
+            .Bool => .Bool,
+            .Char => .Char,
             _ => return None,
         })
     }
@@ -217,9 +217,9 @@ impl LangMarker {
     pub fn read(ast: &Ast, marker: Marker) -> Self {
         let args = match marker.args {
             Some(args) => ast.list(args),
-            None => return LangMarker.Bare,
+            None => return .Bare,
         }
-        if args.len() == 1 && ast.node(args[0]) == Node.Name {
+        if args.len() == 1 && ast.node(args[0]) == .Name {
             LangMarker.Named(args[0])
         } else {
             LangMarker.Malformed
@@ -229,22 +229,22 @@ impl LangMarker {
 
 test "a piece stands where its variant does" fn(heap: Heap) {
     let shapes = LangShapes.new(heap)
-    let variants = shapes.variants(LangItem.Piece)
+    let variants = shapes.variants(.Piece)
     assert(variants.len() == 11)
     assert(shapes.text(variants[PieceKind.Text.variant_index()].name) == "Text")
     assert(shapes.text(variants[PieceKind.Hex.variant_index()].name) == "Hex")
     assert(shapes.text(variants[PieceKind.Fixed.variant_index()].name) == "Fixed")
     assert(shapes.text(variants[PieceKind.Value.variant_index()].name) == "Value")
-    assert(PieceKind.F16.number(&shapes) == Some(NumberType.Float(FloatType.F32)))
-    assert(PieceKind.F32.number(&shapes) == Some(NumberType.Float(FloatType.F32)))
+    assert(PieceKind.F16.number(&shapes) == Some(.Float(.F32)))
+    assert(PieceKind.F32.number(&shapes) == Some(.Float(.F32)))
     assert(PieceKind.Text.number(&shapes) is None)
 }
 
 test "a definition tells which lang item it is" fn(heap: Heap) {
     mut items = LangItems.new(heap)
-    assert(items.get(LangItem.Copy) is None)
-    items.set(LangItem.Copy, Id.new(7))
-    assert(items.get(LangItem.Copy) == Some(Id.new(7)))
-    assert(items.item_of(Id.new(7)) == Some(LangItem.Copy))
+    assert(items.get(.Copy) is None)
+    items.set(.Copy, Id.new(7))
+    assert(items.get(.Copy) == Some(Id.new(7)))
+    assert(items.item_of(Id.new(7)) == Some(.Copy))
     assert(items.item_of(Id.new(8)) is None)
 }

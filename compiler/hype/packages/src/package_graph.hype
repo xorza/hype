@@ -2,7 +2,6 @@
 
 use chosen_releases.choose
 use collections.interner.StrInterner
-use core.io_error.IoError
 use core.mem.replace
 use core.path.{join, slashed}
 use folder.Folder
@@ -23,7 +22,6 @@ use manifest.workspace.{ROOT, WORKSPACE_FILE, Workspace}
 use package_files
 use package_files.{exists, nearest_workspace, read, read_as}
 use reader.Reader
-use release_error.ReleaseError
 use releases.unusable
 use source.report.Report
 use source.source_file.SourceFile
@@ -217,7 +215,7 @@ impl PackageGraph {
             for path in self.member_paths(place) {
                 let library = self.library_at(&path, place)? else { continue }
                 if self.member_of(library) is None {
-                    let node = self.reach_from(Stated.Workspace(place), &path)
+                    let node = self.reach_from(.Workspace(place), &path)
                     match library {
                         .Core => self.core = Some(node),
                         .Std => self.std = Some(node),
@@ -267,7 +265,7 @@ impl PackageGraph {
 
     /// Whether options are set of `std`, which no list of dependencies has.
     export fn is_std(self: &Self, set: &SetOptions) -> bool {
-        Library.labelled(&self.symbols[set.name]) == Some(Library.Std)
+        Library.labelled(&self.symbols[set.name]) == Some(.Std)
     }
 
     /// What the text of a dependency's name is.
@@ -281,8 +279,8 @@ impl PackageGraph {
         if file is .Read(_) {
             return Ok(())
         }
-        match replace(file, WorkspaceFile.Told) {
-            .Wrong(report) => fail LoadError.Manifest(report.move()),
+        match replace(file, .Told) {
+            .Wrong(report) => fail .Manifest(report.move()),
             _ => panic("a command ends with what it tells"),
         }
     }
@@ -305,14 +303,14 @@ impl PackageGraph {
         let node = match source.move() {
             Ok(source) => match self.local_workspace(&folder) {
                 Ok(workspace) => (file: self.manifest_file(source.move(), workspace), workspace:),
-                Err(cause) => (file: ManifestState.Unread(cause.move()), workspace: None),
+                Err(cause) => (file: .Unread(cause.move()), workspace: None),
             },
             Err(.Io(path:, cause: .NotFound)) => {
-                let missing = LoadError.Io(path: path.move(), cause: IoError.NotFound)
+                let missing = LoadError.Io(path: path.move(), cause: .NotFound)
                 let why = old_manifest(self.heap, &folder) else missing.move()
-                (file: ManifestState.Unread(why.move()), workspace: None)
+                (file: .Unread(why.move()), workspace: None)
             },
-            Err(cause) => (file: ManifestState.Unread(cause.move()), workspace: None),
+            Err(cause) => (file: .Unread(cause.move()), workspace: None),
         }
         let (file:, workspace:) = node.move()
         self.nodes.push(
@@ -321,7 +319,7 @@ impl PackageGraph {
                 file: file.move(),
                 origin: None,
                 workspace:,
-                chooser: Chooser.Root,
+                chooser: .Root,
                 needs: Vec.new(self.heap),
             ),
         )
@@ -336,8 +334,8 @@ impl PackageGraph {
             mut all = Vec<Asked>.new(self.heap)
             while self.asked_at(node, all.len()) is Some(one) {
                 all.push(match one.move() {
-                    .Folder(from:, path:) => Asked.Folder(self.reach_from(from, &path)),
-                    .Release(name) => Asked.Name(name.move()),
+                    .Folder(from:, path:) => .Folder(self.reach_from(from, &path)),
+                    .Release(name) => .Name(name.move()),
                 })
             }
             asked.push(all.move())
@@ -348,20 +346,19 @@ impl PackageGraph {
     fn asked_at(self: &Self, node: usize, nth: usize) -> Option<AskedAt> {
         let dependency = self.nodes[node].manifest()?.dependencies().get(nth)?
         Some(match &dependency.source {
-            .Folder(path) => AskedAt.Folder(
+            .Folder(path) => .Folder(
                 from: self.base_of(node, dependency),
                 path: String.from(self.heap, path.as_str()),
             ),
-            .Repository(release) =>
-                AskedAt.Release(String.from(self.heap, release.name.text.as_str())),
+            .Repository(release) => .Release(String.from(self.heap, release.name.text.as_str())),
         })
     }
 
     /// The file that states a dependency of `node`, from whose folder its path is.
     pub fn base_of(self: &Self, node: usize, dependency: &Dependency) -> Stated {
         match dependency.stated_by, self.nodes[node].workspace {
-            .Workspace, Some(place) => Stated.Workspace(place),
-            _, _ => Stated.Package(node),
+            .Workspace, Some(place) => .Workspace(place),
+            _, _ => .Package(node),
         }
     }
 
@@ -396,10 +393,10 @@ impl PackageGraph {
                 self.nodes.push(
                     PackageNode(
                         folder: Folder.nowhere(self.heap, written.move()),
-                        file: ManifestState.Unread(error.move()),
+                        file: .Unread(error.move()),
                         origin: None,
                         workspace: None,
-                        chooser: Chooser.Root,
+                        chooser: .Root,
                         needs: Vec.new(self.heap),
                     ),
                 )
@@ -415,9 +412,8 @@ impl PackageGraph {
         workspace: Option<usize>,
     ) -> ManifestState {
         match self.manifest(&source, workspace) {
-            Ok(manifest) =>
-                ManifestState.Read(source: Some(source.move()), manifest: manifest.move()),
-            Err(report) => ManifestState.Wrong(source: source.move(), report: report.move()),
+            Ok(manifest) => .Read(source: Some(source.move()), manifest: manifest.move()),
+            Err(report) => .Wrong(source: source.move(), report: report.move()),
         }
     }
 
@@ -497,7 +493,7 @@ impl PackageGraph {
         let stated = Workspace.read(heap, &ast, source.text(), &mut self.symbols, &mut errors)
         let file = match stated.move() {
             Some(stated) => WorkspaceFile.Read(stated.move()),
-            None => WorkspaceFile.Wrong(broken(heap, source.copy(heap), &ast, &errors)),
+            None => .Wrong(broken(heap, source.copy(heap), &ast, &errors)),
         }
         let place = self.workspaces.len()
         self.workspace_places.insert(String.from(heap, folder.real.as_str()), place).drop()
@@ -524,14 +520,14 @@ impl PackageGraph {
         self.require_workspace(place)?
         mut members = Vec<usize>.new(heap)
         for path in self.member_paths(place) {
-            let node = self.reach_from(Stated.Workspace(place), &path)
+            let node = self.reach_from(.Workspace(place), &path)
             let own = member_folder(heap, &self.workspaces[place].folder.real, &path)
             let package = &self.nodes[node]
             let real = slashed(heap, &package.folder.real)
             let is_here = package.workspace == Some(place) && real == own
             if !is_here && !(package.file is .Unread(_)) {
                 let workspace = self.workspace_file(place)
-                fail LoadError.StrayMember(workspace: workspace.move(), member: path.move())
+                fail .StrayMember(workspace: workspace.move(), member: path.move())
             }
             members.push(node)
         }
@@ -544,9 +540,9 @@ impl PackageGraph {
         if file is .Read(..) | .Released(..) {
             return Ok(())
         }
-        match replace(file, ManifestState.Told) {
+        match replace(file, .Told) {
             .Unread(cause) => fail cause.move(),
-            .Wrong(report:, ..) => fail LoadError.Manifest(report.move()),
+            .Wrong(report:, ..) => fail .Manifest(report.move()),
             _ => panic("a command ends with what it tells"),
         }
     }
@@ -571,13 +567,7 @@ impl PackageGraph {
         let path = join(heap, &origin.folder, MANIFEST_FILE)
         if !kept.list.has(&path) {
             let folder = String.from(heap, origin.folder.as_str())
-            fail unusable(
-                heap,
-                by,
-                &origin.repository,
-                Some(origin.at),
-                ReleaseError.NoPackage(folder.move()),
-            )
+            fail unusable(heap, by, &origin.repository, Some(origin.at), .NoPackage(folder.move()))
         }
         let reader = self.reader
         let named = |shown: String| match reader {
@@ -627,7 +617,7 @@ impl PackageGraph {
                 file: file.move(),
                 origin: Some(origin.copy(heap)),
                 workspace:,
-                chooser: Chooser.Others,
+                chooser: .Others,
                 needs: Vec.new(heap),
             ),
         )
@@ -660,7 +650,7 @@ fn old_manifest{Fs}(heap: Heap, folder: &Folder) -> Option<LoadError> {
     for name in &["package.hype", "workspace.hype"] {
         let (at:, shown:) = folder.file(heap, *name)
         if exists(heap, &at) is Ok(true) {
-            return Some(LoadError.OldName(shown.move()))
+            return Some(.OldName(shown.move()))
         }
     }
     None
@@ -721,7 +711,7 @@ impl PackageNode {
     export fn take_source(self: &mut Self) -> Result<SourceFile, LoadError> {
         let source = match &mut self.file {
             .Read(source:, ..) | .Released(source:, ..) => replace(source, None),
-            .Unread(_) | .Wrong(..) | .Told => match replace(&mut self.file, ManifestState.Told) {
+            .Unread(_) | .Wrong(..) | .Told => match replace(&mut self.file, .Told) {
                 .Unread(cause) => fail cause.move(),
                 .Wrong(source:, ..) => Some(source.move()),
                 _ => None,
@@ -733,8 +723,8 @@ impl PackageNode {
 
 fn standing(workspaces: &Vec<WorkspaceNode>, workspace: Option<usize>) -> Standing {
     match workspace {
-        Some(workspace) => Standing.Member(workspaces[workspace].stated()),
-        None => Standing.Alone,
+        Some(workspace) => .Member(workspaces[workspace].stated()),
+        None => .Alone,
     }
 }
 
@@ -770,12 +760,12 @@ test "a manifest is read once, also to find the member that is `core`" fn{
             ],
         )
         with Fs = &files {
-            match PackageGraph.asked(heap, *folder, Reader.Command) {
+            match PackageGraph.asked(heap, *folder, .Command) {
                 Ok(graph) => {
                     mut graph = graph.move()
                     assert(graph.resolve() is Ok(_))
                     let core = graph
-                        .member_of(Library.Core)
+                        .member_of(.Core)
                         .map(|node| graph.nodes[node].folder.shown.as_str())
                     assert(core == *core_folder)
                 },

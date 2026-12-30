@@ -7,7 +7,7 @@ use core.sync.Mutex
 use listed_fs.ListedFs
 use load_error.{LoadError, of_path}
 use package_files.read_bytes
-use std.fs.{File, FileInfo, FileKind, Fs, NotUtf8Name, OpenMode}
+use std.fs.{File, FileInfo, Fs, NotUtf8Name, OpenMode}
 use std.input.In
 use std.time.Time
 use streams.INPUT
@@ -20,7 +20,7 @@ comptime MARK: &Str = "//- "
 export fn given_files{Fs, In}(heap: Heap) -> Result<ListedFs, LoadError> {
     let folder = of_path(heap, INPUT, Fs.real_path(heap, "."))?
     let text = of_path(heap, INPUT, In.read_text(heap))?
-    let files = split(heap, &text) else { fail LoadError.NoFiles(String.from(heap, INPUT)) }
+    let files = split(heap, &text) else { fail .NoFiles(String.from(heap, INPUT)) }
     Ok(ListedFs.new(heap, &folder, &files))
 }
 
@@ -95,7 +95,7 @@ impl GivenFs {
 impl{Fs} Fs for GivenFs {
     fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
         if !(mode is .Read) {
-            fail IoError.NoPermission
+            fail .NoPermission
         }
         let heap = self.given.heap
         let bytes = match self.on_disk(path) {
@@ -160,15 +160,15 @@ impl{Fs} Fs for GivenFs {
     }
 
     fn temp_folder(self: &Self, heap: Heap) -> Result<String, IoError> {
-        fail IoError.NotFound
+        fail .NotFound
     }
 
     fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn flush(self: &Self, file: i32) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn size_of(self: &Self, file: i32) -> u64 {
@@ -176,39 +176,39 @@ impl{Fs} Fs for GivenFs {
     }
 
     fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn make_own_folder(self: &Self, path: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn make_folder(self: &Self, path: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn make_link(self: &Self, path: &Str, to: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn remove(self: &Self, path: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn remove_folder(self: &Self, path: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 
     fn rename(self: &Self, from: &Str, to: &Str) -> Result<(), IoError> {
-        fail IoError.NoPermission
+        fail .NoPermission
     }
 }
 
@@ -259,13 +259,13 @@ test "what is given is all of its folder, and the rest is the disk's" fn{Fs}(hea
                 (path: "/w/a/src/x", text: Ok("given")),
                 (path: "../a/p", text: Ok("")),
                 (path: "gone", text: Err(IoError.NotFound)),
-                (path: "src", text: Err(IoError.IsAFolder)),
+                (path: "src", text: Err(.IsAFolder)),
                 (path: "../ab/x", text: Ok("disk")),
                 (path: "src/../../ab/x", text: Ok("disk")),
                 (path: "/w/a/src/../../ab/x", text: Ok("disk")),
                 (path: "/w/ab/x", text: Ok("disk")),
             ] {
-                let found = match File.open{Fs}(*path, OpenMode.Read) {
+                let found = match File.open{Fs}(*path, .Read) {
                     Ok(file) => {
                         defer file.move().close{Fs}()
                         file.read_text{Fs}(heap)
@@ -282,7 +282,7 @@ test "what is given is all of its folder, and the rest is the disk's" fn{Fs}(hea
             assert(Fs.list(heap, "p") is Err(.NotAFolder))
             assert(Fs.list(heap, "a") is Err(.NotFound))
             let info = Fs.info("../a") catch _ { panic("a folder") }
-            assert(info.kind == FileKind.Folder)
+            assert(info.kind == .Folder)
             assert(Fs.info("..") is Ok(_))
             assert(Fs.make_folder("../ab/y") is Err(.NoPermission))
         }

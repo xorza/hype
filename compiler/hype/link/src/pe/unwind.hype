@@ -7,7 +7,7 @@ use collections.id.{Run, items_of}
 use core.cmp.max
 use core.iter.DoubleEndedIterator
 use file.{File, next_multiple}
-use frame.{Caller, RegKind, SavedReg}
+use frame.SavedReg
 use object.Object
 
 /// `push rbp` and `mov rbp, rsp`, which every function starts with, and where each ends.
@@ -55,7 +55,7 @@ impl Unwind {
         mut runs = Vec<Run>.new(heap)
         for function in &object.functions {
             let code = &object.code[function.code.start()..]
-            assert(function.caller == Caller.OfRecord)
+            assert(function.caller == .OfRecord)
             assert(code.starts_with(&PROLOGUE))
             let saved = items_of(&object.saved, function.saved)
             let new = record(heap, saved)
@@ -132,7 +132,7 @@ fn code(codes: &mut File, at: u8, op: u8, info: u8) {
 
 @when(test)
 fn general(at: usize, number: u8, below: usize) -> SavedReg {
-    SavedReg(at:, kind: RegKind.General, number:, below:)
+    SavedReg(at:, kind: .General, number:, below:)
 }
 
 test "a record says where each register is from the frame pointer" fn(heap: Heap) {
@@ -152,7 +152,7 @@ test "a record says where each register is from the frame pointer" fn(heap: Heap
     }
     for nth in 0..10_usize {
         let number = 6 + u8.from(nth)
-        all.push(SavedReg(at: 20 + nth, kind: RegKind.Float, number:, below: 224 - 16 * nth))
+        all.push(SavedReg(at: 20 + nth, kind: .Float, number:, below: 224 - 16 * nth))
     }
     let all = record(heap, &all)
     let bytes = all.bytes.as_slice()

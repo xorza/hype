@@ -63,11 +63,11 @@ fn main{Out}(heap: Heap) {
 
     // A `Vec` owns what is in it, on the heap. A struct with a name is given away by `.move()`.
     mut shapes = Vec<Shape>.new(heap)
-    shapes.push(Shape.Circle(1.0))
-    shapes.push(Shape.Block(room.move()))
+    shapes.push(.Circle(1.0))
+    shapes.push(.Block(room.move()))
     for text in &["5x5", "5by5"] {
         match Rect.parse(*text) {
-            Ok(rect) => shapes.push(Shape.Block(rect.move())),
+            Ok(rect) => shapes.push(.Block(rect.move())),
             Err(error) => Out.print("${*text} is no rectangle: ${error}"),
         }
     }

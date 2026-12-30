@@ -7,7 +7,7 @@ use program.impl_block.ImplId
 use program.impl_index.{Head, OfHead}
 use program.names.owner_ref
 use program.trait_ref.TraitRef
-use program.ty.{Arg, ArgsId, ClosureTy, Sizing, TyId}
+use program.ty.{Arg, ArgsId, ClosureTy, TyId}
 use types.closure.{given_in, given_params_in}
 use types.ownership.is_unsized
 use types.solve.is_builtin
@@ -16,7 +16,7 @@ use value.ValueId
 /// Whether an impl of the trait `trait_def` is of the struct or the enum `def`, with any
 /// arguments.
 local fn has_impl_for(program: &Program, trait_def: DefId, def: DefId) -> bool {
-    !program.solver.impls().at_head(trait_def, Head.Adt(def)).is_empty()
+    !program.solver.impls().at_head(trait_def, .Adt(def)).is_empty()
 }
 
 /// Whether an impl gives the type `ty` the trait `trait_def`, or the compiler does: a number has
@@ -132,9 +132,9 @@ fn match_value(
         .Param(index:, ..) => {
             let slot = &mut bindings[index]
             if *slot is Some(bound) {
-                bound == Arg.Value(target)
+                bound == .Value(target)
             } else {
-                *slot = Some(Arg.Value(target))
+                *slot = Some(.Value(target))
                 true
             }
         },
@@ -152,12 +152,12 @@ local fn match_ty(
         .Param(param), _ => {
             let slot = &mut bindings[param.index]
             if *slot is Some(bound) {
-                bound == Arg.Ty(target)
+                bound == .Ty(target)
             } else {
-                if param.marks.sizing == Sizing.Sized && is_unsized(program, target) {
+                if param.marks.sizing == .Sized && is_unsized(program, target) {
                     false
                 } else {
-                    *slot = Some(Arg.Ty(target))
+                    *slot = Some(.Ty(target))
                     true
                 }
             }

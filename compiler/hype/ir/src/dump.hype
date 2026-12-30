@@ -2,7 +2,7 @@
 
 use collections.id.Run
 use function.{BlockId, Function}
-use inst.{Address, Class, Test, ValueId}
+use inst.{Address, Test, ValueId}
 use name.Name
 use sema.program.Program
 use sema.program.comptime_value.dump_global
@@ -10,7 +10,6 @@ use sema.program.instance.InstanceId
 use sema.program.names.{instance_path, ty_name}
 use sema.program.vtable.VTable
 use sema.value.{Value, ValueText}
-use syntax.number_type.IntType
 use variable.{Bytes, Mark, Variable}
 
 /// Appends a function under the name of its instance: its slots, then each block.
@@ -177,7 +176,7 @@ impl Dump {
             if next > id.index() + 1 {
                 self.out.append(" = ")
             }
-        } else if inst.class != Class.Nothing {
+        } else if inst.class != .Nothing {
             self.typed(id)
             self.out.append(" = ")
         }
@@ -425,7 +424,7 @@ impl Dump {
                 let value = match inst.class.float() {
                     Some(ty) => Value.Float(ty:, bits:),
                     // The least of the two ways to write it.
-                    None => Value.Int(ty: IntType.Isize, bits:),
+                    None => .Int(ty: .Isize, bits:),
                 }
                 self.constant(value)
             },
@@ -449,7 +448,7 @@ impl Dump {
                 self.path(runtime)
             },
             .SignalReturn => self.out.append("signal return"),
-            .Text(text) => self.constant(Value.Text(text)),
+            .Text(text) => self.constant(.Text(text)),
             .Global(global) => dump_global(program, global, self.out),
             .Table(table) => {
                 let VTable(ty:, of:, ..) = program.tables[table]

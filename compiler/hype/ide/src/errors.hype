@@ -2,7 +2,6 @@
 
 use sema.program.Program
 use sema.program.diagnostics.diagnostics
-use source.diagnostic.Severity
 use source.source_file.FileId
 use syntax.scan.is_word
 
@@ -64,7 +63,7 @@ pub fn would_be_wrong(heap: Heap, message: &Str) -> String {
 pub fn errors_of(program: &Program) -> Vec<String> {
     let errors = diagnostics(program)
         .iter()
-        .filter(|diagnostic| diagnostic.severity == Severity.Error)
+        .filter(|diagnostic| diagnostic.severity == .Error)
         .map(|diagnostic| String.from(program.heap, diagnostic.message.as_str()))
         .collect(program.heap)
     errors

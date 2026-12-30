@@ -40,23 +40,23 @@ impl<A: Alloc> Shapes<A> {
     }
 
     pub fn plain(self: &mut Self, form: Form) -> Shape {
-        self.add(Node.Plain(form))
+        self.add(.Plain(form))
     }
 
     pub fn maybe(self: &mut Self, of: Shape) -> Shape {
-        self.add(Node.Maybe(of.at))
+        self.add(.Maybe(of.at))
     }
 
     pub fn list(self: &mut Self, of: Shape) -> Shape {
-        self.add(Node.List(of.at))
+        self.add(.List(of.at))
     }
 
     pub fn row(self: &mut Self, of: Shape, len: usize) -> Shape {
-        self.add(Node.Row(of: of.at, len:))
+        self.add(.Row(of: of.at, len:))
     }
 
     pub fn map(self: &mut Self, key: Shape, value: Shape) -> Shape {
-        self.add(Node.Map(key: key.at, value: value.at))
+        self.add(.Map(key: key.at, value: value.at))
     }
 
     /// The type `id`, where it is told already, or is being told.
@@ -73,7 +73,7 @@ impl<A: Alloc> Shapes<A> {
     pub fn start_enum(self: &mut Self, id: u64, len: usize) -> Shape {
         self.known.push(Known(id:, at: self.nodes.len()))
         let start = self.room(len)
-        self.start(Node.Variants(start:, len:))
+        self.start(.Variants(start:, len:))
     }
 
     pub fn start_struct(self: &mut Self, id: u64, len: usize) -> Shape {
@@ -84,7 +84,7 @@ impl<A: Alloc> Shapes<A> {
     /// Starts the `len` fields of a variant.
     pub fn start_fields(self: &mut Self, len: usize) -> Shape {
         let start = self.room(len)
-        self.start(Node.Fields(start:, len:))
+        self.start(.Fields(start:, len:))
     }
 
     fn start(self: &mut Self, node: Node) -> Shape {

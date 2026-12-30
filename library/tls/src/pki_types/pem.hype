@@ -43,7 +43,7 @@ impl Iterator for SliceIter {
             }
 
             if line.starts_with(BEGIN.as_bytes()) {
-                section = Some(label_of(line) else { return Some(Err(Error.IllegalSectionStart)) })
+                section = Some(label_of(line) else { return Some(Err(.IllegalSectionStart)) })
                 continue
             }
 
@@ -59,11 +59,11 @@ impl Iterator for SliceIter {
 
             self.b64_buf.push_all(line)
             if self.b64_buf.len() > MAX_PEM_SECTION_SIZE {
-                return Some(Err(Error.SectionTooLarge))
+                return Some(Err(.SectionTooLarge))
             }
         }
         if section is Some(_) {
-            return Some(Err(Error.MissingSectionEnd))
+            return Some(Err(.MissingSectionEnd))
         }
         None
     }
@@ -79,7 +79,7 @@ impl SliceIter {
         } else {
             base64.decode_public(&self.b64_buf, &mut der)
         }
-        let der_len = der_len catch _ { fail Error.Base64Decode }
+        let der_len = der_len catch _ { fail .Base64Decode }
         der.truncate(der_len)
         Ok(Section(kind:, der: der.move()))
     }
@@ -156,13 +156,13 @@ impl SectionKind {
 
     fn of(label: &[u8]) -> Option<SectionKind> {
         if label == "CERTIFICATE".as_bytes() {
-            Some(SectionKind.Certificate)
+            Some(.Certificate)
         } else if label == "RSA PRIVATE KEY".as_bytes() {
-            Some(SectionKind.RsaPrivateKey)
+            Some(.RsaPrivateKey)
         } else if label == "PRIVATE KEY".as_bytes() {
-            Some(SectionKind.PrivateKey)
+            Some(.PrivateKey)
         } else if label == "EC PRIVATE KEY".as_bytes() {
-            Some(SectionKind.EcPrivateKey)
+            Some(.EcPrivateKey)
         } else {
             None
         }
@@ -226,51 +226,45 @@ test "sections are read from among other text" fn(heap: Heap) {
     hold(
         heap,
         "hello\n-----BEGIN CERTIFICATE-----\naGk=\n-----END CERTIFICATE-----\ngoodbye\n",
-        &[Expected.Holds(kind: certificate, text: "hi")],
+        &[.Holds(kind: certificate, text: "hi")],
     )
     // Each end of a line, spaces before and after, a section with none, and one of an unknown kind.
     hold(
         heap,
         "-----BEGIN CERTIFICATE-----  \r\n  a\r Gk= \n-----END CERTIFICATE-----\r-----BEGIN PRIVATE KEY-----\n\n-----END PRIVATE KEY-----",
-        &[
-            Expected.Holds(kind: certificate, text: "hi"),
-            Expected.Holds(kind: SectionKind.PrivateKey, text: ""),
-        ],
+        &[.Holds(kind: certificate, text: "hi"), .Holds(kind: .PrivateKey, text: "")],
     )
     hold(
         heap,
         "-----BEGIN RSA PRIVATE KEY-----\nam9l\n-----END RSA PRIVATE KEY-----\n-----BEGIN DH PARAMETERS-----\naGk=\n-----END DH PARAMETERS-----\n-----BEGIN EC PRIVATE KEY-----\naGk=\n-----END EC PRIVATE KEY-----",
-        &[
-            Expected.Holds(kind: SectionKind.RsaPrivateKey, text: "joe"),
-            Expected.Holds(kind: SectionKind.EcPrivateKey, text: "hi"),
-        ],
+        &[.Holds(kind: .RsaPrivateKey, text: "joe"), .Holds(kind: .EcPrivateKey, text: "hi")],
     )
     hold(heap, "", &[])
     hold(heap, "aGk=\n", &[])
 }
 
 test "a section with an error is told, and the ones after it are read" fn(heap: Heap) {
-    let good = Expected.Holds(kind: SectionKind.Certificate, text: "hi")
-    hold(heap, "-----BEGIN CERTIFICATE-----\naGk=\n", &[Expected.Fails(Error.MissingSectionEnd)])
+    let good = Expected.Holds(kind: .Certificate, text: "hi")
+    hold(heap, "-----BEGIN CERTIFICATE-----\naGk=\n", &[.Fails(.MissingSectionEnd)])
     hold(
         heap,
         "-----BEGIN CERTIFICATE-----\naGk=\n-----END PRIVATE KEY-----\n",
-        &[Expected.Fails(Error.MissingSectionEnd)],
+        &[.Fails(.MissingSectionEnd)],
     )
     hold(
         heap,
         "-----BEGIN CERTIFICATE----\n-----BEGIN CERTIFICATE-----\naGk=\n-----END CERTIFICATE-----\n",
-        &[Expected.Fails(Error.IllegalSectionStart), good],
+        &[.Fails(.IllegalSectionStart), good],
     )
     hold(
         heap,
         "-----BEGIN CERTIFICATE------\n-----BEGIN CERTIFICATE-----\naGk=\n-----END CERTIFICATE-----\n",
-        &[Expected.Fails(Error.IllegalSectionStart), good],
+        &[.Fails(.IllegalSectionStart), good],
     )
     hold(
         heap,
         "-----BEGIN PRIVATE KEY-----\na%k=\n-----END PRIVATE KEY-----\n-----BEGIN CERTIFICATE-----\naGk=\n-----END CERTIFICATE-----\n",
-        &[Expected.Fails(Error.Base64Decode), good],
+        &[.Fails(.Base64Decode), good],
     )
-    hold(heap, "-----BEGIN -----", &[Expected.Fails(Error.MissingSectionEnd)])
+    hold(heap, "-----BEGIN -----", &[.Fails(.MissingSectionEnd)])
 }

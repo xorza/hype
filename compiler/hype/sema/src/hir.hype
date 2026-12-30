@@ -6,7 +6,7 @@ use program.comptime_value.GlobalId
 use program.def.DefId
 use program.result_source.ResultSource
 use program.traits.is_bound_unread
-use program.ty.{ArgsId, PositionsId, TyId, TyKind, TysId}
+use program.ty.{ArgsId, PositionsId, TyId, TysId}
 use syntax.node.{Asyncness, Mutability, NodeId, RangeLimits}
 use syntax.token.TokenId
 use types.fill.is_broken
@@ -158,16 +158,16 @@ export enum Borrow {
 impl Borrow {
     pub fn of(mutability: Mutability) -> Borrow {
         match mutability {
-            .Shared => Borrow.Shared,
-            .Mutable => Borrow.Mutable,
+            .Shared => .Shared,
+            .Mutable => .Mutable,
         }
     }
 
     /// Of the reference that lends so.
     pub fn mutability(self: Self) -> Mutability {
         match self {
-            .Shared | .Matched => Mutability.Shared,
-            .Mutable | .TwoPhase => Mutability.Mutable,
+            .Shared | .Matched => .Shared,
+            .Mutable | .TwoPhase => .Mutable,
         }
     }
 }
@@ -343,7 +343,7 @@ pub enum LogicOp { And, Or }
 /// are.
 fn is_known(program: &Program, ty: TyId, env: &Run) -> bool {
     assert(!program.types.facts(ty).names_value)
-    program.types[ty] != TyKind.Error && !is_broken(program, ty, env)
+    program.types[ty] != .Error && !is_broken(program, ty, env)
 }
 
 /// Whether a type or a bound in what the function `def` states is an error, so what a call gives it is

@@ -4,7 +4,6 @@
 
 use core.io_error.IoError
 use core.target
-use core.target.Os
 use env.{ArgsError, Env, VarError}
 use folder.{Folder, FolderError}
 
@@ -44,7 +43,7 @@ impl Env for Variables {
     }
 }
 
-comptime ALL = [Folder.Config, Folder.Data, Folder.State, Folder.Cache]
+comptime ALL = [Folder.Config, .Data, .State, .Cache]
 
 /// Each folder of `hype` where the variables are as `set`.
 fn assert_places(heap: Heap, set: &[Variable], places: &Array<&Str, 4>) {
@@ -63,7 +62,7 @@ fn assert_errors(heap: Heap, set: &[Variable], error: &Array<FolderError, 4>) {
     }
 }
 
-@when(target.os == Os.Linux)
+@when(target.os == .Linux)
 test "Linux has a variable for each, and folders of the home folder" fn(heap: Heap) {
     let home = holds("HOME", "/home/a")
     let own = [
@@ -90,7 +89,7 @@ test "Linux has a variable for each, and folders of the home folder" fn(heap: He
     ]
     assert_places(heap, &set, &["/c/hype", "/d/hype", "/s/t/hype", "/hype"])
 
-    let not_set = Array<FolderError, 4>.filled(FolderError.NotSet("HOME"))
+    let not_set = Array<FolderError, 4>.filled(.NotSet("HOME"))
     assert_errors(heap, &[], &not_set)
     assert_errors(heap, &[holds("HOME", "")], &not_set)
     assert_errors(heap, &[holds("HOME", "home/a")], &not_set)
@@ -104,14 +103,14 @@ test "Linux has a variable for each, and folders of the home folder" fn(heap: He
     ]
     let errors = [
         FolderError.NotUtf8("XDG_CONFIG_HOME"),
-        FolderError.NotUtf8("XDG_DATA_HOME"),
-        FolderError.NotUtf8("XDG_STATE_HOME"),
-        FolderError.NotUtf8("XDG_CACHE_HOME"),
+        .NotUtf8("XDG_DATA_HOME"),
+        .NotUtf8("XDG_STATE_HOME"),
+        .NotUtf8("XDG_CACHE_HOME"),
     ]
     assert_errors(heap, &wrong, &errors)
 }
 
-@when(target.os == Os.Macos)
+@when(target.os == .Macos)
 test "macOS has them in the library of the home folder" fn(heap: Heap) {
     let own = [
         "/Users/a/Library/Application Support/hype/config",
@@ -128,14 +127,14 @@ test "macOS has them in the library of the home folder" fn(heap: Heap) {
         &own,
     )
 
-    let not_set = Array<FolderError, 4>.filled(FolderError.NotSet("HOME"))
+    let not_set = Array<FolderError, 4>.filled(.NotSet("HOME"))
     assert_errors(heap, &[], &not_set)
     assert_errors(heap, &[holds("HOME", "")], &not_set)
     assert_errors(heap, &[holds("HOME", "Users/a")], &not_set)
     assert_errors(heap, &[no_text("HOME")], &Array.filled(FolderError.NotUtf8("HOME")))
 }
 
-@when(target.os == Os.Windows)
+@when(target.os == .Windows)
 test "Windows has two folders of the user's" fn(heap: Heap) {
     let set = [holds("APPDATA", "C:\\Roaming"), holds("LOCALAPPDATA", "C:\\Local")]
     let own = [
@@ -148,9 +147,9 @@ test "Windows has two folders of the user's" fn(heap: Heap) {
 
     let not_set = [
         FolderError.NotSet("APPDATA"),
-        FolderError.NotSet("LOCALAPPDATA"),
-        FolderError.NotSet("LOCALAPPDATA"),
-        FolderError.NotSet("LOCALAPPDATA"),
+        .NotSet("LOCALAPPDATA"),
+        .NotSet("LOCALAPPDATA"),
+        .NotSet("LOCALAPPDATA"),
     ]
     assert_errors(heap, &[holds("HOME", "C:\\a")], &not_set)
     assert_errors(heap, &[holds("APPDATA", ""), holds("LOCALAPPDATA", "")], &not_set)
@@ -158,9 +157,9 @@ test "Windows has two folders of the user's" fn(heap: Heap) {
     assert_errors(heap, &[holds("APPDATA", "\\a"), holds("LOCALAPPDATA", "C:a")], &not_set)
     let not_utf8 = [
         FolderError.NotUtf8("APPDATA"),
-        FolderError.NotUtf8("LOCALAPPDATA"),
-        FolderError.NotUtf8("LOCALAPPDATA"),
-        FolderError.NotUtf8("LOCALAPPDATA"),
+        .NotUtf8("LOCALAPPDATA"),
+        .NotUtf8("LOCALAPPDATA"),
+        .NotUtf8("LOCALAPPDATA"),
     ]
     assert_errors(heap, &[no_text("APPDATA"), no_text("LOCALAPPDATA")], &not_utf8)
 }

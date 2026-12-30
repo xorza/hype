@@ -1,139 +1,138 @@
 //! What the numbers of keys mean: those of the system's own list, and those of the symbols of X.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
-use keyboard.{Key, KeyCode, NamedKey}
+use keyboard.{Key, KeyCode}
 use main_keys.main_code_of
 
 /// The place of a key by its number in `linux/input-event-codes.h`.
 pub fn code_of(number: u32) -> KeyCode {
     match number {
-        89 => KeyCode.IntlRo,
-        96 => KeyCode.NumpadEnter,
-        97 => KeyCode.ControlRight,
-        98 => KeyCode.NumpadDivide,
-        99 => KeyCode.PrintScreen,
-        100 => KeyCode.AltRight,
-        102 => KeyCode.Home,
-        103 => KeyCode.Up,
-        104 => KeyCode.PageUp,
-        105 => KeyCode.Left,
-        106 => KeyCode.Right,
-        107 => KeyCode.End,
-        108 => KeyCode.Down,
-        109 => KeyCode.PageDown,
-        110 => KeyCode.Insert,
-        111 => KeyCode.Delete,
-        113 => KeyCode.VolumeMute,
-        114 => KeyCode.VolumeDown,
-        115 => KeyCode.VolumeUp,
-        117 => KeyCode.NumpadEqual,
-        119 => KeyCode.Pause,
-        121 => KeyCode.NumpadComma,
-        124 => KeyCode.IntlYen,
-        125 => KeyCode.LogoLeft,
-        126 => KeyCode.LogoRight,
-        127 => KeyCode.ContextMenu,
-        183 => KeyCode.Function(13),
-        184 => KeyCode.Function(14),
-        185 => KeyCode.Function(15),
-        186 => KeyCode.Function(16),
-        187 => KeyCode.Function(17),
-        188 => KeyCode.Function(18),
-        189 => KeyCode.Function(19),
-        190 => KeyCode.Function(20),
-        191 => KeyCode.Function(21),
-        192 => KeyCode.Function(22),
-        193 => KeyCode.Function(23),
-        194 => KeyCode.Function(24),
-        _ => main_code_of(number) else KeyCode.Unknown(number),
+        89 => .IntlRo,
+        96 => .NumpadEnter,
+        97 => .ControlRight,
+        98 => .NumpadDivide,
+        99 => .PrintScreen,
+        100 => .AltRight,
+        102 => .Home,
+        103 => .Up,
+        104 => .PageUp,
+        105 => .Left,
+        106 => .Right,
+        107 => .End,
+        108 => .Down,
+        109 => .PageDown,
+        110 => .Insert,
+        111 => .Delete,
+        113 => .VolumeMute,
+        114 => .VolumeDown,
+        115 => .VolumeUp,
+        117 => .NumpadEqual,
+        119 => .Pause,
+        121 => .NumpadComma,
+        124 => .IntlYen,
+        125 => .LogoLeft,
+        126 => .LogoRight,
+        127 => .ContextMenu,
+        183 => .Function(13),
+        184 => .Function(14),
+        185 => .Function(15),
+        186 => .Function(16),
+        187 => .Function(17),
+        188 => .Function(18),
+        189 => .Function(19),
+        190 => .Function(20),
+        191 => .Function(21),
+        192 => .Function(22),
+        193 => .Function(23),
+        194 => .Function(24),
+        _ => main_code_of(number) else .Unknown(number),
     }
 }
 
 /// What a symbol of `X11/keysymdef.h` means, which stands for the character `character` where that is not 0.
 pub fn key_of(symbol: u32, character: u32) -> Key {
     match symbol {
-        0xfe03 => Key.Named(NamedKey.AltGraph),
-        0xfe20 => Key.Named(NamedKey.Tab),
-        0xff08 => Key.Named(NamedKey.Backspace),
-        0xff09 => Key.Named(NamedKey.Tab),
-        0xff0d => Key.Named(NamedKey.Enter),
-        0xff13 => Key.Named(NamedKey.Pause),
-        0xff14 => Key.Named(NamedKey.ScrollLock),
-        0xff15 => Key.Named(NamedKey.PrintScreen),
-        0xff1b => Key.Named(NamedKey.Escape),
-        0xff20 => Key.Named(NamedKey.Compose),
-        0xff50 => Key.Named(NamedKey.Home),
-        0xff51 => Key.Named(NamedKey.Left),
-        0xff52 => Key.Named(NamedKey.Up),
-        0xff53 => Key.Named(NamedKey.Right),
-        0xff54 => Key.Named(NamedKey.Down),
-        0xff55 => Key.Named(NamedKey.PageUp),
-        0xff56 => Key.Named(NamedKey.PageDown),
-        0xff57 => Key.Named(NamedKey.End),
-        0xff61 => Key.Named(NamedKey.PrintScreen),
-        0xff63 => Key.Named(NamedKey.Insert),
-        0xff67 => Key.Named(NamedKey.ContextMenu),
-        0xff7f => Key.Named(NamedKey.NumLock),
-        0xff8d => Key.Named(NamedKey.Enter),
-        0xff95 => Key.Named(NamedKey.Home),
-        0xff96 => Key.Named(NamedKey.Left),
-        0xff97 => Key.Named(NamedKey.Up),
-        0xff98 => Key.Named(NamedKey.Right),
-        0xff99 => Key.Named(NamedKey.Down),
-        0xff9a => Key.Named(NamedKey.PageUp),
-        0xff9b => Key.Named(NamedKey.PageDown),
-        0xff9c => Key.Named(NamedKey.End),
-        0xff9e => Key.Named(NamedKey.Insert),
-        0xff9f => Key.Named(NamedKey.Delete),
-        0xffe1 => Key.Named(NamedKey.Shift),
-        0xffe2 => Key.Named(NamedKey.Shift),
-        0xffe3 => Key.Named(NamedKey.Control),
-        0xffe4 => Key.Named(NamedKey.Control),
-        0xffe5 => Key.Named(NamedKey.CapsLock),
-        0xffe9 => Key.Named(NamedKey.Alt),
-        0xffea => Key.Named(NamedKey.Alt),
-        0xffeb => Key.Named(NamedKey.Logo),
-        0xffec => Key.Named(NamedKey.Logo),
-        0xffff => Key.Named(NamedKey.Delete),
-        0x1008ff11 => Key.Named(NamedKey.VolumeDown),
-        0x1008ff12 => Key.Named(NamedKey.VolumeMute),
-        0x1008ff13 => Key.Named(NamedKey.VolumeUp),
+        0xfe03 => .Named(.AltGraph),
+        0xfe20 => .Named(.Tab),
+        0xff08 => .Named(.Backspace),
+        0xff09 => .Named(.Tab),
+        0xff0d => .Named(.Enter),
+        0xff13 => .Named(.Pause),
+        0xff14 => .Named(.ScrollLock),
+        0xff15 => .Named(.PrintScreen),
+        0xff1b => .Named(.Escape),
+        0xff20 => .Named(.Compose),
+        0xff50 => .Named(.Home),
+        0xff51 => .Named(.Left),
+        0xff52 => .Named(.Up),
+        0xff53 => .Named(.Right),
+        0xff54 => .Named(.Down),
+        0xff55 => .Named(.PageUp),
+        0xff56 => .Named(.PageDown),
+        0xff57 => .Named(.End),
+        0xff61 => .Named(.PrintScreen),
+        0xff63 => .Named(.Insert),
+        0xff67 => .Named(.ContextMenu),
+        0xff7f => .Named(.NumLock),
+        0xff8d => .Named(.Enter),
+        0xff95 => .Named(.Home),
+        0xff96 => .Named(.Left),
+        0xff97 => .Named(.Up),
+        0xff98 => .Named(.Right),
+        0xff99 => .Named(.Down),
+        0xff9a => .Named(.PageUp),
+        0xff9b => .Named(.PageDown),
+        0xff9c => .Named(.End),
+        0xff9e => .Named(.Insert),
+        0xff9f => .Named(.Delete),
+        0xffe1 => .Named(.Shift),
+        0xffe2 => .Named(.Shift),
+        0xffe3 => .Named(.Control),
+        0xffe4 => .Named(.Control),
+        0xffe5 => .Named(.CapsLock),
+        0xffe9 => .Named(.Alt),
+        0xffea => .Named(.Alt),
+        0xffeb => .Named(.Logo),
+        0xffec => .Named(.Logo),
+        0xffff => .Named(.Delete),
+        0x1008ff11 => .Named(.VolumeDown),
+        0x1008ff12 => .Named(.VolumeMute),
+        0x1008ff13 => .Named(.VolumeUp),
         // F1 to F24.
-        _ if symbol >= 0xffbe && symbol <= 0xffd5 => Key.Named(NamedKey.F(symbol - 0xffbd)),
+        _ if symbol >= 0xffbe && symbol <= 0xffd5 => .Named(.F(symbol - 0xffbd)),
         // `dead_grave` to `dead_longsolidusoverlay`.
-        _ if symbol >= 0xfe50 && symbol <= 0xfe93 => Key.Dead,
+        _ if symbol >= 0xfe50 && symbol <= 0xfe93 => .Dead,
         _ => match char.checked_from(character) {
-            Some(value) if character != 0 => Key.Char(value),
-            _ => Key.Unknown,
+            Some(value) if character != 0 => .Char(value),
+            _ => .Unknown,
         },
     }
 }
 
 test "a key has the place that a keyboard for the US has there" {
-    assert(code_of(1) == KeyCode.Escape)
-    assert(code_of(2) == KeyCode.Digit(1))
-    assert(code_of(11) == KeyCode.Digit(0))
-    assert(code_of(16) == KeyCode.Q)
-    assert(code_of(38) == KeyCode.L)
-    assert(code_of(50) == KeyCode.M)
-    assert(code_of(68) == KeyCode.Function(10))
-    assert(code_of(87) == KeyCode.Function(11))
-    assert(code_of(194) == KeyCode.Function(24))
-    assert(code_of(82) == KeyCode.NumpadDigit(0))
-    assert(code_of(240) == KeyCode.Unknown(240))
+    assert(code_of(1) == .Escape)
+    assert(code_of(2) == .Digit(1))
+    assert(code_of(11) == .Digit(0))
+    assert(code_of(16) == .Q)
+    assert(code_of(38) == .L)
+    assert(code_of(50) == .M)
+    assert(code_of(68) == .Function(10))
+    assert(code_of(87) == .Function(11))
+    assert(code_of(194) == .Function(24))
+    assert(code_of(82) == .NumpadDigit(0))
+    assert(code_of(240) == .Unknown(240))
 }
 
 test "a symbol is a character, a named key or the start of a character" {
-    assert(key_of(0x61, 0x61) == Key.Char('a'))
+    assert(key_of(0x61, 0x61) == .Char('a'))
     // `Cyrillic_es`, whose character has another number.
-    assert(key_of(0x6d3, 0x441) == Key.Char('с'))
+    assert(key_of(0x6d3, 0x441) == .Char('с'))
     // Enter has the character 13, and is no character of a text.
-    assert(key_of(0xff0d, 13) == Key.Named(NamedKey.Enter))
-    assert(key_of(0xffbe, 0) == Key.Named(NamedKey.F(1)))
-    assert(key_of(0xffd5, 0) == Key.Named(NamedKey.F(24)))
-    assert(key_of(0xfe51, 0) == Key.Dead)
-    assert(key_of(0, 0) == Key.Unknown)
+    assert(key_of(0xff0d, 13) == .Named(.Enter))
+    assert(key_of(0xffbe, 0) == .Named(.F(1)))
+    assert(key_of(0xffd5, 0) == .Named(.F(24)))
+    assert(key_of(0xfe51, 0) == .Dead)
+    assert(key_of(0, 0) == .Unknown)
 }

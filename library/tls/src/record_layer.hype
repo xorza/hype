@@ -127,13 +127,13 @@ impl RecordLayer {
     ) {
         let encrypter = self.message_encrypter.as_ref()
         // The one message that both versions send in the clear, whatever the keys are.
-        if encrypter is None || typ == ContentType.ChangeCipherSpec {
+        if encrypter is None || typ == .ChangeCipherSpec {
             out.push_all(&encode_header(typ, version, payload.len()))
             out.push_all(payload)
             return
         }
         let encrypter = encrypter else { unreachable() }
-        assert(self.pre_encrypt_action(0) != PreEncryptAction.Refuse)
+        assert(self.pre_encrypt_action(0) != .Refuse)
         let seq = self.write_seq
         self.write_seq += 1
         match encrypter {
@@ -177,7 +177,7 @@ impl RecordLayer {
     /// Return a remedial action when we are near to encrypting too many messages, once `records_before` more were.
     pub fn pre_encrypt_action(self: &Self, records_before: u64) -> PreEncryptAction {
         if self.message_encrypter is None {
-            return PreEncryptAction.Nothing
+            return .Nothing
         }
         action_of(self.write_seq + records_before, self.write_seq_max)
     }
@@ -206,11 +206,11 @@ fn action_of(write_seq: u64, write_seq_max: u64) -> PreEncryptAction {
 }
 
 test "a key is refreshed as it nears the most it may seal, and refused at the end of the numbers" {
-    assert(action_of(8 + 1, 10) == PreEncryptAction.Nothing)
-    assert(action_of(8 + 2, 10) == PreEncryptAction.RefreshOrClose)
-    assert(action_of(11, 10) == PreEncryptAction.RefreshOrClose)
-    assert(action_of(SEQ_HARD_LIMIT - 1, SEQ_SOFT_LIMIT) == PreEncryptAction.RefreshOrClose)
-    assert(action_of(SEQ_HARD_LIMIT, SEQ_SOFT_LIMIT) == PreEncryptAction.Refuse)
+    assert(action_of(8 + 1, 10) == .Nothing)
+    assert(action_of(8 + 2, 10) == .RefreshOrClose)
+    assert(action_of(11, 10) == .RefreshOrClose)
+    assert(action_of(SEQ_HARD_LIMIT - 1, SEQ_SOFT_LIMIT) == .RefreshOrClose)
+    assert(action_of(SEQ_HARD_LIMIT, SEQ_SOFT_LIMIT) == .Refuse)
 }
 
 test "each record has a number of its own by its key, and what comes before the key is in the clear" fn(
@@ -232,13 +232,8 @@ test "each record has a number of its own by its key, and what comes before the 
     assert(opened.plaintext.end == 1)
     assert(!receiver.has_decrypted())
 
-    sender.set_message_encrypter(
-        MessageEncrypter.Tls13(Tls13MessageEncrypter(enc_key: key(), iv:)),
-        2,
-    )
-    receiver.set_message_decrypter(
-        MessageDecrypter.Tls13(Tls13MessageDecrypter(dec_key: key(), iv:)),
-    )
+    sender.set_message_encrypter(.Tls13(Tls13MessageEncrypter(enc_key: key(), iv:)), 2)
+    receiver.set_message_decrypter(.Tls13(Tls13MessageDecrypter(dec_key: key(), iv:)))
     mut records = Vec<Vec<u8>>.new(heap)
     for _ in 0..2_i32 {
         mut out = Vec<u8>.new(heap)
@@ -247,10 +242,10 @@ test "each record has a number of its own by its key, and what comes before the 
     }
     assert(records[0].as_slice() != records[1].as_slice())
     // The key has sealed as many as it may.
-    assert(sender.pre_encrypt_action(0) == PreEncryptAction.RefreshOrClose)
+    assert(sender.pre_encrypt_action(0) == .RefreshOrClose)
     // One that the peer takes for something else, as some boxes on the way want to see it.
     out.clear()
-    sender.encrypt_outgoing(ContentType.ChangeCipherSpec, version, &[1], &mut out)
+    sender.encrypt_outgoing(.ChangeCipherSpec, version, &[1], &mut out)
     assert(out.as_slice() == &[20, 3, 3, 0, 1, 1])
 
     let data = ContentType.ApplicationData
@@ -263,13 +258,8 @@ test "each record has a number of its own by its key, and what comes before the 
         assert(!opened.want_close_before_decrypt)
     }
     // Another key starts its numbers again, and that something was opened is not forgotten.
-    sender.set_message_encrypter(
-        MessageEncrypter.Tls13(Tls13MessageEncrypter(enc_key: key(), iv:)),
-        2,
-    )
-    receiver.set_message_decrypter(
-        MessageDecrypter.Tls13(Tls13MessageDecrypter(dec_key: key(), iv:)),
-    )
+    sender.set_message_encrypter(.Tls13(Tls13MessageEncrypter(enc_key: key(), iv:)), 2)
+    receiver.set_message_decrypter(.Tls13(Tls13MessageDecrypter(dec_key: key(), iv:)))
     assert(receiver.has_decrypted())
     out.clear()
     sender.encrypt_outgoing(typ, version, &[7], &mut out)

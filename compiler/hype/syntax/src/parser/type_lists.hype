@@ -53,14 +53,14 @@ impl TypeLists {
             let kind = kind_at(at)
             mut passed = 1_usize
             match kind {
-                .Lt if before == TokenKind.Ident => {
-                    self.open.push(Open.Types(self.marks.len()))
+                .Lt if before == .Ident => {
+                    self.open.push(.Types(self.marks.len()))
                     self.marks.push(Mark(at:, is_list: false))
                 },
                 .Gt => {
                     let is_next = |nth: usize| tokens.start_at(at + nth) ==
                         tokens.start_at(at) + nth
-                    while kind_at(at + passed) == TokenKind.Gt && is_next(passed) {
+                    while kind_at(at + passed) == .Gt && is_next(passed) {
                         passed += 1
                     }
                     let next = kind_at(at + passed)
@@ -70,13 +70,13 @@ impl TypeLists {
                     }
                 },
                 // The effects of a function's type.
-                .LBrace if before == TokenKind.KwFn => self.open.push(Open.Group),
+                .LBrace if before == .KwFn => self.open.push(.Group),
                 .LParen | .LBracket | .StrStart | .BlockStart | .SubstOpen =>
-                    self.open.push(Open.Group),
+                    self.open.push(.Group),
                 .LBrace => {
                     self.drop_types()
                     if !self.open.is_empty() {
-                        self.open.push(Open.Group)
+                        self.open.push(.Group)
                     }
                 },
                 .RParen | .RBracket | .RBrace | .StrEnd | .BlockEnd | .SubstClose => {
@@ -189,7 +189,7 @@ test "one look tells of every list that stands in it" fn(heap: Heap) {
         mut lists = TypeLists.new(heap)
         mut found = 0_usize
         for at in 0..tokens.count() {
-            if tokens.kind_at(at) == TokenKind.Lt {
+            if tokens.kind_at(at) == .Lt {
                 assert(lists.has(&tokens, at, tokens.count()) == are_lists[nth][found])
                 // The look of the first.
                 assert(lists.start == 1)

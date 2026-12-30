@@ -9,8 +9,7 @@ use sema.program.Program
 use sema.program.names.ty_source
 use source.source_file.FileId
 use syntax.ast.Ast
-use syntax.node.{Node, NodeId, UnaryOp}
-use syntax.token.TokenKind
+use syntax.node.{Node, NodeId}
 
 pub struct StandIn {
     pub program: &Program,
@@ -51,21 +50,21 @@ impl StandIn {
         if parents.of(place) is Some(above) &&
                 ast.node(above) is .Labeled(name: label, ..) &&
                 label == ast.first_token(place) {
-            pieces.push(Piece.Text(String.from(heap, "${&text[at.start()..at.end()]}: ")))
+            pieces.push(.Text(String.from(heap, "${&text[at.start()..at.end()]}: ")))
             at = ast.span(text, above)
         }
         let written = match meant {
             .AsWritten => self.ast().node(node),
-            .Lent(.Shared) => Node.Unary(op: UnaryOp.Ref, operand: node),
-            .Lent(.Mutable) => Node.Unary(op: UnaryOp.RefMut, operand: node),
+            .Lent(.Shared) => .Unary(op: .Ref, operand: node),
+            .Lent(.Mutable) => .Unary(op: .RefMut, operand: node),
         }
         let is_apart = Slot.of(ast, parents, place).is_apart(written)
         if is_apart {
-            pieces.push(Piece.Text(String.from(heap, "(")))
+            pieces.push(.Text(String.from(heap, "(")))
         }
         self.write(node, meant, &mut pieces)
         if is_apart {
-            pieces.push(Piece.Text(String.from(heap, ")")))
+            pieces.push(.Text(String.from(heap, ")")))
         }
         let node = if is_apart { Node.Paren(node) } else { written }
         Some(Placed(edit: Edit(at:, pieces: pieces.move()), node:))
@@ -79,8 +78,8 @@ impl StandIn {
     fn write(self: &Self, node: NodeId, meant: Meant, out: &mut Vec<Piece>) {
         let heap = self.program.heap
         match meant {
-            .Lent(.Shared) => out.push(Piece.Text(String.from(heap, "&"))),
-            .Lent(.Mutable) => out.push(Piece.Text(String.from(heap, "&mut "))),
+            .Lent(.Shared) => out.push(.Text(String.from(heap, "&"))),
+            .Lent(.Mutable) => out.push(.Text(String.from(heap, "&mut "))),
             .AsWritten => { },
         }
         let text = self.program.sources.files()[self.file].text()
@@ -99,11 +98,10 @@ impl StandIn {
         }
         if parents.of(name) is Some(above) {
             match ast.node(above) {
-                .Unary(op: .Deref, ..) =>
-                    return Met(place: above, node: lent, meant: Meant.AsWritten),
-                .Field(..) => return Met(place: name, node: lent, meant: Meant.AsWritten),
+                .Unary(op: .Deref, ..) => return Met(place: above, node: lent, meant: .AsWritten),
+                .Field(..) => return Met(place: name, node: lent, meant: .AsWritten),
                 .Index(base:, ..) if base == name =>
-                    return Met(place: name, node: lent, meant: Meant.AsWritten),
+                    return Met(place: name, node: lent, meant: .AsWritten),
                 _ => { },
             }
         }
@@ -134,8 +132,7 @@ pub fn read_at(ast: &Ast, parents: &Parents, read: &Read) -> NodeId {
 pub fn moved_at(ast: &Ast, parents: &Parents, place: NodeId) -> Option<NodeId> {
     let field = parents.of(place)?
     match ast.node(field) {
-        .Field(name:, ..) if ast.tokens().kind_at(name.index()) == TokenKind.KwMove =>
-            parents.of(field),
+        .Field(name:, ..) if ast.tokens().kind_at(name.index()) == .KwMove => parents.of(field),
         _ => None,
     }
 }

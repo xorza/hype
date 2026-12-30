@@ -1,7 +1,5 @@
 use formatter.Formatter
 use formatter.run_line.RunLine
-use layout.Op
-use syntax.token.TokenKind
 use syntax.tokens.token_text
 use used_names.UsedNames
 
@@ -62,7 +60,7 @@ local fn use_run(f: &mut Formatter, run: Vec<UseLine>) {
     sorted.as_mut_slice().sort_by(|a, b| a.key.cmp(&b.key))
     for nth in 0..sorted.len() {
         if nth > 0 {
-            f.layout.push(Op.Hard(false))
+            f.layout.push(.Hard(false))
         }
         let UseLine(names:, line:) = &sorted[nth].line
         line.write(f, |f| write_names(f, names))
@@ -71,19 +69,19 @@ local fn use_run(f: &mut Formatter, run: Vec<UseLine>) {
 
 /// A `use` with no comment in it: in braces where it names more than one.
 fn write_names(f: &mut Formatter, names: &UsedNames) {
-    f.layout.push(Op.Token(TokenKind.KwUse))
-    f.layout.push(Op.Space)
+    f.layout.push(.Token(.KwUse))
+    f.layout.push(.Space)
     for name in &names.module {
-        f.layout.push(Op.Text(f.ast.tokens().span(f.text, *name)))
-        f.layout.push(Op.Token(TokenKind.Dot))
+        f.layout.push(.Text(f.ast.tokens().span(f.text, *name)))
+        f.layout.push(.Token(.Dot))
     }
     let names = names.names.as_slice()
     if names.len() == 1 {
-        f.layout.push(Op.Text(f.ast.tokens().span(f.text, names[0])))
+        f.layout.push(.Text(f.ast.tokens().span(f.text, names[0])))
         return
     }
-    f.layout.push(Op.Token(TokenKind.LBrace))
-    f.made_list(names.len(), Op.Fill, TokenKind.RBrace, |f, nth| {
-        f.layout.push(Op.Text(f.ast.tokens().span(f.text, names[nth])))
+    f.layout.push(.Token(.LBrace))
+    f.made_list(names.len(), .Fill, .RBrace, |f, nth| {
+        f.layout.push(.Text(f.ast.tokens().span(f.text, names[nth])))
     })
 }

@@ -108,13 +108,13 @@ impl Streams {
     /// Blocks that need a larger window than `window_max` are an error.
     pub fn new(heap: Heap, window_max: u64) -> Streams {
         Streams(
-            phase: Phase.Head,
+            phase: .Head,
             held: Held.new(heap),
             lzma: Lzma.new(heap),
             read: 0,
             from: 0,
             window_max:,
-            sum_kind: SumKind.Nothing,
+            sum_kind: .Nothing,
             block: Block(
                 begin: 0,
                 data: 0,
@@ -122,7 +122,7 @@ impl Streams {
                 len: None,
                 given: 0,
                 window: 0,
-                needs: Needs.All,
+                needs: .All,
                 crc32: Crc32.new(),
                 crc64: Crc64.new(),
             ),
@@ -152,27 +152,27 @@ impl Streams {
                         *read += 1
                         count += 1
                     }
-                    self.phase = Phase.Padding(count % 4)
+                    self.phase = .Padding(count % 4)
                     if *read == input.len() {
-                        return if count % 4 == 0 { Ok(Stop.End) } else { Ok(Stop.MoreInput) }
+                        return if count % 4 == 0 { Ok(.End) } else { Ok(.MoreInput) }
                     }
                     if count % 4 != 0 {
                         fail MALFORMED
                     }
                     self.from = *read
                     self.read = 0
-                    self.phase = Phase.Head
+                    self.phase = .Head
                 },
                 .Head => {
                     if !self.held.hold(input, read, HEAD_LEN) {
-                        return Ok(Stop.MoreInput)
+                        return Ok(.MoreInput)
                     }
                     self.set_stream()?
-                    self.phase = Phase.BlockStart
+                    self.phase = .BlockStart
                 },
                 .BlockStart => {
                     if *read == input.len() {
-                        return Ok(Stop.MoreInput)
+                        return Ok(.MoreInput)
                     }
                     let first = input[*read]
                     let begin = self.position(*read)
@@ -188,14 +188,14 @@ impl Streams {
                 },
                 .BlockHead(len) => {
                     if !self.held.hold(input, read, len) {
-                        return Ok(Stop.MoreInput)
+                        return Ok(.MoreInput)
                     }
                     self.set_block(len, self.position(*read))?
-                    self.phase = Phase.ChunkStart
+                    self.phase = .ChunkStart
                 },
                 .ChunkStart => {
                     if *read == input.len() {
-                        return Ok(Stop.MoreInput)
+                        return Ok(.MoreInput)
                     }
                     let kind = input[*read]
                     *read += 1
@@ -207,7 +207,7 @@ impl Streams {
                 },
                 .ChunkHead(kind:, len:) => {
                     if !self.held.hold(input, read, len) {
-                        return Ok(Stop.MoreInput)
+                        return Ok(.MoreInput)
                     }
                     let count = usize.from(self.held.byte(0)) << 8 | usize.from(self.held.byte(1))
                     self.phase = if kind < 0x80 {
@@ -226,7 +226,7 @@ impl Streams {
                 },
                 .Stored(left) => {
                     if room.len() - place.at < self.room_min() {
-                        return Ok(Stop.MoreRoom)
+                        return Ok(.MoreRoom)
                     }
                     let len = min(min(left, PART), input.len() - *read)
                     let to = place.at + len
@@ -239,21 +239,21 @@ impl Streams {
                         Phase.ChunkStart
                     }
                     if len == 0 {
-                        return Ok(Stop.MoreInput)
+                        return Ok(.MoreInput)
                     }
                 },
                 .Packed(len:, gives:) => {
                     if !self.held.hold(input, read, len) {
-                        return Ok(Stop.MoreInput)
+                        return Ok(.MoreInput)
                     }
                     if !self.lzma.begin(self.held.padded(len)) {
                         fail MALFORMED
                     }
-                    self.phase = Phase.Unpacked(len:, left: gives)
+                    self.phase = .Unpacked(len:, left: gives)
                 },
                 .Unpacked(len:, left:) => {
                     if room.len() - place.at < self.room_min() {
-                        return Ok(Stop.MoreRoom)
+                        return Ok(.MoreRoom)
                     }
                     let bytes = self.held.padded(len)
                     let until = place.at + min(left, PART)
@@ -273,13 +273,13 @@ impl Streams {
                 },
                 .BlockEnd(zeros) => {
                     if !self.held.hold(input, read, zeros + self.sum_kind.len()) {
-                        return Ok(Stop.MoreInput)
+                        return Ok(.MoreInput)
                     }
                     self.end_block(zeros, place)?
-                    self.phase = Phase.BlockStart
+                    self.phase = .BlockStart
                 },
                 .IndexCount => {
-                    let count = self.index.next(input, read)? else { return Ok(Stop.MoreInput) }
+                    let count = self.index.next(input, read)? else { return Ok(.MoreInput) }
                     if count != self.were.count {
                         fail MALFORMED
                     }
@@ -291,7 +291,7 @@ impl Streams {
                     }
                 },
                 .IndexSizes => {
-                    let size = self.index.next(input, read)? else { return Ok(Stop.MoreInput) }
+                    let size = self.index.next(input, read)? else { return Ok(.MoreInput) }
                     if self.index.is_len {
                         self.said.add(self.index.packed_len, size)
                         self.index.left -= 1
@@ -300,12 +300,12 @@ impl Streams {
                     }
                     self.index.is_len = !self.index.is_len
                     if self.index.left == 0 {
-                        self.phase = Phase.IndexEnd(self.index.zeros(self.position(*read)))
+                        self.phase = .IndexEnd(self.index.zeros(self.position(*read)))
                     }
                 },
                 .IndexEnd(zeros) => {
                     if !self.held.hold(input, read, zeros + 4) {
-                        return Ok(Stop.MoreInput)
+                        return Ok(.MoreInput)
                     }
                     if self.held.number_at(0, zeros) != 0 ||
                             self.said.sizes.get() != self.were.sizes.get() {
@@ -315,18 +315,18 @@ impl Streams {
                         self.index.sum.add(&[0])
                     }
                     if self.held.number_at(zeros, 4) != u64.from(self.index.sum.get()) {
-                        fail UnpackError.WrongChecksum
+                        fail .WrongChecksum
                     }
                     self.index.len = self.position(*read) - self.index.begin
-                    self.phase = Phase.Foot
+                    self.phase = .Foot
                 },
                 .Foot => {
                     if !self.held.hold(input, read, HEAD_LEN) {
-                        return Ok(Stop.MoreInput)
+                        return Ok(.MoreInput)
                     }
                     self.check_foot()?
-                    self.phase = Phase.Padding(0)
-                    return Ok(Stop.End)
+                    self.phase = .Padding(0)
+                    return Ok(.End)
                 },
             }
         }
@@ -339,16 +339,16 @@ impl Streams {
         mut sum = Crc32.new()
         sum.add(&[self.held.byte(6), self.held.byte(7)])
         if self.held.number_at(8, 4) != u64.from(sum.get()) {
-            fail UnpackError.WrongChecksum
+            fail .WrongChecksum
         }
         if self.held.byte(6) != 0 {
-            fail UnpackError.Unsupported
+            fail .Unsupported
         }
         self.sum_kind = match self.held.byte(7) {
-            0 => SumKind.Nothing,
-            1 => SumKind.Crc32,
-            4 => SumKind.Crc64,
-            _ => fail UnpackError.Unsupported,
+            0 => .Nothing,
+            1 => .Crc32,
+            4 => .Crc64,
+            _ => fail .Unsupported,
         }
         self.were = Records.new()
         self.said = Records.new()
@@ -362,13 +362,13 @@ impl Streams {
         mut sum = Crc32.new()
         sum.add(&head[..len - 4])
         if self.held.number_at(len - 4, 4) != u64.from(sum.get()) {
-            fail UnpackError.WrongChecksum
+            fail .WrongChecksum
         }
         let head = &head[..len - 4]
         let flags = head[1]
         // Those that say nothing yet, and more filters than one.
         if flags & 0x3f != 0 {
-            fail UnpackError.Unsupported
+            fail .Unsupported
         }
         mut at = 2_usize
         self.block.packed_len = if flags & 0x40 != 0 {
@@ -383,7 +383,7 @@ impl Streams {
         let filter = number_in(head, &mut at)?
         let filter_len = number_in(head, &mut at)?
         if filter != LZMA2 || filter_len != 1 {
-            fail UnpackError.Unsupported
+            fail .Unsupported
         }
         if at == head.len() {
             fail MALFORMED
@@ -391,11 +391,11 @@ impl Streams {
         let size = u32.from(head[at])
         for byte in &head[at + 1..] {
             if *byte != 0 {
-                fail UnpackError.Unsupported
+                fail .Unsupported
             }
         }
         if size > 40 {
-            fail UnpackError.Unsupported
+            fail .Unsupported
         }
         // 4 KiB and half as much again, by turns the double of the one before, and one byte less than 4 GiB.
         let window = if size == 40 {
@@ -406,12 +406,12 @@ impl Streams {
         // No more than the block gives is asked for, whatever it says.
         let window = min(window, self.block.len else window)
         if window > self.window_max {
-            fail UnpackError.WindowTooLarge(window)
+            fail .WindowTooLarge(window)
         }
         self.block.data = data
         self.block.given = 0
         self.block.window = usize.from(window)
-        self.block.needs = Needs.All
+        self.block.needs = .All
         self.block.crc32 = Crc32.new()
         self.block.crc64 = Crc64.new()
         Ok(())
@@ -432,22 +432,22 @@ impl Streams {
                 given: 0,
                 window: self.block.window,
             )
-            self.block.needs = Needs.Odds
+            self.block.needs = .Odds
         } else if self.block.needs is Needs.All {
             fail MALFORMED
         }
         if kind < 0x80 {
-            return Ok(Phase.ChunkHead(kind:, len: 2))
+            return Ok(.ChunkHead(kind:, len: 2))
         }
         if kind >= 0xc0 {
-            self.block.needs = Needs.Nothing
+            self.block.needs = .Nothing
         } else if self.block.needs is Needs.Odds {
             fail MALFORMED
         }
         if kind >= 0xa0 {
             self.lzma.restart()
         }
-        Ok(Phase.ChunkHead(kind:, len: if kind >= 0xc0 { 5 } else { 4 }))
+        Ok(.ChunkHead(kind:, len: if kind >= 0xc0 { 5 } else { 4 }))
     }
 
     /// Moves to the place after what was written.
@@ -473,7 +473,7 @@ impl Streams {
         }
         let size = end - self.block.begin + u64.from(self.sum_kind.len())
         self.were.add(size, len)
-        Ok(Phase.BlockEnd(zeros_after(packed_len)))
+        Ok(.BlockEnd(zeros_after(packed_len)))
     }
 
     fn end_block(self: &Self, zeros: usize, place: &Place) -> Result<(), UnpackError> {
@@ -486,7 +486,7 @@ impl Streams {
             .Crc64 => self.block.crc64.get(),
         }
         if self.held.number_at(zeros, self.sum_kind.len()) != sum {
-            fail UnpackError.WrongChecksum
+            fail .WrongChecksum
         }
         Ok(())
     }
@@ -499,7 +499,7 @@ impl Streams {
         mut sum = Crc32.new()
         sum.add(&foot[PAD + 4..PAD + 10])
         if self.held.number_at(0, 4) != u64.from(sum.get()) {
-            fail UnpackError.WrongChecksum
+            fail .WrongChecksum
         }
         let kind = match self.sum_kind {
             .Nothing => 0_u8,

@@ -103,8 +103,8 @@ impl Reflected {
     /// what the name of a `comptime for` stands for at a turn.
     pub fn at_turn(self: Self, turn: usize) -> Self {
         match self {
-            .Field(of:, ..) => Reflected.Field(of:, nth: turn),
-            .Variant(of:, ..) => Reflected.Variant(of:, nth: turn),
+            .Field(of:, ..) => .Field(of:, nth: turn),
+            .Variant(of:, ..) => .Variant(of:, nth: turn),
             _ => panic("a `comptime for` goes through fields or variants"),
         }
     }

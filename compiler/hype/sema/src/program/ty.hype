@@ -230,13 +230,13 @@ export struct ParamTy { pub index: usize, pub name: Symbol, pub marks: Marks }
 pub struct Marks { pub closing: Closing, pub sizing: Sizing }
 
 /// Those of a parameter with no mark.
-pub comptime NO_MARKS: Marks = Marks(closing: Closing.Dropped, sizing: Sizing.Sized)
+pub comptime NO_MARKS: Marks = Marks(closing: .Dropped, sizing: .Sized)
 
 impl Marks {
     /// Whether these take every type that `other` do.
     local fn takes_all_of(self: Self, other: Self) -> bool {
-        (self.closing == Closing.MustClose || other.closing == Closing.Dropped) &&
-            (self.sizing == Sizing.Unsized || other.sizing == Sizing.Sized)
+        (self.closing == .MustClose || other.closing == .Dropped) &&
+            (self.sizing == .Unsized || other.sizing == .Sized)
     }
 }
 

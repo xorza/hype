@@ -1,9 +1,8 @@
 //! Files that a person drags from another program over a window: what is asked of the system's `NSDraggingInfo`.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use platform.macos.app_kit.{
     AppKitMethods, NSDragOperationCopy, NSPasteboardTypeFileURL,
     NSPasteboardURLReadingFileURLsOnlyKey,

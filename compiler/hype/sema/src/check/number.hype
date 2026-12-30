@@ -9,14 +9,12 @@ use check.expect.Expect
 use check.fallible.{ABSENT, PRESENT, fallible, variant_of}
 use check.fit.{known, not_known, taken}
 use check.pattern.push_pat
-use hir.{Expr, ExprId, Pat}
+use hir.{Expr, ExprId}
 use program.error.SemaError
-use program.error.check_error.{CheckError, NumberFunction}
-use program.error.lang_error.LangUse
-use program.lang.LangItem
-use program.ty.{Arg, TyId, TyKind, VarKind}
+use program.error.check_error.NumberFunction
+use program.ty.TyId
 use resolve.lang.lang_def
-use syntax.node.{Mutability, NodeId, NodeList}
+use syntax.node.{NodeId, NodeList}
 use syntax.number_type.{NumberType, U32}
 use syntax.token.TokenId
 use value.bin_op.BinOp
@@ -39,17 +37,17 @@ local enum ValueFunction {
 /// The function `name` that a value of `ty` has as a number.
 local fn value_function(checker: &Checker, ty: TyId, name: &Str) -> Option<ValueFunction> {
     let function = match name {
-        "wrapping_add" => ValueFunction.Wrapping(BinOp.AddWrapping),
-        "wrapping_sub" => ValueFunction.Wrapping(BinOp.SubWrapping),
-        "wrapping_mul" => ValueFunction.Wrapping(BinOp.MulWrapping),
-        "count_ones" => ValueFunction.Count(UnOp.CountOnes),
-        "leading_zeros" => ValueFunction.Count(UnOp.LeadingZeros),
-        "trailing_zeros" => ValueFunction.Count(UnOp.TrailingZeros),
-        "sqrt" => ValueFunction.Float(UnOp.Sqrt),
-        "floor" => ValueFunction.Float(UnOp.Floor),
-        "ceil" => ValueFunction.Float(UnOp.Ceil),
-        "trunc" => ValueFunction.Float(UnOp.Trunc),
-        "mul_add" => ValueFunction.MulAdd,
+        "wrapping_add" => ValueFunction.Wrapping(.AddWrapping),
+        "wrapping_sub" => .Wrapping(.SubWrapping),
+        "wrapping_mul" => .Wrapping(.MulWrapping),
+        "count_ones" => .Count(.CountOnes),
+        "leading_zeros" => .Count(.LeadingZeros),
+        "trailing_zeros" => .Count(.TrailingZeros),
+        "sqrt" => .Float(.Sqrt),
+        "floor" => .Float(.Floor),
+        "ceil" => .Float(.Ceil),
+        "trunc" => .Float(.Trunc),
+        "mul_add" => .MulAdd,
         _ => return None,
     }
     let is_of = match function {
@@ -62,9 +60,9 @@ local fn value_function(checker: &Checker, ty: TyId, name: &Str) -> Option<Value
 /// The type a conversion is to, whose function was named.
 fn convert_ty(checker: &Checker, ty: TyId) -> ConvertTy {
     match checker.kind(ty) {
-        .Int(ty) => ConvertTy.Number(NumberType.Int(ty)),
-        .Float(ty) => ConvertTy.Number(NumberType.Float(ty)),
-        .Char => ConvertTy.Char,
+        .Int(ty) => .Number(.Int(ty)),
+        .Float(ty) => .Number(.Float(ty)),
+        .Char => .Char,
         _ => panic("a number type or `char` is named before the dot"),
     }
 }
@@ -74,7 +72,7 @@ fn convert_ty(checker: &Checker, ty: TyId) -> ConvertTy {
 local fn is_integer(checker: &Checker, ty: TyId) -> bool {
     match checker.kind(ty) {
         .Int(..) => true,
-        .Infer(var) => var.kind == VarKind.Int,
+        .Infer(var) => var.kind == .Int,
         _ => false,
     }
 }
@@ -92,16 +90,14 @@ local fn conversion(
     node: NodeId,
 ) -> ExprId {
     let target = convert_ty(checker, to)
-    let value = one_arg(checker, args, Expect.Anything, node) else {
-        return checker.error_expr(node)
-    }
+    let value = one_arg(checker, args, .Anything, node) else { return checker.error_expr(node) }
     let from = checker.ty(value)
     let from = known(checker, from, checker.node(value))
     let is_integer = is_integer(checker, from)
-    let to_number = target == ConvertTy.Number(ConvertTy.Char.number())
+    let to_number = target == .Number(ConvertTy.Char.number())
     let is_taken = match target, checker.kind(from) {
         .Char, _ => is_integer,
-        _, .Char => to_number && function == NumberFunction.From,
+        _, .Char => to_number && function == .From,
         _, _ => is_integer || is_float(checker, from),
     }
     if !is_taken {
@@ -111,9 +107,9 @@ local fn conversion(
             _, .Error => return checker.error_expr(node),
             // Taken where any type is expected.
             _, .NeverTy => return value,
-            .Char, _ => SemaError.Check(CheckError.CharNotOfInteger(ty:, at:)),
-            _, .Char => SemaError.Check(CheckError.ConvertedChar(at)),
-            _, _ => SemaError.Check(CheckError.ConvertedNotNumber(function:, ty:, at:)),
+            .Char, _ => SemaError.Check(.CharNotOfInteger(ty:, at:)),
+            _, .Char => .Check(.ConvertedChar(at)),
+            _, _ => .Check(.ConvertedNotNumber(function:, ty:, at:)),
         }
         checker.names.error(error).drop()
         return checker.error_expr(node)
@@ -128,7 +124,7 @@ local fn conversion(
                     (ty: from, node_of: checker.node(value))
                 }
                 let at = checker.names.at(node_of)
-                checker.names.error(SemaError.Check(CheckError.WrappingFloat(ty:, at:))).drop()
+                checker.names.error(.Check(.WrappingFloat(ty:, at:))).drop()
                 return checker.error_expr(node)
             }
             Conversion.Wrapping
@@ -151,23 +147,23 @@ fn checked(
 ) -> ExprId {
     let target = convert_ty(checker, to)
     let at = checker.names.at(node)
-    let option = lang_def(&mut checker.names, LangItem.OptionTy, LangUse.Checked, at)
+    let option = lang_def(&mut checker.names, .OptionTy, .Checked, at)
     let def = option catch _ { return checker.error_expr(node) }
-    let args = checker.names.program.types.args.intern(&[Arg.Ty(to)])
-    let ty = checker.names.intern(TyKind.Adt(def:, args:))
+    let args = checker.names.program.types.args.intern(&[.Ty(to)])
+    let ty = checker.names.intern(.Adt(def:, args:))
     let option = fallible(checker, ty) else { return checker.error_expr(node) }
     let symbol = checker.names.symbol(name)
-    let binding = checker.made_binding(name, symbol, from, Mutability.Shared)
-    let pat = push_pat(checker, Pat.Binding(binding), from, node)
-    let bound = checker.push(Expr.Let(pat:, value:), checker.unit, node)
+    let binding = checker.made_binding(name, symbol, from, .Shared)
+    let pat = push_pat(checker, .Binding(binding), from, node)
+    let bound = checker.push(.Let(pat:, value:), checker.unit, node)
     let fits = {
-        let value = checker.push(Expr.Binding(binding), from, node)
-        let expr = Expr.Convert(conversion: Conversion.Fits, value:, to: target)
+        let value = checker.push(.Binding(binding), from, node)
+        let expr = Expr.Convert(conversion: .Fits, value:, to: target)
         checker.push(expr, checker.bool_ty, node)
     }
     let exact = {
-        let value = checker.push(Expr.Binding(binding), from, node)
-        let expr = Expr.Convert(conversion: Conversion.Exact, value:, to: target)
+        let value = checker.push(.Binding(binding), from, node)
+        let expr = Expr.Convert(conversion: .Exact, value:, to: target)
         checker.push(expr, to, node)
     }
     let some = variant_of(checker, option, PRESENT, Some(exact), node)
@@ -200,12 +196,12 @@ local fn value_call(
         return checker.error_expr(node)
     }
     let expr = match function {
-        .Wrapping(op) => Expr.Binary(op:, lhs: value, rhs: arg(checker, args, 0, Expect.Ty(ty))),
+        .Wrapping(op) => Expr.Binary(op:, lhs: value, rhs: arg(checker, args, 0, .Ty(ty))),
         .Count(op) => return bit_count(checker, op, value, ty, node),
-        .Float(op) => Expr.Unary(op:, operand: value),
+        .Float(op) => .Unary(op:, operand: value),
         .MulAdd => {
-            let by = arg(checker, args, 0, Expect.Ty(ty))
-            Expr.MulAdd([value, by, arg(checker, args, 1, Expect.Ty(ty))])
+            let by = arg(checker, args, 0, .Ty(ty))
+            Expr.MulAdd([value, by, arg(checker, args, 1, .Ty(ty))])
         },
     }
     checker.push(expr, ty, node)
@@ -223,10 +219,10 @@ fn bit_count(checker: &mut Checker, op: UnOp, value: ExprId, ty: TyId, node: Nod
         _ => panic("an integer has the function"),
     }
     let unsigned = int.unsigned()
-    let bits = convert(checker, Conversion.Wrapping, value, NumberType.Int(unsigned), node)
-    let ty = checker.names.intern(TyKind.Int(unsigned))
-    let count = checker.push(Expr.Unary(op:, operand: bits), ty, node)
-    convert(checker, Conversion.Wrapping, count, NumberType.Int(U32), node)
+    let bits = convert(checker, .Wrapping, value, .Int(unsigned), node)
+    let ty = checker.names.intern(.Int(unsigned))
+    let count = checker.push(.Unary(op:, operand: bits), ty, node)
+    convert(checker, .Wrapping, count, .Int(U32), node)
 }
 
 /// `value` as a number of the type `to`, which it may be already.
@@ -238,8 +234,8 @@ local fn convert(
     node: NodeId,
 ) -> ExprId {
     let ty = checker.names.intern(match to {
-        .Int(ty) => TyKind.Int(ty),
-        .Float(ty) => TyKind.Float(ty),
+        .Int(ty) => .Int(ty),
+        .Float(ty) => .Float(ty),
     })
     if checker.ty(value) == ty {
         return value
@@ -260,9 +256,7 @@ fn has_args(checker: &mut Checker, args: NodeList, expected: usize, node: NodeId
     let is_right = args.len() == expected
     if !is_right {
         let at = checker.names.at(node)
-        checker.names
-            .error(SemaError.Check(CheckError.ArgumentCount(expected:, found: args.len(), at:)))
-            .drop()
+        checker.names.error(.Check(.ArgumentCount(expected:, found: args.len(), at:))).drop()
         arguments_alone(checker, args)
     }
     is_right
@@ -278,7 +272,7 @@ fn arg(checker: &mut Checker, args: NodeList, nth: usize, expect: Expect) -> Exp
 fn is_float(checker: &Checker, ty: TyId) -> bool {
     match checker.kind(ty) {
         .Float(..) => true,
-        .Infer(var) => var.kind == VarKind.Float,
+        .Infer(var) => var.kind == .Float,
         _ => false,
     }
 }

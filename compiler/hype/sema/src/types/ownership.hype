@@ -4,10 +4,7 @@ use collections.id.Run
 use program.{Program, adt}
 use program.adt.{adt_fields, captures}
 use program.def.DefId
-use program.destroys.Destroys
-use program.lang.LangItem
-use program.must_close.MustClose
-use program.ty.{Arg, ArgsId, Closing, Sizing, TyId}
+use program.ty.{ArgsId, TyId}
 use types.solve.solve
 
 /// Whether a value of the type is copied where a place that holds one is given away,
@@ -26,9 +23,9 @@ pub fn is_copy(program: &mut Program, ty: TyId, env: Run) -> bool {
             }
             true
         },
-        .Impl => match program.lang.get(LangItem.Copy) {
+        .Impl => match program.lang.get(.Copy) {
             Some(copy) => {
-                let args = program.types.args.intern(&[Arg.Ty(ty)])
+                let args = program.types.args.intern(&[.Ty(ty)])
                 let goal = program.trait_ref(copy, args)
                 solve(program, goal, env) is Ok(_)
             },
@@ -43,7 +40,7 @@ pub fn is_copy(program: &mut Program, ty: TyId, env: Run) -> bool {
 export fn is_unsized(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .StrTy | .Slice(..) | .Dyn(..) | .Fn(..) => true,
-        .Param(param) => param.marks.sizing == Sizing.Unsized,
+        .Param(param) => param.marks.sizing == .Unsized,
         .Assoc(assoc) => program.traits.unsized_assocs.contains(&assoc.item),
         _ => false,
     }
@@ -62,24 +59,24 @@ local fn copy_rule(program: &Program, ty: TyId) -> CopyRule {
         .Ptr(..) |
         .ExternFn(..) |
         .Infer(..) |
-        .Error => CopyRule.Copied,
+        .Error => .Copied,
         // One whose arguments are not all known is asked of again, as a variable is.
-        .Assoc(..) if program.types.facts(ty).holds_infer => CopyRule.Copied,
+        .Assoc(..) if program.types.facts(ty).holds_infer => .Copied,
         .Ref(mutability:, ..) => match mutability {
-            .Shared => CopyRule.Copied,
-            .Mutable => CopyRule.Moved,
+            .Shared => .Copied,
+            .Mutable => .Moved,
         },
         // A closure is written where a `fn` is taken, and moved there.
-        .StrTy | .Slice(..) | .Dyn(..) | .Fn(..) | .Closure(..) => CopyRule.Moved,
-        .Tuple(fields) => CopyRule.Parts({
+        .StrTy | .Slice(..) | .Dyn(..) | .Fn(..) | .Closure(..) => .Moved,
+        .Tuple(fields) => .Parts({
             let found = program.types.tuples[fields]
                 .iter()
                 .map(|field| field.ty)
                 .collect(program.heap)
             found.move()
         }),
-        .ArrayTy(elem:, ..) => CopyRule.Parts(Vec.from(program.heap, [elem])),
-        .Adt(..) | .Param(..) | .Assoc(..) => CopyRule.Impl,
+        .ArrayTy(elem:, ..) => .Parts(Vec.from(program.heap, [elem])),
+        .Adt(..) | .Param(..) | .Assoc(..) => .Impl,
     }
 }
 
@@ -113,7 +110,7 @@ pub fn needs_drop(program: &Program, ty: TyId) -> bool {
 /// Whether a struct or an enum, `def`, has a destructor of its own: an impl of `Destroy`,
 /// which is of every value of it.
 pub fn has_destructor(program: &Program, def: DefId) -> bool {
-    program.adts.destroys().get(&def) == Some(&Destroys.Own)
+    program.adts.destroys().get(&def) == Some(&.Own)
 }
 
 /// The type arguments of a struct or an enum.
@@ -149,7 +146,7 @@ impl Iterator for TypeArgs {
 /// tuple, an array and a closure may; a type parameter may be any type, and a `fn` by value,
 /// which owns its closure, may hold one.
 pub fn may_destroy(program: &Program, ty: TyId) -> bool {
-    destroys_with(program, ty, Params.AsMarked)
+    destroys_with(program, ty, .AsMarked)
 }
 
 /// [`may_destroy`], with each type parameter taken as `params` says.
@@ -166,7 +163,7 @@ fn destroys_with(program: &Program, ty: TyId, params: Params) -> bool {
         .Closure(..) => destroys_with(program, captures(program, ty), params),
         // Any type may stand behind it, and any may an impl give.
         .Dyn(..) | .Fn(..) | .Assoc(..) => true,
-        .Param(..) => params == Params.AsMarked,
+        .Param(..) => params == .AsMarked,
         .Bool |
         .Char |
         .Int(..) |
@@ -186,13 +183,13 @@ fn destroys_with(program: &Program, ty: TyId, params: Params) -> bool {
 /// does, for whoever moves it to another place.
 pub fn acts_at_end(program: &Program, ty: TyId) -> bool {
     mut seen = Set<DefId>.new(program.heap)
-    acts_with(program, ty, Params.AsMarked, &mut seen)
+    acts_with(program, ty, .AsMarked, &mut seen)
 }
 
 fn acts_with(program: &Program, ty: TyId, params: Params, seen: &mut Set<DefId>) -> bool {
     match program.types[ty] {
         .Adt(def:, args:) => {
-            let own = program.adts.destroys().get(&def) == Some(&Destroys.Own)
+            let own = program.adts.destroys().get(&def) == Some(&.Own)
             let is_of_core = program.sources.core == Some(program.package_of(def))
             if own && !is_of_core {
                 return true
@@ -211,7 +208,7 @@ fn acts_with(program: &Program, ty: TyId, params: Params, seen: &mut Set<DefId>)
             adt
                 .fields(program, fields)
                 .iter()
-                .any(|field| acts_with(program, field.ty, Params.Dropped, seen))
+                .any(|field| acts_with(program, field.ty, .Dropped, seen))
         },
         .Tuple(fields) => program.types.tuples[fields]
             .iter()
@@ -226,7 +223,7 @@ fn acts_with(program: &Program, ty: TyId, params: Params, seen: &mut Set<DefId>)
 /// holds a must-close argument by value, a tuple that holds one, or a type parameter
 /// marked `@must_close`, whose argument may be one.
 pub fn is_must_close(program: &Program, ty: TyId) -> bool {
-    closes(program, ty, Params.AsMarked)
+    closes(program, ty, .AsMarked)
 }
 
 /// [`is_must_close`], with each type parameter taken as `params`
@@ -239,7 +236,7 @@ fn closes(program: &Program, ty: TyId, params: Params) -> bool {
             ),
         .Tuple(fields) =>
             program.types.tuples[fields].iter().any(|field| closes(program, field.ty, params)),
-        .Param(param) => params == Params.AsMarked && param.marks.closing == Closing.MustClose,
+        .Param(param) => params == .AsMarked && param.marks.closing == .MustClose,
         // An array of one is refused where it is written, and no closure captures one, whose captures are not
         // known until its body's end.
         _ => false,
@@ -257,11 +254,8 @@ pub fn find_must_close(program: &mut Program) {
             }
             let fields = adt_fields(program, def) else { continue }
             // A field of a parameter makes the type must-close where its argument is.
-            if adt
-                .fields(program, fields)
-                .iter()
-                .any(|field| closes(program, field.ty, Params.Dropped)) {
-                program.adts.facts_mut().must_close.insert(def, MustClose.Holds).drop()
+            if adt.fields(program, fields).iter().any(|field| closes(program, field.ty, .Dropped)) {
+                program.adts.facts_mut().must_close.insert(def, .Holds).drop()
                 is_changed = true
             }
         }
@@ -286,8 +280,8 @@ pub fn find_destroys(program: &mut Program) {
             if adt
                 .fields(program, fields)
                 .iter()
-                .any(|field| destroys_with(program, field.ty, Params.Dropped)) {
-                program.adts.destroys_mut().insert(def, Destroys.Holds).drop()
+                .any(|field| destroys_with(program, field.ty, .Dropped)) {
+                program.adts.destroys_mut().insert(def, .Holds).drop()
                 is_changed = true
             }
         }
@@ -300,7 +294,7 @@ pub fn find_destroys(program: &mut Program) {
 
 /// Whether the function `def` is a destructor: `Destroy`'s, or an impl's of it.
 pub fn is_destructor(program: &Program, def: DefId) -> bool {
-    let destroy = program.lang.get(LangItem.Destroy) else { return false }
+    let destroy = program.lang.get(.Destroy) else { return false }
     match program.defs[def].parent {
         .Trait(owner) => owner == destroy,
         .Impl(block) => match program.defs.impls[block].header() {

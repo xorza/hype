@@ -1,12 +1,10 @@
 //! The keyboard of a seat.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.target
-use core.target.Os
-use event.Event
 use inbox.{Inbox, ToldKey}
-use keyboard.{Key, KeyPress, KeyState, Modifiers}
+use keyboard.{KeyPress, KeyState, Modifiers}
 use linux.keys.code_of
 use linux.layout.{Layout, Typed}
 use linux.repeat.Repeat
@@ -103,7 +101,7 @@ impl Keyboard {
             self.repeat.stop()
         }
         if self.repeat.take(now_ns) is Some(key) {
-            self.tell(key, KeyState.Repeated, inbox)
+            self.tell(key, .Repeated, inbox)
         }
     }
 
@@ -118,20 +116,20 @@ impl Keyboard {
         match &mut self.layout {
             Some(layout) => {
                 let Typed(press:, text:) = layout.key(number, key_state)
-                events.push_back(Event.Key(window:, press:))
+                events.push_back(.Key(window:, press:))
                 if !text.is_empty() {
-                    events.push_back(Event.Text(window:, text: text.move()))
+                    events.push_back(.Text(window:, text: text.move()))
                 }
             },
             None => {
                 let press = KeyPress(
                     state: key_state,
-                    key: Key.Unknown,
-                    shortcut: Key.Unknown,
+                    key: .Unknown,
+                    shortcut: .Unknown,
                     code: code_of(number),
                     modifiers: Modifiers(),
                 )
-                events.push_back(Event.Key(window:, press:))
+                events.push_back(.Key(window:, press:))
             },
         }
     }

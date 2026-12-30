@@ -1,7 +1,6 @@
 //! The descriptor set by which shaders find every texture and sampler.
 
 use gpu_error.{GpuError, check}
-use pipeline.Compare
 use platform.vulkan
 use platform.vulkan.{
     VkDescriptorImageInfo, VkDescriptorPool, VkDescriptorPoolSize, VkDescriptorSet,
@@ -160,7 +159,7 @@ pub fn sampler_info(options: &SamplerOptions) -> VkSamplerCreateInfo {
         .Repeat => vulkan.VK_SAMPLER_ADDRESS_MODE_REPEAT,
         .Mirror => vulkan.VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT,
     }
-    let compare = options.compare else Compare.Always
+    let compare = options.compare else .Always
     VkSamplerCreateInfo(
         magFilter: filter,
         minFilter: filter,

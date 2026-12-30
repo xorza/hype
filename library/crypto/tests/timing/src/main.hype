@@ -5,7 +5,6 @@ use crypto.aes.gcm.AesGcm
 use crypto.chacha20poly1305.ChaCha20Poly1305
 use crypto.{ecdh, ecdsa, ed25519, hkdf, mlkem, rsa, sha256, sha3, sha512}
 use crypto.hash.Hash
-use crypto.hash_name.HashName
 use crypto.hmac.Hmac
 use marks.{SecretRandom, has_leaked, is_under_valgrind, public, secret, secret_part, told}
 use rsa_key.{RSA_KEY, SECRETS_START}
@@ -24,11 +23,11 @@ fn main{Env, Out}(heap: Heap) {
     by_cipher(heap, &ChaCha20Poly1305.new(&secret(Array.filled(1))))
     by_cipher(heap, &AesGcm.from_128(&secret(Array.filled(1))))
     by_cipher(heap, &AesGcm.from_256(&secret(Array.filled(1))))
-    for curve in &[ecdh.Curve.X25519, ecdh.Curve.P256, ecdh.Curve.P384] {
+    for curve in &[ecdh.Curve.X25519, .P256, .P384] {
         by_agreement(*curve)
     }
-    by_ecdsa(ecdsa.Curve.P256, &secret(Array<u8, 32>.filled(5)))
-    by_ecdsa(ecdsa.Curve.P384, &secret(Array<u8, 48>.filled(5)))
+    by_ecdsa(.P256, &secret(Array<u8, 32>.filled(5)))
+    by_ecdsa(.P384, &secret(Array<u8, 48>.filled(5)))
     by_ed25519()
     by_mlkem()
     by_rsa()
@@ -72,7 +71,7 @@ fn by_cipher<C: Aead>(heap: Heap, cipher: &C) {
 }
 
 fn by_agreement(curve: ecdh.Curve) {
-    let len = if curve == ecdh.Curve.P384 { 48_usize } else { 32 }
+    let len = if curve == .P384 { 48_usize } else { 32 }
     let other = ecdh_key(curve, &Array<u8, 48>.filled(7)[..len])
     let key = ecdh_key(curve, &secret(Array<u8, 48>.filled(5))[..len])
     assert(key.ecdh(other.public_key()) is Some(_))
@@ -87,7 +86,7 @@ fn by_ecdsa(curve: ecdsa.Curve, scalar: &[u8]) {
     let key = ecdsa.PrivateKey.from_bytes(curve, scalar) else {
         panic("the scalar is below the order")
     }
-    key.sign_deterministic(HashName.Sha256, &digest).drop()
+    key.sign_deterministic(.Sha256, &digest).drop()
     with Random = SecretRandom.new() {
         key.sign{Random}(&digest).drop()
         ecdsa.PrivateKey.generate{Random}(curve).drop()
@@ -129,8 +128,6 @@ fn by_rsa() {
     }
     let key = rsa.PrivateKey.from_der(&der) else { panic("the key is one") }
     let digest = Array<u8, 32>.filled(3)
-    assert(key.sign_pkcs1v15(HashName.Sha256, &digest) is Some(_))
-    with Random = SecretRandom.new() {
-        assert(key.sign_pss{Random}(HashName.Sha256, &digest) is Some(_))
-    }
+    assert(key.sign_pkcs1v15(.Sha256, &digest) is Some(_))
+    with Random = SecretRandom.new() { assert(key.sign_pss{Random}(.Sha256, &digest) is Some(_)) }
 }

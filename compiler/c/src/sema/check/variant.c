@@ -51,6 +51,8 @@ Constructor constructor(Checker *c, const Node *n, Type want, Construction use) 
         type = owner_of(c, base);
     } else if (id->kind != N_VARIANT_NAME) {
         return (Constructor){0};
+    } else if (use != PATTERN_CONSTRUCTOR && type.kind == ENUM_TYPE) {
+        type = declared_type(c, record_of(type)->item);
     }
     const Token *token = id->kind == N_NAME ? id->first : token_of(id, R_NAME);
     const char *name = token_text(c->syntax, token);

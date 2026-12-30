@@ -6,7 +6,6 @@ use core.cmp.min
 use core.ptr.dangling
 use core.sync.Atomic
 use core.target
-use core.target.Os
 use tasks.poller.{linux, macos, windows}
 use tasks.source.Source
 use tasks.worker.Worker
@@ -68,7 +67,7 @@ impl Poller {
     }
 
     /// Has it tell of a signal, or no more.
-    @when(target.os == Os.Macos)
+    @when(target.os == .Macos)
     pub unsafe fn hear(self: &Self, signal: i32, is_heard: bool) {
         unsafe { macos.hear(self.system.queue, signal, is_heard) }
     }

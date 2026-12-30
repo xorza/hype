@@ -1,9 +1,9 @@
 //! The releases that a build takes of the packages it asks of repositories.
 
 use load_error.LoadError
-use manifest.choice.{Choice, Chooser, Wanted}
+use manifest.choice.{Choice, Wanted}
 use manifest.choice.conflict.Conflict
-use manifest.choice.roots.{Naming, Roots}
+use manifest.choice.roots.Roots
 use manifest.choice.settled.{Settled, Taken}
 use manifest.dependency.Dependency
 use manifest.package.MANIFEST_FILE
@@ -86,7 +86,7 @@ fn used_folders{Fs}(
         if next >= pinned_count {
             let manifest = graph.whole_manifest(node)
             let shown = graph.nodes[node].folder.shown.as_str()
-            held(heap, root, roots.add_folder(manifest, shown, node, Naming.Dependency))?
+            held(heap, root, roots.add_folder(manifest, shown, node, .Dependency))?
         }
         next += 1
         for one in &asked[node] {
@@ -100,7 +100,7 @@ fn used_folders{Fs}(
     for node in &used {
         for one in &mut asked[*node] {
             if *one is .Folder(need) && replaced_name(graph, &roots, need) is Some(name) {
-                *one = Asked.Name(String.from(heap, name))
+                *one = .Name(String.from(heap, name))
             }
         }
     }
@@ -140,7 +140,7 @@ fn give_needs(
         let node = &mut graph.nodes[nodes[nth]]
         node.needs = release.needs.iter().map(|taken| node_of(*taken)).collect(heap)
         if named.contains(&release.origin.repository) {
-            node.chooser = Chooser.Root
+            node.chooser = .Root
         }
     }
 }
@@ -157,7 +157,7 @@ fn add_pins{Fs}(
     mut paths = Vec<String>.new(heap)
     let from = match workspace {
         Some(workspace) => Stated.Workspace(workspace),
-        None => Stated.Package(root),
+        None => .Package(root),
     }
     let rules = graph.rules() else { return Ok(Vec.new(heap)) }
     for pin in &rules.pins {
@@ -171,7 +171,7 @@ fn add_pins{Fs}(
         let node = graph.reach_from(from, &path)
         graph.require(node)?
         let shown = graph.nodes[node].folder.shown.as_str()
-        held(heap, by, roots.add_folder(graph.whole_manifest(node), shown, node, Naming.Pin))?
+        held(heap, by, roots.add_folder(graph.whole_manifest(node), shown, node, .Pin))?
         nodes.push(node)
     }
     Ok(nodes.move())
@@ -219,8 +219,7 @@ fn named_repositories(
 fn held<T>(heap: Heap, root: &Str, said: Result<T, Conflict>) -> Result<T, LoadError> {
     match said.move() {
         Ok(given) => Ok(given.move()),
-        Err(conflict) =>
-            fail LoadError.Conflict(root: String.from(heap, root), conflict: conflict.move()),
+        Err(conflict) => fail .Conflict(root: String.from(heap, root), conflict: conflict.move()),
     }
 }
 

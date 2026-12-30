@@ -7,7 +7,7 @@ use asked.{
 use checked.{Checked, Reach}
 use documents.Documents
 use drawn.{drawn_colors, drawn_hints}
-use ide.actions.{ActionKind, actions}
+use ide.actions.actions
 use ide.colors.colors
 use ide.hints.hints
 use ide.hover.hover
@@ -90,7 +90,7 @@ impl PickedChanges {
     /// What is checked before they are known, of the document `source`.
     pub fn reach(self: &Self, source: &SourceFile, encoding: Encoding) -> Reach {
         match self {
-            .Rename(at:, ..) => Reach.Uses(offset(source, *at, encoding)),
+            .Rename(at:, ..) => .Uses(offset(source, *at, encoding)),
             .Action(reach:, ..) => *reach,
         }
     }
@@ -103,49 +103,49 @@ impl Asked {
         let what = match method {
             "workspace/symbol" => {
                 let OfSearch(query:) = params(heap, message)?
-                return Ok(Some(Asked.Symbols(query.move())))
+                return Ok(Some(.Symbols(query.move())))
             },
             "textDocument/semanticTokens/full" => {
                 let OfDocument(text_document:) = params(heap, message)?
-                return here(text_document.move(), HereQuestion.Colors)
+                return here(text_document.move(), .Colors)
             },
             "textDocument/inlayHint" => {
                 let OfRange(text_document:, range:) = params(heap, message)?
-                return here(text_document.move(), HereQuestion.Hints(range))
+                return here(text_document.move(), .Hints(range))
             },
             "textDocument/codeAction" => {
                 let OfActions(text_document:, range:, context:) = params(heap, message)?
                 let ActionContext(only:) = context.move()
-                return here(text_document.move(), HereQuestion.Actions(range:, only: only.move()))
+                return here(text_document.move(), .Actions(range:, only: only.move()))
             },
             "codeAction/resolve" => {
                 let PickedAction(title:, kind:, data:) = params(heap, message)?
                 let ActionData(text_document:, range:) = data.move()
                 // Only what writes something missing is held to its file alone.
-                let is_fix = text_of(&kind) == Some(action_kind(ActionKind.Fix))
+                let is_fix = text_of(&kind) == Some(action_kind(.Fix))
                 let reach = if is_fix { Reach.File } else { Reach.Program }
                 let version = text_document.version
                 return changes(
                     text_document.move(),
-                    PickedChanges.Action(range:, title: title.move(), version:, reach:),
+                    .Action(range:, title: title.move(), version:, reach:),
                 )
             },
             "textDocument/rename" => {
                 let OfPlace(text_document:, position: at) = params(heap, message)?
                 let OfRename(new_name: name) = params(heap, message)?
-                return changes(text_document.move(), PickedChanges.Rename(at:, name: name.move()))
+                return changes(text_document.move(), .Rename(at:, name: name.move()))
             },
             "textDocument/completion" => {
                 let OfPlace(text_document:, position: at) = params(heap, message)?
                 let TextDocument(uri: name, ..) = text_document.move()
-                return Ok(Some(Asked.Completion(name: name.move(), at:)))
+                return Ok(Some(.Completion(name: name.move(), at:)))
             },
             "textDocument/hover" => PlaceQuestion.Hover,
-            "textDocument/definition" => PlaceQuestion.Definition,
-            "textDocument/typeDefinition" => PlaceQuestion.TypeDefinition,
-            "textDocument/documentHighlight" => PlaceQuestion.Uses,
-            "textDocument/signatureHelp" => PlaceQuestion.Parameters,
-            "textDocument/prepareRename" => PlaceQuestion.Renamable,
+            "textDocument/definition" => .Definition,
+            "textDocument/typeDefinition" => .TypeDefinition,
+            "textDocument/documentHighlight" => .Uses,
+            "textDocument/signatureHelp" => .Parameters,
+            "textDocument/prepareRename" => .Renamable,
             "textDocument/references" => {
                 let OfReferences(context:) = params(heap, message)?
                 PlaceQuestion.References(context.include_declaration)
@@ -153,7 +153,7 @@ impl Asked {
             _ => return Ok(None),
         }
         let OfPlace(text_document:, position: at) = params(heap, message)?
-        here(text_document.move(), HereQuestion.OfPlace(at:, what: what.move()))
+        here(text_document.move(), .OfPlace(at:, what: what.move()))
     }
 
     /// The document it is of.
@@ -168,13 +168,13 @@ impl Asked {
 
 fn here(document: TextDocument, what: HereQuestion) -> Result<Option<Asked>, Failure> {
     let TextDocument(uri: name, ..) = document.move()
-    Ok(Some(Asked.Here(name: name.move(), what: what.move())))
+    Ok(Some(.Here(name: name.move(), what: what.move())))
 }
 
 fn changes(document: TextDocument, picked: PickedChanges) -> Result<Option<Asked>, Failure> {
     let TextDocument(uri: name, ..) = document.move()
     let asked = AskedChanges(name: name.move(), picked: picked.move(), outdated_count: 0)
-    Ok(Some(Asked.Changes(asked.move())))
+    Ok(Some(.Changes(asked.move())))
 }
 
 /// A `Hover`.
@@ -192,8 +192,8 @@ impl HereQuestion {
     /// What is checked before it is answered, of the document `source`.
     pub fn reach(self: &Self, source: &SourceFile, encoding: Encoding) -> Reach {
         match self {
-            .OfPlace(at:, what: .References(_)) => Reach.Uses(offset(source, *at, encoding)),
-            .Colors | .Hints(..) | .OfPlace(..) | .Actions(..) => Reach.File,
+            .OfPlace(at:, what: .References(_)) => .Uses(offset(source, *at, encoding)),
+            .Colors | .Hints(..) | .OfPlace(..) | .Actions(..) => .File,
         }
     }
 

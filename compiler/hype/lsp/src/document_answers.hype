@@ -9,7 +9,7 @@ use protocol.{fold_kind, symbol_kind}
 use said.{Edit, answer, answer_null, edit}
 use serial.encode.Encode
 use serial.json.value.Json
-use serial.name.{JsonNames, JsonOmit, Spelling}
+use serial.name.{JsonNames, JsonOmit}
 use source.source_file.SourceFile
 
 /// The text in the one style, as the changes that make it.
@@ -61,11 +61,11 @@ pub fn answer_folds(heap: Heap, id: &Json, document: &Document, out: &mut String
 }
 
 @derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 struct FoldingRange { start_line: usize, end_line: usize, @JsonOmit kind: Option<&Str> }
 
 @derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
+@JsonNames(spelling: .Camel)
 struct DocumentSymbol {
     name: &Str,
     kind: u8,

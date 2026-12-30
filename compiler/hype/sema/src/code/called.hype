@@ -5,8 +5,7 @@ use code.reads.{Read, Uses, is_taken_for_another}
 use code.unstated.{OpenNumber, Unstated, unstated}
 use hir.{BindingId, ExprId}
 use program.Program
-use program.def.{DefId, DefKind}
-use program.generic_param.ParamOrigin
+use program.def.DefId
 use program.ty.TyId
 use syntax.node.{Mutability, NodeId}
 use syntax.token.TokenId
@@ -166,7 +165,7 @@ fn argument(code: &Code, of: &Code, nth: usize, node: NodeId, given: ExprId) -> 
     let is_other = |one: ExprId| of.is_given_another(&effects, one, None)
     let is_free = !is_taken_for_another &&
         !read_at.exprs.iter().any(|one| is_other(*one)) &&
-        param.mutability == Mutability.Shared &&
+        param.mutability == .Shared &&
         moved.is_steady() &&
         (moved.is_free() || read_at.exprs.iter().all(|one| of.runs_once(*one))) &&
         (read_at.exprs.is_empty() || read_at.may_be(moved))
@@ -193,7 +192,7 @@ fn argument(code: &Code, of: &Code, nth: usize, node: NodeId, given: ExprId) -> 
 fn meant(code: &Code, node: NodeId, given: ExprId) -> Meant {
     let hir = &code.body.hir
     if hir.tables.nodes[given] != node {
-        return Meant.AsWritten
+        return .AsWritten
     }
     match hir.tables.exprs[given] {
         .Ref(place:, borrow:) if !(code.ast().node(node) is .Unary(op: .Ref | .RefMut, ..)) => {
@@ -203,7 +202,7 @@ fn meant(code: &Code, node: NodeId, given: ExprId) -> Meant {
                 hir.tables.tys[value] == hir.tables.tys[given]
             if is_again { Meant.AsWritten } else { Meant.Lent(borrow.mutability()) }
         },
-        _ => Meant.AsWritten,
+        _ => .AsWritten,
     }
 }
 
@@ -226,7 +225,7 @@ fn leaves(code: &Code) -> bool {
 fn is_generic(program: &Program, def: DefId) -> bool {
     let start = program.defs.generics[def].start()
     let end = program.defs.generics[def].end()
-    (start..end).any(|nth| program.defs.generic_params[nth].origin == ParamOrigin.Written)
+    (start..end).any(|nth| program.defs.generic_params[nth].origin == .Written)
 }
 
 /// Whether a function of a trait is called of a type that a call states. The type may have one of its own by that name.
@@ -238,7 +237,7 @@ fn asks_a_bound(code: &Code) -> bool {
     }
     hir.tables.exprs.ids().any(|expr| match hir.tables.exprs[expr] {
         .Call(callee:, ..) => match program.defs[callee].parent {
-            .Trait(of) => program.defs[of].kind != DefKind.Effect,
+            .Trait(of) => program.defs[of].kind != .Effect,
             _ => false,
         },
         _ => false,

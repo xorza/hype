@@ -404,7 +404,7 @@ impl Driver for VulkanDriver {
         let buffer = buffer_of(commands)
         unsafe {
             (self.commands.vkCmdEndRendering)(buffer)
-            if draws == Draws.InParts {
+            if draws == .InParts {
                 // What the others recorded leaves nothing set for these.
                 recording.set_table(self, buffer)
             }

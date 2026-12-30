@@ -1,11 +1,10 @@
 //! The gamepads that the kernel has, by evdev.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.deque.Deque
 use core.number.Parse
 use core.target
-use core.target.Os
 use event.Event
 use linux.pad_layout.{AXIS_COUNT, Abilities, KEYS_LEN, PadLayout, Raw}
 use linux.pipe.{File, is_later}

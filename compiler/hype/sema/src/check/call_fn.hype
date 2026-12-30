@@ -4,19 +4,13 @@ use check.Checker
 use check.call.{arguments_alone, unnamed_arg}
 use check.closure.{closure_called, closure_position}
 use check.effects.pass_pair
-use check.expect.{Change, Expect}
 use check.fit.{given, known, taken}
 use check.place.{box_get, changeable}
-use hir.{Borrow, Expr, ExprId}
-use program.error.SemaError
-use program.error.check_error.CheckError
-use program.error.effect_error.EffectCallee
-use program.error.place_error.PlaceError
-use program.error.resolve_error.Expected
+use hir.ExprId
 use program.ty.{ClosureTy, TysId}
 use program.used_effect.{effect_of_pair, fn_written_count}
 use resolve.types.reference
-use syntax.node.{Asyncness, Mutability, NodeId, NodeList}
+use syntax.node.{NodeId, NodeList}
 
 /// `f(a, b)`, of `place`, a binding, a field or a value in parentheses, written at
 /// `callee`: a call of a closure, or of the one a `fn` holds, or a `&fn`, a `&mut fn` or a
@@ -40,7 +34,7 @@ local fn call_fn(
             .Ref(pointee:, ..) if checker.kind(pointee) is .Closure(..) | .Ref(..) => pointee,
             _ => break,
         }
-        place = checker.push(Expr.Deref(place), pointee, callee)
+        place = checker.push(.Deref(place), pointee, callee)
         ty = pointee
     }
     match checker.kind(ty) {
@@ -53,7 +47,7 @@ local fn call_fn(
     if checker.kind(ty) is .ExternFn(params:, ret:) {
         if checker.walk.unsafe_depth == 0 {
             let at = checker.names.at(node)
-            checker.names.error(SemaError.Check(CheckError.UnsafePointerCall(at))).drop()
+            checker.names.error(.Check(.UnsafePointerCall(at))).drop()
         }
         let callee = taken(checker, place)
         let mark = checker.walk.stack.len()
@@ -61,7 +55,7 @@ local fn call_fn(
             return checker.error_expr(node)
         }
         let args = checker.take_list(mark)
-        return checker.push(Expr.CallFn(callee:, args:), ret, node)
+        return checker.push(.CallFn(callee:, args:), ret, node)
     }
     let fn_ty = match checker.kind(ty) {
         .Ref(pointee:, ..) => match checker.kind(pointee) {
@@ -73,28 +67,28 @@ local fn call_fn(
     }
     let fn_ty = fn_ty else {
         if ty != checker.error {
-            checker.expected(Expected.Function, callee)
+            checker.expected(.Function, callee)
         }
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }
-    let is_async = fn_ty.head.asyncness == Asyncness.Async
+    let is_async = fn_ty.head.asyncness == .Async
     // A `&fn` is copied and a `&mut fn` lent on; a `fn` is called once, and given away.
     let callee = match checker.kind(ty) {
         .Fn(..) => taken(checker, place),
         // Its run lies in the closure, so there is one at a time.
         .Ref(mutability: .Shared, pointee:) if is_async => if is_boxed {
-            let value = checker.push(Expr.Deref(place), pointee, callee)
-            changeable(checker, value, Change.Run)
-            let ty = reference(&mut checker.names, Mutability.Mutable, pointee)
-            checker.push(Expr.Ref(borrow: Borrow.TwoPhase, place: value), ty, callee)
+            let value = checker.push(.Deref(place), pointee, callee)
+            changeable(checker, value, .Run)
+            let ty = reference(&mut checker.names, .Mutable, pointee)
+            checker.push(.Ref(borrow: .TwoPhase, place: value), ty, callee)
         } else {
             let at = checker.names.at(callee)
-            checker.names.error(SemaError.Place(PlaceError.RunBehindShared(at))).drop()
+            checker.names.error(.Place(.RunBehindShared(at))).drop()
             arguments_alone(checker, args)
             return checker.error_expr(node)
         },
-        _ => given(checker, place, Expect.Ty(ty), Borrow.TwoPhase),
+        _ => given(checker, place, .Ty(ty), .TwoPhase),
     }
     let mark = checker.walk.stack.len()
     if !fn_arguments(checker, fn_ty.params, args, node) {
@@ -105,15 +99,10 @@ local fn call_fn(
         let ty = checker.names.program.types.lists[fn_ty.params][nth]
         let effect_def = effect_of_pair(checker.names.program, ty)
         // What is reported leaves the argument out of a body that is not lowered.
-        let _ = pass_pair(
-            checker,
-            effect_def else { panic("counted as one") },
-            EffectCallee.Fn,
-            node,
-        )
+        let _ = pass_pair(checker, effect_def else { panic("counted as one") }, .Fn, node)
     }
     let args = checker.take_list(mark)
-    checker.push(Expr.CallFn(callee:, args:), fn_ty.ret, node)
+    checker.push(.CallFn(callee:, args:), fn_ty.ret, node)
 }
 
 /// Pushes the arguments of a call at `node` through a value whose type takes `params`: whether they
@@ -122,18 +111,14 @@ fn fn_arguments(checker: &mut Checker, params: TysId, args: NodeList, node: Node
     let count = fn_written_count(checker.names.program, params)
     if args.len() != count {
         let at = checker.names.at(node)
-        checker.names
-            .error(
-                SemaError.Check(CheckError.ArgumentCount(expected: count, found: args.len(), at:)),
-            )
-            .drop()
+        checker.names.error(.Check(.ArgumentCount(expected: count, found: args.len(), at:))).drop()
         arguments_alone(checker, args)
         return false
     }
     for nth in 0..args.len() {
         let (arg:, is_named:) = unnamed_arg(checker, args, nth)
         let param = checker.names.program.types.lists[params][nth]
-        let arg = checker.argument(arg, Expect.Ty(if is_named { checker.error } else { param }))
+        let arg = checker.argument(arg, .Ty(if is_named { checker.error } else { param }))
         checker.walk.stack.push(arg)
     }
     true

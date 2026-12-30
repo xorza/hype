@@ -1,9 +1,8 @@
 //! What is used of Metal 4, by the names of its headers.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use macos.objective_c.{BlockDescriptor, Id, Method, MethodTable, NSRange, ObjectMethods, Selector}
 use macos.quartz_core.LayerMethods
 

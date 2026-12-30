@@ -7,10 +7,9 @@ use program.generic_param.TyDefault
 use program.goal.{Step, self_arg}
 use program.impl_block.{Owner, OwnerRef}
 use program.instance.{Instance, specialized}
-use program.lang.LangItem
-use program.result_source.{NO_SOURCES, ResultOf, is_by_rule}
+use program.result_source.{NO_SOURCES, is_by_rule}
 use program.trait_ref.TraitRef
-use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, NO_THREADS, TyId, TyKind}
+use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, NO_THREADS, TyId}
 use program.used_effect.{effect_of_pair, fn_written_count, is_effect}
 use source.diagnostic.Note
 use syntax.node.TestKind
@@ -19,7 +18,7 @@ use value.{ValueId, ValueText}
 /// A definition by its module's path and its name, as `world.map.load`, a function of a
 /// type with the type's name between them, as `world.map.Tile.new`.
 export fn def_path(program: &Program, def: DefId) -> DefPath {
-    DefPath(program:, def:, naming: Naming.Name)
+    DefPath(program:, def:, naming: .Name)
 }
 
 /// A test as a run names it: `world.map: a row is read`.
@@ -33,19 +32,19 @@ export fn test_name(program: &Program, def: DefId) -> TestName {
 /// path where two names meet alone, as a function's name would tell what else is there; a
 /// number, which no one reads.
 export fn instance_path(program: &Program, instance: Instance) -> InstancePath {
-    InstancePath(program:, instance:, naming: Naming.Symbol)
+    InstancePath(program:, instance:, naming: .Symbol)
 }
 
 /// An instance as an error names it, by its definition's path and its arguments as a program
 /// writes them: `world.map.Grid.new<Tile>`.
 export fn instance_name(program: &Program, instance: Instance) -> InstancePath {
-    InstancePath(program:, instance:, naming: Naming.Name)
+    InstancePath(program:, instance:, naming: .Name)
 }
 
 /// A definition by its name in its module: `load`, and `Tile.new` for a function of a
 /// type.
 pub fn item_name(program: &Program, def: DefId) -> ItemName {
-    ItemName(program:, def:, naming: Naming.Name)
+    ItemName(program:, def:, naming: .Name)
 }
 
 /// The type whose `impl` block of its functions declares a function, where one does.
@@ -66,7 +65,7 @@ pub fn owner_ref(program: &Program, def: DefId) -> Option<OwnerRef> {
 
 /// A trait with its arguments but `Self`, as a program writes it: `` `Mul<Vec2>` ``.
 local fn trait_name(program: &Program, trait_ref: TraitRef) -> String {
-    let of = TraitName(program:, of: trait_ref, naming: Naming.Name)
+    let of = TraitName(program:, of: trait_ref, naming: .Name)
     String.from(program.heap, "`${of}`")
 }
 
@@ -103,23 +102,23 @@ pub fn args_ty(program: &Program, args: ArgsId, nth: usize) -> TyId {
 
 /// The type as a program writes it.
 export fn ty_name(program: &Program, ty: TyId) -> TyName {
-    TyName(program:, ty:, naming: Naming.Name, tail: Tail.Open)
+    TyName(program:, ty:, naming: .Name, tail: .Open)
 }
 
 /// The type as [`ty_name`](ty_name) writes it, with the module's path before the name
 /// of each struct, enum and trait in it: `ids.Id<world.Tile>`. An error names two types that differ by [`TyPair`](TyPair) alone.
 local fn ty_path(program: &Program, ty: TyId) -> TyName {
-    TyName(program:, ty:, naming: Naming.Path, tail: Tail.Open)
+    TyName(program:, ty:, naming: .Path, tail: .Open)
 }
 
 /// The type as the name of an instance has it, by which no two types have one name.
 export fn ty_symbol(program: &Program, ty: TyId) -> TyName {
-    TyName(program:, ty:, naming: Naming.Symbol, tail: Tail.Open)
+    TyName(program:, ty:, naming: .Symbol, tail: .Open)
 }
 
 /// The type as a file may have it, less each last argument that is its parameter's default.
 export fn ty_source(program: &Program, ty: TyId) -> TyName {
-    TyName(program:, ty:, naming: Naming.Source, tail: Tail.Open)
+    TyName(program:, ty:, naming: .Source, tail: .Open)
 }
 
 /// Pushes the struct, enum and trait of each name in the text of [`ty_source`](ty_source). `false` where a program cannot
@@ -185,7 +184,7 @@ fn push_args_defs(program: &Program, args: &[Arg], out: &mut Vec<DefId>) {
 
 /// Generic arguments as a program writes them, `[i32, 4]`: nothing for none.
 pub fn args_text(program: &Program, args: ArgsId) -> ArgsText {
-    ArgsText(program:, args: &program.types.args[args], stated: &[], naming: Naming.Name)
+    ArgsText(program:, args: &program.types.args[args], stated: &[], naming: .Name)
 }
 
 /// A value a body names, as a program writes it.
@@ -201,7 +200,7 @@ pub fn value_text(program: &Program, value: ValueId) -> ValueText {
 /// Whether `ty` is a `Fmt`, what a text with substitutions is.
 pub fn is_fmt(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
-        .Adt(def:, ..) => program.lang.get(LangItem.FmtTy) == Some(def),
+        .Adt(def:, ..) => program.lang.get(.FmtTy) == Some(def),
         _ => false,
     }
 }
@@ -237,7 +236,7 @@ impl Show for DefPath {
     fn show(self: &Self, out: &mut Writer) {
         let module = self.program.defs[self.def].module
         let package = self.program.sources.modules[module].package
-        self.program.package_prefix(package, PathKind.Definition, out)
+        self.program.package_prefix(package, .Definition, out)
         for part in &self.program.paths[self.program.sources.modules[module].path] {
             out.write("${self.program.symbols[*part]}.")
         }
@@ -292,14 +291,14 @@ impl Show for ItemName {
             .Impl(block) => match program.defs.impls[block].header(), owner(program, self.def) {
                 Some(header), _ => {
                     let ty = self_arg(program, header)
-                    let ty = TyName(program:, ty:, naming:, tail: Tail.Open)
+                    let ty = TyName(program:, ty:, naming:, tail: .Open)
                     let of = TraitName(program:, of: header, naming:)
                     out.write("<${ty} as ${of}>.")
                 },
                 None, Some(.Adt(owner) | .Effect(owner)) =>
                     out.write("${&symbols[program.defs[owner].name]}."),
                 None, Some(.Builtin(ty)) =>
-                    out.write("${TyName(program:, ty:, naming:, tail: Tail.Open)}."),
+                    out.write("${TyName(program:, ty:, naming:, tail: .Open)}."),
                 None, Some(.Integer) => out.put("T."),
                 None, Some(.StrTy) => out.put("Str."),
                 None, Some(.Slice) => out.put("[T]."),
@@ -410,7 +409,7 @@ enum Tail {
 impl TyName {
     /// A type in this one, named as this one is.
     fn part(self: &Self, ty: TyId) -> TyPart {
-        self.part_before(ty, Tail.Open)
+        self.part_before(ty, .Open)
     }
 
     fn part_before(self: &Self, ty: TyId, tail: Tail) -> TyPart {
@@ -474,7 +473,7 @@ impl Show for TyName {
             .Dyn(DynTy(def:, args:, stated:, threads:)) => {
                 // One of an effect is both with no mark.
                 let marks = if is_effect(self.program, def) { NO_THREADS } else { threads }
-                let is_apart = self.tail == Tail.OfResult && marks != NO_THREADS
+                let is_apart = self.tail == .OfResult && marks != NO_THREADS
                 out.put(if is_apart { "(dyn " } else { "dyn " })
                 self.def(def, out)
                 mut args = self.args(args)
@@ -508,12 +507,12 @@ impl Show for TyName {
                 let is_unsaid = if result_from is .Settled(_) {
                     let is_given = region_count(program, ret) ==
                         program.types.positions[given].len()
-                    is_given || is_by_rule(program, sources, params, ret, ResultOf.Function)
+                    is_given || is_by_rule(program, sources, params, ret, .Function)
                 } else {
                     named is None
                 }
                 let from = if is_unsaid { &sources[..0] } else { sources }
-                let is_apart = self.tail == Tail.OfResult
+                let is_apart = self.tail == .OfResult
                 out.put(if is_apart { "(" } else { "" })
                 out.put(match asyncness {
                     .Plain => "fn",
@@ -535,8 +534,8 @@ impl Show for TyName {
                     self.part(param).show(out)
                 }
                 out.put(")")
-                if program.types[ret] != TyKind.Unit {
-                    out.write(" -> ${self.part_before(ret, Tail.OfResult)}")
+                if program.types[ret] != .Unit {
+                    out.write(" -> ${self.part_before(ret, .OfResult)}")
                 }
                 if !is_unsaid && from.is_empty() {
                     out.put(" from static")
@@ -566,7 +565,7 @@ impl Show for TyName {
                     out.put(")")
                 }
                 threads.show(out)
-                if self.naming == Naming.Symbol {
+                if self.naming == .Symbol {
                     for (start:, regions:) in &[
                         (start: " given result(", regions: given),
                         (start: " given params(", regions: given_params),
@@ -592,8 +591,8 @@ impl Show for TyName {
                     self.part(params[nth]).show(out)
                 }
                 out.put(")")
-                if self.program.types[ret] != TyKind.Unit {
-                    out.write(" -> ${self.part_before(ret, Tail.OfResult)}")
+                if self.program.types[ret] != .Unit {
+                    out.write(" -> ${self.part_before(ret, .OfResult)}")
                 }
             },
             .Closure(ClosureTy(def:, args:)) => {
@@ -654,7 +653,7 @@ fn stated_count(program: &Program, def: DefId, args: &[Arg]) -> usize {
             .Ty(default: Some(TyDefault(ty: .Done(Ok(ty)), ..)), ..) => ty,
             _ => break,
         }
-        if args[count - 1] != Arg.Ty(default) {
+        if args[count - 1] != .Ty(default) {
             break
         }
         count -= 1

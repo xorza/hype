@@ -250,7 +250,7 @@ impl Codec for ProtocolVersion {
 
 impl TlsListElement for ProtocolVersion {
     fn size_len() -> ListLength {
-        ListLength.NonZeroU8(InvalidMessage.IllegalEmptyList)
+        ListLength.NonZeroU8(.IllegalEmptyList)
     }
 }
 
@@ -302,7 +302,7 @@ impl Codec for CipherSuite {
 /// RFC8446: `CipherSuite cipher_suites<2..2^16-2>;`
 impl TlsListElement for CipherSuite {
     fn size_len() -> ListLength {
-        ListLength.NonZeroU16(InvalidMessage.IllegalEmptyList)
+        ListLength.NonZeroU16(.IllegalEmptyList)
     }
 }
 
@@ -352,7 +352,7 @@ impl Codec for SignatureScheme {
 /// RFC8446: `SignatureScheme supported_signature_algorithms<2..2^16-2>;`
 impl TlsListElement for SignatureScheme {
     fn size_len() -> ListLength {
-        ListLength.NonZeroU16(InvalidMessage.NoSignatureSchemes)
+        ListLength.NonZeroU16(.NoSignatureSchemes)
     }
 }
 

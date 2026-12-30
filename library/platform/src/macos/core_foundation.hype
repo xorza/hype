@@ -1,9 +1,8 @@
 //! What is used of Core Foundation: who is called when a thread's loop waits, and by another thread.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use macos.objective_c.Id
 
 /// What `CFRunLoopObserverCreate` copies.

@@ -75,7 +75,7 @@ impl SourceFile {
     /// `name` is the path as it is shown; nothing here opens it.
     export fn new(heap: Heap, name: String, text: String) -> Result<SourceFile, SourceError> {
         if is_too_large(text.len()) {
-            fail SourceError.TooLarge(text.len())
+            fail .TooLarge(text.len())
         }
         mut line_starts = Vec.from(heap, [0_usize])
         let bytes = text.as_str().as_bytes()

@@ -92,13 +92,13 @@ pub fn verify_signature(
     mut spki = Reader.new(spki_value)
     let algorithm_id_value = der.expect_tag(&mut spki, der.SEQUENCE)?
     let key_value = der.bit_string_with_no_unused_bits(&mut spki)?
-    spki.end(Error.TrailingData)?
+    spki.end(.TrailingData)?
     if signature_alg.public_key_alg_id() != algorithm_id_value {
-        fail Error.UnsupportedSignatureAlgorithmForPublicKey
+        fail .UnsupportedSignatureAlgorithmForPublicKey
     }
 
     if !signature_alg.verify_signature(key_value, msg, signature) {
-        fail Error.InvalidSignatureForPublicKey
+        fail .InvalidSignatureForPublicKey
     }
     Ok(())
 }

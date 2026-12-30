@@ -2,10 +2,9 @@
 
 use build.{Building, vector}
 use halves.Halves
-use inst.{Class, EvenTiming, Op}
+use inst.EvenTiming
 use sema.mir.{Operand, Place}
 use sema.program.instance.InstanceId
-use sema.value.scalar.Scalar
 
 /// Builds a call of `called` where the compiler has instructions for it: whether it does.
 local fn call(b: &mut Building, called: InstanceId, args: &[Operand], dest: Place) -> bool {
@@ -21,21 +20,21 @@ local fn call(b: &mut Building, called: InstanceId, args: &[Operand], dest: Plac
         },
         Some(.HiddenAddress) => {
             let at = b.scalar(args[0]).value
-            let at = b.push(Op.Hidden(at), Class.Word)
-            b.write_scalar(dest, Scalar.Pointer, at)
+            let at = b.push(.Hidden(at), .Word)
+            b.write_scalar(dest, .Pointer, at)
         },
         Some(.SetEvenTiming) => {
             let by = match target.arch {
                 .X86_64 => return false,
                 .Aarch64 => match target.os {
                     .Linux => EvenTiming.Asked,
-                    .Macos => EvenTiming.WithBarrier,
+                    .Macos => .WithBarrier,
                     .Windows => panic("no code is written for Windows on aarch64"),
                 },
             }
             let is_on = b.scalar(args[0]).value
-            let was = b.push(Op.EvenTiming(is_on:, by:), Class.Word)
-            b.write_scalar(dest, Scalar.Bool, was)
+            let was = b.push(.EvenTiming(is_on:, by:), .Word)
+            b.write_scalar(dest, .Bool, was)
         },
     }
     true

@@ -3,7 +3,7 @@
 @when(test) module
 
 use random.Random
-use tasks.idle.{Idle, Look, Standing, Wake, counted}
+use tasks.idle.{Idle, Standing, Wake, counted}
 
 /// What a worker is about to do, in the steps between which another does something.
 @derive(Copy, Eq)
@@ -34,12 +34,11 @@ impl Workers {
     fn wake(self: &mut Self, wake: Wake) {
         match wake {
             .Nobody => { },
-            .Signal(nth) =>
-                assert(self.doing[nth] == Doing.Waiting || self.doing[nth] == Doing.Entered),
+            .Signal(nth) => assert(self.doing[nth] == .Waiting || self.doing[nth] == .Entered),
             .Poller => { },
             .Start(nth) => {
-                assert(self.doing[nth] == Doing.Nothing)
-                self.doing[nth] = Doing.Starting
+                assert(self.doing[nth] == .Nothing)
+                self.doing[nth] = .Starting
             },
         }
     }
@@ -80,8 +79,8 @@ impl Workers {
                     self.wake(wake)
                     Doing.Nothing
                 },
-                1 => Doing.Searching,
-                _ => Doing.Starting,
+                1 => .Searching,
+                _ => .Starting,
             },
             .Running => match Random.below(4_u8) {
                 0 => {
@@ -113,11 +112,11 @@ impl Workers {
                 Doing.Waiting
             },
             .Waiting => match self.idle.look(nth) {
-                .Called => Doing.Leaving,
-                .BySignal => Doing.Waiting,
+                .Called => .Leaving,
+                .BySignal => .Waiting,
                 // A socket has something, in some of the waits.
                 .InPoller => if Random.below(3_u8) == 0 {
-                    assert(self.idle.call(nth) == Wake.Poller)
+                    assert(self.idle.call(nth) == .Poller)
                     self.ready += Random.below(4)
                     Doing.Leaving
                 } else {
@@ -151,7 +150,7 @@ test "a task that is ready is seen, whatever the workers do" fn{Random}(heap: He
     mut standings = Vec<Standing>.new(heap)
     mut doing = Vec<Doing>.new(heap)
     for nth in 0..count {
-        standings.push(Standing.NotStarted)
+        standings.push(.NotStarted)
         doing.push(if nth == 0 { Doing.Running } else { Doing.Nothing })
     }
     let idle = unsafe { Idle.new(standings.as_mut_slice().as_mut_ptr(), count) }
@@ -172,13 +171,13 @@ test "a task that is ready is seen, whatever the workers do" fn{Random}(heap: He
 }
 
 test "a thread that the system refuses is asked for again by the next that calls" {
-    mut standings = [Standing.NotStarted, Standing.NotStarted]
+    mut standings = [Standing.NotStarted, .NotStarted]
     mut idle = unsafe { Idle.new(standings.as_mut_slice().as_mut_ptr(), 2) }
     for _ in 0..3_u8 {
-        assert(idle.call_any() == Wake.Start(1))
+        assert(idle.call_any() == .Start(1))
         // With another task made ready meanwhile.
-        assert(idle.call_any() == Wake.Nobody)
-        assert(idle.not_started(1) == Wake.Nobody)
+        assert(idle.call_any() == .Nobody)
+        assert(idle.not_started(1) == .Nobody)
         assert(idle.started == 1)
         let (settled:, searching:) = counted(&idle)
         assert(settled == 0)
@@ -187,54 +186,54 @@ test "a thread that the system refuses is asked for again by the next that calls
 }
 
 test "the poller goes from one that waits to the next, and the last to come is called first" {
-    mut standings = [Standing.NotStarted, Standing.NotStarted, Standing.NotStarted]
+    mut standings = [Standing.NotStarted, .NotStarted, .NotStarted]
     mut idle = unsafe { Idle.new(standings.as_mut_slice().as_mut_ptr(), 3) }
     for nth in 1..3_usize {
-        assert(idle.call_any() == Wake.Start(nth))
-        assert(idle.found(nth, false) == Wake.Nobody)
+        assert(idle.call_any() == .Start(nth))
+        assert(idle.found(nth, false) == .Nobody)
     }
     for nth in 0..3_usize {
         idle.enter(nth)
     }
-    assert(idle.look(0) == Look.InPoller)
-    assert(idle.look(1) == Look.BySignal)
+    assert(idle.look(0) == .InPoller)
+    assert(idle.look(1) == .BySignal)
     assert(!idle.is_all_settled())
-    assert(idle.look(2) == Look.BySignal)
+    assert(idle.look(2) == .BySignal)
     assert(idle.is_all_settled())
     // From the middle of those that wait, and to no more than it.
-    assert(idle.call(1) == Wake.Signal(1))
-    assert(idle.look(1) == Look.Called)
-    assert(idle.call(1) == Wake.Nobody)
-    assert(idle.call_any() == Wake.Nobody)
+    assert(idle.call(1) == .Signal(1))
+    assert(idle.look(1) == .Called)
+    assert(idle.call(1) == .Nobody)
+    assert(idle.call_any() == .Nobody)
     // For the one that was not called for.
-    assert(idle.found(1, false) == Wake.Signal(2))
-    assert(idle.found(2, true) == Wake.Poller)
+    assert(idle.found(1, false) == .Signal(2))
+    assert(idle.found(2, true) == .Poller)
     assert(!idle.take_poller(2))
-    assert(idle.give_poller(2) == Wake.Nobody)
+    assert(idle.give_poller(2) == .Nobody)
     idle.enter(1)
-    assert(idle.give_poller(0) == Wake.Signal(1))
-    assert(idle.look(1) == Look.InPoller)
-    assert(idle.call(1) == Wake.Poller)
-    assert(idle.give_poller(1) == Wake.Nobody)
+    assert(idle.give_poller(0) == .Signal(1))
+    assert(idle.look(1) == .InPoller)
+    assert(idle.call(1) == .Poller)
+    assert(idle.give_poller(1) == .Nobody)
     assert(idle.take_poller(2))
-    assert(idle.give_poller(2) == Wake.Nobody)
+    assert(idle.give_poller(2) == .Nobody)
 }
 
 test "what one of two that search leaves is not forgotten" {
-    mut standings = Array<Standing, 4>.filled(Standing.NotStarted)
+    mut standings = Array<Standing, 4>.filled(.NotStarted)
     mut idle = unsafe { Idle.new(standings.as_mut_slice().as_mut_ptr(), 4) }
     for nth in 1..4_usize {
-        assert(idle.call_any() == Wake.Start(nth))
-        assert(idle.found(nth, false) == Wake.Nobody)
+        assert(idle.call_any() == .Start(nth))
+        assert(idle.found(nth, false) == .Nobody)
     }
     for nth in 0..4_usize {
         idle.enter(nth)
     }
-    assert(idle.call_any() == Wake.Signal(3))
+    assert(idle.call_any() == .Signal(3))
     // The poller gave it several tasks.
-    assert(idle.call(0) == Wake.Poller)
-    assert(idle.found(0, true) == Wake.Nobody)
+    assert(idle.call(0) == .Poller)
+    assert(idle.found(0, true) == .Nobody)
     // It took one of its own before those came, and knows of no more.
-    assert(idle.found(3, false) == Wake.Signal(2))
-    assert(idle.found(2, false) == Wake.Nobody)
+    assert(idle.found(3, false) == .Signal(2))
+    assert(idle.found(2, false) == .Nobody)
 }

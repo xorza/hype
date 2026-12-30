@@ -13,27 +13,27 @@ struct Case {
     colorterm: &Str = "-",
     no: &Str = "-",
     force: &Str = "-",
-    there: Colors = Colors.Plain,
-    away: Colors = Colors.Plain,
+    there: Colors = .Plain,
+    away: Colors = .Plain,
 }
 
 comptime CASES: &[Case] = &[
-    Case(term: "xterm", there: Colors.Sixteen),
-    Case(term: "xterm-256color", there: Colors.Palette),
-    Case(term: "xterm-direct", there: Colors.All),
-    Case(term: "xterm", colorterm: "truecolor", there: Colors.All),
-    Case(term: "xterm-256color", colorterm: "24bit", there: Colors.All),
-    Case(term: "xterm", colorterm: "yes", there: Colors.Sixteen),
+    Case(term: "xterm", there: .Sixteen),
+    Case(term: "xterm-256color", there: .Palette),
+    Case(term: "xterm-direct", there: .All),
+    Case(term: "xterm", colorterm: "truecolor", there: .All),
+    Case(term: "xterm-256color", colorterm: "24bit", there: .All),
+    Case(term: "xterm", colorterm: "yes", there: .Sixteen),
     // A shell inside an editor has the editor's `COLORTERM`.
     Case(term: "dumb", colorterm: "truecolor"),
     Case(),
     Case(term: "xterm", colorterm: "truecolor", no: "1"),
     Case(term: "xterm", no: "1", force: "1"),
-    Case(term: "xterm", no: "", there: Colors.Sixteen),
+    Case(term: "xterm", no: "", there: .Sixteen),
     Case(term: "xterm", no: "?"),
-    Case(term: "xterm-256color", force: "1", there: Colors.Palette, away: Colors.Palette),
-    Case(term: "dumb", force: "1", there: Colors.Sixteen, away: Colors.Sixteen),
-    Case(force: "1", there: Colors.Sixteen, away: Colors.Sixteen),
+    Case(term: "xterm-256color", force: "1", there: .Palette, away: .Palette),
+    Case(term: "dumb", force: "1", there: .Sixteen, away: .Sixteen),
+    Case(force: "1", there: .Sixteen, away: .Sixteen),
 ]
 
 /// The variables of a case, by its number.
@@ -69,10 +69,10 @@ test "the variables tell of the colors" {
     for nth in 0..CASES.len() {
         let case = CASES[nth]
         with Env = Variables(nth:) {
-            assert(Colors.of(true, Colors.Plain) == case.there)
-            assert(Colors.of(false, Colors.Plain) == case.away)
+            assert(Colors.of(true, .Plain) == case.there)
+            assert(Colors.of(false, .Plain) == case.away)
             if case.term == "-" && case.no == "-" {
-                assert(Colors.of(true, Colors.All) == Colors.All)
+                assert(Colors.of(true, .All) == .All)
             }
         }
     }

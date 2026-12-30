@@ -13,7 +13,7 @@ use mir.lowered.{Given, Implementation}
 use program.Program
 use program.def.DefId
 use program.error.SemaError
-use program.error.effect_error.{EffectError, EffectHeld}
+use program.error.effect_error.EffectHeld
 use program.ty.{DynTy, TyId, TyKind}
 use program.used_effect.{is_effect, is_shared_effect, operation_of, written_generic_count}
 use types.effect_holds.any_held
@@ -79,15 +79,14 @@ local fn check_effects(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaErr
     let origins = origins(borrowck, heap)
     for (effect_def:, place:, at:) in operations.move() {
         let TypedPlace(regions:, ..) = borrowck.place(place)
-        if held(borrowck, heap, &sources, &origins, regions, Refused.One(effect_def)) is
-                Some(held) {
+        if held(borrowck, heap, &sources, &origins, regions, .One(effect_def)) is Some(held) {
             let at = borrowck.of.location(borrowck.of.mir.node_of(at))
-            errors.push(SemaError.Effect(EffectError.OperationReached(effect_def:, held:, at:)))
+            errors.push(.Effect(.OperationReached(effect_def:, held:, at:)))
         }
     }
     for Implementation(effect_def:, local:, node:) in implementations.move() {
         let regions = borrowck.solved.regions.of_local(local)
-        let held = match held(borrowck, heap, &sources, &origins, regions, Refused.Any) {
+        let held = match held(borrowck, heap, &sources, &origins, regions, .Any) {
             Some(found) => Some(found),
             None => {
                 let ty = mir.locals[local].ty
@@ -96,9 +95,7 @@ local fn check_effects(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaErr
         }
         if held is Some(held) {
             let at = borrowck.of.location(node)
-            errors.push(
-                SemaError.Effect(EffectError.ImplementationReaches(effect_def:, held:, at:)),
-            )
+            errors.push(.Effect(.ImplementationReaches(effect_def:, held:, at:)))
         }
     }
 }
@@ -125,13 +122,13 @@ fn origins(borrowck: &Borrowck, heap: Heap) -> Vec<Origin> {
                 if !may_reach(program, ty) {
                     continue
                 }
-                OriginOf.Unknown(EffectHeld.Unknown(name))
+                OriginOf.Unknown(.Unknown(name))
             },
         }
         origins.push(Origin(regions:, held:))
     }
     for regions in hidden_params(borrowck, heap) {
-        origins.push(Origin(regions:, held: OriginOf.Unknown(EffectHeld.Param)))
+        origins.push(Origin(regions:, held: .Unknown(.Param)))
     }
     origins
 }
@@ -182,18 +179,18 @@ fn held(
                     }
                     EffectHeld.Used
                 },
-                .Any => EffectHeld.Used,
+                .Any => .Used,
             },
             .Unknown(held) => held,
         }
         // The one that is known says the most.
-        if found is Some(_) && held != EffectHeld.Used {
+        if found is Some(_) && held != .Used {
             continue
         }
         let from = regions.listed(origin.regions)
         if from.iter().any(|region| sources.contains(*region)) {
             found = Some(held)
-            if held == EffectHeld.Used {
+            if held == .Used {
                 break
             }
         }

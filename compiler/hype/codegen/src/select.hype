@@ -2,19 +2,17 @@ use any_reg.{AnyReg, kind_of}
 use arguments.{ArgLoc, Arguments}
 use collections.id.Run
 use core.cmp.max
-use ir.c_rules.Way
 use ir.function.{BlockId, ENTRY, Function, OWN}
-use ir.inst.{Access, Address, Callee, Class, Op, Operands, Scaled, ValueId}
+use ir.inst.{Access, Address, Callee, Op, Operands, Scaled, ValueId}
 use ir.leaves.Leaves
 use ir.live.has_effect
 use ir.simplify.constant
 use machine.Machine
-use needs.{Loaded, Need, Needs}
+use needs.{Loaded, Needs}
 use registers.Registers
 use sema.program.Program
 use sema.program.ty.TyId
 use sema.types.layouts.repr
-use sema.value.scalar.Repr
 use syntax.node.Linkage
 
 /// The instructions of a function as a machine takes them: which are still needed, each with what it
@@ -67,7 +65,7 @@ pub struct Target { pub program: &Program, pub registers: &Registers, pub linkag
 impl Selected {
     pub fn new(heap: Heap) -> Self {
         Selected(
-            linkage: Linkage.Own,
+            linkage: .Own,
             insts: Vec.new(heap),
             needs: Vec.new(heap),
             ends: Vec.new(heap),
@@ -189,7 +187,7 @@ impl Selected {
         let needs = match end {
             .Branch(test:, ..) => {
                 let insts = function.blocks[block].insts
-                self.pair(machine, function, Op.Compare(test), insts.start(), insts.end())
+                self.pair(machine, function, .Compare(test), insts.start(), insts.end())
             },
             .Return(values) => {
                 let start = self.passes.len()
@@ -250,11 +248,11 @@ impl Selected {
         match function.insts[value].op {
             .Load(access:, from:) => {
                 let from = self.address(machine, function, access, from)
-                self.insts[value.index()] = Instruction.new(Op.Load(access:, from:))
+                self.insts[value.index()] = Instruction.new(.Load(access:, from:))
             },
             .Store(access:, to:, value: stored) => {
                 let to = self.address(machine, function, access, to)
-                self.insts[value.index()] = Instruction.new(Op.Store(access:, to:, value: stored))
+                self.insts[value.index()] = Instruction.new(.Store(access:, to:, value: stored))
             },
             _ => { },
         }
@@ -272,7 +270,7 @@ impl Selected {
                 self.arguments(target, function, callee, args)
                 mut needs = self.passed_from(start)
                 if callee is .Slot(..) | .Pointer(..) {
-                    needs.operands[0] = Need.In(registers.table)
+                    needs.operands[0] = .In(registers.table)
                 }
                 // The last call before a stop does not return, so it loses nothing that is read.
                 let ending = function.blocks[block]
@@ -371,7 +369,7 @@ impl Selected {
                     registers.float_results[floats - 1]
                 },
             }
-            self.passes.push(Pass(value: *value, to: ArgLoc.Reg(to)))
+            self.passes.push(Pass(value: *value, to: .Reg(to)))
         }
     }
 
@@ -386,18 +384,18 @@ impl Selected {
         let Target(program:, registers:, ..) = target
         mut arguments = Arguments.of(&registers.external)
         self.to_c.clear()
-        if self.leaves.passed(program, Linkage.Extern, Way.Returned, ret) is .ByAddress {
+        if self.leaves.passed(program, .Extern, .Returned, ret) is .ByAddress {
             self.to_c.push(match registers.result_address {
-                Some(reg) => ArgLoc.Reg(reg),
-                None => arguments.next(Class.Word, 8),
+                Some(reg) => .Reg(reg),
+                None => arguments.next(.Word, 8),
             })
         }
         for param in params {
-            match self.leaves.passed(program, Linkage.Extern, Way.Given, *param) {
-                .ByAddress => self.to_c.push(arguments.next(Class.Word, 8)),
+            match self.leaves.passed(program, .Extern, .Given, *param) {
+                .ByAddress => self.to_c.push(arguments.next(.Word, 8)),
                 .Apart(parts) => {
                     let parts = &self.leaves.list[parts.start()..parts.end()]
-                    if repr(program, *param) == Repr.Aggregate {
+                    if repr(program, *param) == .Aggregate {
                         arguments.next_struct(parts, &mut self.to_c)
                         continue
                     }
@@ -442,7 +440,7 @@ impl Selected {
                     let (loc:, also:) = arguments.next_variadic(class)
                     self.passes.push(Pass(value: *value, to: loc))
                     if also is Some(also) {
-                        self.passes.push(Pass(value: *value, to: ArgLoc.Reg(also)))
+                        self.passes.push(Pass(value: *value, to: .Reg(also)))
                     }
                 }
                 size = arguments.stack_size

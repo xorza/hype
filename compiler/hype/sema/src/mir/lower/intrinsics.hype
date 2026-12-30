@@ -5,13 +5,13 @@ use hir.ExprId
 use manifest.library.Library
 use manifest.package.MANIFEST_FILE
 use manifest.source_folder.{EXTENSION, FOLDER}
-use mir.{Measure, Operand, Place, Projection, Rvalue, Step}
+use mir.{Measure, Operand, Place, Rvalue}
 use mir.lower.Lowerer
 use mir.lower.operands.data_place
 use mir.lower.scopes.temp
 use program.Program
 use program.intrinsic.Intrinsic
-use program.ty.{Arg, ArgsId, TyId, TyKind}
+use program.ty.{Arg, ArgsId, TyId}
 use syntax.node.NodeId
 use target.platform.Target
 use types.ownership.is_unsized
@@ -25,10 +25,10 @@ fn in_place(lowerer: &mut Lowerer, operand: Operand, node: NodeId) -> Place {
                 .Text(..) | .Param(ty: .Text, ..) => { },
                 _ => panic("the one constant that is a reference is a text's"),
             }
-            let pointee = lowerer.program.types.intern(TyKind.StrTy)
+            let pointee = lowerer.program.types.intern(.StrTy)
             let ty = lowerer.lent_ty(pointee)
             let place = temp(lowerer, ty, node)
-            lowerer.builder.push(place, Rvalue.Use(operand), node)
+            lowerer.builder.push(place, .Use(operand), node)
             place
         },
     }
@@ -37,7 +37,7 @@ fn in_place(lowerer: &mut Lowerer, operand: Operand, node: NodeId) -> Place {
 /// The place the reference or the pointer an operand reads refers to.
 local fn behind(lowerer: &mut Lowerer, operand: Operand, node: NodeId) -> Place {
     let reference = in_place(lowerer, operand, node)
-    lowerer.builder.part(reference, Projection.Deref)
+    lowerer.builder.part(reference, .Deref)
 }
 
 /// What the first argument of the intrinsic that `call` is refers to, the operand on the stack at
@@ -64,7 +64,7 @@ local fn lower_intrinsic(
     if intrinsic is .TargetOs | .TargetArch {
         return target_of(lowerer, intrinsic, lowerer.ty(call))
     }
-    if intrinsic == Intrinsic.LibraryFiles {
+    if intrinsic == .LibraryFiles {
         let files = library_files(lowerer.program)
         let ty = lowerer.ty(call)
         let program = &mut *lowerer.program
@@ -75,18 +75,18 @@ local fn lower_intrinsic(
             ty,
             &files,
         )
-        let data = data_place(lowerer, Rvalue.Lend(files), ty, lowerer.hir.tables.nodes[call])
-        return Rvalue.Use(Operand.Copy(data))
+        let data = data_place(lowerer, .Lend(files), ty, lowerer.hir.tables.nodes[call])
+        return .Use(.Copy(data))
     }
     // The bytes at the place, whatever its type: `Operand::Copy`, as rustc lowers
     // `ptr::read`.
-    if intrinsic == Intrinsic.Read {
+    if intrinsic == .Read {
         let from = behind_first(lowerer, mark, call)
-        return Rvalue.Use(Operand.Copy(from))
+        return .Use(.Copy(from))
     }
-    if intrinsic == Intrinsic.Len {
+    if intrinsic == .Len {
         let of = behind_first(lowerer, mark, call)
-        return Rvalue.Len(of)
+        return .Len(of)
     }
     let args = &lowerer.operand_stack[mark..]
     match intrinsic {
@@ -94,7 +94,7 @@ local fn lower_intrinsic(
             let ty = ty_arg(lowerer.program.types.args[generics][0])
             let measure = match intrinsic {
                 .SizeOf | .SizeOfValue => Measure.Size,
-                _ => Measure.Align,
+                _ => .Align,
             }
             // A value whose type states its size is as large as any other of it.
             if args.len() == 0 || !is_unsized(lowerer.program, ty) {
@@ -103,25 +103,25 @@ local fn lower_intrinsic(
                 Rvalue.MeasureOf(measure:, pointer: args[0], ty:)
             }
         },
-        .Add | .Sub => Rvalue.Offset(
+        .Add | .Sub => .Offset(
             step: match intrinsic {
-                .Add => Step.Forward,
-                _ => Step.Back,
+                .Add => .Forward,
+                _ => .Back,
             },
             pointer: args[0],
             count: args[1],
         ),
-        .Cast | .CastMut => Rvalue.Cast(args[0]),
+        .Cast | .CastMut => .Cast(args[0]),
         .AsPtr | .AsMutPtr | .AsBytes | .FromBytes => {
             let reference = lowerer.operand_stack[mark]
             let reference = in_place(lowerer, reference, lowerer.hir.tables.nodes[call])
-            Rvalue.Cast(Operand.Copy(reference))
+            Rvalue.Cast(.Copy(reference))
         },
-        .FromParts | .FromPartsMut => Rvalue.Parts(pointer: args[0], len: args[1]),
-        .OffsetFrom => Rvalue.Distance(pointer: args[0], origin: args[1]),
-        .Address => Rvalue.Address(args[0]),
-        .FromAddress => Rvalue.FromAddress(args[0]),
-        .Filled => Rvalue.Repeat(ty: lowerer.ty(call), value: args[0]),
+        .FromParts | .FromPartsMut => .Parts(pointer: args[0], len: args[1]),
+        .OffsetFrom => .Distance(pointer: args[0], origin: args[1]),
+        .Address => .Address(args[0]),
+        .FromAddress => .FromAddress(args[0]),
+        .Filled => .Repeat(ty: lowerer.ty(call), value: args[0]),
         .TargetOs | .TargetArch | .Read | .Write | .Forget | .Len | .LibraryFiles => unreachable(),
         .OutOfMemory | .Unreachable | .NotImplemented | .Panic | .Assert | .PanicEnd =>
             panic("what may panic ends its block"),
@@ -156,7 +156,7 @@ local fn lower_intrinsic(
 /// `ty`: the variant of the position the compiler's has, as the shapes hold them in one order.
 fn target_of(lowerer: &mut Lowerer, asked: Intrinsic, ty: TyId) -> Rvalue {
     let Target(arch:, os:, ..) = lowerer.program.target
-    let is_os = asked == Intrinsic.TargetOs
+    let is_os = asked == .TargetOs
     let variant = if is_os { os.variant_index() } else { arch.variant_index() }
     Rvalue.Variant(ty:, variant:, fields: lowerer.builder.operands.push(&[]))
 }
@@ -173,7 +173,7 @@ local fn ty_arg(arg: Arg) -> TyId {
 fn library_files(program: &Program) -> Vec<String> {
     let heap = program.heap
     mut files = Vec<String>.new(heap)
-    for library in &[Library.Core, Library.Std] {
+    for library in &[Library.Core, .Std] {
         let package = program.sources.library(*library) else { continue }
         let package = &program.sources.packages[package]
         let folder = library.label()

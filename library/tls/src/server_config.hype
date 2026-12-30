@@ -9,7 +9,7 @@ use core.mem.wipe
 use enums.{ProtocolVersion, SignatureScheme}
 use msgs.codec.Codec
 use msgs.persist.ServerSessionValue
-use server_name.{DnsName, ServerName}
+use server_name.DnsName
 use std.clock.Clock
 use std.random.Random
 use ticketer.TicketRotator
@@ -45,7 +45,7 @@ impl ServerConfig {
             certified: Vec.from(heap, [certified.move()]),
             client_auth: None,
             ticketer: TicketRotator.new(),
-            highest: ProtocolVersion.Tls13,
+            highest: .Tls13,
         )
     }
 
@@ -94,7 +94,7 @@ impl ServerConfig {
             Some(chain) =>
                 client_auth.authorities.verify_client(heap, chain, Clock.time()) is Ok(_),
             // It is of before certificates were asked for.
-            None => client_auth.need != ClientCertificate.Required,
+            None => client_auth.need != .Required,
         }
     }
 
@@ -120,5 +120,5 @@ fn is_for(certified: &CertifiedKey, name: Option<&Str>) -> bool {
     let name = name else { return true }
     let name = DnsName.parse(name) else { return false }
     let cert = EndEntityCert.from_der(&certified.cert[0].bytes) catch _ { return false }
-    cert.verify_is_valid_for_subject_name(ServerName.DnsName(name)) is Ok(_)
+    cert.verify_is_valid_for_subject_name(.DnsName(name)) is Ok(_)
 }

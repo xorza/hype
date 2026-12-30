@@ -19,8 +19,7 @@ use program.Program
 use program.adt_region.region_count
 use program.def.DefId
 use program.error.SemaError
-use program.error.effect_error.EffectError
-use program.ty.{Arg, FnTy, TyId}
+use program.ty.{FnTy, TyId}
 use program.used_effect.{
     effect_of_pair, effects_of_impl, fn_written_count, is_shared_effect, operation_of,
     written_count,
@@ -132,7 +131,7 @@ local fn check_withs(
             }
             let user = borrowck.of.body.def
             let at = borrowck.of.location(node)
-            errors.push(SemaError.Effect(EffectError.AskedOutside(effect_def:, name:, user:, at:)))
+            errors.push(.Effect(.AskedOutside(effect_def:, name:, user:, at:)))
         }
         return Vec.new(heap)
     }
@@ -241,7 +240,7 @@ fn implementations_asking(borrowck: &Borrowck, heap: Heap, asks: &mut Vec<Ask>) 
         if program.types[implementation] is .Dyn(..) {
             asked.push(*effect_def)
         } else {
-            let of = |ty: TyId| match_impl(program, *effect_def, &[Arg.Ty(ty)])
+            let of = |ty: TyId| match_impl(program, *effect_def, &[.Ty(ty)])
             let found = match of(implementation) {
                 Some(found) => Some(found.move()),
                 None => of(ty),
@@ -288,12 +287,10 @@ fn closures_asking(
             let (ty:, closure:) = match mir.statements(block)[statement] {
                 .Assign(place:, value: .Aggregate(ty:, ..)) =>
                     (ty:, closure: ClosureAt.Made(place)),
-                .Assign(place:, value: .Erase(operand: .Copy(from) | .Move(from), ..)) => (
-                    ty: program.pointee(mir.place_ty(program, from)),
-                    closure: ClosureAt.Taken(place),
-                ),
+                .Assign(place:, value: .Erase(operand: .Copy(from) | .Move(from), ..)) =>
+                    (ty: program.pointee(mir.place_ty(program, from)), closure: .Taken(place)),
                 .Assign(place:, value: .Own(place: from, ..)) =>
-                    (ty: mir.place_ty(program, from), closure: ClosureAt.Taken(place)),
+                    (ty: mir.place_ty(program, from), closure: .Taken(place)),
                 _ => continue,
             }
             let def = match program.types[ty] {
@@ -333,7 +330,7 @@ fn closure_asking(
                 Some(given) => regions = given.move(),
                 None => {
                     let at = borrowck.of.location(node)
-                    let error = SemaError.Effect(EffectError.AskedOfCaller(effect_def:, name:, at:))
+                    let error = SemaError.Effect(.AskedOfCaller(effect_def:, name:, at:))
                     // One closure may be taken as a `fn` twice.
                     if !errors.contains(&error) {
                         errors.push(error)
@@ -369,7 +366,7 @@ fn given_to_closure(
             _ => continue,
         }
         let args = mir.operands(args)
-        if args[0] != Operand.Copy(place) && args[0] != Operand.Move(place) {
+        if args[0] != .Copy(place) && args[0] != .Move(place) {
             continue
         }
         is_called = true
@@ -431,7 +428,7 @@ fn askers(
         }
     }
     if ask.of_param {
-        found.push(AskedOf.Param)
+        found.push(.Param)
     }
     found
 }
@@ -454,7 +451,7 @@ fn outside(borrowck: &Borrowck, heap: Heap, effect_def: DefId) -> Outside {
                 let region = hold.region else { continue }
                 let of = match hold.of {
                     Some(of) => AskedOf.Captured(of),
-                    None => AskedOf.Param,
+                    None => .Param,
                 }
                 origins.push((region: borrowck.solved.regions.nth(regions, first + region), of:))
             }
@@ -469,7 +466,7 @@ fn outside(borrowck: &Borrowck, heap: Heap, effect_def: DefId) -> Outside {
                     }
                     AskedOf.Given(position: before + of, name: name.text())
                 },
-                None => AskedOf.Param,
+                None => .Param,
             }
             origins.push((region: borrowck.solved.regions.nth(regions, region), of:))
         }
@@ -479,15 +476,15 @@ fn outside(borrowck: &Borrowck, heap: Heap, effect_def: DefId) -> Outside {
     for loan in &borrowck.solved.loans {
         let of_loan = holds.of(mir.place_ty(program, loan.place))
         if of_loan.iter().any(|hold| hold.region is None) {
-            origins.push((region: loan.region, of: AskedOf.Param))
+            origins.push((region: loan.region, of: .Param))
         }
     }
     for (region:, ..) in &borrowck.solved.params {
-        origins.push((region: *region, of: AskedOf.Param))
+        origins.push((region: *region, of: .Param))
     }
     for regions in hidden_params(borrowck, heap) {
         for region in borrowck.solved.regions.listed(regions) {
-            origins.push((region: *region, of: AskedOf.Param))
+            origins.push((region: *region, of: .Param))
         }
     }
     mut holders = BitSet<Local>.new(heap, mir.locals.len())

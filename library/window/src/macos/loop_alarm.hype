@@ -1,9 +1,8 @@
 //! What another thread raises, by a source of the first thread's loop, which has the program told in the loops of AppKit too.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use platform.macos.core_foundation.{
     CFRelease, CFRunLoopAddSource, CFRunLoopGetMain, CFRunLoopSourceContext, CFRunLoopSourceCreate,
     CFRunLoopSourceInvalidate, CFRunLoopSourceSignal, CFRunLoopWakeUp, kCFRunLoopCommonModes,

@@ -1,10 +1,9 @@
 //! What one thread records: the encoders of Metal, one after another, and what the next one has to wait for.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use commands.Targets
 use core.{mem, target}
-use core.target.Os
 use driver.{CommandsHandle, PassPart, RecorderHandles}
 use gpu_error.GpuError
 use metal.indirect_draws.IndirectDraws
@@ -80,7 +79,7 @@ pub fn new_recorder(driver: &MetalDriver) -> Result<RecorderHandles, GpuError> {
         if allocator.number == 0 || arguments.number == 0 {
             objc_release(allocator)
             objc_release(arguments)
-            fail GpuError.OutOfMemory
+            fail .OutOfMemory
         }
         let descriptor = methods.object.of(class("MTL4RenderPassDescriptor\0"))
         mut targets = PassTargets(descriptor:, colors: Array.filled(Id()), depth: Id())
@@ -106,7 +105,7 @@ pub fn new_recorder(driver: &MetalDriver) -> Result<RecorderHandles, GpuError> {
                 order: Vec.new(driver.heap),
                 open: None,
                 builds: Vec.new(driver.heap),
-                encoder: Encoder.Closed,
+                encoder: .Closed,
                 is_waiting: false,
                 has_waited: false,
                 targets: targets.move(),
@@ -187,7 +186,7 @@ impl MetalCommands {
                     })
                     let set = commands.setArgumentTable_
                     (set.call)(encoder, set.name, self.arguments)
-                    self.encoder = Encoder.Compute(encoder)
+                    self.encoder = .Compute(encoder)
                     self.has_waited = false
                     if self.is_waiting {
                         self.wait_for_earlier(driver, encoder)
@@ -232,7 +231,7 @@ impl MetalCommands {
             },
             None => end - 1,
         }
-        self.order.push(Step.Builds(start:, end:))
+        self.order.push(.Builds(start:, end:))
     }
 
     fn forget_builds(self: &mut Self) {
@@ -295,10 +294,10 @@ impl MetalCommands {
                 objc_retain((new.call)(buffer, new.name, descriptor, options))
             })
             if encoder.number == 0 {
-                self.fail_by(GpuError.OutOfMemory)
+                self.fail_by(.OutOfMemory)
                 return
             }
-            self.encoder = Encoder.Pass(encoder)
+            self.encoder = .Pass(encoder)
             self.has_waited = false
             if self.is_waiting {
                 self.wait_for_earlier(driver, encoder)
@@ -333,7 +332,7 @@ impl MetalCommands {
             }
             self.end_encoder(driver)
             if self.indirect.finish(driver) is Some(before) {
-                self.order.insert(self.pass_at, Step.Commands(before))
+                self.order.insert(self.pass_at, .Commands(before))
             }
             self.forget_targets(driver)
         }
@@ -342,7 +341,7 @@ impl MetalCommands {
     /// Has the commands of `part` run after those of the parts before it.
     pub unsafe fn run_part(self: &mut Self, part: &mut MetalCommands) {
         if part.indirect.take_finished() is Some(before) {
-            self.order.insert(self.pass_at, Step.Commands(before))
+            self.order.insert(self.pass_at, .Commands(before))
             self.pass_at += 1
         }
         for step in &part.order {
@@ -383,7 +382,7 @@ impl MetalCommands {
             let new = driver.methods.device.newCommandBuffer
             let buffer = unsafe { (new.call)(driver.device, new.name) }
             if buffer.number == 0 {
-                self.fail_by(GpuError.OutOfMemory)
+                self.fail_by(.OutOfMemory)
                 return None
             }
             self.buffers.push(buffer)
@@ -392,7 +391,7 @@ impl MetalCommands {
         self.used += 1
         let begin = driver.methods.commands.beginCommandBufferWithAllocator_
         unsafe { (begin.call)(buffer, begin.name, self.allocator) }
-        self.order.push(Step.Commands(buffer))
+        self.order.push(.Commands(buffer))
         self.open = Some(buffer)
         Some(buffer)
     }
@@ -419,7 +418,7 @@ impl MetalCommands {
             (end.call)(encoder, end.name)
             objc_release(encoder)
         }
-        self.encoder = Encoder.Closed
+        self.encoder = .Closed
     }
 
     /// Has `encoder` and all after it wait for all encoders before it, in what was submitted before too.

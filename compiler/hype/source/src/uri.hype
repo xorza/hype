@@ -3,7 +3,6 @@
 use core.target
 use core.target.Os
 use std.percent
-use std.percent.Keep
 
 /// The URI of the file at `path`, a path from the root: one for each path, whichever way an editor
 /// would escape it.
@@ -20,29 +19,29 @@ comptime SCHEME: &Str = "file://"
 
 fn of_path_on(os: &Os, heap: Heap, path: &Str) -> String {
     mut uri = String.from(heap, SCHEME)
-    if *os != Os.Windows {
-        uri.append("${percent.of(path, Keep.Slashes)}")
+    if *os != .Windows {
+        uri.append("${percent.of(path, .Slashes)}")
         return uri
     }
     let path = path.replace(heap, '\\', "/")
     mut rest = path.as_str()
     if rest.starts_with("//") {
         // Of a share, whose machine is the authority.
-        return String.from(heap, "file:${percent.of(rest, Keep.Slashes)}")
+        return String.from(heap, "file:${percent.of(rest, .Slashes)}")
     }
     if has_drive(rest) {
         // Its colon stays as it is.
         uri.append("/${&rest[..2]}")
         rest = &rest[2..]
     }
-    uri.append("${percent.of(rest, Keep.Slashes)}")
+    uri.append("${percent.of(rest, .Slashes)}")
     uri
 }
 
 fn path_on(os: &Os, heap: Heap, uri: &Str) -> Option<String> {
     let path = uri.strip_prefix(SCHEME)?
     let has_machine = !path.starts_with('/')
-    if has_machine && (*os != Os.Windows || path.is_empty()) {
+    if has_machine && (*os != .Windows || path.is_empty()) {
         return None
     }
     let path = percent.read(heap, path) catch _ { return None }
@@ -50,7 +49,7 @@ fn path_on(os: &Os, heap: Heap, uri: &Str) -> Option<String> {
         return Some(String.from(heap, "//${path}"))
     }
     let path = path.as_str()
-    let is_from_drive = *os == Os.Windows && has_drive(&path[1..])
+    let is_from_drive = *os == .Windows && has_drive(&path[1..])
     Some(String.from(heap, if is_from_drive { &path[1..] } else { path }))
 }
 
@@ -61,10 +60,10 @@ fn has_drive(path: &Str) -> bool {
 test "a path has one URI and comes back from any" fn(heap: Heap) {
     let cases = [
         (os: Os.Linux, path: "/a/b-c_d.hype", uri: "file:///a/b-c_d.hype"),
-        (os: Os.Linux, path: "/a b/é%\\", uri: "file:///a%20b/%C3%A9%25%5C"),
-        (os: Os.Linux, path: "/c:/a", uri: "file:///c%3A/a"),
-        (os: Os.Windows, path: "C:/a/b.hype", uri: "file:///C:/a/b.hype"),
-        (os: Os.Windows, path: "//server/share/a b", uri: "file://server/share/a%20b"),
+        (os: .Linux, path: "/a b/é%\\", uri: "file:///a%20b/%C3%A9%25%5C"),
+        (os: .Linux, path: "/c:/a", uri: "file:///c%3A/a"),
+        (os: .Windows, path: "C:/a/b.hype", uri: "file:///C:/a/b.hype"),
+        (os: .Windows, path: "//server/share/a b", uri: "file://server/share/a%20b"),
     ]
     for one in &cases {
         assert(of_path_on(&one.os, heap, one.path).as_str() == one.uri)
@@ -72,13 +71,11 @@ test "a path has one URI and comes back from any" fn(heap: Heap) {
         assert(path.as_str() == one.path)
     }
     // Of either separator, and of both.
-    assert(of_path_on(&Os.Windows, heap, "C:\\a\\b\\c").as_str() == "file:///C:/a/b/c")
-    assert(of_path_on(&Os.Windows, heap, "C:\\a/b/c").as_str() == "file:///C:/a/b/c")
-    assert(
-        of_path_on(&Os.Windows, heap, "\\\\server\\share\\a").as_str() == "file://server/share/a",
-    )
-    assert(path_on(&Os.Windows, heap, "file://") is None)
-    let path = path_on(&Os.Windows, heap, "file:///c%3a/a") else { panic("a file's") }
+    assert(of_path_on(&.Windows, heap, "C:\\a\\b\\c").as_str() == "file:///C:/a/b/c")
+    assert(of_path_on(&.Windows, heap, "C:\\a/b/c").as_str() == "file:///C:/a/b/c")
+    assert(of_path_on(&.Windows, heap, "\\\\server\\share\\a").as_str() == "file://server/share/a")
+    assert(path_on(&.Windows, heap, "file://") is None)
+    let path = path_on(&.Windows, heap, "file:///c%3a/a") else { panic("a file's") }
     assert(path.as_str() == "c:/a")
     for uri in &[
         "untitled:a.hype",
@@ -87,6 +84,6 @@ test "a path has one URI and comes back from any" fn(heap: Heap) {
         "file:///%zz",
         "file:///%ff",
     ] {
-        assert(path_on(&Os.Linux, heap, *uri) is None)
+        assert(path_on(&.Linux, heap, *uri) is None)
     }
 }

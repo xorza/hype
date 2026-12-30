@@ -5,7 +5,7 @@ use borrowck.Borrowck
 use borrowck.blame.kept_past_end
 use borrowck.constraints.{Loan, LoanId}
 use collections.bit_set.BitSet
-use mir.{LocalId, Operand, Place, Point, Projection, RESULT, Rvalue, Statement, WHOLE}
+use mir.{LocalId, Operand, Place, Point, RESULT, Rvalue, Statement, WHOLE}
 use program.error.SemaError
 
 /// A local that holds a pointer to a value in no place, or a struct with one in it.
@@ -43,7 +43,7 @@ local fn check_kept_pointers(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<S
     )
     for id in borrowck.solved.loans.ids() {
         let Loan(place:, holder:, ..) = borrowck.solved.loans[id]
-        if kept.is_unnamed(place.local) && !mir.projection(place).contains(&Projection.Deref) {
+        if kept.is_unnamed(place.local) && !mir.projection(place).contains(&.Deref) {
             kept.lent[holder.index()] = Some(id)
         }
     }
@@ -86,7 +86,7 @@ impl KeptPointers {
         let program = self.borrowck.of.program
         let mir = self.borrowck.of.mir
         // What a reference leads to is not known to end.
-        let is_behind = mir.projection(place).contains(&Projection.Deref)
+        let is_behind = mir.projection(place).contains(&.Deref)
         let holder = if is_behind { RESULT } else { place.local }
         match value {
             .Pointer(operand) => if operand.place() is Some(from) {
@@ -107,8 +107,8 @@ impl KeptPointers {
             .Ref(place: of, ..) => {
                 let steps = mir.projection(of)
                 let is_again = !steps.is_empty() &&
-                    steps[0] == Projection.Deref &&
-                    !steps[1..].contains(&Projection.Deref)
+                    steps[0] == .Deref &&
+                    !steps[1..].contains(&.Deref)
                 if is_again {
                     self.lend_again(of.local, place.local)
                 }

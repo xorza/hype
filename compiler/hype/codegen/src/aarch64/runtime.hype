@@ -3,18 +3,16 @@
 //! its own way: a file here a system, with the same functions.
 
 use aarch64.assembler.A64Assembler
-use aarch64.inst.{BinaryOp, Cond, cmp_imm, mov}
+use aarch64.inst.{cmp_imm, mov}
 use aarch64.reg.{FP, LR, X0, X1, X19, X2, X20, X5, X9}
 use aarch64.runtime.{linux, macos}
 use any_reg.AnyReg
 use collections.id.Id
-use extension.Extension
 use machine.{Machine, Mem, Start}
 use names.{Named, Names}
 use reg.Reg
 use runtime.{EXIT_PANIC, LINE_LEN_SIZE, NOT_MOVED, STDERR, run}
 use target.platform.Os
-use width.Width
 
 /// One function of the runtime as it is written.
 local struct Runtime { pub asm: &mut A64Assembler, pub names: &mut Names, pub system: Os }
@@ -31,7 +29,7 @@ impl Runtime {
         let not_moved = self.asm.code.label()
         let lacking = self.asm.code.label()
         // Every Mac has what a program needs.
-        if self.system == Os.Linux {
+        if self.system == .Linux {
             // What the loader left, which it asks the C library to run at the program's end.
             self.asm.push(mov(X5, X0))
             // No caller's frame is above it.
@@ -44,9 +42,9 @@ impl Runtime {
         self.asm.address_of(X9, words)
         // The count is an `int` of C on macOS, whose register's upper half says nothing: the
         // word it goes to is zero.
-        self.asm.store(Width.W, X0, Mem(base: X9, offset: 0))
-        self.asm.store(Width.X, X1, Mem(base: X9, offset: 8))
-        self.asm.store(Width.X, X2, Mem(base: X9, offset: 16))
+        self.asm.store(.W, X0, Mem(base: X9, offset: 0))
+        self.asm.store(.X, X1, Mem(base: X9, offset: 8))
+        self.asm.store(.X, X2, Mem(base: X9, offset: 16))
         match then {
             .Run(main) => {
                 run(self.asm, main, AnyReg.general(X0))
@@ -54,7 +52,7 @@ impl Runtime {
             },
             .Library(main) => linux.start_library(self.asm, self.names, main),
         }
-        if self.system == Os.Linux {
+        if self.system == .Linux {
             self.asm.code.bind(not_moved)
             self.end_told(NOT_MOVED)
             self.asm.code.bind(lacking)
@@ -84,7 +82,7 @@ impl Runtime {
 
     /// Leaves the line at `x0` in the two registers that it is printed from, which a call keeps.
     fn read_line(self: &mut Self) {
-        self.asm.load(Width.W, Extension.Zero, LEN, Mem(base: X0, offset: 0))
+        self.asm.load(.W, .Zero, LEN, Mem(base: X0, offset: 0))
         self.asm.address(BYTES, Mem(base: X0, offset: i64.from(LINE_LEN_SIZE)))
     }
 
@@ -134,10 +132,10 @@ impl Runtime {
         }
         // A failure is a number below zero, and no byte written would be asked for ever.
         self.asm.push(cmp_imm(X0, 0))
-        self.asm.branch_if(Cond.Le, done)
-        self.asm.arith(BinaryOp.Add, BYTES, BYTES, X0)
-        self.asm.arith(BinaryOp.Subs, LEN, LEN, X0)
-        self.asm.branch_if(Cond.Ne, more)
+        self.asm.branch_if(.Le, done)
+        self.asm.arith(.Add, BYTES, BYTES, X0)
+        self.asm.arith(.Subs, LEN, LEN, X0)
+        self.asm.branch_if(.Ne, more)
         self.asm.code.bind(done)
     }
 

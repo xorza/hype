@@ -1,7 +1,7 @@
 use formatter.Formatter
 use formatter.expression.{argument, arm, closure_param, field_value, value}
 use formatter.item.{borrowed_name, generic_param, member, param, used_effect, variant}
-use layout.{GroupKind, Mark, Op}
+use layout.{Mark, Op}
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenKind
 
@@ -84,7 +84,7 @@ local fn comma_list(
         empty(f, brackets)
         return List(group: None, tail: None)
     }
-    let mark = f.layout.open(GroupKind.Whole)
+    let mark = f.layout.open(.Whole)
     let tail = comma_items(f, items, brackets, of)
     f.close(mark, tail)
     f.take_any()
@@ -93,11 +93,11 @@ local fn comma_list(
 
 /// The one value in the brackets after another, with no comma where it has lines of its own.
 local fn index_value(f: &mut Formatter, index: NodeId) {
-    f.take(TokenKind.LBracket)
-    let mark = f.layout.open(GroupKind.Whole)
-    start_list(f, Brackets.Tight)
-    let tail = one(f, Items.Argument, index)
-    end_list(f, Brackets.Tight)
+    f.take(.LBracket)
+    let mark = f.layout.open(.Whole)
+    start_list(f, .Tight)
+    let tail = one(f, .Argument, index)
+    end_list(f, .Tight)
     f.close(mark, tail)
     f.take_any()
 }
@@ -143,9 +143,7 @@ fn last_comma(f: &mut Formatter, brackets: Brackets) {
     if f.is_in_subst {
         return
     }
-    f.layout.push(
-        if brackets == Brackets.Lines { Op.Token(TokenKind.Comma) } else { Op.CommaIfBroken },
-    )
+    f.layout.push(if brackets == .Lines { Op.Token(.Comma) } else { Op.CommaIfBroken })
 }
 
 /// The line end after the opening bracket.
@@ -173,7 +171,7 @@ local fn end_list(f: &mut Formatter, brackets: Brackets) {
 }
 
 fn is_brace(brackets: Brackets) -> bool {
-    brackets == Brackets.Braces || brackets == Brackets.Lines
+    brackets == .Braces || brackets == .Lines
 }
 
 fn list_line(f: &mut Formatter, brackets: Brackets, is_blank: bool) {
@@ -184,10 +182,10 @@ fn list_line(f: &mut Formatter, brackets: Brackets, is_blank: bool) {
         return
     }
     f.layout.push(
-        if brackets == Brackets.Lines {
+        if brackets == .Lines {
             Op.Hard(is_blank)
         } else {
-            Op.Line(is_spaced: brackets == Brackets.Braces, is_blank:)
+            Op.Line(is_spaced: brackets == .Braces, is_blank:)
         },
     )
 }
@@ -196,17 +194,17 @@ fn list_line(f: &mut Formatter, brackets: Brackets, is_blank: bool) {
 /// a space in braces.
 local fn empty(f: &mut Formatter, brackets: Brackets) {
     if f.is_commented() {
-        let mark = f.layout.open(GroupKind.Whole)
+        let mark = f.layout.open(.Whole)
         f.trailing()
         f.indent()
         // A blank line above the first goes, as at any start.
         if f.gap.take() is Some(comment) {
-            f.layout.push(Op.Hard(false))
-            f.layout.push(Op.Comment(comment.at))
+            f.layout.push(.Hard(false))
+            f.layout.push(.Comment(comment.at))
         }
         f.last_comments()
         f.dedent()
-        f.layout.push(Op.Hard(false))
+        f.layout.push(.Hard(false))
         f.close(mark, None)
     } else if is_brace(brackets) {
         f.space()

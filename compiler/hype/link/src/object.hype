@@ -242,7 +242,7 @@ impl Object {
     /// Adds a type of which nothing but its name and its size is known, up to [`describe`](Object.describe).
     export fn add_type(self: &mut Self, name: &Str, size: usize) -> Id<Type> {
         let name = self.add_name(name)
-        self.types.push(Type(name:, size:, kind: TypeKind.Unknown))
+        self.types.push(Type(name:, size:, kind: .Unknown))
     }
 
     /// Says what a type is. Its fields and variants are those added last.
@@ -296,7 +296,7 @@ impl Object {
     export fn add_data_relocation(self: &mut Self, relocation: DataRelocation) {
         let datum = &self.datums[relocation.datum]
         if relocation.target is .Address(..) {
-            assert(datum.kind == DatumKind.Addresses)
+            assert(datum.kind == .Addresses)
             assert(datum.align % 8 == 0)
             assert(relocation.offset % 8 == 0)
         }
@@ -374,7 +374,7 @@ test "room for functions is asked for once" fn(heap: Heap) {
     // Two more than were counted.
     for _ in 0..42_u32 {
         object.add_return(15)
-        add(&mut object, "f", &bytes, Caller.OfRecord).drop()
+        add(&mut object, "f", &bytes, .OfRecord).drop()
     }
     assert(object.code.len() == 42 * 16)
     assert(object.code.as_slice().as_ptr().address() == code)

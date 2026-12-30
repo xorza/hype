@@ -145,7 +145,7 @@ test "a value takes parentheses where the parser asks for them" fn(heap: Heap) {
         assert(ast.errors().is_empty())
         let parents = Parents.new(heap, &ast)
         let hole = ast.ids().find(|node| {
-            ast.node(*node) == Node.Name &&
+            ast.node(*node) == .Name &&
                 token_text(ast.tokens(), &text, ast.first_token(*node)) == HOLE
         }) else { panic("it is there") }
         let slot = Slot.of(&ast, &parents, hole)

@@ -1,6 +1,6 @@
 //! In which parts a struct goes to C and comes from it, by the rules of each target.
 
-use inst.{Access, Class, Leaf}
+use inst.{Access, Leaf}
 use sema.machine.tests.Checked
 use sema.program.Program
 use sema.program.adt.field_count
@@ -35,15 +35,15 @@ comptime ALIKE_MAX: usize = 4
 impl CRules {
     pub fn of(target: Target) -> Self {
         match target.arch, target.os {
-            .Aarch64, _ => CRules.Aapcs64,
-            .X86_64, .Windows => CRules.Windows,
-            .X86_64, .Linux | .Macos => CRules.SystemV,
+            .Aarch64, _ => .Aapcs64,
+            .X86_64, .Windows => .Windows,
+            .X86_64, .Linux | .Macos => .SystemV,
         }
     }
 
     /// Whether a function returns the address its caller gave it for a result in memory.
     pub fn returns_address(self: Self) -> bool {
-        self != CRules.Aapcs64
+        self != .Aapcs64
     }
 
     /// Adds the parts of a struct marked `@layout(c)`, in the order they lie in it: whether it has them, or
@@ -73,7 +73,7 @@ impl CRules {
             },
             .SystemV => if size <= WORDS_BYTES_MAX {
                 add_eights(program, ty, size, parts)
-            } else if way == Way.Given {
+            } else if way == .Given {
                 add_words(size, parts)
             } else {
                 return false
@@ -103,7 +103,7 @@ fn add_words(size: u64, parts: &mut Vec<Leaf>) {
 fn add_eights(program: &Program, ty: TyId, size: u64, parts: &mut Vec<Leaf>) {
     mut has_word = [false, false]
     each_scalar(program, ty, 0, |scalar| {
-        if scalar.access.class() == Class.Word {
+        if scalar.access.class() == .Word {
             has_word[usize.from(scalar.offset / 8)] = true
         }
     })
@@ -113,9 +113,9 @@ fn add_eights(program: &Program, ty: TyId, size: u64, parts: &mut Vec<Leaf>) {
             word(left)
         } else {
             match left {
-                2 => Access.F16,
-                4 => Access.F32,
-                _ => Access.F64,
+                2 => .F16,
+                4 => .F32,
+                _ => .F64,
             }
         }
         parts.push(Leaf(offset: 8 * nth, access:))
@@ -138,7 +138,7 @@ fn alike_floats(program: &Program, ty: TyId, size: u64) -> Option<Access> {
         is_alike = is_alike && scalar.access == access
     })
     let access = first?
-    (is_alike && access.class() != Class.Word && count <= ALIKE_MAX).then(|| access)
+    (is_alike && access.class() != .Word && count <= ALIKE_MAX).then(|| access)
 }
 
 /// Runs `then` with each scalar of a value that C lays out.
@@ -221,59 +221,44 @@ fn goes(of: &Checked, rules: CRules, way: Way, name: &Str, expected: &[Leaf]) {
 test "a struct goes to C in the parts of each system's rules" fn(heap: Heap) {
     let of = Checked.new(heap, TYPES)
     let part = |offset: u64, access: Access| Leaf(offset:, access:)
-    let each = [Way.Given, Way.Returned]
+    let each = [Way.Given, .Returned]
     for way in each.as_slice() {
         // 12 bytes: two floats in one register of System V's, and the third alone.
-        let floats = [part(0, Access.F64), part(8, Access.F32)]
-        goes(&of, CRules.SystemV, *way, "floats", &floats)
-        goes(&of, CRules.Windows, *way, "floats", &[])
-        let floats = [
-            part(0, Access.F32),
-            part(4, Access.F32),
-            part(8, Access.F32),
-            part(12, Access.F32),
-        ]
-        goes(&of, CRules.Aapcs64, *way, "floats", &floats[..3])
-        goes(&of, CRules.Aapcs64, *way, "four", &floats)
+        let floats = [part(0, .F64), part(8, .F32)]
+        goes(&of, .SystemV, *way, "floats", &floats)
+        goes(&of, .Windows, *way, "floats", &[])
+        let floats = [part(0, .F32), part(4, .F32), part(8, .F32), part(12, .F32)]
+        goes(&of, .Aapcs64, *way, "floats", &floats[..3])
+        goes(&of, .Aapcs64, *way, "four", &floats)
         // One more than go each by itself, of 20 bytes.
-        goes(&of, CRules.Aapcs64, *way, "five", &[])
+        goes(&of, .Aapcs64, *way, "five", &[])
         // 32 bytes of four alike.
-        let doubles = [
-            part(0, Access.F64),
-            part(8, Access.F64),
-            part(16, Access.F64),
-            part(24, Access.F64),
-        ]
-        goes(&of, CRules.Aapcs64, *way, "doubles", &doubles)
+        let doubles = [part(0, .F64), part(8, .F64), part(16, .F64), part(24, .F64)]
+        goes(&of, .Aapcs64, *way, "doubles", &doubles)
 
-        let words = [part(0, Access.Word), part(8, Access.Word)]
+        let words = [part(0, .Word), part(8, .Word)]
         // Of two types, floats are no floats to AAPCS64. The first 8 bytes are a float and what fills them.
-        goes(&of, CRules.SystemV, *way, "both", &doubles[..2])
-        goes(&of, CRules.Aapcs64, *way, "both", &words)
+        goes(&of, .SystemV, *way, "both", &doubles[..2])
+        goes(&of, .Aapcs64, *way, "both", &words)
         // An integer beside a float has both go as one.
-        let mixed = [part(0, Access.Word), part(8, Access.F64)]
-        goes(&of, CRules.SystemV, *way, "mixed", &mixed)
-        goes(&of, CRules.Aapcs64, *way, "mixed", &words)
-        for rules in &[CRules.SystemV, CRules.Aapcs64] {
+        let mixed = [part(0, .Word), part(8, .F64)]
+        goes(&of, .SystemV, *way, "mixed", &mixed)
+        goes(&of, .Aapcs64, *way, "mixed", &words)
+        for rules in &[CRules.SystemV, .Aapcs64] {
             goes(&of, *rules, *way, "pointers", &words)
             // The last 3 of 11 bytes are read with 5 past them.
             goes(&of, *rules, *way, "bytes", &words)
         }
-        goes(&of, CRules.Windows, *way, "pointers", &[])
-        for rules in &[CRules.SystemV, CRules.Windows, CRules.Aapcs64] {
-            goes(&of, *rules, *way, "small", &[part(0, Access.U32)])
+        goes(&of, .Windows, *way, "pointers", &[])
+        for rules in &[CRules.SystemV, .Windows, .Aapcs64] {
+            goes(&of, *rules, *way, "small", &[part(0, .U32)])
         }
-        goes(&of, CRules.Windows, *way, "long", &[])
-        goes(&of, CRules.Aapcs64, *way, "long", &[])
+        goes(&of, .Windows, *way, "long", &[])
+        goes(&of, .Aapcs64, *way, "long", &[])
     }
     // 32 bytes, on System V's stack as they are, and returned where the caller says.
-    let large = [
-        part(0, Access.Word),
-        part(8, Access.Word),
-        part(16, Access.Word),
-        part(24, Access.Word),
-    ]
-    goes(&of, CRules.SystemV, Way.Given, "large", &large)
-    goes(&of, CRules.SystemV, Way.Returned, "large", &[])
-    goes(&of, CRules.Aapcs64, Way.Given, "large", &[])
+    let large = [part(0, .Word), part(8, .Word), part(16, .Word), part(24, .Word)]
+    goes(&of, .SystemV, .Given, "large", &large)
+    goes(&of, .SystemV, .Returned, "large", &[])
+    goes(&of, .Aapcs64, .Given, "large", &[])
 }

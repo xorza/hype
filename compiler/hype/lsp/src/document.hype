@@ -53,8 +53,8 @@ impl Document {
                 version:,
                 kind: kind_by_name(named),
                 place: match path.move() {
-                    Some(path) => Place.Asked(path.move()),
-                    None => Place.NoPath,
+                    Some(path) => .Asked(path.move()),
+                    None => .NoPath,
                 },
                 is_new: true,
             ),
@@ -71,14 +71,14 @@ impl Document {
 
     /// Takes its one path from the root, whose URI is `uri`.
     pub fn place_at(self: &mut Self, uri: String, path: String) {
-        self.place = Place.Known(uri: uri.move(), path: path.move(), home: Home.Unasked)
+        self.place = .Known(uri: uri.move(), path: path.move(), home: .Unasked)
     }
 
     /// Takes that its path led to nothing.
     pub fn miss(self: &mut Self) {
         self.kind = kind_by_name(self.source.name())
-        self.place = match replace(&mut self.place, Place.NoPath) {
-            .Asked(path) => Place.Missing(path.move()),
+        self.place = match replace(&mut self.place, .NoPath) {
+            .Asked(path) => .Missing(path.move()),
             place => place.move(),
         }
     }
@@ -89,11 +89,11 @@ impl Document {
             match homed.move() {
                 Some(Homed(folder:, kind:)) => {
                     self.kind = kind
-                    *home = Home.Folder(folder.move())
+                    *home = .Folder(folder.move())
                 },
                 None => {
                     self.kind = kind_by_name(self.source.name())
-                    *home = Home.Alone
+                    *home = .Alone
                 },
             }
         }
@@ -101,11 +101,10 @@ impl Document {
 
     /// Has its home asked again, as what a folder belongs to may be another, or its place where that led to nothing.
     pub fn ask_again(self: &mut Self) {
-        self.place = match replace(&mut self.place, Place.NoPath) {
-            .Asked(path) | .Missing(path) => Place.Asked(path.move()),
-            .Known(uri:, path:, ..) =>
-                Place.Known(uri: uri.move(), path: path.move(), home: Home.Unasked),
-            .NoPath => Place.NoPath,
+        self.place = match replace(&mut self.place, .NoPath) {
+            .Asked(path) | .Missing(path) => .Asked(path.move()),
+            .Known(uri:, path:, ..) => .Known(uri: uri.move(), path: path.move(), home: .Unasked),
+            .NoPath => .NoPath,
         }
     }
 

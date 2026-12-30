@@ -47,8 +47,8 @@ impl Expect {
     /// of them is what the function returns, or what is dropped.
     pub fn of_parts(self: Self) -> Expect {
         match self {
-            .Returned(ty) => Expect.Ty(ty),
-            .Discard => Expect.Anything,
+            .Returned(ty) => .Ty(ty),
+            .Discard => .Anything,
             _ => self,
         }
     }
@@ -135,8 +135,8 @@ pub enum StatedArgs {
 impl StatedArgs {
     pub fn own(args: Option<ArgsId>) -> Self {
         match args {
-            Some(args) => StatedArgs.Own(args),
-            None => StatedArgs.Unstated,
+            Some(args) => .Own(args),
+            None => .Unstated,
         }
     }
 
@@ -162,8 +162,8 @@ impl Inference {
     /// Whether any of two runs of arguments is left to infer.
     pub fn or(self: Self, other: Self) -> Self {
         match self, other {
-            .NothingLeft, .NothingLeft => Inference.NothingLeft,
-            _, _ => Inference.SomeLeft,
+            .NothingLeft, .NothingLeft => .NothingLeft,
+            _, _ => .SomeLeft,
         }
     }
 }

@@ -1,9 +1,8 @@
 //! A library that is opened as the program runs.
 
-@when(target.os == Os.Windows) module
+@when(target.os == .Windows) module
 
 use core.target
-use core.target.Os
 
 unsafe extern "kernel32.dll" fn GetProcAddress(library: isize, name: *u8) -> Option<*u8>
 unsafe extern "kernel32.dll" fn LoadLibraryExA(name: *u8, reserved: isize, flags: u32) -> isize

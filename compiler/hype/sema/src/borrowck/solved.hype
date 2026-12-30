@@ -7,7 +7,6 @@ use borrowck.region_values.RegionValues
 use borrowck.regions.{Element, Points, RegionId, Regions}
 use collections.id.{Id, Run}
 use collections.table.Table
-use hir.Borrow
 use mir.{LocalId, Place}
 
 /// The regions and the loans of a body, with what each region holds. Nothing is added to it: what is
@@ -68,7 +67,7 @@ impl Solved {
         for loan in ordered.move() {
             let id = loans.push(loan)
             loan_at.insert(points.index(loan.at), id).drop()
-            if loan.borrow == Borrow.TwoPhase {
+            if loan.borrow == .TwoPhase {
                 two_phase.insert(loan.holder, id).drop()
             }
         }

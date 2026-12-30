@@ -6,7 +6,6 @@ use args.arg.{Arg, Place, Rest}
 use args.args.Args
 use args.commands.Commands
 use args.stop.Stop
-use args.usage_error.UsageError
 use args.value.Value
 use core.number.Parse
 use format_run.FormatMode
@@ -154,17 +153,17 @@ impl Format {
     pub fn formatted(self: &Self, heap: Heap) -> Result<Formatted, Stop> {
         let mode = if self.check { FormatMode.Check } else { FormatMode.Write }
         if !self.stdin {
-            return Ok(Formatted.Package(folder: folder(&self.package), mode:))
+            return Ok(.Package(folder: folder(&self.package), mode:))
         }
         let beside = if self.check {
             "--check"
         } else if text(&self.package) is Some(package) {
             package
         } else {
-            return Ok(Formatted.Input)
+            return Ok(.Input)
         }
-        fail Stop.Wrong(
-            error: UsageError.Other(String.from(heap, "`--stdin` goes without `${beside}`")),
+        fail .Wrong(
+            error: .Other(String.from(heap, "`--stdin` goes without `${beside}`")),
             command: String.from(heap, "hype fmt"),
         )
     }

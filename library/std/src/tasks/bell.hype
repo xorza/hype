@@ -4,7 +4,7 @@ use core.ptr.dangling
 use erased.Erased
 use tasks.Stopped
 use tasks.run.end_turn
-use tasks.task.{Caller, Task, TaskState}
+use tasks.task.{Caller, Task}
 use tasks.waiters.Waited
 
 /// Each call is under the lock of what it is a part of, which one of `@layout(c)` may be.
@@ -66,8 +66,8 @@ test "what was rung goes before a stop, and a task that waits is called" {
         assert(bell.look(at) is .NotYet)
         assert(bell.task is Some(_))
         // In its own turn, so that the call puts it in no queue.
-        task.state.store(TaskState.Running)
-        bell.ring(Caller.Other)
+        task.state.store(.Running)
+        bell.ring(.Other)
         assert(task.state.load() is .Called)
         task.whole.is_stopped.store(true)
         assert(bell.look(at) is .Done)
@@ -76,8 +76,8 @@ test "what was rung goes before a stop, and a task that waits is called" {
         assert(bell.look(at) is .Stopped)
         assert(bell.task is None)
         // Nobody is called, and the next that looks has it.
-        task.state.store(TaskState.Running)
-        bell.ring(Caller.Other)
+        task.state.store(.Running)
+        bell.ring(.Other)
         assert(task.state.load() is .Running)
         assert(bell.look(at) is .Done)
     }

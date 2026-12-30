@@ -4,7 +4,7 @@ use check.Checker
 use check.fit.settled_given
 use program.goal.Bounds
 use program.reported.Reported
-use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind, TysId}
+use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TysId}
 use resolve.types.reference
 use types.closure.given_params_through
 use types.normalize.normalize
@@ -39,7 +39,7 @@ pub fn resolved(checker: &mut Checker, ty: TyId) -> TyId {
             } else if inner == checker.error {
                 inner
             } else {
-                checker.names.intern(TyKind.Ptr(mutability:, pointee: inner))
+                checker.names.intern(.Ptr(mutability:, pointee: inner))
             }
         },
         .Tuple(fields) => {
@@ -67,7 +67,7 @@ pub fn resolved(checker: &mut Checker, ty: TyId) -> TyId {
             Ok(known) => if known == args {
                 ty
             } else {
-                checker.names.intern(TyKind.Adt(def:, args: known))
+                checker.names.intern(.Adt(def:, args: known))
             },
             // A type with an argument that is an error is the error.
             Err(_) => checker.error,
@@ -78,7 +78,7 @@ pub fn resolved(checker: &mut Checker, ty: TyId) -> TyId {
             } else {
                 let DynTy(def:, stated:, threads:, ..) = dyn_ty
                 let dyn_ty = DynTy(def:, args: known, stated:, threads:)
-                checker.names.intern(TyKind.Dyn(dyn_ty))
+                checker.names.intern(.Dyn(dyn_ty))
             },
             Err(_) => checker.error,
         },
@@ -93,7 +93,7 @@ pub fn resolved(checker: &mut Checker, ty: TyId) -> TyId {
             }
             let program = &mut *checker.names.program
             let given_params = given_params_through(program, declared, given_params, params)
-            checker.names.intern(TyKind.Fn(FnTy(head:, params:, ret:, given:, given_params:)))
+            checker.names.intern(.Fn(FnTy(head:, params:, ret:, given:, given_params:)))
         },
         .ArrayTy(elem:, len:) => {
             let known = resolved(checker, elem)
@@ -104,7 +104,7 @@ pub fn resolved(checker: &mut Checker, ty: TyId) -> TyId {
                 } else if known == elem && known_len == len {
                     ty
                 } else {
-                    checker.names.intern(TyKind.ArrayTy(elem: known, len: known_len))
+                    checker.names.intern(.ArrayTy(elem: known, len: known_len))
                 },
                 Err(_) => checker.error,
             }
@@ -115,7 +115,7 @@ pub fn resolved(checker: &mut Checker, ty: TyId) -> TyId {
             } else if known == checker.error {
                 checker.error
             } else {
-                checker.names.intern(TyKind.Slice(known))
+                checker.names.intern(.Slice(known))
             },
         },
         .ExternFn(params:, ret:) => {
@@ -126,7 +126,7 @@ pub fn resolved(checker: &mut Checker, ty: TyId) -> TyId {
                 Ok(known) => if known == params && known_ret == ret {
                     ty
                 } else {
-                    checker.names.intern(TyKind.ExternFn(params: known, ret: known_ret))
+                    checker.names.intern(.ExternFn(params: known, ret: known_ret))
                 },
                 Err(_) => checker.error,
             }
@@ -182,7 +182,7 @@ pub fn resolved_args(checker: &mut Checker, args: ArgsId) -> Result<ArgsId, Repo
             },
             .Value(value) =>
                 match checker.body.infer.resolve_value(&checker.names.program.types.values, value) {
-                    Ok(value) => Arg.Value(value),
+                    Ok(value) => .Value(value),
                     Err(reported) => {
                         result = Err(reported)
                         Arg.Value(value)

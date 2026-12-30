@@ -1,8 +1,7 @@
 use core.marker.Sync
 use log.Record
 use log.log_line.LogLine
-use terminal.{Stream, Terminal}
-use terminal.colors.Colors
+use terminal.Terminal
 use terminal.paint.Paint
 use time.Time
 
@@ -25,10 +24,10 @@ impl LogForm for TextForm {
 
 /// The form that people read, with colors where the standard error shows some.
 pub fn text_form{Terminal}() -> &dyn LogForm {
-    if Terminal.colors(Stream.Error) == Colors.Plain {
+    if Terminal.colors(.Error) == .Plain {
         &TextForm()
     } else {
         // Those of the person's own theme alone.
-        &TextForm(paint: Paint(colors: Colors.Sixteen))
+        &TextForm(paint: Paint(colors: .Sixteen))
     }
 }

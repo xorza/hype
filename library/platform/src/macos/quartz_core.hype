@@ -1,9 +1,8 @@
 //! What is used of Core Animation: the layer that a window shows its pictures by.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use macos.core_graphics.CGSize
 use macos.objective_c.{Id, Method, MethodTable, Selector}
 

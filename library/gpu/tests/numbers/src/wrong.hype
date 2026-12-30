@@ -2,17 +2,15 @@
 
 use checks.Bench
 use gpu.buffer.Buffer
-use gpu.commands.{ColorTarget, Load, Region, Targets}
+use gpu.commands.{ColorTarget, Region, Targets}
 use gpu.compute_pipeline.ComputePipeline
 use gpu.device.Device
 use gpu.format.Format
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
-use gpu.memory.Memory
-use gpu.picture.Samples
-use gpu.pipeline.{Blend, DrawPipeline, DrawPipelineOptions, Geometry, Topology}
+use gpu.pipeline.{DrawPipeline, DrawPipelineOptions}
 use gpu.shader.Shader
-use gpu.texture.{Shape, Texture, TextureOptions}
+use gpu.texture.{Texture, TextureOptions}
 use platform.surface.Pixels
 use shaders
 
@@ -22,45 +20,44 @@ comptime SIZE: Pixels = Pixels(width: 4, height: 4)
 pub fn run{Gpu}(bench: &Bench, name: &Str) -> Result<(), GpuError> {
     match name {
         "samples of numbers" => texture(bench, |options| {
-            options.format = Format.R32Uint
-            options.samples = Samples.Four
+            options.format = .R32Uint
+            options.samples = .Four
         })?.drop(),
         "a volume of depths" => texture(bench, |options| {
-            options.format = Format.Depth32
-            options.shape = Shape.Volume(2)
+            options.format = .Depth32
+            options.shape = .Volume(2)
             options.is_drawn_to = false
         })?.drop(),
         "a blend of numbers" =>
-            pipeline(bench, &[Format.R32Uint], |options| { options.blend = Blend.Over })?.drop(),
-        "samples drawn as numbers" => pipeline(bench, &[Format.R32Uint], |options| {
-            options.samples = Samples.Four
-        })?.drop(),
-        "colors in depths" => pipeline(bench, &[Format.Depth32], |_| { })?.drop(),
+            pipeline(bench, &[.R32Uint], |options| { options.blend = .Over })?.drop(),
+        "samples drawn as numbers" =>
+            pipeline(bench, &[.R32Uint], |options| { options.samples = .Four })?.drop(),
+        "colors in depths" => pipeline(bench, &[.Depth32], |_| { })?.drop(),
         "a copy of samples" => {
-            let sampled = texture(bench, |options| { options.samples = Samples.Four })?
-            let copy: Buffer<u32> = bench.buffer(16, Memory.Readback)?
+            let sampled = texture(bench, |options| { options.samples = .Four })?
+            let copy: Buffer<u32> = bench.buffer(16, .Readback)?
             bench.run(|commands| commands.read_texture(&sampled, &Region(), &copy))?
         },
         "means of wide floats" => {
             let sampled = texture(bench, |options| {
-                options.format = Format.R32Float
-                options.samples = Samples.Four
+                options.format = .R32Float
+                options.samples = .Four
             })?
-            let means = texture(bench, |options| { options.format = Format.R32Float })?
+            let means = texture(bench, |options| { options.format = .R32Float })?
             clear(
                 bench,
                 ColorTarget(
                     picture: sampled.picture(0, 0),
-                    load: Load.Ignore,
+                    load: .Ignore,
                     means: Some(means.picture(0, 0)),
                 ),
             )?
         },
         "half a number" => {
-            let numbers = texture(bench, |options| { options.format = Format.R32Uint })?
+            let numbers = texture(bench, |options| { options.format = .R32Uint })?
             clear(
                 bench,
-                ColorTarget(picture: numbers.picture(0, 0), load: Load.Clear([0.5, 0.0, 0.0, 0.0])),
+                ColorTarget(picture: numbers.picture(0, 0), load: .Clear([0.5, 0.0, 0.0, 0.0])),
             )?
         },
         "elsewhere: a buffer" |
@@ -81,10 +78,10 @@ pub fn run{Gpu}(bench: &Bench, name: &Str) -> Result<(), GpuError> {
 fn use_elsewhere{Gpu}(bench: &Bench, other: &Device, name: &Str) -> Result<(), GpuError> {
     let there = Bench(heap: bench.heap, device: other, is_whole: false)
     let own = texture(bench, |_| { })?
-    let target = ColorTarget(picture: own.picture(0, 0), load: Load.Ignore)
+    let target = ColorTarget(picture: own.picture(0, 0), load: .Ignore)
     match name {
         "elsewhere: a buffer" => {
-            let buffer: Buffer<u32> = there.buffer(1, Memory.Gpu)?
+            let buffer: Buffer<u32> = there.buffer(1, .Gpu)?
             bench.run(|commands| commands.write_buffer(&buffer, 0, &[1]))?
         },
         "elsewhere: a texture" => {
@@ -92,7 +89,7 @@ fn use_elsewhere{Gpu}(bench: &Bench, other: &Device, name: &Str) -> Result<(), G
             bench.run(|commands| commands.fill_levels(&texture))?
         },
         "elsewhere: a pipeline" => {
-            let pipeline = pipeline(&there, &[Format.Rgba8], |_| { })?
+            let pipeline = pipeline(&there, &[.Rgba8], |_| { })?
             bench.run(
                 |commands| commands.draw_pass(
                     &Targets(colors: &[target]),
@@ -106,19 +103,14 @@ fn use_elsewhere{Gpu}(bench: &Bench, other: &Device, name: &Str) -> Result<(), G
         },
         _ => {
             let texture = texture(&there, |_| { })?
-            clear(bench, ColorTarget(picture: texture.picture(0, 0), load: Load.Ignore))?
+            clear(bench, ColorTarget(picture: texture.picture(0, 0), load: .Ignore))?
         },
     }
     Ok(())
 }
 
 fn texture(bench: &Bench, change: fn(&mut TextureOptions)) -> Result<Texture, GpuError> from bench {
-    mut options = TextureOptions(
-        label: "wrong",
-        format: Format.Rgba8,
-        size: SIZE,
-        is_drawn_to: true,
-    )
+    mut options = TextureOptions(label: "wrong", format: .Rgba8, size: SIZE, is_drawn_to: true)
     change(&mut options)
     Texture.new(bench.device, options)
 }
@@ -130,9 +122,9 @@ fn pipeline(
 ) -> Result<DrawPipeline, GpuError> from (bench, colors) {
     mut options = DrawPipelineOptions(
         label: "wrong",
-        geometry: Geometry.Vertices(
+        geometry: .Vertices(
             shader: unsafe { Shader.new(&shaders.RECT_VERT) },
-            topology: Topology.Triangles,
+            topology: .Triangles,
         ),
         fragment: unsafe { Shader.new(&shaders.RECT_FRAG) },
         colors:,

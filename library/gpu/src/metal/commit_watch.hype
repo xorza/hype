@@ -1,12 +1,11 @@
 //! What became of the commands that were submitted, which Metal tells to a function alone.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.alloc.Alloc
 use core.mem.{align_of, size_of}
 use core.sync.Atomic
 use core.target
-use core.target.Os
 use platform.macos.metal.{CommitHandler, QueueMethods}
 use platform.macos.objective_c.{BlockDescriptor, Id, MethodTable, _NSConcreteStackBlock}
 

@@ -10,7 +10,7 @@ use program.error.package_error.{PackageError, named}
 use program.listing.{Listing, Taken, listings}
 use program.package.{PackageId, rules_of}
 use program.warning.{Warning, WarningKind}
-use source.diagnostic.{Diagnostic, Note, Place, Severity}
+use source.diagnostic.{Diagnostic, Note}
 use source.location.Location
 use source.source_file.{FileId, LineCol}
 use value.symbol.Symbol
@@ -38,14 +38,14 @@ pub fn hold_to_grants(program: &mut Program) {
         let taken = listing.taken(program)
         let needed = needed(program, &taken)
         if needed.iter().any(|grant| !is_given(program, rules, *grant)) {
-            errors.push(SemaError.Package(PackageError.GrantsMissing(listing.file)))
+            errors.push(.Package(.GrantsMissing(listing.file)))
         }
         for taken in &taken {
             let package = taken.package
             if taken.is_foreign(program) && needed.iter().any(|grant| grant.package == package) {
                 let taken = taken.location(program)
                 let error = PackageError.GrantOfOthers(package:, file: listing.file, taken:)
-                errors.push(SemaError.Package(error))
+                errors.push(.Package(error))
             }
         }
         tell_unused(program, listing, &taken, rules, &mut warnings)
@@ -174,10 +174,10 @@ pub fn missing_grants(program: &Program, file: FileId) -> Diagnostic {
     let message =
         "this file does not allow all that its build takes, and does with these lines, in the place of any it has of them:"
     Diagnostic(
-        severity: Severity.Error,
+        severity: .Error,
         message: String.from(heap, message),
         lines: Some(fields(program, rules, &missing)),
-        place: Place.File(file),
+        place: .File(file),
         notes: notes.move(),
     )
 }
@@ -188,7 +188,7 @@ export fn grant_warnings(program: &Program) -> Vec<Diagnostic> {
     for error in program.told.errors() {
         if error is .Package(.GrantsMissing(_) | .GrantOfOthers(..)) {
             mut warning = error.diagnostic(program)
-            warning.severity = Severity.Warning
+            warning.severity = .Warning
             warnings.push(warning.move())
         }
     }

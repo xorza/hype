@@ -149,13 +149,13 @@ impl Date {
         let (whole: days, ..) = floored(self.time().unix_s(), S_PER_DAY)
         let (left: past_thursday, ..) = floored(days, 7)
         match past_thursday {
-            0 => Weekday.Thursday,
-            1 => Weekday.Friday,
-            2 => Weekday.Saturday,
-            3 => Weekday.Sunday,
-            4 => Weekday.Monday,
-            5 => Weekday.Tuesday,
-            6 => Weekday.Wednesday,
+            0 => .Thursday,
+            1 => .Friday,
+            2 => .Saturday,
+            3 => .Sunday,
+            4 => .Monday,
+            5 => .Tuesday,
+            6 => .Wednesday,
             _ => unreachable(),
         }
     }
@@ -390,16 +390,16 @@ test "the first and the last date are those of a time" fn(heap: Heap) {
 test "the days of the week follow one another, before 1970 too" {
     for (year:, month:, day:, weekday:) in &[
         (year: 1970_i64, month: 1_u8, day: 1_u8, weekday: Weekday.Thursday),
-        (year: 1969, month: 12, day: 31, weekday: Weekday.Wednesday),
-        (year: 1969, month: 12, day: 30, weekday: Weekday.Tuesday),
-        (year: 1969, month: 12, day: 29, weekday: Weekday.Monday),
-        (year: 1969, month: 12, day: 28, weekday: Weekday.Sunday),
-        (year: 1969, month: 12, day: 27, weekday: Weekday.Saturday),
-        (year: 1969, month: 12, day: 26, weekday: Weekday.Friday),
-        (year: 1969, month: 12, day: 25, weekday: Weekday.Thursday),
+        (year: 1969, month: 12, day: 31, weekday: .Wednesday),
+        (year: 1969, month: 12, day: 30, weekday: .Tuesday),
+        (year: 1969, month: 12, day: 29, weekday: .Monday),
+        (year: 1969, month: 12, day: 28, weekday: .Sunday),
+        (year: 1969, month: 12, day: 27, weekday: .Saturday),
+        (year: 1969, month: 12, day: 26, weekday: .Friday),
+        (year: 1969, month: 12, day: 25, weekday: .Thursday),
         // The first day of the calendar of today, and one of a leap year.
-        (year: 1582, month: 10, day: 15, weekday: Weekday.Friday),
-        (year: 2000, month: 2, day: 29, weekday: Weekday.Tuesday),
+        (year: 1582, month: 10, day: 15, weekday: .Friday),
+        (year: 2000, month: 2, day: 29, weekday: .Tuesday),
     ] {
         let date = Date.new(*year, *month, *day) else { panic("a day") }
         assert(date.weekday() == *weekday)

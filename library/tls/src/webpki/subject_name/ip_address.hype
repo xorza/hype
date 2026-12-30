@@ -17,7 +17,7 @@ pub fn verify_ip_address_names(
             return Ok(())
         }
     }
-    fail Error.CertNotValidForName
+    fail .CertNotValidForName
 }
 
 // https://tools.ietf.org/html/rfc5280#section-4.2.1.6 says:
@@ -41,11 +41,11 @@ fn presented_id_matches_reference_id(presented_id: &[u8], reference_id: Ip) -> b
 local fn presented_id_matches_constraint(name: &[u8], constraint: &[u8]) -> Result<bool, Error> {
     if name.len() != 4 && name.len() != 16 {
         // invalid name length
-        fail Error.BadDer
+        fail .BadDer
     }
     if constraint.len() != 8 && constraint.len() != 32 {
         // invalid constraint length
-        fail Error.InvalidNetworkMaskConstraint
+        fail .InvalidNetworkMaskConstraint
     }
     // an IPv4 address never matches an IPv6 constraint, and vice versa.
     if constraint.len() != 2 * name.len() {
@@ -69,12 +69,12 @@ local fn presented_id_matches_constraint(name: &[u8], constraint: &[u8]) -> Resu
         // includes all-ones and all-zeroes.
         let zeros = !constraint_mask_byte
         if zeros & zeros.wrapping_add(1) != 0 {
-            fail Error.InvalidNetworkMaskConstraint
+            fail .InvalidNetworkMaskConstraint
         }
 
         // There should be no bits set after the first octet with a zero bit is seen.
         if seen_zero_bit && constraint_mask_byte != 0x00 {
-            fail Error.InvalidNetworkMaskConstraint
+            fail .InvalidNetworkMaskConstraint
         }
 
         // Note when a zero bit is seen for later octets.
@@ -294,7 +294,7 @@ test "an address is held to a constraint" {
         )
         let is_expected = match found {
             Ok(matches) => case.expected is Some(expected) && matches == expected,
-            Err(error) => case.expected is None && error == Error.InvalidNetworkMaskConstraint,
+            Err(error) => case.expected is None && error == .InvalidNetworkMaskConstraint,
         }
         if !is_expected {
             panic("`${case.presented}` in `${case.address}` by `${case.mask}`")
@@ -317,8 +317,8 @@ test "an address and a constraint have the lengths of their kind" {
 
 test "an address of a certificate is that of a host by all of its bytes" {
     let names = Some([0x87_u8, 4, 192, 0, 2, 1, 0x87, 4, 192, 0, 2, 9].as_slice())
-    assert(verify_ip_address_names(Ip.V4([192, 0, 2, 9]), names) is Ok(_))
-    assert(verify_ip_address_names(Ip.V4([192, 0, 2, 2]), names) is Err(.CertNotValidForName))
+    assert(verify_ip_address_names(.V4([192, 0, 2, 9]), names) is Ok(_))
+    assert(verify_ip_address_names(.V4([192, 0, 2, 2]), names) is Err(.CertNotValidForName))
     // An address of one kind is none of the other, though it stands for the same machine.
     let wide = Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 192, 0, 2, 1])
     assert(verify_ip_address_names(wide, names) is Err(.CertNotValidForName))

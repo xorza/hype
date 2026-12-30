@@ -6,10 +6,10 @@ impl Width {
     /// The width of a value stored in `size` bytes.
     pub fn of(size: u64) -> Self {
         match size {
-            1 => Width.B,
-            2 => Width.H,
-            4 => Width.W,
-            8 => Width.X,
+            1 => .B,
+            2 => .H,
+            4 => .W,
+            8 => .X,
             _ => panic("a register holds 1, 2, 4 or 8 bytes"),
         }
     }

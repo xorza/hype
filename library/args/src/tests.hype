@@ -52,7 +52,7 @@ struct Test {
     ) only: Vec<String>,
     @Arg(help: "Print each as it starts", short: "v") verbose: bool,
     @Arg(help: "Stop at the first that fails", short: "x") is_short: bool = false,
-    @Arg(help: "How", value: "style") style: Style = Style.DryRun,
+    @Arg(help: "How", value: "style") style: Style = .DryRun,
     @Arg(help: "How many times", value: "count") times: Option<Count>,
     @Arg(help: "For its own tests", is_hidden: true) inner: bool,
 }
@@ -86,7 +86,7 @@ fn plain(heap: Heap) -> Test {
         only: Vec.new(heap),
         verbose: false,
         is_short: false,
-        style: Style.DryRun,
+        style: .DryRun,
         times: None,
         inner: false,
     )
@@ -131,7 +131,7 @@ test "a field is what its option or its place says" fn(heap: Heap) {
         it.only.push(text("c=d"))
         it.package = Some(text("b"))
     })
-    gives(heap, &["--style", "plain"], |it| { it.style = Style.Plain })
+    gives(heap, &["--style", "plain"], |it| { it.style = .Plain })
     gives(heap, &["--style", "dry-run", "--times", "3"], |it| { it.times = Some(Count(n: 3)) })
     gives(heap, &["--inner"], |it| { it.inner = true })
 }
@@ -459,7 +459,7 @@ struct World {
 impl Out for World {
     fn write(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
         if self.is_full {
-            fail IoError.NoSpace
+            fail .NoSpace
         }
         self.text.lock(|all| all.append(printed(bytes)))
         Ok(())
@@ -590,8 +590,8 @@ test "the help is as wide as the terminal, and an error in color" fn(heap: Heap)
     ends_on(heap, 2, false, 24, 2, "", wrong)
     for (columns:, page: expected) in &[
         (columns: 0_usize, page: Page()),
-        (columns: 99, page: Page(paint: Paint(colors: Colors.Sixteen), columns: 99)),
-        (columns: 101, page: Page(paint: Paint(colors: Colors.Sixteen), columns: 100)),
+        (columns: 99, page: Page(paint: Paint(colors: .Sixteen), columns: 99)),
+        (columns: 101, page: Page(paint: Paint(colors: .Sixteen), columns: 100)),
     ] {
         let world = World(
             nth: 0,

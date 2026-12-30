@@ -1,10 +1,9 @@
 //! Where a Mac builds what rays are sent against: a queue of Metal's older kind, as that of Metal 4 builds for no GPU before the M3.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.sync.Atomic
 use core.target
-use core.target.Os
 use metal.commit_watch.CommitWatch
 use metal.metal_driver.in_pool
 use platform.macos.metal.{CommitHandler, MetalMethods}

@@ -179,7 +179,7 @@ impl Device {
 
     /// Memory for a buffer of `size` bytes.
     pub fn take_buffer(self: &Self, size: u64, memory: Memory) -> Result<BufferPlace, GpuError> {
-        let (place:, block:) = self.take_memory(Kind.Buffers(memory), size)?
+        let (place:, block:) = self.take_memory(.Buffers(memory), size)?
         let BlockHandles(buffer:, address:, mapped:, ..) = block
         Ok(BufferPlace(place:, buffer:, offset: 0, address:, mapped:).further(place.offset()))
     }
@@ -202,7 +202,7 @@ impl Device {
         self: &Self,
         shape: &RayShape,
     ) -> Result<(handle: RayHandle, place: Place), GpuError> {
-        if !self.has(GpuFeature.RayQueries) {
+        if !self.has(.RayQueries) {
             panic("the device has no ${GpuFeature.RayQueries}")
         }
         let RayNeeds(size:, align:, kind:, ..) = unsafe { self.driver.ray_needs(shape) }
@@ -222,7 +222,7 @@ impl Device {
         kind: Kind,
         size: u64,
     ) -> Result<(place: Place, block: BlockHandles), GpuError> {
-        for wait in &[Wait.No, Wait.ForAll] {
+        for wait in &[Wait.No, .ForAll] {
             let taken = self.try_memory(kind, size)
             if !(taken is Err(.OutOfMemory)) {
                 return taken.move()
@@ -251,7 +251,7 @@ impl Device {
                     Err(error) => fail error,
                 }
             }
-            fail GpuError.OutOfMemory
+            fail .OutOfMemory
         })
     }
 
@@ -284,7 +284,7 @@ impl Device {
     ) -> Result<u32, GpuError> {
         let driver = self.driver
         let add = || self.places.lock(|places| unsafe { places.add(driver, view, is_written) })
-        for wait in &[Wait.No, Wait.ForAll] {
+        for wait in &[Wait.No, .ForAll] {
             if add() is Some(place) {
                 return Ok(place)
             }
@@ -383,7 +383,7 @@ impl Device {
                 }
                 if prelude.move() is Some(Prelude(recorder:, ticket:)) {
                     tickets.submit(ticket, number)
-                    tickets.retire(Garbage.Recorder(recorder.move()))
+                    tickets.retire(.Recorder(recorder.move()))
                 }
             })
             Ok(number)

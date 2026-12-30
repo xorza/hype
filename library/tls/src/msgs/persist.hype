@@ -135,15 +135,15 @@ impl Codec for ServerSessionValue {
         mut sni: Option<String> = None
         if u8.read(r)? == 1 {
             let bytes = PayloadU8<MaybeEmpty>.read(r)?
-            let name = Str.from_bytes(&bytes.bytes) else { fail InvalidMessage.InvalidServerName }
+            let name = Str.from_bytes(&bytes.bytes) else { fail .InvalidServerName }
             sni = Some(String.from(heap, name))
         }
         let cipher_suite = CipherSuite.read(r)?
         let len = usize.from(u8.read(r)?)
         if len > SECRET_BLOCK_MAX {
-            fail InvalidMessage.MessageTooLarge
+            fail .MessageTooLarge
         }
-        let secret = r.take(len) else { fail InvalidMessage.MissingData }
+        let secret = r.take(len) else { fail .MissingData }
         let master_secret = SecretBlock.from_slice(secret)
         mut client_cert_chain: Option<CertificateChain> = None
         if u8.read(r)? == 1 {
@@ -164,7 +164,7 @@ impl Codec for ServerSessionValue {
 @when(test)
 pub fn session(heap: Heap, ticket: &[u8]) -> Tls13ClientSessionValue {
     Tls13ClientSessionValue(
-        suite: Tls13CipherSuite.Aes128GcmSha256,
+        suite: .Aes128GcmSha256,
         age_add: 0xffff_ff00,
         common: common_of(heap, ticket),
     )
@@ -223,7 +223,7 @@ test "what a server knows of a session is read back, and is refused where it is 
 ) {
     mut session = ServerSessionValue(
         sni: Some(String.from(heap, "example.com")),
-        cipher_suite: CipherSuite.Tls13Aes256GcmSha384,
+        cipher_suite: .Tls13Aes256GcmSha384,
         master_secret: SecretBlock.from_slice(&Array<u8, 48>.filled(7)),
         client_cert_chain: Some(
             Vec.from(heap, [CertificateDer(bytes: Vec.from(heap, [1_u8, 2, 3]))]),

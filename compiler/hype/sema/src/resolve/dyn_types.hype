@@ -1,11 +1,9 @@
 //! Whether a `dyn` a program writes is of a trait that has one, and states types that its trait takes.
 
-use program.def.Parent
-use program.error.SemaError
 use program.error.trait_error.TraitError
 use program.held_later.DynWritten
 use program.trait_ref.{NO_STATED, StatedBound}
-use program.ty.{AssocTy, DynTy, TyKind}
+use program.ty.{AssocTy, DynTy}
 use resolve.Resolver
 use resolve.scope.Scope
 use resolve.traits.assoc.{dropped_assoc, hold_assoc}
@@ -23,7 +21,7 @@ pub fn refuse_dyns(resolver: &mut Resolver, start: usize) {
         }
         let DynWritten(ty:, of:, at:, stated_at:) = written.pop() else { return }
         if dyn_refusal(resolver.program, ty) is Some(why) {
-            resolver.error(SemaError.Trait(TraitError.NoDyn(dyn_def: ty.def, why:, at:))).drop()
+            resolver.error(.Trait(.NoDyn(dyn_def: ty.def, why:, at:))).drop()
             continue
         }
         match of {
@@ -42,12 +40,12 @@ fn hold_stated(resolver: &mut Resolver, dyn_ty: DynTy, places: &[Location]) {
     if places.is_empty() {
         return
     }
-    let ty = resolver.intern(TyKind.Dyn(dyn_ty))
+    let ty = resolver.intern(.Dyn(dyn_ty))
     let trait_ref = dyn_trait_ref(resolver.program, ty, dyn_ty)
     for held in dyn_traits(resolver.program, dyn_ty) {
         for nth in 0..places.len() {
             let item = resolver.program.types.items[dyn_ty.stated][nth]
-            if resolver.program.defs[item].parent == Parent.Trait(held.def) &&
+            if resolver.program.defs[item].parent == .Trait(held.def) &&
                     stated_ty(resolver.program, dyn_ty, item) is Some(ty) {
                 let of = Vec.from(
                     resolver.program.heap,
@@ -60,7 +58,7 @@ fn hold_stated(resolver: &mut Resolver, dyn_ty: DynTy, places: &[Location]) {
                         item:,
                         at: places[nth],
                     )
-                    resolver.error(SemaError.Trait(error)).drop()
+                    resolver.error(.Trait(error)).drop()
                     continue
                 }
                 dropped_assoc(resolver, ty, places[nth])

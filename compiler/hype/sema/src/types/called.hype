@@ -2,7 +2,6 @@
 
 use program.Program
 use program.def.DefId
-use program.goal.Source
 use program.instance.Instance
 use program.layouts.NO_BOUNDS
 use program.reported.Reported
@@ -27,7 +26,7 @@ pub enum Called {
 pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Called, Reported> {
     let trait_def = match program.defs[def].parent {
         .Trait(trait_def) => trait_def,
-        _ => return Ok(Called.Instance(Instance(def:, args:))),
+        _ => return Ok(.Instance(Instance(def:, args:))),
     }
     let count = program.defs.generics[trait_def].len()
     // Most items have no parameter of their own.
@@ -46,12 +45,12 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Ca
                 fail program.assert_reported()
             }
             let slot = dyn_slot(program, dyn_ty, def, trait_args)
-            return Ok(Called.Virtual(slot))
+            return Ok(.Virtual(slot))
         },
         _ => { },
     }
-    if found == Ok(Source.Builtin) {
-        return Ok(Called.Instance(Instance(def:, args:)))
+    if found == Ok(.Builtin) {
+        return Ok(.Instance(Instance(def:, args:)))
     }
     let (block:, impl_args:) = match found {
         Ok(.Impl(block:, args: impl_args)) => (block:, impl_args:),
@@ -61,7 +60,7 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Ca
     }
     let name = program.defs[def].name
     Ok(
-        Called.Instance(match program.members.impl_item(block, name) {
+        .Instance(match program.members.impl_item(block, name) {
             Some(written) if program.traits.misfits.contains(&written) =>
                 fail program.assert_reported(),
             Some(written) => {

@@ -78,7 +78,7 @@ impl Def {
     /// value, for an `@when` its condition, and for a closure, which a function named as a value is
     /// one of, where it starts.
     local fn name_token(self: &Self, ast: &Ast) -> TokenId {
-        if self.kind == DefKind.Closure {
+        if self.kind == .Closure {
             return ast.first_token(self.node)
         }
         match ast.node(self.node) {

@@ -4,7 +4,7 @@ use ir.inst
 use reg.{FpReg, Reg}
 use width.Width
 use x86_64.address.Address
-use x86_64.encoding.{Encoding, Prefix, Size, Table, Vex, is_imm32, is_short}
+use x86_64.encoding.{Encoding, Prefix, Size, Vex, is_imm32, is_short}
 
 /// One x86-64 instruction, of the forms the backend writes. Every register is read as 64 bits
 /// unless a form says otherwise. The opcodes are those of Intel's
@@ -146,12 +146,12 @@ local enum Inst {
 /// Whether an instruction of 32 or 64 bits is of the larger.
 fn is_long(width: Width) -> bool {
     assert(width is .W | .X)
-    width == Width.X
+    width == .X
 }
 
 /// An instruction on the whole of a floating-point register.
 fn packed(opcode: u8) -> Vex {
-    Vex(table: Table.X0f, prefix: Prefix.Nothing, opcode:)
+    Vex(table: .X0f, prefix: .Nothing, opcode:)
 }
 
 /// How much one instruction copies.
@@ -168,8 +168,8 @@ impl Block {
 
     local fn size(self: Self) -> Size {
         match self {
-            .B16 => Size.Least,
-            .B32 => Size.Long,
+            .B16 => .Least,
+            .B32 => .Long,
         }
     }
 }
@@ -308,36 +308,36 @@ impl Cond {
     /// The one that holds of two words as this one of a function in the form does.
     local fn of(cond: inst.Cond) -> Self {
         match cond {
-            .Eq => Cond.E,
-            .Ne => Cond.Ne,
-            .Lt => Cond.L,
-            .Le => Cond.Le,
-            .Gt => Cond.G,
-            .Ge => Cond.Ge,
-            .Below => Cond.B,
-            .BelowEq => Cond.Be,
-            .Above => Cond.A,
-            .AboveEq => Cond.Ae,
+            .Eq => .E,
+            .Ne => .Ne,
+            .Lt => .L,
+            .Le => .Le,
+            .Gt => .G,
+            .Ge => .Ge,
+            .Below => .B,
+            .BelowEq => .Be,
+            .Above => .A,
+            .AboveEq => .Ae,
         }
     }
 
     /// The one that holds exactly where this does not.
     local fn negated(self: Self) -> Self {
         match self {
-            .O => Cond.No,
-            .No => Cond.O,
-            .B => Cond.Ae,
-            .Ae => Cond.B,
-            .E => Cond.Ne,
-            .Ne => Cond.E,
-            .Be => Cond.A,
-            .A => Cond.Be,
-            .P => Cond.Np,
-            .Np => Cond.P,
-            .L => Cond.Ge,
-            .Ge => Cond.L,
-            .Le => Cond.G,
-            .G => Cond.Le,
+            .O => .No,
+            .No => .O,
+            .B => .Ae,
+            .Ae => .B,
+            .E => .Ne,
+            .Ne => .E,
+            .Be => .A,
+            .A => .Be,
+            .P => .Np,
+            .Np => .P,
+            .L => .Ge,
+            .Ge => .L,
+            .Le => .G,
+            .G => .Le,
         }
     }
 
@@ -374,7 +374,7 @@ fn float_opcode(op: FloatOp) -> u8 {
 /// An instruction on one float of a size.
 fn scalar(size: FloatSize, opcode: u8) -> Vex {
     let prefix = if is_wide(size) { Prefix.XF2 } else { Prefix.XF3 }
-    Vex(table: Table.X0f, prefix:, opcode:)
+    Vex(table: .X0f, prefix:, opcode:)
 }
 
 /// The bit that tells the size where the prefix does not.
@@ -393,7 +393,7 @@ fn is_wide(size: FloatSize) -> bool {
 
 /// The opcode of a load, whether it is one of 64 bits, and whether the byte 0x0f is before it.
 fn load_opcode(width: Width, extension: Extension) -> (is_wide: bool, is_second: bool, opcode: u8) {
-    let is_signed = extension == Extension.Sign
+    let is_signed = extension == .Sign
     match width {
         // A write of a register's low half makes the upper one zeros.
         .B => (is_wide: is_signed, is_second: true, opcode: if is_signed { 0xbe } else { 0xb6 }),
@@ -437,7 +437,7 @@ impl Inst {
             },
             .Extend(width:, extension:, rd:, rn:) => {
                 let (is_wide:, is_second:, opcode:) = load_opcode(width, extension)
-                out.rex(is_wide, rd.number, rn.number, width == Width.B)
+                out.rex(is_wide, rd.number, rn.number, width == .B)
                 if is_second {
                     out.opcode2(opcode)
                 } else {
@@ -447,11 +447,11 @@ impl Inst {
             },
             .Store(width:, rn:, to:) => out.sized_mem(width, 0x88, rn, to),
             .StoreImm(width:, imm:, to:) => {
-                if width == Width.H {
+                if width == .H {
                     out.byte(0x66)
                 }
-                out.rex_at(width == Width.X, 0, to, false)
-                out.byte(if width == Width.B { 0xc6 } else { 0xc7 })
+                out.rex_at(width == .X, 0, to, false)
+                out.byte(if width == .B { 0xc6 } else { 0xc7 })
                 out.indirect(0, to)
                 match width {
                     .B => out.byte(u8.wrapping_from(imm)),
@@ -474,13 +474,13 @@ impl Inst {
                     _ => imm,
                 }
                 let number = BinaryOp.Cmp.number()
-                out.rex_at(width == Width.X, number, at, false)
-                let is_byte = width == Width.B || is_short(imm)
-                out.byte(if width == Width.B { 0x80 } else if is_byte { 0x83 } else { 0x81 })
+                out.rex_at(width == .X, number, at, false)
+                let is_byte = width == .B || is_short(imm)
+                out.byte(if width == .B { 0x80 } else if is_byte { 0x83 } else { 0x81 })
                 out.indirect(number, at)
                 if is_byte {
                     out.byte(u8.wrapping_from(imm))
-                } else if width == Width.H {
+                } else if width == .H {
                     out.imm16(imm)
                 } else {
                     assert(is_imm32(imm))
@@ -521,11 +521,11 @@ impl Inst {
             .Shift(op:, rd:, rn:, by:) => {
                 let prefix = match op {
                     .Shl => Prefix.X66,
-                    .Shr => Prefix.XF2,
-                    .Sar => Prefix.XF3,
+                    .Shr => .XF2,
+                    .Sar => .XF3,
                 }
-                let of = Vex(table: Table.X0f38, prefix:, opcode: 0xf7)
-                out.vex(of, Size.Wide, rd.number, by.number, rn.number)
+                let of = Vex(table: .X0f38, prefix:, opcode: 0xf7)
+                out.vex(of, .Wide, rd.number, by.number, rn.number)
             },
             .ShiftImm(op:, rd:, by:) => {
                 assert(by < 64)
@@ -534,12 +534,12 @@ impl Inst {
             },
             .RotateRight(size:, rd:, rn:, by:) => {
                 assert(by < 64)
-                let of = Vex(table: Table.X0f3a, prefix: Prefix.XF2, opcode: 0xf0)
+                let of = Vex(table: .X0f3a, prefix: .XF2, opcode: 0xf0)
                 out.vex(of, size, rd.number, 0, rn.number)
                 out.byte(u8.from(by))
             },
             .SwapBytes(size:, rd:) => {
-                out.rex(size == Size.Wide, 0, rd.number, false)
+                out.rex(size == .Wide, 0, rd.number, false)
                 out.opcode2(0xc8 + (rd.number & 7))
             },
             .Set(cond:, rd:) => {
@@ -604,41 +604,36 @@ impl Inst {
                 out.byte(0xd0)
             },
             .MovToFp(size:, rd:, rn:) => {
-                let of = Vex(table: Table.X0f, prefix: Prefix.X66, opcode: 0x6e)
+                let of = Vex(table: .X0f, prefix: .X66, opcode: 0x6e)
                 out.vex(of, size_bit(size), rd.number, 0, rn.number)
             },
             .MovFromFp(size:, rd:, rn:) => {
-                let of = Vex(table: Table.X0f, prefix: Prefix.X66, opcode: 0x7e)
+                let of = Vex(table: .X0f, prefix: .X66, opcode: 0x7e)
                 out.vex(of, size_bit(size), rn.number, 0, rd.number)
             },
-            .Float(op:, size:, rd:, rn:, rm:) => out.vex(
-                scalar(size, float_opcode(op)),
-                Size.Least,
-                rd.number,
-                rn.number,
-                rm.number,
-            ),
+            .Float(op:, size:, rd:, rn:, rm:) =>
+                out.vex(scalar(size, float_opcode(op)), .Least, rd.number, rn.number, rm.number),
             .Sqrt(size:, rd:, rn:) =>
-                out.vex(scalar(size, 0x51), Size.Least, rd.number, rn.number, rn.number),
+                out.vex(scalar(size, 0x51), .Least, rd.number, rn.number, rn.number),
             .Round(mode:, size:, rd:, rn:) => {
                 let opcode: u8 = if is_wide(size) { 0x0b } else { 0x0a }
-                let of = Vex(table: Table.X0f3a, prefix: Prefix.X66, opcode:)
-                out.vex(of, Size.Least, rd.number, rn.number, rn.number)
+                let of = Vex(table: .X0f3a, prefix: .X66, opcode:)
+                out.vex(of, .Least, rd.number, rn.number, rn.number)
                 out.byte(mode.number())
             },
             .Ucomi(size:, rn:, rm:) => {
                 let prefix = if is_wide(size) { Prefix.X66 } else { Prefix.Nothing }
-                let of = Vex(table: Table.X0f, prefix:, opcode: 0x2e)
-                out.vex(of, Size.Least, rn.number, 0, rm.number)
+                let of = Vex(table: .X0f, prefix:, opcode: 0x2e)
+                out.vex(of, .Least, rn.number, 0, rm.number)
             },
             .IntToFloat(size:, rd:, rn:) =>
-                out.vex(scalar(size, 0x2a), Size.Wide, rd.number, rd.number, rn.number),
+                out.vex(scalar(size, 0x2a), .Wide, rd.number, rd.number, rn.number),
             .FloatToInt(size:, rd:, rn:) =>
-                out.vex(scalar(size, 0x2c), Size.Wide, rd.number, 0, rn.number),
+                out.vex(scalar(size, 0x2c), .Wide, rd.number, 0, rn.number),
             .FloatToFloat(to:, rd:, rn:) => {
                 // The prefix is of the size it is converted from.
                 let from = if is_wide(to) { FloatSize.S } else { FloatSize.D }
-                out.vex(scalar(from, 0x5a), Size.Least, rd.number, rn.number, rn.number)
+                out.vex(scalar(from, 0x5a), .Least, rd.number, rn.number, rn.number)
             },
             // As a store, `rn` is where a prefix of two bytes holds its high bit.
             .MovFp(block:, rd:, rn:) => if rn.number >= 8 && rd.number < 8 {
@@ -647,12 +642,12 @@ impl Inst {
                 out.vex(packed(0x28), block.size(), rd.number, 0, rn.number)
             },
             .LoadPair(rd:, from:) => {
-                let of = Vex(table: Table.X0f38, prefix: Prefix.X66, opcode: 0x79)
-                out.vex_at(of, Size.Least, rd.number, from)
+                let of = Vex(table: .X0f38, prefix: .X66, opcode: 0x79)
+                out.vex_at(of, .Least, rd.number, from)
             },
             .StorePair(rn:, to:) => {
-                let of = Vex(table: Table.X0f3a, prefix: Prefix.X66, opcode: 0x15)
-                out.vex_at(of, Size.Least, rn.number, to)
+                let of = Vex(table: .X0f3a, prefix: .X66, opcode: 0x15)
+                out.vex_at(of, .Least, rn.number, to)
                 out.byte(0)
             },
             .Packed(of:, size:, rd:, rn:, rm:) =>
@@ -666,9 +661,8 @@ impl Inst {
                 out.byte(by)
             },
             .MaskBits(of:, size:, rd:, rn:) => out.vex(of, size, rd.number, 0, rn.number),
-            .LoadFp(size:, rd:, from:) =>
-                out.vex_at(scalar(size, 0x10), Size.Least, rd.number, from),
-            .StoreFp(size:, rn:, to:) => out.vex_at(scalar(size, 0x11), Size.Least, rn.number, to),
+            .LoadFp(size:, rd:, from:) => out.vex_at(scalar(size, 0x10), .Least, rd.number, from),
+            .StoreFp(size:, rn:, to:) => out.vex_at(scalar(size, 0x11), .Least, rn.number, to),
             .LoadBlock(block:, rd:, from:) =>
                 out.vex_at(packed(0x10), block.size(), rd.number, from),
             .StoreBlock(block:, rn:, to:) => out.vex_at(packed(0x11), block.size(), rn.number, to),
@@ -677,8 +671,7 @@ impl Inst {
                 out.byte(0xf8)
                 out.byte(0x77)
             },
-            .XorFp(rd:, rn:, rm:) =>
-                out.vex(packed(0x57), Size.Least, rd.number, rn.number, rm.number),
+            .XorFp(rd:, rn:, rm:) => out.vex(packed(0x57), .Least, rd.number, rn.number, rm.number),
         }
     }
 }

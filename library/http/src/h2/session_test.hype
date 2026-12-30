@@ -2,7 +2,7 @@
 
 use core.cmp.min
 use error.{HttpError, Malformed}
-use h2.session.{Awaited, Role, Session}
+use h2.session.{Role, Session}
 use h2.stream.{Inbound, WINDOW}
 use h2.wire.Wire
 use headers.{Headers, headers_of}
@@ -11,9 +11,7 @@ use limits.MessageLimits
 use message.{ReplyHead, RequestHead}
 use method.Method
 use status.Status
-use std.net.net_error.NetError
 use std.time.Time
-use url.Scheme
 
 /// When all of it is.
 comptime START: Time = Time.from_unix(0, 0)
@@ -24,7 +22,7 @@ struct Talk { heap: Heap, session: Session, wire: Wire }
 impl Talk {
     /// A server that a client has said its first words to.
     fn with_client(heap: Heap) -> Talk {
-        mut talk = Talk.new(heap, Role.Server)
+        mut talk = Talk.new(heap, .Server)
         talk.hears(
             "PREFACE\nSETTINGS 0",
             "SETTINGS 0 3=100;4=1048576;6=32768\nWINDOW 0 983041\nSETTINGS+ack 0\n",
@@ -34,7 +32,7 @@ impl Talk {
 
     /// A client that has asked by the stream 1, at the place 0.
     fn with_server(heap: Heap, method: Method, length: Length) -> Talk {
-        mut talk = Talk.new(heap, Role.Client)
+        mut talk = Talk.new(heap, .Client)
         talk.hears(
             "SETTINGS 0",
             "PREFACE\nSETTINGS 0 2=0;4=1048576;6=32768\nWINDOW 0 983041\nSETTINGS+ack 0\n",
@@ -89,7 +87,7 @@ impl Talk {
         let headers = headers_of(self.heap, "x: y")
         let head = RequestHead(
             method:,
-            scheme: Scheme.Https,
+            scheme: .Https,
             target: "/a",
             host: "b",
             headers: &headers,
@@ -141,9 +139,9 @@ comptime POST = "HEADERS 1 :method=POST;:scheme=https;:path=/a;:authority=b"
 
 test "a request is answered, and both have a body with headers behind it" fn(heap: Heap) {
     mut server = Talk.with_client(heap)
-    assert(server.session.awaited() == Awaited.Request)
+    assert(server.session.awaited() == .Request)
     server.hears(POST, "")
-    assert(server.session.awaited() == Awaited.Any)
+    assert(server.session.awaited() == .Any)
     let (nth:, target:) = server.take_request()
     assert(target.as_str() == "/a")
     server.reads(nth, "nothing yet")
@@ -153,7 +151,7 @@ test "a request is answered, and both have a body with headers behind it" fn(hea
     server.reads(nth, "e")
     server.reads(nth, "the end")
     assert(server.session.trailers(nth).get("sum") == Some("5"))
-    assert(server.reply(nth, Status.OK, Length.Unknown) == Ok(()))
+    assert(server.reply(nth, Status.OK, .Unknown) == Ok(()))
     assert(server.session.put(nth, "fg".as_bytes()) == Ok(2))
     assert(server.session.finish(nth, Some(&headers_of(heap, "sum: 2"))) == Ok(()))
     server.session.close(nth)
@@ -163,7 +161,7 @@ test "a request is answered, and both have a body with headers behind it" fn(hea
         HEADERS+end 1 sum=2
 
     ")
-    assert(server.session.awaited() == Awaited.Request)
+    assert(server.session.awaited() == .Request)
 }
 
 test "a body whose length is known ends with its last byte" fn(heap: Heap) {
@@ -179,7 +177,7 @@ test "a body whose length is known ends with its last byte" fn(heap: Heap) {
         (
             method: "GET",
             status: Status.OK,
-            length: Length.Known(0),
+            length: .Known(0),
             body: "",
             sum: "",
             out: "HEADERS+end 1 :status=200;date=D;content-length=0\n",
@@ -187,7 +185,7 @@ test "a body whose length is known ends with its last byte" fn(heap: Heap) {
         (
             method: "GET",
             status: Status.OK,
-            length: Length.Unknown,
+            length: .Unknown,
             body: "",
             sum: "",
             out: "HEADERS 1 :status=200;date=D\nDATA+end 1\n",
@@ -195,7 +193,7 @@ test "a body whose length is known ends with its last byte" fn(heap: Heap) {
         (
             method: "HEAD",
             status: Status.OK,
-            length: Length.Known(2),
+            length: .Known(2),
             body: "ab",
             sum: "",
             out: "HEADERS+end 1 :status=200;date=D;content-length=2\n",
@@ -203,7 +201,7 @@ test "a body whose length is known ends with its last byte" fn(heap: Heap) {
         (
             method: "HEAD",
             status: Status.OK,
-            length: Length.Unknown,
+            length: .Unknown,
             body: "ab",
             sum: "",
             out: "HEADERS+end 1 :status=200;date=D\n",
@@ -211,7 +209,7 @@ test "a body whose length is known ends with its last byte" fn(heap: Heap) {
         (
             method: "GET",
             status: Status.NO_CONTENT,
-            length: Length.Unknown,
+            length: .Unknown,
             body: "",
             sum: "",
             out: "HEADERS+end 1 :status=204;date=D\n",
@@ -219,7 +217,7 @@ test "a body whose length is known ends with its last byte" fn(heap: Heap) {
         (
             method: "GET",
             status: Status.NO_CONTENT,
-            length: Length.Unknown,
+            length: .Unknown,
             body: "ab",
             sum: "2",
             out: "HEADERS+end 1 :status=204;date=D\n",
@@ -227,7 +225,7 @@ test "a body whose length is known ends with its last byte" fn(heap: Heap) {
         (
             method: "GET",
             status: Status.NOT_MODIFIED,
-            length: Length.Unknown,
+            length: .Unknown,
             body: "ab",
             sum: "2",
             out: "HEADERS+end 1 :status=304;date=D\n",
@@ -280,10 +278,10 @@ test "a body that is longer or shorter than was said is an error" fn(heap: Heap)
     mut server = Talk.with_client(heap)
     server.say(GET).drop()
     let (nth:, ..) = server.take_request()
-    assert(server.reply(nth, Status.OK, Length.Known(2)) == Ok(()))
-    assert(server.session.put(nth, "abc".as_bytes()) == Err(HttpError.BodyLength))
+    assert(server.reply(nth, Status.OK, .Known(2)) == Ok(()))
+    assert(server.session.put(nth, "abc".as_bytes()) == Err(.BodyLength))
     assert(server.session.put(nth, "a".as_bytes()) == Ok(1))
-    assert(server.session.finish(nth, None) == Err(HttpError.BodyLength))
+    assert(server.session.finish(nth, None) == Err(.BodyLength))
     server.out().drop()
     // The client is told that the answer is not whole.
     server.session.close(nth)
@@ -294,7 +292,7 @@ test "a request that nobody reads or answers to its end ends its stream" fn(heap
     mut server = Talk.with_client(heap)
     server.say(POST).drop()
     let (nth:, ..) = server.take_request()
-    assert(server.reply(nth, Status.OK, Length.Known(0)) == Ok(()))
+    assert(server.reply(nth, Status.OK, .Known(0)) == Ok(()))
     server.session.close(nth)
     server.says("HEADERS+end 1 :status=200;date=D;content-length=0\nRESET 1 0\n")
     // What was on its way is passed over.
@@ -315,7 +313,7 @@ test "a stream of two whole messages is closed, whether or not its handler has l
             mut server = Talk.with_client(heap)
             server.say(GET).drop()
             let (nth:, ..) = server.take_request()
-            assert(server.reply(nth, Status.OK, Length.Known(0)) == Ok(()))
+            assert(server.reply(nth, Status.OK, .Known(0)) == Ok(()))
             server.out().drop()
             if *is_let_go {
                 server.session.close(nth)
@@ -330,7 +328,7 @@ test "no more goes out than the other end has room for" fn(heap: Heap) {
     server.hears("SETTINGS 0 4=10", "SETTINGS+ack 0\n")
     server.say(GET).drop()
     let (nth:, ..) = server.take_request()
-    assert(server.reply(nth, Status.OK, Length.Unknown) == Ok(()))
+    assert(server.reply(nth, Status.OK, .Unknown) == Ok(()))
     let body = Vec.filled(heap, 100_000, 0x78_u8)
     assert(server.session.put(nth, &body) == Ok(10))
     assert(server.session.room(nth) is None)
@@ -368,7 +366,7 @@ test "a server gives room for a body as it is read, and a client for all bodies 
     assert(server.session.is_left())
     server.says("WINDOW 1 524288\nWINDOW 0 524288\n")
 
-    mut client = Talk.with_server(heap, Method.Get, Length.Known(0))
+    mut client = Talk.with_server(heap, .Get, .Known(0))
     client.say("HEADERS 1 :status=200").drop()
     client.hears(&half, "WINDOW 0 524288\n")
     room.push(0)
@@ -394,7 +392,7 @@ test "what is left unread and what fills a frame up is given back" fn(heap: Heap
 }
 
 test "a client reads the answer behind those that say it is to come" fn(heap: Heap) {
-    mut client = Talk.with_server(heap, Method.Post, Length.Unknown)
+    mut client = Talk.with_server(heap, .Post, .Unknown)
     assert(client.session.answer(0) is None)
     client
         .say("HEADERS 1 :status=100\nHEADERS 1 :status=103;link=x\nHEADERS 1 :status=404;a=b")
@@ -407,20 +405,20 @@ test "a client reads the answer behind those that say it is to come" fn(heap: He
     client.say("DATA+end 1 abc\nRESET 1 0").drop()
     client.reads(0, "abc")
     client.reads(0, "the end")
-    assert(client.session.put(0, "d".as_bytes()) == Err(HttpError.GivenUp))
+    assert(client.session.put(0, "d".as_bytes()) == Err(.GivenUp))
     client.session.close(0)
     client.says("")
-    assert(client.session.awaited() == Awaited.Request)
+    assert(client.session.awaited() == .Request)
 }
 
 test "a client asks by one stream after another" fn(heap: Heap) {
-    mut client = Talk.new(heap, Role.Client)
+    mut client = Talk.new(heap, .Client)
     client.say("SETTINGS 0 3=2").drop()
     assert(client.session.reserve() == Some(0))
     assert(client.session.reserve() == Some(1))
     assert(client.session.reserve() is None)
-    client.ask(1, Method.Get, Length.Known(0))
-    client.ask(0, Method.Post, Length.Known(3))
+    client.ask(1, .Get, .Known(0))
+    client.ask(0, .Post, .Known(3))
     assert(client.session.put(0, "abc".as_bytes()) == Ok(3))
     client.says("
         HEADERS+end 1 :method=GET;:scheme=https;:authority=b;:path=/a;x=y
@@ -438,20 +436,20 @@ test "a client asks by one stream after another" fn(heap: Heap) {
 test "a place that nothing was asked by is no stream" fn(heap: Heap) {
     let headers = Headers.new(heap)
     let head = RequestHead(
-        method: Method.Post,
-        scheme: Scheme.Https,
+        method: .Post,
+        scheme: .Https,
         target: "/a",
         host: "b",
         headers: &headers,
         takes_packed: false,
-        length: Length.Known(4),
+        length: .Known(4),
     )
     // Who has it gives it up, or the connection fails: the first reason stays, and the server is told nothing.
     for (is_broken:, error:) in &[
-        (is_broken: false, error: HttpError.Net(NetError.Stopped)),
-        (is_broken: true, error: HttpError.CutOff),
+        (is_broken: false, error: HttpError.Net(.Stopped)),
+        (is_broken: true, error: .CutOff),
     ] {
-        mut client = Talk.new(heap, Role.Client)
+        mut client = Talk.new(heap, .Client)
         client.say("SETTINGS 0").drop()
         assert(client.session.reserve() == Some(0))
         if *is_broken {
@@ -459,7 +457,7 @@ test "a place that nothing was asked by is no stream" fn(heap: Heap) {
         } else {
             client.session.give_up_on(0, *error)
         }
-        client.session.give_up_on(0, HttpError.BodyLength)
+        client.session.give_up_on(0, .BodyLength)
         assert(client.session.ask(0, &head) == Err(*error))
         assert(!client.session.progress(0).is_writing)
         assert(client.session.answer(0) is Some(Err(why)) && why == *error)
@@ -468,7 +466,7 @@ test "a place that nothing was asked by is no stream" fn(heap: Heap) {
         assert(client.session.reserve() == if *is_broken { None } else { Some(0) })
     }
     // It is asked by with the window that a stream has by then.
-    mut client = Talk.new(heap, Role.Client)
+    mut client = Talk.new(heap, .Client)
     client.say("SETTINGS 0").drop()
     assert(client.session.reserve() == Some(0))
     assert(client.session.progress(0).is_writing)
@@ -481,24 +479,24 @@ test "a place that nothing was asked by is no stream" fn(heap: Heap) {
 test "a server that goes away has not looked at the requests behind the last it names" fn(
     heap: Heap,
 ) {
-    mut client = Talk.with_server(heap, Method.Get, Length.Known(0))
+    mut client = Talk.with_server(heap, .Get, .Known(0))
     assert(client.session.reserve() == Some(1))
     assert(client.session.reserve() == Some(2))
-    client.ask(1, Method.Get, Length.Known(0))
+    client.ask(1, .Get, .Known(0))
     client.say("GOAWAY 0 1 0").drop()
     assert(client.session.answer(0) is None)
     assert(client.session.answer(1) is Some(Err(.NotLookedAt)))
     let headers = Headers.new(heap)
     let head = RequestHead(
-        method: Method.Get,
-        scheme: Scheme.Https,
+        method: .Get,
+        scheme: .Https,
         target: "/",
         host: "b",
         headers: &headers,
         takes_packed: false,
-        length: Length.Known(0),
+        length: .Known(0),
     )
-    assert(client.session.ask(2, &head) == Err(HttpError.NotLookedAt))
+    assert(client.session.ask(2, &head) == Err(.NotLookedAt))
     assert(!client.session.is_open())
     client.say("HEADERS+end 1 :status=200").drop()
     assert(client.session.answer(0) is Some(Ok(_)))
@@ -513,7 +511,7 @@ test "a server that is to end takes no more requests, and answers those it has" 
     server.hears(next, "")
     let (nth:, ..) = server.take_request()
     assert(server.session.next_request() is Some(None))
-    assert(server.reply(nth, Status.OK, Length.Known(0)) == Ok(()))
+    assert(server.reply(nth, Status.OK, .Known(0)) == Ok(()))
     server.session.close(nth)
     server.says("HEADERS+end 1 :status=200;date=D;content-length=0\n")
 }
@@ -534,12 +532,12 @@ test "a client that waits to be told that its body is read is told so once" fn(h
     mut other = Talk.with_client(heap)
     other.say(asks).drop()
     let (nth:, ..) = other.take_request()
-    assert(other.reply(nth, Status.OK, Length.Known(0)) == Ok(()))
+    assert(other.reply(nth, Status.OK, .Known(0)) == Ok(()))
     assert(!other.session.tell_to_go_on(nth))
 }
 
 test "headers that take more than a frame go out in several, and come in so" fn(heap: Heap) {
-    mut client = Talk.with_server(heap, Method.Get, Length.Known(0))
+    mut client = Talk.with_server(heap, .Get, .Known(0))
     client.say("HEADERS+open 1 :status=200;a=b\nCONTINUATION+open 1 c=d\nCONTINUATION 1 e=f").drop()
     let answered = client.session.answer(0) else { panic("it is there") }
     let head = answered.move() catch _ { panic("it is one") }
@@ -553,7 +551,7 @@ test "headers that take more than a frame go out in several, and come in so" fn(
     for _ in 0..2_u8 {
         assert(headers.add("date", &long) is Ok(_))
     }
-    let head = ReplyHead(status: Status.OK, headers: &headers, length: Length.Known(0), now: START)
+    let head = ReplyHead(status: Status.OK, headers: &headers, length: .Known(0), now: START)
     assert(server.session.reply(nth, &head) == Ok(()))
     let bytes = server.session.take_out()
     // One for the status, 2 + 3 + 9000 for each date, and 2 + 1 + 1 for the length, beside the headers of two frames.
@@ -569,12 +567,12 @@ test "what is not as the RFC has it ends its stream, or the connection" fn(heap:
         (lines: "HEADERS+end 1 a=b", out: "GOAWAY 0 0 1\n"),
         (lines: "SETTINGS+ack 0", out: "GOAWAY 0 0 1\n"),
     ] {
-        mut server = Talk.new(heap, Role.Server)
+        mut server = Talk.new(heap, .Server)
         server.out().drop()
         let lines = String.from(heap, "PREFACE\n${*lines}")
         server.hears(&lines, *out)
-        assert(server.session.end() == Some(HttpError.Malformed(Malformed.BadFrame)))
-        assert(server.session.awaited() == Awaited.Nothing)
+        assert(server.session.end() == Some(.Malformed(.BadFrame)))
+        assert(server.session.awaited() == .Nothing)
     }
     // Each behind a request with a body by the stream 1.
     let next = ":method=GET;:scheme=https;:path=/;:authority=b"
@@ -665,31 +663,27 @@ test "what a client is told that is not as the RFC has it ends its request, or t
 ) {
     for (lines:, out:, error:) in &[
         (lines: "DATA 1 a", out: "RESET 1 1\n", error: Malformed.BadFrame),
-        (lines: "HEADERS 1 a=b", out: "RESET 1 1\n", error: Malformed.BadFirstLine),
-        (lines: "HEADERS 1 :status=101", out: "RESET 1 1\n", error: Malformed.BadInterim),
-        (lines: "HEADERS+end 1 :status=100", out: "RESET 1 1\n", error: Malformed.BadInterim),
+        (lines: "HEADERS 1 a=b", out: "RESET 1 1\n", error: .BadFirstLine),
+        (lines: "HEADERS 1 :status=101", out: "RESET 1 1\n", error: .BadInterim),
+        (lines: "HEADERS+end 1 :status=100", out: "RESET 1 1\n", error: .BadInterim),
         (
             lines: "HEADERS+end 1 :status=200;content-length=1",
             out: "RESET 1 1\n",
-            error: Malformed.WrongLength,
+            error: .WrongLength,
         ),
-        (
-            lines: "HEADERS 1 :status=200;connection=close",
-            out: "RESET 1 1\n",
-            error: Malformed.OldHeader,
-        ),
-        (lines: "HEADERS 3 :status=200", out: "GOAWAY 0 0 1\n", error: Malformed.BadFrame),
-        (lines: "HEADERS 2 :status=200", out: "GOAWAY 0 0 1\n", error: Malformed.BadFrame),
-        (lines: "SETTINGS 0 2=1", out: "GOAWAY 0 0 1\n", error: Malformed.BadFrame),
-        (lines: "PUSH 1 abcd", out: "GOAWAY 0 0 1\n", error: Malformed.BadFrame),
+        (lines: "HEADERS 1 :status=200;connection=close", out: "RESET 1 1\n", error: .OldHeader),
+        (lines: "HEADERS 3 :status=200", out: "GOAWAY 0 0 1\n", error: .BadFrame),
+        (lines: "HEADERS 2 :status=200", out: "GOAWAY 0 0 1\n", error: .BadFrame),
+        (lines: "SETTINGS 0 2=1", out: "GOAWAY 0 0 1\n", error: .BadFrame),
+        (lines: "PUSH 1 abcd", out: "GOAWAY 0 0 1\n", error: .BadFrame),
     ] {
-        mut client = Talk.with_server(heap, Method.Get, Length.Known(0))
+        mut client = Talk.with_server(heap, .Get, .Known(0))
         client.hears(*lines, *out)
         let answer = client.session.answer(0) else { panic("it is known") }
-        assert((&answer) is .Err(why) && *why == HttpError.Malformed(*error))
+        assert((&answer) is .Err(why) && *why == .Malformed(*error))
     }
     // No body stands behind the answer to a `Head`, whatever its headers say.
-    mut client = Talk.with_server(heap, Method.Head, Length.Known(0))
+    mut client = Talk.with_server(heap, .Head, .Known(0))
     client.hears("HEADERS 1 :status=200;content-length=5\nDATA+end 1", "")
     client.reads(0, "the end")
 }
@@ -718,7 +712,7 @@ test "a client that takes back what it asks is borne for so long" fn(heap: Heap)
     }
     other.say("HEADERS+end 801 :method=GET;:scheme=https;:path=/;:authority=b").drop()
     let (nth:, ..) = other.take_request()
-    assert(other.reply(nth, Status.OK, Length.Known(0)) == Ok(()))
+    assert(other.reply(nth, Status.OK, .Known(0)) == Ok(()))
     other.session.close(nth)
     other.out().drop()
     other.hears(&again(heap, 803), "")
@@ -735,7 +729,7 @@ test "a request keeps its place until its handler has ended, whoever took it bac
             server.say(&line.replace(heap, "ID", &id)).drop()
             let (nth:, ..) = server.take_request()
             server.say(&wrong.replace(heap, "ID", &id)).drop()
-            assert(server.reply(nth, Status.OK, Length.Known(0)) is Err(_))
+            assert(server.reply(nth, Status.OK, .Known(0)) is Err(_))
         }
         // One more is refused alone.
         server.hears(&line.replace(heap, "ID", "201"), "RESET 201 7\n")
@@ -750,12 +744,12 @@ test "a request keeps its place until its handler has ended, whoever took it bac
         server.hears(&asks(heap, 2 * nth + 1), "")
         let (nth: place, ..) = server.take_request()
         if nth < 100 {
-            assert(server.reply(place, Status.OK, Length.Known(0)) == Ok(()))
+            assert(server.reply(place, Status.OK, .Known(0)) == Ok(()))
             server.out().drop()
         }
     }
     server.hears(&asks(heap, 401), "RESET 401 7\n")
-    assert(server.reply(100, Status.OK, Length.Known(0)) == Ok(()))
+    assert(server.reply(100, Status.OK, .Known(0)) == Ok(()))
     server.out().drop()
     server.hears(&asks(heap, 403), "RESET 403 7\n")
     server.session.close(100)
@@ -853,14 +847,14 @@ test "room for a stream that has ended is passed over" fn(heap: Heap) {
     mut server = Talk.with_client(heap)
     server.say(GET).drop()
     let (nth:, ..) = server.take_request()
-    assert(server.reply(nth, Status.OK, Length.Known(0)) == Ok(()))
+    assert(server.reply(nth, Status.OK, .Known(0)) == Ok(()))
     server.session.close(nth)
     server.out().drop()
     server.hears(&repeated(heap, "WINDOW 1 9\n", 200), "")
     server.say(&asks(heap, 3)).drop()
     assert(server.session.end() is None)
     let (nth:, ..) = server.take_request()
-    assert(server.reply(nth, Status.OK, Length.Known(0)) == Ok(()))
+    assert(server.reply(nth, Status.OK, .Known(0)) == Ok(()))
 }
 
 test "what carries nothing is counted in a row" fn(heap: Heap) {
@@ -884,10 +878,10 @@ test "what carries nothing is counted in a row" fn(heap: Heap) {
 test "a stream that the server gives up is no connection that is gone" fn(heap: Heap) {
     for (code:, error:) in &[
         (code: "7", error: HttpError.NotLookedAt),
-        (code: "2", error: HttpError.GivenUp),
-        (code: "8", error: HttpError.GivenUp),
+        (code: "2", error: .GivenUp),
+        (code: "8", error: .GivenUp),
     ] {
-        mut client = Talk.with_server(heap, Method.Get, Length.Known(0))
+        mut client = Talk.with_server(heap, .Get, .Known(0))
         client.hears(&String.from(heap, "RESET 1 ${*code}"), "")
         assert(client.session.answer(0) is Some(Err(why)) && why == *error)
         assert(!error.is_gone())
@@ -935,12 +929,12 @@ test "headers behind the goodbye count as wasted" fn(heap: Heap) {
 }
 
 test "a message of which a write failed is over" fn(heap: Heap) {
-    let late = HttpError.Net(NetError.TimedOut)
-    mut client = Talk.with_server(heap, Method.Post, Length.Unknown)
+    let late = HttpError.Net(.TimedOut)
+    mut client = Talk.with_server(heap, .Post, .Unknown)
     assert(client.session.put(0, "ab".as_bytes()) == Ok(2))
     client.says("DATA 1 ab\n")
     client.session.give_up_on(0, late)
-    client.session.give_up_on(0, HttpError.Net(NetError.Stopped))
+    client.session.give_up_on(0, .Net(.Stopped))
     assert(client.session.is_left())
     client.says("RESET 1 8\n")
     assert(client.session.finish(0, None) == Err(late))
@@ -948,11 +942,11 @@ test "a message of which a write failed is over" fn(heap: Heap) {
     client.session.close(0)
     client.says("")
 
-    let stopped = HttpError.Net(NetError.Stopped)
+    let stopped = HttpError.Net(.Stopped)
     mut server = Talk.with_client(heap)
     server.say(GET).drop()
     let (nth:, ..) = server.take_request()
-    assert(server.reply(nth, Status.OK, Length.Unknown) == Ok(()))
+    assert(server.reply(nth, Status.OK, .Unknown) == Ok(()))
     server.out().drop()
     server.session.give_up_on(nth, stopped)
     server.says("")
@@ -962,7 +956,7 @@ test "a message of which a write failed is over" fn(heap: Heap) {
     mut other = Talk.with_client(heap)
     other.say(GET).drop()
     let (nth:, ..) = other.take_request()
-    assert(other.reply(nth, Status.OK, Length.Known(0)) == Ok(()))
+    assert(other.reply(nth, Status.OK, .Known(0)) == Ok(()))
     other.out().drop()
     other.session.give_up_on(nth, late)
     other.says("")
@@ -970,8 +964,8 @@ test "a message of which a write failed is over" fn(heap: Heap) {
 }
 
 test "what the server answers is read though the body was stopped" fn(heap: Heap) {
-    let stopped = HttpError.Net(NetError.Stopped)
-    mut client = Talk.with_server(heap, Method.Post, Length.Unknown)
+    let stopped = HttpError.Net(.Stopped)
+    mut client = Talk.with_server(heap, .Post, .Unknown)
     client.session.give_up_on(0, stopped)
     assert(!client.session.progress(0).is_writing)
     assert(client.session.finish(0, None) == Err(stopped))
@@ -986,7 +980,7 @@ test "what the server answers is read though the body was stopped" fn(heap: Heap
     client.session.close(0)
     client.says("")
     // A server that goes on is told so once nobody reads.
-    mut other = Talk.with_server(heap, Method.Post, Length.Unknown)
+    mut other = Talk.with_server(heap, .Post, .Unknown)
     other.session.give_up_on(0, stopped)
     other.says("")
     other.session.close(0)
@@ -1044,7 +1038,7 @@ test "whatever comes in whatever pieces, one end bears it" fn(
     sizes: Vec<u8>,
 ) {
     mut talk = if is_client {
-        Talk.with_server(heap, Method.Get, Length.Known(0))
+        Talk.with_server(heap, .Get, .Known(0))
     } else {
         Talk.with_client(heap)
     }
@@ -1070,6 +1064,6 @@ test "whatever comes in whatever pieces, one end bears it" fn(
         start += used
         talk.out().drop()
     }
-    talk.session.break_off(HttpError.CutOff)
+    talk.session.break_off(.CutOff)
     assert(talk.session.end() is Some(_))
 }

@@ -20,7 +20,6 @@
 use error.LinkError
 use file.{File, next_multiple, put_u32_at, u32_at}
 use fixture.started
-use frame.Caller
 use identity.{DebugFile, ID_LEN, identify}
 use linked.Linked
 use object.Object
@@ -37,7 +36,6 @@ use pe.section.{
 use pe.unwind.Unwind
 use placed.{Addresses, DataLayout, Placed, SLOT_LEN, lay_out_data, patch_data}
 use std.threads.Threads
-use target.platform.Arch
 
 /// What a section starts at a multiple of in memory: a page, and the largest alignment a
 /// datum has.
@@ -130,7 +128,7 @@ fn pdb_record(heap: Heap, addr: usize, pdb_name: &Str) -> File {
 fn after(end: usize, align: usize) -> Result<usize, LinkError> {
     let addr = next_multiple(end, align)
     if addr > IMAGE_SIZE_MAX {
-        fail LinkError.TooLarge
+        fail .TooLarge
     }
     Ok(addr)
 }
@@ -410,7 +408,7 @@ pub fn link{Threads}(
     let layout = Layout.new(heap, object, &data, &pdb_name, is_windowed)?
     let addrs = layout.addrs()
     patch_data(object, &mut data, addrs)?
-    let placed = Placed(object:, arch: Arch.X86_64, data: &data, addrs:)
+    let placed = Placed(object:, arch: .X86_64, data: &data, addrs:)
 
     let sections = layout.sections(heap, object, &data)
     mut file = layout.headers(heap, &sections, object.entry())
@@ -446,7 +444,7 @@ pub fn link{Threads}(
 test "an image ends no later than 32 bits with a sign reach" fn() {
     assert(after(IMAGE_SIZE_MAX - 1, SECTION_ALIGN) == Ok(IMAGE_SIZE_MAX))
     assert(after(IMAGE_SIZE_MAX, SECTION_ALIGN) == Ok(IMAGE_SIZE_MAX))
-    assert(after(IMAGE_SIZE_MAX + 1, 1) == Err(LinkError.TooLarge))
+    assert(after(IMAGE_SIZE_MAX + 1, 1) == Err(.TooLarge))
 }
 
 test "a program with windows holds what the system reads of it, and another has no resources" fn{
@@ -471,7 +469,7 @@ test "a program with windows holds what the system reads of it, and another has 
     assert(u32_at(bytes, 76) == 4)
     assert(&bytes[88..] == "<a/>".as_bytes())
 
-    let object = started(heap, &[0x55, 0x48, 0x89, 0xe5], Caller.OfRecord)
+    let object = started(heap, &[0x55, 0x48, 0x89, 0xe5], .OfRecord)
     for is_windowed in &[false, true] {
         let linked = link(heap, &object, "a.exe", *is_windowed) catch _ { panic("it is linked") }
         let file = linked.executable.as_slice()

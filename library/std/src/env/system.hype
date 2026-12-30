@@ -6,7 +6,7 @@ use core.path.{is_absolute, name}
 use core.{ptr, slice}
 use core.sync.Atomic
 use env.{ArgsError, Env, VarError}
-use fs.{FileKind, Fs}
+use fs.Fs
 use fs.system.{path_of, real_path_of}
 use intrinsics.{heap_alloc, lock, out_of_memory, unlock}
 use platform.{contract, files, program}
@@ -117,7 +117,7 @@ test "a program knows the file it runs from" fn{Env, Fs}(heap: Heap) {
     let path = Env.executable(heap) catch cause { panic("${cause}") }
     assert(is_absolute(&path))
     let info = Fs.info(&path) catch cause { panic("${path}: ${cause}") }
-    assert(info.kind == FileKind.File)
+    assert(info.kind == .File)
     let name = name(&path) else { panic("it is of a file") }
     assert(name.starts_with("hype.std.test"))
 }

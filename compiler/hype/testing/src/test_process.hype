@@ -7,7 +7,7 @@ use core.sync.Mutex
 use outcome.{Outcome, Tail}
 use packages.child.end
 use std.clock.{Clock, Instant}
-use std.process.{Child, ChildFiles, ChildRead, Command, Ended, Processes, Streams}
+use std.process.{Child, ChildFiles, ChildRead, Command, Ended, Processes}
 
 /// Where the tests of a package run.
 @derive(Copy)
@@ -48,7 +48,7 @@ impl Run {
             program: place.executable,
             args:,
             folder: Some(place.folder),
-            streams: Streams.Read(input),
+            streams: .Read(input),
         )
         Ok(
             Run(
@@ -67,7 +67,7 @@ impl Run {
             match run.child.read{Processes}(&mut run.room, until) {
                 Ok(.Output(count)) => run.output.push(&run.room[..count]),
                 Ok(.Error(count)) => run.error.push(&run.room[..count]),
-                Ok(.Late) => return Ok(Read.Late(run.move())),
+                Ok(.Late) => return Ok(.Late(run.move())),
                 Ok(.Ended) => break,
                 Err(cause) => {
                     run.move().stop()
@@ -77,7 +77,7 @@ impl Run {
         }
         let Run(child:, output:, error:, ..) = run.move()
         Ok(
-            Read.Ended(
+            .Ended(
                 Outcome(
                     ended: child.move().wait{Processes}()?,
                     output: output.move(),
@@ -191,11 +191,11 @@ impl<S: Script> Processes for &ScriptedChildren<S> {
                     let len = child.output.len()
                     into[..len].copy_from(child.output.as_str().as_bytes())
                     child.output.clear()
-                    return Some(ChildRead.Output(len))
+                    return Some(.Output(len))
                 }
                 if child.ended is None {
                     assert(until is Some(_))
-                    return Some(ChildRead.Late)
+                    return Some(.Late)
                 }
                 (waited >= child.after).then(|| ChildRead.Ended)
             })
@@ -203,7 +203,7 @@ impl<S: Script> Processes for &ScriptedChildren<S> {
                 return Ok(read)
             }
         }
-        Ok(ChildRead.Ended)
+        Ok(.Ended)
     }
 
     fn wait(self: &Self, files: ChildFiles) -> Result<Ended, IoError> {
@@ -212,7 +212,7 @@ impl<S: Script> Processes for &ScriptedChildren<S> {
             assert(!child.is_waited)
             child.is_waited = true
             assert(child.is_killed || child.ended is Some(_))
-            Ok(child.ended else Ended.Killed(9))
+            Ok(child.ended else .Killed(9))
         })
     }
 
@@ -250,7 +250,7 @@ test "a run is read until it ends, or a moment is past" fn{Clock}(heap: Heap) {
     let children = ScriptedChildren.new(heap, EndsOrNot())
     let place = TestPlace(executable: "x", folder: ".")
     let is_whole = |outcome: &Outcome| {
-        outcome.ended == Ended.Exited(3) && outcome.output.text(heap).as_str() == "out"
+        outcome.ended == .Exited(3) && outcome.output.text(heap).as_str() == "out"
     }
     with Processes = &children {
         let run = late(heap, "ends")

@@ -7,16 +7,16 @@ use check.inappropriate_message
 use client.common.{AwaitedVerdict, ClientAuthDetails, ServerCertDetails}
 use client.hs.ClientHelloInput
 use client_config.ClientConfig
-use common_state.{CommonState, HandshakeKind}
+use common_state.CommonState
 use core.mem.replace
 use enums.AlertDescription
-use error.{Error, InvalidMessage, PeerMisbehaved}
+use error.Error
 use hash_hs.HandshakeHash
 use msgs.base.{MaybeEmpty, NonEmpty, Payload, PayloadU24, PayloadU8}
 use msgs.codec.Codec
 use msgs.handshake.{
-    DigitallySignedStruct, HandshakePayload, NewSessionTicketPayload, ServerExtensions,
-    ServerHelloPayload, ServerKeyExchange, SessionId, clone_chain,
+    DigitallySignedStruct, NewSessionTicketPayload, ServerExtensions, ServerHelloPayload,
+    ServerKeyExchange, SessionId, clone_chain,
 }
 use msgs.message.Message
 use msgs.persist.{ClientSessionCommon, Tls12ClientSessionValue}
@@ -53,7 +53,7 @@ impl Tls12State {
         if self is .ExpectTraffic(traffic) {
             return traffic.handle(common, m.move())
         }
-        *self = match replace(self, Tls12State.Failed) {
+        *self = match replace(self, .Failed) {
             .ExpectCertificate(state) => state.move().handle(common, m.move())?,
             .ExpectServerKx(state) => state.move().handle(common, m.move())?,
             .ExpectServerDone(state) => state.move().handle(common, &m)?,
@@ -77,7 +77,7 @@ impl Tls12State {
         common: &mut CommonState,
         verdict: Result<(), CertificateError>,
     ) -> Result<(), Error> {
-        *self = match replace(self, Tls12State.Failed) {
+        *self = match replace(self, .Failed) {
             .AwaitVerdict(state) => state.move().handle_verdict(common, verdict)?,
             _ => unreachable(),
         }
@@ -133,10 +133,7 @@ pub fn handle_server_hello(
     // Look for TLS1.3 downgrade signal in server random
     // both the server random and TLS12_DOWNGRADE_SENTINEL are public values and don't require constant time comparison
     if &randoms.server.bytes[24..] == &DOWNGRADE_SENTINEL {
-        fail common.misbehaved(
-            illegal,
-            PeerMisbehaved.AttemptedDowngradeToTls12WhenTls13IsSupported,
-        )
+        fail common.misbehaved(illegal, .AttemptedDowngradeToTls12WhenTls13IsSupported)
     }
 
     let ClientHelloInput(config:, session_id:, server_name:, resuming:, ..) = input.move()
@@ -145,16 +142,13 @@ pub fn handle_server_hello(
     // compatibility purposes. In this instance since we're now continuing a TLS 1.2 handshake the server should not have echoed it
     // back: it's a randomly generated session ID it couldn't have known.
     if resuming is None && !session_id.is_empty() && session_id == server_hello.session_id {
-        fail common.misbehaved(illegal, PeerMisbehaved.ServerEchoedCompatibilitySessionId)
+        fail common.misbehaved(illegal, .ServerEchoedCompatibilitySessionId)
     }
 
     // "The client MUST then verify that the length of the "renegotiated_connection" field is zero, and if it is not, MUST abort the
     // handshake" - RFC5746 3.4
     if exts.renegotiation_info.as_ref() is Some(info) && !info.bytes.is_empty() {
-        fail common.misbehaved(
-            AlertDescription.HandshakeFailure,
-            PeerMisbehaved.RenegotiationInfoInFirstHandshake,
-        )
+        fail common.misbehaved(.HandshakeFailure, .RenegotiationInfoInFirstHandshake)
     }
 
     // Doing EMS?
@@ -165,17 +159,17 @@ pub fn handle_server_hello(
     if resuming.move() is Some(.Tls12(session)) && session.session_id == server_hello.session_id {
         // Is the server telling lies about the ciphersuite?
         if session.suite != suite {
-            fail Error.PeerMisbehaved(PeerMisbehaved.ResumptionOfferedWithVariedCipherSuite)
+            fail .PeerMisbehaved(.ResumptionOfferedWithVariedCipherSuite)
         }
         // And about EMS support?
         if !using_ems {
-            fail Error.PeerMisbehaved(PeerMisbehaved.ResumptionOfferedWithVariedEms)
+            fail .PeerMisbehaved(.ResumptionOfferedWithVariedEms)
         }
         let Tls12ClientSessionValue(session_id:, common: known, ..) = session.move()
         let ClientSessionCommon(secret:, verified_s:, server_cert_chain:, ..) = known.move()
         // Since we're resuming, the certificates were looked at before.
         common.peer_certificates = Some(server_cert_chain.move())
-        common.handshake_kind = Some(HandshakeKind.Resumed)
+        common.handshake_kind = Some(.Resumed)
         let ending = Ending(
             config:,
             server_name: server_name.move(),
@@ -193,9 +187,9 @@ pub fn handle_server_hello(
         return Ok(ending.move().next(must_issue_new_ticket))
     }
 
-    common.handshake_kind = Some(HandshakeKind.Full)
+    common.handshake_kind = Some(.Full)
     Ok(
-        Tls12State.ExpectCertificate(
+        .ExpectCertificate(
             ExpectCertificate(
                 hs: Handshake(
                     config:,
@@ -227,7 +221,7 @@ impl ExpectCertificate {
         }
         hs.transcript.add(encoded)
         Ok(
-            Tls12State.ExpectServerKx(
+            .ExpectServerKx(
                 ExpectServerKx(
                     hs: hs.move(),
                     server_cert: ServerCertDetails(
@@ -261,7 +255,7 @@ impl ExpectServerKx {
                 hs.transcript.add(encoded)
                 server_cert.ocsp_response = status.move().ocsp_response.bytes.move()
                 return Ok(
-                    Tls12State.ExpectServerKx(
+                    .ExpectServerKx(
                         ExpectServerKx(
                             hs: hs.move(),
                             server_cert: server_cert.move(),
@@ -276,13 +270,10 @@ impl ExpectServerKx {
 
         let kx = ServerKeyExchange.read_bytes(common.heap, &opaque_kx.bytes)
         let kx = kx.move() catch _ {
-            fail common.send_fatal_alert(
-                AlertDescription.DecodeError,
-                Error.InvalidMessage(InvalidMessage.MissingKeyExchange),
-            )
+            fail common.send_fatal_alert(.DecodeError, .InvalidMessage(.MissingKeyExchange))
         }
         Ok(
-            Tls12State.ExpectServerDone(
+            .ExpectServerDone(
                 ExpectServerDone(
                     hs: hs.move(),
                     server_cert: server_cert.move(),
@@ -318,16 +309,16 @@ impl ExpectServerDone {
                 state.client_auth = Some(
                     ClientAuthDetails.resolve(state.hs.config, &certreq.sigschemes),
                 )
-                return Ok(Tls12State.ExpectServerDone(state.move()))
+                return Ok(.ExpectServerDone(state.move()))
             },
             .Handshake(parsed: .ServerHelloDone, encoded:) => state.hs.transcript.add(*encoded),
             _ => fail inappropriate_message(m),
         }
         common.check_aligned_handshake()?
         if state.server_cert.cert_chain.is_empty() {
-            fail Error.NoCertificatesPresented
+            fail .NoCertificatesPresented
         }
-        Ok(Tls12State.AwaitVerdict(state.move()))
+        Ok(.AwaitVerdict(state.move()))
     }
 
     fn awaited(self: &Self) -> AwaitedVerdict {
@@ -344,9 +335,7 @@ impl ExpectServerDone {
         verdict: Result<(), CertificateError>,
     ) -> Result<Tls12State, Error> {
         // 1. Verify the cert chain.
-        verdict catch error {
-            fail common.send_cert_verify_error_alert(Error.InvalidCertificate(error))
-        }
+        verdict catch error { fail common.send_cert_verify_error_alert(.InvalidCertificate(error)) }
         let ExpectServerDone(hs:, server_cert:, server_kx:, client_auth:) = self.move()
         let verified_s = Clock.time().unix_s()
 
@@ -370,11 +359,11 @@ impl ExpectServerDone {
         match client_auth.as_ref() {
             Some(.Verify(certified:, ..)) => {
                 let certs = clone_chain(common.heap, &certified.cert)
-                emit(common, &mut transcript, &HandshakePayload.Certificate(certs.move()))
+                emit(common, &mut transcript, &.Certificate(certs.move()))
             },
             Some(.Empty) => {
                 let certs = Vec<PayloadU24<MaybeEmpty>>.new(common.heap)
-                emit(common, &mut transcript, &HandshakePayload.Certificate(certs.move()))
+                emit(common, &mut transcript, &.Certificate(certs.move()))
             },
             // They won't be asked for.
             None => transcript.take_messages().drop(),
@@ -382,20 +371,17 @@ impl ExpectServerDone {
 
         // 4. Complete the key exchange, and send ours.
         let group = KxGroup.of_tls12(server_kx.params.named_group) else {
-            fail common.misbehaved(
-                AlertDescription.IllegalParameter,
-                PeerMisbehaved.SelectedUnofferedKxGroup,
-            )
+            fail common.misbehaved(.IllegalParameter, .SelectedUnofferedKxGroup)
         }
         common.kx_group = Some(group)
         let peer_pub_key = server_kx.params.public.bytes.as_slice()
         let (pub_key:, secret:) = group.start_and_complete(common.heap, peer_pub_key) catch error {
-            fail common.send_fatal_alert(AlertDescription.IllegalParameter, error)
+            fail common.send_fatal_alert(.IllegalParameter, error)
         }
         mut client_kx = Vec<u8>.new(common.heap)
         PayloadU8<NonEmpty>.new(pub_key.move()).encode(&mut client_kx)
         let client_kx = Payload(bytes: client_kx.move())
-        emit(common, &mut transcript, &HandshakePayload.ClientKeyExchange(client_kx.move()))
+        emit(common, &mut transcript, &.ClientKeyExchange(client_kx.move()))
         // Note: EMS handshake hash only runs up to ClientKeyExchange.
         let ems_seed = if using_ems { Some(transcript.current_hash()) } else { None }
 
@@ -404,10 +390,10 @@ impl ExpectServerDone {
             // They are kept where there is a certificate.
             let messages = transcript.take_messages() else { unreachable() }
             let sig = certified.key.sign(common.heap, scheme, &messages) else {
-                fail common.send_fatal_alert(AlertDescription.InternalError, Error.SigningFailed)
+                fail common.send_fatal_alert(.InternalError, .SigningFailed)
             }
             let verify = DigitallySignedStruct.new(scheme, sig.move())
-            emit(common, &mut transcript, &HandshakePayload.CertificateVerify(verify.move()))
+            emit(common, &mut transcript, &.CertificateVerify(verify.move()))
         }
 
         // 6. Everything that this side has to say is there, so its keys are taken.
@@ -436,10 +422,7 @@ fn verify_server_kx(
 ) -> Result<(), Error> {
     // Check the signature is compatible with the ciphersuite.
     if !hs.suite.sign().contains(&server_kx.dss.scheme) {
-        fail common.misbehaved(
-            AlertDescription.IllegalParameter,
-            PeerMisbehaved.SignedKxWithWrongAlgorithm,
-        )
+        fail common.misbehaved(.IllegalParameter, .SignedKxWithWrongAlgorithm)
     }
     let message = signed_server_kx(common.heap, &hs.randoms, &server_kx.params)
     let end_entity = server_cert.cert_chain[0].bytes.as_slice()
@@ -481,7 +464,7 @@ impl Ending {
             _ => fail unexpected,
         }
         ending.transcript.add(encoded)
-        Ok(Tls12State.ExpectCcs(ExpectCcs(ending: ending.move(), ticket: Some(nst.move()))))
+        Ok(.ExpectCcs(ExpectCcs(ending: ending.move(), ticket: Some(nst.move()))))
     }
 
     /// Keeps the session for other connections by the same settings.
@@ -527,7 +510,7 @@ impl Ending {
 impl ExpectCcs {
     fn handle_ccs(self: Self, common: &mut CommonState, m: &Message) -> Result<Tls12State, Error> {
         receive_ccs(common, &self.ending.secrets, m)?
-        Ok(Tls12State.ExpectFinished(self.move()))
+        Ok(.ExpectFinished(self.move()))
     }
 
     fn handle_finished{Clock}(
@@ -543,6 +526,6 @@ impl ExpectCcs {
             emit_ccs_and_finished(common, &mut ending.transcript, &ending.secrets)
         }
         common.start_traffic()
-        Ok(Tls12State.ExpectTraffic(Traffic.Tls12(ending.secrets.move())))
+        Ok(.ExpectTraffic(.Tls12(ending.secrets.move())))
     }
 }

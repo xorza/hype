@@ -6,16 +6,15 @@ use core.deque.Deque
 use core.mem.size_of
 use core.ordered_map.OrderedMap
 use encode.{has_only_names, hold_key, hold_option}
-use form.Form
 use name.{
     FieldNames, FieldNamesOf, NAMELESS, Names, TypeName, VariantNames, field_names, field_names_of,
     tag_of, type_name, variant_names,
 }
 use number_bytes.{set_floats32, set_floats64}
-use read_error.{ReadError, ReadErrorKind}
+use read_error.ReadError
 use schema.Member
 use shapes.{Shape, Shapes}
-use source.{Run, Source, Tag}
+use source.{Source, Tag}
 
 /// The most room, in bytes, that is made ahead for a list by the length it says it has.
 comptime ROOM_MAX: usize = 1 << 20
@@ -242,7 +241,7 @@ fn fill<T: Decode, S: Source>(
     slot: &mut Option<T>,
 ) -> Result<(), ReadError> {
     if *slot is Some(_) {
-        let error = ReadError.new(from.heap(), ReadErrorKind.Twice, from.at())
+        let error = ReadError.new(from.heap(), .Twice, from.at())
         fail error.move().in_field(from.heap(), name)
     }
     *slot = Some(field(from, name)?)
@@ -252,7 +251,7 @@ fn fill<T: Decode, S: Source>(
 /// What the field `name` of a value that starts at `start` is where nothing was written of it.
 fn of_nothing<T: Decode, S: Source>(from: &S, start: usize, name: &Str) -> Result<T, ReadError> {
     Ok(T.where_missing(from.heap()) else {
-        fail ReadError.new(from.heap(), ReadErrorKind.Missing, start).in_field(from.heap(), name)
+        fail ReadError.new(from.heap(), .Missing, start).in_field(from.heap(), name)
     })
 }
 
@@ -284,7 +283,7 @@ impl Decode for bool {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Bool)
+        to.plain(.Bool)
     }
 }
 
@@ -294,7 +293,7 @@ impl Decode for char {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Char)
+        to.plain(.Char)
     }
 }
 
@@ -308,7 +307,7 @@ impl Decode for String {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Text)
+        to.plain(.Text)
     }
 }
 
@@ -319,7 +318,7 @@ impl Decode for f32 {
 
     fn decode_items<S: Source>(from: &mut S, len: usize) -> Result<Vec<Self>, ReadError> {
         let heap = from.heap()
-        let bytes = from.run(Run.Floats32, len)? else { return each_item(from, len) }
+        let bytes = from.run(.Floats32, len)? else { return each_item(from, len) }
         mut list = Vec.filled(heap, len, 0.0_f32)
         set_floats32(&mut list, bytes)
         Ok(list.move())
@@ -330,13 +329,13 @@ impl Decode for f32 {
         at: usize,
     ) -> Result<Array<Self, N>, ReadError> {
         mut items = Array<Self, N>.filled(0.0)
-        let bytes = from.run(Run.Floats32, N)? else { return each_of_array(from, at) }
+        let bytes = from.run(.Floats32, N)? else { return each_of_array(from, at) }
         set_floats32(&mut items, bytes)
         Ok(items)
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Float(32))
+        to.plain(.Float(32))
     }
 }
 
@@ -347,7 +346,7 @@ impl Decode for f64 {
 
     fn decode_items<S: Source>(from: &mut S, len: usize) -> Result<Vec<Self>, ReadError> {
         let heap = from.heap()
-        let bytes = from.run(Run.Floats64, len)? else { return each_item(from, len) }
+        let bytes = from.run(.Floats64, len)? else { return each_item(from, len) }
         mut list = Vec.filled(heap, len, 0.0_f64)
         set_floats64(&mut list, bytes)
         Ok(list.move())
@@ -358,13 +357,13 @@ impl Decode for f64 {
         at: usize,
     ) -> Result<Array<Self, N>, ReadError> {
         mut items = Array<Self, N>.filled(0.0)
-        let bytes = from.run(Run.Floats64, N)? else { return each_of_array(from, at) }
+        let bytes = from.run(.Floats64, N)? else { return each_of_array(from, at) }
         set_floats64(&mut items, bytes)
         Ok(items)
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Float(64))
+        to.plain(.Float(64))
     }
 }
 
@@ -379,7 +378,7 @@ impl Decode for u8 {
 
     fn decode_items<S: Source>(from: &mut S, len: usize) -> Result<Vec<Self>, ReadError> {
         let heap = from.heap()
-        let bytes = from.run(Run.Bytes, len)? else { return each_item(from, len) }
+        let bytes = from.run(.Bytes, len)? else { return each_item(from, len) }
         Ok(Vec.from_slice(heap, bytes))
     }
 
@@ -388,13 +387,13 @@ impl Decode for u8 {
         at: usize,
     ) -> Result<Array<Self, N>, ReadError> {
         mut items = Array<Self, N>.filled(0)
-        let bytes = from.run(Run.Bytes, N)? else { return each_of_array(from, at) }
+        let bytes = from.run(.Bytes, N)? else { return each_of_array(from, at) }
         items.as_mut_slice().copy_from(bytes)
         Ok(items)
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Unsigned(8))
+        to.plain(.Unsigned(8))
     }
 }
 
@@ -402,9 +401,7 @@ impl Decode for u16 {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let value = from.unsigned()?
-        Ok(u16.checked_from(value) else {
-            fail ReadError.new(from.heap(), ReadErrorKind.OutOfRange, at)
-        })
+        Ok(u16.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) })
     }
 
     fn is_key() -> bool {
@@ -412,7 +409,7 @@ impl Decode for u16 {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Unsigned(16))
+        to.plain(.Unsigned(16))
     }
 }
 
@@ -420,9 +417,7 @@ impl Decode for u32 {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let value = from.unsigned()?
-        Ok(u32.checked_from(value) else {
-            fail ReadError.new(from.heap(), ReadErrorKind.OutOfRange, at)
-        })
+        Ok(u32.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) })
     }
 
     fn is_key() -> bool {
@@ -430,7 +425,7 @@ impl Decode for u32 {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Unsigned(32))
+        to.plain(.Unsigned(32))
     }
 }
 
@@ -444,7 +439,7 @@ impl Decode for u64 {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Unsigned(64))
+        to.plain(.Unsigned(64))
     }
 }
 
@@ -452,9 +447,7 @@ impl Decode for usize {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let value = from.unsigned()?
-        Ok(usize.checked_from(value) else {
-            fail ReadError.new(from.heap(), ReadErrorKind.OutOfRange, at)
-        })
+        Ok(usize.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) })
     }
 
     fn is_key() -> bool {
@@ -462,7 +455,7 @@ impl Decode for usize {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Unsigned(64))
+        to.plain(.Unsigned(64))
     }
 }
 
@@ -476,7 +469,7 @@ impl Decode for i8 {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Signed(8))
+        to.plain(.Signed(8))
     }
 }
 
@@ -484,9 +477,7 @@ impl Decode for i16 {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let value = from.signed()?
-        Ok(i16.checked_from(value) else {
-            fail ReadError.new(from.heap(), ReadErrorKind.OutOfRange, at)
-        })
+        Ok(i16.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) })
     }
 
     fn is_key() -> bool {
@@ -494,7 +485,7 @@ impl Decode for i16 {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Signed(16))
+        to.plain(.Signed(16))
     }
 }
 
@@ -502,9 +493,7 @@ impl Decode for i32 {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let value = from.signed()?
-        Ok(i32.checked_from(value) else {
-            fail ReadError.new(from.heap(), ReadErrorKind.OutOfRange, at)
-        })
+        Ok(i32.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) })
     }
 
     fn is_key() -> bool {
@@ -512,7 +501,7 @@ impl Decode for i32 {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Signed(32))
+        to.plain(.Signed(32))
     }
 }
 
@@ -526,7 +515,7 @@ impl Decode for i64 {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Signed(64))
+        to.plain(.Signed(64))
     }
 }
 
@@ -534,9 +523,7 @@ impl Decode for isize {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let value = from.signed()?
-        Ok(isize.checked_from(value) else {
-            fail ReadError.new(from.heap(), ReadErrorKind.OutOfRange, at)
-        })
+        Ok(isize.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) })
     }
 
     fn is_key() -> bool {
@@ -544,7 +531,7 @@ impl Decode for isize {
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
-        to.plain(Form.Signed(64))
+        to.plain(.Signed(64))
     }
 }
 
@@ -662,7 +649,7 @@ impl<T: Decode + Hash + Eq> Decode for Set<T> {
             let at = from.at()
             let nth = values.len()
             if !values.insert(item(from, nth)?) {
-                fail ReadError.new(from.heap(), ReadErrorKind.Twice, at).in_item(from.heap(), nth)
+                fail ReadError.new(from.heap(), .Twice, at).in_item(from.heap(), nth)
             }
         }
         Ok(values.move())
@@ -684,7 +671,7 @@ impl<K: Decode + Hash + Eq, V: Decode> Decode for Map<K, V> {
             let nth = map.len()
             let key: K = item(from, nth)?
             if map.contains(&key) {
-                fail ReadError.new(from.heap(), ReadErrorKind.Twice, at).in_item(from.heap(), nth)
+                fail ReadError.new(from.heap(), .Twice, at).in_item(from.heap(), nth)
             }
             from.value()?
             map.insert(key.move(), item(from, nth)?).drop()
@@ -709,7 +696,7 @@ impl<K: Decode + Ord, V: Decode> Decode for OrderedMap<K, V> {
             let nth = map.len()
             let key: K = item(from, nth)?
             if map.contains(&key) {
-                fail ReadError.new(from.heap(), ReadErrorKind.Twice, at).in_item(from.heap(), nth)
+                fail ReadError.new(from.heap(), .Twice, at).in_item(from.heap(), nth)
             }
             from.value()?
             map.insert(key.move(), item(from, nth)?).drop()
@@ -739,9 +726,7 @@ fn each_of_array<T: Decode, S: Source, comptime N: usize>(
     at: usize,
 ) -> Result<Array<T, N>, ReadError> {
     let items: Vec<T> = each_item(from, N)?
-    Ok(items.move().into_array() else {
-        fail ReadError.new(from.heap(), ReadErrorKind.OtherLen(N), at)
-    })
+    Ok(items.move().into_array() else { fail ReadError.new(from.heap(), .OtherLen(N), at) })
 }
 
 fn item<T: Decode, S: Source>(from: &mut S, nth: usize) -> Result<T, ReadError> {

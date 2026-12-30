@@ -1,6 +1,5 @@
 //! The connections that a client keeps open.
 
-use end.End
 use error.HttpError
 use h1.connection.Connection
 use h2.mux.Mux
@@ -15,7 +14,7 @@ use std.tasks.Tasks
 use tls.client_config.ClientConfig
 use tls.server_name.ServerName
 use transport.Transport
-use url.{Origin, Scheme}
+use url.Origin
 use way.{Http, Way}
 
 /// The connections of a client, each of HTTP/1.1 for one request after another, and each of HTTP/2 for many at once.
@@ -108,7 +107,7 @@ impl Pool {
             self.close_stale()
             let turn = self.state.wait(
                 |state| self.turn(state, origin, choice, &mut waited),
-            ).await() catch _ { fail HttpError.Net(NetError.Stopped) }
+            ).await() catch _ { fail .Net(.Stopped) }
             match turn.move() {
                 .Use(lease:, place:) => {
                     let held = Held(lease: lease.move(), state: &self.state, place:, is_worn: true)
@@ -165,7 +164,7 @@ impl Pool {
         }
         mut has_one = false
         mut has_two = false
-        if choice == Choice.Any {
+        if choice == .Any {
             // None where the connection is not settled.
             mut place: Option<usize> = None
             let found = self.kept.find(|kept, count| {
@@ -187,13 +186,13 @@ impl Pool {
             })
             if found.move() is Some(lease) {
                 return Some(match place {
-                    Some(place) => Turn.Use(lease: lease.move(), place:),
-                    None => Turn.Settle(lease.move()),
+                    Some(place) => .Use(lease: lease.move(), place:),
+                    None => .Settle(lease.move()),
                 })
             }
         }
         // One of HTTP/1.1 is for a request alone, so nobody waits to see what others lead to.
-        let is_tried = choice == Choice.Any && origin.scheme == Scheme.Https && !has_one
+        let is_tried = choice == .Any && origin.scheme == .Https && !has_one
         let running = if is_tried { state.trial_of(origin) } else { None }
         // Nor does who waited for one that came to nothing, unless a connection is known to serve many.
         let is_alone = running is Some(id) && *waited is Some(before) && before != id && !has_two
@@ -216,7 +215,7 @@ impl Pool {
         } else {
             None
         }
-        Some(Turn.Connect(idle: idle.move(), trial:))
+        Some(.Connect(idle: idle.move(), trial:))
     }
 
     pub fn close{Net}(self: Self) {
@@ -234,13 +233,13 @@ impl Pool {
             let http = Mux.new(
                 self.heap,
                 transport.move(),
-                End.Client(self.limits.message),
+                .Client(self.limits.message),
                 Clock.now(),
             )
             assert(http.reserve() == Some(0))
             Http.Two(http.move())
         } else {
-            Http.One(Connection.new(self.heap, transport.move(), End.Client(self.limits.message)))
+            Http.One(Connection.new(self.heap, transport.move(), .Client(self.limits.message)))
         }
         let kept = Kept(origin: origin.copied(self.heap), http: http.move())
         Ok(self.kept.put(kept.move()) catch kept {
@@ -254,11 +253,11 @@ impl Pool {
         origin: &Origin,
     ) -> Result<Transport, HttpError> from inner(self) {
         let host = origin.host.as_str()
-        if origin.scheme == Scheme.Http {
-            return Ok(Transport.Plain(self.tcp(host, origin.port).await()?))
+        if origin.scheme == .Http {
+            return Ok(.Plain(self.tcp(host, origin.port).await()?))
         }
         // What is no name of a server has no address either.
-        let name = ServerName.parse(host) else { fail HttpError.Net(NetError.NameNotFound) }
+        let name = ServerName.parse(host) else { fail .Net(.NameNotFound) }
         let tcp = self.tcp(host, origin.port).await()?
         Transport.connect(
             self.heap,

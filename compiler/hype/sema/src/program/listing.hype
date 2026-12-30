@@ -2,7 +2,6 @@
 //! manifest, on each package that comes from outside.
 
 use collections.bit_set.BitSet
-use manifest.choice.Chooser
 use program.Program
 use program.package.{Package, PackageId}
 use source.location.Location
@@ -67,7 +66,7 @@ impl Taken {
     /// Whether others alone chose where the package is from. A name says nothing of who wrote one, so a list
     /// that has it grants nothing.
     pub fn is_foreign(self: Self, program: &Program) -> bool {
-        program.sources.packages[self.package].place.chooser == Chooser.Others
+        program.sources.packages[self.package].place.chooser == .Others
     }
 
     /// Where the manifest that names it as a dependency does.

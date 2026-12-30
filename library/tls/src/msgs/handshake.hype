@@ -63,7 +63,7 @@ pub trait ExtensionStruct {
             comptime if Self.type_of(f.name) is Some(_) {
                 if Self.type_of(f.name) == Some(typ) {
                     if !(&mut self.get<f>()).read_once(&mut ext_body)? {
-                        fail InvalidMessage.DuplicateExtension(typ.number())
+                        fail .DuplicateExtension(typ.number())
                     }
                     ext_body.expect_empty()?
                     return Ok((typ:, known: true))
@@ -79,7 +79,7 @@ pub trait ExtensionStruct {
             comptime if Self.type_of(f.name) is Some(_) {
                 if Self.type_of(f.name) == Some(typ) && self.get<f>().is_used() {
                     typ.encode(output)
-                    let body = LengthPrefixedBuffer.new(ListLength.U16, output)
+                    let body = LengthPrefixedBuffer.new(.U16, output)
                     self.get<f>().encode_to(body.buf)
                 }
             }
@@ -88,7 +88,7 @@ pub trait ExtensionStruct {
 
     /// Encodes every extension that is there, in the order of the fields, with the length of all before them.
     fn encode_all(self: &Self, bytes: &mut Vec<u8>) {
-        let extensions = LengthPrefixedBuffer.new(ListLength.U16, bytes)
+        let extensions = LengthPrefixedBuffer.new(.U16, bytes)
         comptime for f in Self.fields {
             if Self.type_of(f.name) is Some(typ) {
                 self.encode_one(typ, extensions.buf)
@@ -157,7 +157,7 @@ impl Codec for HelloRandom {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        let bytes = r.take(32) else { fail InvalidMessage.MissingData }
+        let bytes = r.take(32) else { fail .MissingData }
         mut opaque = Array<u8, 32>.filled(0)
         opaque.as_mut_slice().copy_from(bytes)
         Ok(HelloRandom(bytes: opaque))
@@ -199,10 +199,10 @@ impl Codec for SessionId {
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let len = usize.from(u8.read(r)?)
         if len > 32 {
-            fail InvalidMessage.TrailingData
+            fail .TrailingData
         }
 
-        let bytes = r.take(len) else { fail InvalidMessage.MissingData }
+        let bytes = r.take(len) else { fail .MissingData }
 
         mut out = Array<u8, 32>.filled(0)
         (&mut out[..len]).copy_from(bytes)
@@ -268,7 +268,7 @@ pub enum ServerNamePayload {
 }
 
 /// RFC6066: `ServerName server_name_list<1..2^16-1>`
-comptime SERVER_NAMES: ListLength = ListLength.NonZeroU16(InvalidMessage.IllegalEmptyList)
+comptime SERVER_NAMES: ListLength = .NonZeroU16(.IllegalEmptyList)
 
 /// Simplified encoding/decoding for a `ServerName` extension payload to/from `DnsName`
 ///
@@ -302,7 +302,7 @@ impl Codec for ServerNamePayload {
                 // "The ServerNameList MUST NOT contain more than one name of the same name_type."
                 // - RFC6066
                 if found is Some(_) {
-                    fail InvalidMessage.InvalidServerName
+                    fail .InvalidServerName
                 }
                 found = Some(host_name(heap, &raw.bytes))
             } else {
@@ -313,17 +313,17 @@ impl Codec for ServerNamePayload {
             }
         }
 
-        Ok(found.move() else ServerNamePayload.Invalid)
+        Ok(found.move() else .Invalid)
     }
 }
 
 /// rustls' `HostNamePayload`.
 fn host_name(heap: Heap, raw: &[u8]) -> ServerNamePayload {
-    let text = Str.from_bytes(raw) else { return ServerNamePayload.Invalid }
+    let text = Str.from_bytes(raw) else { return .Invalid }
     match ServerName.parse(text) {
-        Some(.DnsName(name)) => ServerNamePayload.SingleDnsName(String.from(heap, name.as_str())),
-        Some(.IpAddress(_)) => ServerNamePayload.IpAddress,
-        None => ServerNamePayload.Invalid,
+        Some(.DnsName(name)) => .SingleDnsName(String.from(heap, name.as_str())),
+        Some(.IpAddress(_)) => .IpAddress,
+        None => .Invalid,
     }
 }
 
@@ -407,7 +407,7 @@ impl Codec for PresharedKeyIdentity {
 /// RFC8446: `PskIdentity identities<7..2^16-1>;`
 impl TlsListElement for PresharedKeyIdentity {
     fn size_len() -> ListLength {
-        ListLength.NonZeroU16(InvalidMessage.IllegalEmptyList)
+        ListLength.NonZeroU16(.IllegalEmptyList)
     }
 }
 
@@ -496,9 +496,9 @@ impl Codec for CertificateStatusRequest {
         let typ = CertificateStatusType.read(r)?
 
         if typ is .Ocsp {
-            return Ok(CertificateStatusRequest.Ocsp(OcspCertificateStatusRequest.read(r)?))
+            return Ok(.Ocsp(OcspCertificateStatusRequest.read(r)?))
         }
-        Ok(CertificateStatusRequest.Unknown(typ:, payload: Payload.read(r)?))
+        Ok(.Unknown(typ:, payload: Payload.read(r)?))
     }
 }
 
@@ -643,22 +643,22 @@ pub struct ClientExtensions {
 impl ExtensionStruct for ClientExtensions {
     fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
-            "server_name" => Some(ExtensionType.ServerName),
-            "certificate_status_request" => Some(ExtensionType.StatusRequest),
-            "named_groups" => Some(ExtensionType.EllipticCurves),
-            "ec_point_formats" => Some(ExtensionType.EcPointFormats),
-            "signature_schemes" => Some(ExtensionType.SignatureAlgorithms),
-            "protocols" => Some(ExtensionType.AlProtocolNegotiation),
-            "extended_master_secret_request" => Some(ExtensionType.ExtendedMasterSecret),
-            "session_ticket" => Some(ExtensionType.SessionTicket),
-            "preshared_key_offer" => Some(ExtensionType.PreSharedKey),
-            "early_data_request" => Some(ExtensionType.EarlyData),
-            "supported_versions" => Some(ExtensionType.SupportedVersions),
-            "cookie" => Some(ExtensionType.Cookie),
-            "preshared_key_modes" => Some(ExtensionType.PskKeyExchangeModes),
-            "certificate_authority_names" => Some(ExtensionType.CertificateAuthorities),
-            "key_shares" => Some(ExtensionType.KeyShare),
-            "renegotiation_info" => Some(ExtensionType.RenegotiationInfo),
+            "server_name" => Some(.ServerName),
+            "certificate_status_request" => Some(.StatusRequest),
+            "named_groups" => Some(.EllipticCurves),
+            "ec_point_formats" => Some(.EcPointFormats),
+            "signature_schemes" => Some(.SignatureAlgorithms),
+            "protocols" => Some(.AlProtocolNegotiation),
+            "extended_master_secret_request" => Some(.ExtendedMasterSecret),
+            "session_ticket" => Some(.SessionTicket),
+            "preshared_key_offer" => Some(.PreSharedKey),
+            "early_data_request" => Some(.EarlyData),
+            "supported_versions" => Some(.SupportedVersions),
+            "cookie" => Some(.Cookie),
+            "preshared_key_modes" => Some(.PskKeyExchangeModes),
+            "certificate_authority_names" => Some(.CertificateAuthorities),
+            "key_shares" => Some(.KeyShare),
+            "renegotiation_info" => Some(.RenegotiationInfo),
             _ => return None,
         }
     }
@@ -694,14 +694,14 @@ impl ClientExtensions {
     /// We are free to randomize the order of the others, which prevents servers and middleboxes from relying on it.
     fn encode_in_order(self: &Self, bytes: &mut Vec<u8>) {
         mut order = Array<(key: u32, ext: ExtensionType), Self.FIELD_COUNT>.filled(
-            (key: 0, ext: ExtensionType.PreSharedKey),
+            (key: 0, ext: .PreSharedKey),
         )
         mut count = 0_usize
         comptime for f in Self.fields {
             comptime if ClientExtensions.type_of(f.name) is Some(_) {
                 if ClientExtensions.type_of(f.name) is Some(typ) &&
                         self.get<f>().is_used() &&
-                        typ != ExtensionType.PreSharedKey {
+                        typ != .PreSharedKey {
                     let seed = (u32.from(self.order_seed) << 16) | u32.from(typ.number())
                     order[count] = (key: low_quality_integer_hash(seed), ext: typ)
                     count += 1
@@ -713,7 +713,7 @@ impl ClientExtensions {
         for one in &order[..count] {
             self.encode_one(one.ext, bytes)
         }
-        self.encode_one(ExtensionType.PreSharedKey, bytes)
+        self.encode_one(.PreSharedKey, bytes)
     }
 }
 
@@ -722,7 +722,7 @@ impl Codec for ClientExtensions {
         // extensions length can be absent if no extensions
         let start = bytes.len()
         {
-            let body = LengthPrefixedBuffer.new(ListLength.U16, bytes)
+            let body = LengthPrefixedBuffer.new(.U16, bytes)
             self.encode_in_order(body.buf)
         }
         if bytes.len() == start + 2 {
@@ -751,7 +751,7 @@ impl Codec for ClientExtensions {
 
             // PreSharedKey offer must come last
             if one.typ is .PreSharedKey && sub.any_left() {
-                fail InvalidMessage.PreSharedKeyIsNotFinalExtension
+                fail .PreSharedKeyIsNotFinalExtension
             }
         }
 
@@ -771,9 +771,9 @@ impl Codec for ClientSessionTicket {
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         if r.left() == 0 {
-            return Ok(ClientSessionTicket.Request)
+            return Ok(.Request)
         }
-        Ok(ClientSessionTicket.Offer(Payload.read(r)?))
+        Ok(.Offer(Payload.read(r)?))
     }
 }
 
@@ -817,17 +817,17 @@ pub struct ServerExtensions {
 impl ExtensionStruct for ServerExtensions {
     fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
-            "ec_point_formats" => Some(ExtensionType.EcPointFormats),
-            "server_name_ack" => Some(ExtensionType.ServerName),
-            "session_ticket_ack" => Some(ExtensionType.SessionTicket),
-            "renegotiation_info" => Some(ExtensionType.RenegotiationInfo),
-            "selected_protocol" => Some(ExtensionType.AlProtocolNegotiation),
-            "key_share" => Some(ExtensionType.KeyShare),
-            "preshared_key" => Some(ExtensionType.PreSharedKey),
-            "extended_master_secret_ack" => Some(ExtensionType.ExtendedMasterSecret),
-            "certificate_status_request_ack" => Some(ExtensionType.StatusRequest),
-            "selected_version" => Some(ExtensionType.SupportedVersions),
-            "early_data_ack" => Some(ExtensionType.EarlyData),
+            "ec_point_formats" => Some(.EcPointFormats),
+            "server_name_ack" => Some(.ServerName),
+            "session_ticket_ack" => Some(.SessionTicket),
+            "renegotiation_info" => Some(.RenegotiationInfo),
+            "selected_protocol" => Some(.AlProtocolNegotiation),
+            "key_share" => Some(.KeyShare),
+            "preshared_key" => Some(.PreSharedKey),
+            "extended_master_secret_ack" => Some(.ExtendedMasterSecret),
+            "certificate_status_request_ack" => Some(.StatusRequest),
+            "selected_version" => Some(.SupportedVersions),
+            "early_data_ack" => Some(.EarlyData),
             _ => return None,
         }
     }
@@ -946,9 +946,9 @@ pub struct HelloRetryRequestExtensions {
 impl ExtensionStruct for HelloRetryRequestExtensions {
     fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
-            "key_share" => Some(ExtensionType.KeyShare),
-            "cookie" => Some(ExtensionType.Cookie),
-            "supported_versions" => Some(ExtensionType.SupportedVersions),
+            "key_share" => Some(.KeyShare),
+            "cookie" => Some(.Cookie),
+            "supported_versions" => Some(.SupportedVersions),
             _ => return None,
         }
     }
@@ -971,7 +971,7 @@ impl Codec for HelloRetryRequestExtensions {
 
         while sub.any_left() {
             if !out.read_one(&mut sub)?.known {
-                fail InvalidMessage.UnknownHelloRetryRequestExtension
+                fail .UnknownHelloRetryRequestExtension
             }
         }
 
@@ -1002,13 +1002,13 @@ impl Codec for HelloRetryRequest {
         let cipher_suite = CipherSuite.read(r)?
         let compression = Compression.read(r)?
 
-        if compression != Compression.Null {
-            fail InvalidMessage.UnsupportedCompression
+        if compression != .Null {
+            fail .UnsupportedCompression
         }
 
         Ok(
             HelloRetryRequest(
-                legacy_version: ProtocolVersion.Unknown(0),
+                legacy_version: .Unknown(0),
                 session_id:,
                 cipher_suite:,
                 extensions: HelloRetryRequestExtensions.read(r)?,
@@ -1055,7 +1055,7 @@ impl Codec for ServerHelloPayload {
 
         Ok(
             ServerHelloPayload(
-                legacy_version: ProtocolVersion.Unknown(0),
+                legacy_version: .Unknown(0),
                 random: ZERO_RANDOM,
                 session_id:,
                 cipher_suite: suite,
@@ -1071,9 +1071,9 @@ pub comptime CertificateDer = PayloadU24<MaybeEmpty>
 
 /// RFC8446: `CertificateEntry certificate_list<0..2^24-1>;`
 /// RFC5246: `ASN.1Cert certificate_list<0..2^24-1>;`
-comptime CERTIFICATE_LIST: ListLength = ListLength.U24(
+comptime CERTIFICATE_LIST: ListLength = .U24(
     max: CERTIFICATE_MAX_SIZE_LIMIT,
-    error: InvalidMessage.CertificatePayloadTooLarge,
+    error: .CertificatePayloadTooLarge,
 )
 
 /// The certificates of a peer, its own first.
@@ -1100,7 +1100,7 @@ pub struct CertificateExtensions { pub status: Option<CertificateStatus> }
 impl ExtensionStruct for CertificateExtensions {
     fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
-            "status" => Some(ExtensionType.StatusRequest),
+            "status" => Some(.StatusRequest),
             _ => return None,
         }
     }
@@ -1119,7 +1119,7 @@ impl Codec for CertificateExtensions {
 
         while sub.any_left() {
             if !out.read_one(&mut sub)?.known {
-                fail InvalidMessage.UnknownCertificateExtension
+                fail .UnknownCertificateExtension
             }
         }
 
@@ -1212,8 +1212,8 @@ impl Codec for ServerEcdhParams {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        if EcCurveType.read(r)? != EcCurveType.NamedCurve {
-            fail InvalidMessage.UnsupportedCurveType
+        if EcCurveType.read(r)? != .NamedCurve {
+            fail .UnsupportedCurveType
         }
 
         let named_group = NamedGroup.read(r)?
@@ -1281,8 +1281,8 @@ pub struct CertificateRequestExtensions {
 impl ExtensionStruct for CertificateRequestExtensions {
     fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
-            "signature_algorithms" => Some(ExtensionType.SignatureAlgorithms),
-            "authority_names" => Some(ExtensionType.CertificateAuthorities),
+            "signature_algorithms" => Some(.SignatureAlgorithms),
+            "authority_names" => Some(.CertificateAuthorities),
             _ => return None,
         }
     }
@@ -1354,7 +1354,7 @@ pub struct NewSessionTicketExtensions { pub max_early_data_size: Option<u32> }
 impl ExtensionStruct for NewSessionTicketExtensions {
     fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
-            "max_early_data_size" => Some(ExtensionType.EarlyData),
+            "max_early_data_size" => Some(.EarlyData),
             _ => return None,
         }
     }
@@ -1407,7 +1407,7 @@ impl Codec for NewSessionTicketPayloadTls13 {
         // nb. RFC8446: `opaque ticket<1..2^16-1>;`
         let ticket = PayloadU16<NonEmpty>.read(r) catch e {
             fail match e {
-                .IllegalEmptyValue => InvalidMessage.EmptyTicketValue,
+                .IllegalEmptyValue => .EmptyTicketValue,
                 _ => e,
             }
         }
@@ -1442,7 +1442,7 @@ impl Codec for CertificateStatus {
         if CertificateStatusType.read(r)? is .Ocsp {
             return Ok(CertificateStatus(ocsp_response: PayloadU24<NonEmpty>.read(r)?))
         }
-        fail InvalidMessage.InvalidCertificateStatusType
+        fail .InvalidCertificateStatusType
     }
 }
 
@@ -1506,24 +1506,23 @@ pub enum HandshakePayload {
 impl HandshakePayload {
     pub fn handshake_type(self: &Self) -> HandshakeType {
         match self {
-            .HelloRequest => HandshakeType.HelloRequest,
-            .ClientHello(_) => HandshakeType.ClientHello,
-            .ServerHello(_) => HandshakeType.ServerHello,
-            .HelloRetryRequest(_) => HandshakeType.HelloRetryRequest,
-            .Certificate(_) | .CertificateTls13(_) => HandshakeType.Certificate,
-            .ServerKeyExchange(_) => HandshakeType.ServerKeyExchange,
-            .CertificateRequest(_) | .CertificateRequestTls13(_) =>
-                HandshakeType.CertificateRequest,
-            .CertificateVerify(_) => HandshakeType.CertificateVerify,
-            .ServerHelloDone => HandshakeType.ServerHelloDone,
-            .EndOfEarlyData => HandshakeType.EndOfEarlyData,
-            .ClientKeyExchange(_) => HandshakeType.ClientKeyExchange,
-            .NewSessionTicket(_) | .NewSessionTicketTls13(_) => HandshakeType.NewSessionTicket,
-            .EncryptedExtensions(_) => HandshakeType.EncryptedExtensions,
-            .KeyUpdate(_) => HandshakeType.KeyUpdate,
-            .Finished(_) => HandshakeType.Finished,
-            .CertificateStatus(_) => HandshakeType.CertificateStatus,
-            .MessageHash(_) => HandshakeType.MessageHash,
+            .HelloRequest => .HelloRequest,
+            .ClientHello(_) => .ClientHello,
+            .ServerHello(_) => .ServerHello,
+            .HelloRetryRequest(_) => .HelloRetryRequest,
+            .Certificate(_) | .CertificateTls13(_) => .Certificate,
+            .ServerKeyExchange(_) => .ServerKeyExchange,
+            .CertificateRequest(_) | .CertificateRequestTls13(_) => .CertificateRequest,
+            .CertificateVerify(_) => .CertificateVerify,
+            .ServerHelloDone => .ServerHelloDone,
+            .EndOfEarlyData => .EndOfEarlyData,
+            .ClientKeyExchange(_) => .ClientKeyExchange,
+            .NewSessionTicket(_) | .NewSessionTicketTls13(_) => .NewSessionTicket,
+            .EncryptedExtensions(_) => .EncryptedExtensions,
+            .KeyUpdate(_) => .KeyUpdate,
+            .Finished(_) => .Finished,
+            .CertificateStatus(_) => .CertificateStatus,
+            .MessageHash(_) => .MessageHash,
             .Unknown(typ:, ..) => *typ,
         }
     }
@@ -1531,7 +1530,7 @@ impl HandshakePayload {
     fn wire_handshake_type(self: &Self) -> HandshakeType {
         match self.handshake_type() {
             // A `HelloRetryRequest` appears on the wire as a `ServerHello` with a magic `random` value.
-            .HelloRetryRequest => HandshakeType.ServerHello,
+            .HelloRetryRequest => .ServerHello,
             other => other,
         }
     }
@@ -1547,7 +1546,7 @@ impl HandshakePayload {
 
         let payload = match typ {
             .HelloRequest if sub.left() == 0 => HandshakePayload.HelloRequest,
-            .ClientHello => HandshakePayload.ClientHello(ClientHelloPayload.read(&mut sub)?),
+            .ClientHello => .ClientHello(ClientHelloPayload.read(&mut sub)?),
             .ServerHello => {
                 let version = ProtocolVersion.read(&mut sub)?
                 let random = HelloRandom.read(&mut sub)?
@@ -1563,40 +1562,32 @@ impl HandshakePayload {
                     HandshakePayload.ServerHello(shp.move())
                 }
             },
-            .Certificate if is_tls13 =>
-                HandshakePayload.CertificateTls13(CertificatePayloadTls13.read(&mut sub)?),
-            .Certificate => HandshakePayload.Certificate(CertificateChain.read(&mut sub)?),
-            .ServerKeyExchange => HandshakePayload.ServerKeyExchange(Payload.read(&mut sub)?),
+            .Certificate if is_tls13 => .CertificateTls13(CertificatePayloadTls13.read(&mut sub)?),
+            .Certificate => .Certificate(CertificateChain.read(&mut sub)?),
+            .ServerKeyExchange => .ServerKeyExchange(Payload.read(&mut sub)?),
             .ServerHelloDone => {
                 sub.expect_empty()?
                 HandshakePayload.ServerHelloDone
             },
-            .ClientKeyExchange => HandshakePayload.ClientKeyExchange(Payload.read(&mut sub)?),
-            .CertificateRequest if is_tls13 => HandshakePayload.CertificateRequestTls13(
-                CertificateRequestPayloadTls13.read(&mut sub)?,
-            ),
-            .CertificateRequest =>
-                HandshakePayload.CertificateRequest(CertificateRequestPayload.read(&mut sub)?),
-            .CertificateVerify =>
-                HandshakePayload.CertificateVerify(DigitallySignedStruct.read(&mut sub)?),
-            .NewSessionTicket if is_tls13 => HandshakePayload.NewSessionTicketTls13(
-                NewSessionTicketPayloadTls13.read(&mut sub)?,
-            ),
-            .NewSessionTicket =>
-                HandshakePayload.NewSessionTicket(NewSessionTicketPayload.read(&mut sub)?),
-            .EncryptedExtensions =>
-                HandshakePayload.EncryptedExtensions(ServerExtensions.read(&mut sub)?),
-            .KeyUpdate => HandshakePayload.KeyUpdate(KeyUpdateRequest.read(&mut sub)?),
+            .ClientKeyExchange => .ClientKeyExchange(Payload.read(&mut sub)?),
+            .CertificateRequest if is_tls13 =>
+                .CertificateRequestTls13(CertificateRequestPayloadTls13.read(&mut sub)?),
+            .CertificateRequest => .CertificateRequest(CertificateRequestPayload.read(&mut sub)?),
+            .CertificateVerify => .CertificateVerify(DigitallySignedStruct.read(&mut sub)?),
+            .NewSessionTicket if is_tls13 =>
+                .NewSessionTicketTls13(NewSessionTicketPayloadTls13.read(&mut sub)?),
+            .NewSessionTicket => .NewSessionTicket(NewSessionTicketPayload.read(&mut sub)?),
+            .EncryptedExtensions => .EncryptedExtensions(ServerExtensions.read(&mut sub)?),
+            .KeyUpdate => .KeyUpdate(KeyUpdateRequest.read(&mut sub)?),
             .EndOfEarlyData => {
                 sub.expect_empty()?
                 HandshakePayload.EndOfEarlyData
             },
-            .Finished => HandshakePayload.Finished(Payload.read(&mut sub)?),
-            .CertificateStatus =>
-                HandshakePayload.CertificateStatus(CertificateStatus.read(&mut sub)?),
+            .Finished => .Finished(Payload.read(&mut sub)?),
+            .CertificateStatus => .CertificateStatus(CertificateStatus.read(&mut sub)?),
             // not legal on wire
-            .MessageHash | .HelloRetryRequest => fail InvalidMessage.UnexpectedMessage,
-            _ => HandshakePayload.Unknown(typ:, message: Payload.read(&mut sub)?),
+            .MessageHash | .HelloRetryRequest => fail .UnexpectedMessage,
+            _ => .Unknown(typ:, message: Payload.read(&mut sub)?),
         }
 
         sub.expect_empty()?
@@ -1630,10 +1621,7 @@ impl Codec for HandshakePayload {
         // encode type, length, and encoding of payload
         self.wire_handshake_type().encode(bytes)
 
-        let nested = LengthPrefixedBuffer.new(
-            ListLength.U24(max: 0xff_ffff, error: InvalidMessage.MessageTooLarge),
-            bytes,
-        )
+        let nested = LengthPrefixedBuffer.new(.U24(max: 0xff_ffff, error: .MessageTooLarge), bytes)
 
         match self {
             .HelloRequest | .ServerHelloDone | .EndOfEarlyData => { },
@@ -1659,7 +1647,7 @@ impl Codec for HandshakePayload {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        HandshakePayload.read_version(r, ProtocolVersion.Tls12)
+        HandshakePayload.read_version(r, .Tls12)
     }
 }
 
@@ -1673,7 +1661,7 @@ impl DuplicateExtensionChecker {
     fn check(self: &mut Self, typ: ExtensionType) -> Result<(), InvalidMessage> {
         let u = typ.number()
         if !self.seen.insert(u) {
-            fail InvalidMessage.DuplicateExtension(u)
+            fail .DuplicateExtension(u)
         }
         Ok(())
     }

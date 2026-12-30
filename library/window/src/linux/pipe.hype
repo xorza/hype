@@ -1,10 +1,9 @@
 //! The pipes by which programs give text to each other, which take their time: the loop waits for none.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.ops.Destroy
 use core.target
-use core.target.Os
 use platform.linux.system
 
 /// How many bytes go through a pipe in one turn of the loop, which is as many as Linux keeps in one.
@@ -35,14 +34,14 @@ impl Reading {
     pub unsafe fn go_on(self: &mut Self) -> Option<End> {
         let len = self.bytes.len()
         if len >= READ_LEN_MAX {
-            return Some(End.Broken)
+            return Some(.Broken)
         }
         self.bytes.resize(len + TURN_LEN, 0)
         let room = &mut self.bytes.as_mut_slice()[len..]
         let count = unsafe { system.read(self.pipe.number, room.as_mut_ptr(), TURN_LEN) }
         let has_failed = count < 0 && !is_later()
         self.bytes.truncate(len + if count > 0 { usize.from(count) } else { 0 })
-        if has_failed { Some(End.Broken) } else if count == 0 { Some(End.Whole) } else { None }
+        if has_failed { Some(.Broken) } else if count == 0 { Some(.Whole) } else { None }
     }
 
     /// Nothing where it has none: a compositor that lets no program read ends the text at once.

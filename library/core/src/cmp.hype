@@ -116,7 +116,7 @@ export trait Ord: Eq {
     fn cmp(self: &Self, other: &Self) -> Ordering {
         comptime if Self.is_enum {
             let order = variant_of(self).cmp(&variant_of(other))
-            if order != Ordering.Equal {
+            if order != .Equal {
                 return order
             }
             match self {
@@ -125,7 +125,7 @@ export trait Ord: Eq {
                         v(b) => {
                             comptime for f in v.fields {
                                 let order = Ord.cmp(&a.get<f>(), &b.get<f>())
-                                if order != Ordering.Equal {
+                                if order != .Equal {
                                     return order
                                 }
                             }
@@ -138,7 +138,7 @@ export trait Ord: Eq {
         } else {
             comptime for f in Self.fields {
                 let order = Ord.cmp(&self.get<f>(), &other.get<f>())
-                if order != Ordering.Equal {
+                if order != .Equal {
                     return order
                 }
             }
@@ -147,7 +147,7 @@ export trait Ord: Eq {
     }
 
     fn lt(self: &Self, other: &Self) -> bool {
-        self.cmp(other) == Ordering.Less
+        self.cmp(other) == .Less
     }
 
     fn le(self: &Self, other: &Self) -> bool {
@@ -219,7 +219,7 @@ impl<T: Ord> Ord for [T] {
         mut at = 0_usize
         while at < self.len() && at < other.len() {
             let order = self[at].cmp(&other[at])
-            if order != Ordering.Equal {
+            if order != .Equal {
                 return order
             }
             at += 1
@@ -241,14 +241,14 @@ test "texts are told apart by the first byte that differs" {
         for longer in len..=17 {
             let b_text = Str.from_bytes(&a[..longer]) else { unreachable() }
             assert((a_text == b_text) == (len == longer))
-            assert((a_text.cmp(b_text) == Ordering.Equal) == (len == longer))
-            assert((a_text.cmp(b_text) == Ordering.Less) == (len < longer))
-            assert((b_text.cmp(a_text) == Ordering.Greater) == (len < longer))
+            assert((a_text.cmp(b_text) == .Equal) == (len == longer))
+            assert((a_text.cmp(b_text) == .Less) == (len < longer))
+            assert((b_text.cmp(a_text) == .Greater) == (len < longer))
         }
         for at in 0..len {
             for (byte:, order:) in &[
                 (byte: 0x6c_u8, order: Ordering.Greater),
-                (byte: 0x6e, order: Ordering.Less),
+                (byte: 0x6e, order: .Less),
             ] {
                 mut b = a
                 b[at] = *byte
@@ -259,7 +259,7 @@ test "texts are told apart by the first byte that differs" {
                 let b_text = Str.from_bytes(&b[..len]) else { unreachable() }
                 assert(a_text != b_text)
                 assert(a_text.cmp(b_text) == *order)
-                assert((b_text < a_text) == (*order == Ordering.Greater))
+                assert((b_text < a_text) == (*order == .Greater))
             }
         }
     }

@@ -1,13 +1,11 @@
 //! The markers the compiler knows: what each stands on, and that one is written once.
 
 use program.Program
-use program.error.SemaError
-use program.error.marker_error.MarkerError
 use program.error.resolve_error.ResolveError
 use source.location.Location
 use source.source_file.FileId
 use syntax.ast.Ast
-use syntax.node.{Linkage, Node, NodeId, NodeList, TestKind, Visibility}
+use syntax.node.{Linkage, NodeId, NodeList, TestKind, Visibility}
 use syntax.tokens.token_text
 
 /// What a marker is, by its name.
@@ -41,20 +39,20 @@ impl MarkerKind {
     pub fn read(ast: &Ast, text: &Str, attribute: NodeId) -> Self {
         let marker = ast.marker(text, attribute)
         match (marker.name else ""), marker.args {
-            "derive", Some(traits) if !traits.is_empty() => MarkerKind.Derive,
-            "lang", _ => MarkerKind.Lang,
-            "prelude", None => MarkerKind.Prelude,
-            "layout", _ => MarkerKind.Layout,
-            "deprecated", _ => MarkerKind.Deprecated,
-            "cases", _ => MarkerKind.Cases,
-            "must_close", None => MarkerKind.MustClose,
-            "non_exhaustive", None => MarkerKind.NonExhaustive,
-            "unsized", None => MarkerKind.Unsized,
-            "exact", None => MarkerKind.Exact,
-            "intrinsic", None => MarkerKind.Intrinsic,
-            "inline", None => MarkerKind.Inline,
-            "cold", None => MarkerKind.Cold,
-            "default", None => MarkerKind.Default,
+            "derive", Some(traits) if !traits.is_empty() => .Derive,
+            "lang", _ => .Lang,
+            "prelude", None => .Prelude,
+            "layout", _ => .Layout,
+            "deprecated", _ => .Deprecated,
+            "cases", _ => .Cases,
+            "must_close", None => .MustClose,
+            "non_exhaustive", None => .NonExhaustive,
+            "unsized", None => .Unsized,
+            "exact", None => .Exact,
+            "intrinsic", None => .Intrinsic,
+            "inline", None => .Inline,
+            "cold", None => .Cold,
+            "default", None => .Default,
             _, _ => if is_own(ast, text, marker.path) {
                 MarkerKind.Own
             } else {
@@ -142,7 +140,7 @@ impl Marked {
                     .Trait |
                     .Effect |
                     .Binding(.Module),
-            .Layout => self == Marked.Struct,
+            .Layout => self == .Struct,
             .Deprecated => self is
                 .Struct |
                     .Enum(..) |
@@ -152,15 +150,15 @@ impl Marked {
                     .Effect |
                     .Binding(..) |
                     .Member,
-            .Cases => self == Marked.Test(TestKind.Test),
+            .Cases => self == .Test(.Test),
             .MustClose => self is .Struct | .Enum(..) | .Trait | .AdtParam | .Param,
-            .NonExhaustive => self == Marked.Enum(Visibility.Exported),
+            .NonExhaustive => self == .Enum(.Exported),
             .Unsized => self is .Trait | .AdtParam | .Param | .AssocType,
-            .Exact => self == Marked.AdtParam,
+            .Exact => self == .AdtParam,
             .Intrinsic => self is .Fn(linkage: .Own, ..),
             .Inline | .Cold => self is .Fn(has_body: true, ..),
             // That the trait is an effect is asked once the header is read.
-            .Default => self == Marked.TraitImpl,
+            .Default => self == .TraitImpl,
             .Own => self is .Struct | .Enum(..) | .Fn(..) | .ExternFn | .Member,
             .Unknown => false,
         }
@@ -180,16 +178,16 @@ pub fn check_markers(program: &mut Program, file: FileId, attributes: NodeList, 
         if !marked.takes(kind) {
             program
                 .report(
-                    SemaError.Marker(match marked {
-                        .Test(of) => MarkerError.TestMarker(kind: of, at:),
-                        _ => MarkerError.Misplaced(kind:, at:),
+                    .Marker(match marked {
+                        .Test(of) => .TestMarker(kind: of, at:),
+                        _ => .Misplaced(kind:, at:),
                     }),
                 )
                 .drop()
         } else if !(kind is .Derive | .Lang | .Own) {
             if firsts.iter().find(|first| first.kind == kind) is Some((at: first, ..)) {
                 let error = ResolveError.WrittenTwice(at:, first: *first)
-                program.report(SemaError.Resolve(error)).drop()
+                program.report(.Resolve(error)).drop()
             } else {
                 firsts.push((kind:, at:))
             }
@@ -208,5 +206,5 @@ pub fn is_c_layout(ast: &Ast, text: &Str, attribute: NodeId) -> bool {
 
 /// Whether a node of a marker is the one word `name`.
 pub fn is_name(ast: &Ast, text: &Str, node: NodeId, name: &Str) -> bool {
-    ast.node(node) == Node.Name && token_text(ast.tokens(), text, ast.first_token(node)) == name
+    ast.node(node) == .Name && token_text(ast.tokens(), text, ast.first_token(node)) == name
 }

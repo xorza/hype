@@ -2,11 +2,10 @@
 
 use check.Checker
 use core.mem.replace
-use hir.{Binding, Role}
+use hir.Binding
 use program.cursor.Cursor
 use program.editor.Editor
 use program.record.{Holds, TokenKey}
-use syntax.node.Node
 
 /// Writes down the bindings of the body and where each is named, once their types are known. One that no
 /// name in the text declares, as what is passed for an effect, is none here.
@@ -18,7 +17,7 @@ local fn note_bindings(checker: &mut Checker) {
     for binding in checker.body.hir.bindings.ids() {
         let Binding(ty:, mutability:, role:, ..) = checker.body.hir.bindings[binding]
         let token = checker.body.hir.binding_tokens[binding.index()]
-        if role == Role.Named {
+        if role == .Named {
             let place = TokenKey(file:, token:)
             checker.names.note_binding(token, token)
             if &mut checker.names.program.editor is Some(editor) {
@@ -40,12 +39,12 @@ local fn note_bindings(checker: &mut Checker) {
     for expr in checker.body.hir.exprs.ids() {
         if checker.body.hir.exprs[expr] is .Binding(binding) {
             let node = checker.node(expr)
-            if checker.names.node(node) != Node.Name {
+            if checker.names.node(node) != .Name {
                 continue
             }
             let token = checker.names.first_token(node)
             let Binding(role:, ..) = checker.body.hir.bindings[binding]
-            if role == Role.Named {
+            if role == .Named {
                 checker.names.note_binding(token, checker.body.hir.binding_tokens[binding.index()])
             }
         }

@@ -2,7 +2,7 @@
 
 use core.deque.Deque
 use event.Event
-use pad.{AXES, BUTTONS, PadAxis, PadButton, PadId}
+use pad.{AXES, BUTTONS, PadId}
 use window.WindowId
 
 /// How a gamepad stands: what is down in the order of `BUTTONS`, and where each of `AXES` is.
@@ -43,7 +43,7 @@ impl Pads {
         let id = PadId(number: self.number_next)
         self.number_next += 1
         self.list.push(Pad(id:, queued: *reading, told: PadReading()))
-        events.push_back(Event.PadPlugged(pad: id, name: name.move()))
+        events.push_back(.PadPlugged(pad: id, name: name.move()))
         push_places(id, reading, events)
         id
     }
@@ -51,7 +51,7 @@ impl Pads {
     pub fn unplug(self: &mut Self, id: PadId, events: &mut Deque<Event>) {
         let at = self.list.iter().position(|it| it.id == id) else { return }
         self.list.remove(at).drop()
-        events.push_back(Event.PadUnplugged(id))
+        events.push_back(.PadUnplugged(id))
     }
 
     /// The gamepad stands so now.
@@ -60,13 +60,13 @@ impl Pads {
         for nth in 0..BUTTONS.len() {
             let is_down = reading.are_down[nth]
             if is_down != pad.queued.are_down[nth] {
-                events.push_back(Event.PadPressed(pad: id, button: BUTTONS[nth], is_down:))
+                events.push_back(.PadPressed(pad: id, button: BUTTONS[nth], is_down:))
             }
         }
         for nth in 0..AXES.len() {
             let to = reading.places[nth]
             if to != pad.queued.places[nth] {
-                events.push_back(Event.PadMoved(pad: id, axis: AXES[nth], to:))
+                events.push_back(.PadMoved(pad: id, axis: AXES[nth], to:))
             }
         }
         pad.queued = *reading
@@ -126,7 +126,7 @@ fn push_places(id: PadId, reading: &PadReading, events: &mut Deque<Event>) {
     for nth in 0..AXES.len() {
         let to = reading.places[nth]
         if to != 0.0 {
-            events.push_back(Event.PadMoved(pad: id, axis: AXES[nth], to:))
+            events.push_back(.PadMoved(pad: id, axis: AXES[nth], to:))
         }
     }
 }
@@ -160,7 +160,7 @@ test "a gamepad is told while a window has the keys, and each change of it once"
     let plugged = Event.PadPlugged(pad: id, name: String.from(heap, "a pad"))
     assert(drain(heap, &mut pads, &mut events).as_slice() == &[plugged.move()])
     // The keys come. The button is not told as pressed, and that it goes up is no news.
-    let moved = |to: f32| { Event.PadMoved(pad: id, axis: PadAxis.LeftX, to:) }
+    let moved = |to: f32| { Event.PadMoved(pad: id, axis: .LeftX, to:) }
     events.push_back(focused(window, true))
     let told = drain(heap, &mut pads, &mut events)
     assert(told.as_slice() == &[focused(window, true), moved(0.5)])
@@ -172,7 +172,7 @@ test "a gamepad is told while a window has the keys, and each change of it once"
     reading.places[0] = -1.0
     pads.read(id, &reading, &mut events)
     pads.read(id, &reading, &mut events)
-    let pressed = |is_down: bool| { Event.PadPressed(pad: id, button: PadButton.Guide, is_down:) }
+    let pressed = |is_down: bool| { Event.PadPressed(pad: id, button: .Guide, is_down:) }
     assert(drain(heap, &mut pads, &mut events).as_slice() == &[pressed(true), moved(-1.0)])
     // The keys go and come back within one turn, and it moves between the two and after them.
     events.push_back(focused(window, false))
@@ -197,7 +197,7 @@ test "a gamepad is told while a window has the keys, and each change of it once"
     pads.read(id, &reading, &mut events)
     pads.unplug(id, &mut events)
     pads.unplug(id, &mut events)
-    assert(drain(heap, &mut pads, &mut events).as_slice() == &[Event.PadUnplugged(id)])
+    assert(drain(heap, &mut pads, &mut events).as_slice() == &[.PadUnplugged(id)])
     // A number is given once.
     let next = pads.plug(String.new(heap), &PadReading(), &mut events)
     assert(next.number == id.number + 1)

@@ -2,7 +2,6 @@
 
 use core.io_error.IoError
 use core.target
-use core.target.Os
 use fs.Seen
 use platform.buffer.{Buffer, new_buffer}
 use platform.contract.{Links, RawEntry, TEXT_MAX, Told, Wanted, check_path, is_separator}
@@ -37,7 +36,7 @@ pub unsafe fn remove_folder(path: &Str) -> Result<(), IoError> {
     check_path(path)?
     unsafe {
         comptime match target.os {
-            .Linux | .Macos => posix_files.remove_at(CURRENT, path.as_bytes(), Wanted.Folder),
+            .Linux | .Macos => posix_files.remove_at(CURRENT, path.as_bytes(), .Folder),
             .Windows => windows.remove_folder(path),
         }
     }
@@ -65,7 +64,7 @@ impl OpenFolder {
         let place = unsafe {
             comptime match target.os {
                 .Linux | .Macos =>
-                    posix_files.open_folder(posix_files.file_of(self.place), name, Links.Itself),
+                    posix_files.open_folder(posix_files.file_of(self.place), name, .Itself),
                 .Windows => windows_folder.open_below(self.place, name),
             }
         }?
@@ -142,7 +141,7 @@ impl Names {
             at: 0,
             len: 0,
             text: Array.filled(0),
-            told: Told.KindsAlone,
+            told: .KindsAlone,
         )
     }
 
@@ -156,17 +155,13 @@ impl Names {
         let name = self.name_of(&entry)
         // What another machine's disk says is its own.
         if !is_one_name(name) {
-            fail IoError.InvalidPath
+            fail .InvalidPath
         }
         Ok(Some(Entry(name:, is_folder: entry.is_folder, told: entry.told)))
     }
 
     fn name_of(self: &Self, entry: &RawEntry) -> &[u8] {
-        let all = if target.os == Os.Windows {
-            self.text.as_slice()
-        } else {
-            self.entries.as_slice()
-        }
+        let all = if target.os == .Windows { self.text.as_slice() } else { self.entries.as_slice() }
         &all[entry.name_at..entry.name_at + entry.name_len]
     }
 
@@ -188,7 +183,7 @@ impl Names {
                 .Windows => windows_folder.entry_in(entries, self.told, &mut self.text),
             }
         }
-        if target.os != Os.Windows {
+        if target.os != .Windows {
             entry.name_at += self.at
         }
         self.at += entry.len
@@ -231,7 +226,7 @@ fn is_one_name(name: &[u8]) -> bool {
 @when(test)
 pub unsafe fn make_folder_link(path: &Str, to: &Str) -> Result<(), IoError> {
     unsafe {
-        comptime if target.os == Os.Windows {
+        comptime if target.os == .Windows {
             windows_folder.make_junction(path, to)
         } else {
             make_link(path, to)

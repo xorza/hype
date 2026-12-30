@@ -4,7 +4,7 @@ use core.cmp.max
 use ir.function.{BlockId, ENTRY, Function}
 use ir.inst.ValueId
 use ir.preds.Preds
-use needs.{Need, Needs}
+use needs.Needs
 use select.Selected
 
 /// Where each value of a function is read, and where it is held for that. What is made again wherever
@@ -149,7 +149,7 @@ fn each_read(function: &Function, selected: &Selected, read: &mut fn(ValueId, u3
 /// Runs `read` with each value that needs a register: of an instruction's own, and those it passes.
 fn each_of(selected: &Selected, own: &[ValueId], needs: Needs, read: &mut fn(ValueId)) {
     for nth in 0..own.len() {
-        if needs.operands[nth] != Need.Inside {
+        if needs.operands[nth] != .Inside {
             read(own[nth])
         }
     }

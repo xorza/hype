@@ -174,8 +174,8 @@ export enum Callee {
 impl Callee {
     pub fn by(self: Self, now: &mut fn(ValueId) -> ValueId) -> Self {
         match self {
-            .Slot(table:, slot:) => Callee.Slot(table: now(table), slot:),
-            .Pointer(function:, ty:) => Callee.Pointer(function: now(function), ty:),
+            .Slot(table:, slot:) => .Slot(table: now(table), slot:),
+            .Pointer(function:, ty:) => .Pointer(function: now(function), ty:),
             .Function(..) | .Extern(..) => self,
         }
     }
@@ -211,20 +211,20 @@ impl Access {
     export fn of(scalar: Scalar) -> Option<Self> {
         Some(match scalar {
             .Unit => return None,
-            .Bool => Access.U8,
-            .Char => Access.U32,
-            .Pointer => Access.Word,
-            .Float(.F16) => Access.F16,
-            .Float(.F32) => Access.F32,
-            .Float(.F64) => Access.F64,
+            .Bool => .U8,
+            .Char => .U32,
+            .Pointer => .Word,
+            .Float(.F16) => .F16,
+            .Float(.F32) => .F32,
+            .Float(.F64) => .F64,
             .Int(ty) => match Layout.int(ty).size, ty.signedness() {
-                1, .Signed => Access.I8,
-                1, .Unsigned => Access.U8,
-                2, .Signed => Access.I16,
-                2, .Unsigned => Access.U16,
-                4, .Signed => Access.I32,
-                4, .Unsigned => Access.U32,
-                _, _ => Access.Word,
+                1, .Signed => .I8,
+                1, .Unsigned => .U8,
+                2, .Signed => .I16,
+                2, .Unsigned => .U16,
+                4, .Signed => .I32,
+                4, .Unsigned => .U32,
+                _, _ => .Word,
             },
         })
     }
@@ -237,10 +237,10 @@ impl Access {
     /// The one that takes as many bytes as they are, for what is held as two others.
     pub fn raw(bytes: u64) -> Self {
         match bytes {
-            1 => Access.U8,
-            2 => Access.U16,
-            4 => Access.U32,
-            8 => Access.Word,
+            1 => .U8,
+            2 => .U16,
+            4 => .U32,
+            8 => .Word,
             _ => Access.vector(bytes),
         }
     }
@@ -248,11 +248,11 @@ impl Access {
     /// A vector of so many bytes.
     pub fn vector(bytes: u64) -> Self {
         match bytes {
-            2 => Access.V16,
-            4 => Access.V32,
-            8 => Access.V64,
-            16 => Access.V128,
-            32 => Access.V256,
+            2 => .V16,
+            4 => .V32,
+            8 => .V64,
+            16 => .V128,
+            32 => .V256,
             _ => panic("a vector is of 2, 4, 8, 16 or 32 bytes"),
         }
     }
@@ -272,23 +272,23 @@ impl Access {
     export fn int(self: Self) -> Option<IntType> {
         let signedness = match self {
             .I8 | .I16 | .I32 => Signedness.Signed,
-            .U8 | .U16 | .U32 => Signedness.Unsigned,
+            .U8 | .U16 | .U32 => .Unsigned,
             _ => return None,
         }
         match BitWidth.new(self.bytes() * 8) {
-            Some(width) => Some(IntType.Bits(signedness:, width:)),
+            Some(width) => Some(.Bits(signedness:, width:)),
             None => panic("an access takes up to 64 bits"),
         }
     }
 
     export fn class(self: Self) -> Class {
         match self {
-            .F16 => Class.F16,
-            .F32 => Class.F32,
-            .F64 => Class.F64,
-            .V16 | .V32 | .V64 | .V128 => Class.V128,
-            .V256 => Class.V256,
-            _ => Class.Word,
+            .F16 => .F16,
+            .F32 => .F32,
+            .F64 => .F64,
+            .V16 | .V32 | .V64 | .V128 => .V128,
+            .V256 => .V256,
+            _ => .Word,
         }
     }
 
@@ -322,8 +322,8 @@ impl TurnWidth {
     pub fn of(ty: IntType) -> Option<Self> {
         match ty.bits() {
             _ if ty.is_signed() => None,
-            32 => Some(TurnWidth.W32),
-            64 => Some(TurnWidth.W64),
+            32 => Some(.W32),
+            64 => Some(.W64),
             _ => None,
         }
     }
@@ -344,9 +344,9 @@ impl SwapWidth {
     /// That of a word that a load gives, of more than one byte.
     pub fn of(access: Access) -> Self {
         match access.bytes() {
-            2 => SwapWidth.B2,
-            4 => SwapWidth.B4,
-            8 => SwapWidth.B8,
+            2 => .B2,
+            4 => .B4,
+            8 => .B8,
             _ => panic("a word of several bytes is swapped"),
         }
     }
@@ -378,28 +378,28 @@ impl Class {
     /// How a part of a vector is held by itself.
     pub fn of_lanes(lanes: Lanes) -> Self {
         match lanes {
-            .F16 => Class.F16,
-            .F32 => Class.F32,
-            .F64 => Class.F64,
-            _ => Class.Word,
+            .F16 => .F16,
+            .F32 => .F32,
+            .F64 => .F64,
+            _ => .Word,
         }
     }
 
     /// The float type of the class, or `None` where it holds no float alone.
     pub fn float(self: Self) -> Option<FloatType> {
         match self {
-            .F16 => Some(FloatType.F16),
-            .F32 => Some(FloatType.F32),
-            .F64 => Some(FloatType.F64),
+            .F16 => Some(.F16),
+            .F32 => Some(.F32),
+            .F64 => Some(.F64),
             .Nothing | .Word | .V128 | .V256 => None,
         }
     }
 
     pub fn of_float(ty: FloatType) -> Self {
         match ty {
-            .F16 => Class.F16,
-            .F32 => Class.F32,
-            .F64 => Class.F64,
+            .F16 => .F16,
+            .F32 => .F32,
+            .F64 => .F64,
         }
     }
 
@@ -472,16 +472,16 @@ impl Cond {
     /// The condition of a comparison of the language, or `None` for another operator.
     pub fn of(op: BinOp, signedness: Signedness) -> Option<Self> {
         Some(match op, signedness {
-            .Eq, _ => Cond.Eq,
-            .Ne, _ => Cond.Ne,
-            .Lt, .Signed => Cond.Lt,
-            .Le, .Signed => Cond.Le,
-            .Gt, .Signed => Cond.Gt,
-            .Ge, .Signed => Cond.Ge,
-            .Lt, .Unsigned => Cond.Below,
-            .Le, .Unsigned => Cond.BelowEq,
-            .Gt, .Unsigned => Cond.Above,
-            .Ge, .Unsigned => Cond.AboveEq,
+            .Eq, _ => .Eq,
+            .Ne, _ => .Ne,
+            .Lt, .Signed => .Lt,
+            .Le, .Signed => .Le,
+            .Gt, .Signed => .Gt,
+            .Ge, .Signed => .Ge,
+            .Lt, .Unsigned => .Below,
+            .Le, .Unsigned => .BelowEq,
+            .Gt, .Unsigned => .Above,
+            .Ge, .Unsigned => .AboveEq,
             _, _ => return None,
         })
     }
@@ -489,12 +489,12 @@ impl Cond {
     /// The operator of the language it is, of numbers with a sign and of floats.
     pub fn op(self: Self) -> Option<BinOp> {
         Some(match self {
-            .Eq => BinOp.Eq,
-            .Ne => BinOp.Ne,
-            .Lt => BinOp.Lt,
-            .Le => BinOp.Le,
-            .Gt => BinOp.Gt,
-            .Ge => BinOp.Ge,
+            .Eq => .Eq,
+            .Ne => .Ne,
+            .Lt => .Lt,
+            .Le => .Le,
+            .Gt => .Gt,
+            .Ge => .Ge,
             .Below | .BelowEq | .Above | .AboveEq => return None,
         })
     }
@@ -520,32 +520,32 @@ impl Cond {
     /// The one that holds of `b` and `a` where this does of `a` and `b`.
     pub fn swapped(self: Self) -> Self {
         match self {
-            .Eq => Cond.Eq,
-            .Ne => Cond.Ne,
-            .Lt => Cond.Gt,
-            .Le => Cond.Ge,
-            .Gt => Cond.Lt,
-            .Ge => Cond.Le,
-            .Below => Cond.Above,
-            .BelowEq => Cond.AboveEq,
-            .Above => Cond.Below,
-            .AboveEq => Cond.BelowEq,
+            .Eq => .Eq,
+            .Ne => .Ne,
+            .Lt => .Gt,
+            .Le => .Ge,
+            .Gt => .Lt,
+            .Ge => .Le,
+            .Below => .Above,
+            .BelowEq => .AboveEq,
+            .Above => .Below,
+            .AboveEq => .BelowEq,
         }
     }
 
     /// The one that holds of two words where this does not. Of a NaN neither does.
     pub fn negated(self: Self) -> Self {
         match self {
-            .Eq => Cond.Ne,
-            .Ne => Cond.Eq,
-            .Lt => Cond.Ge,
-            .Le => Cond.Gt,
-            .Gt => Cond.Le,
-            .Ge => Cond.Lt,
-            .Below => Cond.AboveEq,
-            .BelowEq => Cond.Above,
-            .Above => Cond.BelowEq,
-            .AboveEq => Cond.Below,
+            .Eq => .Ne,
+            .Ne => .Eq,
+            .Lt => .Ge,
+            .Le => .Gt,
+            .Gt => .Le,
+            .Ge => .Lt,
+            .Below => .AboveEq,
+            .BelowEq => .Above,
+            .Above => .BelowEq,
+            .AboveEq => .Below,
         }
     }
 
@@ -692,54 +692,53 @@ impl Op {
     pub fn by(self: Self, now: &mut fn(ValueId) -> ValueId) -> Self {
         match self {
             .Param | .Const(..) | .Undefined | .Name(..) | .Slot(..) | .Syscall(..) => self,
-            .Int(op:, ty:, lhs:, rhs:) => Op.Int(op:, ty:, lhs: now(lhs), rhs: now(rhs)),
-            .Float(op:, lhs:, rhs:) => Op.Float(op:, lhs: now(lhs), rhs: now(rhs)),
-            .FloatUnary(op:, value:) => Op.FloatUnary(op:, value: now(value)),
-            .MulAdd(a:, b:, c:) => Op.MulAdd(a: now(a), b: now(b), c: now(c)),
-            .Count(op:, value:) => Op.Count(op:, value: now(value)),
-            .RotateLeft(width:, value:, by:) => Op.RotateLeft(width:, value: now(value), by:),
-            .SwapBytes(width:, value:) => Op.SwapBytes(width:, value: now(value)),
-            .Compare(test) => Op.Compare(test.by(now)),
-            .Extend(ty:, value:) => Op.Extend(ty:, value: now(value)),
-            .IntToFloat(ty:, value:) => Op.IntToFloat(ty:, value: now(value)),
-            .FloatToInt(ty:, value:) => Op.FloatToInt(ty:, value: now(value)),
-            .FloatToFloat(value) => Op.FloatToFloat(now(value)),
-            .Bits(value) => Op.Bits(now(value)),
-            .Vector(op:, lanes:, lhs:, rhs:) =>
-                Op.Vector(op:, lanes:, lhs: now(lhs), rhs: now(rhs)),
+            .Int(op:, ty:, lhs:, rhs:) => .Int(op:, ty:, lhs: now(lhs), rhs: now(rhs)),
+            .Float(op:, lhs:, rhs:) => .Float(op:, lhs: now(lhs), rhs: now(rhs)),
+            .FloatUnary(op:, value:) => .FloatUnary(op:, value: now(value)),
+            .MulAdd(a:, b:, c:) => .MulAdd(a: now(a), b: now(b), c: now(c)),
+            .Count(op:, value:) => .Count(op:, value: now(value)),
+            .RotateLeft(width:, value:, by:) => .RotateLeft(width:, value: now(value), by:),
+            .SwapBytes(width:, value:) => .SwapBytes(width:, value: now(value)),
+            .Compare(test) => .Compare(test.by(now)),
+            .Extend(ty:, value:) => .Extend(ty:, value: now(value)),
+            .IntToFloat(ty:, value:) => .IntToFloat(ty:, value: now(value)),
+            .FloatToInt(ty:, value:) => .FloatToInt(ty:, value: now(value)),
+            .FloatToFloat(value) => .FloatToFloat(now(value)),
+            .Bits(value) => .Bits(now(value)),
+            .Vector(op:, lanes:, lhs:, rhs:) => .Vector(op:, lanes:, lhs: now(lhs), rhs: now(rhs)),
             .VectorShift(op:, lanes:, value:, count:) =>
-                Op.VectorShift(op:, lanes:, value: now(value), count: now(count)),
+                .VectorShift(op:, lanes:, value: now(value), count: now(count)),
             .VectorMulAdd(lanes:, a:, b:, c:) =>
-                Op.VectorMulAdd(lanes:, a: now(a), b: now(b), c: now(c)),
-            .Splat(lanes:, value:) => Op.Splat(lanes:, value: now(value)),
-            .Lookup(table:, places:) => Op.Lookup(table: now(table), places: now(places)),
-            .Select(mask:, yes:, no:) => Op.Select(mask: now(mask), yes: now(yes), no: now(no)),
-            .Concat(by:, low:, high:) => Op.Concat(by:, low: now(low), high: now(high)),
-            .Reversed(lanes:, value:) => Op.Reversed(lanes:, value: now(value)),
-            .Widened(is_upper:, value:) => Op.Widened(is_upper:, value: now(value)),
+                .VectorMulAdd(lanes:, a: now(a), b: now(b), c: now(c)),
+            .Splat(lanes:, value:) => .Splat(lanes:, value: now(value)),
+            .Lookup(table:, places:) => .Lookup(table: now(table), places: now(places)),
+            .Select(mask:, yes:, no:) => .Select(mask: now(mask), yes: now(yes), no: now(no)),
+            .Concat(by:, low:, high:) => .Concat(by:, low: now(low), high: now(high)),
+            .Reversed(lanes:, value:) => .Reversed(lanes:, value: now(value)),
+            .Widened(is_upper:, value:) => .Widened(is_upper:, value: now(value)),
             .Narrowed(low:, high:) => {
                 let low = now(low)
                 let high = if high is Some(high) { Some(now(high)) } else { None }
                 Op.Narrowed(low:, high:)
             },
-            .LaneBits(lanes:, mask:) => Op.LaneBits(lanes:, mask: now(mask)),
-            .Load(access:, from:) => Op.Load(access:, from: from.by(now)),
-            .Store(access:, to:, value:) => Op.Store(access:, to: to.by(now), value: now(value)),
-            .Copy(to:, from:, size:) => Op.Copy(to: now(to), from: now(from), size:),
-            .Fresh(at:, size:) => Op.Fresh(at: now(at), size:),
-            .MulWide(lhs:, rhs:) => Op.MulWide(lhs: now(lhs), rhs: now(rhs)),
-            .MulHigh(lhs:, rhs:) => Op.MulHigh(lhs: now(lhs), rhs: now(rhs)),
-            .Hidden(at) => Op.Hidden(now(at)),
-            .EvenTiming(is_on:, by:) => Op.EvenTiming(is_on: now(is_on), by:),
-            .AtomicLoad(at) => Op.AtomicLoad(now(at)),
-            .AtomicStore(at:, value:) => Op.AtomicStore(at: now(at), value: now(value)),
-            .AtomicSwap(at:, new:) => Op.AtomicSwap(at: now(at), new: now(new)),
+            .LaneBits(lanes:, mask:) => .LaneBits(lanes:, mask: now(mask)),
+            .Load(access:, from:) => .Load(access:, from: from.by(now)),
+            .Store(access:, to:, value:) => .Store(access:, to: to.by(now), value: now(value)),
+            .Copy(to:, from:, size:) => .Copy(to: now(to), from: now(from), size:),
+            .Fresh(at:, size:) => .Fresh(at: now(at), size:),
+            .MulWide(lhs:, rhs:) => .MulWide(lhs: now(lhs), rhs: now(rhs)),
+            .MulHigh(lhs:, rhs:) => .MulHigh(lhs: now(lhs), rhs: now(rhs)),
+            .Hidden(at) => .Hidden(now(at)),
+            .EvenTiming(is_on:, by:) => .EvenTiming(is_on: now(is_on), by:),
+            .AtomicLoad(at) => .AtomicLoad(now(at)),
+            .AtomicStore(at:, value:) => .AtomicStore(at: now(at), value: now(value)),
+            .AtomicSwap(at:, new:) => .AtomicSwap(at: now(at), new: now(new)),
             .AtomicCompareSwap(at:, old:, new:) =>
-                Op.AtomicCompareSwap(at: now(at), old: now(old), new: now(new)),
-            .Check(test:, kind:) => Op.Check(test: test.by(now), kind:),
-            .Holds(test) => Op.Holds(test.by(now)),
-            .Call(callee:, args:) => Op.Call(callee: callee.by(now), args:),
-            .Given(call:, nth:) => Op.Given(call: now(call), nth:),
+                .AtomicCompareSwap(at: now(at), old: now(old), new: now(new)),
+            .Check(test:, kind:) => .Check(test: test.by(now), kind:),
+            .Holds(test) => .Holds(test.by(now)),
+            .Call(callee:, args:) => .Call(callee: callee.by(now), args:),
+            .Given(call:, nth:) => .Given(call: now(call), nth:),
         }
     }
 
@@ -769,7 +768,7 @@ test "mapping reads the operands in the same order as listing them" fn(heap: Hea
     let c = ValueId.new(3)
     let d = ValueId.new(4)
     let past = Address(base: a, index: Some(Scaled(value: b, by: 4)), offset: 8)
-    let test = Test(cond: Cond.Below, lhs: a, rhs: b)
+    let test = Test(cond: .Below, lhs: a, rhs: b)
     let run = Run.new(5, 7)
     let of = |own: &[ValueId], listed: Run| (own: Vec.from_slice(heap, own), listed:)
     let none = || of(&[], NO_RUN)
@@ -778,60 +777,57 @@ test "mapping reads the operands in the same order as listing them" fn(heap: Hea
     let three = || of(&[a, b, c], NO_RUN)
     let cases = [
         (op: Op.Param, reads: none()),
-        (op: Op.Const(1), reads: none()),
-        (op: Op.Undefined, reads: none()),
-        (op: Op.Name(Name.Function(Id.new(0))), reads: none()),
-        (op: Op.Slot(Id.new(0)), reads: none()),
-        (op: Op.Int(op: BinOp.Add, ty: IntType.Usize, lhs: a, rhs: b), reads: two()),
-        (op: Op.Float(op: BinOp.Add, lhs: a, rhs: b), reads: two()),
-        (op: Op.FloatUnary(op: UnOp.Neg, value: a), reads: one()),
-        (op: Op.MulAdd(a:, b:, c:), reads: three()),
-        (op: Op.Count(op: UnOp.CountOnes, value: a), reads: one()),
-        (op: Op.RotateLeft(width: TurnWidth.W64, value: a, by: 1), reads: one()),
-        (op: Op.SwapBytes(width: SwapWidth.B8, value: a), reads: one()),
-        (op: Op.Compare(test), reads: two()),
-        (op: Op.Extend(ty: IntType.Usize, value: a), reads: one()),
-        (op: Op.IntToFloat(ty: IntType.Usize, value: a), reads: one()),
-        (op: Op.FloatToInt(ty: IntType.Usize, value: a), reads: one()),
-        (op: Op.FloatToFloat(a), reads: one()),
-        (op: Op.Bits(a), reads: one()),
-        (op: Op.Vector(op: VectorOp.Add, lanes: Lanes.U8, lhs: a, rhs: b), reads: two()),
-        (op: Op.VectorShift(op: BinOp.Shl, lanes: Lanes.U8, value: a, count: b), reads: two()),
-        (op: Op.VectorMulAdd(lanes: Lanes.F32, a:, b:, c:), reads: three()),
-        (op: Op.Splat(lanes: Lanes.U8, value: a), reads: one()),
-        (op: Op.Lookup(table: a, places: b), reads: two()),
-        (op: Op.Select(mask: a, yes: b, no: c), reads: three()),
-        (op: Op.Concat(by: 1, low: a, high: b), reads: two()),
-        (op: Op.Reversed(lanes: Lanes.U8, value: a), reads: one()),
-        (op: Op.Widened(is_upper: true, value: a), reads: one()),
-        (op: Op.Narrowed(low: a, high: Some(b)), reads: two()),
-        (op: Op.Narrowed(low: a, high: None), reads: one()),
-        (op: Op.LaneBits(lanes: Lanes.U8, mask: a), reads: one()),
-        (op: Op.Load(access: Access.U32, from: Address.of(a)), reads: one()),
-        (op: Op.Load(access: Access.U32, from: past), reads: two()),
-        (op: Op.Store(access: Access.U32, to: Address.of(a), value: b), reads: two()),
-        (op: Op.Store(access: Access.U32, to: past, value: c), reads: three()),
-        (op: Op.Copy(to: a, from: b, size: 8), reads: two()),
-        (op: Op.Fresh(at: a, size: 8), reads: one()),
-        (op: Op.Hidden(a), reads: one()),
-        (op: Op.EvenTiming(is_on: a, by: EvenTiming.Asked), reads: one()),
-        (op: Op.AtomicLoad(a), reads: one()),
-        (op: Op.AtomicStore(at: a, value: b), reads: two()),
-        (op: Op.AtomicCompareSwap(at: a, old: b, new: c), reads: three()),
-        (op: Op.AtomicSwap(at: a, new: b), reads: two()),
-        (op: Op.Check(test:, kind: PanicKind.Overflow), reads: two()),
-        (op: Op.Holds(test), reads: two()),
-        (op: Op.Call(callee: Callee.Function(Id.new(0)), args: run), reads: of(&[], run)),
-        (op: Op.Call(callee: Callee.Extern(Id.new(0)), args: run), reads: of(&[], run)),
-        (
-            op: Op.Call(callee: Callee.Pointer(function: a, ty: Id.new(0)), args: run),
-            reads: of(&[a], run),
-        ),
-        (op: Op.Call(callee: Callee.Slot(table: a, slot: 0), args: run), reads: of(&[a], run)),
-        (op: Op.MulWide(lhs: a, rhs: b), reads: two()),
-        (op: Op.MulHigh(lhs: a, rhs: b), reads: two()),
-        (op: Op.Given(call: a, nth: 0), reads: one()),
-        (op: Op.Syscall(args: run, run: None), reads: of(&[], run)),
+        (op: .Const(1), reads: none()),
+        (op: .Undefined, reads: none()),
+        (op: .Name(.Function(Id.new(0))), reads: none()),
+        (op: .Slot(Id.new(0)), reads: none()),
+        (op: .Int(op: .Add, ty: .Usize, lhs: a, rhs: b), reads: two()),
+        (op: .Float(op: .Add, lhs: a, rhs: b), reads: two()),
+        (op: .FloatUnary(op: .Neg, value: a), reads: one()),
+        (op: .MulAdd(a:, b:, c:), reads: three()),
+        (op: .Count(op: .CountOnes, value: a), reads: one()),
+        (op: .RotateLeft(width: .W64, value: a, by: 1), reads: one()),
+        (op: .SwapBytes(width: .B8, value: a), reads: one()),
+        (op: .Compare(test), reads: two()),
+        (op: .Extend(ty: .Usize, value: a), reads: one()),
+        (op: .IntToFloat(ty: .Usize, value: a), reads: one()),
+        (op: .FloatToInt(ty: .Usize, value: a), reads: one()),
+        (op: .FloatToFloat(a), reads: one()),
+        (op: .Bits(a), reads: one()),
+        (op: .Vector(op: .Add, lanes: .U8, lhs: a, rhs: b), reads: two()),
+        (op: .VectorShift(op: .Shl, lanes: .U8, value: a, count: b), reads: two()),
+        (op: .VectorMulAdd(lanes: .F32, a:, b:, c:), reads: three()),
+        (op: .Splat(lanes: .U8, value: a), reads: one()),
+        (op: .Lookup(table: a, places: b), reads: two()),
+        (op: .Select(mask: a, yes: b, no: c), reads: three()),
+        (op: .Concat(by: 1, low: a, high: b), reads: two()),
+        (op: .Reversed(lanes: .U8, value: a), reads: one()),
+        (op: .Widened(is_upper: true, value: a), reads: one()),
+        (op: .Narrowed(low: a, high: Some(b)), reads: two()),
+        (op: .Narrowed(low: a, high: None), reads: one()),
+        (op: .LaneBits(lanes: .U8, mask: a), reads: one()),
+        (op: .Load(access: .U32, from: Address.of(a)), reads: one()),
+        (op: .Load(access: .U32, from: past), reads: two()),
+        (op: .Store(access: .U32, to: Address.of(a), value: b), reads: two()),
+        (op: .Store(access: .U32, to: past, value: c), reads: three()),
+        (op: .Copy(to: a, from: b, size: 8), reads: two()),
+        (op: .Fresh(at: a, size: 8), reads: one()),
+        (op: .Hidden(a), reads: one()),
+        (op: .EvenTiming(is_on: a, by: .Asked), reads: one()),
+        (op: .AtomicLoad(a), reads: one()),
+        (op: .AtomicStore(at: a, value: b), reads: two()),
+        (op: .AtomicCompareSwap(at: a, old: b, new: c), reads: three()),
+        (op: .AtomicSwap(at: a, new: b), reads: two()),
+        (op: .Check(test:, kind: .Overflow), reads: two()),
+        (op: .Holds(test), reads: two()),
+        (op: .Call(callee: .Function(Id.new(0)), args: run), reads: of(&[], run)),
+        (op: .Call(callee: .Extern(Id.new(0)), args: run), reads: of(&[], run)),
+        (op: .Call(callee: .Pointer(function: a, ty: Id.new(0)), args: run), reads: of(&[a], run)),
+        (op: .Call(callee: .Slot(table: a, slot: 0), args: run), reads: of(&[a], run)),
+        (op: .MulWide(lhs: a, rhs: b), reads: two()),
+        (op: .MulHigh(lhs: a, rhs: b), reads: two()),
+        (op: .Given(call: a, nth: 0), reads: one()),
+        (op: .Syscall(args: run, run: None), reads: of(&[], run)),
     ]
     mut are_held = Vec<bool>.filled(heap, variant_of(&Op.Param).count, false)
     for (op:, reads:) in &cases {

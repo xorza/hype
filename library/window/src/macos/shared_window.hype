@@ -1,13 +1,12 @@
 //! A window of the system, which is there until the last who holds it lets go: one that was closed may still be presented to.
 
-@when(target.os == Os.Macos) module
+@when(target.os == .Macos) module
 
 use core.target
-use core.target.Os
 use placed.{end_placed, place}
 use platform.macos.app_kit.{ApplicationMethods, WindowMethods}
 use platform.macos.objective_c.{Id, class, objc_release}
-use platform.surface.{Surface, SurfaceCalls, SystemSurface}
+use platform.surface.{Surface, SurfaceCalls}
 
 // It does not leave the program's first thread, so the count is a plain number.
 pub struct SharedWindow {
@@ -58,7 +57,7 @@ impl SharedWindow {
         unsafe {
             (*at).holders += 1
             Surface.new(
-                SystemSurface.Metal((*at).layer.number),
+                .Metal((*at).layer.number),
                 at.cast(),
                 SurfaceCalls(presented: count_picture, is_composed:, release: release_window),
             )

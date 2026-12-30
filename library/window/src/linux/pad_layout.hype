@@ -1,10 +1,9 @@
 //! What is where on a gamepad, by what the kernel says it has.
 
-@when(target.os == Os.Linux) module
+@when(target.os == .Linux) module
 
 use core.cmp.{max, min}
 use core.target
-use core.target.Os
 use pads.PadReading
 use platform.linux.evdev
 use platform.linux.evdev.input_absinfo
@@ -153,13 +152,13 @@ impl PadLayout {
         let stick = |axis: u16| {
             match has.axis(axis) {
                 Some(it) => Source.Stick(axis:, least: it.minimum, most: it.maximum),
-                None => Source.Nothing,
+                None => .Nothing,
             }
         }
         let turned = |axis: u16| {
             match has.axis(axis) {
                 Some(it) => Source.Turned(axis:, least: it.minimum, most: it.maximum),
-                None => Source.Nothing,
+                None => .Nothing,
             }
         }
         // These two axes are the right stick where a gamepad follows Android, and else the triggers.
@@ -221,30 +220,30 @@ impl PadLayout {
 fn crossed(has: &Abilities) -> (up: Source, down: Source, left: Source, right: Source) {
     if has.has_key(evdev.BTN_DPAD_UP) {
         return (
-            up: Source.Key(evdev.BTN_DPAD_UP),
-            down: Source.Key(evdev.BTN_DPAD_DOWN),
-            left: Source.Key(evdev.BTN_DPAD_LEFT),
-            right: Source.Key(evdev.BTN_DPAD_RIGHT),
+            up: .Key(evdev.BTN_DPAD_UP),
+            down: .Key(evdev.BTN_DPAD_DOWN),
+            left: .Key(evdev.BTN_DPAD_LEFT),
+            right: .Key(evdev.BTN_DPAD_RIGHT),
         )
     }
     if has.has_axes(evdev.ABS_HAT0X, evdev.ABS_HAT0Y) {
         return (
-            up: Source.Below(evdev.ABS_HAT0Y),
-            down: Source.Above(evdev.ABS_HAT0Y),
-            left: Source.Below(evdev.ABS_HAT0X),
-            right: Source.Above(evdev.ABS_HAT0X),
+            up: .Below(evdev.ABS_HAT0Y),
+            down: .Above(evdev.ABS_HAT0Y),
+            left: .Below(evdev.ABS_HAT0X),
+            right: .Above(evdev.ABS_HAT0X),
         )
     }
     // So `xpad` has it of a wireless Xbox 360's.
     if has.has_key(evdev.BTN_TRIGGER_HAPPY4) {
         return (
-            up: Source.Key(evdev.BTN_TRIGGER_HAPPY3),
-            down: Source.Key(evdev.BTN_TRIGGER_HAPPY4),
-            left: Source.Key(evdev.BTN_TRIGGER_HAPPY1),
-            right: Source.Key(evdev.BTN_TRIGGER_HAPPY2),
+            up: .Key(evdev.BTN_TRIGGER_HAPPY3),
+            down: .Key(evdev.BTN_TRIGGER_HAPPY4),
+            left: .Key(evdev.BTN_TRIGGER_HAPPY1),
+            right: .Key(evdev.BTN_TRIGGER_HAPPY2),
         )
     }
-    (up: Source.Nothing, down: Source.Nothing, left: Source.Nothing, right: Source.Nothing)
+    (up: .Nothing, down: .Nothing, left: .Nothing, right: .Nothing)
 }
 
 comptime SONY = 0x54c_u16

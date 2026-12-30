@@ -64,9 +64,9 @@ impl Scheme {
 
     pub fn of(name: &Str) -> Option<Scheme> {
         if name.eq_ignoring_ascii_case("http") {
-            Some(Scheme.Http)
+            Some(.Http)
         } else if name.eq_ignoring_ascii_case("https") {
-            Some(Scheme.Https)
+            Some(.Https)
         } else {
             None
         }
@@ -76,9 +76,9 @@ impl Scheme {
 impl Url {
     export fn parse(heap: Heap, text: &Str) -> Result<Url, UrlError> {
         let parts = Parts.of(text)
-        let scheme = parts.scheme else { fail UrlError.NoScheme }
-        let scheme = Scheme.of(scheme) else { fail UrlError.UnknownScheme }
-        let origin = parse_origin(heap, scheme, parts.authority else { fail UrlError.BadHost })?
+        let scheme = parts.scheme else { fail .NoScheme }
+        let scheme = Scheme.of(scheme) else { fail .UnknownScheme }
+        let origin = parse_origin(heap, scheme, parts.authority else { fail .BadHost })?
         let target = target_of(heap, parts.path, parts.query, parts.fragment)?
         Ok(Url(origin: origin.move(), target: target.move()))
     }
@@ -88,11 +88,11 @@ impl Url {
     export fn join(self: &Self, heap: Heap, reference: &Str) -> Result<Url, UrlError> {
         let parts = Parts.of(reference)
         let scheme = match parts.scheme {
-            Some(name) => Scheme.of(name) else { fail UrlError.UnknownScheme },
+            Some(name) => Scheme.of(name) else { fail .UnknownScheme },
             None => self.origin.scheme,
         }
         if parts.authority is None && parts.scheme is Some(_) {
-            fail UrlError.BadHost
+            fail .BadHost
         }
         // One that starts with `//` names no machine.
         let (before: base_path, after: base_query) = split_at_first(self.target(), "?")
@@ -249,32 +249,32 @@ enum Host { Name(name: &Str), Address(ip: Ip) }
 impl Machine {
     pub fn of(authority: &Str) -> Result<Machine, UrlError> {
         if authority.contains("@") {
-            fail UrlError.UserInfo
+            fail .UserInfo
         }
         if authority.strip_prefix("[") is Some(inside) {
             let (before:, after:) = split_at_first(inside, "]")
-            let after = after else { fail UrlError.BadHost }
-            let ip = Ip.parse(before) catch _ { fail UrlError.BadHost }
+            let after = after else { fail .BadHost }
+            let ip = Ip.parse(before) catch _ { fail .BadHost }
             if ip is .V4(_) {
-                fail UrlError.BadHost
+                fail .BadHost
             }
             let port = if after.is_empty() {
                 None
             } else {
-                Some(after.strip_prefix(":") else { fail UrlError.BadHost })
+                Some(after.strip_prefix(":") else { fail .BadHost })
             }
-            return Ok(Machine(host: Host.Address(ip), port:))
+            return Ok(Machine(host: .Address(ip), port:))
         }
         let (before:, after:) = split_at_first(authority, ":")
         if before.is_empty() || before.len() > HOST_LENGTH_MAX || !HOST.has_all(before.as_bytes()) {
-            fail UrlError.BadHost
+            fail .BadHost
         }
-        Ok(Machine(host: Host.Name(before), port: after))
+        Ok(Machine(host: .Name(before), port: after))
     }
 
     /// Whether the port is one, or there is none.
     pub fn has_good_port(self: &Self) -> bool {
-        parse_port(Scheme.Http, self.port) is Ok(_)
+        parse_port(.Http, self.port) is Ok(_)
     }
 }
 
@@ -284,11 +284,11 @@ fn parse_port(scheme: Scheme, text: Option<&Str>) -> Result<u16, UrlError> {
     if text.is_empty() {
         return Ok(scheme.port())
     }
-    let port = decimal(text.as_bytes()) else { fail UrlError.BadPort }
+    let port = decimal(text.as_bytes()) else { fail .BadPort }
     if port == 0 {
-        fail UrlError.BadPort
+        fail .BadPort
     }
-    Ok(u16.checked_from(port) else { fail UrlError.BadPort })
+    Ok(u16.checked_from(port) else { fail .BadPort })
 }
 
 /// What a request asks a server for, once each part has only what may stand there.
@@ -314,7 +314,7 @@ fn target_of(
 
 fn check(text: &Str, may_have: &ByteSet) -> Result<(), UrlError> {
     if !may_have.has_all(text.as_bytes()) || !is_escaped(text.as_bytes()) {
-        fail UrlError.BadCharacter
+        fail .BadCharacter
     }
     Ok(())
 }
@@ -421,40 +421,40 @@ test "a text is taken apart as RFC 3986 has it" fn(heap: Heap) {
 test "a text that two programs could read apart is no address" fn(heap: Heap) {
     let cases = [
         (text: "", error: UrlError.NoScheme),
-        (text: "example.org/a", error: UrlError.NoScheme),
-        (text: "//example.org/a", error: UrlError.NoScheme),
-        (text: " http://a", error: UrlError.NoScheme),
-        (text: "example.org:80/a", error: UrlError.UnknownScheme),
-        (text: "ftp://a/", error: UrlError.UnknownScheme),
-        (text: "javascript:alert(1)", error: UrlError.UnknownScheme),
-        (text: "http:a", error: UrlError.BadHost),
-        (text: "http:///a", error: UrlError.BadHost),
-        (text: "http://user@a/", error: UrlError.UserInfo),
-        (text: "http://user:pass@a/", error: UrlError.UserInfo),
-        (text: "http://good.example\\@evil.example/", error: UrlError.UserInfo),
-        (text: "http://good.example\\.evil.example/", error: UrlError.BadHost),
-        (text: "http://bücher.example/", error: UrlError.BadHost),
-        (text: "http://a%2eb/", error: UrlError.BadHost),
-        (text: "http://a b/", error: UrlError.BadHost),
-        (text: "http://a\r\nhost: b/", error: UrlError.BadHost),
-        (text: "http://[::1/", error: UrlError.BadHost),
-        (text: "http://[::1]a/", error: UrlError.BadHost),
-        (text: "http://[127.0.0.1]/", error: UrlError.BadHost),
-        (text: "http://::1/", error: UrlError.BadHost),
-        (text: "http://a:b/", error: UrlError.BadPort),
-        (text: "http://a:0/", error: UrlError.BadPort),
-        (text: "http://a:65536/", error: UrlError.BadPort),
-        (text: "http://a:+80/", error: UrlError.BadPort),
-        (text: "http://a:80:80/", error: UrlError.BadPort),
-        (text: "http://a/b c", error: UrlError.BadCharacter),
-        (text: "http://a/b\r\nc", error: UrlError.BadCharacter),
-        (text: "http://a/é", error: UrlError.BadCharacter),
-        (text: "http://a/%", error: UrlError.BadCharacter),
-        (text: "http://a/%2", error: UrlError.BadCharacter),
-        (text: "http://a/%2g", error: UrlError.BadCharacter),
-        (text: "http://a/b\\c", error: UrlError.BadCharacter),
-        (text: "http://a/?[]", error: UrlError.BadCharacter),
-        (text: "http://a/#b#c", error: UrlError.BadCharacter),
+        (text: "example.org/a", error: .NoScheme),
+        (text: "//example.org/a", error: .NoScheme),
+        (text: " http://a", error: .NoScheme),
+        (text: "example.org:80/a", error: .UnknownScheme),
+        (text: "ftp://a/", error: .UnknownScheme),
+        (text: "javascript:alert(1)", error: .UnknownScheme),
+        (text: "http:a", error: .BadHost),
+        (text: "http:///a", error: .BadHost),
+        (text: "http://user@a/", error: .UserInfo),
+        (text: "http://user:pass@a/", error: .UserInfo),
+        (text: "http://good.example\\@evil.example/", error: .UserInfo),
+        (text: "http://good.example\\.evil.example/", error: .BadHost),
+        (text: "http://bücher.example/", error: .BadHost),
+        (text: "http://a%2eb/", error: .BadHost),
+        (text: "http://a b/", error: .BadHost),
+        (text: "http://a\r\nhost: b/", error: .BadHost),
+        (text: "http://[::1/", error: .BadHost),
+        (text: "http://[::1]a/", error: .BadHost),
+        (text: "http://[127.0.0.1]/", error: .BadHost),
+        (text: "http://::1/", error: .BadHost),
+        (text: "http://a:b/", error: .BadPort),
+        (text: "http://a:0/", error: .BadPort),
+        (text: "http://a:65536/", error: .BadPort),
+        (text: "http://a:+80/", error: .BadPort),
+        (text: "http://a:80:80/", error: .BadPort),
+        (text: "http://a/b c", error: .BadCharacter),
+        (text: "http://a/b\r\nc", error: .BadCharacter),
+        (text: "http://a/é", error: .BadCharacter),
+        (text: "http://a/%", error: .BadCharacter),
+        (text: "http://a/%2", error: .BadCharacter),
+        (text: "http://a/%2g", error: .BadCharacter),
+        (text: "http://a/b\\c", error: .BadCharacter),
+        (text: "http://a/?[]", error: .BadCharacter),
+        (text: "http://a/#b#c", error: .BadCharacter),
     ]
     for (text:, error:) in &cases {
         match Url.parse(heap, *text) {
@@ -529,9 +529,9 @@ test "a reference is followed as RFC 3986 has it" fn(heap: Heap) {
     }
     for (reference:, error:) in &[
         (reference: "g:h", error: UrlError.UnknownScheme),
-        (reference: "http:g", error: UrlError.BadHost),
-        (reference: "//user@g", error: UrlError.UserInfo),
-        (reference: "a b", error: UrlError.BadCharacter),
+        (reference: "http:g", error: .BadHost),
+        (reference: "//user@g", error: .UserInfo),
+        (reference: "a b", error: .BadCharacter),
     ] {
         match base.join(heap, *reference) {
             Ok(url) => panic("`${*reference}` is ${url}"),

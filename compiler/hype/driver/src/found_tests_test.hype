@@ -10,12 +10,11 @@ use metrics.Metrics
 use packages.whole_file
 use std.clock.Clock
 use std.env.{ArgsError, Env, VarError}
-use std.fs.{Fs, OpenMode}
+use std.fs.Fs
 use std.out.Out
 use std.process.Processes
 use std.terminal.Terminal
 use std.threads.Threads
-use syntax.node.TestKind
 use testing.test_run.TestOptions
 
 comptime FOLDER: &Str = "build/found-tests"
@@ -40,7 +39,7 @@ impl Env for ApartEnv {
 fn write{Fs}(heap: Heap, name: &Str, text: &Str) -> Result<(), IoError> {
     let path = join(heap, FOLDER, name)
     Fs.make_folders(parent(&path) else "")?
-    whole_file.create{Fs}(&path, text.as_bytes(), OpenMode.Write)
+    whole_file.create{Fs}(&path, text.as_bytes(), .Write)
 }
 
 fn found{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
@@ -48,7 +47,7 @@ fn found{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     made: &mut Made,
 ) -> FoundTests from static {
     let options = TestOptions(jobs: None, seed: None, times: 1, is_rerun: false)
-    FoundTests.find(heap, FOLDER, None, TestKind.Test, Some(options), made) else {
+    FoundTests.find(heap, FOLDER, None, .Test, Some(options), made) else {
         panic("nothing is wrong")
     }
 }

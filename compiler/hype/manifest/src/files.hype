@@ -26,7 +26,7 @@ pub struct Package {
     ) pub executable: Option<Stated<ExecutableName>>,
     @About(
         text: "Whether it may hold `unsafe` blocks and `extern` functions. Without it, it may not.",
-    ) pub has_unsafe: UnsafeCode = UnsafeCode.Refused,
+    ) pub has_unsafe: UnsafeCode = .Refused,
     @About(
         text:
             "Whether it opens windows, so that a program with it is given no console. Without it, it does not.",

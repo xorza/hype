@@ -1,7 +1,6 @@
 //! An address as a system has it, a `sockaddr`.
 
 use core.target
-use core.target.Os
 use net.address.{Address, Ip}
 use net.family.{AF_INET, AF_INET6, Family}
 
@@ -12,7 +11,7 @@ comptime SIZE_V4 = 16_usize
 comptime SIZE_V6 = 28_usize
 
 /// The bytes of a `sockaddr_un`: after two that tell the kind is the path, and a 0.
-comptime SIZE_UNIX: usize = if target.os == Os.Macos { 106 } else { 110 }
+comptime SIZE_UNIX: usize = if target.os == .Macos { 106 } else { 110 }
 comptime PATH_START = 2_usize
 
 impl RawAddress {
@@ -22,15 +21,15 @@ impl RawAddress {
     }
 
     /// Any address of this machine, with a port the system chooses.
-    @when(target.os == Os.Windows)
+    @when(target.os == .Windows)
     local fn any(family: Family) -> RawAddress {
         mut raw = RawAddress.new()
-        raw.begin(if family == Family.V6 { SIZE_V6 } else { SIZE_V4 }, family)
+        raw.begin(if family == .V6 { SIZE_V6 } else { SIZE_V4 }, family)
         raw
     }
 
     /// Whether it is a path, and no address of a network.
-    @when(target.os == Os.Windows)
+    @when(target.os == .Windows)
     pub fn is_path(self: &Self) -> bool {
         usize.from(self.len) > SIZE_V6
     }
@@ -48,7 +47,7 @@ impl RawAddress {
 
     /// The address, as a socket of the kind takes it.
     local fn of(address: Address, family: Family) -> RawAddress {
-        let address = if family == Family.V6 {
+        let address = if family == .V6 {
             Address(ip: address.ip.wide(), port: address.port)
         } else {
             address
@@ -74,7 +73,7 @@ impl RawAddress {
     }
 
     /// Has an IPv6 address be of one link, by its number.
-    @when(target.os == Os.Linux)
+    @when(target.os == .Linux)
     local fn set_scope(self: &mut Self, scope: u32) {
         assert(self.len == u32.from(SIZE_V6))
         self.words[3] = u64.from(scope)
@@ -86,7 +85,7 @@ impl RawAddress {
             return None
         }
         mut raw = RawAddress.new()
-        raw.begin(SIZE_UNIX, Family.Unix)
+        raw.begin(SIZE_UNIX, .Unix)
         for nth in 0..path.len() {
             let byte = path.as_bytes()[nth]
             if byte == 0 {
@@ -100,7 +99,7 @@ impl RawAddress {
     /// Two bytes tell the kind, and on macOS one the size and one the kind.
     fn begin(self: &mut Self, size: usize, family: Family) {
         self.len = u32.from(size)
-        if target.os == Os.Macos {
+        if target.os == .Macos {
             self.put(0, u8.from(size))
             self.put(1, family.number())
         } else {
@@ -110,7 +109,7 @@ impl RawAddress {
 
     /// The address a system wrote.
     local fn address(self: &Self) -> Address {
-        let kind = if target.os == Os.Macos { self.byte(1) } else { self.byte(0) }
+        let kind = if target.os == .Macos { self.byte(1) } else { self.byte(0) }
         let port = u16.from(self.byte(2)) << 8 | u16.from(self.byte(3))
         if kind == AF_INET {
             let ip = Ip.V4([self.byte(4), self.byte(5), self.byte(6), self.byte(7)])
@@ -140,17 +139,17 @@ impl RawAddress {
 }
 
 test "an address goes to a system and back" {
-    let v4 = Address(ip: Ip.V4([192, 0, 2, 7]), port: 0x1234)
-    let raw = RawAddress.of(v4, Family.V4)
+    let v4 = Address(ip: .V4([192, 0, 2, 7]), port: 0x1234)
+    let raw = RawAddress.of(v4, .V4)
     assert(raw.len == 16)
     // The kind, the port with its high byte first, and the address.
-    let start = if target.os == Os.Macos { 0x0210_u64 } else { 2 }
+    let start = if target.os == .Macos { 0x0210_u64 } else { 2 }
     assert(raw.words[0] == start | 0x3412 << 16 | 0x0702_00c0 << 32)
     assert(raw.words[1] == 0)
     assert(raw.address() == v4)
     let bytes = [0x20_u8, 1, 0xd, 0xb8, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-    let v6 = Address(ip: Ip.V6(bytes), port: 80)
-    let raw = RawAddress.of(v6, Family.V6)
+    let v6 = Address(ip: .V6(bytes), port: 80)
+    let raw = RawAddress.of(v6, .V6)
     assert(raw.len == 28)
     // After the port the label of a flow, 0, and after the address its scope, 0.
     assert(raw.words[0] >> 32 == 0)
@@ -159,7 +158,7 @@ test "an address goes to a system and back" {
     assert(raw.words[3] == 0)
     assert(raw.address() == v6)
     // An IPv4 address for a socket of both kinds.
-    let raw = RawAddress.of(v4, Family.V6)
+    let raw = RawAddress.of(v4, .V6)
     assert(raw.len == 28)
     assert(raw.words[1] == 0)
     assert(raw.words[2] == 0x0702_00c0_ffff_0000)
@@ -168,14 +167,14 @@ test "an address goes to a system and back" {
 
 test "a path goes to a system with a 0 after it" fn(heap: Heap) {
     let raw = RawAddress.at_path("a/b") else { panic("it has room") }
-    let start = if target.os == Os.Macos { 0x016a_u64 } else { 1 }
+    let start = if target.os == .Macos { 0x016a_u64 } else { 1 }
     assert(raw.words[0] == start | 0x62_2f_61 << 16)
-    assert(raw.len == if target.os == Os.Macos { 106 } else { 110 })
+    assert(raw.len == if target.os == .Macos { 106 } else { 110 })
     assert(RawAddress.at_path("") is None)
     assert(RawAddress.at_path("a\0b") is None)
     // The longest leaves a byte for the 0.
     mut path = String.new(heap)
-    let max = if target.os == Os.Macos { 103_usize } else { 107 }
+    let max = if target.os == .Macos { 103_usize } else { 107 }
     while path.len() < max {
         path.append("a")
     }

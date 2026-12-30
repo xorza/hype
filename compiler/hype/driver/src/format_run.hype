@@ -6,7 +6,6 @@ use manifest.workspace.WORKSPACE_FILE
 use packages.load_error.{LoadError, of_path}
 use packages.package_files.{manifest, modules, read, replace, source, unmarked}
 use packages.package_graph.PackageGraph
-use packages.reader.Reader
 use packages.streams.{INPUT, page, print_all, tell}
 use source.hidden_char.{BYTE_ORDER_MARK, Untrusted}
 use source.source_file.SourceFile
@@ -64,18 +63,18 @@ pub fn format_packages{Clock, Fs, Out, Terminal}(
     mut files = Table<SourceFile>.new(heap)
     // A row a file.
     mut rows = Vec<Row>.new(heap)
-    let graph = PackageGraph.asked{Fs}(heap, folder, Reader.Formatter)?
+    let graph = PackageGraph.asked{Fs}(heap, folder, .Formatter)?
     if graph.asked_workspace is Some(place) {
         let (at:, ..) = graph.workspaces[place].folder.file(heap, WORKSPACE_FILE)
-        let file = read{Fs}(heap, at.move(), Reader.Command)?
+        let file = read{Fs}(heap, at.move(), .Command)?
         push(heap, file.move(), true, &mut files, &mut rows)?
     }
     for root in &graph.roots {
         let package = graph.nodes[*root].folder.at.as_str()
-        let file = read{Fs}(heap, manifest(heap, package), Reader.Command)?
+        let file = read{Fs}(heap, manifest(heap, package), .Command)?
         push(heap, file.move(), true, &mut files, &mut rows)?
         for module in modules{Fs}(heap, package)? {
-            let file = read{Fs}(heap, module.path.move(), Reader.Command)?
+            let file = read{Fs}(heap, module.path.move(), .Command)?
             push(heap, file.move(), false, &mut files, &mut rows)?
         }
     }
@@ -106,7 +105,7 @@ pub fn format_packages{Clock, Fs, Out, Terminal}(
     mut names = String.new(heap)
     mut failed: Option<LoadError> = None
     for one in &changed {
-        if mode == FormatMode.Write {
+        if mode == .Write {
             let path = one.path.as_str()
             if replace{Clock, Fs}(heap, path, &one.before, &one.text) is Err(error) {
                 failed = Some(error.move())
@@ -120,7 +119,7 @@ pub fn format_packages{Clock, Fs, Out, Terminal}(
         fail error.move()
     }
     printed.move()?
-    if mode == FormatMode.Write || changed.is_empty() {
+    if mode == .Write || changed.is_empty() {
         return Ok(report.is_empty())
     }
     let files = if changed.len() == 1 { "file is" } else { "files are" }
