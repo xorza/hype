@@ -348,11 +348,16 @@ const Member *member_of(Type type, const char *name) {
     if (!record_if_any(type) || type.kind == ENUM_TYPE) {
         return NULL;
     }
+    const Record *record = record_of(type);
     if (type.kind == STRUCT_TYPE) {
-        return struct_field(record_of(type), name);
+        return struct_field(record, name);
+    }
+    // One of no fields has no list of them, and `bsearch` takes none, whatever the count.
+    if (!record->count) {
+        return NULL;
     }
     const Member key = {.name = name};
-    return bsearch(&key, record_of(type)->members, record_of(type)->count, sizeof(Member), by_name);
+    return bsearch(&key, record->members, record->count, sizeof(Member), by_name);
 }
 
 size_t written_types(Type type) {
