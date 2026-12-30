@@ -14,7 +14,7 @@ use core.string.String
 use core.target.Os
 use core.vec.Vec
 use fs.{File, FileKind, Fs, OpenMode}
-use platform.system
+use platform.{files, folders}
 use threads.Threads
 use time.Time
 
@@ -145,7 +145,7 @@ enum There { Nothing, File, Folder, LinkToNothing, LinkToFolder }
 
 @when(test)
 fn what_is{Fs}(path: &Str) -> There {
-    let itself = unsafe { system.itself(path) }
+    let itself = unsafe { files.itself(path) }
     match itself, Fs.info(path) {
         Err(_), _ => There.Nothing,
         Ok(_), Err(_) => There.LinkToNothing,
@@ -170,9 +170,9 @@ test "each thing is moved to where each stands" fn{Fs}(heap: Heap) -> Result<(),
                     .Folder => Fs.make_folder(*at)?,
                     .LinkToNothing => {
                         let none = path.join(heap, kept.as_str(), "none")
-                        unsafe { system.make_folder_link(*at, none.as_str()) }?
+                        unsafe { folders.make_folder_link(*at, none.as_str()) }?
                     },
-                    .LinkToFolder => unsafe { system.make_folder_link(*at, kept.as_str()) }?,
+                    .LinkToFolder => unsafe { folders.make_folder_link(*at, kept.as_str()) }?,
                 }
             }
             let is_taken = *there == There.Folder ||
@@ -239,7 +239,7 @@ test "what is taken away is never outside of the tree" fn{Clock, Fs, Threads}(
     while Clock.now() < end {
         Fs.make_folders("build/fs-swap/tree/a")?
         write_text("build/fs-swap/tree/a/kept", "")?
-        unsafe { system.make_folder_link("build/fs-swap/link", real.as_str()) }?
+        unsafe { folders.make_folder_link("build/fs-swap/link", real.as_str()) }?
         Threads.join(
             || {
                 for _ in 0..8_u8 {
@@ -269,7 +269,7 @@ test "a link goes, and what it leads to stays" fn{Fs}(heap: Heap) -> Result<(), 
     write_text("build/fs-link/outside/kept", "1")?
     let real = Fs.real_path(heap, "build/fs-link/outside")?
     for at in &["build/fs-link/tree/link", "build/fs-link/tree/a/link", "build/fs-link/alone"] {
-        unsafe { system.make_folder_link(*at, real.as_str()) }?
+        unsafe { folders.make_folder_link(*at, real.as_str()) }?
     }
     Fs.remove_all(heap, "build/fs-link/tree")?
     assert(Fs.info("build/fs-link/tree") == Err(IoError.NotFound))
@@ -292,9 +292,9 @@ test "a new file takes the place of nothing" fn{Clock, Fs}(heap: Heap) -> Result
     written?
     Fs.make_folder("build/fs-new/b")?
     let nothing = path.join(heap, real.as_str(), "none")
-    unsafe { system.make_folder_link("build/fs-new/c", nothing.as_str()) }?
+    unsafe { folders.make_folder_link("build/fs-new/c", nothing.as_str()) }?
     let file = path.join(heap, real.as_str(), "a")
-    unsafe { system.make_folder_link("build/fs-new/d", file.as_str()) }?
+    unsafe { folders.make_folder_link("build/fs-new/d", file.as_str()) }?
     for name in &["a", "b", "c", "d"] {
         match File.open(path.join(heap, folder, *name).as_str(), OpenMode.WriteNew) {
             Err(error) => assert(error == IoError.AlreadyExists),

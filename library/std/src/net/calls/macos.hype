@@ -10,7 +10,7 @@ use net.failure.Failure
 use net.family.Family
 use net.net_error.NetError
 use net.raw_address.RawAddress
-use platform.{c, system}
+use platform.{c, files}
 
 comptime ECONNABORTED = 53_i32
 
@@ -173,7 +173,7 @@ pub unsafe fn send_to(socket: usize, bytes: &[u8], to: &mut RawAddress) -> Resul
 }
 
 pub unsafe fn close_socket(socket: usize) {
-    unsafe { system.close(i32.from(socket)) }
+    unsafe { files.close(i32.from(socket)) }
 }
 
 unsafe fn done(given: i32) -> Result<(), Failure> {

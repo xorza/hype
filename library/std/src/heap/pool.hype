@@ -6,7 +6,7 @@ use core.cmp.max
 use core.mem.size_of
 use core.panic.{assert, panic}
 use core.vec.Vec
-use platform.system
+use platform.memory
 
 /// What maps pages and unmaps them: a system, or a test.
 pub trait Pages {
@@ -283,14 +283,14 @@ impl Pages for Counted {
         if size > self.limit - self.mapped {
             return None
         }
-        let pointer = unsafe { system.map(size, align) } else { return None }
+        let pointer = unsafe { memory.map(size, align) } else { return None }
         self.mapped += size
         Some(pointer)
     }
 
     unsafe fn unmap(self: &mut Self, pointer: *mut u8, size: usize) {
         self.mapped -= size
-        unsafe { system.unmap(pointer, size) }
+        unsafe { memory.unmap(pointer, size) }
     }
 }
 

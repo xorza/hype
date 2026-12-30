@@ -4,7 +4,7 @@ use core.panic.assert
 use core.ptr.dangling
 use core.sync.{Atomic, Mutex}
 use erased.Erased
-use platform.system
+use platform.threads
 use runtime
 use tasks.idle.{Idle, Standing, Wake}
 use tasks.poller.Poller
@@ -256,7 +256,7 @@ impl Worker {
                     match scheduler.look(worker) {
                         .Called => break,
                         .BySignal => {
-                            system.wait_signal(&mut (*worker).signal, None).drop()
+                            threads.wait_signal(&mut (*worker).signal, None).drop()
                             now = None
                             continue
                         },
@@ -341,7 +341,7 @@ test "a worker that takes several tasks of another has one that waits look for t
         mut workers = [new(0), new(1), new(2)]
         let first = workers.as_mut_slice().as_mut_ptr()
         scheduler.workers = first
-        system.new_signal(&mut workers[2].signal)
+        threads.new_signal(&mut workers[2].signal)
         mut task = || Task.new(&mut scheduler, first, Erased.new(""), Some(dangling()), 0)
         mut tasks = [task(), task(), task(), task()]
         for nth in 0..4_usize {
@@ -352,6 +352,6 @@ test "a worker that takes several tasks of another has one that waits look for t
         assert(workers[0].free_count.load() == 1)
         assert(workers[1].free_count.load() == 2)
         assert(scheduler.look(first.add(2)) is .Called)
-        system.end_signal(&mut workers[2].signal)
+        threads.end_signal(&mut workers[2].signal)
     }
 }

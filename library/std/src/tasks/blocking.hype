@@ -10,7 +10,7 @@ use core.ptr.dangling
 use core.sync.{Atomic, Mutex}
 use erased.Erased
 use intrinsics.{heap_alloc, heap_free}
-use platform.system
+use platform.threads
 use tasks.bell.Bell
 use tasks.idle.{Idle, Standing}
 use tasks.poller.Poller
@@ -218,7 +218,7 @@ impl State {
                 self.idle = (*thread).next
                 (*thread).request = Some(request)
                 // Under the lock, without which the thread may end meanwhile.
-                system.signal(&mut (*thread).signal)
+                threads.signal(&mut (*thread).signal)
             }
             return false
         }
@@ -285,9 +285,9 @@ pub unsafe extern fn start_thread(pool: *Pool, request: *mut Request) -> bool {
         let room = heap_alloc(size_of<PoolThread>(), align_of<PoolThread>()) else { return false }
         let thread: *mut PoolThread = room.cast()
         thread.write(PoolThread.new(pool, thread, request))
-        system.new_signal(&mut (*thread).signal)
+        threads.new_signal(&mut (*thread).signal)
         let start: *mut ThreadStart = &mut (*thread).start
-        if !system.spawn_thread(&mut (*thread).thread[0], start.cast()) {
+        if !threads.spawn_thread(&mut (*thread).thread[0], start.cast()) {
             PoolThread.free(thread)
             return false
         }
@@ -313,7 +313,7 @@ impl PoolThread {
 
     unsafe fn free(thread: *mut PoolThread) {
         unsafe {
-            system.end_signal(&mut (*thread).signal)
+            threads.end_signal(&mut (*thread).signal)
             heap_free(thread.cast(), size_of<PoolThread>(), align_of<PoolThread>())
         }
     }
@@ -330,13 +330,13 @@ unsafe impl PlacedWork for PoolThread {
                     request = pool.next(given, Some(thread))
                     continue
                 }
-                let is_late = system.wait_signal(&mut (*thread).signal, Some(pool.idle_ns))
+                let is_late = threads.wait_signal(&mut (*thread).signal, Some(pool.idle_ns))
                 match pool.look(thread, is_late) {
                     .Run(given) => request = Some(given),
                     .Wait => { },
                     .End(before) => {
                         if before is Some(before) {
-                            system.join_thread(&mut (*before).thread[0])
+                            threads.join_thread(&mut (*before).thread[0])
                             PoolThread.free(before)
                         }
                         return
@@ -436,14 +436,14 @@ test "a request whose thread is refused is left to another, and run here with al
         mut last = Request.new(&call, &mut task, None)
         mut thread = PoolThread.new(&pool, dangling(), &mut last)
         let thread: *mut PoolThread = &mut thread
-        system.new_signal(&mut (*thread).signal)
+        threads.new_signal(&mut (*thread).signal)
         pool.state.lock(|state| state.thread_count = 2)
         assert(pool.next(&mut last, Some(thread)) is None)
         pool.not_started(&mut third)
         assert(is_at((*thread).request, &mut third))
         assert(pool.state.lock(|state| state.first is None && state.idle is None))
         assert(ran.load() == 2)
-        system.end_signal(&mut (*thread).signal)
+        threads.end_signal(&mut (*thread).signal)
     }
 }
 
@@ -459,13 +459,13 @@ test "a thread that waits for long ends, and the next request has a new one" fn(
         // The last thread that ended is waited for by none.
         let pool = Box.new(heap, Pool.new(2, 1_000_000, start_thread)).leak()
         mut signal = 0_u64
-        system.new_signal(&mut signal)
+        threads.new_signal(&mut signal)
         mut ended: Array<usize, 3> = Array.filled(0)
         for nth in 0..3_u32 {
             mut request = Request.new(&call, &mut task, None)
             pool.run(&mut request)
             while pool.state.lock(|state| state.thread_count) > 0 {
-                system.wait_signal(&mut signal, Some(100_000)).drop()
+                threads.wait_signal(&mut signal, Some(100_000)).drop()
             }
             assert(pool.is_done(&mut request))
             assert(ran.load() == nth + 1)
@@ -476,7 +476,7 @@ test "a thread that waits for long ends, and the next request has a new one" fn(
         // Each is there until the next has waited for it.
         assert(ended[0] != ended[1])
         assert(ended[1] != ended[2])
-        system.end_signal(&mut signal)
+        threads.end_signal(&mut signal)
     }
 }
 

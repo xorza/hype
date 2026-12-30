@@ -1,0 +1,59 @@
+//! The terminal of the system, asked one way whichever it is.
+
+use core.io_error.IoError
+use core.target
+use core.target.Os
+use platform.files.{read, write}
+use platform.{linux, macos, windows}
+use terminal.Size
+
+/// Reads the standard input as `read` does a file: from a console, as its characters.
+pub unsafe fn read_input(into: &mut [u8]) -> Result<usize, IoError> {
+    unsafe {
+        comptime if target.os == Os.Windows {
+            if windows.console(0) is Some(console) {
+                return windows.read_console(console, into)
+            }
+        }
+        read(0, into)
+    }
+}
+
+/// Writes every byte to a standard stream, 1 the output and 2 the error: where that is a console of Windows,
+/// as the characters they are.
+pub unsafe fn print(stream: i32, bytes: &[u8]) -> Result<(), IoError> {
+    unsafe {
+        comptime if target.os == Os.Windows {
+            if windows.console(stream) is Some(console) {
+                windows.turn_on_sequences(console).drop()
+                return windows.print(console, bytes)
+            }
+        }
+        write(stream, bytes)
+    }
+}
+
+/// The size of the terminal that a stream is, or `None` where it is none. One that does not know has no columns.
+pub unsafe fn terminal_size(stream: i32) -> Option<Size> {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.terminal_size(stream),
+            .Macos => macos.terminal_size(stream),
+            .Windows => windows.terminal_size(windows.console(stream)?),
+        }
+    }
+}
+
+/// Whether a stream is a terminal that goes by escape sequences.
+pub unsafe fn has_sequences(stream: i32) -> bool {
+    unsafe {
+        comptime if target.os == Os.Windows {
+            match windows.console(stream) {
+                Some(console) => windows.turn_on_sequences(console),
+                None => false,
+            }
+        } else {
+            terminal_size(stream) is Some(_)
+        }
+    }
+}

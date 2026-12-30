@@ -1,0 +1,69 @@
+//! What the modules of the systems and those that ask them share, so that neither names the other: `linux`, `macos` and `windows` are asked by `files`,
+//! `threads` and the like, one for each subject, which alone tell the systems apart.
+
+use core.cmp.Eq
+use core.io_error.IoError
+use core.marker.Copy
+use core.{slice, target}
+use core.target.Os
+
+/// The most bytes of a path, with a zero that ends it.
+pub comptime PATH_MAX = 4096_usize
+
+/// The most bytes one read or one write is asked for. macOS takes less than 2 GiB, and Windows less than 4.
+pub comptime PIECE_MAX = 0x40000000_usize
+
+/// What a fault is told on, as the thread's own stack may be full. The system writes every register there,
+/// [11 KiB on some x86-64](https://docs.kernel.org/arch/x86/elf_auxvec.html), and pages that nothing is
+/// written to take no memory.
+pub comptime FAULT_STACK = 0x10000_usize
+
+/// The bytes from `start` on to the first zero.
+pub unsafe fn bytes_at(start: *mut u8) -> &[u8] {
+    mut len = 0_usize
+    while unsafe { start.add(len).read() } != 0 {
+        len += 1
+    }
+    unsafe { slice.from_parts(start, len) }
+}
+
+/// Each system reads a path up to a zero, and is given one shorter than a buffer.
+pub fn check_path(path: &Str) -> Result<(), IoError> {
+    if path.len() >= PATH_MAX || path.contains('\0') {
+        fail IoError.InvalidPath
+    }
+}
+
+/// What came of a move that puts nothing in the place of anything.
+@derive(Copy, Eq)
+pub enum Tried {
+    Moved,
+    Taken,
+    /// The disk has no such move.
+    Unknown,
+}
+
+/// What an operation wants at its path or name. A link is a file, whatever it leads to.
+@derive(Copy, Eq)
+pub enum Wanted { File, Folder }
+
+/// Whether a byte of a path parts two names.
+pub fn is_separator(byte: u8) -> bool {
+    byte == 0x2f || target.os == Os.Windows && byte == 0x5c
+}
+
+/// How often a file is opened whose path the system gives is not its own once that is read, as another program has replaced or moved it meanwhile.
+pub comptime REAL_PATH_TRIES_MAX = 100_u32
+
+/// A thread's stack where nobody asks for another, as large as the first thread's is by default.
+pub comptime STACK = 0x800000_usize
+
+/// Whether the thread at `thread` is to have a stack of another size.
+pub unsafe fn asks_for_stack(thread: *mut u64) -> bool {
+    unsafe { thread.add(2).read() != 0 }
+}
+
+/// How large a stack the thread at `thread` is to have, in bytes.
+pub unsafe fn stack_size(thread: *mut u64) -> usize {
+    unsafe { if asks_for_stack(thread) { usize.from(thread.add(2).read()) } else { STACK } }
+}

@@ -12,7 +12,7 @@ use net.failure.Failure
 use net.family.Family
 use net.net_error.NetError
 use net.raw_address.RawAddress
-use platform.system.PIECE_MAX
+use platform.contract.PIECE_MAX
 
 comptime SOCK_STREAM = 1_i32
 comptime SOCK_DGRAM = 2_i32

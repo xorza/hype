@@ -15,7 +15,7 @@ use core.target.Os
 use core.vec.Vec
 use fs.Seen
 use fs.system.real_path_of
-use platform.system
+use platform.{files, folders}
 use tasks.{Stopped, Tasks, TimedOut}
 use tasks.task.{Task, begin, this_task}
 use watch.{linux, macos, windows}
@@ -353,12 +353,12 @@ impl Watches for SystemWatches {
     }
 
     fn look(self: &Self, path: &Str) -> Result<Seen, IoError> {
-        unsafe { system.look(path) }
+        unsafe { files.look(path) }
     }
 
     fn list(self: &Self, path: &Str, give: &mut fn(&Str, Seen)) -> Result<(), IoError> {
         unsafe {
-            system.look_into(path, |name, seen| {
+            folders.look_into(path, |name, seen| {
                 let name = Str.from_bytes(name) else { fail IoError.NotUtf8 }
                 give(name, seen)
                 Ok(())

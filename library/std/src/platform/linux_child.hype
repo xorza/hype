@@ -11,11 +11,11 @@ use core.target.Os
 use intrinsics.{clone_child, syscall}
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.child.{Pipe, Ready, Started}
+use platform.{files, posix}
 use platform.linux.{
     CLONE, IOCTL, KILL, LSEEK, O_CLOEXEC, SIGPIPE, SIG_DFL, SIG_IGN, STOPS, action_of, close,
     hold_stops, let_through, map, number, on_signal, poll, result, unmap,
 }
-use platform.{posix, system}
 use platform.posix.Prepared
 use process.{ChildFiles, Command, Ended}
 
@@ -95,7 +95,7 @@ local unsafe fn input_of(bytes: &[u8]) -> Result<i32, IoError> {
         // For a person with many pipes a new one has room for 8192 bytes.
         let name = "input\0".as_bytes().as_ptr().address()
         let file = i32.from(result(syscall(MEMFD_CREATE, name, MFD_CLOEXEC, 0, 0, 0, 0))?)
-        match system.write(file, bytes) {
+        match files.write(file, bytes) {
             Ok(_) => {
                 syscall(LSEEK, usize.from(file), 0, 0, 0, 0, 0).drop()
                 Ok(file)

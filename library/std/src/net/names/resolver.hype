@@ -21,7 +21,7 @@ use net.names.{hosts, servers}
 use net.names.message.{Question, Record, Reply}
 use net.names.servers.{Server, Servers}
 use net.net_error.NetError
-use platform.system
+use platform.files
 use random.Random
 use random.system.runtime_random
 use tasks.Tasks
@@ -61,17 +61,17 @@ local async unsafe fn resolve{Tasks}(heap: Heap, name: &Str) -> Result<Vec<Ip>, 
 unsafe fn read_file(heap: Heap, path: &Str) -> Vec<u8> {
     mut bytes: Vec<u8> = Vec.new(heap)
     unsafe {
-        let file = system.open(path, OpenMode.Read) catch _ { return bytes.move() }
+        let file = files.open(path, OpenMode.Read) catch _ { return bytes.move() }
         loop {
             let len = bytes.len()
             bytes.resize(len + 4096, 0)
-            let count = system.read(file, &mut bytes.as_mut_slice()[len..]) catch _ { 0 }
+            let count = files.read(file, &mut bytes.as_mut_slice()[len..]) catch _ { 0 }
             bytes.truncate(len + count)
             if count == 0 {
                 break
             }
         }
-        system.close(file)
+        files.close(file)
     }
     bytes.move()
 }

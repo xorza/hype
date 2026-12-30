@@ -1,0 +1,179 @@
+//! The folders of the system, asked one way whichever it is.
+
+use core.io_error.IoError
+use core.marker.Copy
+use core.target
+use core.target.Os
+use fs.Seen
+use platform.contract.{Wanted, check_path, is_separator}
+use platform.files.{is_folder, make_link}
+use platform.{linux, macos, windows, windows_folder}
+
+/// Gives the name of each thing in a folder, in no order, and `.` and `..` where the system does.
+pub unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result<(), IoError> {
+    check_path(path)?
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.list(path, give),
+            .Macos => macos.list(path, give),
+            .Windows => windows.list(path, give),
+        }
+    }
+}
+
+pub unsafe fn make_folder(path: &Str) -> Result<(), IoError> {
+    check_path(path)?
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.make_folder(path),
+            .Macos => macos.make_folder(path),
+            .Windows => windows.make_folder(path),
+        }
+    }
+}
+
+/// Makes a folder that no other user may look into.
+pub unsafe fn make_own_folder(path: &Str) -> Result<(), IoError> {
+    check_path(path)?
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.make_own_folder(path),
+            .Macos => macos.make_own_folder(path),
+            .Windows => windows.make_own_folder(path),
+        }
+    }
+}
+
+/// Gives each name in a folder that is no link, and what `look` gives of it, but `.` and `..`.
+pub unsafe fn look_into(
+    path: &Str,
+    give: &mut fn(&[u8], Seen) -> Result<(), IoError>,
+) -> Result<(), IoError> {
+    unsafe {
+        let folder = open_top(path)?
+        defer close_folder(folder)
+        comptime match target.os {
+            .Linux => linux.look_into(folder.place, give),
+            .Macos => macos.look_into(folder.place, give),
+            .Windows => windows_folder.look_into(folder.place, give),
+        }
+    }
+}
+
+pub unsafe fn remove_folder(path: &Str) -> Result<(), IoError> {
+    check_path(path)?
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.remove_folder(path),
+            .Macos => macos.remove_folder(path),
+            .Windows => windows.remove_folder(path),
+        }
+    }
+}
+
+/// A folder that is held open: a file's number on Linux, a `DIR` on macOS, a handle on Windows.
+@derive(Copy)
+pub struct OpenFolder { place: usize }
+
+/// Opens the folder at a path, to read its names and to go on from. A link at the path's end is `NotAFolder`.
+pub unsafe fn open_top(path: &Str) -> Result<OpenFolder, IoError> {
+    check_path(path)?
+    let place = unsafe {
+        comptime match target.os {
+            .Linux => linux.open_top(path),
+            .Macos => macos.open_top(path),
+            .Windows => windows_folder.open_top(path),
+        }
+    }?
+    Ok(OpenFolder(place:))
+}
+
+/// As `open_top`, of a name that `read_names` gave of `folder`.
+pub unsafe fn open_below(folder: OpenFolder, name: &[u8]) -> Result<OpenFolder, IoError> {
+    let place = unsafe {
+        comptime match target.os {
+            .Linux => linux.open_below(folder.place, name),
+            .Macos => macos.open_below(folder.place, name),
+            .Windows => windows_folder.open_below(folder.place, name),
+        }
+    }?
+    Ok(OpenFolder(place:))
+}
+
+/// Gives the name of each thing in a folder, in no order, and whether it is a folder and no link, until `give` fails.
+/// A folder that was read is read again from its start where `is_again`. What is taken out of it meanwhile
+/// may keep another name from being given.
+pub unsafe fn read_names(
+    folder: OpenFolder,
+    is_again: bool,
+    give: &mut fn(&[u8], bool) -> Result<(), IoError>,
+) -> Result<(), IoError> {
+    mut give_name = |name: &[u8], is_folder: bool| give_thing(name, is_folder, give)
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.read_names(folder.place, is_again, &mut give_name),
+            .Macos => macos.read_names(folder.place, is_again, &mut give_name),
+            .Windows => windows_folder.read_names(folder.place, is_again, &mut give_name),
+        }
+    }
+}
+
+/// Gives the name of a thing in a folder, where it is not the folder itself or the one around it.
+fn give_thing(
+    name: &[u8],
+    is_folder: bool,
+    give: &mut fn(&[u8], bool) -> Result<(), IoError>,
+) -> Result<(), IoError> {
+    if name == ".".as_bytes() || name == "..".as_bytes() {
+        return Ok(())
+    }
+    // What another machine's disk says is its own.
+    if !is_one_name(name) {
+        fail IoError.InvalidPath
+    }
+    give(name, is_folder)
+}
+
+/// Whether no system takes a name for more than one, or for none.
+fn is_one_name(name: &[u8]) -> bool {
+    for byte in name {
+        if is_separator(*byte) || *byte == 0 {
+            return false
+        }
+    }
+    !name.is_empty()
+}
+
+/// Takes what has a name in an open folder out of it. A folder is `IsAFolder` where a file is wanted, and the
+/// other way round `NotAFolder`.
+pub unsafe fn remove_below(folder: OpenFolder, name: &[u8], what: Wanted) -> Result<(), IoError> {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.remove_below(folder.place, name, what),
+            .Macos => macos.remove_below(folder.place, name, what),
+            .Windows => windows_folder.remove_below(folder.place, name, what),
+        }
+    }
+}
+
+pub unsafe fn close_folder(folder: OpenFolder) {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.close_folder(folder.place),
+            .Macos => macos.close_folder(folder.place),
+            .Windows => windows_folder.close_folder(folder.place),
+        }
+    }
+}
+
+/// As `make_link`, to a folder whose path is from the root, as every account may on each system.
+@when(test)
+pub unsafe fn make_folder_link(path: &Str, to: &Str) -> Result<(), IoError> {
+    unsafe {
+        comptime if target.os == Os.Windows {
+            windows_folder.make_junction(path, to)
+        } else {
+            make_link(path, to)
+        }
+    }
+}

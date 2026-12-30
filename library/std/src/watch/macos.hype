@@ -10,7 +10,7 @@ use core.{slice, target}
 use core.string.String
 use core.sync.Mutex
 use core.target.Os
-use platform.{c, posix, system}
+use platform.{c, memory, posix}
 use tasks.Stopped
 use tasks.bell.{Bell, wait_outside}
 use tasks.task.{Caller, this_task}
@@ -114,7 +114,7 @@ local unsafe fn start(heap: Heap, root: &Str) -> Result<usize, WatchError> {
         if words[16] & MNT_LOCAL == 0 {
             fail WatchError.NotTold
         }
-        let pages = system.map(PAGES_SIZE, 16384) else {
+        let pages = memory.map(PAGES_SIZE, 16384) else {
             panic("no memory is left to watch a folder")
         }
         let watched: *mut Watched = pages.cast()
@@ -301,7 +301,7 @@ unsafe fn end_unstarted(watched: *mut Watched) {
         FSEventStreamRelease(stream)
         dispatch_release(queue)
         watched.drop_in_place()
-        system.unmap(watched.cast(), PAGES_SIZE)
+        memory.unmap(watched.cast(), PAGES_SIZE)
     }
 }
 

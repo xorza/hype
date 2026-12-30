@@ -7,7 +7,7 @@ use core.iter.Iterator
 use core.ops.Destroy
 use core.panic.assert
 use intrinsics.{heap_alloc, heap_free, out_of_memory}
-use platform.system.bytes_at
+use platform.contract.bytes_at
 use platform.utf16.{BACKSLASH, QUOTE, SPACE, Units}
 use platform.variables.each_kept
 use platform.windows_start.args_of

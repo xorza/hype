@@ -1,0 +1,143 @@
+//! The threads of the system and what they wait by, asked one way whichever it is.
+
+use core.target
+use platform.{linux, macos, windows}
+
+/// Waits until no thread holds the lock at `word`, 8 bytes that were zero before its first use, and
+/// holds it. The thread that holds it does not take it again.
+pub unsafe fn lock(word: *mut u64) {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.lock(word),
+            .Macos => macos.lock(word),
+            .Windows => windows.lock(word),
+        }
+    }
+}
+
+/// Gives up the lock its thread holds.
+pub unsafe fn unlock(word: *mut u64) {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.unlock(word),
+            .Macos => macos.unlock(word),
+            .Windows => windows.unlock(word),
+        }
+    }
+}
+
+/// Makes `word`, 8 bytes that are zero, what one thread waits by and others call it by.
+pub unsafe fn new_signal(word: *mut u64) {
+    unsafe {
+        comptime match target.os {
+            .Linux => { },
+            .Macos => macos.new_signal(word),
+            .Windows => windows.new_signal(word),
+        }
+    }
+}
+
+/// Gives back what `new_signal` made, which no thread waits by.
+pub unsafe fn end_signal(word: *mut u64) {
+    unsafe {
+        comptime match target.os {
+            .Linux => { },
+            .Macos => macos.end_signal(word),
+            .Windows => windows.end_signal(word),
+        }
+    }
+}
+
+/// Has the thread that waits by `word` go on, or the next wait by it not wait.
+pub unsafe fn signal(word: *mut u64) {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.signal(word),
+            .Macos => macos.signal(word),
+            .Windows => windows.signal(word),
+        }
+    }
+}
+
+/// Waits for a `signal` of `word`, for `ns` at most, and gives whether they passed. It may end for no reason too, so what is
+/// waited for is looked at after.
+pub unsafe fn wait_signal(word: *mut u64, ns: Option<i64>) -> bool {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.wait_signal(word, ns),
+            .Macos => macos.wait_signal(word, ns),
+            .Windows => windows.wait_signal(word, ns),
+        }
+    }
+}
+
+/// How many processors the program may run on, 1 at least.
+pub unsafe fn processors() -> usize {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.processors(),
+            .Macos => macos.processors(),
+            .Windows => windows.processors(),
+        }
+    }
+}
+
+/// Starts a thread that runs `runtime_thread`, given `argument`, and fills the first two words at `thread`.
+/// The third is how large its stack is to be, whole pages of any system, or 0 for 8 MiB. `false` where the
+/// system has none to give. `argument` is there until the thread ends.
+pub unsafe fn spawn_thread(thread: *mut u64, argument: *mut u8) -> bool {
+    start_thread(thread, argument)
+}
+
+/// Waits for the end of a thread `spawn_thread` started, once.
+pub unsafe fn join_thread(thread: *mut u64) {
+    wait_thread(thread)
+}
+
+/// Whom `spawn_thread` alone calls: what the language names is no `unsafe fn`. In a program for Linux that
+/// loads a library `linked.start_linked_thread` stands in its place.
+@lang(start_thread)
+fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.start_thread(thread, argument),
+            .Macos => macos.start_thread(thread, argument),
+            .Windows => windows.start_thread(thread, argument),
+        }
+    }
+}
+
+/// Whom `join_thread` alone calls. In a program for Linux that loads a library `linked.wait_linked_thread`
+/// stands in its place.
+@lang(wait_thread)
+fn wait_thread(thread: *mut u64) {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.wait_thread(thread),
+            .Macos => macos.wait_thread(thread),
+            .Windows => windows.wait_thread(thread),
+        }
+    }
+}
+
+/// A number no other thread of the program has, which is not zero.
+pub unsafe fn thread_id() -> u64 {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.thread_id(),
+            .Macos => macos.thread_id(),
+            .Windows => windows.thread_id(),
+        }
+    }
+}
+
+/// Stops this thread until the program ends.
+pub unsafe fn halt() -> Never {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.halt(),
+            .Macos => macos.halt(),
+            .Windows => windows.halt(),
+        }
+    }
+}

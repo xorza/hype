@@ -4,7 +4,7 @@ use fs.{File, Fs}
 use log.{Level, Log, Record}
 use log.log_form.{FormedLine, LogForm, TextForm}
 use log.log_line.LINE_LEN
-use platform.system
+use platform.clock
 
 /// The lines of `LineLog` in a file, which is opened to `Append`, so that two programs may log to one.
 /// Whoever opened it closes it, once the log is out of force.
@@ -28,7 +28,7 @@ impl{Fs} Log for FileLog {
     }
 
     fn write(self: &Self, record: &Record) {
-        let line = FormedLine(form: self.form, time: unsafe { system.time() }, record:)
+        let line = FormedLine(form: self.form, time: unsafe { clock.time() }, record:)
         self.turn.lock(|_| {
             show_whole<LINE_LEN>("${line}", |text| {
                 with Fs = self.file.fs { self.file.write(text.as_bytes()).drop() }

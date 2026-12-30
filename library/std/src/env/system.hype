@@ -12,7 +12,7 @@ use env.{ArgsError, Env, VarError}
 use fs.{FileKind, Fs}
 use fs.system.{given_path, real_path_of}
 use intrinsics.{heap_alloc, lock, out_of_memory, unlock}
-use platform.system
+use platform.{contract, files, program}
 use platform.variables.value_of
 use threads.Threads
 
@@ -22,10 +22,10 @@ pub struct SystemEnv { }
 impl Env for SystemEnv {
     fn args(self: &Self) -> Result<&[&Str], ArgsError> {
         unsafe {
-            let start = system.start_words()
+            let start = program.start_words()
             let count = start.read()
             for at in 0..count {
-                if Str.from_bytes(system.arg(at)) is None {
+                if Str.from_bytes(program.arg(at)) is None {
                     fail ArgsError(index: at)
                 }
             }
@@ -35,10 +35,10 @@ impl Env for SystemEnv {
 
     fn var(self: &Self, name: &Str) -> Result<Option<&Str>, VarError> from static {
         unsafe {
-            let texts: *mut *mut Option<*mut u8> = system.start_words().add(system.VARS).cast()
+            let texts: *mut *mut Option<*mut u8> = program.start_words().add(program.VARS).cast()
             mut next = texts.read()
             while next.read() is Some(text) {
-                let text = system.bytes_at(text)
+                let text = contract.bytes_at(text)
                 if value_of(text, name.as_bytes()) is Some(value) {
                     return match Str.from_bytes(value) {
                         Some(value) => Ok(Some(value)),
@@ -52,7 +52,7 @@ impl Env for SystemEnv {
     }
 
     fn executable(self: &Self, heap: Heap) -> Result<String, IoError> {
-        let path = given_path(heap, |give| unsafe { system.executable(give) })?
+        let path = given_path(heap, |give| unsafe { files.executable(give) })?
         real_path_of(heap, path.as_str())
     }
 }
@@ -61,7 +61,7 @@ impl Env for SystemEnv {
 /// gives back.
 unsafe fn kept_list(count: usize) -> *mut &Str {
     unsafe {
-        let word = system.shared_word(system.LIST)
+        let word = program.shared_word(program.LIST)
         let kept: *mut Option<*mut &Str> = word.add(1).cast()
         lock(word)
         defer unlock(word)
@@ -84,7 +84,7 @@ unsafe fn list_of(count: usize) -> *mut &Str {
         None => out_of_memory(),
     }
     for at in 0..count {
-        unsafe { list.add(at).write(Str.from_bytes_unchecked(system.arg(at))) }
+        unsafe { list.add(at).write(Str.from_bytes_unchecked(program.arg(at))) }
     }
     list
 }

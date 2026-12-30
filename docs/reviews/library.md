@@ -268,8 +268,6 @@ std/net.hype              the effect, Bound, Accepted, Received
 std/net/system.hype       SystemNet, which alone picks a system's way
 std/net/{stream,udp_socket,connector}.hype
 std/log/{lines,line_log}.hype
-std/platform/system.hype  one for each subject: files, folders, memory, threads, terminal, clock
-std/platform/contract.hype   the types that the systems and `system` share, so neither names the other
 std/platform/posix.hype   the logic of Linux and macOS; `linux` and `macos` keep calls, numbers and layouts
 window/inbox.hype         and `win32/` in the files that `macos/` has: view, session_state, win32_windows
 gpu/vulkan/               `VkResult`, which the common error type names today
@@ -323,7 +321,7 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 ## Batch 7: `std` files
 
-- [ ] Design `Names` and `Entry` (1.7), and what `posix.hype` takes over. `platform/system.hype` parts by subject, and its circle with the systems goes. The new operations of `Fs` come in batch 14.
+- [ ] Design `Names` and `Entry` (1.7), and what `posix.hype` takes over. What `linux_child` and `windows_child` ask of `files` they ask of their own system. The new operations of `Fs` come in batch 14.
 - [ ] On Windows a name in an open folder is opened by `NtOpenFile` from its handle on, so `Place`, which clears 128 KB of stack for each name that is removed, and the question where it is go. Why a file is
   refused is asked of `RtlGetLastNtStatus`, if that ends the wait of up to 50 ms. Both entries of `std/src/fs/AGENTS.md` refuse it for an older bootstrap.
 - [ ] **read** `platform/linux.hype:542,536`: `real_path` says `NotFound` of a file that is written meanwhile, or where there is no `/proc`, and `Fs.replace` then destroys a link. Compare the file and not its size, and give what failed.
@@ -339,7 +337,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 - [ ] `reading.hype:18`: 100 MB are read in 110 pieces, with up to 128 MB of copies. Start with the size of the file, 64 MiB at the most, and go on to its end.
 - [ ] `terminal/screen/device/posix.hype` branches on the system six times for a number that is wider on one.
 - [ ] Declarations with no caller: `RemoveDirectoryW` in `kernel32.hype:210`, and in `platform` `core_foundation.hype:80` and `carbon.hype:18`.
-- [ ] `library/AGENTS.md`: "`platform/system.hype` alone tells them apart" is one file for each subsystem in the code, and should say so.
 
 ## Batch 8: `std` watch
 

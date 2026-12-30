@@ -5,7 +5,7 @@ use core.io_error.IoError
 use core.panic.assert
 use core.string.String
 use core.vec.Vec
-use platform.system
+use platform.{children, terminal}
 use reading.{all_bytes, all_text}
 
 /// The standard input. Its operations are `&Self`, so threads share it.
@@ -38,10 +38,10 @@ struct SystemIn { }
 impl In for SystemIn {
     fn read(self: &Self, into: &mut [u8]) -> Result<usize, IoError> {
         assert(into.len() >= 4)
-        unsafe { system.read_input(into) }
+        unsafe { terminal.read_input(into) }
     }
 
     fn is_ready(self: &Self) -> Result<bool, IoError> {
-        unsafe { system.is_ready(0) }
+        unsafe { children.is_ready(0) }
     }
 }

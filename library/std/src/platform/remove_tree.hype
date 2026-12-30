@@ -5,8 +5,9 @@ use core.alloc.Heap
 use core.io_error.IoError
 use core.panic.panic
 use core.vec.Vec
-use platform.system
-use platform.system.{OpenFolder, Wanted}
+use platform.contract.Wanted
+use platform.folders
+use platform.folders.OpenFolder
 
 /// The folders that are open at once, at most. Past it the one nearest the top is closed, and is reached again by the
 /// names that lead to it.
@@ -107,16 +108,16 @@ impl Removal {
 
     fn open(self: &Self, at: usize) -> Result<OpenFolder, IoError> {
         if at == 0 {
-            return unsafe { system.open_top(self.path) }
+            return unsafe { folders.open_top(self.path) }
         }
         let folder = self.folder(at - 1)
-        unsafe { system.open_below(folder, self.name(self.levels[at].name)) }
+        unsafe { folders.open_below(folder, self.name(self.levels[at].name)) }
     }
 
     /// Takes what the level `at` stands for out of the one above it, which is open.
     fn remove(self: &Self, at: usize, what: Wanted) -> Result<(), IoError> {
         let folder = self.folder(at - 1)
-        unsafe { system.remove_below(folder, self.name(self.levels[at].name), what) }
+        unsafe { folders.remove_below(folder, self.name(self.levels[at].name), what) }
     }
 
     /// Takes away what a level holds that is no folder, and keeps the names of those that are.
@@ -128,9 +129,9 @@ impl Removal {
         level.is_unread = false
         level.has_removed = false
         unsafe {
-            system.read_names(folder, is_again, |name, is_folder| {
+            folders.read_names(folder, is_again, |name, is_folder| {
                 if !is_folder {
-                    match unsafe { system.remove_below(folder, name, Wanted.File) } {
+                    match unsafe { folders.remove_below(folder, name, Wanted.File) } {
                         Ok(_) | Err(.NotFound) => {
                             self.levels[at].has_removed = true
                             return Ok(())
@@ -150,7 +151,7 @@ impl Removal {
     /// Takes away a level that nothing is left of, or has it listed again where something is.
     fn leave(self: &mut Self, at: usize) -> Result<(), IoError> {
         let removed = if at == 0 {
-            unsafe { system.remove_folder(self.path) }
+            unsafe { folders.remove_folder(self.path) }
         } else if self.levels[at - 1].folder is None {
             // Both are opened by the names that lead to them.
             self.close(at)
@@ -188,7 +189,7 @@ impl Removal {
 
     fn close(self: &mut Self, at: usize) {
         if self.levels[at].folder is Some(folder) {
-            unsafe { system.close_folder(folder) }
+            unsafe { folders.close_folder(folder) }
             self.levels[at].folder = None
         }
     }

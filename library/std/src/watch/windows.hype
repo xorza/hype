@@ -9,7 +9,7 @@ use core.panic.{assert, panic}
 use core.ptr.from_address
 use core.{slice, target}
 use core.target.Os
-use platform.{kernel32, system}
+use platform.{kernel32, memory}
 use platform.windows.{
     FILE_FLAG_BACKUP_SEMANTICS, GIVEN_MAX, OPEN_EXISTING, SHARE_ALL, error, give_bytes, last_error,
     new_given, new_wide_path,
@@ -83,7 +83,7 @@ local unsafe fn start(root: &Str, below: Below) -> Result<usize, WatchError> {
             kernel32.CloseHandle(folder).drop()
             fail WatchError.from(error(u32.wrapping_from(code)))
         }
-        let pages = system.map(PAGES_SIZE, 4096) else {
+        let pages = memory.map(PAGES_SIZE, 4096) else {
             panic("no memory is left to watch a folder")
         }
         let watched: *mut Watched = pages.cast()
@@ -231,7 +231,7 @@ extern fn end_pages(operation: *mut Operation) {
         let source = (*operation).source
         kernel32.CloseHandle(isize.wrapping_from((*source).number)).drop()
         (*Scheduler.of_program()).close(source)
-        system.unmap(operation.cast(), PAGES_SIZE)
+        memory.unmap(operation.cast(), PAGES_SIZE)
     }
 }
 

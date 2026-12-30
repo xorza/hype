@@ -15,7 +15,7 @@ use core.target.Os
 use core.vec.Vec
 use fs.{File, FileKind, Fs, OpenMode}
 use fs.tests.{make_empty, names_in, read_whole, write_text}
-use platform.system
+use platform.{files, folders}
 use random.{Random, SeededRandom}
 use random.handed.HandedRandom
 use threads.Threads
@@ -117,7 +117,7 @@ test "a link stays one, and what it leads to is replaced" fn{Fs}(
         let real = Fs.real_path(heap, "build/fs-replace-link/inner")?
         let target = join(heap, real.as_str(), "a")
         let link = "build/fs-replace-link/link"
-        unsafe { system.make_folder_link(link, target.as_str()) }?
+        unsafe { folders.make_folder_link(link, target.as_str()) }?
         // As yet it leads to nothing.
         assert(put(heap, link, "new") == Err(IoError.NotFound))
         write_text(target.as_str(), "old")?
@@ -137,7 +137,7 @@ test "below a link to a folder a file is replaced" fn{Fs}(heap: Heap) -> Result<
     with Random = SeededRandom.new(1) {
         make_empty(heap, "build/fs-replace-below/inner")?
         let real = Fs.real_path(heap, "build/fs-replace-below/inner")?
-        unsafe { system.make_folder_link("build/fs-replace-below/link", real.as_str()) }?
+        unsafe { folders.make_folder_link("build/fs-replace-below/link", real.as_str()) }?
         for text in &["one", "two"] {
             put(heap, "build/fs-replace-below/link/a", *text)?
             assert(read_whole(heap, "build/fs-replace-below/inner/a")?.as_str() == *text)
@@ -153,19 +153,19 @@ test "a file keeps its mode, whatever the mask" fn{Fs}(heap: Heap) -> Result<(),
         let at = "build/fs-replace-mode/a"
         // One that is new has what the mask leaves.
         for (mask:, mode:) in &[(mask: 0o022_usize, mode: 0o644_u16), (mask: 0o077, mode: 0o600)] {
-            unsafe { system.set_mask(*mask) }
+            unsafe { files.set_mask(*mask) }
             put(heap, at, "")?
-            assert(unsafe { system.permissions_of(at) }? == *mode)
+            assert(unsafe { files.permissions_of(at) }? == *mode)
             Fs.remove(at)?
         }
         write_text(at, "")?
         for mode in &[0o755_u16, 0o600, 0o666, 0o200] {
-            unsafe { system.set_mode_of(at, usize.from(*mode)) }
+            unsafe { files.set_mode_of(at, usize.from(*mode)) }
             put(heap, at, "new")?
-            assert(unsafe { system.permissions_of(at) }? == *mode)
+            assert(unsafe { files.permissions_of(at) }? == *mode)
         }
         // One that may only be read stays as it is, though its folder may be written.
-        unsafe { system.set_mode_of(at, 0o444) }
+        unsafe { files.set_mode_of(at, 0o444) }
         assert(put(heap, at, "newer") == Err(IoError.NoPermission))
         assert(read_whole(heap, at)?.as_str() == "new")
         assert(Fs.list(heap, "build/fs-replace-mode")?.len() == 1)
@@ -215,9 +215,9 @@ test "what takes the place of a file that comes and goes is made" fn{Fs, Threads
     Threads.run(2, |nth| {
         if nth == 0 {
             for _ in 0..2_000_u32 {
-                match unsafe { system.open_for(new, at) } {
+                match unsafe { files.open_for(new, at) } {
                     Ok(file) => {
-                        unsafe { system.close(file) }
+                        unsafe { files.close(file) }
                         Fs.remove(new) catch why { wrong.add(why) }
                     },
                     Err(why) => wrong.add(why),

@@ -9,7 +9,7 @@ use core.panic.{assert, panic}
 use core.sync.Atomic
 use core.vec.Vec
 use erased.Erased
-use platform.system
+use platform.threads
 use tasks.{Job, Stopped, Tasks, Until}
 use tasks.bell.wait_outside
 use tasks.blocking.Request
@@ -263,7 +263,7 @@ test "a short sleep is shorter than a tick of the system" async fn{Clock, Tasks}
 }
 
 test "items that come one at a time are run at once" async fn{Clock, Tasks}(heap: Heap) {
-    if unsafe { system.processors() } == 1 {
+    if unsafe { threads.processors() } == 1 {
         return
     }
     let running: Atomic<u32> = Atomic.new(0)
@@ -297,9 +297,9 @@ test "a time further off than the system may wait for is waited for" async fn{Ta
         async || Tasks.sleep(Duration.from_s(9_000_000_000)).await(),
         async || Tasks.blocking(|| unsafe {
             mut signal = 0_u64
-            system.new_signal(&mut signal)
-            let is_late = system.wait_signal(&mut signal, Some(5_000_000))
-            system.end_signal(&mut signal)
+            threads.new_signal(&mut signal)
+            let is_late = threads.wait_signal(&mut signal, Some(5_000_000))
+            threads.end_signal(&mut signal)
             is_late
         }).await(),
     ).await()

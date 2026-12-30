@@ -16,7 +16,7 @@ use core.target.Os
 use erased.Erased
 use intrinsics.{atomic_compare_swap, atomic_load}
 use net.family.Family
-use platform.system
+use platform.{clock, memory, program, threads}
 use runtime
 use tasks.blocking.{IDLE_NS, LOOKUPS_MAX, Pool, THREADS_MAX, start_thread}
 use tasks.group.Group
@@ -77,7 +77,7 @@ fn whole_pages(size: usize) -> usize {
 
 /// Pages of zeros for `size` bytes, a whole number of them.
 unsafe fn room(size: usize) -> *mut u8 {
-    unsafe { system.map(size, 4096) } else { panic("no memory is left to run a task") }
+    unsafe { memory.map(size, 4096) } else { panic("no memory is left to run a task") }
 }
 
 /// Runs a `main` or a test that may wait.
@@ -121,11 +121,11 @@ impl Scheduler {
     /// program ends.
     pub unsafe fn of_program() -> *mut Scheduler {
         unsafe {
-            let word = system.shared_word(system.SCHEDULER)
+            let word = program.shared_word(program.SCHEDULER)
             if from_address(usize.from(atomic_load(word))) is Some(found) {
                 return found
             }
-            let count = system.processors()
+            let count = threads.processors()
             let sizes = sizes(count)
             let size = sizes.scheduler + sizes.workers + sizes.standings + whole_pages(EVENTS_SIZE)
             let pages = room(size)
@@ -139,7 +139,7 @@ impl Scheduler {
             for nth in 0..count {
                 let worker = workers.add(nth)
                 worker.write(Worker.new(scheduler, nth, worker))
-                system.new_signal(&mut (*worker).signal)
+                threads.new_signal(&mut (*worker).signal)
             }
             // Where another thread was first, this one is of no use. It cost a few pages and files, once.
             let found = atomic_compare_swap(word, 0, u64.from(scheduler.address()))
@@ -267,7 +267,7 @@ impl Scheduler {
                 match wake {
                     .Nobody => return,
                     .Signal(nth) => {
-                        system.signal(&mut (*self.workers.add(nth)).signal)
+                        threads.signal(&mut (*self.workers.add(nth)).signal)
                         return
                     },
                     .Poller => {
@@ -292,7 +292,7 @@ impl Scheduler {
                 return false
             }
             let start: *mut ThreadStart = &mut (*worker).start
-            let is_started = system.spawn_thread(&mut (*worker).thread[0], start.cast())
+            let is_started = threads.spawn_thread(&mut (*worker).thread[0], start.cast())
             if !is_started {
                 runtime.give_place()
             }
@@ -399,7 +399,7 @@ impl Scheduler {
         unsafe {
             match self.world_ns {
                 Some(ns) => (*ns).load(),
-                None => system.now_ns(),
+                None => clock.now_ns(),
             }
         }
     }

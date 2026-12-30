@@ -8,7 +8,7 @@ use core.panic.{assert, panic}
 use core.sync.Atomic
 use core.text_buffer.show_buffered
 use core.vec.Vec
-use platform.system
+use platform.{files, program, terminal}
 use random.{Random, SeededRandom}
 use random.case_numbers.{BY_CHANCE, CaseNumbers}
 use random.made.Made
@@ -99,7 +99,7 @@ impl Random for Cases {
 /// seed, and `numbers` one case of the numbers that the standard input holds.
 @lang(test_cases)
 fn test_cases(heap: Heap, name: &Str, count: u32) -> Cases {
-    let args = unsafe { system.start_words().read() }
+    let args = unsafe { program.start_words().read() }
     if args == 3 && argument(2) == "numbers" {
         let (of_values:, of_test:) = handed(heap)
         return Cases(
@@ -141,7 +141,7 @@ fn made_value<T: Made + Show>(heap: Heap, name: &Str, cases: &Cases) -> T {
     if cases.is_told {
         let told = Told(name:, value: &value)
         // A test whose output is closed runs on.
-        show_buffered("${told}", |text| unsafe { system.print(1, text.as_bytes()) } catch _ { })
+        show_buffered("${told}", |text| unsafe { terminal.print(1, text.as_bytes()) } catch _ { })
     }
     value.move()
 }
@@ -174,7 +174,7 @@ fn handed(heap: Heap) -> (of_values: Numbers, of_test: Numbers) {
     mut word = 0_u64
     mut len = 0_usize
     loop {
-        let count = unsafe { system.read(0, room.as_mut_slice()) } catch cause {
+        let count = unsafe { files.read(0, room.as_mut_slice()) } catch cause {
             panic("the numbers of the case are not read: ${cause}")
         }
         if count == 0 {
@@ -202,7 +202,7 @@ fn handed(heap: Heap) -> (of_values: Numbers, of_test: Numbers) {
 }
 
 fn argument(at: usize) -> &Str {
-    Str.from_bytes(unsafe { system.arg(at) }) else { "" }
+    Str.from_bytes(unsafe { program.arg(at) }) else { "" }
 }
 
 fn number(at: usize) -> u64 {

@@ -18,8 +18,8 @@ use intrinsics.{
     atomic_compare_swap, atomic_load, atomic_store, atomic_swap, clone, signal_return, syscall,
 }
 use platform.buffer.{SIZE, new_buffer}
+use platform.contract.{FAULT_STACK, REAL_PATH_TRIES_MAX, Tried, Wanted, stack_size}
 use platform.posix
-use platform.system.{FAULT_STACK, REAL_PATH_TRIES_MAX, Tried, Wanted, stack_size}
 use terminal.Size
 use time.Time
 

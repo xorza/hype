@@ -9,7 +9,7 @@ use core.text_buffer.show_whole
 use log.log_form.{FormedLine, LogForm, TextForm}
 use log.log_line.LINE_LEN
 use log.logged.{Fields, LogValue, Named}
-use platform.system
+use platform.{clock, terminal}
 use terminal.{Stream, Terminal}
 use terminal.colors.Colors
 use terminal.paint.Paint
@@ -122,10 +122,10 @@ impl Log for SystemLog {
 }
 
 fn print_line(record: &Record, form: &dyn LogForm) {
-    let line = FormedLine(form:, time: unsafe { system.time() }, record:)
+    let line = FormedLine(form:, time: unsafe { clock.time() }, record:)
     show_whole<LINE_LEN>("${line}", |text| {
         // There is nobody to tell.
-        unsafe { system.print(2, text.as_bytes()) }.drop()
+        unsafe { terminal.print(2, text.as_bytes()) }.drop()
     })
 }
 

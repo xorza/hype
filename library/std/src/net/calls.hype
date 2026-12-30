@@ -9,7 +9,7 @@ use net.failure.Failure
 use net.family.Family
 use net.keep_alive.{KeepAlive, Times}
 use net.raw_address.RawAddress
-use platform.system.PIECE_MAX
+use platform.contract.PIECE_MAX
 
 /// What a socket is for.
 @derive(Copy, Eq)

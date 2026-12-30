@@ -17,8 +17,8 @@ use fs.tests.{make_empty, names_in}
 use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, thread_entry}
 use platform.buffer.{SIZE, new_buffer}
 use platform.console_text.{CTRL_Z, give_units, read_console_text}
-use platform.{kernel32, system, windows_folder, windows_start}
-use platform.system.{FAULT_STACK, REAL_PATH_TRIES_MAX, Tried, Wanted, stack_size}
+use platform.contract.{FAULT_STACK, REAL_PATH_TRIES_MAX, Tried, Wanted, stack_size}
+use platform.{files, kernel32, windows_folder, windows_start}
 use platform.utf16.{Units, Utf8Writer}
 use platform.windows_command.{WideText, is_batch}
 use platform.windows_path.{
@@ -603,7 +603,7 @@ local unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result<(), IoError> {
     if find == -1 {
         let why = pattern.error(unsafe { last_error() }, Wanted.Folder)
         // The root of a disk with nothing on it has no `.` either.
-        return if why == IoError.NotFound && unsafe { system.is_folder(path) } == Ok(true) {
+        return if why == IoError.NotFound && unsafe { files.is_folder(path) } == Ok(true) {
             Ok(())
         } else {
             fail why

@@ -11,7 +11,7 @@ use heap.pool.{PAGE, pages_of}
 use heap.pools
 use heap.pools.{Counts, IS_COUNTED, Pools}
 use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, panic_end}
-use platform.{linux_child, system}
+use platform.{contract, faults, linux_child, memory, program, terminal, threads}
 use thread_start.ThreadStart
 
 /// Where the pools are, 0 until a call maps their pages: the runtime's block, every byte zero as the
@@ -46,19 +46,19 @@ unsafe fn started(state: *mut Runtime) -> Option<*mut Pools> {
         }
         // The system's new pages are zeros.
         let size = pages_of(size_of<Pools>())
-        let made = match system.map(size, PAGE) {
+        let made = match memory.map(size, PAGE) {
             Some(made) => made,
             None => return None,
         }
         let found = pools_at(atomic_compare_swap(word, 0, u64.from(made.address())))
         if found is None {
             comptime if IS_COUNTED {
-                atomic_store(system.shared_word(system.HEAP), u64.from(made.address()))
+                atomic_store(program.shared_word(program.HEAP), u64.from(made.address()))
             }
             return Some(made.cast())
         }
         // Another thread was first.
-        system.unmap(made, size)
+        memory.unmap(made, size)
         found
     }
 }
@@ -74,7 +74,7 @@ pub unsafe fn heap_counts() -> Option<Counts> {
         return None
     }
     unsafe {
-        Some(match pools_at(atomic_load(system.shared_word(system.HEAP))) {
+        Some(match pools_at(atomic_load(program.shared_word(program.HEAP))) {
             Some(all) => pools.counts(all),
             None => Counts(blocks: 0, bytes: 0, mapped_max: 0),
         })
@@ -90,21 +90,21 @@ fn pool_here() -> usize {
 
 @lang(runtime_lock)
 fn runtime_lock(word: *mut u64) {
-    unsafe { system.lock(word) }
+    unsafe { threads.lock(word) }
 }
 
 @lang(runtime_unlock)
 fn runtime_unlock(word: *mut u64) {
-    unsafe { system.unlock(word) }
+    unsafe { threads.unlock(word) }
 }
 
 /// Where the program says how many more threads may have a processor, and 1 more.
 fn free_places() -> *mut u64 {
     unsafe {
-        let free = system.shared_word(system.FREE)
+        let free = program.shared_word(program.FREE)
         if atomic_load(free) == 0 {
             // This thread has a processor. Where another thread was first to ask, its count stands.
-            atomic_compare_swap(free, 0, u64.from(system.processors())).drop()
+            atomic_compare_swap(free, 0, u64.from(threads.processors())).drop()
         }
         free
     }
@@ -130,20 +130,20 @@ pub fn take_place() -> bool {
 
 /// Gives back a place that `take_place` took, or that of the first thread.
 pub fn give_place() {
-    unsafe { system.add(free_places(), 1).drop() }
+    unsafe { program.add(free_places(), 1).drop() }
 }
 
 /// Starts a thread where a processor has none of the program's. The place it has is its own to give back. One that
 /// asks for a stack of its own takes none: who starts it waits for it, and has one.
 @lang(runtime_start_thread)
 fn runtime_start_thread(thread: *mut u64, argument: *mut u8) -> bool {
-    if unsafe { system.asks_for_stack(thread) } {
-        return unsafe { system.spawn_thread(thread, argument) }
+    if unsafe { contract.asks_for_stack(thread) } {
+        return unsafe { threads.spawn_thread(thread, argument) }
     }
     if !take_place() {
         return false
     }
-    if unsafe { system.spawn_thread(thread, argument) } {
+    if unsafe { threads.spawn_thread(thread, argument) } {
         return true
     }
     give_place()
@@ -153,7 +153,7 @@ fn runtime_start_thread(thread: *mut u64, argument: *mut u8) -> bool {
 /// What an executable calls before its first function.
 @lang(runtime_start)
 fn runtime_start() {
-    unsafe { system.start() }
+    unsafe { program.start() }
 }
 
 /// What a thread runs.
@@ -161,9 +161,9 @@ fn runtime_start() {
 fn runtime_thread(argument: *mut u8) {
     let start: *mut ThreadStart = argument.cast()
     unsafe {
-        let stack = system.enter_thread()
+        let stack = faults.enter_thread()
         (*start).run()
-        system.leave_thread(stack)
+        faults.leave_thread(stack)
     }
 }
 
@@ -172,14 +172,14 @@ fn runtime_thread(argument: *mut u8) {
 /// as it would with nothing of this here.
 @lang(runtime_fault)
 fn runtime_fault(info: *mut u8, context: *mut u8) {
-    if unsafe { system.is_out_of_stack(info, context) } {
+    if unsafe { faults.is_out_of_stack(info, context) } {
         runtime_panic("panic: out of stack")
         panic_end()
     }
     unsafe {
         put_back()
         // The program goes on where it was, and meets it again.
-        system.forget_faults()
+        faults.forget_faults()
     }
 }
 
@@ -200,12 +200,12 @@ pub trait Change {
 /// Has the program put it back too where it ends by none of its own ways. `kept` is made of a `&dyn Change`, and both stay where they
 /// are until the program has ended.
 pub unsafe fn keep_change(kept: *Erased) {
-    unsafe { atomic_store(system.shared_word(system.CHANGE), u64.from(kept.address())) }
+    unsafe { atomic_store(program.shared_word(program.CHANGE), u64.from(kept.address())) }
 }
 
 /// What `keep_change` was given last.
 pub unsafe fn kept_change() -> Option<*mut Erased> {
-    unsafe { from_address(usize.from(atomic_load(system.shared_word(system.CHANGE)))) }
+    unsafe { from_address(usize.from(atomic_load(program.shared_word(program.CHANGE)))) }
 }
 
 pub unsafe fn put_back() {
@@ -221,9 +221,9 @@ pub unsafe fn put_back() {
 @lang(runtime_panic_lock)
 fn runtime_panic_lock() {
     unsafe {
-        let this = system.thread_id()
-        let first = atomic_compare_swap(system.shared_word(system.PANICKING), 0, this)
-        if first == 0 { put_back() } else if first != this { system.halt() }
+        let this = threads.thread_id()
+        let first = atomic_compare_swap(program.shared_word(program.PANICKING), 0, this)
+        if first == 0 { put_back() } else if first != this { threads.halt() }
     }
 }
 
@@ -232,5 +232,5 @@ fn runtime_panic_lock() {
 @lang(runtime_panic)
 fn runtime_panic(text: &Str) {
     runtime_panic_lock()
-    unsafe { system.print(2, text.as_bytes()) } catch _ { }
+    unsafe { terminal.print(2, text.as_bytes()) } catch _ { }
 }

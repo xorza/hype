@@ -4,7 +4,7 @@ use core.fmt.Show
 use core.io_error.IoError
 use core.panic.panic
 use core.text_buffer.show_buffered
-use platform.system
+use platform.terminal
 
 /// The two streams a program prints to. Its operations are `&Self`, so threads share it.
 export effect Out {
@@ -33,10 +33,10 @@ struct SystemOut { }
 @default
 impl Out for SystemOut {
     fn write(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
-        unsafe { system.print(1, bytes) }
+        unsafe { terminal.print(1, bytes) }
     }
 
     fn write_error(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
-        unsafe { system.print(2, bytes) }
+        unsafe { terminal.print(2, bytes) }
     }
 }

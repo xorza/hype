@@ -7,8 +7,8 @@ use core.string.String
 use core.vec.Vec
 use fs.{FileInfo, Fs, NotUtf8Name, OpenMode}
 use lossy.shown
+use platform.{contract, files, folders}
 use platform.remove_tree.remove_tree
-use platform.system
 use time.Time
 
 struct SystemFs { }
@@ -16,47 +16,47 @@ struct SystemFs { }
 @default
 impl Fs for SystemFs {
     fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
-        unsafe { system.open(path, mode) }
+        unsafe { files.open(path, mode) }
     }
 
     fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
-        unsafe { system.read(file, into) }
+        unsafe { files.read(file, into) }
     }
 
     fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
-        unsafe { system.write(file, bytes) }
+        unsafe { files.write(file, bytes) }
     }
 
     fn close(self: &Self, file: i32) {
-        unsafe { system.close(file) }
+        unsafe { files.close(file) }
     }
 
     fn flush(self: &Self, file: i32) -> Result<(), IoError> {
-        unsafe { system.flush(file) }
+        unsafe { files.flush(file) }
     }
 
     fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
-        unsafe { system.set_modified(file, time) }
+        unsafe { files.set_modified(file, time) }
     }
 
     fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError> {
-        unsafe { system.open_for(path, old) }
+        unsafe { files.open_for(path, old) }
     }
 
     fn make_own_folder(self: &Self, path: &Str) -> Result<(), IoError> {
-        unsafe { system.make_own_folder(path) }
+        unsafe { folders.make_own_folder(path) }
     }
 
     fn temp_folder(self: &Self, heap: Heap) -> Result<String, IoError> {
-        given_path(heap, |give| unsafe { system.temp_folder(give) })
+        given_path(heap, |give| unsafe { files.temp_folder(give) })
     }
 
     fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
-        unsafe { system.info(path) }
+        unsafe { files.info(path) }
     }
 
     fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
-        unsafe { system.is_program(path) }
+        unsafe { files.is_program(path) }
     }
 
     fn list(
@@ -66,7 +66,7 @@ impl Fs for SystemFs {
     ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError> {
         mut names: Vec<Result<String, NotUtf8Name>> = Vec.new(heap)
         unsafe {
-            system.list(path, |name| {
+            folders.list(path, |name| {
                 match text_of(heap, name) {
                     Some(name) => {
                         // The folder itself, and the one above it.
@@ -84,29 +84,29 @@ impl Fs for SystemFs {
     }
 
     fn make_folder(self: &Self, path: &Str) -> Result<(), IoError> {
-        unsafe { system.make_folder(path) }
+        unsafe { folders.make_folder(path) }
     }
 
     fn make_link(self: &Self, path: &Str, to: &Str) -> Result<(), IoError> {
-        unsafe { system.make_link(path, to) }
+        unsafe { files.make_link(path, to) }
     }
 
     fn remove(self: &Self, path: &Str) -> Result<(), IoError> {
-        unsafe { system.remove(path) }
+        unsafe { files.remove(path) }
     }
 
     fn remove_folder(self: &Self, path: &Str) -> Result<(), IoError> {
-        unsafe { system.remove_folder(path) }
+        unsafe { folders.remove_folder(path) }
     }
 
     fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result<(), IoError> {
         let path = without_separators(path)
         unsafe {
-            match system.remove(path) {
+            match files.remove(path) {
                 Err(.IsAFolder) => { },
                 removed => return removed,
             }
-            match system.remove_folder(path) {
+            match folders.remove_folder(path) {
                 Err(.NotEmpty) => remove_tree(heap, path),
                 removed => removed,
             }
@@ -114,7 +114,7 @@ impl Fs for SystemFs {
     }
 
     fn rename(self: &Self, from: &Str, to: &Str) -> Result<(), IoError> {
-        unsafe { system.rename(from, to) }
+        unsafe { files.rename(from, to) }
     }
 
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
@@ -124,7 +124,7 @@ impl Fs for SystemFs {
 
 /// As `Fs.real_path` of the system.
 pub fn real_path_of(heap: Heap, path: &Str) -> Result<String, IoError> {
-    given_path(heap, |give| unsafe { system.real_path(path, give) })
+    given_path(heap, |give| unsafe { files.real_path(path, give) })
 }
 
 /// The path that `ask` gives, once.
@@ -146,7 +146,7 @@ fn without_separators(whole: &Str) -> &Str {
         return whole
     }
     mut len = whole.len()
-    while system.is_separator(whole.as_bytes()[len - 1]) {
+    while contract.is_separator(whole.as_bytes()[len - 1]) {
         len -= 1
     }
     &whole[..len]

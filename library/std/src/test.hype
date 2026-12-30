@@ -2,7 +2,7 @@
 //! benches prints their names where it has none.
 
 use core.text_buffer.show_buffered
-use platform.system
+use platform.{program, terminal}
 
 /// What begins a line that `hype bench` reads, a zero byte, as a bench may print too.
 pub comptime LINE_START = "\u{0}"
@@ -39,15 +39,15 @@ fn no_test() -> u8 {
 }
 
 fn is_asked() -> bool {
-    unsafe { system.start_words().read() > 1 }
+    unsafe { program.start_words().read() > 1 }
 }
 
 /// The argument after the program's name, which there is. Those after it are for the cases of the test.
 fn asked() -> &[u8] {
-    unsafe { system.arg(1) }
+    unsafe { program.arg(1) }
 }
 
 /// Who runs it may not read what it prints.
 pub fn print(stream: i32, text: Fmt) {
-    show_buffered(text, |text| unsafe { system.print(stream, text.as_bytes()) } catch _ { })
+    show_buffered(text, |text| unsafe { terminal.print(stream, text.as_bytes()) } catch _ { })
 }

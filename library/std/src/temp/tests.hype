@@ -12,7 +12,7 @@ use core.target.Os
 use env.{ArgsError, Env, VarError}
 use fs.Fs
 use fs.tests.{make_empty, write_text}
-use platform.system
+use platform.{files, folders}
 use random.{Random, SeededRandom}
 use random.handed.HandedRandom
 use temp.TempFolder
@@ -51,7 +51,7 @@ fn fill{Fs}(heap: Heap, folder: &Str) -> Result<(), IoError> {
     Fs.make_folder("build/temp/outside")?
     write_text("build/temp/outside/kept", "")?
     let outside = Fs.real_path(heap, "build/temp/outside")?
-    unsafe { system.make_folder_link(join(heap, folder, "link").as_str(), outside.as_str()) }?
+    unsafe { folders.make_folder_link(join(heap, folder, "link").as_str(), outside.as_str()) }?
 }
 
 test "a folder is there until it is closed, with all in it" fn{Fs}(
@@ -140,9 +140,9 @@ test "it is made where the system has such" fn{Fs}(heap: Heap) -> Result<(), IoE
 test "nobody else may look into it" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     with Random = SeededRandom.new(1) {
         Fs.make_folders("build")?
-        unsafe { system.set_mask(0) }
+        unsafe { files.set_mask(0) }
         let work = TempFolder.new_in(heap, "build")?
-        let mode = unsafe { system.permissions_of(work.path()) }
+        let mode = unsafe { files.permissions_of(work.path()) }
         work.close()
         assert(mode? == 0o700)
     }

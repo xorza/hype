@@ -7,7 +7,7 @@ Package(
 //- src/main.hype
 // What the library keeps to itself: the value a lock guards, by its description too, and the
 // functions that ask the system with no effect.
-use std.platform.{linux, system}
+use std.platform.{clock, linux, program}
 use core.sync.Mutex
 
 fn look<T>(x: &T) -> &i32 {
@@ -25,8 +25,8 @@ fn guarded() {
 
 fn main() {
     guarded()
-    let now = system.now_ns()
+    let now = clock.now_ns()
     let same = linux.now_ns()
-    system.shared_word(system.FREE).add(1).drop()
-    let has = system.is_same_variable("a".as_bytes(), "b".as_bytes())
+    program.shared_word(program.FREE).add(1).drop()
+    let has = program.is_same_variable("a".as_bytes(), "b".as_bytes())
 }

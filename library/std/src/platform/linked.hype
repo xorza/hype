@@ -1,11 +1,11 @@
 //! The threads of a program for Linux that loads a library. They are glibc's own, as each has memory that
 //! C's functions keep `errno` and the heap's free blocks in: a thread started without it writes to that of
-//! the thread that started it. The compiler puts these two in the place of `system.start_thread` and
-//! `system.wait_thread` in such a program, and no other reaches them: what the language names takes no
+//! the thread that started it. The compiler puts these two in the place of `threads.start_thread` and
+//! `threads.wait_thread` in such a program, and no other reaches them: what the language names takes no
 //! condition.
 
 use intrinsics.thread_entry
-use platform.system.stack_size
+use platform.contract.stack_size
 
 // Its functions are in `libc.so.6` since glibc 2.34, and before that here alone. A name is looked up in every
 // library, so one name of the file finds either.

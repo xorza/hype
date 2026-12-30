@@ -1,0 +1,38 @@
+//! The clocks of the system, asked one way whichever it is.
+
+use core.target
+use platform.{linux, macos, windows}
+use time.Time
+
+/// The nanoseconds of a clock that never goes back.
+pub unsafe fn now_ns() -> i64 {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.now_ns(),
+            .Macos => macos.now_ns(),
+            .Windows => windows.now_ns(),
+        }
+    }
+}
+
+/// The nanoseconds that all threads of the program had a processor for, in its code and the system's.
+pub unsafe fn processor_ns() -> i64 {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.processor_ns(),
+            .Macos => macos.processor_ns(),
+            .Windows => windows.processor_ns(),
+        }
+    }
+}
+
+/// The moment the world's clock shows.
+pub unsafe fn time() -> Time {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.time(),
+            .Macos => macos.time(),
+            .Windows => windows.time(),
+        }
+    }
+}

@@ -6,7 +6,7 @@ use core.mem.{align_of, size_of}
 use core.panic.assert
 use core.sync.Atomic
 use intrinsics.{heap_alloc, heap_free, start_thread}
-use platform.system
+use platform.threads
 use runtime
 use thread_start.{Call, ThreadStart, ThreadWork}
 use threads.Threads
@@ -61,7 +61,7 @@ impl Threads for SystemThreads {
         let argument: *ThreadStart = &start
         mut thread = [0_u64, 0, u64.from(size)]
         if unsafe { start_thread(&mut thread[0], argument.cast_mut().cast()) } {
-            unsafe { system.join_thread(&mut thread[0]) }
+            unsafe { threads.join_thread(&mut thread[0]) }
         } else {
             job()
         }
@@ -102,7 +102,7 @@ unsafe fn start_helper(start: &ThreadStart, before: Option<*mut Helper>) -> Opti
 /// Waits for the end of a helper, and gives the one started before it.
 unsafe fn end_helper(helper: *mut Helper) -> Option<*mut Helper> {
     unsafe {
-        system.join_thread(&mut (*helper).thread[0])
+        threads.join_thread(&mut (*helper).thread[0])
         let before = (*helper).before
         heap_free(helper.cast(), size_of<Helper>(), align_of<Helper>())
         before

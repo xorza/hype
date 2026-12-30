@@ -1,0 +1,198 @@
+//! The children of the program and their pipes, asked one way whichever the system is.
+
+use core.alloc.Heap
+use core.cmp.min
+use core.io_error.IoError
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.target
+use core.target.Os
+use core.vec.Vec
+use fs.OpenMode
+use platform.child.{Pipe, Ready, Started}
+use platform.contract.{PIECE_MAX, check_path}
+use platform.files.{close, open, read, write}
+use platform.{linux_child, macos_child, windows_child}
+use platform.program.{arg, is_same_variable}
+use process.{ChildFiles, Command, Ended, INPUT_BYTES_MAX}
+
+/// Starts a program with three files as its streams, or with this program's, and with no other file.
+pub unsafe fn start_child(
+    command: &Command,
+    streams: Option<Array<i32, 3>>,
+) -> Result<Started, IoError> {
+    check_path(command.program)?
+    if command.folder is Some(folder) {
+        check_path(folder)?
+    }
+    for arg in command.args {
+        if arg.contains('\0') {
+            fail IoError.InvalidArgument
+        }
+    }
+    for nth in 0..command.vars.len() {
+        let one = &command.vars[nth]
+        let is_no_name = one.name.is_empty() || one.name.contains('=') || one.name.contains('\0')
+        if is_no_name || (one.value else "").contains('\0') {
+            fail IoError.InvalidArgument
+        }
+        for before in &command.vars[..nth] {
+            if is_same_variable(before.name.as_bytes(), one.name.as_bytes()) {
+                fail IoError.InvalidArgument
+            }
+        }
+    }
+    unsafe {
+        comptime match target.os {
+            .Linux => linux_child.start(command, streams),
+            .Macos => macos_child.start(command, streams),
+            .Windows => windows_child.start(command, streams),
+        }
+    }
+}
+
+/// A file a child is given as an input that has `bytes`, `INPUT_BYTES_MAX` at most, and then its end.
+pub unsafe fn input_of(bytes: &[u8]) -> Result<i32, IoError> {
+    unsafe {
+        if bytes.is_empty() {
+            return comptime if target.os == Os.Windows {
+                open("NUL", OpenMode.Read)
+            } else {
+                open("/dev/null", OpenMode.Read)
+            }
+        }
+        comptime match target.os {
+            .Linux => linux_child.input_of(bytes),
+            .Macos => macos_child.input_of(bytes),
+            .Windows => windows_child.input_of(bytes),
+        }
+    }
+}
+
+/// A pipe whose `from` is read by `read_pipe`.
+pub unsafe fn new_pipe() -> Result<Pipe, IoError> {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux_child.new_pipe(),
+            .Macos => macos_child.new_pipe(),
+            .Windows => windows_child.new_pipe(),
+        }
+    }
+}
+
+/// As `read`, of what `wait_ready` says is there.
+pub unsafe fn read_pipe(pipe: i32, into: &mut [u8]) -> Result<usize, IoError> {
+    unsafe {
+        comptime if target.os == Os.Windows {
+            let len = min(into.len(), PIECE_MAX)
+            let into = &mut into[..len]
+            windows_child.read_pipe(pipe, into)
+        } else {
+            read(pipe, into)
+        }
+    }
+}
+
+/// Waits until one of a child's files has something to say, or `ns` have passed. None has where it
+/// ends sooner.
+pub unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<Ready, IoError> {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux_child.wait_ready(child, ns),
+            .Macos => macos_child.wait_ready(child, ns),
+            .Windows => windows_child.wait_ready(child, ns),
+        }
+    }
+}
+
+/// Whether `read` of a file, of `new_pipe` or of a stream, is known to give something or the end without a
+/// wait.
+pub unsafe fn is_ready(file: i32) -> Result<bool, IoError> {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux_child.is_ready(file),
+            .Macos => macos_child.is_ready(file),
+            .Windows => windows_child.is_ready(file),
+        }
+    }
+}
+
+/// How many bytes a pipe holds that are not read.
+pub unsafe fn unread(pipe: i32) -> Result<usize, IoError> {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux_child.unread(pipe),
+            .Macos => macos_child.unread(pipe),
+            .Windows => windows_child.unread(pipe),
+        }
+    }
+}
+
+/// Waits for the end of a child, once.
+pub unsafe fn wait_child(process: i64) -> Result<Ended, IoError> {
+    // Any other stands for several.
+    assert(process > 0)
+    unsafe {
+        comptime match target.os {
+            .Linux => linux_child.wait(process),
+            .Macos => macos_child.wait(process),
+            .Windows => windows_child.wait(process),
+        }
+    }
+}
+
+/// Kills a child nobody has waited for.
+pub unsafe fn kill_child(process: i64) -> Result<(), IoError> {
+    // Any other stands for several, -1 for all there are.
+    assert(process > 0)
+    unsafe {
+        comptime match target.os {
+            .Linux => linux_child.kill(process),
+            .Macos => macos_child.kill(process),
+            .Windows => windows_child.kill(process),
+        }
+    }
+}
+
+/// Whether a file that is open is ready.
+@when(test)
+unsafe fn ready(file: i32) -> bool {
+    unsafe { is_ready(file) } catch _ { panic("it is open") }
+}
+
+test "a file is ready where it holds something or is at its end" {
+    unsafe {
+        let pipe = new_pipe() catch _ { panic("a pipe") }
+        assert(!ready(pipe.from))
+        write(pipe.to, "ab".as_bytes()) catch _ { panic("it is read") }
+        assert(ready(pipe.from))
+        mut room = [0_u8, 0]
+        assert(read_pipe(pipe.from, &mut room) == Ok(2))
+        assert(!ready(pipe.from))
+        close(pipe.to)
+        assert(ready(pipe.from))
+        close(pipe.from)
+        let empty = input_of(&[]) catch _ { panic("the system has one") }
+        assert(ready(empty))
+        close(empty)
+    }
+}
+
+test "an input holds as many bytes as one is given at the most" fn(heap: Heap) {
+    for len in &[1_usize, 8, INPUT_BYTES_MAX - 1, INPUT_BYTES_MAX] {
+        let bytes = (0..*len).map(|at| u8.wrapping_from(at * 7)).collect(heap)
+        // It waits for nobody to read it.
+        let input = unsafe { input_of(bytes.as_slice()) } catch why { panic("${why}") }
+        mut given = Vec.new(heap)
+        mut room: Array<u8, 5000> = Array.filled(0)
+        loop {
+            match unsafe { read(input, room.as_mut_slice()) } {
+                Ok(0) => break,
+                Ok(count) => given.push_all(&room[..count]),
+                Err(why) => panic("${why}"),
+            }
+        }
+        unsafe { close(input) }
+        assert(given == bytes)
+    }
+}

@@ -2,7 +2,7 @@
 
 use core.fmt.Show
 use core.text_buffer.show_buffered
-use platform.system
+use platform.terminal
 
 /// Prints `error: ` and the error on the standard error. The program ends with the status 1,
 /// whether or not anyone reads it.
@@ -10,6 +10,6 @@ use platform.system
 fn main_failed(error: &dyn Show) {
     show_buffered(
         "error: ${error}\n",
-        |text| unsafe { system.print(2, text.as_bytes()) } catch _ { },
+        |text| unsafe { terminal.print(2, text.as_bytes()) } catch _ { },
     )
 }

@@ -13,8 +13,8 @@ use core.{slice, target}
 use core.target.Os
 use fs.{FileInfo, FileKind, Itself, Seen}
 use platform.buffer.{SIZE, new_buffer}
-use platform.{kernel32, system}
-use platform.system.Wanted
+use platform.contract.Wanted
+use platform.{folders, kernel32}
 use platform.utf16.Units
 use platform.windows.{
     ERROR_ACCESS_DENIED, ERROR_NO_MORE_FILES, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL,
@@ -585,7 +585,7 @@ unsafe fn set_link(path: &Str, data: &[u32]) -> Result<(), IoError> {
 @when(test)
 local unsafe fn make_junction(path: &Str, to: &Str) -> Result<(), IoError> {
     unsafe {
-        system.make_folder(path)?
+        folders.make_folder(path)?
         // A `REPARSE_DATA_BUFFER` of a mount point: the tag, the length from the 8th byte on, where the path starts and
         // its bytes, the same of the path that is shown, none, and the two, each with a zero after it.
         mut buffer = new_buffer()

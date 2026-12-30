@@ -1,6 +1,6 @@
 //! The variables of the environment, each a `NAME=value`.
 
-use platform.system
+use platform.{contract, program}
 use process.Command
 
 /// The value of `text`, a `NAME=value`, where its name is `name`.
@@ -10,7 +10,7 @@ pub fn value_of(text: &[u8], name: &[u8]) -> Option<&[u8]> from text {
     while end < text.len() && text[end] != 0x3d {
         end += 1
     }
-    if end == 0 || end == text.len() || !system.is_same_variable(&text[..end], name) {
+    if end == 0 || end == text.len() || !program.is_same_variable(&text[..end], name) {
         return None
     }
     Some(&text[end + 1..])
@@ -19,12 +19,12 @@ pub fn value_of(text: &[u8], name: &[u8]) -> Option<&[u8]> from text {
 /// Gives each variable of this program that a command's child gets too.
 local fn each_kept(command: &Command, give: &mut fn(*mut u8)) {
     unsafe {
-        let texts: *mut *mut Option<*mut u8> = system.start_words().add(system.VARS).cast()
+        let texts: *mut *mut Option<*mut u8> = program.start_words().add(program.VARS).cast()
         mut next = texts.read()
         while next.read() is Some(text) {
             mut is_kept = true
             for one in command.vars {
-                if value_of(system.bytes_at(text), one.name.as_bytes()) is Some(_) {
+                if value_of(contract.bytes_at(text), one.name.as_bytes()) is Some(_) {
                     is_kept = false
                 }
             }
