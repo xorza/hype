@@ -191,16 +191,16 @@ static void extra(Line *line, const char *arg) {
 }
 
 // Optimal string alignment, with the bounds of `args.name.nearest`.
-enum { NAME_LIMIT = 32, EDIT_LIMIT = 2 };
+enum { NAME_LEN_MAX = 32, EDITS_MAX = 2 };
 static size_t smaller(size_t a, size_t b) {
     return a < b ? a : b;
 }
 static size_t edits(const char *a, const char *b) {
     const size_t m = strlen(a), n = strlen(b);
-    if (m > NAME_LIMIT || n > NAME_LIMIT) {
-        return EDIT_LIMIT + 1;
+    if (m > NAME_LEN_MAX || n > NAME_LEN_MAX) {
+        return EDITS_MAX + 1;
     }
-    size_t rows[3][NAME_LIMIT + 1] = {0};
+    size_t rows[3][NAME_LEN_MAX + 1] = {0};
     for (size_t j = 0; j <= n; ++j) {
         rows[0][j] = j;
     }
@@ -226,7 +226,7 @@ static void unknown(Line *line, const char *name, const char *prefix, const char
     write_string(out, prefix);
     write_string(out, name);
     write_string(out, "`");
-    size_t best = EDIT_LIMIT + 1;
+    size_t best = EDITS_MAX + 1;
     const char *near = NULL;
     for (size_t i = 0; i < count; ++i) {
         const size_t steps = edits(name, known[i]);

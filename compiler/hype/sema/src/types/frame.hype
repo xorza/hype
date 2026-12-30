@@ -15,12 +15,12 @@ pub comptime NEVER_RUN: Layout = STATE
 
 /// The largest value a frame is given itself. A larger one lies with the caller, which gives its
 /// address, as moving it out would have both hold it.
-comptime GIVEN_MAX: u64 = 32
+comptime GIVEN_BYTES_MAX: u64 = 32
 
 /// Whether a run is given a parameter of the type by its address: a closure, as its own run lies after
 /// it, and what is large.
 export fn is_lent(program: &Program, ty: TyId) -> bool {
-    program.types[ty] is .Closure(..) || known_layout(program, ty).size > GIVEN_MAX
+    program.types[ty] is .Closure(..) || known_layout(program, ty).size > GIVEN_BYTES_MAX
 }
 
 /// Where a run of a function that returns `ret` leaves its result in its frame.

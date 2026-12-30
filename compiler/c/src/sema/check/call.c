@@ -779,7 +779,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         type_needed(c, type, base);
         return failed_call(c, n);
     }
-    // A type nests `TYPE_DEPTH_LIMIT` deep at most, so its boxes end.
+    // A type nests `TYPE_DEPTH_MAX` deep at most, so its boxes end.
     for (;;) {
         const size_t before = c->syntax->error_count;
         Function *fn = number_method(op, type)

@@ -330,7 +330,7 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
         tail = &value->next;
     }
     r->captured_types = 1;
-    for (size_t j = 0; j < captures.count && r->captured_types <= TYPE_LIMIT; ++j) {
+    for (size_t j = 0; j < captures.count && r->captured_types <= TYPE_NODES_MAX; ++j) {
         const Type held = resolve_type(arena, r->members[j].type);
         if (without_reference(held).kind == UNKNOWN) {
             // One of what is wrong is wrong itself, however much it holds beside.
@@ -339,7 +339,7 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
         }
         r->captured_types += written_types(held);
     }
-    if (r->captured_types > TYPE_LIMIT) {
+    if (r->captured_types > TYPE_NODES_MAX) {
         check_error(c, n, "the type of this is " OVERSIZED);
     }
     (void)layout_fields(r);
@@ -1065,7 +1065,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     }
     const size_t prior = c->syntax->error_count;
     Expr *closure = environment(c, f, want, NULL);
-    if (record_of(closure->type)->captured_types > TYPE_LIMIT) {
+    if (record_of(closure->type)->captured_types > TYPE_NODES_MAX) {
         f->invalid = true;
         return make_expr(c, n, CLOSURE, unknown_type(), NULL);
     }

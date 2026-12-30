@@ -143,7 +143,7 @@ bool thread_marks(Checker *c, const Node *n, ThreadMarks *out) {
 // The most traits that one builds on, and that are gone through for the bounds of one type by what
 // their associated types are bounded by: one in an associated type of itself, with an argument that
 // grows, has no end.
-enum { SUPERTRAITS_MAX = 1024, ASSOCIATED_BOUNDS_MAX = 128 };
+enum { SUPERTRAITS_MAX = 1024, ASSOC_BOUNDS_MAX = 128 };
 // Whether the bound is one that `p` had not.
 static bool append_bound(Arena *arena, Parameter *p, Bound value) {
     Bound **tail = &p->bounds;
@@ -178,7 +178,7 @@ static void bounds_of_associated(Checker *c, Type type, Parameter *found) {
             }
         }
     }
-    size_t left = ASSOCIATED_BOUNDS_MAX;
+    size_t left = ASSOC_BOUNDS_MAX;
     for (const Bound *goal = reached.bounds; goal && left; goal = goal->next) {
         const Item *item = goal->trait->item;
         bool associates = false;

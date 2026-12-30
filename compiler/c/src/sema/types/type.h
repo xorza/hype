@@ -32,11 +32,11 @@ typedef enum {
 } TypeKind;
 // The most types that a type is written with, and that stand in one another in it: no walk of one
 // runs out of stack.
-enum { TYPE_LIMIT = 65536, TYPE_DEPTH_LIMIT = 512 };
+enum { TYPE_NODES_MAX = 65536, TYPE_DEPTH_MAX = 512 };
 #define OVERSIZED "written with more than 65536 types or nested more than 512 deep"
 // The most types, names for types and defaults that lead to a type as it is read: as deep as a type
 // may be, and some for the names.
-enum { TYPE_READ_LIMIT = TYPE_DEPTH_LIMIT + 256 };
+enum { TYPE_READ_DEPTH_MAX = TYPE_DEPTH_MAX + 256 };
 // How many types stand in a type or in a list of arguments, and how far one is inside: each at most
 // one past what a list may have. A `Type` is held by the million, so in one word: the count, times
 // more than any depth, and the depth.
@@ -104,11 +104,11 @@ static inline uint32_t nested_depth(Nested nested) {
 static inline Nested count_nested(Nested total, Type child) {
     uint32_t count = nested_count(total) + nested_count(child.nested) + 1U;
     uint32_t depth = nested_depth(child.nested) + 1U;
-    if (count > TYPE_LIMIT) {
-        count = TYPE_LIMIT + 1U;
+    if (count > TYPE_NODES_MAX) {
+        count = TYPE_NODES_MAX + 1U;
     }
-    if (depth > TYPE_DEPTH_LIMIT + 1U) {
-        depth = TYPE_DEPTH_LIMIT + 2U;
+    if (depth > TYPE_DEPTH_MAX + 1U) {
+        depth = TYPE_DEPTH_MAX + 2U;
     }
     if (depth < nested_depth(total)) {
         depth = nested_depth(total);
@@ -118,10 +118,10 @@ static inline Nested count_nested(Nested total, Type child) {
 // The type itself is one more than what stands in it, and what stands in a list is no deeper for
 // it.
 static inline bool oversized(Nested inside) {
-    return nested_count(inside) >= TYPE_LIMIT || nested_depth(inside) > TYPE_DEPTH_LIMIT;
+    return nested_count(inside) >= TYPE_NODES_MAX || nested_depth(inside) > TYPE_DEPTH_MAX;
 }
 static inline bool oversized_list(Nested list) {
-    return nested_count(list) > TYPE_LIMIT || nested_depth(list) > TYPE_DEPTH_LIMIT + 1U;
+    return nested_count(list) > TYPE_NODES_MAX || nested_depth(list) > TYPE_DEPTH_MAX + 1U;
 }
 
 struct ArrayType {
@@ -415,7 +415,7 @@ bool same_type(Type a, Type b);
 // One for all types that `same_type` holds equal.
 uint64_t type_hash(Type type);
 // How many types `type` is written with, those that the closures in it captured among them: more
-// than `TYPE_LIMIT` where they are more.
+// than `TYPE_NODES_MAX` where they are more.
 size_t written_types(Type type);
 // Whether the same references of two signatures of one shape are given, and the same are of each
 // call alone.

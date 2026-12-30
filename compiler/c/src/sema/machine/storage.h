@@ -56,7 +56,7 @@ typedef struct {
 } Storage;
 
 // How much memory a run may hold, and what each allocation counts for beside its own bytes.
-enum { HEAP_LIMIT = 1024 * 1024 * 1024, HEADER_SIZE = 16 };
+enum { HEAP_BYTES_MAX = 1024 * 1024 * 1024, HEADER_SIZE = 16 };
 
 typedef enum { OBSERVE, MODIFY } AccessMode;
 static inline void storage_error(Storage *s, Undefined why) {

@@ -6,7 +6,7 @@
 
 // A pointer carries a fresh allocation identity above the offset. Its bytes retain their
 // positions in the word, so a partial copy cannot turn the bits of a number into a pointer.
-enum { BUCKETS = 16384, MAX_ALIGNMENT = 4096, UNSET_MARK = 0, NUMBER_MARK = 1, POINTER_MARK = 2 };
+enum { BUCKETS = 16384, HEAP_ALIGN_MAX = 4096, UNSET_MARK = 0, NUMBER_MARK = 1, POINTER_MARK = 2 };
 struct Allocation {
     enum { STACK_STORAGE, HEAP_STORAGE, DATA_STORAGE } kind;
     Layout layout;
@@ -264,9 +264,9 @@ Word borrow_data(Storage *s, size_t offset, Layout layout, DataSource source) {
     return beginning(a);
 }
 Word allocate_heap(Storage *s, Layout layout) {
-    if (!layout.alignment || layout.alignment > MAX_ALIGNMENT ||
-        (layout.alignment & (layout.alignment - 1)) || layout.size > HEAP_LIMIT - HEADER_SIZE ||
-        s->heap_bytes > HEAP_LIMIT - HEADER_SIZE - layout.size) {
+    if (!layout.alignment || layout.alignment > HEAP_ALIGN_MAX ||
+        (layout.alignment & (layout.alignment - 1)) || layout.size > HEAP_BYTES_MAX - HEADER_SIZE ||
+        s->heap_bytes > HEAP_BYTES_MAX - HEADER_SIZE - layout.size) {
         return (Word){0};
     }
     Allocation **list = heap_pool(s, layout.size);

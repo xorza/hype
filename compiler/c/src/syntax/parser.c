@@ -157,7 +157,7 @@ Node *finish(Parser *p, const Token *start, NodeKind kind, const Field *fields) 
     const Token *last = p->at > start ? p->at - 1 : start;
     unsigned height = 1, nested = 0;
     size_t count = 0;
-    while (fields && count < FIELD_LIMIT && fields[count].kind != END_FIELDS) {
+    while (fields && count < FIELDS_MAX && fields[count].kind != END_FIELDS) {
         const Field *field = &fields[count++];
         if (field->kind != CHILD && field->kind != LIST) {
             continue;

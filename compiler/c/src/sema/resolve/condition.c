@@ -18,7 +18,7 @@ const char *arch_variant(Arch arch) {
 // the constant itself is what is asked.
 // Of how many facts what a constant holds is written at most: a longer one is what is asked, as
 // each name in it may stand for as many again.
-enum { FOLLOWED_MAX = 16, FACT_COUNT_MAX = 256 };
+enum { BINDING_DEPTH_MAX = 16, FACT_COUNT_MAX = 256 };
 struct FollowedFacts {
     BuildFacts facts;
     bool known, too_long;
@@ -359,7 +359,7 @@ static BuildFacts asked(const Checker *c, const Node *n) {
 
 static Lang target(const Checker *from, const Node *n, size_t names) {
     Checker c = *from;
-    for (; names <= FOLLOWED_MAX; ++names) {
+    for (; names <= BINDING_DEPTH_MAX; ++names) {
         while (n->kind == N_PAREN) {
             n = required(n, R_INNER);
         }
@@ -510,15 +510,15 @@ static BuildFacts read_expression(const Checker *c, const Node *n, TestIs test, 
                             .missed = told.missed ? told.missed : itself.missed};
     }
     const Item *item = read_path(c, n).item;
-    if (item && item->node->kind == N_COMPTIME_LET && names < FOLLOWED_MAX) {
+    if (item && item->node->kind == N_COMPTIME_LET && names < BINDING_DEPTH_MAX) {
         const Package *p = item->module->scope->package;
         if (p->manifest.options && item->module == p->modules) {
             return asked(c, n);
         }
         Constant *value = item->value.constant;
         if (!value->facts) {
-            value->facts = NEW(c->arena, FollowedFacts, FOLLOWED_MAX);
-            memset(value->facts, 0, FOLLOWED_MAX * sizeof *value->facts);
+            value->facts = NEW(c->arena, FollowedFacts, BINDING_DEPTH_MAX);
+            memset(value->facts, 0, BINDING_DEPTH_MAX * sizeof *value->facts);
         }
         FollowedFacts *read = &value->facts[names];
         if (!read->known) {

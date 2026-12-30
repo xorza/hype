@@ -292,7 +292,7 @@ Expr *auto_deref(Checker *c, Expr *value) {
 }
 Expr *through_boxes(Checker *c, Expr *value) {
     value = auto_deref(c, value);
-    // A type nests `TYPE_DEPTH_LIMIT` deep at most.
+    // A type nests `TYPE_DEPTH_MAX` deep at most.
     while (is_lang(value->type, LI_BOX)) {
         value = auto_deref(c, deref(c, value->node, value));
     }

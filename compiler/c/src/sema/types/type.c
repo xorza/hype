@@ -362,14 +362,14 @@ size_t written_types(Type type) {
     }
     if (has_signature(type)) {
         const Function *f = signature_of(type);
-        for (size_t i = 0; i < f->arity && count <= TYPE_LIMIT; ++i) {
+        for (size_t i = 0; i < f->arity && count <= TYPE_NODES_MAX; ++i) {
             count += written_types(f->params[i].type);
         }
         return count + written_types(f->result);
     }
     const Record *r = record_if_any(type);
     if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < r->count && count <= TYPE_LIMIT; ++i) {
+        for (size_t i = 0; i < r->count && count <= TYPE_NODES_MAX; ++i) {
             count += written_types(r->members[i].type);
         }
         return count;
@@ -380,7 +380,7 @@ size_t written_types(Type type) {
     const Generics g = r                    ? r->generics
                        : bound_if_any(type) ? object_bound(type)->args
                                             : (Generics){0};
-    for (size_t i = 0; i < g.count && count <= TYPE_LIMIT; ++i) {
+    for (size_t i = 0; i < g.count && count <= TYPE_NODES_MAX; ++i) {
         if (g.params[i]->node->kind != N_VALUE_PARAM) {
             count += written_types(g.args[i].type);
         }

@@ -213,7 +213,7 @@ bool holds_too_large(const Mir *mir) {
     for (const Local *l = mir->locals; l; l = l->next) {
         if (oversized(l->type.nested) ||
             (l->type.kind == STRUCT_TYPE && record_of(l->type)->closure &&
-             record_of(l->type)->captured_types > TYPE_LIMIT)) {
+             record_of(l->type)->captured_types > TYPE_NODES_MAX)) {
             return true;
         }
     }

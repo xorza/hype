@@ -37,7 +37,7 @@ use value.layout.{EMPTY, Layout, POINTER}
 
 /// The largest value that is copied out of the frame as a run goes on and back as it waits. A larger
 /// one stays there.
-comptime SAVED_MAX: u64 = 64
+comptime SAVED_BYTES_MAX: u64 = 64
 
 /// Lays out the frame of each instance of `part` that may wait, once all of them are made, and then anew each type
 /// that has the room of a run in it. An instance whose frame would hold itself is reported.
@@ -446,7 +446,7 @@ impl Framer {
                     continue
                 }
                 has_room.insert(local)
-                if held.lent.contains(local) || layout.size > SAVED_MAX {
+                if held.lent.contains(local) || layout.size > SAVED_BYTES_MAX {
                     stays.insert(local)
                 }
                 rooms.push(Room(layout:, of: RoomOf.Local(local)))

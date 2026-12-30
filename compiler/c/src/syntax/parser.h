@@ -37,12 +37,12 @@ typedef enum { COMMA_LIST, BRACE_LIST } Delimiter;
 typedef enum { SKIP_LINE, SKIP_STATEMENT, SKIP_COMMA, SKIP_BRACE } Recovery;
 typedef Node *(*ParseOne)(Parser *);
 // TinyCC 0.9.27 cannot infer the bound of a compound array of fields.
-enum { FIELD_LIMIT = 16 };
+enum { FIELDS_MAX = 16 };
 #define CHILD_OF(key, n) {.role = R_##key, .kind = CHILD, .value.node = (n)}
 #define LIST_OF(key, n) {.role = R_##key, .kind = LIST, .value.node = (n)}
 #define TOKEN_OF(key, t) {.role = R_##key, .kind = TOKEN, .value.token = (t)}
 #define TAG_OF(key, v) {.role = R_##key, .kind = TAG, .value.tag = (v)}
-#define MAKE(p, start, k, ...) finish((p), (start), N_##k, (const Field[FIELD_LIMIT]){__VA_ARGS__})
+#define MAKE(p, start, k, ...) finish((p), (start), N_##k, (const Field[FIELDS_MAX]){__VA_ARGS__})
 Node *finish(Parser *p, const Token *start, NodeKind kind, const Field *fields);
 Node *leaf(Parser *p, const Token *start, NodeKind kind);
 bool enter(Parser *p);

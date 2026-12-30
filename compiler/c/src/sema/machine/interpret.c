@@ -374,7 +374,7 @@ static bool primitive_call(const Externals *externals, const Stack *stack, const
             return false;
         }
         // More than the heap has room for takes all the steps there are.
-        if (text.length > HEAP_LIMIT - out->message.length) {
+        if (text.length > HEAP_BYTES_MAX - out->message.length) {
             out->status = OUT_OF_STEPS;
             return false;
         }

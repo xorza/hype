@@ -190,7 +190,7 @@ static Type type_of(Type type, const Headers *headers) {
 // Whether what stands so many types deep in one that is found is no part of a type, as none is as
 // deep.
 static bool too_deep(size_t depth) {
-    return depth > TYPE_DEPTH_LIMIT;
+    return depth > TYPE_DEPTH_MAX;
 }
 static bool contains(Type type, const Variable *needle, size_t depth, const Headers *headers) {
     if (headers && too_deep(depth)) {

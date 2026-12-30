@@ -20,7 +20,7 @@ static Type type_path(Checker *c, Type root, const Node *path) {
 // One past the limit is unknown_type() from here on, so no walk of a type meets one.
 static Type behind(Checker *c, const Node *n, TypeKind outer) {
     // A name for a type and a default lead on to what they stand for, with no end that is written.
-    if (c->type_depth > TYPE_READ_LIMIT) {
+    if (c->type_depth > TYPE_READ_DEPTH_MAX) {
         check_error(c, n,
                     "more than 768 types, names for types and defaults lead to this type, each to "
                     "the next");

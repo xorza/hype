@@ -253,7 +253,7 @@ void linked_entries(const Checked *checked, size_t *entries, const bool *reachab
         }
     }
 }
-enum { FRAME_LIMIT = 16 * 1024 * 1024 };
+enum { FRAME_BYTES_MAX = 16 * 1024 * 1024 - 1 };
 // What a call takes of the stack beside the frame, counted up to the limit.
 static size_t passed_bytes(const Program *p, const Instruction *call) {
     if (!foreign_call(call)) {
@@ -261,18 +261,18 @@ static size_t passed_bytes(const Program *p, const Instruction *call) {
         return (call->data.call->arity + 2) * 8;
     }
     for (size_t j = 0; j < call->data.call->arity; ++j) {
-        if (layout_of(call->args[j].type).size >= FRAME_LIMIT) {
-            return FRAME_LIMIT;
+        if (layout_of(call->args[j].type).size > FRAME_BYTES_MAX) {
+            return FRAME_BYTES_MAX + 1;
         }
     }
-    if (layout_of(call->data.call->callee->result).size >= FRAME_LIMIT) {
-        return FRAME_LIMIT;
+    if (layout_of(call->data.call->callee->result).size > FRAME_BYTES_MAX) {
+        return FRAME_BYTES_MAX + 1;
     }
     return foreign_layout(p->arena, p->target, call).frame_size;
 }
 static bool holds_too_much(const Program *p, const Function *f) {
     size_t held = f->mir->frame_size;
-    if (held >= FRAME_LIMIT) {
+    if (held > FRAME_BYTES_MAX) {
         return true;
     }
     if (c_function(f)) {
@@ -285,7 +285,7 @@ static bool holds_too_much(const Program *p, const Function *f) {
             passed = bytes > passed ? bytes : passed;
         }
     }
-    return held + passed >= FRAME_LIMIT;
+    return held + passed > FRAME_BYTES_MAX;
 }
 typedef enum { STANDALONE, LINKED } Runtime;
 static bool reachable_functions(const Checked *checked, Reached *reached, Runtime mode) {

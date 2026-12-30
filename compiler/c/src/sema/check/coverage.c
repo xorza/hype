@@ -6,7 +6,7 @@
 // Maranget's usefulness test. Bound each query independently
 // so the exponential case cannot consume the rest of the checker's budget. A step goes one deeper
 // at most, for which the stack has room.
-enum { MAX_STEPS = 65536 };
+enum { STEPS_MAX = 65536 };
 typedef struct {
     const Type *type;
     const Shape *pattern;
@@ -180,7 +180,7 @@ static Outcome select_head(Query *q, Matrix m, const Head *head, Witness *out) {
 }
 
 static Outcome useful(Query *q, Matrix m, Witness *out) {
-    if (++q->steps > MAX_STEPS) {
+    if (++q->steps > STEPS_MAX) {
         return TOO_COMPLEX;
     }
     if (!m.width) {

@@ -103,8 +103,8 @@ static Selection required_of(Arena *arena, const Bound *need, size_t depth) {
 }
 
 static Selection explain(Arena *arena, Selection result, Note note) {
-    enum { TRACE_LIMIT = 8 };
-    const size_t held = result.steps < TRACE_LIMIT ? result.steps : TRACE_LIMIT - 1;
+    enum { TOLD_MAX = 8 };
+    const size_t held = result.steps < TOLD_MAX ? result.steps : TOLD_MAX - 1;
     Note *trace = NEW(arena, Note, held + 1);
     trace[0] = note;
     if (held) {
