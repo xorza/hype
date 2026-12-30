@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.half",
-    has_unsafe: true,
 )
 //- src/main.hype
 // An `f16` as any number: literals, text, conversions, what is passed and what is held.

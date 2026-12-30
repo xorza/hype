@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.text_search",
-    has_unsafe: true,
 )
 //- src/main.hype
 // Where a text or a character is in a text, and what stands around it.

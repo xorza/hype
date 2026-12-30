@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.panic_assert",
-    has_unsafe: true,
 )
 //- src/main.hype
 // An `assert` that does not hold is where the program calls it.

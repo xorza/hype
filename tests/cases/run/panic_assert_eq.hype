@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.panic_assert_eq",
-    has_unsafe: true,
 )
 //- src/main.hype
 // Two texts that are not equal, after values that are. The same check is run first by a `comptime`

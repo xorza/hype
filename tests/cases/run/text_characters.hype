@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.text_characters",
-    has_unsafe: true,
 )
 //- src/main.hype
 // The characters of a text from both ends, and what each is.

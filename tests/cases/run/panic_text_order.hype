@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.panic_text_order",
-    has_unsafe: true,
 )
 //- src/main.hype
 // A part that ends before it starts.

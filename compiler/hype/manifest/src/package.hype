@@ -11,6 +11,7 @@ use dependency.Dependency
 use error.{Form, ManifestError}
 use files.Package
 use library.Library
+use offered.{Cursor, Offers}
 use package_name.PackageName
 use package_option.PackageOption
 use reader.Reader
@@ -59,7 +60,20 @@ pub struct FirstMacos { number: u16 }
 export enum UnsafeCode {
     /// What a manifest that does not say `has_unsafe: true` states.
     Refused,
-    Allowed,
+    /// `at` is where that is written.
+    Allowed(at: Span),
+}
+
+impl Written for UnsafeCode {
+    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+        let has_unsafe = bool.read(reader, value)?
+        let at = reader.ast.span(reader.text, value)
+        Some(if has_unsafe { UnsafeCode.Allowed(at) } else { UnsafeCode.Refused })
+    }
+
+    fn offer(cursor: Cursor, offers: &mut Offers) {
+        bool.offer(cursor, offers)
+    }
 }
 
 impl Written for ExecutableName {
@@ -112,7 +126,7 @@ impl Manifest {
             name:,
             version:,
             executable:,
-            has_unsafe:,
+            has_unsafe: unsafe_code,
             windowed: is_windowed,
             macos:,
             options:,
@@ -147,7 +161,7 @@ impl Manifest {
                 name: name.move(),
                 version:,
                 executable: executable.move(),
-                unsafe_code: if has_unsafe { UnsafeCode.Allowed } else { UnsafeCode.Refused },
+                unsafe_code:,
                 is_windowed:,
                 macos:,
                 rules: if standing is .Alone { Some(rules.move()) } else { None },

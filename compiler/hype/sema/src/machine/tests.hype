@@ -11,7 +11,7 @@ use machine.{Machine, Outcome}
 use program.Program
 use program.instance.{InstanceId, instance}
 use program.limits.STACK_BYTES_MAX
-use program.tests.{empty_program, rendered}
+use program.tests.{program_with, rendered}
 use source.location.Location
 use source.source_file.file_of
 use source.span.Span
@@ -29,7 +29,7 @@ export struct Checked { export program: Program, local entry: InstanceId }
 
 impl Checked {
     export fn new(heap: Heap, main: &Str) -> Self {
-        (mut program:, let package:) = empty_program(heap)
+        (mut program:, let package:) = program_with(heap, main)
         program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)).drop()
         check(&mut program)
         assert(rendered(&program).as_str() == "")

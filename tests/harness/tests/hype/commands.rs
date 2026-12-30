@@ -212,10 +212,7 @@ of_both! {
 
 fn an_executable_is_written_where_it_is_asked_for(asked: Compiler) {
     let files: [(&str, &[u8]); 2] = [
-        (
-            "package.hon",
-            b"Package(name: \"mona.game\", has_unsafe: true)",
-        ),
+        ("package.hon", b"Package(name: \"mona.game\")"),
         ("src/main.hype", b"fn main() { }"),
     ];
     let silent = printed("");
@@ -376,10 +373,7 @@ fn a_program_runs_from_inside_its_package(asked: Compiler) {
     let package = SCRATCH.folder(
         &asked.place("interpret_inside"),
         &[
-            (
-                "package.hon",
-                b"Package(name: \"mona.game\", has_unsafe: true)",
-            ),
+            ("package.hon", b"Package(name: \"mona.game\")"),
             (
                 "src/main.hype",
                 b"fn take(x: i64) { }\nfn main() {\n    take(7 / (7 - 7))\n}",
@@ -1154,6 +1148,10 @@ fn a_workspace_lists_what_may_have_unsafe_code_for_its_members(asked: Compiler) 
         "Package(name: \"mona.alone\", has_unsafe: true)\n",
     )
     .unwrap();
+    for package in ["libs/lib", "alone"] {
+        let code = "fn wild() { unsafe { } }\n";
+        fs::write(root.join(package).join("src/wild.hype"), code).unwrap();
+    }
     let refused = "workspace.hon: error: `mona.alone` may have `unsafe` code, which this file \
                    allows only to the packages it lists, as `allow_unsafe: [\"mona.alone\"]`\n\
                    libs/lib/package.hon:1:60: note: it is taken here\n\
@@ -1284,10 +1282,14 @@ fn a_manifest_is_read_as_the_format_says(asked: Compiler) {
     };
     let place = asked.place("hon");
     let checked = |text: &String| {
-        let folder = SCRATCH.folder(
-            &place,
-            &[("package.hon", text.as_bytes()), ("src/a.hype", b"")],
-        );
+        // It is an error to say that there is `unsafe` code where there is none.
+        let code: &[u8] = if text.contains("has_unsafe: true") {
+            b"fn a() { unsafe { } }"
+        } else {
+            b""
+        };
+        let files = [("package.hon", text.as_bytes()), ("src/a.hype", code)];
+        let folder = SCRATCH.folder(&place, &files);
         asked.run(&folder, &["check"])
     };
     let [valid, invalid] = ["valid", "invalid"].map(cases);
@@ -1528,10 +1530,7 @@ fn a_program_is_there_while_it_is_built_again() {
     let folder = SCRATCH.folder(
         "self/built_again",
         &[
-            (
-                "package.hon",
-                b"Package(name: \"mona.game\", has_unsafe: true)\n",
-            ),
+            ("package.hon", b"Package(name: \"mona.game\")\n"),
             ("src/main.hype", b"fn main() { }\n"),
         ],
     );
@@ -1986,7 +1985,8 @@ fn a_workspace_is_read_as_the_bootstrap_reads_it() {
                 ),
                 (
                     "b/src/lib.hype",
-                    b"use options\n\nexport fn f() { 2 }\nfn g() -> u8 { options.size }\n",
+                    b"use options\n\nexport fn f() { 2 }\n\
+                      fn g() -> u8 { unsafe { options.size } }\n",
                 ),
             ],
         );

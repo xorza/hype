@@ -1,0 +1,32 @@
+//- package.hon
+Package(
+    name: "corpus.err_unsafe_of_nothing",
+    has_unsafe: true,
+    allow_unsafe: ["corpus.empty", "corpus.elsewhere", "corpus.states"],
+    dependencies: (
+        empty: Path("empty"),
+        elsewhere: Path("elsewhere"),
+        states: Path("states"),
+    ),
+)
+//- src/main.hype
+// A package that says that it has `unsafe` code and has none: what is built, and one that it takes. The word in a comment, as
+// here, or in a text is no such code.
+fn main() { let word = "unsafe" }
+//- empty/package.hon
+Package(name: "corpus.empty", has_unsafe: true)
+//- empty/src/lib.hype
+//- elsewhere/package.hon
+Package(name: "corpus.elsewhere", has_unsafe: true)
+//- elsewhere/src/lib.hype
+use core.target
+use core.target.Os
+
+// Code of one target counts on each.
+@when(target.os == Os.Windows && target.os == Os.Linux)
+export fn run() { unsafe { } }
+//- states/package.hon
+Package(name: "corpus.states", has_unsafe: true)
+//- states/src/lib.hype
+// Nothing has to run: what is declared `unsafe` is enough.
+export unsafe trait Whole { }

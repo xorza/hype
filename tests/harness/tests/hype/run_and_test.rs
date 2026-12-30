@@ -17,7 +17,6 @@ use crate::run::{End, Run, ended, fed, gave, printed};
 const TESTED: &str = r#"//- package.hon
 Package(
     name: "mona.tested",
-    has_unsafe: true,
     dependencies: (lib: Path("../lib")),
 )
 //- src/main.hype
@@ -713,9 +712,13 @@ test "adds" fn{Threads}(heap: Heap) {
     for name in members {
         let folder = root.join(name);
         fs::create_dir_all(folder.join("src")).unwrap();
-        let package = format!("Package(name: \"mona.{name}\", has_unsafe: true)\n");
+        let (word, code) = if name == "apart" {
+            ("", APART)
+        } else {
+            (", has_unsafe: true", &*loads)
+        };
+        let package = format!("Package(name: \"mona.{name}\"{word})\n");
         fs::write(folder.join("package.hon"), package).unwrap();
-        let code = if name == "apart" { APART } else { &loads };
         fs::write(folder.join("src/number.hype"), code).unwrap();
     }
     let built = |name: &str| {

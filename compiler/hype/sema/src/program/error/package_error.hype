@@ -33,6 +33,8 @@ pub enum PackageError {
     /// A package that has `unsafe` code, and is in the list, from a repository that only other packages
     /// name.
     UnsafeOfOthers(package: PackageId, list: Location, taken: Location),
+    /// A package that says that it has `unsafe` code and has none. `at` is where it says so.
+    UnsafeOfNothing(at: Location),
     /// A package that uses an effect of another one where `file`, what is built or its workspace, does not list
     /// it for that name.
     EffectNotAllowed(
@@ -153,6 +155,13 @@ impl PackageError {
                 )
                 (message: message.move(), place: Place.File(program.sources.modules[module].file()))
             },
+            .UnsafeOfNothing(at) => (
+                message: String.from(
+                    program.heap,
+                    "this package has no `unsafe` code, so nobody need allow it any",
+                ),
+                place: Place.Span(at),
+            ),
             .LibraryName(package) => {
                 let message = String.from(
                     program.heap,

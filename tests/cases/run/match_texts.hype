@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.match_texts",
-    has_unsafe: true,
 )
 //- src/main.hype
 // A `match` on a text.

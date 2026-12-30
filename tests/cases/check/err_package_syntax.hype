@@ -17,4 +17,4 @@ Package(
     has_unsafe: true,
 )
 //- lib/src/module.hype
-export fn other() { }
+export fn other() { unsafe { } }

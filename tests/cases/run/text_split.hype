@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.text_split",
-    has_unsafe: true,
 )
 //- src/main.hype
 // The parts of a text: a line for each, in brackets.

@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.panic_in_show",
-    has_unsafe: true,
 )
 //- src/main.hype
 // A panic while the message of one is written: what was not written yet is lost, and the

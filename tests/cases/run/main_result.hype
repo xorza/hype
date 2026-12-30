@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.main_result",
-    has_unsafe: true,
 )
 //- src/main.hype
 // A `Result` that `main` returns with nothing wrong, and the heap and an effect it is given.

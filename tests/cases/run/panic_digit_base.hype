@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.panic_digit_base",
-    has_unsafe: true,
 )
 //- src/main.hype
 // A base with no digits for all its values.

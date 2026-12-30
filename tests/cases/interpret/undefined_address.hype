@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.undefined_address",
-    has_unsafe: true,
 )
 //- src/main.hype
 // The address of a pointer computed with, which a run of the interpreter has none for.

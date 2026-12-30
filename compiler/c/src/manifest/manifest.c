@@ -631,6 +631,7 @@ static void read_part(Manifest *m, Part part, const Node *v, Standing standing) 
             wrong(s, v, "expected `true` or `false`");
         } else if (part == PART_UNSAFE) {
             m->unsafe_code = v->kind == N_TRUE;
+            m->unsafe_span = span_of(v);
         } else {
             m->windowed = v->kind == N_TRUE;
         }

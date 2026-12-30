@@ -12,3 +12,4 @@ Package(
     has_unsafe: true,
 )
 //- lib/src/lib.hype
+export fn run() { unsafe { } }

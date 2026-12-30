@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.containers",
-    has_unsafe: true,
 )
 //- src/main.hype
 // What a container cannot hold or outlive, and what a value of no known type cannot do yet.

@@ -6,7 +6,7 @@ use dependency.{Asked, Dependency}
 use effect_lists.EffectLists
 use error.Form
 use offered.About
-use package.{ExecutableName, FirstMacos}
+use package.{ExecutableName, FirstMacos, UnsafeCode}
 use package_list.PackageList
 use package_name.PackageName
 use package_option.{PackageOption, SetOptions}
@@ -27,7 +27,7 @@ pub struct Package {
     ) pub executable: Option<Stated<ExecutableName>>,
     @About(
         text: "Whether it may hold `unsafe` blocks and `extern` functions. Without it, it may not.",
-    ) pub has_unsafe: bool = false,
+    ) pub has_unsafe: UnsafeCode = UnsafeCode.Refused,
     @About(
         text:
             "Whether it opens windows, so that a program with it is given no console. Without it, it does not.",

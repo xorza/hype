@@ -135,7 +135,7 @@ Package(
 //- trusted/src/lib.hype
 use world.net.Net
 
-export fn run{Net}() { Net.send(6) }
+export fn run{Net}() { unsafe { Net.send(6) } }
 //- generic/package.hon
 Package(
     name: "corpus.generic",

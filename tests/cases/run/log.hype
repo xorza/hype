@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.log",
-    has_unsafe: true,
 )
 //- src/main.hype
 // The library's `Log`: a record is one line whatever it holds, a tuple's names are its fields, `under` puts more before them, and

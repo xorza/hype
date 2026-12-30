@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.main_results",
-    has_unsafe: true,
     dependencies: (
         kept: Path("kept"),
         number: Path("number"),

@@ -38,7 +38,7 @@ typedef struct {
     // Set as it is read, so an error that is found in it later leaves what it states.
     ManifestState state;
     const char *name, *executable;
-    Span name_span, executable_span, allow_span, effects_span;
+    Span name_span, executable_span, unsafe_span, allow_span, effects_span;
     bool unsafe_code, windowed;
     uint16_t macos;
     Dependency *dependencies;

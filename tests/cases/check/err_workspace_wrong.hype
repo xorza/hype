@@ -11,6 +11,5 @@ fn main() { }
 //- lib/package.hon
 Package(
     name: "corpus.lib",
-    has_unsafe: true,
 )
 //- lib/src/lib.hype

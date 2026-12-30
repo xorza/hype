@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.panic_split_empty",
-    has_unsafe: true,
 )
 //- src/main.hype
 // A text split by nothing.

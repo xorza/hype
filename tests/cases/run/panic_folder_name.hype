@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.panic_folder_name",
-    has_unsafe: true,
 )
 //- src/main.hype
 // What a program keeps lies in a folder of one name, where no system reads two.

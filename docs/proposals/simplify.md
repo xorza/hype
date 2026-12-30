@@ -35,7 +35,6 @@ An item leaves this file when it lands. A missing number is of one that was refu
 
 15. **Every operation of an effect takes `self: &Self`.** One of 19 effects has another, `Desktop`. Some 430 lines of checks go from both compilers, and 32 of 84 of their cases are written again.
    - **`Desktop.connect` panics in all but the task of `main` on the first thread**, on every system alike, as that is a mistake of the program and no failure of the system. The thread alone does not do: another task may be on it by chance and go on on another. `tasks/task.hype` knows which one stays.
-16. **`has_unsafe: true` is an error where the package has no `unsafe` code.** Such a package passes today.
 19. **Reflection has one form of each thing.** `T.variants` of a struct and of a tuple holds one, so the 11 derived functions of the library lose their second body. `x.get<f>()`, `has_default` and `has` go.
 20. **`<T, ROWS: usize>` takes no `comptime`, and `comptime _ = assert(…)` checks with no name.** 145 parameters lose the word, and some 30 invented names like `HELD` go.
 21. **What `hype.crypto` does with a private key runs in `even_timing` by itself.** The two writes of the bit are measured beside an Ed25519 signature on ARM before it lands. The package's README says that a cipher, a MAC and a hash go without.
@@ -70,7 +69,7 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 **A rule that refuses what was right before lands in one batch by three steps**, as the bootstrap has to build the compiler at each: the compilers take the new form, the code is written again, and the old form becomes an error.
 
-3. **Packages**: 16 and 25. They stand on the `Graph` and the `PackageRole` of the driver in C.
+3. **Packages**: 25. It stands on the `Graph` and the `PackageRole` of the driver in C.
 4. **Names**: 9, then 23, whose note leaves out the names of the list. In C both go into `read_path`: the list is `PATH_LANG`, and the note is told of a `PATH_UNDECLARED`.
 5. **What a line shows**: 7, 5, 12, 13. Each only asks for more or for one spelling, and what a program does stays.
 6. **What a line may leave out**: 8, 10, 11 and 3. 10 comes after 5, as an `Ok(.Red)` starts no statement with a dot.

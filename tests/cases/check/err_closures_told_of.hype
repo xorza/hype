@@ -1,5 +1,5 @@
 //- package.hon
-Package(name: "corpus.err_closures_told_of", has_unsafe: true)
+Package(name: "corpus.err_closures_told_of")
 //- src/main.hype
 // A closure that does what it may not is of its type, and is taken as it was to be. Each capture it
 // changes is told of, but by a name of a pattern, or through a field, that is told of itself.

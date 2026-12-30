@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.box",
-    has_unsafe: true,
 )
 //- src/main.hype
 // What a `Box` cannot hold, outlive or give away.

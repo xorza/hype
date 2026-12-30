@@ -1146,7 +1146,11 @@ fn a_release_has_unsafe_code_where_what_is_built_names_its_repository() {
     let a = remotes.release(
         "a",
         "v1.0.0",
-        &[("package.hon", wild), ("src/number.hype", &number("1"))],
+        &[
+            ("package.hon", wild),
+            ("src/number.hype", &number("1")),
+            ("src/wild.hype", "fn wild() { unsafe { } }\n"),
+        ],
     );
     let a = entry("a", "v1.0.0", &a);
     let b = remotes.release(

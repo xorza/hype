@@ -127,6 +127,32 @@ static void check_grants(Program *program) {
         }
     }
 }
+// Whether the package has `unsafe` code. The word starts such code and stands nowhere else, so this
+// holds for every target. What cannot be read of a file may be some.
+static bool may_have_unsafe(const Package *p) {
+    for (const Module *m = p->modules; m; m = m->next) {
+        if (m->syntax->error_count) {
+            return true;
+        }
+        for (size_t i = 0; i < m->syntax->count; ++i) {
+            if (m->syntax->tokens[i].kind == T_UNSAFE) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+static void check_unsafe_words(const Program *program) {
+    for (Package *p = program->packages; p; p = p->next) {
+        const Manifest *m = &p->manifest;
+        if (m->state == MANIFEST_READ && m->unsafe_code && !is_brought(p) && !may_have_unsafe(p)) {
+            diagnose(&p->manifest.syntax,
+                     (Problem){.span = m->unsafe_span,
+                               .text = "this package has no `unsafe` code, so nobody need allow "
+                                       "it any"});
+        }
+    }
+}
 static EffectUse *first_use(const Package *p, const char *name) {
     for (EffectUse *use = p->effect_uses; use; use = use->next) {
         if (!strcmp(use->name, name)) {
@@ -282,5 +308,6 @@ bool check_packages(Program *program) {
         }
     }
     check_grants(program);
+    check_unsafe_words(program);
     return complete;
 }

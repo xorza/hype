@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.panic_text_start",
-    has_unsafe: true,
 )
 //- src/main.hype
 // A part that starts inside a character.

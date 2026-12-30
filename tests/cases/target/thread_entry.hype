@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.thread_entry",
-    has_unsafe: true,
 )
 //- src/main.hype
 // The function that a system's library starts a thread at, asked for though nothing runs it: Linux has no

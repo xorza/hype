@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.err_unsafe_packages",
-    has_unsafe: true,
     allow_unsafe: ["corpus.listed", "corpus.elsewhere"],
     dependencies: (listed: Path("listed"), safe: Path("safe"), direct: Path("direct")),
 )
@@ -32,9 +31,11 @@ Package(
     has_unsafe: true,
 )
 //- direct/src/lib.hype
+export fn run() { unsafe { } }
 //- far/package.hon
 Package(
     name: "corpus.far",
     has_unsafe: true,
 )
 //- far/src/lib.hype
+export fn run() { unsafe { } }

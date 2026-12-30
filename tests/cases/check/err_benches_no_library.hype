@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "hype.core",
-    has_unsafe: true,
 )
 //- src/main.hype
 // The library has nothing that times a bench, which is told once, of the first whatever it is.

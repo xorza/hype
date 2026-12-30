@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.main_error_number",
-    has_unsafe: true,
 )
 //- src/main.hype
 // An error that is a number, and a status not reached.

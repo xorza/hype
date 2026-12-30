@@ -1,0 +1,6 @@
+package.hon:3:17: error: this package has no `unsafe` code, so nobody need allow it any
+    has_unsafe: true,
+                ^^^^
+empty/package.hon:1:43: error: this package has no `unsafe` code, so nobody need allow it any
+Package(name: "corpus.empty", has_unsafe: true)
+                                          ^^^^

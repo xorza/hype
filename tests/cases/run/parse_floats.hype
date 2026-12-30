@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.parse_floats",
-    has_unsafe: true,
 )
 //- src/main.hype
 // A float read from its text is the nearest there is.

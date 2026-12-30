@@ -26,6 +26,11 @@ impl Tokens {
         Tokens(kinds: Vec.new(heap), starts: Vec.new(heap))
     }
 
+    /// Whether one of them is `kind`.
+    export fn has(self: &Self, kind: TokenKind) -> bool {
+        self.kinds.contains(&kind)
+    }
+
     pub fn push(self: &mut Self, kind: TokenKind, start: usize) {
         self.kinds.push(kind)
         self.starts.push(u32.from(start))

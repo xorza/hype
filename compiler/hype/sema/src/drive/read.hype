@@ -15,7 +15,7 @@ use program.progress.{Checking, Progress, Read}
 use program.trees.Trees
 use program.ty.TyKind
 use program.types.NO_ARGS
-use program.unsafe_packages.hold_to_unsafe_lists
+use program.unsafe_packages.{hold_to_own_words, hold_to_unsafe_lists}
 use resolve.{Declarations, Resolver}
 use resolve.adts.structs
 use resolve.collect.Collector
@@ -43,6 +43,7 @@ export fn read_program(program: &mut Program, limits: Limits) {
     program.sources.trees = Trees.new(program.heap, program.sources.trees.unreadable)
     program.limits = limits
     hold_to_unsafe_lists(program)
+    hold_to_own_words(program)
     for file in program.sources.files().ids() {
         // What a manifest means says what every module of its package does.
         let is_whole = program.sources.trees.unreadable == Unreadable.Kept ||

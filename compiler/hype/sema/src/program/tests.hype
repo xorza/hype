@@ -17,13 +17,19 @@ use target.platform.Target
 
 /// A program of one package with no file but its manifest.
 pub fn empty_program(heap: Heap) -> (program: Program, package: PackageId) {
+    program_with(heap, "")
+}
+
+/// As [`empty_program`], of a package that may have the `unsafe` code of `text`.
+pub fn program_with(heap: Heap, text: &Str) -> (program: Program, package: PackageId) {
+    let manifest = if text.contains("unsafe") {
+        "Package(name: \"test.program\", has_unsafe: true)"
+    } else {
+        "Package(name: \"test.program\")"
+    }
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     mut program = Program.new(heap, target)
-    let package = add_package(
-        &mut program,
-        "Package(name: \"test.program\", has_unsafe: true)",
-        Role.Built,
-    )
+    let package = add_package(&mut program, manifest, Role.Built)
     (program: program.move(), package:)
 }
 
@@ -33,7 +39,7 @@ pub fn dependent_program(
     main: &Str,
     lib: &Str,
 ) -> (program: Program, package: PackageId) {
-    (mut program:, package: let root) = empty_program(heap)
+    (mut program:, package: let root) = program_with(heap, main)
     let package = add_package(&mut program, "Package(name: \"test.lib\")", Role.Dependency)
     let name = program.symbols.intern("lib")
     program.add_dependency(root, name, package)

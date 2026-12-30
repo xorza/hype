@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.main_ok",
-    has_unsafe: true,
 )
 //- src/main.hype
 // A `Result` of nothing.

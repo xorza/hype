@@ -1,6 +1,7 @@
 //! Which packages of a build may have `unsafe` code: its own by their own word, any other where
 //! `allow_unsafe` lists it.
 
+use core.iter.Iterator
 use core.vec.Vec
 use manifest.package.UnsafeCode
 use manifest.package_list.PackageList
@@ -10,6 +11,7 @@ use program.error.package_error.PackageError
 use program.listing.{Listing, listings}
 use program.package.rules_of
 use source.location.Location
+use syntax.token.TokenKind
 
 /// Reports each package that is not to have `unsafe` code, once for each list that leaves it
 /// out, where a build first reaches it.
@@ -19,6 +21,34 @@ pub fn hold_to_unsafe_lists(program: &mut Program) {
         // A file that is wrong states nothing, so nothing is refused by it.
         if rules_of(program, listing.built[0]) is Ok(rules) {
             hold_to_unsafe_list(program, listing, rules.allow_unsafe.as_ref(), &mut errors)
+        }
+    }
+    for error in errors.move() {
+        program.report(error).drop()
+    }
+}
+
+/// Reports each package that says that it has `unsafe` code and has none. The word starts such code and stands nowhere else, so
+/// this holds for every target. Of a package that is known to be right nothing is asked.
+pub fn hold_to_own_words(program: &mut Program) {
+    mut errors = Vec.new(program.heap)
+    for package in program.sources.packages.ids() {
+        if program.sources.is_brought(package) || program.is_taken(package) {
+            continue
+        }
+        let manifest = program.sources.packages[package].manifest() catch _ { continue }
+        let at = match manifest.unsafe_code() {
+            .Allowed(at) => at,
+            .Refused => { continue },
+        }
+        // What cannot be read of a file may be such code.
+        let may_have = program.sources.packages[package].modules.iter().any(|entry| {
+            let ast = program.sources.ast(program.sources.modules[*entry.value].file())
+            !ast.errors().is_empty() || ast.tokens().has(TokenKind.KwUnsafe)
+        })
+        if !may_have {
+            let at = Location(file: program.sources.packages[package].manifest_file, span: at)
+            errors.push(SemaError.Package(PackageError.UnsafeOfNothing(at)))
         }
     }
     for error in errors.move() {

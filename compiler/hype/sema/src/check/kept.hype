@@ -335,7 +335,11 @@ fn four_packages(
     )
     let near = add_package(
         &mut program,
-        "Package(name: \"test.lib\", has_unsafe: true)",
+        if lib.contains("unsafe") {
+            "Package(name: \"test.lib\", has_unsafe: true)"
+        } else {
+            "Package(name: \"test.lib\")"
+        },
         Role.Dependency,
     )
     let name_of = program.symbols.intern("lib")

@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.text_parts",
-    has_unsafe: true,
 )
 //- src/main.hype
 // Parts of a text, by its bytes: from and to each place where a character starts, and the end.

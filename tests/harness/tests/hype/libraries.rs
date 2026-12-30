@@ -98,7 +98,7 @@ fn main() {
     };
     let built = |program: &Program, target: &str| transcript(program.build_for(asked, target));
     let calls = program("calls", CALLS);
-    let alone = program("alone", "fn main() { }\n");
+    let alone = program("alone", "fn main() { unsafe { } }\n");
     for (target, loader) in LINUX {
         assert_eq!(built(&calls, target), "--- status 0\n");
         let file = fs::read(calls.executable(target)).unwrap();

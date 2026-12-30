@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.panic_assert_moved",
-    has_unsafe: true,
 )
 //- src/main.hype
 // A side that is given away is shown too, as it is given to the comparison alone.

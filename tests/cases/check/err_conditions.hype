@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "hype.core",
-    has_unsafe: true,
 )
 //- src/main.hype
 @lang(option)

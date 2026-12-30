@@ -1,7 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.panic_comptime",
-    has_unsafe: true,
 )
 //- src/main.hype
 // The library's `panic` and `assert` while a value is computed: each is an error, with what it
