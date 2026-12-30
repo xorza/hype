@@ -151,7 +151,7 @@ impl Wire {
         match header.kind {
             .Headers => {
                 mut separator = " "
-                let decoded = self.decoder.decode(payload, |name, value| {
+                let decoded = self.decoder.decode(payload, 1_048_576, |name, value| {
                     out.append(separator)
                     separator = ";"
                     out.append(text(name))

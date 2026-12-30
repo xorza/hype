@@ -5,7 +5,6 @@ use core.cmp.min
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
-use date.HttpDate
 use error.HttpError
 use h1.head.{Version, put_header, put_headers, put_shown}
 use headers.Headers
@@ -114,20 +113,19 @@ impl Writer {
         self.out.clear()
         put_shown(&mut self.out, "HTTP/1.1 ${head.status} ${head.status.reason()}\r\n")
         put_headers(&mut self.out, head.headers)
-        if head.headers.get("date") is None {
-            put_shown(&mut self.out, "date: ${HttpDate(time: head.now)}\r\n")
+        let shape = head.shape(method == Method.Head)
+        if &shape.date is Some(date) {
+            put_shown(&mut self.out, "date: ${date}\r\n")
         }
-        // Such an answer has no body, and one whose length nobody knows is written to its end all the same.
-        let is_bare = head.status.is_bare()
-        self.is_silent = method == Method.Head || is_bare && head.length == Length.Unknown
-        self.rest = match head.length {
-            .Known(count) => Rest.Length(if is_bare { 0 } else { count }),
+        self.is_silent = shape.is_silent
+        self.rest = match shape.length {
+            .Known(count) => Rest.Length(count),
             // One who speaks 1.0 does not know of chunks.
-            .Unknown if version == Version.V10 && !is_bare => Rest.ToEnd,
+            .Unknown if version == Version.V10 && shape.says_length => Rest.ToEnd,
             .Unknown => Rest.Chunks,
         }
-        if !is_bare && !(self.rest is .ToEnd) {
-            self.put_length(head.length)
+        if shape.says_length && !(self.rest is .ToEnd) {
+            self.put_length(shape.length)
         }
         if is_last {
             put_header(&mut self.out, "connection", "close")

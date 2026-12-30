@@ -189,7 +189,7 @@ test "a request is answered, and the connection is there for the next" fn{Random
         ),
         (
             says: "GET http://A/said HTTP/1.1\r\nhost: a\r\n\r\n",
-            hears: "HTTP/1.1 200 OK\r\nDATEcontent-length: 16\r\n\r\nGET /said a none",
+            hears: "HTTP/1.1 200 OK\r\nDATEcontent-length: 16\r\n\r\nGET /said A none",
         ),
         (
             says: "POST /echo HTTP/1.1\r\nhost: a\r\ncontent-length: 5\r\n\r\nabcde",

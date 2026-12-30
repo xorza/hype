@@ -194,7 +194,6 @@ fn status_of(error: HttpError) -> Option<Status> {
         .Malformed(.UnknownCoding) => Status.NOT_IMPLEMENTED,
         .Malformed(.UnknownVersion) => Status.VERSION_NOT_SUPPORTED,
         .Malformed(_) => Status.BAD_REQUEST,
-        .TooLong(.FirstLine) => Status.URI_TOO_LONG,
         .Net(.TimedOut) => Status.REQUEST_TIMEOUT,
         _ => return None,
     }

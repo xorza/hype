@@ -4,21 +4,21 @@ use answer_head.AnswerHead
 use core.alloc.Heap
 use core.cmp.min
 use core.marker.Copy
-use core.panic.panic
 use core.vec.Vec
 use error.{HttpError, Malformed}
 use h2.frame.WINDOW_MAX
 use headers.Headers
 use message.Asked
-use method.Method
+use std.net.net_error.NetError
 
 /// How many bytes of a body the other end may send that are not read yet: of one stream, and at a server of all of them.
 pub comptime WINDOW = 1_048_576_i64
 
 pub struct Stream {
+    /// Its number, or 0 for one of a client that nothing was asked by yet, of which the server knows nothing.
     pub id: u32,
-    /// Of the request.
-    pub method: Method,
+    /// Whether the request is a `Head`, whose answer has no body.
+    pub is_head: bool,
     pub start: Start,
     /// What has come of the body, from `read` on not read yet.
     body: Vec<u8>,
@@ -58,6 +58,8 @@ pub enum Rest {
     /// A body whose length nobody said.
     Unknown(is_silent: bool),
     Nothing,
+    /// Nothing, as a write of it was stopped, and nobody knows how much of that is to go out. What the other end sends still comes.
+    Stopped,
 }
 
 /// The window that the other end sends into.
@@ -83,10 +85,12 @@ impl Inbound {
         true
     }
 
-    /// Gives back what was read, and tells by how much the window grows now, if it does: half of it at once, as each time is a frame.
+    /// Gives back what was read, and tells by how much the window grows now, if it does: half of it at once, as each time is a frame,
+    /// or as much as is left of it, so that nobody waits for room while it is owed. As Go's
+    /// [`inflow`](https://github.com/golang/net/blob/v0.30.0/http2/flow.go).
     pub fn give_back(self: &mut Self, count: usize) -> Option<u32> {
         self.owed += i64.wrapping_from(count)
-        if self.owed < WINDOW / 2 {
+        if self.owed == 0 || self.owed < min(WINDOW / 2, self.left) {
             return None
         }
         let grown = self.owed
@@ -97,10 +101,10 @@ impl Inbound {
 }
 
 impl Stream {
-    pub fn new(heap: Heap, id: u32, method: Method, start: Start, outbound: i64) -> Stream {
+    pub fn new(heap: Heap, id: u32, is_head: bool, start: Start, outbound: i64) -> Stream {
         Stream(
             id:,
-            method:,
+            is_head:,
             start: start.move(),
             body: Vec.new(heap),
             read: 0,
@@ -119,6 +123,11 @@ impl Stream {
         if self.failure is None {
             self.failure = Some(error)
         }
+    }
+
+    /// Why no more of this end's message is sent, if so.
+    pub fn why_unsent(self: &Self) -> Option<HttpError> {
+        if self.rest is .Stopped { Some(HttpError.Net(NetError.Stopped)) } else { self.failure }
     }
 
     /// Whether both messages are whole, by which it counts for neither end any more.
@@ -192,7 +201,7 @@ impl Stream {
 
     /// Whether more of the body may be sent now: `None` where the other end has no room.
     pub fn room(self: &Self, of_connection: i64) -> Option<Result<(), HttpError>> {
-        if self.failure is Some(error) {
+        if self.why_unsent() is Some(error) {
             return Some(Err(error))
         }
         let is_silent = self.rest is .Length(is_silent: true, ..) | .Unknown(true)
@@ -203,22 +212,5 @@ impl Stream {
     pub fn widen(self: &mut Self, count: i64) -> bool {
         self.outbound += count
         self.outbound <= WINDOW_MAX
-    }
-
-    /// Takes so many bytes from those that this end's message is to have.
-    pub fn count(self: &mut Self, count: usize) -> Result<(), HttpError> {
-        match self.rest {
-            .All => panic("a message starts before its body"),
-            .Unknown(..) => Ok(()),
-            .Nothing => if count == 0 { Ok(()) } else { fail HttpError.BodyLength },
-            .Length(left:, is_silent:) => {
-                if u64.from(count) > left {
-                    fail HttpError.BodyLength
-                }
-                let left = left - u64.from(count)
-                self.rest = Rest.Length(left:, is_silent:)
-                Ok(())
-            },
-        }
     }
 }

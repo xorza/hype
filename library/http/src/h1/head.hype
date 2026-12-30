@@ -9,7 +9,7 @@ use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
 use error.Malformed
 use headers.{Headers, headers_of, is_value}
-use message.{is_host, length_said}
+use message.{host_of, length_said}
 use method.Method
 use syntax.{SPACE, decimal, hex, is_blank, is_target, is_token, trimmed}
 use url.Scheme
@@ -126,26 +126,17 @@ impl RequestLine {
     }
 }
 
-/// Whom a request is for, as its first line names it, or its headers, which say one thing. It is empty where nobody is named by
-/// either, as one of 1.0 may leave it out, or by an empty header.
-pub fn host_of(
+/// Whom a request is for, as its first line names it, or its headers. It is empty where nobody is named by either, as one of 1.0 may
+/// leave it out, or by an empty header.
+pub fn machine_of(
     named: Option<&Str>,
     headers: &Headers,
     version: Version,
 ) -> Result<&Str, Malformed> from (named, headers) {
-    mut hosts = headers.all("host")
-    let said = hosts.next()
-    if hosts.next() is Some(_) || said is None && version == Version.V11 {
+    if version == Version.V11 && headers.get("host") is None {
         fail Malformed.BadHost
     }
-    let host = said else { named else { "" } }
-    if named is Some(named) && (named.is_empty() || !named.eq_ignoring_ascii_case(host)) {
-        fail Malformed.BadHost
-    }
-    if !is_host(host) {
-        fail Malformed.BadHost
-    }
-    host
+    host_of(named, headers)? else { "" }
 }
 
 /// Adds the header of a line, which is not empty, or what it adds to the last one.
@@ -346,11 +337,11 @@ test "a request says once whom it is for" fn(heap: Heap) {
         (line: plain, headers: "host:", host: ""),
         (line: old, headers: "a: b", host: ""),
         (line: old, headers: "host: a", host: "a"),
-        (line: whole, headers: "host: A:1", host: "A:1"),
+        (line: whole, headers: "host: A:1", host: "a:1"),
         (line: "GET http://a/ HTTP/1.0", headers: "a: b", host: "a"),
     ] {
         let line = RequestLine.parse(line.as_bytes()) catch why { panic("${why}") }
-        assert(host_of(line.host, &headers_of(heap, *headers), line.version) == Ok(*host))
+        assert(machine_of(line.host, &headers_of(heap, *headers), line.version) == Ok(*host))
     }
     for (line:, headers:) in &[
         (line: plain, headers: "a: b"),
@@ -373,7 +364,8 @@ test "a request says once whom it is for" fn(heap: Heap) {
     ] {
         let line = RequestLine.parse(line.as_bytes()) catch why { panic("${why}") }
         assert(
-            host_of(line.host, &headers_of(heap, *headers), line.version) == Err(Malformed.BadHost),
+            machine_of(line.host, &headers_of(heap, *headers), line.version) ==
+                Err(Malformed.BadHost),
         )
     }
 }

@@ -10,7 +10,7 @@ use core.vec.Vec
 use error.{HttpError, Malformed, Part}
 use headers.{COUNTED_MORE, Headers, is_value}
 use limits.MessageLimits
-use message.{Asked, expects, has_bad_trailer, is_host, length_said}
+use message.{Asked, expects, has_bad_trailer, host_of, length_said}
 use method.Method
 use status.Status
 use syntax.{decimal, is_blank, is_target, is_token}
@@ -109,9 +109,13 @@ impl Fields {
         Ok(())
     }
 
-    fn put_pseudo(self: &mut Self, name: &[u8], value: &[u8]) -> Result<(), Malformed> {
-        let pseudo = Pseudo.of(name) else { fail Malformed.BadFirstLine }
-        let value = Str.from_bytes(value) else { fail Malformed.BadFirstLine }
+    fn put_pseudo(self: &mut Self, name: &[u8], value: &[u8]) -> Result<(), HttpError> {
+        let pseudo = Pseudo.of(name) else { fail HttpError.Malformed(Malformed.BadFirstLine) }
+        // What HTTP/1.1 has in its first line, by the limit of that.
+        if pseudo is .Path && value.len() > self.limits.line_bytes_max {
+            fail HttpError.TooLong(Part.FirstLine)
+        }
+        let value = Str.from_bytes(value) else { fail HttpError.Malformed(Malformed.BadFirstLine) }
         let kept = match pseudo {
             .Method => &mut self.method,
             .Scheme => &mut self.scheme,
@@ -120,31 +124,38 @@ impl Fields {
             .Status => &mut self.status,
         }
         if self.has_header || kept is Some(_) {
-            fail Malformed.BadFirstLine
+            fail HttpError.Malformed(Malformed.BadFirstLine)
         }
         *kept = Some(String.from(self.heap, value))
         Ok(())
     }
 
-    fn put_header(self: &mut Self, name: &[u8], value: &[u8]) -> Result<(), Malformed> {
+    fn put_header(self: &mut Self, name: &[u8], value: &[u8]) -> Result<(), HttpError> {
         if !is_token(name) || has_upper(name) {
-            fail Malformed.BadHeaderName
+            fail HttpError.Malformed(Malformed.BadHeaderName)
         }
         for old in &OLD {
             if name == (*old).as_bytes() {
-                fail Malformed.OldHeader
+                fail HttpError.Malformed(Malformed.OldHeader)
             }
         }
         if name == "te".as_bytes() && value != "trailers".as_bytes() {
-            fail Malformed.OldHeader
+            fail HttpError.Malformed(Malformed.OldHeader)
         }
-        if name != "cookie".as_bytes() {
+        let length = if name != "cookie".as_bytes() {
             self.headers.push(name, value)
+            value.len()
         } else if &mut self.cookie is Some(cookie) {
             cookie.push_all("; ".as_bytes())
             cookie.push_all(value)
+            cookie.len()
         } else {
             self.cookie = Some(Vec.from_slice(self.heap, value))
+            value.len()
+        }
+        // As the line that HTTP/1.1 has for it, with its colon.
+        if name.len() + 1 + length > self.limits.line_bytes_max {
+            fail HttpError.TooLong(Part.Headers)
         }
         Ok(())
     }
@@ -180,7 +191,11 @@ impl Fields {
             Some(authority) => Some(authority.as_str()),
             None => None,
         }
-        let host = String.from(heap, host_of(authority, &headers)?)
+        let host = host_of(authority, &headers)? else { "" }
+        if host.is_empty() {
+            fail HttpError.Malformed(Malformed.BadHost)
+        }
+        let host = String.from(heap, host)
         let waits = expects(&headers)? && has_body
         let length = length_said(&headers)?
         headers.strip_framing()
@@ -253,28 +268,6 @@ fn whole(headers: Headers, cookie: Option<Vec<u8>>) -> Headers {
         headers.push("cookie".as_bytes(), cookie.as_slice())
     }
     headers
-}
-
-/// Whom a request is for. Both ways to say so say one thing, and one of them does.
-fn host_of(
-    authority: Option<&Str>,
-    headers: &Headers,
-) -> Result<&Str, Malformed> from (authority, headers) {
-    mut hosts = headers.all("host")
-    let host = hosts.next()
-    if hosts.next() is Some(_) {
-        fail Malformed.BadHost
-    }
-    if authority is Some(authority) &&
-            host is Some(host) &&
-            !authority.eq_ignoring_ascii_case(host) {
-        fail Malformed.BadHost
-    }
-    let named = authority else { host else { fail Malformed.BadHost } }
-    if named.is_empty() || !is_host(named) {
-        fail Malformed.BadHost
-    }
-    named
 }
 
 fn has_upper(name: &[u8]) -> bool {
@@ -515,4 +508,27 @@ test "headers have a bound, each counted with 32 bytes more" fn(heap: Heap) {
     assert(many.wrong is None)
     many.push("a".as_bytes(), "b".as_bytes())
     assert(many.wrong == Some(HttpError.TooLong(Part.Headers)))
+}
+
+test "a path and a header are no longer than the line that HTTP/1.1 has for them" fn(heap: Heap) {
+    let limits = MessageLimits(line_bytes_max: 10)
+    for (name:, value:, wrong:) in &[
+        (name: ":path", value: "/234567890", wrong: None),
+        (name: ":path", value: "/2345678901", wrong: Some(HttpError.TooLong(Part.FirstLine))),
+        (name: "abc", value: "123456", wrong: None),
+        (name: "abc", value: "1234567", wrong: Some(HttpError.TooLong(Part.Headers))),
+        (name: "cookie", value: "123", wrong: None),
+        (name: "cookie", value: "1234", wrong: Some(HttpError.TooLong(Part.Headers))),
+    ] {
+        mut fields = Fields.new(heap, limits)
+        fields.push(name.as_bytes(), value.as_bytes())
+        assert(fields.wrong == *wrong)
+    }
+    // The pieces of a cookie are one line.
+    mut fields = Fields.new(heap, limits)
+    fields.push("cookie".as_bytes(), "1".as_bytes())
+    fields.push("cookie".as_bytes(), "".as_bytes())
+    assert(fields.wrong is None)
+    fields.push("cookie".as_bytes(), "".as_bytes())
+    assert(fields.wrong == Some(HttpError.TooLong(Part.Headers)))
 }

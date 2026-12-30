@@ -18,8 +18,10 @@ use url.UrlError
 export enum HttpError {
     /// The connection failed, `TimedOut` where the other end left this one waiting, or the task was stopped.
     Net(error: NetError),
-    /// The connection ended before the message did, or the other end gave the message up.
+    /// The connection ended before the message did.
     CutOff,
+    /// The other end gave the request up, or its answer. What else goes over the connection goes on.
+    GivenUp,
     /// The server has not looked at the request, so it may be sent again.
     NotLookedAt,
     /// What was sent is no message, or one that two programs could read apart.
@@ -100,6 +102,7 @@ impl HttpError {
     /// What the client is told in whichever version whose request is a message, and none that is taken.
     pub fn refusal(self: Self) -> Option<Status> {
         match self {
+            .TooLong(.FirstLine) => Some(Status.URI_TOO_LONG),
             .TooLong(.Headers) => Some(Status.HEADERS_TOO_LARGE),
             .Malformed(.UnknownMethod) => Some(Status.NOT_IMPLEMENTED),
             .Malformed(.UnknownExpectation) => Some(Status.EXPECTATION_FAILED),
@@ -158,6 +161,7 @@ impl Show for HttpError {
         match *self {
             .Net(error) => out.write("${error}"),
             .CutOff => out.put("the connection ended before the message did"),
+            .GivenUp => out.put("the other end gave the message up"),
             .NotLookedAt => out.put("the server has not looked at the request"),
             .Malformed(why) => out.write("not a message: ${why}"),
             .TooLong(.FirstLine) => out.put("the first line is too long"),
@@ -203,6 +207,7 @@ impl Show for Malformed {
 
 test "a request that is refused has one status in both versions" {
     for (error:, status:) in &[
+        (error: HttpError.TooLong(Part.FirstLine), status: Some(Status.URI_TOO_LONG)),
         (error: HttpError.TooLong(Part.Headers), status: Some(Status.HEADERS_TOO_LARGE)),
         (error: HttpError.Malformed(Malformed.UnknownMethod), status: Some(Status.NOT_IMPLEMENTED)),
         (

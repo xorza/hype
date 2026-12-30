@@ -643,6 +643,8 @@ test "a body whose write was stopped is over, and not taken for a whole one" fn{
             while end.next().await() is Some(line) {
                 if line.as_str().starts_with("DATA") || line.as_str().starts_with("RESET") {
                     of_stream.append(line.as_str())
+                } else if line.as_str().starts_with("HEADERS+end 5") {
+                    end.say(ANSWER.replace(heap, "ID", "5").as_str()).await()
                 }
             }
             assert(of_stream.as_str() == "DATA 3 abc\nRESET 3 8\n")
@@ -657,14 +659,106 @@ test "a body whose write was stopped is over, and not taken for a whole one" fn{
                 &Headers.new(heap),
                 Length.Unknown,
             ).await() catch why { panic("${why}") }
-            defer exchange.close()
             let written = Tasks.timeout(
                 Duration.from_s(1),
                 async || exchange.write("abcd".as_bytes()).await(),
             ).await()
             assert(written is Err(_))
             assert(exchange.finish().await() is Err(_))
-            assert(exchange.answer().await() is Err(_))
+            exchange.close()
+            // The next that is written has the server know.
+            assert(got(heap, client, Method.Get).await().as_str() == "hello")
+        },
+    )
+}
+
+test "what a server answers a body that it refuses is read" fn{Random, Tasks}(heap: Heap) {
+    alone(
+        heap,
+        async |listener| {
+            let config = ServerConfig.new{Clock, Random}(heap, certificate(heap))
+            mut end = End.accepted(heap, listener, &config).await()
+            defer end.close()
+            end.say("SETTINGS 0").await()
+            end.wait_for_requests(1).await()
+            // All that it gives room for is on its way by then.
+            Tasks.sleep(Duration.from_s(1)).await().drop()
+            end.say("HEADERS 1 :status=413").await()
+            Tasks.sleep(Duration.from_s(1)).await().drop()
+            end.say("DATA+end 1 too long").await()
+            while end.next().await() is Some(_) { }
+        },
+        async |client| {
+            let body = Vec.filled(heap, 100_000, 1_u8)
+            let url = url(heap, "https://a/")
+            let headers = Headers.new(heap)
+            let answer = client.send(
+                Method.Post,
+                &url,
+                &headers,
+                body.as_slice(),
+            ).await() catch why { panic("${why}") }
+            assert(answer.status == Status.CONTENT_TOO_LARGE)
+            let text = answer.body.read_all(heap, 100).await() catch why { panic("${why}") }
+            assert(text.as_slice() == "too long".as_bytes())
+            answer.close()
+        },
+    )
+}
+
+test "a request that ends before its headers went out fails, however it ends" fn{Random, Tasks}(
+    heap: Heap,
+) {
+    alone(
+        heap,
+        async |listener| {
+            let config = ServerConfig.new{Clock, Random}(heap, certificate(heap))
+            mut end = End.accepted(heap, listener, &config).await()
+            defer end.close()
+            end.say("SETTINGS 0 4=1000000\nWINDOW 0 1000000").await()
+            end.wait_for_requests(1).await()
+            // It reads no more, so the first request holds the turn to write until the connection is gone.
+            Tasks.sleep(Duration.from_s(10)).await().drop()
+        },
+        async |client| {
+            let long = client.start(
+                Method.Post,
+                &url(heap, "https://a/"),
+                &Headers.new(heap),
+                Length.Unknown,
+            ).await() catch why { panic("${why}") }
+            defer long.close()
+            let is_stopped = Atomic.new(false)
+            Tasks.join(
+                async || {
+                    let body = Vec.filled(heap, 500_000, 1_u8)
+                    // Beside the answer, whose wait reads how much room there is.
+                    let both = Tasks.join(
+                        async || long.write(body.as_slice()).await(),
+                        async || long.answer().await(),
+                    ).await()
+                    assert(both.left is Err(_))
+                    assert((&both.right) is .Err(_))
+                },
+                async || Tasks.join(
+                    async || {
+                        Tasks.sleep(Duration.from_s(2)).await().drop()
+                        let both = Tasks.race(
+                            async || got(heap, client, Method.Get).await(),
+                            async || Tasks.sleep(Duration.from_s(1)).await().drop(),
+                        ).await()
+                        assert(both.left == String.from(heap, HttpError.Net(NetError.Stopped)))
+                        is_stopped.store(true)
+                    },
+                    async || {
+                        Tasks.sleep(Duration.from_s(2)).await().drop()
+                        let got = got(heap, client, Method.Post).await()
+                        assert(is_stopped.load())
+                        assert(got != String.from(heap, "hello"))
+                    },
+                ).await(),
+            ).await()
+                .drop()
         },
     )
 }

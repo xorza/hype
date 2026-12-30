@@ -2,6 +2,7 @@
 
 use core.iter.Iterator
 use core.string.String
+use date.HttpDate
 use error.Malformed
 use headers.Headers
 use length.Length
@@ -62,6 +63,39 @@ pub struct ReplyHead {
     pub now: Time,
 }
 
+/// What an answer has beside the headers of the program, in whichever version.
+pub struct ReplyShape {
+    /// How much of a body is written.
+    pub length: Length,
+    /// Whether that is counted and not sent.
+    pub is_silent: bool,
+    /// Whether the headers say how long the body is.
+    pub says_length: bool,
+    /// The `date`, where the program gave none.
+    pub date: Option<HttpDate>,
+}
+
+impl ReplyHead {
+    /// What the answer has, `to_head` where the request is a `Head`.
+    pub fn shape(self: &Self, to_head: bool) -> ReplyShape {
+        // Such an answer has no body, and one whose length nobody knows is written to its end all the same.
+        let is_bare = self.status.is_bare()
+        ReplyShape(
+            length: match self.length {
+                .Known(_) if is_bare => Length.Known(0),
+                length => length,
+            },
+            is_silent: to_head || is_bare && self.length == Length.Unknown,
+            says_length: !is_bare,
+            date: if self.headers.get("date") is None {
+                Some(HttpDate(time: self.now))
+            } else {
+                None
+            },
+        )
+    }
+}
+
 /// A request, up to its body.
 pub struct Asked {
     pub method: Method,
@@ -104,6 +138,29 @@ pub fn expects(headers: &Headers) -> Result<bool, Malformed> {
         fail Malformed.UnknownExpectation
     }
     true
+}
+
+/// Whom a request is for, as what stands before its headers names it or they do, which say one thing: `None` where neither does.
+pub fn host_of(
+    named: Option<&Str>,
+    headers: &Headers,
+) -> Result<Option<&Str>, Malformed> from (named, headers) {
+    mut hosts = headers.all("host")
+    let said = hosts.next()
+    if hosts.next() is Some(_) {
+        fail Malformed.BadHost
+    }
+    if named is Some(named) {
+        let is_other = said is Some(said) && !named.eq_ignoring_ascii_case(said)
+        if named.is_empty() || is_other {
+            fail Malformed.BadHost
+        }
+    }
+    let host = named else { said else { return Ok(None) } }
+    if !is_host(host) {
+        fail Malformed.BadHost
+    }
+    Some(host)
 }
 
 /// Whether a text names a machine, with a port or without, or is empty, as that of a request that has no machine is.

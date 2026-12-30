@@ -397,7 +397,8 @@ impl Mux {
         }
         input.filled(count)
         self.heard_at_ns.store(Clock.now().ns)
-        let used = self.session.lock(|session| session.hear(input.bytes()))
+        let now = Clock.time()
+        let used = self.session.lock(|session| session.hear(input.bytes(), now))
         input.pass(used)
         Ok(())
     }
@@ -467,9 +468,8 @@ impl Mux {
     async fn write_out{Net, Tasks}(self: &Self, outgoing: &mut Outgoing) -> Result<(), HttpError> {
         loop {
             if outgoing.done == outgoing.bytes.len() {
-                outgoing.bytes.clear()
+                outgoing.bytes = self.session.lock(|session| session.take_out())
                 outgoing.done = 0
-                self.session.lock(|session| session.take_out(&mut outgoing.bytes))
             }
             // Where there is nothing, what one that was stopped has left goes out all the same.
             self.transport.write_all(

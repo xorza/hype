@@ -9,7 +9,7 @@ use core.string.String
 use core.vec.Vec
 use error.{HttpError, Malformed, Part}
 use h1.head.{
-    Folding, Framing, RequestLine, StatusLine, Version, chunk_size, framing, host_of, push_line,
+    Folding, Framing, RequestLine, StatusLine, Version, chunk_size, framing, machine_of, push_line,
 }
 use headers.Headers
 use input.Input
@@ -113,7 +113,7 @@ impl Reader {
         let first = Vec.from_slice(self.heap, self.line(transport, too_long).await()?)
         let line = RequestLine.parse(first.as_slice())?
         mut headers = self.headers(transport, Folding.Refused).await()?
-        let host = String.from(self.heap, host_of(line.host, &headers, line.version)?)
+        let host = String.from(self.heap, machine_of(line.host, &headers, line.version)?)
         let framing = framing(&headers, line.version)?
         let has_body = framing != Framing.Unsaid && framing != Framing.Length(0)
         let waits = line.version == Version.V11 && expects(&headers)? && has_body

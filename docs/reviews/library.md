@@ -22,11 +22,10 @@ swapchains of `gpu`.
 
 ## 1.1 Input from outside reaches a panic
 
-A panic is right for a mistake of the program. Here the other end chooses it. Six were reproduced:
+A panic is right for a mistake of the program. Here the other end chooses it. Five were reproduced:
 
 | Input | What ends the program |
 |---|---|
-| a connection of HTTP/2 that ends while a request waits for its turn to write | `progress` of a place with no stream |
 | an archive with a folder `über` | a text cut inside a character |
 | any broken Deflate, where the program calls `step` once more | an index past an array |
 | 13 bytes of zstd, under a window limit of the largest `usize` | a sum that overflows |
@@ -54,8 +53,6 @@ A limit exists at each place, and an input gets past it by costing what is not c
 | What is counted | What it costs | Then |
 |---|---|---|
 | the time of each piece of a body | one byte each 59 s holds a connection for as long as the client likes, and 10,000 of them close the server | a rate as well, `body_rate_min` |
-| the bytes of a block of HTTP/2 headers | 64 KiB of them copy 266 MB under the session's lock | the bytes that come out |
-| the length of a line, by HTTP/1.1 alone | a handler gets a path over HTTP/2 that is refused over 1.1 | the same check in both |
 | the pixels of a picture | 268 M of them are said to be 1 GiB, and take 3.2 to 8.6 GB | `bytes_max` of all that `read` holds |
 | the files that `extract` makes | `Zip.open` has unpacked every link by then, 39 times the size of the file | the limit goes to `open` |
 
@@ -121,7 +118,6 @@ This is the cause of the most bugs. In each row the copies were alike once.
 | `LineLog` and `FileLog` | the lines of a file may stand out of the order of their times | `Lines` |
 | `Args` and `Commands` | nothing yet | `Args`, by `Self.is_enum` |
 | 58 functions of `std` for Linux and for macOS | one tries again after a signal, and the other does not; one compares size and time where it means the file | `platform/posix.hype` |
-| the rules for the head of a message, by each version of HTTP | an answer of HTTP/2 that refuses has no `date`; the limit of 1.2 | `ReplyHead.shape` |
 
 ## 1.6 Who runs a task is decided in several places
 
@@ -390,25 +386,14 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 `client`, `pool`, `headers`, `limits`, `message`, `h1/`, `h2/`
 
-- [ ] Design the inside of a session of HTTP/2: a stream is there from `reserve` on, so `Place` goes, and what this end gave up is a state of what it sends, `Rest.GivenUp(error)`, not of both directions.
-- [ ] **run** `h2/session.hype:350`: a client panics where the connection ends, or the request is stopped, before its headers went out.
-- [ ] **run** `h2/session.hype:425`: a body longer than its `content-length` takes its bytes from the connection's window for good, so 64 such requests stall it. One line settles the window: what the stream did not keep is given back.
-- [ ] **read** `h2/session.hype:1119`: the body of an answer that refuses a long upload is lost, and the program is told that its task was stopped.
-- [ ] **read** `h2/stream.hype:87`: a server holds back up to half of the window, so one body that nobody reads can stall the others. Give back also where as much is owed as is left, as Go's [`inflow.add`](https://github.com/golang/net/blob/master/http2/flow.go).
 - [ ] **read** `h1/connection.hype:259`, `transport.hype:113`, `h2/mux.hype:266,475`: a body has no time in all (1.2). `body_rate_min`, in both versions.
-- [ ] **read** `h2/hpack.hype:79`: a small block of headers is copied 4,000 times its size. Bound what is decoded by twice `headers_bytes_max`, and end the connection past it.
-- [ ] **read** `h2/fields.hype:106`: `line_bytes_max` holds for HTTP/1.1 alone. Check each field and `:path`, and answer 414.
-- [ ] **read** `h2/session.hype:668`: a stream that the server resets counts as a connection that was gone, so a request that failed is sent up to four times. A case of `HttpError` of its own.
-- [ ] **read** `h2/session.hype:534`: a second GOAWAY names a higher stream than the first, which [RFC 9113, 6.8](https://www.rfc-editor.org/rfc/rfc9113#section-6.8) forbids, and a test demands it.
 - [ ] **read** `headers.hype:217`: what `connection` names stays in the headers, and nobody can tell which it was. Take it out as the head is read, in requests, answers and trailers of HTTP/1.1.
-- [ ] **read** `h2/session.hype:785`: frames that carry nothing are counted over hours and not in a row. **read** `h2/session.hype:892`: 431, 501 and 417 have no `date`.
 - [ ] **open** `pool.hype:128`: a hundred requests at once to a server that takes ten may fail, as the pool counts on 100 until the server's settings came. Try it in `mux_test`, and end the trial of a new connection by the settings.
 - [ ] `pool.hype:189`: the connection that makes room is the oldest made, not the one longest unused. Take the lowest `heard_at`.
 - [ ] `pool.hype:332`: each answer asks every waiting request, and each goes through 100 connections. Measure 1,000 that wait over 100 connections in a `World`; if the time of a request grows with them, count the free ones.
-- [ ] `message.hype`: `ReplyHead.shape(method)` says what an answer has, and one function whom a request is for, for both versions. The connection holds `Stop` and `ServerLimits`, which now go through four types that ignore them.
+- [ ] The connection holds `Stop` and `ServerLimits`, which now go through four types that ignore them.
 - [ ] Four loops pass over the rest of a body, and become `Reader.skip`. `syntax.hype:115` writes `parse_digits` of `core` again.
-- [ ] `h2/stream.hype:208`: `Stream.count` has no caller. A quiet connection keeps 165 KB of buffers: let go of them once all is written.
-- [ ] Tests: a `content-length` in the property of the window; `session_test` "in whatever pieces" gives the bytes whole; `server_test.hype:485` counts the answers; secrets dropped for another port and scheme; the listener's errors.
+- [ ] Tests: `server_test.hype:485` counts the answers; secrets dropped for another port and scheme; the listener's errors.
 
 ## Batch 3: `compress`
 
