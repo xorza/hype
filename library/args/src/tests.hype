@@ -11,7 +11,7 @@ use flaw.{flaw_of_fields, flaw_of_variants}
 use page.Page
 use std.env.{ArgsError, Env, VarError}
 use std.out.Out
-use std.terminal.{Size, Stream, Terminal}
+use std.terminal.{Size, StandardStream, Terminal}
 use std.terminal.colors.Colors
 use std.terminal.paint.Paint
 use stop.Stop
@@ -477,11 +477,11 @@ fn printed(bytes: &[u8]) -> &Str {
 
 /// Of `columns`, with color, or none where they are 0.
 impl Terminal for World {
-    fn size(self: &Self, _stream: Stream) -> Option<Size> {
+    fn size(self: &Self, _stream: StandardStream) -> Option<Size> {
         (self.columns > 0).then(|| Size(columns: self.columns, rows: 1))
     }
 
-    fn colors(self: &Self, _stream: Stream) -> Colors {
+    fn colors(self: &Self, _stream: StandardStream) -> Colors {
         if self.columns > 0 { Colors.Sixteen } else { Colors.Plain }
     }
 }

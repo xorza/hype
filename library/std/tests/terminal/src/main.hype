@@ -10,7 +10,7 @@ use std.fs.{File, Fs}
 use std.out.Out
 use std.signals.Signals
 use std.tasks.{Tasks, TimedOut}
-use std.terminal.{Stream, Terminal}
+use std.terminal.{StandardStream, Terminal}
 use std.terminal.event.Event
 use std.terminal.screen.{Screen, ScreenOptions, Screens}
 
@@ -35,7 +35,7 @@ async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Re
     }
     let file = File.open{Fs}(&asked.file, .Append)?
     defer file.move().close{Fs}()
-    for stream in &[Stream.Output, .Error] {
+    for stream in &[StandardStream.Output, .Error] {
         match Terminal.size(*stream) {
             Some(size) => say(heap, &file, &"${size.columns} columns, ${size.rows} rows"),
             None => say(heap, &file, &"no size"),

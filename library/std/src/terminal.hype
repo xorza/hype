@@ -6,30 +6,30 @@ use terminal.paint.Paint
 /// The terminal of the program's streams.
 export effect Terminal {
     /// The size of what `stream` is shown in, or `None` where that is no terminal, or one that does not say.
-    export fn size(self: &Self, stream: Stream) -> Option<Size>
+    export fn size(self: &Self, stream: StandardStream) -> Option<Size>
 
     /// The colors that `stream` shows: none where it is no terminal, where `TERM` is `dumb` or not set, or where
     /// [`NO_COLOR`](https://no-color.org/) is set, and also with no terminal where
     /// [`FORCE_COLOR`](https://force-color.org/) is, both to anything but nothing. `COLORTERM` and `TERM` tell which.
-    export fn colors(self: &Self, stream: Stream) -> Colors
+    export fn colors(self: &Self, stream: StandardStream) -> Colors
 }
 
 impl Terminal {
     /// What paints for `stream`: `Out.print("${paint.of(&"error", Style(color: Color.Red))}: no such file")`.
-    export fn paint{Terminal}(stream: Stream) -> Paint {
+    export fn paint{Terminal}(stream: StandardStream) -> Paint {
         Paint(colors: Terminal.colors(stream))
     }
 }
 
 /// One of the two that `Out` writes to.
 @derive(Copy, Eq)
-export enum Stream { Output, Error }
+export enum StandardStream { Output, Error }
 
 /// In cells, of which most characters take one.
 @derive(Copy, Eq, Show)
 export struct Size { export columns: usize, export rows: usize }
 
-impl Stream {
+impl StandardStream {
     pub fn number(self: Self) -> i32 {
         match self {
             .Output => 1,

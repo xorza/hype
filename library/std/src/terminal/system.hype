@@ -3,18 +3,18 @@
 use env.Env
 use env.system.SystemEnv
 use platform.terminal
-use terminal.{Size, Stream, Terminal}
+use terminal.{Size, StandardStream, Terminal}
 use terminal.colors.{Colors, UNTOLD}
 
 pub struct SystemTerminal { }
 
 @default
 impl Terminal for SystemTerminal {
-    fn size(self: &Self, stream: Stream) -> Option<Size> {
+    fn size(self: &Self, stream: StandardStream) -> Option<Size> {
         unsafe { terminal.terminal_size(stream.number()) }
     }
 
-    fn colors(self: &Self, stream: Stream) -> Colors {
+    fn colors(self: &Self, stream: StandardStream) -> Colors {
         with Env = SystemEnv() {
             Colors.of(unsafe { terminal.has_sequences(stream.number()) }, UNTOLD)
         }
