@@ -1,0 +1,37 @@
+//- package.hon
+Package(
+    name: "corpus.large_to_c",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
+//- src/main.hype
+// A struct of 256 KiB that a function of C is given by value, in 32768 parts where the system has it on the
+// stack. A compiler that looks at each of them for each of them is at it for seconds.
+use core.marker.Copy
+use std.out.Out
+
+@layout(c)
+@derive(Copy)
+struct Large { of: Array<u64, 32768> }
+
+extern fn ends(mut large: Large, more: u64) -> u64 {
+    let sum = large.of[0] * 100 + large.of[32767] * 10 + more
+    large.of[0] = 9
+    large.of[32767] = 9
+    sum + large.of[0]
+}
+
+@cold
+unsafe fn call(f: extern fn(Large, u64) -> u64, large: &Large) -> u64 {
+    unsafe { f(*large, 3) }
+}
+
+fn main{Out}() {
+    mut large = Large(of: Array.filled(1))
+    large.of[32767] = 2
+    // 100 + 20 + 3 + 9
+    Out.print(unsafe { call(ends, &large) })
+    // The callee wrote to a copy.
+    Out.print(large.of[0] + large.of[32767])
+}

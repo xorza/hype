@@ -123,7 +123,7 @@ impl Arrivals {
             if here != State.Gone && to + 1 < count {
                 self.list.push(Arrival(block: BlockId.new(to + 1), cell:, state: State.Gone))
             }
-            for MarkAt(block:, ..) in cells.marks(id) {
+            for MarkAt(block:, ..) in cells.told_by(cell) {
                 self.at_end[block.index()] = None
             }
         }
@@ -143,21 +143,15 @@ impl Arrivals {
         cells: &Cells,
         cell: Id<Cell>,
     ) -> Option<BlockId> {
-        let Cell(variable:, bytes:, ..) = cells.list[cell]
-        let marks = cells.marks(variable)
         mut first: Option<BlockId> = None
         mut is_only = true
-        for nth in 0..marks.len() {
-            let MarkAt(block:, mark:) = marks[nth]
-            if cells.of_mark[mark] == Some(cell) {
-                self.at_end[block.index()] = Some(state_of(function, mark))
-            } else if function.marks[mark].bytes.common(bytes) is Some(_) {
-                self.at_end[block.index()] = Some(State.Gone)
-            } else {
-                continue
-            }
-            is_only = is_only && (first is None || first == Some(block))
-            first = Some(block)
+        for MarkAt(block:, mark:) in cells.told_by(cell) {
+            let is_own = cells.of_mark[*mark] == Some(cell)
+            self.at_end[block.index()] = Some(
+                if is_own { state_of(function, *mark) } else { State.Gone },
+            )
+            is_only = is_only && (first is None || first == Some(*block))
+            first = Some(*block)
         }
         if is_only { first } else { None }
     }

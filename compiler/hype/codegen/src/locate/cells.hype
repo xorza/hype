@@ -19,9 +19,16 @@ local struct Cells {
     pub of_mark: Vec<Option<Id<Cell>>>,
     /// Those of each variable.
     marks: Groups<MarkAt>,
-    /// A buffer for the bytes of one variable's.
-    bytes: Vec<Bytes>,
+    /// The other cells of its variable that each has bytes in common with.
+    sharing: Groups<Id<Cell>>,
+    /// The marks that tell of a byte of each cell.
+    told_by: Groups<MarkAt>,
+    /// A buffer for one variable's marks in the order of their bytes.
+    by_bytes: Vec<MarkOf>,
 }
+
+@derive(Copy)
+struct MarkOf { bytes: Bytes, mark: usize }
 
 @derive(Copy)
 local struct Cell { pub variable: Id<Variable>, pub bytes: Bytes, pub has_marks: bool }
@@ -36,7 +43,9 @@ impl Cells {
             of_variable: Vec.new(heap),
             of_mark: Vec.new(heap),
             marks: Groups.new(heap),
-            bytes: Vec.new(heap),
+            sharing: Groups.new(heap),
+            told_by: Groups.new(heap),
+            by_bytes: Vec.new(heap),
         )
     }
 
@@ -60,26 +69,29 @@ impl Cells {
                 continue
             }
             let variable = function.variables[id]
-            self.bytes.clear()
+            self.by_bytes.clear()
             for MarkAt(mark:, ..) in self.marks.of(id.index()) {
-                let bytes = function.marks[*mark].bytes
-                if !self.bytes.contains(&bytes) {
-                    self.bytes.push(bytes)
-                }
+                self.by_bytes.push(MarkOf(bytes: function.marks[*mark].bytes, mark: *mark))
             }
-            self.bytes.as_mut_slice().sort_by(|a, b| {
-                match a.offset.cmp(&b.offset) {
-                    .Equal => b.size.cmp(&a.size),
+            self.by_bytes.as_mut_slice().sort_by(|a, b| {
+                match a.bytes.offset.cmp(&b.bytes.offset) {
+                    .Equal => b.bytes.size.cmp(&a.bytes.size),
                     order => order,
                 }
             })
             mut past = 0_u64
-            for bytes in &self.bytes {
+            mut last: Option<Id<Cell>> = None
+            for MarkOf(bytes:, mark:) in &self.by_bytes {
+                if last is Some(cell) && self.list[cell].bytes == *bytes {
+                    self.of_mark[*mark] = last
+                    continue
+                }
                 if past < bytes.offset {
                     let left = Bytes(offset: past, size: bytes.offset - past)
                     self.list.push(Cell(variable: id, bytes: left, has_marks: false)).drop()
                 }
-                self.list.push(Cell(variable: id, bytes: *bytes, has_marks: true)).drop()
+                last = Some(self.list.push(Cell(variable: id, bytes: *bytes, has_marks: true)))
+                self.of_mark[*mark] = last
                 past = max(past, bytes.end())
             }
             let size = variable.told()
@@ -87,20 +99,61 @@ impl Cells {
                 let left = Bytes(offset: past, size: size - past)
                 self.list.push(Cell(variable: id, bytes: left, has_marks: false)).drop()
             }
-            let cells = Run.new(first, self.list.len())
-            self.of_variable.push(cells)
-            for MarkAt(mark:, ..) in self.marks.of(id.index()) {
-                let bytes = function.marks[*mark].bytes
-                self.of_mark[*mark] = Ids.of(cells).find(|cell| {
-                    self.list[*cell].has_marks && self.list[*cell].bytes == bytes
-                })
-            }
+            self.of_variable.push(Run.new(first, self.list.len()))
         }
+        self.find_shared()
+    }
+
+    /// Finds which cells and marks have bytes in common.
+    fn find_shared(self: &mut Self) {
+        let list = &self.list
+        let of_variable = &self.of_variable
+        self.sharing.fill(list.len(), Id.new(0), |give| {
+            for cells in of_variable {
+                for cell in Ids.of(*cells) {
+                    let bytes = list[cell].bytes
+                    // Those after it start no earlier.
+                    for other in Ids.of(Run.new(cell.index() + 1, cells.end())) {
+                        if list[other].bytes.offset >= bytes.end() {
+                            break
+                        }
+                        if list[other].bytes.common(bytes) is Some(_) {
+                            give(cell.index(), other)
+                            give(other.index(), cell)
+                        }
+                    }
+                }
+            }
+        })
+        let marks = &self.marks
+        let of_mark = &self.of_mark
+        let sharing = &self.sharing
+        self.told_by.fill(list.len(), MarkAt(block: ENTRY, mark: 0), |give| {
+            for variable in 0..marks.count() {
+                for at in marks.of(variable) {
+                    let cell = of_mark[at.mark] else { continue }
+                    give(cell.index(), *at)
+                    for other in sharing.of(cell.index()) {
+                        give(other.index(), *at)
+                    }
+                }
+            }
+        })
     }
 
     /// Those of a variable, by their bytes, and none for one of no code.
     pub fn of(self: &Self, variable: Id<Variable>) -> Ids<Cell> {
         Ids.of(self.of_variable[variable.index()])
+    }
+
+    /// The others that a cell has bytes in common with.
+    pub fn sharing(self: &Self, cell: Id<Cell>) -> &[Id<Cell>] {
+        self.sharing.of(cell.index())
+    }
+
+    /// The marks that tell of a byte of a cell, in the blocks' order.
+    pub fn told_by(self: &Self, cell: Id<Cell>) -> &[MarkAt] {
+        self.told_by.of(cell.index())
     }
 
     /// The marks of a variable, in the blocks' order.

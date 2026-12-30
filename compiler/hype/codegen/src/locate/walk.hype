@@ -296,13 +296,10 @@ impl Walking {
                 return nth
             }
             let cell = self.cells.of_mark[nth] else { continue }
-            let Cell(variable:, bytes:, ..) = self.cells.list[cell]
-            for other in self.cells.of(variable) {
-                if other != cell &&
-                        self.by.now[other].state != State.Gone &&
-                        self.cells.list[other].bytes.common(bytes) is Some(_) {
-                    self.set_state(other, State.Gone)
-                    self.refresh(other, at)
+            for other in self.cells.sharing(cell) {
+                if self.by.now[*other].state != State.Gone {
+                    self.set_state(*other, State.Gone)
+                    self.refresh(*other, at)
                 }
             }
             self.set_state(cell, state_of(known.function, nth))
