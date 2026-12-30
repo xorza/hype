@@ -1,0 +1,5 @@
+// Packs and unpacks with `hype.compress` what each line of its input asks, for `library/compress/tests/compare.py`.
+Package(
+    name: "tests.compress",
+    dependencies: (std: Workspace, compress: Workspace),
+)

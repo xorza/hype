@@ -1,0 +1,73 @@
+//! Answers each line of the input with one of the output. A line is `pack` or `unpack`, a format, an effort and bytes in
+//! base 16, `-` for none. An answer is such bytes, or `error` where what was given is broken.
+
+use compress.{deflate, zstd}
+use compress.effort.Effort
+use core.alloc.Heap
+use core.io_error.IoError
+use core.iter.Iterator
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use std.hex
+use std.input.In
+use std.out.Out
+
+/// More than any that is asked has.
+comptime BYTES_MAX = 67_108_864_usize
+
+/// Zstandard, or Deflate as one of its formats.
+enum Format { Zstd, Deflate(format: deflate.Format) }
+
+fn main{In, Out}(heap: Heap) -> Result<(), IoError> {
+    let input = In.read_text(heap)?
+    mut output = String.new(heap)
+    for line in input.as_str().lines() {
+        match answer(heap, line) {
+            Some(bytes) if bytes.is_empty() => output.append("-"),
+            Some(bytes) => output.append("${hex.of(bytes.as_slice())}"),
+            None => output.append("error"),
+        }
+        output.append("\n")
+    }
+    Out.write(output.as_str().as_bytes())
+}
+
+fn answer(heap: Heap, line: &Str) -> Option<Vec<u8>> {
+    mut words = line.split(" ")
+    let operation = words.next()?
+    let format = match words.next()? {
+        "zstd" => Format.Zstd,
+        "raw" => Format.Deflate(deflate.Format.Raw),
+        "zlib" => Format.Deflate(deflate.Format.Zlib),
+        "gzip" => Format.Deflate(deflate.Format.Gzip),
+        _ => panic("no such format"),
+    }
+    let effort = match words.next()? {
+        "fast" => Effort.Fast,
+        "default" => Effort.Default,
+        "best" => Effort.Best,
+        _ => panic("no such effort"),
+    }
+    let bytes = match words.next()? {
+        "-" => Vec.new(heap),
+        text => hex.read(heap, text) catch _ { panic("bytes were to be there") },
+    }
+    match operation {
+        "pack" => Some(match format {
+            .Zstd => zstd.pack(heap, bytes.as_slice(), effort),
+            .Deflate(format) => format.pack(heap, bytes.as_slice(), effort),
+        }),
+        "unpack" => {
+            let unpacked = match format {
+                .Zstd => zstd.unpack(heap, bytes.as_slice(), BYTES_MAX),
+                .Deflate(format) => format.unpack(heap, bytes.as_slice(), BYTES_MAX),
+            }
+            match unpacked.move() {
+                Ok(text) => Some(text.move()),
+                Err(_) => None,
+            }
+        },
+        _ => panic("no such operation"),
+    }
+}

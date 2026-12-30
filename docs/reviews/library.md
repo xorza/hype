@@ -369,13 +369,7 @@ The batches up to 12 mend what is wrong and build the insides. They are part of 
 batch 1 of the [C compiler's review](bootstrap-c.md), whose rule on what outlives what holds for the library too. Each stands alone but for what it names. Those from 13 on change
 what a program names, and come with batch 9 of `simplify.md`. A test comes with each bug: the input is in the item.
 
-## Batch 3: `compress`
-
-- [ ] `tests/compare.py`: what this package packs is read by `zlib` and `libzstd`, in CI. Only its own reader does so today.
-
 ## Batch 4: `archive`
-
-After batch 3.
 
 - [ ] **run** `extract/tree.hype:165`: a folder whose name starts outside ASCII ends the program. Walk the names between the `/`.
 - [ ] **run** `zip/listed.hype:144`: a stored file whose sizes stand behind it can hide another, which `bsdtar` lists from a pipe and `unzip -l` does not. Refuse one that holds such a mark that fits, as front and back must show the same files.

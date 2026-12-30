@@ -21,6 +21,7 @@ Workspace(
         tls_compare: "library/tls/tests/compare/ours",
         http_client: "library/http/tests/connect/client",
         http_server: "library/http/tests/connect/server",
+        compress_compare: "library/compress/tests/compare/ours",
         core_elementary: "library/core/tests/elementary",
         platform_layouts: "library/platform/tests/layouts",
         std_terminal: "library/std/tests/terminal",

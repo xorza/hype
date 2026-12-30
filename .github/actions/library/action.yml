@@ -101,6 +101,7 @@ runs:
         if [ "$RUNNER_OS" = Linux ]; then
           script crypto/tests/compare.py crypto --rounds 2000
           script crypto/tests/timing.py crypto
+          script compress/tests/compare.py compress --rounds 2000
           script tls/tests/compare.py tls --rounds 60000
           script tls/tests/bogo.py tls
           script tls/tests/timing.py tls
