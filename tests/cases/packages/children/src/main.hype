@@ -121,8 +121,8 @@ fn run{Processes}(
 /// Reads a child to its end, `room` bytes at a time at most.
 fn read{Processes}(heap: Heap, child: Child, room: usize) -> Result<Given, IoError> {
     mut child = child.move()
-    mut output = Vec.new(heap)
-    mut error = Vec.new(heap)
+    mut output = Vec<u8>.new(heap)
+    mut error = Vec<u8>.new(heap)
     mut room = Vec.filled(heap, room, 0_u8)
     loop {
         match child.read{Processes}(room.as_mut_slice(), None) {

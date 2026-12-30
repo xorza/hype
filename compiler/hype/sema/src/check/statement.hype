@@ -7,12 +7,13 @@ use check.expect.{Expect, Names}
 use check.fallible.fallible
 use check.fit.fits
 use check.flow.LoopFrame
-use check.literal.{marks, settle, usize_constant}
+use check.literal.{Marks, marks, settle, usize_constant}
 use check.matched.Matched
 use check.pattern.{
     Bound, BoundIn, Part, bound_by, names_variant, pattern_beside, pattern_top, push_pat, rest_of,
     scrutinee,
 }
+use check.pending.note_open
 use check.place.place
 use check.resolved.resolved
 use check.unrolled_list.{ListWork, UnrolledList}
@@ -101,7 +102,7 @@ local fn block(
 ) -> ExprId {
     let scope = checker.names.scope.locals_mark()
     let mark = checker.walk.stack.len()
-    mut value = None
+    mut value: Option<ExprId> = None
     for nth in 0..statements.len() {
         let node_of = checker.names.nth(statements, nth)
         let is_statement = checker.names.node(node_of) is .Let(..) | .ComptimeLet(..) | .Defer(..)
@@ -125,7 +126,7 @@ local fn block(
 fn statement(checker: &mut Checker, node: NodeId) -> ExprId {
     let marks = marks(checker)
     let statement = match checker.names.node(node) {
-        .Let(pattern:, ty:, value:) => let_(checker, pattern, ty, value, node),
+        .Let(pattern:, ty:, value:) => let_(checker, pattern, ty, value, marks, node),
         .Defer(value) => defer_(checker, value, node),
         .ComptimeLet(..) => comptime_let(checker, node),
         _ => checker.expr(node, Expect.Discard),
@@ -135,12 +136,13 @@ fn statement(checker: &mut Checker, node: NodeId) -> ExprId {
 }
 
 /// `let pattern = value`. A name alone takes the value as any place does; a pattern
-/// reads a place, and takes a value apart.
+/// reads a place, and takes a value apart. The numbers since `marks` have their types before the name does.
 fn let_(
     checker: &mut Checker,
     pattern: NodeId,
     ty: Option<NodeId>,
     value: NodeId,
+    marks: Marks,
     node: NodeId,
 ) -> ExprId {
     let stated = ty.map(|ty| types.ty(&mut checker.names, ty, Audience.Module))
@@ -165,13 +167,16 @@ fn let_(
                 return let_apart(checker, pattern, value, checker.error, node)
             }
             let value = place(checker, value, expect)
+            settle(checker, marks)
             let ty = stated else checker.body.hir.tys[value]
             return let_apart(checker, pattern, value, ty, node)
         },
     }
     let value = checker.expr(value, expect)
+    settle(checker, marks)
     let ty = stated else checker.body.hir.tys[value]
     let binding = checker.declare(name, ty, mutability)
+    note_open(checker, binding)
     let pat = push_pat(checker, Pat.Binding(binding), ty, pattern)
     checker.push(Expr.Let(pat:, value:), checker.unit, node)
 }
@@ -259,8 +264,8 @@ local fn match_(
     node: NodeId,
     expect: Expect,
 ) -> ExprId {
-    mut values: Vec<ExprId> = Vec.new(checker.heap)
-    mut tys: Vec<TyId> = Vec.new(checker.heap)
+    mut values = Vec<ExprId>.new(checker.heap)
+    mut tys = Vec<TyId>.new(checker.heap)
     for nth in 0..scrutinees.len() {
         let scrutinee = place(checker, checker.names.nth(scrutinees, nth), Expect.Anything)
         values.push(scrutinee)
@@ -280,7 +285,7 @@ local fn match_(
     run.is_known = list.is_whole
     list.check(checker, &mut run)
     let Arms(given:, looped:, is_known:, ..) = run.move()
-    mut pats: Vec<PatId> = Vec.new(checker.heap)
+    mut pats = Vec<PatId>.new(checker.heap)
     for nth in 0..values.len() {
         pats.clear()
         for arm in &checker.walk.arms[mark..] {
@@ -495,7 +500,7 @@ fn is_(
     let variants = checker.body.loop_variants
     let pat = pattern_top(checker, pattern, Part.given(of_ty))
     let is_of_loop = checker.body.loop_variants > variants
-    mut bound: Vec<Bound> = Vec.new(checker.heap)
+    mut bound = Vec<Bound>.new(checker.heap)
     if names == Names.Unread {
         bound_by(checker, pat, BoundIn.Any, &mut bound)
     }

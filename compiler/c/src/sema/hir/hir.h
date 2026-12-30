@@ -231,8 +231,6 @@ struct Function {
     bool waits;
     // Of a closure, whether what takes it calls it again, so that it gives nothing it holds away.
     bool called_again;
-    // Of a closure that is lent its captures: whether what it gives away of them may be no copy.
-    bool open_env;
     // Of a closure whose place states a wrong type for what it returns.
     bool misread_result;
     // Of a closure, whether it is told that its own type is wrong: by that of a parameter, or as

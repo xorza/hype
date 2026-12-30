@@ -31,7 +31,7 @@ fn given(b: Box<It, Arena<Heap>>) { let c: Box<dyn Told> = b.move() }
 fn of_one(b: Box<It>) { take(b) }
 
 fn stated_after() {
-    let none = None
+    let none: Option<Heap> = None
     let b = held(none)
     let c: Box<dyn Told> = b.move()
     let x: Option<Arena<Heap>> = none

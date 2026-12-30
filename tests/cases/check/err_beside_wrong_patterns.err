@@ -25,18 +25,15 @@ src/main.hype:21:44: error: a pattern binds `Point` to any value: a variant is `
 src/main.hype:21:44: error: nothing can read `Point` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
     point is Mark || n is Mark || point is Point
                                            ^^^^^
-src/main.hype:25:9: error: expected an integer, found `bool`
-    let true = if flag { 1 } else { 0 }
+src/main.hype:25:9: error: expected `u8`, found `bool`
+    let true = if flag { 1_u8 } else { 0 }
         ^^^^
-src/main.hype:26:9: error: expected an integer, found `&Str`
-    let "one" = 1
+src/main.hype:26:9: error: expected `u8`, found `&Str`
+    let "one" = 1_u8
         ^^^^^
-src/main.hype:28:9: error: expected an integer, found `Option<_>`
-    let None = 1
+src/main.hype:28:9: error: expected `u8`, found `Option<_>`
+    let None = 1_u8
         ^^^^
-src/main.hype:28:16: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
-    let None = 1
-               ^
 src/main.hype:29:40: error: expected an integer, found `bool`
     match (if flag { 1 } else { 0 }) { true => { }, _ => { } }
                                        ^^^^

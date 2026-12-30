@@ -133,7 +133,7 @@ fn text(heap: Heap, text: &Str) -> String {
 }
 
 fn library{Out}(heap: Heap) {
-    mut items = Vec.new(heap)
+    mut items = Vec<Item>.new(heap)
     items.push(Item(x: 3, name: text(heap, "a")))
     items.push(Item(x: 5, name: text(heap, "b")))
     items[0].x -= items[1].x
@@ -157,7 +157,7 @@ fn library{Out}(heap: Heap) {
     }
     Out.print("${items[0].x}").drop()
 
-    mut grid = Vec.new(heap)
+    mut grid = Vec<Vec<i64>>.new(heap)
     grid.push(Vec.from_slice(heap, &[1_i64, 2, 3]))
     grid.push(Vec.from_slice(heap, &[4_i64, 5]))
     grid[0][grid[0].len() - 1] = grid[1][1]
@@ -166,13 +166,13 @@ fn library{Out}(heap: Heap) {
     // 1 - 1, 5 + 5 * 4
     Out.print("${grid[0][2]} ${grid[1][1]}").drop()
 
-    mut pairs = Vec.new(heap)
+    mut pairs = Vec<Pair>.new(heap)
     pairs.push(Pair(a: 1, b: 2))
     pairs[0] += pairs[0].b
     // 1 + 2, 2 - 2
     Out.print("${pairs[0].a} ${pairs[0].b}").drop()
 
-    mut slots = SlotMap.new(heap)
+    mut slots = SlotMap<i64>.new(heap)
     let first = slots.add(7_i64)
     let second = slots.add(8_i64)
     slots[first] *= slots[second]

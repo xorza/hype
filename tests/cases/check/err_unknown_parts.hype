@@ -23,9 +23,9 @@ fn tried<T: Fails>(from: &T) -> Result<i32, T.Error> {
     fail from.fails()
 }
 
-/// What `tried` fails with is asked once the type of `v` is known, by a later line.
+/// What `tried` fails with is a type of `v`'s own.
 fn converted(heap: Heap) -> Result<i32, Big> {
-    mut v = Vec.new(heap)
+    mut v = Vec<u8>.new(heap)
     let x = tried(&v)?
     v.push(1_u8)
     x

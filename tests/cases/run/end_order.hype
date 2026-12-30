@@ -125,7 +125,7 @@ fn told_by(f: &fn(*mut i32)) -> i32 {
 fn main() -> u8 {
     mut broken = 0_u8
     for (rule:, told:, right:) in &[
-        (rule: 1, told: told_by(|told| hidden(told)), right: 123),
+        (rule: 1_u8, told: told_by(|told| hidden(told)), right: 123_i32),
         (rule: 2, told: told_by(|told| last(told).drop()), right: 123),
         (rule: 4, told: told_by(|told| both(told)), right: 123),
         (rule: 8, told: told_by(|told| either(told)), right: 123),

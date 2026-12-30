@@ -1,13 +1,10 @@
-//! What of a body waits for its end, when the types in it are known: what is asked again, and what is held to what.
+//! What of a body waits for its end, when the types in it are known: what is compared again, and what is held to what.
 
 use check.Checker
 use check.call.check_variadic
-use check.captures.settle_env
-use check.closure.{env_refusal, refuse_fn_of_closure, settle_called, settle_closures}
+use check.closure.{refuse_fn_of_closure, settle_closures}
 use check.comptime_value.settle_constant
-use check.expect.{Expect, Reach, Use}
-use check.fallible.{converted_by_from, fallible, wrapped_in}
-use check.fit.{fits, held_to, is_open, refusal}
+use check.fit.{fits, holds_var, is_open}
 use check.generic_args.{forget_args, forget_ty}
 use check.literal.{Marks, settle}
 use check.matched.{Matched, settle_matched}
@@ -15,7 +12,7 @@ use check.resolved.{resolved, resolved_args}
 use check.traits.{bound_unmet, goal_of, hides_other, infer_stated}
 use check.written_names.note_bindings
 use core.mem.replace
-use hir.{Env, Expr, ExprId}
+use hir.{BindingId, Expr, ExprId}
 use program.def.DefId
 use program.error.SemaError
 use program.error.check_error.CheckError
@@ -36,6 +33,11 @@ use types.vtable.dyn_trait_ref
 
 /// What the body being checked has put off so far.
 pub struct Pending {
+    /// The names whose types nothing before their first use states, each an error.
+    pub open_names: Vec<BindingId>,
+    /// The parameters of the closures of the statements being checked: what stands beside a closure may state
+    /// the types of its own.
+    pub open_params: Vec<BindingId>,
     /// The `let`s with a pattern, the `match`es and the patterns of `is` of the body,
     /// held to what they match once every literal has its value.
     pub matched: Vec<Matched>,
@@ -44,10 +46,8 @@ pub struct Pending {
     /// The type arguments of the body that a parameter's marks are asked of once each is
     /// known: each inferred one, and one a method takes from its receiver.
     pub held: Vec<MarkedArg>,
-    /// What was asked of a type of the body that a later statement may state.
-    pub asked: Vec<PutOffQuestion>,
-    /// The closures of which it is asked how each is given its captures.
-    pub open_envs: Vec<OpenEnv>,
+    /// The moves of a value whose type is not known yet, each a copy where that is copied.
+    pub open_moves: Vec<ExprId>,
     /// The types taken as one that an argument not known yet decides.
     pub put_off: Vec<PutOff>,
     /// The bounds of the body's calls.
@@ -61,11 +61,12 @@ pub struct Pending {
 impl Pending {
     pub fn new(heap: Heap) -> Self {
         Pending(
+            open_names: Vec.new(heap),
+            open_params: Vec.new(heap),
             matched: Vec.new(heap),
             inferred: Vec.new(heap),
             held: Vec.new(heap),
-            asked: Vec.new(heap),
-            open_envs: Vec.new(heap),
+            open_moves: Vec.new(heap),
             put_off: Vec.new(heap),
             obligations: Vec.new(heap),
             crossings: Vec.new(heap),
@@ -79,43 +80,10 @@ impl Pending {
 @derive(Copy)
 pub struct Inferred { pub def: DefId, pub args: ArgsId, pub node: NodeId }
 
-/// What was done with a value whose type, `ty`, had an argument no statement before it states,
-/// taken to be allowed: asked again once the body's types are known.
-@derive(Copy)
-pub struct PutOffQuestion { pub ty: TyId, pub at: Location, pub what: Question }
-
-/// The closure at a position in the body whose env hangs on `moves`, of which each may turn out to be a copy.
-pub struct OpenEnv { pub closure: usize, pub moves: Vec<ExprId> }
-
 /// Two types taken as one at `at`, of which one is or holds an associated type of an argument that no
 /// statement before states: compared again once the body's types are known.
 @derive(Copy, Eq)
 pub struct PutOff { pub found: TyId, pub expected: TyId, pub at: Location }
-
-/// What a type is asked where a value of it is used.
-@derive(Copy, Eq)
-pub enum Question {
-    Allowed(value: Use),
-    /// Whether the place this expression moves is copied: the move is the place then.
-    Moved(value: ExprId),
-    /// Whether it is no value, as a statement's is.
-    Discarded,
-    /// Whether this value, which the function returns, is wrapped in the `Some` or the `Ok` of what
-    /// it returns: `into`, taken to be it, is what is returned.
-    Returned(value: ExprId, into: ExprId),
-    /// Whether this error, which a `?` of the body returns, is of the type of the function's: where
-    /// it is not, `into`, taken to be it, is what `From.from` makes of it.
-    Converted(error: ExprId, into: ExprId),
-    /// How the closure at `closure` is given its captures: by value where a move of its [`OpenEnv`]
-    /// stays one, and else as its `env` says. Asked after each of those moves, and before what is asked
-    /// of its uses.
-    Env(closure: usize),
-    /// Whether that closure is one that is given its captures as `env` says.
-    EnvTaken(closure: usize, env: Env),
-    /// Whether that closure, which a call finds in `place`, is given away as `moved` or lent: `into`, taken
-    /// to be the one, is what is called. `held` is how a place is reached that nothing may be moved out of.
-    EnvUsed(closure: usize, place: ExprId, moved: ExprId, held: Option<Reach>, into: ExprId),
-}
 
 /// A bound of a function called, the `bound` of the program's `predicates`, which its
 /// arguments `args` at `node` are held to once the body's types are known.
@@ -136,11 +104,12 @@ pub struct Hiding { pub ty: TyId, pub dyn_ty: DynTy, pub node: NodeId }
 /// binding's and pattern's, and what is read of each type found.
 local fn settle_body(checker: &mut Checker) {
     // What the body's value holds is the last statement there is.
-    settle(checker, Marks(literals: 0, negations: 0))
+    settle(checker, Marks(literals: 0, negations: 0, params: 0))
     settle_put_off(checker)
     settle_inferred(checker)
     settle_put_off(checker)
-    settle_asked(checker)
+    tell_open_names(checker)
+    settle_moves(checker)
     assert(checker.body.pending.put_off.is_empty())
     for expr in checker.body.hir.exprs.ids() {
         let ty = settled(checker, checker.body.hir.tys[expr])
@@ -217,12 +186,67 @@ fn settled_args(checker: &mut Checker, args: ArgsId) -> Result<ArgsId, Reported>
     args
 }
 
-/// Notes what was asked of `ty` at `at` and taken to be so, to be asked again at the
-/// body's end, where an argument in it is not known yet.
-local fn ask(checker: &mut Checker, ty: TyId, at: Location, what: Question) {
-    if is_open(checker, ty) {
-        checker.body.pending.asked.push(PutOffQuestion(ty:, at:, what:))
+/// Notes that the name `binding`, which is declared here, is of a type not known yet, where it is. One that is made
+/// of a name noted before is told of by that one.
+local fn note_open(checker: &mut Checker, binding: BindingId) {
+    let ty = resolved(checker, checker.body.hir.bindings[binding].ty)
+    if checker.names.program.types.facts(ty).holds_infer && !is_noted(checker, ty) {
+        checker.body.pending.open_names.push(binding)
     }
+}
+
+/// Whether each type that `ty` waits for is one that a name noted before waits for.
+fn is_noted(checker: &mut Checker, ty: TyId) -> bool {
+    mut is_noted = false
+    mut from = 0_usize
+    while checker.body.infer.next_free(from) is Some(own) {
+        from = own + 1
+        if !holds_var(checker, ty, |var| var.index == own) {
+            continue
+        }
+        is_noted = false
+        for nth in 0..checker.body.pending.open_names.len() {
+            let other = checker.body.pending.open_names[nth]
+            let other = checker.body.hir.bindings[other].ty
+            if holds_var(checker, other, |var| var.index == own) {
+                is_noted = true
+                break
+            }
+        }
+        if !is_noted {
+            return false
+        }
+    }
+    is_noted
+}
+
+/// Tells of each name of the body whose type only a later line states. One that none does is told of where it is made.
+fn tell_open_names(checker: &mut Checker) {
+    for nth in 0..checker.body.pending.open_names.len() {
+        let binding = checker.body.pending.open_names[nth]
+        let ty = resolved(checker, checker.body.hir.bindings[binding].ty)
+        let facts = checker.names.program.types.facts(ty)
+        if !facts.holds_infer && !facts.holds_error {
+            let name = checker.body.hir.bindings[binding].name
+            let at = checker.names.at_token(checker.body.hir.binding_tokens[binding.index()])
+            checker.names.error(SemaError.Check(CheckError.NameWithoutType(name:, ty:, at:))).drop()
+        }
+    }
+    checker.body.pending.open_names.clear()
+}
+
+/// Whether `ty` is known where a value of it is used at `at`, which is reported where it is not. A name of no
+/// known type is reported where it is declared, and what is made of it is not.
+local fn is_known_there(checker: &mut Checker, ty: TyId, at: Location) -> bool {
+    if !is_open(checker, ty) {
+        return true
+    }
+    if checker.body.pending.open_names.is_empty() {
+        checker.names.error(SemaError.Check(CheckError.TypeNotKnown(at))).drop()
+        forget_ty(checker, ty)
+        return false
+    }
+    true
 }
 
 /// Compares again the types put off, for as long as one tells more of another. One that
@@ -275,72 +299,19 @@ local fn settle_wrong(checker: &mut Checker) {
     checker.body.pending.put_off.truncate(count)
 }
 
-/// Asks each question of the body again, of the types as they are known now.
-local fn settle_asked(checker: &mut Checker) {
-    for nth in 0..checker.body.pending.asked.len() {
-        let PutOffQuestion(ty:, at:, what:) = checker.body.pending.asked[nth]
+/// Makes a copy of each move of the body whose type is copied, as it is known now.
+fn settle_moves(checker: &mut Checker) {
+    for nth in 0..checker.body.pending.open_moves.len() {
+        let moved = checker.body.pending.open_moves[nth]
+        let ty = checker.ty(moved)
         let ty = resolved(checker, ty)
-        if ty == checker.error {
-            continue
+        if checker.body.hir.exprs[moved] is .Move(place) &&
+                is_copy(checker.names.program, ty, checker.names.scope.env) {
+            let taken = checker.body.hir.exprs[place]
+            checker.body.hir.exprs[moved] = taken
         }
-        let error = match what {
-            .Moved(moved) => {
-                if is_copy(checker.names.program, ty, checker.names.scope.env) {
-                    match checker.body.hir.exprs[moved] {
-                        .Move(place) => {
-                            let taken = checker.body.hir.exprs[place]
-                            checker.body.hir.exprs[moved] = taken
-                        },
-                        _ => { },
-                    }
-                }
-                continue
-            },
-            .Returned(value:, into:) => {
-                let ret = checker.ty(into)
-                let fallible = fallible(checker, ret) else { continue }
-                let held = match wrapped_in(checker, value, ty, fallible) {
-                    Some(wrapped) => wrapped,
-                    None => held_to(checker, value, Expect.Ty(ret)),
-                }
-                let expr = checker.body.hir.exprs[held]
-                let ty = checker.body.hir.tys[held]
-                checker.body.hir.exprs[into] = expr
-                checker.body.hir.tys[into] = ty
-                continue
-            },
-            .Converted(error:, into:) => {
-                let made = checker.ty(into)
-                let held = if made == ty || made == checker.error {
-                    error
-                } else {
-                    converted_by_from(checker, error, made, checker.node(into))
-                }
-                let expr = checker.body.hir.exprs[held]
-                checker.body.hir.exprs[into] = expr
-                continue
-            },
-            .Env(closure) => {
-                settle_env(checker, closure)
-                continue
-            },
-            .EnvUsed(closure:, place:, moved:, held:, into:) => {
-                settle_called(checker, closure, place, moved, held, into)
-                continue
-            },
-            .EnvTaken(closure:, env:) => {
-                env_refusal(checker, closure, env, at) else { continue }
-            },
-            .Allowed(of) => { refusal(checker, ty, at, of) else { continue } },
-            .Discarded => if !(checker.kind(ty) is .Unit | .NeverTy) {
-                discarded(checker, ty, at)
-            } else {
-                continue
-            },
-        }
-        checker.names.error(error).drop()
     }
-    checker.body.pending.asked.clear()
+    checker.body.pending.open_moves.clear()
 }
 
 /// The error of a value of `ty` that a statement at `at` would lose.
@@ -362,7 +333,7 @@ enum Free { Ty(var: InferVar), Value(index: usize) }
 local fn settle_inferred(checker: &mut Checker) {
     // One beside an error is not told of: what is wrong there may have stated it. All are asked before any is told of, so
     // the order they stand in says nothing.
-    mut beside_error = Vec.new(checker.heap)
+    mut beside_error = Vec<ArgsId>.new(checker.heap)
     for nth in 0..checker.body.pending.inferred.len() {
         let args = checker.body.pending.inferred[nth].args
         if resolved_args(checker, args) is Err(_) {

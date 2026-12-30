@@ -8,7 +8,7 @@ use core.slot_map.SlotMap
 use std.out.Out
 
 fn main{Out}(heap: Heap) {
-    mut map = SlotMap.new(heap)
+    mut map = SlotMap<i32>.new(heap)
     let first = map.add(1_i32)
     map.remove(first).drop()
     let second = map.add(2_i32)

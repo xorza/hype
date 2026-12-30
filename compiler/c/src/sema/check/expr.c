@@ -641,8 +641,8 @@ Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
         return e;
     }
     if (expect == DISCARD) {
-        if (unresolved_projection(e->type)) {
-            delay_use(c, DISCARD_VALUE, e, unit_type());
+        if (e->type.kind == INFER_TYPE || unresolved_projection(e->type)) {
+            need_known(c, e->type, at);
         } else {
             check_discard(c, at, e->type);
             if (e->type.kind != UNIT && e->type.kind != NEVER && !unbound_number(e->type)) {
@@ -669,10 +669,10 @@ Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
     }
     if (expect == RETURNED) {
         if (unresolved_projection(e->type) && !same_type(want, e->type)) {
-            delay_use(c, WRAP_RESULT, e, want);
-            return e;
+            need_known(c, e->type, n);
+        } else {
+            e = returned(c, n, e, want);
         }
-        e = returned(c, n, e, want);
     }
     if (expect == PLACE && can_unsize(c->arena, want, e->type)) {
         return e;

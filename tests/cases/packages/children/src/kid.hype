@@ -105,7 +105,7 @@ pub fn kid{Clock, Env, Fs, In, Log, Out, Processes, Terminal}(
         },
         "bytes" => Out.write(&[0xff, 0, 0x41])?,
         "echo" => {
-            mut room: Array<u8, 1000> = Array.filled(0)
+            mut room = Array<u8, 1000>.filled(0)
             loop {
                 let count = In.read(room.as_mut_slice())?
                 if count == 0 {

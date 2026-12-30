@@ -24,7 +24,7 @@ fn text<T: Show>(heap: Heap, value: T) -> String {
 fn shown{Out}(heap: Heap) {
     let numbers = [1_i32, 2, 3]
     Out.print("${numbers} ${numbers.as_slice()} ${Vec.from(heap, numbers)} ${&numbers[1..2]}")
-    let none: Vec<i32> = Vec.new(heap)
+    let none = Vec<i32>.new(heap)
     Out.print("${none} ${()} ${[(), ()]} ${["a", "b, c"]} ${[[1.5_f64], [2.0]]}")
     Out.print("${Box.new(heap, [Some('x'), None])} ${[Ordering.Less, Ordering.Greater]}")
     let done: Result<(), IoError> = Ok(())
@@ -68,7 +68,7 @@ fn hashed(heap: Heap) {
     let bad: Result<u32, u32> = Err(1)
     assert(hash_of(good) != hash_of(bad))
     assert(hash_of(good) == hash_of(Result<u32, u32>.Ok(1)))
-    mut seen: Map<Vec<u32>, i32> = Map.new(heap)
+    mut seen = Map<Vec<u32>, i32>.new(heap)
     seen.insert(Vec.from(heap, [1, 2]), 12).drop()
     seen.insert(Vec.from(heap, [2, 1]), 21).drop()
     seen.insert(Vec.from(heap, [1, 2]), 13).drop()
@@ -77,16 +77,16 @@ fn hashed(heap: Heap) {
     // By its values alone, of a slice and of what a box holds, in a map of either kind.
     assert(seen.get([2_u32, 1].as_slice()) == Some(&21))
     assert(seen.get([2_u32].as_slice()) is None)
-    mut boxed: Map<Box<u32>, i32> = Map.new(heap)
+    mut boxed = Map<Box<u32>, i32>.new(heap)
     boxed.insert(Box.new(heap, 7), 70).drop()
     assert(boxed.get(&7_u32) == Some(&70))
     assert(boxed.get(&8_u32) is None)
-    mut in_order: OrderedMap<Vec<u32>, i32> = OrderedMap.new(heap)
+    mut in_order = OrderedMap<Vec<u32>, i32>.new(heap)
     in_order.insert(Vec.from(heap, [2, 1]), 21).drop()
     in_order.insert(Vec.from(heap, [1, 2]), 12).drop()
     assert(in_order.get([2_u32, 1].as_slice()) == Some(&21))
     assert(in_order.get([1_u32].as_slice()) is None)
-    mut boxes: OrderedMap<Box<u32>, i32> = OrderedMap.new(heap)
+    mut boxes = OrderedMap<Box<u32>, i32>.new(heap)
     boxes.insert(Box.new(heap, 7), 70).drop()
     assert(boxes.remove(&7_u32) == Some(70))
 }
@@ -105,7 +105,7 @@ fn copied{Out}(heap: Heap) {
     row.as_mut_slice().copy_within(5..5, 0)
     row.as_mut_slice().copy_within(0..0, 5)
     Out.print(row)
-    mut many = Vec.new(heap)
+    mut many = Vec<u32>.new(heap)
     for at in 0..300_u32 {
         many.push(at)
     }

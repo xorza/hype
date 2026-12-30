@@ -1,8 +1,7 @@
 //- package.hon
 Package(name: "corpus.err_late_bounds")
 //- src/main.hype
-// A bound of a type that a later line states is asked at the end of the function, by a `with` and by
-// what is taken as a `dyn`.
+// A bound of what a name holds is asked by a `with` and by what is taken as a `dyn`.
 use core.marker.Sync
 
 effect Turn { fn turn(self: &Self) -> i32 }
@@ -23,20 +22,20 @@ impl<T: Small> Told for Held<T> {
 }
 
 fn in_force() {
-    let none = None
+    let none: Option<u16> = None
     with Turn = Held(value: none) { Turn.turn().drop() }
     let _: Option<u16> = none
 }
 
 fn boxed(heap: Heap) {
-    let none = None
+    let none: Option<u16> = None
     let told: Box<dyn Told> = Box.new(heap, Held(value: none))
     told.told().drop()
     let _: Option<u16> = none
 }
 
 fn lent() {
-    let none = None
+    let none: Option<u16> = None
     let held = Held(value: none)
     let told: &dyn Told = &held
     told.told().drop()

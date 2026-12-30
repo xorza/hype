@@ -34,23 +34,28 @@ typedef struct {
 void take_branch(Checker *c, BranchType *of, const Expr *value);
 bool known_for(Checker *c, Type type, Lang trait, const Node *at);
 void type_needed(Checker *c, Type type, const Node *at);
+// Notes that the name `b`, which is declared here, is of a type not known yet, where it is.
+void note_open(Checker *c, const Binding *b);
+// Adds the parameter `b` of a closure, whose type what stands beside the closure may state.
+void add_open_param(Checker *c, const Binding *b);
+// Tells of `type` where a value of it is used at `at` and nothing states it yet. A name of no known
+// type is told of where it is declared, and what is made of it is not.
+void need_known(Checker *c, Type type, const Node *at);
 bool mentions_parameter(Type type, const Parameter *p);
 bool unresolved_projection(Type type);
-typedef enum {
-    GIVE_VALUE,
-    GIVE_RESULT,
-    WRAP_RESULT,
-    CONVERT_ERROR,
-    CAPTURE_VALUE,
-    DISCARD_VALUE,
-    NEGATE_VALUE
-} LateUse;
+typedef enum { GIVE_RESULT, NEGATE_VALUE } LateUse;
 void delay_use(Checker *c, LateUse use, Expr *value, Type want);
 void delay_type(Checker *c, const Node *n, Type want, Type found);
 void delay_requirement(Checker *c, const Node *n, const Bound *goal);
-// Whether the closure `f` gives away what it captured, of a type that is not known yet.
-bool gives_capture_later(const Checker *c, const Function *f);
-void settle_numbers(Checker *c, const Variable *mark);
+// Where the lists of a statement ended when it began.
+typedef struct {
+    const Variable *variables;
+    const struct OpenName *params;
+} Marks;
+Marks marks_of(const Checker *c);
+// Ends a statement that began at `marks`: each of its numbers has its type by now, or is told of,
+// and each parameter of its closures has its own, or is noted as a name that has none.
+void settle_statement(Checker *c, Marks marks);
 void cannot_infer(Checker *c, const Node *site, const char *name);
 // Whether every type in it is known.
 bool settle_body(Checker *c);

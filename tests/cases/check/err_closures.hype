@@ -193,13 +193,13 @@ fn made<@must_close T: Make>() -> T { T.make() }
 fn look<@must_close T>(value: &T) { }
 
 fn later() {
-    let player = made()
+    let player: Player = made()
     run(|| run(move || look(&player)))
     let _: &Player = &player
-    let own = made()
+    let own: Player = made()
     run(move || look(&own))
     let _: &Player = &own
-    let lease = made()
+    let lease: Lease = made()
     run(move || look(&lease))
     let _: &Lease = &lease
 }

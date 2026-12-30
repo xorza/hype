@@ -1,8 +1,7 @@
 //- package.hon
 Package(name: "corpus.err_open_operands")
 //- src/main.hype
-// An operand that is no whole type yet: what the other states is taken, also by a later line, and of
-// two numbers that nothing states a type for the first is told of.
+// An operand that is no whole type yet: what the other states is taken, and of two numbers that nothing states a type for the first is told of.
 
 struct Plain { n: i32 }
 
@@ -10,9 +9,9 @@ fn stated() {
     let a = None == Some(0_i32)
     let b = Some(3_i32) < None
     let c = Some(0) != Some(1_i32)
-    let d = None
+    let d: Option<u8> = None
     let e = d == Some(1_u8)
-    let f = None
+    let f: Option<i64> = None
     let g = f == None
     let h: Option<i64> = f
 }

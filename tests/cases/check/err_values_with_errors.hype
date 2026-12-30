@@ -83,7 +83,7 @@ fn j() {
 struct Row<T> { a: Option<T> }
 struct Held<T> { it: T }
 fn none<T>() -> Option<T> { None }
-fn a() { let row = Row(a: None)
+fn a() { let row = Row<u8>(a: None)
  let bytes: Row<u8> = row }
 fn b() { let row = Row(a: None)
  let bytes: Missing = row }
@@ -103,10 +103,10 @@ fn h() { let row = Row(a: None)
  missing(row) }
 fn i() { let row = Row(a: None)
  missing(&row).foo }
-fn j() -> Row<u8> { let row = Row(a: None)
+fn j() -> Row<u8> { let row = Row<u8>(a: None)
  row }
 fn take(r: Row<u8>) { }
-fn k() { let row = Row(a: None)
+fn k() { let row = Row<u8>(a: None)
  take(row) }
 fn l() { let row = Row(a: Some(1))
  take(row) }

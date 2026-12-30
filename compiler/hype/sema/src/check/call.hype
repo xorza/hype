@@ -6,7 +6,7 @@ use check.before_dot.{
     type_before_dot,
 }
 use check.call_fn.call_fn
-use check.captures.{IsMove, out_of_capture, push_move}
+use check.captures.{out_of_capture, push_move}
 use check.construct.{reflected_variant_value, struct_value, variant_value}
 use check.effects.{operation, operation_on_reference, pass_effects}
 use check.expect.{BeforeDot, Change, Expect, MethodName, Reach, StatedArgs, Use, WrittenArgs}
@@ -867,7 +867,7 @@ fn ended(checker: &mut Checker, place: ExprId, reach: Reach) -> ExprId {
     let ty = checker.ty(place)
     let node = checker.node(place)
     match reach {
-        .Owned => push_move(checker, place, IsMove.Always),
+        .Owned => push_move(checker, place),
         .Borrowed(..) | .Indexed | .Captured(..) | .Guarded(..) => {
             let at = checker.names.at(node)
             checker.names

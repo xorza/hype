@@ -2,7 +2,6 @@
 #include "comptime.h"
 #include "sema/resolve/stated_types.h"
 #include "sema/resolve/traits.h"
-#include "sema/types/callable.h"
 #include "sema/types/dynamic.h"
 #include "sema/types/instance.h"
 #include <assert.h>
@@ -526,6 +525,79 @@ void type_needed(Checker *c, Type type, const Node *at) {
     }
 }
 
+// A name whose type nothing before its first use states.
+typedef struct OpenName OpenName;
+struct OpenName {
+    const Binding *binding;
+    OpenName *next;
+};
+static void push_name(Checker *c, OpenName **names, const Binding *b) {
+    OpenName *name = NEW(c->arena, OpenName, 1);
+    *name = (OpenName){.binding = b, .next = *names};
+    *names = name;
+}
+static bool open_variable(const Variable *v) {
+    return !v->assigned.name && v->value.type.kind == UNKNOWN;
+}
+// Whether each type that `type` waits for is one that a name noted before waits for.
+static bool is_noted(const Checker *c, Type type) {
+    bool noted = false;
+    for (const Variable *own = c->body->variables; own; own = own->next) {
+        if (!open_variable(own) || !contains(type, own, 0, NULL)) {
+            continue;
+        }
+        const OpenName *it = c->body->open_names;
+        while (it && !contains(it->binding->type, own, 0, NULL)) {
+            it = it->next;
+        }
+        noted = it != NULL;
+        if (!noted) {
+            return false;
+        }
+    }
+    return noted;
+}
+void note_open(Checker *c, const Binding *b) {
+    const Type type = resolve_type(c->arena, b->type);
+    if (!type.open || is_noted(c, type)) {
+        return;
+    }
+    push_name(c, &c->body->open_names, b);
+}
+void add_open_param(Checker *c, const Binding *b) {
+    push_name(c, &c->body->open_params, b);
+}
+void need_known(Checker *c, Type type, const Node *at) {
+    type = resolve_type(c->arena, type);
+    // A number is copied, whichever it is.
+    if (type.open && !number_missed(c, type) && !c->body->open_names) {
+        type_needed(c, type, at);
+    }
+}
+// Tells of each name of the body whose type only what follows its declaration states. One that
+// nothing does is told of where it is made.
+static void tell_open_names(Checker *c) {
+    OpenName *first = NULL;
+    for (OpenName *it = c->body->open_names, *next = NULL; it; it = next) {
+        next = it->next;
+        it->next = first;
+        first = it;
+    }
+    c->body->open_names = NULL;
+    for (const OpenName *it = first; it; it = it->next) {
+        const Type type = resolve_type(c->arena, it->binding->type);
+        if (!type.open && !holds_error(type, 0)) {
+            const char *follows =
+                combine(c->arena, "` is not known here, and what follows makes it `", type.name,
+                        "`: state it");
+            diagnose(c->syntax, (Problem){.span = it->binding->at->span,
+                                          .text = combine(c->arena, "the type of `",
+                                                          it->binding->name, follows)});
+            it->binding->function->invalid = true;
+        }
+    }
+}
+
 bool known_for(Checker *c, Type type, Lang trait, const Node *at) {
     type = resolve_type(c->arena, type);
     if (type.kind != INFER_TYPE && (type.kind != TYPE_PARAM || !type.open)) {
@@ -637,18 +709,6 @@ void delay_requirement(Checker *c, const Node *n, const Bound *goal) {
     remember(c,
              (Obligation){.kind = REQUIREMENT, .node = n, .input.goal = goal, .want = unit_type()});
 }
-bool gives_capture_later(const Checker *c, const Function *f) {
-    for (const Obligation *p = c->body->obligations; p; p = p->next) {
-        if (p->user == f && p->kind == VALUE_USE &&
-            (p->use == GIVE_RESULT || p->use == CAPTURE_VALUE)) {
-            const Binding *given = base_binding(p->input.value);
-            if (given && given->function != f) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
 void delay_type(Checker *c, const Node *n, Type want, Type found) {
     remember(c, (Obligation){.kind = TYPE_EQUALITY, .node = n, .input.found = found, .want = want});
 }
@@ -755,22 +815,11 @@ static void apply_use(Checker *c, const Obligation *pending, Type want) {
         }
         return;
     }
-    if (pending->use == DISCARD_VALUE) {
-        check_discard(c, pending->node, slot->type);
-        return;
-    }
     Expr *input = NEW(c->arena, Expr, 1);
     *input = *slot;
     input->next = NULL;
     input->label = NULL;
-    Expr *result = pending->use == CAPTURE_VALUE ? capture_value(c, input)
-                   : pending->use == WRAP_RESULT ? returned(c, pending->node, input, want)
-                   : pending->use == CONVERT_ERROR
-                       ? convert_error(c, pending->node, want, input)
-                       : given(c, input, want, pending->use == GIVE_VALUE ? GIVEN : RETURNED);
-    if (pending->use == WRAP_RESULT) {
-        require_type(c, pending->node, want, result->type);
-    }
+    Expr *result = given(c, input, want, RETURNED);
     result->next = slot->next;
     result->label = slot->label;
     *slot = *result;
@@ -786,9 +835,6 @@ static void order_obligations(BodyCheck *body) {
         first = p;
     }
     body->obligations = first;
-}
-static bool open_variable(const Variable *v) {
-    return !v->assigned.name && v->value.type.kind == UNKNOWN;
 }
 static size_t count_open(const BodyCheck *body) {
     size_t count = 0;
@@ -1048,7 +1094,7 @@ static void abandon_waiting(Checker *c) {
         }
     }
 }
-void settle_numbers(Checker *c, const Variable *mark) {
+static void settle_numbers(Checker *c, const Variable *mark) {
     // A number that waits for another is told of where that one is not alone.
     for (int round = 0; round < 2; ++round) {
         bool told = false;
@@ -1064,6 +1110,26 @@ void settle_numbers(Checker *c, const Variable *mark) {
             abandon_waiting(c);
         }
     }
+}
+Marks marks_of(const Checker *c) {
+    return (Marks){.variables = c->body->variables, .params = c->body->open_params};
+}
+// Notes each parameter added since `mark` that has no type yet.
+static void note_params(Checker *c, const OpenName *mark) {
+    OpenName *first = NULL;
+    for (OpenName *it = c->body->open_params, *next = NULL; it != mark; it = next) {
+        next = it->next;
+        it->next = first;
+        first = it;
+        c->body->open_params = next;
+    }
+    for (const OpenName *it = first; it; it = it->next) {
+        note_open(c, it->binding);
+    }
+}
+void settle_statement(Checker *c, Marks marks) {
+    settle_numbers(c, marks.variables);
+    note_params(c, marks.params);
 }
 void cannot_infer(Checker *c, const Node *site, const char *name) {
     diagnose(c->syntax, (Problem){.span = span_of(site),
@@ -1156,6 +1222,8 @@ bool settle_body(Checker *c) {
         refuse_fn_of_closure(c);
         return check_coverage(c);
     }
+    // What the body's value holds is the last statement there is.
+    note_params(c, NULL);
     settle_types(c);
     settle_numbers(c, NULL);
     // One beside an error is not told of: what is wrong there may have stated it. All are asked
@@ -1188,6 +1256,7 @@ bool settle_body(Checker *c) {
             }
         }
     }
+    tell_open_names(c);
     settle_expr(c, root_fn->body);
     for (Function *f = root_fn->first_closure; f; f = f->next_closure) {
         f->result = resolve_type(c->arena, f->result);
@@ -1208,7 +1277,6 @@ bool settle_body(Checker *c) {
         }
     }
     meet_obligations(c);
-    settle_environments(c);
     refuse_fn_of_closure(c);
     return check_coverage(c);
 }

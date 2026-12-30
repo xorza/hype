@@ -158,7 +158,7 @@ fn remainders() {
         let given = x.remainder(*by)
         assert(f64_bits(given) == f64_bits(*left))
     }
-    for (x:, by:) in &[(x: INFINITE, by: 1.0), (x: 1.0, by: 0.0), (x: 0.0, by: -0.0)] {
+    for (x:, by:) in &[(x: INFINITE, by: 1.0_f64), (x: 1.0, by: 0.0), (x: 0.0, by: -0.0)] {
         let given = x.remainder(*by)
         assert(given != given)
     }

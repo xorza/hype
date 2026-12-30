@@ -21,7 +21,9 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 - **What of a number is written in Hype is one block of `core`, `@lang(integer) impl<T: …> T`**, for every integer, and a block of each float type, so such a function needs no change of a compiler.
   - Refused: a trait for integers, which each file would bring in by `use`, as [`num`](https://docs.rs/num-traits) has it in Rust.
 - **Whether a returned value is wrapped is asked before it is held to the return type**, by a check that binds nothing.
-- **An answer about a type not known yet is asked again at the body's end**: that it is copied, that it is not must-close, that an associated type of one is the type its place states. So none rests on a guess.
+- **What needs a type that nothing states yet is an error where it asks**: whether a value is copied, whether it is must-close, how a closure is given what it captured. Every name has its type where it is declared, so one statement alone can leave a type open.
+  - A name of no known type keeps its variable open to the body's end, so its error shows what a later line would have made of it. What is made of that name says nothing more.
+  - Two types stay to be compared at the body's end where an associated type stands in one, as `T.Out == u8` before `T` is known: neither answers for the other until then.
 - **Two impls overlap where their headers unify**, a bound never telling them apart, so solving finds one impl or none. It is why `for` asks for `Iterator` and then `IntoIterator`, and `?` calls `From` only where the two errors differ: Rust's blanket impls behind both would overlap every other impl.
 - **A trait's `dyn` is judged before any value is computed**, with the signature of every function of every trait read: a value may make a table, whose slots are counted from them.
   - Refused: to read them on demand, which the reading of a signature that names the `dyn` waits on itself.

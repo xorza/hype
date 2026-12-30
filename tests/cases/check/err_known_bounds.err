@@ -58,9 +58,12 @@ fn o() { let x = None
 src/main.hype:31:5: error: nothing here states the argument of `T`: a call states it in `< >`
     plain(x) }
     ^^^^^
-src/main.hype:33:5: error: nothing here states the argument of `T`: a call states it in `< >`
+src/main.hype:33:5: error: `Option<i32>` does not implement `Plain`
     plain(x)
-    ^^^^^
+    ^^^^^^^^
+src/main.hype:8:16: note: required by this bound
+fn plain<T, B: Plain>(it: B) { }
+               ^^^^^
 src/main.hype:35:45: error: nothing here states the argument of `T`: a call states it in `< >`
 fn q() { let k = Held(it: Other(), at: Some(Crate(it: None))) }
                                             ^^^^^^^^^^^^^^^

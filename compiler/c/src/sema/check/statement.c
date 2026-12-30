@@ -23,10 +23,10 @@ Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
         if (value && usage == RETURNED && want.kind == UNKNOWN && c->function->enclosing) {
             want = result_type(c);
         }
-        const Variable *mark = c->body->variables;
+        const Marks marks = marks_of(c);
         Expr *e = check_tail(c, stmt, value ? want : unit_type(), usage);
-        if (!value && c->body->variables != mark) {
-            settle_numbers(c, mark);
+        if (!value) {
+            settle_statement(c, marks);
         }
         *tail = e;
         tail = &e->next;
@@ -61,6 +61,7 @@ Binding *bind_local(Checker *c, const Node *pat, Type type) {
     Binding *b = new_binding(c, at, type);
     b->mutable = pat->kind == N_MUT_BIND;
     b->usage = UNREAD_NAME;
+    note_open(c, b);
     return b;
 }
 static bool variant_pattern(Checker *c, const Node *pat) {
@@ -146,8 +147,10 @@ Expr *let_statement(Checker *c, const Node *n) {
         return let_pattern(c, n, pat, make_expr(c, init, LITERAL, unknown_type(), NULL),
                            unknown_type());
     }
+    const Marks marks = marks_of(c);
     Expr *value = check_as(c, init, ty, usage);
-    const Type type = annotation ? ty : value->type;
+    settle_statement(c, marks);
+    const Type type = annotation ? ty : resolve_type(c->arena, value->type);
     return let_pattern(c, n, pat, value, type);
 }
 Expr *if_expr(Checker *c, const Node *n, Type want, Expect expect) {

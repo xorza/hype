@@ -1,0 +1,39 @@
+src/main.hype:12:9: error: the type of `o` is not known here, and what follows makes it `Option<Counted>`: state it
+    mut o = None
+        ^
+src/main.hype:20:9: error: the type of `list` is not known here, and what follows makes it `Vec<u8, Heap>`: state it
+    let list = Vec.new(heap)
+        ^^^^
+src/main.hype:29:23: error: nothing before this states its type: write it where the value is made
+        let text = "${shown}"
+                      ^^^^^
+src/main.hype:35:9: error: the type of `a` is not known here, and what follows makes it `Option<u8>`: state it
+    let a = None
+        ^
+src/main.hype:44:9: error: the type of `first` is not known here, and what follows makes it `Option<u8>`: state it
+    let first = None
+        ^^^^^
+src/main.hype:45:9: error: the type of `second` is not known here, and what follows makes it `Option<i8>`: state it
+    let second = None
+        ^^^^^^
+src/main.hype:57:20: error: nothing before this states its type: write it where the value is made
+    applied(|a, b| b.n, 1_u8, Counted(n: 1)).drop()
+                   ^
+src/main.hype:58:28: error: the type of `t` is not known here, and what follows makes it `u8`: state it
+    let made = made_later(|t| t)
+                           ^
+src/main.hype:63:29: error: nothing before this states its type: write it where the value is made
+    applied(|a, b| (move || b)(), 1_u8, 3_u8).drop()
+                            ^
+src/main.hype:64:20: error: nothing before this states its type: write it where the value is made
+    applied(|a, b| b.drop(), 1_u8, 3_u8)
+                   ^^^^^^^^
+src/main.hype:65:21: error: nothing before this states its type: write it where the value is made
+    applied(|a, b| [b, b], 1_u8, 2_u8).drop()
+                    ^
+src/main.hype:70:10: error: the type of `at` is not known here, and what follows makes it `&Option<u16>`: state it
+    for (at:, wide:) in &[(at: None, wide: 1_u8), (at: None, wide: 2)] {
+         ^^
+src/main.hype:76:18: error: nothing here states the argument of `T`: a call states it in `< >`
+    let failed = Err(None)
+                 ^^^^^^^^^

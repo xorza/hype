@@ -1,21 +1,18 @@
 //! Closures, plain functions given where a `fn` is taken, and calls through a `fn`.
 
 use check.Checker
-use check.captures.{
-    ClosureFrame, IsMove, ask_env, capture, capture_changed, captured_value, env_found, is_env_open,
-    keep_captures, push_move, root_binding,
-}
-use check.expect.{Change, Expect, Reach, Use}
+use check.captures.{ClosureFrame, capture, captured_value, env_found, keep_captures}
+use check.expect.{Change, Expect}
 use check.fit.{
-    allowed, could_be, fits, given, is_error_taken, is_same, never_where_unstated, settled_given,
+    could_be, fits, given, is_error_taken, is_same, never_where_unstated, settled_given,
     settled_given_params, taken,
 }
 use check.flow.Flow
 use check.function_value.{enter_fn_effects, other_fn}
 use check.generic_args.{declared, forget_ty}
 use check.pattern.bound_beside
-use check.pending.{OpenEnv, Question, crosses}
-use check.place.{changeable, reach}
+use check.pending.crosses
+use check.place.changeable
 use check.resolved.resolved
 use check.statement.let_beside
 use check.walk.Called
@@ -38,7 +35,7 @@ use program.reported.Reported
 use program.result_source.{ResultOf, past_captures, sources_meant}
 use program.signature.{Arity, Signature}
 use program.ty.{
-    ArgsId, ClosureTy, FnHead, FnSources, FnTy, NO_THREADS, TyId, TyKind, TysId, VarKind,
+    Arg, ArgsId, ClosureTy, FnHead, FnSources, FnTy, NO_THREADS, TyId, TyKind, TysId, VarKind,
 }
 use program.types.NO_POSITIONS
 use program.used_effect.{Passing, UsedEffect, effect_of_pair, fn_written_count}
@@ -132,7 +129,7 @@ local fn closure(
         ret,
     )
     let scope = checker.names.scope.locals_mark()
-    mut taken_apart: Vec<(pattern: NodeId, param: BindingId)> = Vec.new(checker.heap)
+    mut taken_apart = Vec<(pattern: NodeId, param: BindingId)>.new(checker.heap)
     let names = checker.walk.pat_names.len()
     // There it is told what is wrong with the place, or that it takes no closure, and not also what the
     // closure leaves unsaid.
@@ -168,7 +165,8 @@ local fn closure(
             },
         }
         bound_beside(checker, name)
-        checker.declare(name, declared, mutability).drop()
+        let param = checker.declare(name, declared, mutability)
+        checker.body.pending.open_params.push(param)
     }
     let in_force = checker.walk.in_force.len()
     if stated is Some(taken) {
@@ -189,7 +187,7 @@ local fn closure(
     }
     checker.names.scope.leave(scope)
     checker.walk.in_force.truncate(in_force)
-    mut frame = leave_closure(checker, outer.move())
+    let frame = leave_closure(checker, outer.move())
     if is_error {
         // It takes what it captures all the same.
         for Captured(binding:, by:, node:, ..) in &frame.captures {
@@ -212,16 +210,9 @@ local fn closure(
         }
         return value
     }
-    let found = env_found(&frame)
-    let moves = replace(&mut frame.open_moves, Vec.new(checker.heap))
-    let taken = Taken(env: found else frame.env, fn_ty: fn_found(checker, params, ret), ty: None)
-    let value = closure_value(checker, node, taken, frame.move(), params, root)
-    if found is None {
-        let closure = checker.body.hir.closures.len() - 1
-        checker.body.pending.open_envs.push(OpenEnv(closure:, moves: moves.move()))
-        ask_env(checker, closure, checker.names.at(node), Question.Env(closure))
-    }
-    value
+    let env = env_found(&frame)
+    let taken = Taken(env:, fn_ty: fn_found(checker, params, ret), ty: None)
+    closure_value(checker, node, taken, frame.move(), params, root)
 }
 
 /// Reports an `async` closure or function at `node` that no `async fn` takes: its run lies in the
@@ -295,7 +286,7 @@ fn fn_found(checker: &mut Checker, params: Run, ret: TyId) -> FnTy {
 
 /// The types of the bindings `params`, as far as they are known.
 fn param_tys(checker: &mut Checker, params: Run) -> TysId {
-    mut tys = Vec.new(checker.heap)
+    mut tys = Vec<TyId>.new(checker.heap)
     for binding in params {
         tys.push(resolved(checker, checker.body.hir.bindings[BindingId.new(binding)].ty))
     }
@@ -553,28 +544,12 @@ local fn closure_as(
         forget_ty(checker, ty)
         return
     }
-    if is_env_open(checker, closure) {
-        ask_env(checker, closure, at, Question.EnvTaken(closure:, env:))
-    } else if env_refusal(checker, closure, env, at) is Some(error) {
-        checker.names.error(error).drop()
+    let error = match checker.body.hir.closures[closure].env, env {
+        .Mutable, .Shared => PlaceError.ClosureLentChanges(at),
+        .Owned, .Shared | .Mutable => PlaceError.ClosureLentOnce(at),
+        _, _ => return,
     }
-}
-
-/// The error of the closure at `closure` taken at `at` as one that is given its captures as `env` says,
-/// where its body does more with them.
-local fn env_refusal(
-    checker: &Checker,
-    closure: usize,
-    env: Env,
-    at: Location,
-) -> Option<SemaError> {
-    Some(
-        SemaError.Place(match checker.body.hir.closures[closure].env, env {
-            .Mutable, .Shared => PlaceError.ClosureLentChanges(at),
-            .Owned, .Shared | .Mutable => PlaceError.ClosureLentOnce(at),
-            _, _ => return None,
-        }),
-    )
+    checker.names.error(SemaError.Place(error)).drop()
 }
 
 /// Whether a closure of the `fn` type `found` is one of `expected`.
@@ -669,42 +644,21 @@ fn called_once(
 }
 
 /// The closure at `closure`, which is in `place`, as the `fn` that a call of it calls: lent, or given away
-/// where its function owns its captures. Where nothing says yet which, it is given away until the body's end.
+/// where its function owns its captures.
 local fn closure_called(checker: &mut Checker, place: ExprId, closure: usize) -> ExprId {
     let node = checker.node(place)
     let body = checker.body.hir.closures[closure]
     let fn_ty = fn_of_closure(checker, body)
     let fn_ty = checker.names.intern(TyKind.Fn(fn_ty))
-    if !is_env_open(checker, closure) {
-        if body.env == Env.Owned {
-            let given = taken(checker, place)
-            return checker.push(Expr.Own(given), fn_ty, node)
-        }
-        if body.env == Env.Mutable {
-            changeable(checker, place, Change.Borrow)
-        }
-        let (value:, ty:) = lent_as_fn(checker, place, body.env, fn_ty)
-        return checker.push(value, ty, node)
-    }
-    // What is not the body's own to give away is refused at the end, where the closure is given away.
-    let held = match reach(checker, place) {
-        Some(.Owned) => None,
-        reach => reach,
+    if body.env == Env.Owned {
+        let given = taken(checker, place)
+        return checker.push(Expr.Own(given), fn_ty, node)
     }
     if body.env == Env.Mutable {
-        match held {
-            Some(_) => changeable(checker, place, Change.Borrow),
-            // Whether the binding is `mut` is asked at the end, where the closure is lent.
-            None => if root_binding(checker, place) is Some(binding) {
-                capture_changed(checker, binding, checker.names.at(node))
-            },
-        }
+        changeable(checker, place, Change.Borrow)
     }
-    let moved = if held is None { push_move(checker, place, IsMove.IfNotCopied) } else { place }
-    let into = checker.push(Expr.Own(moved), fn_ty, node)
-    let what = Question.EnvUsed(closure:, place:, moved:, held:, into:)
-    ask_env(checker, closure, checker.names.at(node), what)
-    into
+    let (value:, ty:) = lent_as_fn(checker, place, body.env, fn_ty)
+    checker.push(value, ty, node)
 }
 
 /// The closure in `place` lent as `env` says, as a reference to the `fn` type `fn_ty`: the expression and
@@ -726,40 +680,10 @@ fn lent_as_fn(
     (value: Expr.Unsize(reference_expr), ty:)
 }
 
-/// Settles `into`, the closure at `closure` as [`closure_called`] took it to be: `place` given away as
-/// `moved`, where `held` says that it may not be.
-local fn settle_called(
-    checker: &mut Checker,
-    closure: usize,
-    place: ExprId,
-    moved: ExprId,
-    held: Option<Reach>,
-    into: ExprId,
-) {
-    let ClosureBody(env:, ty:, ..) = checker.body.hir.closures[closure]
-    if env == Env.Owned {
-        if held is Some(held) {
-            let at = checker.names.at(checker.node(place))
-            allowed(checker, ty, at, Use.Given(held)).drop()
-        }
-        return
-    }
-    if held is None {
-        let taken = checker.body.hir.exprs[place]
-        checker.body.hir.exprs[moved] = taken
-        if env == Env.Mutable {
-            changeable(checker, place, Change.Borrow)
-        }
-    }
-    let (value:, ty:) = lent_as_fn(checker, place, env, checker.body.hir.tys[into])
-    checker.body.hir.exprs[into] = value
-    checker.body.hir.tys[into] = ty
-}
-
 /// The generic parameters of `def` as its arguments for itself.
 fn identity_args(checker: &mut Checker, def: DefId) -> Result<ArgsId, Reported> {
     let count = checker.names.program.defs.generics[def].len()
-    mut args = Vec.new(checker.heap)
+    mut args = Vec<Arg>.new(checker.heap)
     for nth in 0..count {
         args.push(checker.names.param_arg(nth)?)
     }
@@ -787,7 +711,7 @@ fn stated_result(checker: &mut Checker, ret: TyId, body: NodeId) -> TyId {
 /// Whether the code at `body` has a `return`, a `?` or a `fail`, also in a closure inside it, whose own
 /// result may be this one's.
 fn has_exit(checker: &Checker, body: NodeId) -> bool {
-    mut open = Vec.new(checker.heap)
+    mut open = Vec<NodeId>.new(checker.heap)
     open.push(body)
     loop {
         let node = open.pop() else { return false }
@@ -822,7 +746,7 @@ local fn refuse_fn_of_closure(checker: &mut Checker) {
 /// Each closure of the body with the types its function's settled: what it captures, as
 /// the program keeps it, and its signature.
 local fn settle_closures(checker: &mut Checker) {
-    mut tys = Vec.new(checker.heap)
+    mut tys = Vec<TyId>.new(checker.heap)
     for nth in 0..checker.body.hir.closures.len() {
         keep_captures(checker, nth).drop()
         let ClosureBody(
@@ -856,7 +780,7 @@ local fn settle_closures(checker: &mut Checker) {
             tys.push(ty)
         }
         let program = &mut *checker.names.program
-        mut passed: Vec<UsedEffect> = Vec.new(checker.heap)
+        mut passed = Vec<UsedEffect>.new(checker.heap)
         for nth in 1..tys.len() {
             if effect_of_pair(program, tys[nth]) is Some(def) {
                 passed.push(UsedEffect(def:, passing: Passing.Table))

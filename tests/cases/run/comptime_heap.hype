@@ -14,7 +14,7 @@ use std.out.Out
 
 comptime LIMIT = 1000_usize
 comptime PRIME_COUNT = fn(heap: Heap) -> usize {
-    mut is_prime = Vec.new(heap)
+    mut is_prime = Vec<bool>.new(heap)
     for _ in 0..LIMIT {
         is_prime.push(true)
     }
@@ -54,7 +54,7 @@ comptime PARSED = fn(heap: Heap) -> Result<usize, &Str> {
 comptime NONE_LONGEST = fn(heap: Heap) -> Result<usize, &Str> { longest(heap, &[]) }
 
 fn longest(heap: Heap, words: &[&Str]) -> Result<usize, &Str> {
-    mut lengths = Vec.new(heap)
+    mut lengths = Vec<usize>.new(heap)
     for word in words {
         lengths.push(word.len())
     }
@@ -71,7 +71,7 @@ comptime SQUARES = fn(heap: Heap) -> &[i64] { squares(heap, 5) }
 comptime NO_SQUARES = fn(heap: Heap) -> &[i64] { squares(heap, 0) }
 
 fn squares(heap: Heap, count: i64) -> &[i64] {
-    mut list = Vec.new(heap)
+    mut list = Vec<i64>.new(heap)
     for n in 0..count {
         list.push(n * n)
     }
@@ -83,7 +83,7 @@ fn squares(heap: Heap, count: i64) -> &[i64] {
 
 // A list of texts, of the heap and of the program, and one of lists.
 comptime NAMES = fn(heap: Heap) -> &[&Str] {
-    mut names = Vec.new(heap)
+    mut names = Vec<&Str>.new(heap)
     for n in 0_u32..2 {
         names.push(String.from(heap, "né ${n}").into_box().leak())
     }
@@ -92,7 +92,7 @@ comptime NAMES = fn(heap: Heap) -> &[&Str] {
     names.into_box().leak()
 }
 comptime TRIANGLE = fn(heap: Heap) -> &[&[i64]] {
-    mut rows = Vec.new(heap)
+    mut rows = Vec<&[i64]>.new(heap)
     for n in 0_i64..4 {
         rows.push(squares(heap, n))
     }
@@ -175,7 +175,7 @@ comptime WIDE = fn(heap: Heap) -> &[u16] {
 fn main{Out}(heap: Heap) {
     print_leaked(heap)
     comptime DISTINCT = fn(heap: Heap) -> usize {
-        mut seen = Map.new(heap)
+        mut seen = Map<&Str, ()>.new(heap)
         for word in &["a", "b", "a"] {
             seen.insert(*word, ()).drop()
         }

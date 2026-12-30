@@ -91,7 +91,7 @@ fn holds(it: Held<Wide>) { }
 fn made(it: Wide) { let _ = Held(it: it.move(), last: 1) }
 struct Late<T, I: Iterator<Item = T>> { it: Option<I>, last: Option<T> }
 fn late(it: Wide) {
-    mut late = Late(it: None, last: None)
+    mut late = Late<i64, Wide>(it: None, last: None)
     late.it = Some(it.move())
     late.last = Some(5_i32)
 }

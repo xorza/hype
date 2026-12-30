@@ -4,7 +4,7 @@ use check.Checker
 use check.expect.Expect
 use check.fit.waits_for_other
 use check.format.{fmt, is_fmt_expected}
-use check.pending.settle_wrong
+use check.pending.{note_open, settle_wrong}
 use check.resolved.resolved
 use check.walk.Literal
 use hir.{Expr, ExprId}
@@ -97,7 +97,11 @@ fn known(checker: &Checker, literal: NodeId) -> NumberLiteral {
 }
 
 local fn marks(checker: &Checker) -> Marks {
-    Marks(literals: checker.walk.literals.len(), negations: checker.walk.negations.len())
+    Marks(
+        literals: checker.walk.literals.len(),
+        negations: checker.walk.negations.len(),
+        params: checker.body.pending.open_params.len(),
+    )
 }
 
 /// Tells of each literal since `marks` that nothing gives a type, but for one that waits for another of them:
@@ -124,7 +128,8 @@ fn settle_open(checker: &mut Checker, marks: Marks) {
 }
 
 /// Ends a statement that began at `marks`: each of its literals has its type by now, or
-/// is reported, and has its value read.
+/// is reported, and has its value read, and each parameter of its closures has its type too, or is noted as a name
+/// that has none.
 local fn settle(checker: &mut Checker, marks: Marks) {
     settle_open(checker, marks)
     for nth in marks.literals..checker.walk.literals.len() {
@@ -185,8 +190,12 @@ local fn settle(checker: &mut Checker, marks: Marks) {
         }
     }
     checker.walk.negations.truncate(marks.negations)
+    for nth in marks.params..checker.body.pending.open_params.len() {
+        note_open(checker, checker.body.pending.open_params[nth])
+    }
+    checker.body.pending.open_params.truncate(marks.params)
 }
 
 /// How long the lists of a statement were when it began.
 @derive(Copy)
-local struct Marks { local literals: usize, local negations: usize }
+local struct Marks { local literals: usize, local negations: usize, local params: usize }

@@ -622,6 +622,9 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
                         : make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
         const PlaceReach reach = reach_of(c, value);
+        if (drop) {
+            need_known(c, value->type, n);
+        }
         if (drop && must_close(value->type)) {
             check_error(
                 c, n,

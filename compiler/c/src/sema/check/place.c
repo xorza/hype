@@ -316,7 +316,13 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
         return value;
     }
     if (type.open && !never_copied(type)) {
-        delay_use(c, expect == RETURNED ? GIVE_RESULT : GIVE_VALUE, value, want);
+        // One with no type yet is what `?`, `else` or `catch` gives, which is read once, or a
+        // closure's parameter.
+        if (expect == RETURNED && reach.kind == OWNED && !c->body->open_names) {
+            delay_use(c, GIVE_RESULT, value, want);
+        } else {
+            need_known(c, type, value->node);
+        }
         return value;
     }
     if (copyable(type)) {

@@ -2,7 +2,7 @@
 
 use check.Checker
 use check.before_dot.owner_named
-use check.captures.{IsMove, push_move}
+use check.captures.push_move
 use check.construct.{
     field_position, field_symbol, field_visible_ty, fields_form, fields_len, has_fields, is_one,
     positional_arg, positional_field, struct_fields,
@@ -14,6 +14,7 @@ use check.literal.{character, constant, literal, string}
 use check.name.{module_before_dot, named_before_dot}
 use check.offered.among_fields
 use check.overload.lang_method
+use check.pending.note_open
 use check.place.{changeable_through, reach, taken_in_guard}
 use check.reflection.variant_of_name
 use check.resolved.resolved
@@ -152,7 +153,7 @@ fn pattern(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
 /// What the references that `part` is behind lead to, and the types of those passed, the
 /// first one first.
 fn part_behind(checker: &mut Checker, mut part: Part) -> (part: Part, passed: Vec<TyId>) {
-    mut layers = Vec.new(checker.heap)
+    mut layers = Vec<TyId>.new(checker.heap)
     loop {
         part.ty = resolved(checker, part.ty)
         let (mutability:, pointee:) = match checker.kind(part.ty) {
@@ -582,7 +583,7 @@ fn text_pattern(checker: &mut Checker, pieces: NodeList, ty: TyId, node: NodeId)
     if kind == TyKind.Error || kind == TyKind.NeverTy {
         return push_pat(checker, Pat.Wild, ty, node)
     }
-    mut layers: Vec<TyId> = Vec.new(checker.heap)
+    mut layers = Vec<TyId>.new(checker.heap)
     let is_taken = match kind {
         .StrTy => found == checker.text_ref,
         .Infer(..) => {
@@ -918,7 +919,7 @@ fn bound_ty(
 /// which none of what they bound before has: one that has it is reported, and hidden by this.
 local fn bound_beside(checker: &mut Checker, token: TokenId) {
     let name = checker.names.symbol(token)
-    mut first = None
+    mut first: Option<TokenId> = None
     for bound in &checker.walk.pat_names {
         if bound.name == name {
             first = Some(bound.token)
@@ -1047,7 +1048,7 @@ fn bind(
     let name = checker.names.symbol(token)
     let (lent:, ty:) = bound_ty(checker, token, mutability, part)
     // The innermost `|` past its first side decides what the name is.
-    mut binding = None
+    mut binding: Option<BindingId> = None
     for back in (0..checker.walk.or_frames.len()).rev() {
         let frame = &checker.walk.or_frames[back]
         let end = frame.first_end else { continue }
@@ -1100,7 +1101,9 @@ fn bind(
         binding
     } else {
         bound_beside(checker, token)
-        checker.declare(token, ty, mutability)
+        let binding = checker.declare(token, ty, mutability)
+        note_open(checker, binding)
+        binding
     }
     // The first side of each `|` it is in binds it for the sides after.
     if (match checker.walk.or_frames.last() {
@@ -1135,7 +1138,7 @@ local fn destructures(checker: &Checker, pat: PatId) -> bool {
 /// close may end. Of any value else.
 local fn rest_of(checker: &mut Checker, pat: PatId, node: NodeId) -> PatId {
     let ty = checker.body.hir.pat_tys[pat]
-    mut named = Vec.new(checker.heap)
+    mut named = Vec<usize>.new(checker.heap)
     let is_split = is_must_close(checker.names.program, ty) &&
         checker.kind(ty) is .Adt(..) &&
         names_whole(checker, pat, &mut named)
@@ -1247,7 +1250,7 @@ fn bound_within(checker: &Checker, pat: PatId, of: BoundIn, own: usize, bound: &
 /// leads to it.
 local fn scrutinee(checker: &mut Checker, scrutinee: ExprId, pats: &[PatId]) -> ExprId {
     let ty = checker.ty(scrutinee)
-    mut names: Vec<Bound> = Vec.new(checker.heap)
+    mut names = Vec<Bound>.new(checker.heap)
     for pat in pats {
         // What one of another type binds is no part of the value.
         let matched = checker.body.hir.pat_tys[*pat]
@@ -1255,7 +1258,7 @@ local fn scrutinee(checker: &mut Checker, scrutinee: ExprId, pats: &[PatId]) -> 
             bound_by(checker, *pat, BoundIn.Known, &mut names)
         }
     }
-    mut lent_mut = None
+    mut lent_mut: Option<&Bound> = None
     for bound in &names {
         if bound.lent == Some(Mutability.Mutable) {
             lent_mut = Some(bound)
@@ -1273,7 +1276,7 @@ local fn scrutinee(checker: &mut Checker, scrutinee: ExprId, pats: &[PatId]) -> 
     if reach == Reach.Owned &&
             is_must_close(checker.names.program, ty) &&
             pats.iter().any(|pat| destructures(checker, *pat)) {
-        return push_move(checker, scrutinee, IsMove.Always)
+        return push_move(checker, scrutinee)
     }
     for Bound(binding:, lent:) in names.move() {
         if lent is Some(_) {

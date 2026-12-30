@@ -25,10 +25,10 @@ fn names(point: Point, n: usize) -> bool {
 }
 
 fn values(flag: bool) {
-    let true = if flag { 1 } else { 0 }
-    let "one" = 1
+    let true = if flag { 1_u8 } else { 0 }
+    let "one" = 1_u8
     let None = Some(1_u8)
-    let None = 1
+    let None = 1_u8
     match (if flag { 1 } else { 0 }) { true => { }, _ => { } }
 }
 

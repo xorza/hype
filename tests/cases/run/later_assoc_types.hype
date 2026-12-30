@@ -3,7 +3,7 @@ Package(
     name: "corpus.later_assoc_types",
 )
 //- src/main.hype
-// A call that asks for a type of a trait whose implementer is known by a later line alone.
+// A call that asks for a type of a trait, which what stands beside it in the statement has a say in.
 use std.out.Out
 
 trait Holds {
@@ -66,18 +66,18 @@ fn is_read<T: Reads>(of: &T, value: &T.Out) -> bool {
 }
 
 fn main{Out}(heap: Heap) {
-    mut lent = Vec.new(heap)
+    mut lent = Vec<u8>.new(heap)
     let is_beside = beside(&lent, &7_u8)
     lent.push(1_u8)
-    mut asked = Vec.new(heap)
+    mut asked = Vec<u16>.new(heap)
     let is_there = is_held(last_of(&asked))
     asked.push(2_u16)
     Out.print("${is_beside} ${is_there} ${lent[0]} ${asked[0]}")
-    // Which impl it is waits for the line below, and what the call before it gives for that.
-    mut bytes = Vec.new(heap)
+    // Which impl it is says what the call inside gives.
+    mut bytes = Vec<u8>.new(heap)
     let is_byte = is_held(read_of(&bytes))
     bytes.push(1_u8)
-    mut flags = Vec.new(heap)
+    mut flags = Vec<bool>.new(heap)
     let is_flag = is_held(read_of(&flags))
     let is_same = is_read(&flags, &Some(7_u8))
     flags.push(true)

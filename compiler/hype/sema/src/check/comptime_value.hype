@@ -246,7 +246,7 @@ fn comptime_body(
     }
     let audience = audience_of_member(checker.names.program, def)
     checker.body.start = BodyStart.of(checker.names.program)
-    mut params: Vec<TyId> = Vec.new(checker.heap)
+    mut params = Vec<TyId>.new(checker.heap)
     let (value:, stated:) = match checker.names.node(node) {
         .ComptimeLet(ty:, value:, ..) if checker.names.node(value) is
                 .ComptimeFn(signature:, body:) => {
@@ -404,7 +404,7 @@ fn comptime_fn(
 /// The value an option is set to, in the place of its default, `default`, whose type it has. It is
 /// taken to stand at `node`, the default's.
 fn set_value(checker: &mut Checker, set: SetOption, default: ExprId, node: NodeId) -> ExprId {
-    let all = Marks(literals: 0, negations: 0)
+    let all = Marks(literals: 0, negations: 0, params: 0)
     settle(checker, all)
     let ty = checker.ty(default)
     let own = replace(&mut checker.names.scope.file, set.file)
@@ -550,8 +550,8 @@ local fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
 /// `comptime if condition { … } else { … }`, at `node`. An `if` after the `else` is chosen by
 /// the same way, and is declared as itself.
 local fn comptime_if(checker: &mut Checker, inner: NodeId, node: NodeId, expect: Expect) -> ExprId {
-    mut branches = Vec.new(checker.heap)
-    mut chosen = None
+    mut branches = Vec<(known: ConditionId, node: NodeId)>.new(checker.heap)
+    mut chosen: Option<usize> = None
     mut at = inner
     mut declared = node
     mut has_else = true
@@ -614,7 +614,7 @@ local fn comptime_match(
         _ => panic("an arm is picked by its place"),
     }
     let known = known_in_arms(&mut checker.names, scrutinees, arms)
-    mut values = Vec.new(checker.heap)
+    mut values = Vec<(known: ConditionId, node: NodeId)>.new(checker.heap)
     for at in 0..arms.len() {
         match checker.names.node(checker.names.nth(arms, at)) {
             .Arm(value:, ..) => values.push((node: value, known: known[at])),

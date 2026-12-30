@@ -3,8 +3,7 @@ Package(
     name: "corpus.late_bounds",
 )
 //- src/main.hype
-// A bound of a type that a later line states is asked at the end of the function, by a `with` and by
-// what is taken as a `dyn`.
+// A bound of what a name holds is asked by a `with` and by what is taken as a `dyn`.
 use core.marker.Sync
 use std.out.Out
 
@@ -48,7 +47,7 @@ impl<T: Small> Told for Held<T> {
 }
 
 fn main{Out}(heap: Heap) {
-    mut none = None
+    mut none: Option<u8> = None
     with Turn = Held(value: none) {
         Out.print("${Turn.turn()}")
     }
@@ -57,7 +56,7 @@ fn main{Out}(heap: Heap) {
         Out.print("${Turn.turn()}")
     }
 
-    let wide = None
+    let wide: Option<u16> = None
     let told: Box<dyn Told> = Box.new(heap, Held(value: wide))
     let _: Option<u16> = wide
     Out.print("${told.told()}")

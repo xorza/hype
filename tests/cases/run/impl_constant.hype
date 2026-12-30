@@ -30,7 +30,7 @@ impl Player {
     comptime NAME = "player"
 
     comptime NAMES = fn(heap: Heap) -> &[&Str] {
-        mut names = Vec.new(heap)
+        mut names = Vec<&Str>.new(heap)
         names.push("a")
         names.push(Player.NAME)
         names.into_box().leak()
@@ -92,7 +92,7 @@ impl<T: Copy, comptime N: usize> Grid<T, N> {
     comptime LABEL: &Str = if Self.IS_BYTE { "bytes" } else { T.name }
 
     comptime STEPS = fn(heap: Heap) -> &[usize] {
-        mut steps = Vec.new(heap)
+        mut steps = Vec<usize>.new(heap)
         for nth in 0..N {
             steps.push(nth * size_of<T>())
         }

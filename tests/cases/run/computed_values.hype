@@ -195,7 +195,7 @@ fn main() -> u8 {
     if system != target.os || arch != target.arch {
         return 14
     }
-    mut item = Pending()
+    mut item = Pending<u16>()
     if item.first is Some(_) {
         return 15
     }

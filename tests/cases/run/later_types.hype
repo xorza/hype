@@ -3,8 +3,8 @@ Package(
     name: "corpus.later_types",
 )
 //- src/main.hype
-// An associated type of a type that a later line states: what is asked of it waits until then.
-use core.ops.Add
+// An associated type of what a list is of, and a closure's parameter whose type an argument after the closure states.
+use core.ops.{Add, Destroy}
 use std.out.Out
 
 trait Conv {
@@ -35,7 +35,7 @@ fn pair_of<T: Conv>(from: &T) -> (a: T.Out, b: Option<T.Out>) {
 }
 
 fn list_of<T: Conv>(from: &T, heap: Heap) -> Vec<T.Out> {
-    mut found = Vec.new(heap)
+    mut found = Vec<T.Out>.new(heap)
     found.push(from.conv())
     found.move()
 }
@@ -50,7 +50,7 @@ fn twice(x: u8) -> u8 {
 
 /// 7, 7 and 7.
 fn stated(heap: Heap) -> u8 {
-    mut v = Vec.new(heap)
+    mut v = Vec<u8>.new(heap)
     let x: u8 = conv_of(&v)
     let pair: (a: u8, b: Option<u8>) = pair_of(&v)
     let part = pair_of(&v).b
@@ -60,7 +60,7 @@ fn stated(heap: Heap) -> u8 {
 
 /// The bool of the other impl.
 fn other(heap: Heap) -> bool {
-    mut v = Vec.new(heap)
+    mut v = Vec<u16>.new(heap)
     let x: bool = conv_of(&v)
     v.push(1_u16)
     x
@@ -84,7 +84,7 @@ fn count_of<T: Count>(from: &T) -> T.Out {
 
 /// An operator is one that a bound of the associated type gives: 9 + 1 = 10, and 10 + 7 = 17.
 fn operators(heap: Heap) -> u8 {
-    mut v = Vec.new(heap)
+    mut v = Vec<u8>.new(heap)
     let x = count_of(&v)
     let is_same = x == count_of(&v)
     let y: u8 = x + 1_u8
@@ -95,7 +95,7 @@ fn operators(heap: Heap) -> u8 {
 
 /// 7, 7 and 14.
 fn closures(heap: Heap) -> u8 {
-    mut v = Vec.new(heap)
+    mut v = Vec<u8>.new(heap)
     let a = apply(&v, |x| x)
     let b = apply(&v, |x: u8| x)
     let c = apply(&v, twice)
@@ -105,7 +105,7 @@ fn closures(heap: Heap) -> u8 {
 
 /// The type of `a` is known by that of `b`, stated after it.
 fn chained(heap: Heap) -> u8 {
-    mut b = Vec.new(heap)
+    mut b = Vec<u8>.new(heap)
     mut a = list_of(&b, heap)
     let x: u8 = conv_of(&a)
     b.push(1_u8)
@@ -115,7 +115,7 @@ fn chained(heap: Heap) -> u8 {
 
 /// What is returned is wrapped where its type is what the `Option` holds.
 fn returned(heap: Heap, nth: i32) -> Option<u8> {
-    mut v = Vec.new(heap)
+    mut v = Vec<u8>.new(heap)
     if nth == 0 {
         return conv_of(&v)
     }
@@ -132,7 +132,7 @@ fn held(of: Option<u8>) -> u8 {
 
 /// A literal that is matched states its type, as an argument does: 1, 20 and 300.
 fn matched(heap: Heap) -> i32 {
-    mut v = Vec.new(heap)
+    mut v = Vec<u8>.new(heap)
     let a: i32 = match conv_of(&v) {
         6_u8 => 0,
         7_u8 => 1,
@@ -140,7 +140,7 @@ fn matched(heap: Heap) -> i32 {
     }
     let b: i32 = if count_of(&v) is 9_u8 { 20 } else { 0 }
     v.push(1_u8)
-    mut w = Vec.new(heap)
+    mut w = Vec<u16>.new(heap)
     let c: i32 = if conv_of(&w) is true { 300 } else { 0 }
     w.push(1_u16)
     a + b + c
@@ -181,7 +181,7 @@ fn tried<T: Fails>(from: &T) -> Result<i32, T.Error> {
 
 /// The error is made another: 1 + 10.
 fn converted(heap: Heap) -> Result<i32, Big> {
-    mut v = Vec.new(heap)
+    mut v = Vec<u8>.new(heap)
     let x = tried(&v)?
     v.push(1_u8)
     x
@@ -189,7 +189,7 @@ fn converted(heap: Heap) -> Result<i32, Big> {
 
 /// The error is of the type returned: 2.
 fn passed_on(heap: Heap) -> Result<i32, Big> {
-    mut v = Vec.new(heap)
+    mut v = Vec<u16>.new(heap)
     let x = tried(&v)?
     v.push(1_u16)
     x
@@ -221,11 +221,30 @@ fn end<T>(items: &[T]) -> Slot<T> {
 }
 
 fn inferred(heap: Heap) -> i32 {
-    mut slots = (0_usize..3).map(|_| None).collect(heap)
-    let empty = end(&[])
-    let first: Slot<u8> = Slot(index: 0)
+    mut slots: Vec<Option<i32>> = (0_usize..3).map(|_| None).collect(heap)
+    let empty: Slot<u8> = end(&[])
+    let first = Slot<u8>(index: 0)
     slots[first.field(1)] = Some(42_i32)
     if empty == first { slots[1] else { 0 } } else { -1 }
+}
+
+struct Counted { ends: &mut u32 }
+
+impl Destroy for Counted {
+    fn destroy(self: &mut Self) {
+        *self.ends += 1
+    }
+}
+
+fn applied<A, B, C>(f: fn(A, B) -> C, a: A, b: B) -> C {
+    f(a.move(), b.move())
+}
+
+/// The second of two, which is moved and ended once, or copied: 1 and 3.
+fn beside() -> (ends: u32, copied: u8) {
+    mut ends = 0_u32
+    applied(|a, b| b, 2_u8, Counted(ends: &mut ends)).drop()
+    (ends:, copied: applied(|a, b| b, 2_u8, 3_u8))
 }
 
 fn main{Out}(heap: Heap) {
@@ -234,4 +253,6 @@ fn main{Out}(heap: Heap) {
     Out.print("${held(returned(heap, 0))} ${held(returned(heap, 1))} ${held(returned(heap, 2))}")
     Out.print("${code(converted(heap))} ${code(passed_on(heap))}")
     Out.print("${inferred(heap)} ${matched(heap)}")
+    let (ends:, copied:) = beside()
+    Out.print("${ends} ${copied}")
 }

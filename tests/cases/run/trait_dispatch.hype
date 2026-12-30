@@ -332,7 +332,7 @@ fn main{Base}() -> u8 {
     }
     mut slot = Slot(value: 1_u8)
     {
-        mut bus = Bus(sink: &mut slot)
+        mut bus = Bus<u8>(sink: &mut slot)
         bus.send(37_u8)
     }
     if slot.value != 37 {

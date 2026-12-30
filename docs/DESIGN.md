@@ -234,12 +234,12 @@ let home = Env.var("DATA_FOLDER")? else "data"     // None where it is not set
 
 ```
 fn main{Fs}(heap: Heap) {                        // the heap comes in as an argument
-    mut names: Vec<String> = Vec.new(heap)       // a container is given its allocator, and keeps it
+    mut names = Vec<String>.new(heap)            // a container is given its allocator, and keeps it
     names.push(make_name(heap))                  // so adding needs none
 
     let arena = Arena.new(heap)
-    mut tmp: Vec<i32, &Arena> = Vec.new(&arena)  // tied to arena
-    mut ids: Vec<u32, &Arena> = Vec.new(&arena)  // a second container on the same arena
+    mut tmp = Vec<i32, &Arena>.new(&arena)       // tied to arena
+    mut ids = Vec<u32, &Arena>.new(&arena)       // a second container on the same arena
 }                                                // tmp and ids are freed before arena
 
 export fn joined<A: Alloc>(alloc: A, parts: &[&Str]) -> String<A> { ... }    // a library's function
@@ -737,7 +737,7 @@ mut (a:, b:) = pair                     // both do
 (mut a:, let b:) = pair                 // each name says so itself
 (a: mut sum, b: let count) = pair       // under other names
 
-mut names: Vec<String> = Vec.new(heap)  // the type is known here
+mut names = Vec<String>.new(heap)       // the type is known here
 mut found: Option<i32> = None
 let first = &names[0]                   // known from the statement
 mut n = 0_usize                         // `mut n = 0` is an error, whatever a later line gives it
@@ -747,6 +747,8 @@ mut n = 0_usize                         // `mut n = 0` is an error, whatever a l
 - **One word says of each new name whether it changes**, `let` or `mut`, before the name or before the brackets around it, in a pattern of any struct, variant or tuple: `mut Symbols(table:, names:) = …`, `Goal(let trait_ref:, mut args:) = …`. A name with none, or with a second, is an error, and so is `mut` inside `let (…)`, which says that nothing changes and then that something does.
   - Refused: a word before the brackets alone, as [Swift](https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/ReferenceManual/Patterns.md#value-binding-pattern), where one name of several that changes makes all of them change, or takes a line more; a bare name as a new one that does not change, `(line:, start: mut start) = …`, as [Zig](https://ziggit.dev/t/new-destructuring-syntax/1757) and [C#](https://learn.microsoft.com/en-us/dotnet/csharp/deconstruct) have it, which reads as an assignment to `line`: `(line:, start:) = …` stays an error, free to mean that.
 - **The type of a name is known where it is declared, and no later line has a say.** What the statement holds may settle it from any side of it. Where it does not, that is an error, which shows the type if a later line tells it.
+  - A closure's parameter is told by an argument after the closure too, `applied(|a, b| b, 1_u8, name)`, as that is one statement. What needs its type in the closure's body asks for it before that, and is an error.
+  - The library writes a type once, on the call that takes its arguments, `Vec<String>.new(heap)`, and on the name where none does, `mut found: Option<i32> = None`.
   - Refused: a type taken from what later lines do, as Rust's, by which a reader looks below for what a name holds, and an error stands far from its cause.
 - **A pattern of a `match`, an `is`, a `for` or a closure binds names that do not change**, and a `mut` before one is of that one alone. `let` has no place there.
 - **A binding may take a name that is already visible**: another binding's, a parameter's, an item's. It hides the earlier one from the next statement on, so `let n = clamp(n)` reads the old `n`. The hidden value lives to the end of its own block.
@@ -1869,7 +1871,7 @@ struct Matrix<T, R: usize, C: usize> { ... }
 
 ```
 comptime WORD_COUNT = fn(heap: Heap) -> usize {
-    mut seen: Map<&Str, ()> = Map.new(heap)
+    mut seen = Map<&Str, ()>.new(heap)
     for word in &WORDS { seen.insert(*word, ()) }
     seen.len()
 }

@@ -204,7 +204,7 @@ fn main{Out}(heap: Heap) {
     Out.print("${named.sized.of}")
     let rows: Rows<Point, Small> = Rows<Point, Small>(x: Some(1), y: None, last: Some(5))
     Out.print("${rows.x} ${rows.last}")
-    mut texts = Vec.new(heap)
+    mut texts = Vec<String>.new(heap)
     texts.push(String.from(heap, "a"))
     texts.push(String.from(heap, "b"))
     mut names = Names(texts: texts.move())

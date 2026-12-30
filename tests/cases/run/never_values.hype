@@ -41,7 +41,7 @@ fn held<A: Alloc>(heap: Option<A>, x: i32) -> Option<Box<It, A>> {
 
 /// Nothing before the `dyn` states the allocator.
 fn stated_after() -> bool {
-    let none = None
+    let none: Option<Heap> = None
     let it = held(none, 3)
     if it.move() is Some(it) {
         let told: Box<dyn Told> = it.move()

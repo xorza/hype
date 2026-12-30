@@ -29,8 +29,11 @@ typedef struct {
     Inferred *inferred;
     struct Obligation *obligations;
     struct Matched *matched;
-    // What is asked of the closures.
-    struct EnvQuestion *env_questions;
+    // The names whose types nothing before their first use states, each an error.
+    struct OpenName *open_names;
+    // The parameters of the closures of the statements being checked: what stands beside a closure
+    // may state the types of its own.
+    struct OpenName *open_params;
     // The turns of the `comptime for` loops so far.
     size_t turn_count;
 } BodyCheck;

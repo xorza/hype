@@ -63,13 +63,13 @@ impl<T: Copy> Mul<Row<T>> for Row<T> {
 fn pair<T: Copy>(a: Row<T>, b: Row<T>) { }
 
 fn scaled<T: FloatPart>(v: Simd<T, 4>, x: T) {
-    let by = Simd.filled(x)
+    let by = Simd<T, 4>.filled(x)
     let a = v * by
     let b = v * by
 }
 
 fn main() {
-    let row = Row.EMPTY
+    let row: Row<u8> = Row.EMPTY
     let bytes: Row<u8> = row
     pair(Row.EMPTY * 2.0, Row.EMPTY * 1.0_f64)
     pair(Row<f32>.EMPTY, Row.EMPTY * 2.0)

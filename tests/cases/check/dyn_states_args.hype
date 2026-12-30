@@ -15,7 +15,7 @@ impl<T> Tagged for Crate<T> {
 }
 
 fn lent() {
-    let held = Crate(it: None)
+    let held = Crate<u8>(it: None)
     let it: &dyn Tagged<Tag = u8> = &held
 }
 

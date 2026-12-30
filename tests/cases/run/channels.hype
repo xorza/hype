@@ -304,7 +304,7 @@ async fn until_told{Out, Tasks}(heap: Heap) {
                     async || Tasks.sleep(Duration.from_us(100)).await() is Ok(_),
                     async || stop.receive().await() is Err(.Stopped),
                 ).await()
-                if either.right { Some(1) } else { None }
+                if either.right { Some(1_u64) } else { None }
             },
             async |item| running.run(item, 1).await(),
         ).await(),

@@ -1,0 +1,96 @@
+//- package.hon
+Package(name: "corpus.err_names_without_type")
+//- src/main.hype
+// The type of a name is known where it is declared: by what its statement says before it, and by no later line. The
+// first name of each unknown type is told of, and none that is made of it.
+use core.ops.Destroy
+
+struct Counted { n: i32 }
+
+impl Destroy for Counted {
+    fn destroy(self: &mut Self) { }
+}
+
+fn a_pattern_before_the_value() {
+    mut o = None
+    if o is Some(s) {
+        let again = s
+    }
+    o = Some(Counted(n: 1))
+}
+
+fn a_capture_by_value(heap: Heap) {
+    let list = Vec.new(heap)
+    let count = move || list.len()
+    count().drop()
+    let same: &Vec<u8> = &list
+}
+
+fn a_text_before_the_number() {
+    mut n = None
+    if n is Some(shown) {
+        let text = "${shown}"
+    }
+    n = Some(3_u8)
+}
+
+fn each_twice_the_one_before() {
+    let a = None
+    let b = (l: a, r: a)
+    let c = (l: b, r: b)
+    let d = (l: c, r: c)
+    let e = (l: d, r: d)
+    let stated: Option<u8> = a
+}
+
+fn of_two(heap: Heap) {
+    let first = None
+    let second = None
+    let both = (first:, second:)
+    let stated: (first: Option<u8>, second: Option<i8>) = both
+}
+
+fn applied<A, B, C>(f: fn(A, B) -> C, a: A, b: B) -> C { f(a.move(), b.move()) }
+
+fn made_later<T>(f: fn(T) -> T) -> Option<T> { None }
+
+// What stands beside a closure states the types of its parameters, but not for what needs one in its body.
+fn a_parameter_of_a_closure() {
+    let second = applied(|a, b| b, 1_u8, Counted(n: 1))
+    applied(|a, b| b.n, 1_u8, Counted(n: 1)).drop()
+    let made = made_later(|t| t)
+    let stated: Option<u8> = made
+}
+
+fn what_needs_a_type() {
+    applied(|a, b| (move || b)(), 1_u8, 3_u8).drop()
+    applied(|a, b| b.drop(), 1_u8, 3_u8)
+    applied(|a, b| [b, b], 1_u8, 2_u8).drop()
+    applied(|a, b| b.move(), 1_u8, Counted(n: 1)).drop()
+}
+
+fn a_name_of_a_loop() {
+    for (at:, wide:) in &[(at: None, wide: 1_u8), (at: None, wide: 2)] {
+        let stated: &Option<u16> = at
+    }
+}
+
+fn an_error() -> Result<(), u8> {
+    let failed = Err(None)
+    failed catch why {
+        let stated: Option<u8> = why
+        return Ok(())
+    }
+    Ok(())
+}
+
+// What stands before the name, its own statement's value among it, states it.
+fn stated(heap: Heap) -> usize {
+    let list = Vec<u8>.new(heap)
+    let held: Vec<u16> = Vec.new(heap)
+    let sum = [1, 2_u16]
+    let none = if true { None } else { Some(3_u8) }
+    list.len() + held.len() + sum.len()
+}
+
+fn main() { }

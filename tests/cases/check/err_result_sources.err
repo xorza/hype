@@ -10,9 +10,15 @@ fn by_either(a: &i64, b: &i64) { apply(either, a, b).drop() }
 src/main.hype:12:89: error: expected `&fn(p0: &i64, &i64) -> &i64 from p0`, found `&fn(p0: &i64, p1: &i64) -> &i64 from (p0, p1)`
 fn by_field(f: &fn(a: &i64, b: &i64) -> &i64 from (a, b)) { let held: Held<&i64> = Held(f:) }
                                                                                         ^
-src/main.hype:25:21: error: the result refers to `t`, and a closure's result depends on what its `fn` type says alone
+src/main.hype:24:31: error: nothing before this states its type: write it where the value is made
+    in_enum(|a, t| Maybe.Full(t), a, b).drop()
+                              ^
+src/main.hype:25:25: error: nothing before this states its type: write it where the value is made
     in_tuple(|a, t| (a: t, t: b), a, b).drop()
-                    ^^^^^^^^^^^^
+                        ^
+src/main.hype:26:26: error: nothing before this states its type: write it where the value is made
+    in_tuple(|a, t| (a:, t:), a, b).drop()
+                         ^
 src/main.hype:38:21: error: expected `&fn(&i64, &i64) -> &i64`, found `&fn(&i64, &i64) -> i64`
     by_itself<&i64>(itself, a, a).drop()
                     ^^^^^^

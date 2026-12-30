@@ -61,6 +61,11 @@ impl InferTable {
         types.intern(TyKind.Infer(InferVar(kind:, index:)))
     }
 
+    /// The first free variable from the one at `from` on, by its index.
+    local fn next_free(self: &Self, from: usize) -> Option<usize> {
+        (from..self.vars.len()).find(|index| self.vars[*index] is None)
+    }
+
     /// The type `ty` stands for now: itself, or what its variable is bound to, followed to
     /// the end. Every variable passed on the way is bound to that end, so the next walk is one
     /// step.
@@ -114,11 +119,13 @@ test "each variable on the way to a type is bound to it" fn(heap: Heap) {
     assert(table.resolve(&types, vars[0]) == u8_ty)
     assert(table.vars.as_slice() == &[Some(u8_ty), Some(u8_ty), Some(u8_ty), None])
     assert(table.resolve(&types, free) == free)
+    assert(table.next_free(0) == Some(3))
+    assert(table.next_free(4) == None)
     assert(table.resolve(&types, u8_ty) == u8_ty)
 }
 
 test "a value is what its variables lead to, or the error at their end" fn(heap: Heap) {
-    mut values: Interner<Value> = Interner.new(heap)
+    mut values = Interner<Value>.new(heap)
     mut table = InferTable.new(heap)
     let three = values.intern(Value.Int(ty: IntType.Usize, bits: 3))
     let first = table.fresh_value(ValueTy.Int(IntType.Usize), &mut values)

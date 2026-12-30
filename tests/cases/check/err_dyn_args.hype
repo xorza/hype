@@ -75,7 +75,7 @@ fn sent_short() {
     mut slot = Slot(value: &long)
     {
         let short = 2_i64
-        mut bus = Bus(sink: &mut slot)
+        mut bus = Bus<&i64>(sink: &mut slot)
         bus.send(&short)
     }
     last(slot.value)

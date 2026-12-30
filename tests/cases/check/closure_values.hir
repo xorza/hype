@@ -427,7 +427,7 @@ main.stated_before(heap: Heap) -> ()
 main.stated_before.{closure#0}() -> Option<i32>
   captures x
   Binding x: Option<i32>
-main.stated_later(heap: Heap) -> ()
+main.used_before(heap: Heap) -> ()
   Block: ()
     Let mut v: Vec<i32, Heap>
       Call Vec.new<i32, Heap>: Vec<i32, Heap>
@@ -436,24 +436,24 @@ main.stated_later(heap: Heap) -> ()
       Call Vec.pop<i32, Heap>: Option<i32>
         Ref mut: &mut Vec<i32, Heap>
           Binding v: Vec<i32, Heap>
-    Let g: main.stated_later.{closure#0}
-      Closure: main.stated_later.{closure#0}
+    Let g: main.used_before.{closure#0}
+      Closure: main.used_before.{closure#0}
         x: Binding x: Option<i32>
     Drop: ()
       CallFn: Option<i32>
         Unsize: &fn() -> Option<i32>
-          Ref: &main.stated_later.{closure#0}
-            Binding g: main.stated_later.{closure#0}
+          Ref: &main.used_before.{closure#0}
+            Binding g: main.used_before.{closure#0}
     Drop: ()
       CallFn: Option<i32>
         Unsize: &fn() -> Option<i32>
-          Ref: &main.stated_later.{closure#0}
-            Binding g: main.stated_later.{closure#0}
+          Ref: &main.used_before.{closure#0}
+            Binding g: main.used_before.{closure#0}
     value: Call Vec.push<i32, Heap>: ()
       Ref mut: &mut Vec<i32, Heap>
         Binding v: Vec<i32, Heap>
       Literal 1: i32
-main.stated_later.{closure#0}() -> Option<i32>
+main.used_before.{closure#0}() -> Option<i32>
   captures x
   Binding x: Option<i32>
 main.used_later(heap: Heap) -> ()

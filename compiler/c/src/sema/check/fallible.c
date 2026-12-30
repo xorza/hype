@@ -168,6 +168,9 @@ static Expr *field_pattern(Checker *c, const Node *n, const Expr *source, const 
     }
     Expr *field = make_expr(c, n, BOUND, type, NULL);
     field->value.binding = bind_name(c, at, type);
+    if (at->kind == T_IDENT) {
+        note_open(c, field->value.binding);
+    }
     return field;
 }
 static Expr *field_value(Checker *c, const Node *n, const Expr *field) {
@@ -195,7 +198,7 @@ static Expr *wrong_type(Checker *c, const Node *n, Expr *source) {
 }
 Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held) {
     if (unresolved_projection(held->type)) {
-        delay_use(c, CONVERT_ERROR, held, expected);
+        need_known(c, held->type, n);
         return held;
     }
     if (same_type(expected, held->type) ||

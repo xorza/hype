@@ -1,8 +1,8 @@
 //- package.hon
 Package(name: "corpus.err_later_types")
 //- src/main.hype
-// An associated type of a type that no line before states is held to its place at the end of the
-// function, and what has to be known at once says that it is not, once.
+// An associated type of a type that the rest of its statement states is held to its place, and what has to
+// be known at once says that it is not, once.
 
 struct Kept<T> { value: T }
 
@@ -33,7 +33,7 @@ fn apply<T: Conv>(from: &T, f: fn(T.Out) -> T.Out) -> T.Out { f(from.conv()) }
 fn same(x: u8) -> u8 { x }
 
 fn differs(heap: Heap) {
-    mut v = Vec.new(heap)
+    mut v = Vec<u16>.new(heap)
     let a: u8 = conv_of(&v)
     let b: (x: u8, y: i32) = (x: conv_of(&v), y: 1)
     let c = apply(&v, |x: u8| x)
@@ -42,7 +42,7 @@ fn differs(heap: Heap) {
 }
 
 fn returned(heap: Heap, is_early: bool) -> Option<u8> {
-    mut v = Vec.new(heap)
+    mut v = Vec<u16>.new(heap)
     if is_early {
         return conv_of(&v)
     }
@@ -56,7 +56,7 @@ fn never_stated(heap: Heap) {
 }
 
 fn lost(heap: Heap) {
-    mut v = Vec.new(heap)
+    mut v = Vec<u8>.new(heap)
     conv_of(&v)
     v.push(1_u8)
 }
@@ -144,7 +144,7 @@ fn unknown_allocator(heap: Missing) {
 }
 
 fn before_error(heap: Heap) -> Option<u8> {
-    mut v = Vec.new(heap)
+    mut v = Vec<u16>.new(heap)
     if missing {
         return conv_of(&v)
     }
@@ -210,7 +210,7 @@ fn matched_by_name(heap: Heap) {
 }
 
 fn matched_by_type(heap: Heap) -> u8 {
-    mut v = Vec.new(heap)
+    mut v = Vec<Option<u8>>.new(heap)
     let a = v.pop() else { return 0 }
     match a {
         Some(x) => x,

@@ -15,7 +15,6 @@ Expr *coerce_closure(Checker *c, const Node *n, Expr *value, Type want);
 Expr *closure_receiver(Checker *c, const Node *n, Expr *value);
 // Says how each closure of the body that was left open is given its captures, and what each use of
 // it is.
-void settle_environments(Checker *c);
 // Whether a type that the signature writes is reported.
 bool holds_unknown(const Function *f);
 // Whether something of what a call of `f` is held to is not known: a type, or a bound.

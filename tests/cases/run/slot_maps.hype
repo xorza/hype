@@ -30,11 +30,11 @@ fn say{Out}(items: &SlotMap<Item>) {
 }
 
 fn fight{Out}(heap: Heap) {
-    mut items = SlotMap.new(heap)
+    mut items = SlotMap<Item>.new(heap)
     let orc = items.add(item(heap, "orc", 10))
     let sword = items.add(item(heap, "sword", 4))
     items[sword].holder = Some(orc)
-    mut burning: SideTable<Item, Burning> = SideTable.new(heap)
+    mut burning = SideTable<Item, Burning>.new(heap)
     burning.insert(orc, Burning(seconds: 3)).drop()
     say(&items)
 
@@ -72,7 +72,7 @@ fn self_made(heap: Heap, of: &Item) -> Item {
 /// Past the ends of a few runs, on an arena, and values that take no byte.
 fn many{Out}(heap: Heap) {
     let arena = Arena.new(heap)
-    mut squares: SlotMap<u64, &Arena> = SlotMap.new(&arena)
+    mut squares = SlotMap<u64, &Arena>.new(&arena)
     for n in 0..300_u64 {
         squares.add(n * n).drop()
     }
@@ -82,7 +82,7 @@ fn many{Out}(heap: Heap) {
         sum += *value
     }
     Out.print("${squares.len()} ${sum}")
-    mut marks: SlotMap<()> = SlotMap.new(heap)
+    mut marks = SlotMap<()>.new(heap)
     for _ in 0..100_i32 {
         marks.add(()).drop()
     }

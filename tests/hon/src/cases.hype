@@ -54,7 +54,7 @@ fn text_of{Fs}(heap: Heap, folder: &Str, name: &Str) -> String {
 
 /// The names of the files in `folder` that end with `.hon`.
 fn names{Fs}(heap: Heap, folder: &Str) -> Vec<String> {
-    mut names = Vec.new(heap)
+    mut names: Vec<String> = Vec.new(heap)
     let all = Fs.list(heap, folder) catch error { panic("${folder}: ${error}") }
     for name in all.move() {
         let name = name.move() catch _ { panic("each has a name in Unicode") }

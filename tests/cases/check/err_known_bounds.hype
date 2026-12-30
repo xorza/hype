@@ -32,7 +32,7 @@ fn m() { let k = Held(it: 1, at: None) }
 fn n() { let k: fn(Other) = plain }
 fn o() { let x = None
     plain(x) }
-fn p() { let x = None
+fn p() { let x: Option<i32> = None
     plain(x)
     let y: Option<i32> = x }
 fn q() { let k = Held(it: Other(), at: Some(Crate(it: None))) }

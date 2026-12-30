@@ -5,7 +5,7 @@ use program.error.{FieldsOwner, note, text_at, told}
 use program.error.ty_pair.{TyPair, ty_pair}
 use program.names.{is_fmt, item_name, ty_name, ty_phrase}
 use program.ty.{TyId, TyKind}
-use source.diagnostic.Diagnostic
+use source.diagnostic.{Diagnostic, Note}
 use source.location.Location
 use syntax.node.Asyncness
 use syntax.number_type.NumberType
@@ -136,6 +136,8 @@ pub enum CheckError {
     /// A generic argument left out of an expression that nothing in its statement states:
     /// the parameter's `name`.
     CannotInfer(name: Symbol, at: Location),
+    /// A name whose type, `ty`, only what follows its declaration states.
+    NameWithoutType(name: Symbol, ty: TyId, at: Location),
     /// A value read by what its type is, a method called on it or a field named, before
     /// anything in the body states that type.
     TypeNotKnown(at: Location),
@@ -155,7 +157,7 @@ pub enum CheckError {
 
 impl CheckError {
     local fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
-        mut notes = Vec.new(program.heap)
+        mut notes = Vec<Note>.new(program.heap)
         let (message:, location:) = match *self {
             .FormatForm(at) => (
                 message: String.from(
@@ -615,6 +617,13 @@ impl CheckError {
                 message: String.from(
                     program.heap,
                     "nothing here states the argument of `${program.symbols[name]}`: a call states it in `< >`",
+                ),
+                location: at,
+            ),
+            .NameWithoutType(name:, ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "the type of `${program.symbols[name]}` is not known here, and what follows makes it `${ty_name(program, ty)}`: state it",
                 ),
                 location: at,
             ),

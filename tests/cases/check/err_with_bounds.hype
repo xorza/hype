@@ -14,44 +14,44 @@ impl<T: Small + Sync> Turn for Held<T> { fn turn(self: &Self) -> i32 { 1 } }
 impl<T: Small + Sync> Good for Held<T> { fn go(self: &Self) -> i32 { 1 } }
 impl<T: Small + Sync> Other for Held<T> { fn go(self: &Self, a: i32) -> i32 { 1 } }
 fn a() {
-    let x = None
+    let x: Option<u16> = None
     with Turn = Held(value: x) { }
     let y: Option<u16> = x
 }
 fn b() {
-    let x = None
+    let x: Option<u16> = None
     with Turn = Held(value: x) { Turn.turn().drop() }
     let y: Option<u16> = x
 }
 fn c() {
-    let x = None
+    let x: Option<u16> = None
     with Other = Held(value: x) { }
     let y: Option<u16> = x
 }
 fn d() {
-    let x = None
+    let x: Option<u16> = None
     with Other = Held(value: x) { Other.go(1).drop() }
     let y: Option<u16> = x
 }
 fn d2() {
-    let x = None
+    let x: Option<u16> = None
     with Other = Held(value: x) { Other.go(1_i32).drop() }
     let y: Option<u16> = x
 }
 fn d3() {
-    let x = None
+    let x: Option<u16> = None
     with Good = Held(value: x) { Good.go(1_i32).drop() }
     let y: Option<u16> = x
 }
 fn uses_it{Other}() { }
 fn uses_turn{Turn}() { }
 fn d4() {
-    let x = None
+    let x: Option<u16> = None
     with Other = Held(value: x) { uses_it() }
     let y: Option<u16> = x
 }
 fn d5() {
-    let x = None
+    let x: Option<u16> = None
     with Turn = Held(value: x) { uses_turn() }
     let y: Option<u16> = x
 }
