@@ -1,0 +1,127 @@
+//! What a `use` may bring in where the check finds no declaration of a name.
+
+use program.Program
+use program.audience.sees
+use program.def.{DefId, DefKind}
+use program.module.{Entity, Module, ModuleId}
+use program.use_path.{packages_named, used_path}
+use source.diagnostic.Note
+use source.location.Location
+use value.symbol.Symbol
+
+/// As many as an error names.
+comptime COUNT_MAX: usize = 3
+
+/// The first few that a `use` may bring in, each of which would do.
+@derive(Copy, Eq)
+export struct Brought { of: Array<Option<Entity>, COUNT_MAX> }
+
+impl Brought {
+    pub fn new() -> Brought {
+        Brought(of: Array.filled(None))
+    }
+
+    pub fn is_empty(self: &Self) -> bool {
+        self.of[0] is None
+    }
+
+    /// Adds `one`, where there is room for it.
+    pub fn add(self: &mut Self, one: Entity) {
+        for place in &mut self.of {
+            if place is None {
+                *place = Some(one)
+                return
+            }
+        }
+    }
+
+    export fn entities(self: &Self, heap: Heap) -> Vec<Entity> {
+        mut all: Vec<Entity> = Vec.new(heap)
+        for one in &self.of {
+            if *one is Some(one) {
+                all.push(one)
+            }
+        }
+        all
+    }
+
+    /// The remark that a `use` of one of them brings it into the file of `from`, where there are any.
+    pub fn note(self: &Self, program: &Program, from: ModuleId) -> Option<Note> {
+        let all = self.entities(program.heap)
+        if all.is_empty() {
+            return None
+        }
+        mut message = String.new(program.heap)
+        for nth in 0..all.len() {
+            let before = if nth == 0 { "" } else if nth + 1 < all.len() { ", " } else { " or " }
+            let path = used_path(program, from, all[nth]) else { panic("the package names it") }
+            message.append("${before}`use ${path}`")
+        }
+        message.append(" brings it")
+        Some(Note(message: message.move(), location: None))
+    }
+}
+
+/// The modules that `from` may name something of, itself aside: those of its package, of the library, and of what its
+/// manifest states, in this order.
+fn modules_named(program: &Program, from: ModuleId) -> Vec<ModuleId> {
+    let own = program.sources.modules[from].package
+    mut packages = Vec.from(program.heap, [own])
+    for (package:, ..) in &packages_named(program, own) {
+        // A manifest may name one package twice.
+        if !packages.as_slice().contains(package) {
+            packages.push(*package)
+        }
+    }
+    mut modules: Vec<ModuleId> = Vec.new(program.heap)
+    for package in &packages {
+        for (value: module, ..) in &program.sources.packages[*package].modules {
+            if *module != from {
+                modules.push(*module)
+            }
+        }
+    }
+    modules
+}
+
+/// What has the name at `at`, which nothing declares there: items, and modules where a dot stands after it.
+pub fn named(program: &Program, at: Location) -> Brought {
+    mut found = Brought.new()
+    let from = program.sources.module_of(at.file) else { return found }
+    let file = &program.sources.files()[at.file]
+    let name = program.symbols.find(file.slice(at.span)) else { return found }
+    let is_before_dot = file.text()[at.span.end()..].trim_start().starts_with('.')
+    for module in &modules_named(program, from) {
+        let Module(path:, items:, ..) = &program.sources.modules[*module]
+        if is_before_dot && program.paths[*path].last() == Some(&name) {
+            found.add(Entity.Module(*module))
+        }
+        if items.get(&name) is Some(def) && is_seen(program, from, *def) {
+            found.add(Entity.Def(*def))
+        }
+    }
+    found
+}
+
+/// The traits with a function `name` that the file of `from` does not name, and may.
+pub fn traits_with(program: &Program, from: ModuleId, name: Symbol) -> Vec<DefId> {
+    mut found: Vec<DefId> = Vec.new(program.heap)
+    for module in &modules_named(program, from) {
+        for (key: of, value: def) in &program.sources.modules[*module].items {
+            if program.defs[*def].kind == DefKind.Trait &&
+                    program.members.item(*def, name) is Some(item) &&
+                    program.defs[item].kind == DefKind.Fn &&
+                    is_seen(program, from, *def) &&
+                    !program.sources.modules[from].declares(*of) &&
+                    program.sources.prelude.get(of) != Some(def) {
+                found.push(*def)
+            }
+        }
+    }
+    found
+}
+
+fn is_seen(program: &Program, from: ModuleId, def: DefId) -> bool {
+    let def = program.defs[def]
+    sees(program, from, def.module, def.visibility)
+}

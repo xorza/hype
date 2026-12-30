@@ -19,15 +19,12 @@ use errors.errors_of
 use rename.names_known
 use sema.code.tested.Fallible
 use sema.program.Program
-use sema.program.audience.sees
 use sema.program.def.DefId
 use sema.program.missing.{Missing, MissingField, missing, uses_of}
 use sema.program.module.ModuleId
-use sema.program.package.PackageId
-use sema.program.use_path.{packages_named, path_before}
+use sema.program.use_path.used_path
 use source.source_file.FileId
 use source.span.Span
-use syntax.token.TokenKind
 use trial.{Trial, Tried}
 
 /// What a file may be given, and not how, which is known once it is picked.
@@ -72,8 +69,6 @@ enum Fix {
     BringIn(path: String),
     /// Writes arms for the `match` of what is at `at`.
     Arms(at: Span),
-    /// Brings in `def`, a trait.
-    Trait(def: DefId),
     /// Writes `functions` in the `impl` whose header is at `at`.
     Functions(at: Span, functions: Vec<DefId>),
     /// Writes `fields` in the value that is at `at`.
@@ -96,7 +91,6 @@ impl Fix {
         match self {
             .BringIn(path) => rewrite.bring_in(path.as_str()),
             .Arms(at) => write_arms(program, file, *at, rewrite)?,
-            .Trait(def) => rewrite.name(*def)?,
             .Functions(at:, functions:) => {
                 write_functions(program, file, *at, functions.as_slice(), rewrite)?
             },
@@ -231,16 +225,13 @@ impl Offers {
             return
         }
         let (title:, fix:) = match what.move() {
-            .Name => return self.bring_in(module, at, message.as_str()),
-            .Trait(traits) => {
-                for def in traits {
-                    let of = program.defs[*def]
-                    let before = path_before(program, module, of.module) else { continue }
-                    if !sees(program, module, of.module, of.visibility) {
-                        continue
+            .Used(brought) => {
+                for of in &brought.entities(heap) {
+                    let path = used_path(program, module, *of) else {
+                        panic("the package names it")
                     }
-                    let title = String.from(heap, "Add `use ${before}${program.name(*def)}`")
-                    self.fix(module, title.move(), Fix.Trait(*def), message.as_str())
+                    let title = String.from(heap, "Add `use ${path}`")
+                    self.fix(module, title.move(), Fix.BringIn(path.move()), message.as_str())
                 }
                 return
             },
@@ -327,60 +318,6 @@ impl Offers {
                 work: Work.Fix(fix: fix.move(), message: String.from(self.program.heap, message)),
             ),
         )
-    }
-
-    /// Offers a line for each item and each module that has the name at `at`, those of the package first.
-    fn bring_in(self: &mut Self, module: ModuleId, at: Span, message: &Str) {
-        let program = self.program
-        let tokens = program.sources.ast(self.file).tokens()
-        let token = tokens.at(at.start())
-        // It is looked for in what is before the dot.
-        if token.index() > 0 && tokens.kind_at(token.index() - 1) == TokenKind.Dot {
-            return
-        }
-        let name = program.sources.files()[self.file].slice(at)
-        let own = program.sources.modules[module].package
-        self.of_package(module, own, name, message)
-        for (package:, ..) in &packages_named(program, own) {
-            self.of_package(module, *package, name, message)
-        }
-    }
-
-    fn of_package(self: &mut Self, from: ModuleId, package: PackageId, name: &Str, message: &Str) {
-        let program = self.program
-        let symbol = program.symbols.find(name) else { return }
-        for (key: path, value: module) in &program.sources.packages[package].modules {
-            if *module == from {
-                continue
-            }
-            let names = &program.paths[*path]
-            let is_named = names.last() == Some(&symbol)
-            let has_name = match program.sources.modules[*module].items.get(&symbol) {
-                Some(def) => sees(program, from, *module, program.defs[*def].visibility),
-                None => false,
-            }
-            if !is_named && !has_name {
-                continue
-            }
-            let before = path_before(program, from, *module) else { continue }
-            let before = before.as_str()
-            if is_named {
-                self.bring_in_path(from, &before[..before.len() - 1], message)
-            }
-            if has_name {
-                self.bring_in_path(
-                    from,
-                    String.from(program.heap, "${before}${name}").as_str(),
-                    message,
-                )
-            }
-        }
-    }
-
-    fn bring_in_path(self: &mut Self, from: ModuleId, path: &Str, message: &Str) {
-        let heap = self.program.heap
-        let title = String.from(heap, "Add `use ${path}`")
-        self.fix(from, title.move(), Fix.BringIn(String.from(heap, path)), message)
     }
 }
 

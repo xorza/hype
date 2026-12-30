@@ -1,5 +1,6 @@
 use program.Program
 use program.audience.Audience
+use program.brought.named
 use program.condition.ConditionId
 use program.def.DefId
 use program.error.{note, text_at, told}
@@ -30,6 +31,8 @@ pub enum ResolveError {
     NeedsNoUse(at: Location),
     /// A name nothing declares. `at` is the name.
     Unresolved(at: Location),
+    /// A name after that of a module, which declares none of it. `at` is the name.
+    NotInModule(at: Location),
     /// A name used where it is not seen: `seen` tells who sees it. `at` is the name.
     Unseen(at: Location, declared: Location, seen: Audience),
     /// A name used where the condition of what it names, `needed`, is not known to hold. `at` is
@@ -201,10 +204,14 @@ impl ResolveError {
                 message: String.from(program.heap, "no module or item is at this path"),
                 location: at,
             ),
-            .Unresolved(at) => (
-                message: String.from(program.heap, "`${text_at(program, at)}` is not declared"),
-                location: at,
-            ),
+            .Unresolved(at) => {
+                if program.sources.module_of(at.file) is Some(from) &&
+                        named(program, at).note(program, from) is Some(brought) {
+                    notes.push(brought.move())
+                }
+                (message: not_declared(program, at), location: at)
+            },
+            .NotInModule(at) => (message: not_declared(program, at), location: at),
             .Unseen(at:, declared:, seen:) => {
                 notes = note(program, "declared here", declared)
                 let private = private_to(program, seen)
@@ -741,4 +748,8 @@ fn private_to(program: &Program, seen: Audience) -> String {
         .Package => String.from(program.heap, "is private to its package"),
         .Everyone => panic("every module sees what is `export`"),
     }
+}
+
+fn not_declared(program: &Program, at: Location) -> String {
+    String.from(program.heap, "`${text_at(program, at)}` is not declared")
 }

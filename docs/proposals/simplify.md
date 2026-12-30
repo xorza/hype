@@ -40,7 +40,6 @@ An item leaves this file when it lands. A missing number is of one that was refu
 
 ## What a program meets first
 
-23. **An error for a missing name says which `use` brings it**, in both compilers: `` `use core.deque.Deque` brings it ``. It names each public item of that name in `core`, `std` and the packages of the manifest, three at most, and for a trait's method the trait. The language server has the same list for its fix.
 24. **One call for the common case.** 12 helpers for files and 4 loops over a child were written by hand.
    - `Fs.read_text(alloc, path)`, `Fs.read_all(alloc, path)` and `Fs.write_all(path, bytes)`, as Go, Rust and Python have; `Out.print_error(value)`; `map.get_or_make(key, || made())`, which gives a `&mut V`.
    - `Command(…).output(alloc, bytes_max)?` runs a program to its end and gives how it ended, its output and its errors, as Rust's [`Command::output`](https://doc.rust-lang.org/std/process/struct.Command.html#method.output). One that writes more than `bytes_max` to either is stopped, which is an error of its own. `Child` stays for what serves beside.
@@ -67,7 +66,6 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 **A rule that refuses what was right before lands in one batch by three steps**, as the bootstrap has to build the compiler at each: the compilers take the new form, the code is written again, and the old form becomes an error.
 
-4. **Names**: 23. In C the note is told of a `PATH_UNDECLARED`.
 5. **What a line shows**: 7, 5, 12, 13. Each only asks for more or for one spelling, and what a program does stays.
 6. **What a line may leave out**: 8, 10, 11 and 3. 10 comes after 5, as an `Ok(.Red)` starts no statement with a dot.
 7. **Compile time**: 20, then 19.

@@ -41,11 +41,13 @@ impl SemaError {
     local fn missing_name(self: &Self, program: &Program) -> Option<&Str> from program {
         match *self {
             .Resolve(.Unresolved(at)) |
+            .Resolve(.NotInModule(at)) |
             .Resolve(.UnresolvedPath(at)) |
             .Trait(.ImplItemNotInTrait(at:, ..)) |
             .Trait(.NoAssocType(at:, ..)) |
             .Check(.NoConstant(at:, ..)) |
             .Check(.NoMethod(at:, ..)) |
+            .Check(.MethodOfUnnamed(at:, ..)) |
             .Check(.BoundAsType(at)) |
             .Check(.FieldCalled(at)) |
             .Pattern(.NoVariant(at:, ..)) => {

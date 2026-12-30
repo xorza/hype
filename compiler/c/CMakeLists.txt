@@ -116,6 +116,7 @@ add_library(compiler OBJECT
     src/sema/mir/primitives.c
     src/sema/mir/run.c
     src/sema/program.c
+    src/sema/resolve/brought.c
     src/sema/resolve/condition.c
     src/sema/resolve/context.c
     src/sema/resolve/conformance.c

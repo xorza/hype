@@ -2,29 +2,32 @@
 
 use manifest.library.Library
 use program.Program
-use program.module.ModuleId
+use program.module.{Entity, ModuleId}
 use program.package.PackageId
 
-/// The packages beside `own` whose names a `use` in it starts with: those its manifest states, and the library's.
+/// The packages beside `own` whose names a `use` in it starts with: the library's, and those its manifest states.
 export fn packages_named(
     program: &Program,
     own: PackageId,
 ) -> Vec<(name: &Str, package: PackageId)> {
     mut packages: Vec<(name: &Str, package: PackageId)> = Vec.new(program.heap)
-    for (key: name, value: package) in &program.sources.packages[own].dependencies {
-        packages.push((name: program.text(*name), package: *package))
-    }
     for library in &[Library.Core, Library.Std] {
         if program.sources.library_seen(own, *library) is Some(package) {
             packages.push((name: library.label(), package:))
         }
     }
+    for (key: name, value: package) in &program.sources.packages[own].dependencies {
+        packages.push((name: program.text(*name), package: *package))
+    }
     packages
 }
 
-/// The path of a module as a `use` of the module `from` writes it, with a dot after it. `None` of a package that
-/// its package does not depend on.
-export fn path_before(program: &Program, from: ModuleId, module: ModuleId) -> Option<String> {
+/// The path that a `use` in the file of `from` has for `of`. `None` of a package that its own does not depend on.
+export fn used_path(program: &Program, from: ModuleId, of: Entity) -> Option<String> {
+    let (module:, item:) = match of {
+        .Module(module) => (module:, item: None),
+        .Def(def) => (module: program.defs[def].module, item: Some(program.name(def))),
+    }
     let own = program.sources.modules[from].package
     let to = program.sources.modules[module].package
     mut path = String.new(program.heap)
@@ -35,7 +38,10 @@ export fn path_before(program: &Program, from: ModuleId, module: ModuleId) -> Op
         path.append(".")
     }
     path.append(path_of(program, module).as_str())
-    path.append(".")
+    if item is Some(item) {
+        path.append(".")
+        path.append(item)
+    }
     Some(path.move())
 }
 

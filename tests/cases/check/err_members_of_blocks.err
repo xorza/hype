@@ -7,6 +7,7 @@ impl Keep for D { type Item: Missing }
 src/files.hype:2:6: error: `File` is not declared
 impl File { extern fn close_fd(fd: i32) }
      ^^^^
+note: `use std.fs.File` brings it
 src/files.hype:2:23: error: an `impl` block holds no `extern` function: it is written beside the block
 impl File { extern fn close_fd(fd: i32) }
                       ^^^^^^^^

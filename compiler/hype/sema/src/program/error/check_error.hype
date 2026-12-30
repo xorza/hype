@@ -1,4 +1,5 @@
 use program.Program
+use program.brought.Brought
 use program.def.DefId
 use program.error.{FieldsOwner, note, text_at, told}
 use program.error.ty_pair.{TyPair, ty_pair}
@@ -21,6 +22,8 @@ pub enum CheckError {
     NoConstant(of: FieldsOwner, at: Location),
     /// `at` is the method's name.
     NoMethod(of: FieldsOwner, at: Location),
+    /// A method that `traits` alone give, which the file does not name. `at` is its name.
+    MethodOfUnnamed(of: FieldsOwner, at: Location, traits: Brought),
     /// A name that a pattern binds, at `at`, which starts with a capital, as those of types and
     /// variants do.
     BoundAsType(at: Location),
@@ -183,13 +186,16 @@ impl CheckError {
                 ),
                 location: at,
             ),
-            .NoMethod(of:, at:) => (
-                message: String.from(
-                    program.heap,
-                    "${of.phrase(program)} has no method `${text_at(program, at)}`",
-                ),
-                location: at,
-            ),
+            .MethodOfUnnamed(of:, at:, traits:) => {
+                let from = program.sources.module_of(at.file) else {
+                    panic("a manifest calls no method")
+                }
+                if traits.note(program, from) is Some(brought) {
+                    notes.push(brought.move())
+                }
+                (message: no_method(program, of, at), location: at)
+            },
+            .NoMethod(of:, at:) => (message: no_method(program, of, at), location: at),
             .BoundAsType(at) => {
                 let name = text_at(program, at)
                 (
@@ -741,4 +747,8 @@ fn await_callee(program: &Program, callee: AwaitCallee) -> String {
         .Function(def) => String.from(program.heap, "`${item_name(program, def)}`"),
         .Fn => String.from(program.heap, "this `fn`"),
     }
+}
+
+fn no_method(program: &Program, of: FieldsOwner, at: Location) -> String {
+    String.from(program.heap, "${of.phrase(program)} has no method `${text_at(program, at)}`")
 }

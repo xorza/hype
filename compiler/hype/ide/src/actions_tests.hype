@@ -111,13 +111,17 @@ test "a name that is not declared is brought in" fn(heap: Heap) {
         // The cursor may be after it.
         (text: "fn f(s: Shape‹) { }\n", offered: "Add `use shapes.Shape` *\n"),
         (text: "fn f() { ‹shapes.Shape.new().drop() }\n", offered: "Add `use shapes` *\n"),
-        (text: "fn f() { ‹far(1) }\n", offered: "Add `use other.far`\nAdd `use other.far.far`\n"),
+        (text: "fn f() { ‹far(1) }\n", offered: "Add `use other.far.far` *\n"),
+        (
+            text: "fn f() { ‹far.far(1) }\n",
+            offered: "Add `use other.far`\nAdd `use other.far.far`\n",
+        ),
         (text: "fn f() { ‹Ordering.Less.drop() }\n", offered: "Add `use core.cmp.Ordering` *\n"),
         // In a function that an instance is the first to need.
         (
             text:
                 "struct Net<T> { comptime if is_net() { a: u8 } }\nfn f(net: Net<u8>) { }\nfn is_net() -> bool { ‹far(1) }\n",
-            offered: "Add `use other.far`\nAdd `use other.far.far`\n",
+            offered: "Add `use other.far.far` *\n",
         ),
         // Another's own, what nothing has, and what a module lacks.
         (text: "fn f(s: ‹Own) { }\n", offered: ""),
@@ -452,18 +456,11 @@ test "what else is missing is written" fn(heap: Heap) {
         "fn f(o: Result<u8, u8>) -> u8 { o catch e { ‹e = 2\n    e } }\n",
         // A type alone.
         "struct S { }\ntrait T { type Of }\nimpl ‹T for S { }\n",
+        // The file has another thing by the name of the trait.
+        "struct Area { }\nfn f(n: &u8) -> u32 { n.‹area() }\n",
     ] {
         assert(offered(heap, *text, shapes).is_empty())
     }
-    assert(
-        written(
-            heap,
-            "struct Area { }\nfn f(n: &u8) -> u32 { n.‹area() }\n",
-            shapes,
-            "Add `use shapes.Area`",
-        ).as_str() ==
-            "`Area` stands for another thing in this module",
-    )
     // What it writes is wrong, and not only what was hidden by what was missing.
     let shapes =
         "pub trait Fold<T> { fn fold<U>(self: &Self, with_it: U) -> T }\npub struct Shape { }\npub enum Two { A, B }\n"

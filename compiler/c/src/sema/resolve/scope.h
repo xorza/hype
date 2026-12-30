@@ -49,6 +49,8 @@ void note_effect_use(const Function *user, const Item *effect, Span at);
 void resolve(Checked *checked);
 size_t name_hash(const char *name);
 const Item *item_named(const Module *module, const char *name);
+// Whether an item or a `use` of the file has the name, one that is wrong too.
+bool file_declares(const Module *module, const char *name);
 // Reports that `base`, which stands before a dot, names no module.
 void no_module(Syntax *s, const Node *base);
 void check_unsafe(Module *module, Span at);

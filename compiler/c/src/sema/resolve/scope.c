@@ -76,6 +76,9 @@ static Item *slot(const Scope *scope, const char *name) {
     }
     return &scope->slots[i];
 }
+bool file_declares(const Module *module, const char *name) {
+    return slot(module->scope, name)->name;
+}
 static const Item *prelude_item(const LangItems *lang, const char *name) {
     for (const PreludeItem *p = lang->prelude; p; p = p->next) {
         if (!strcmp(p->item->name, name)) {

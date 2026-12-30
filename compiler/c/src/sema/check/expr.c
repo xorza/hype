@@ -310,7 +310,7 @@ static Expr *name_value(Checker *c, const Node *n, Type want) {
         if (path.kind == PATH_BODY || !strcmp(name, "Array") || primitive(name).kind != UNKNOWN) {
             check_error(c, n, "expected a value");
         } else {
-            name_error(c, n->first, "` is not declared");
+            not_declared(c->module, n->first);
         }
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }

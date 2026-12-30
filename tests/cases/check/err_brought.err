@@ -1,0 +1,66 @@
+src/main.hype:8:26: error: `Deque` is not declared
+fn of_the_library(deque: Deque<u8>) { }
+                         ^^^^^
+note: `use core.deque.Deque` brings it
+src/main.hype:11:16: error: `Place` is not declared
+fn of_many(at: Place) { places() }
+               ^^^^^
+note: `use world.map.Place`, `use near.near.Place` or `use beside.beside.Place` brings it
+src/main.hype:11:25: error: `places` is not declared
+fn of_many(at: Place) { places() }
+                        ^^^^^^
+note: `use world.map.places`, `use near.near.places` or `use near.nearer.places` brings it
+src/main.hype:13:15: error: `two` is not declared
+fn of_two() { two() }
+              ^^^
+note: `use near.near.two` or `use beside.beside.two` brings it
+src/main.hype:16:21: error: `grid` is not declared
+fn before_a_dot() { grid.new() }
+                    ^^^^
+note: `use world.grid` or `use world.grid.grid` brings it
+src/main.hype:17:14: error: `grid` is not declared
+fn alone() { grid() }
+             ^^^^
+note: `use world.grid.grid` brings it
+src/main.hype:18:17: error: `Ordering` is not declared
+fn an_enum() -> Ordering { Ordering.Less }
+                ^^^^^^^^
+note: `use core.cmp.Ordering` brings it
+src/main.hype:18:28: error: `Ordering` is not declared
+fn an_enum() -> Ordering { Ordering.Less }
+                           ^^^^^^^^
+note: `use core.cmp.Ordering` brings it
+src/main.hype:21:13: error: `kept_by_near` is not declared
+fn kept() { kept_by_near() }
+            ^^^^^^^^^^^^
+src/main.hype:22:16: error: `nowhere` is not declared
+fn of_none() { nowhere() }
+               ^^^^^^^
+src/main.hype:23:24: error: `two` is not declared
+fn after_a_dot() { map.two() }
+                       ^^^
+src/main.hype:25:9: error: `Out` is not declared
+fn used{Out}() { Out.print("") }
+        ^^^
+note: `use std.out.Out` brings it
+src/main.hype:29:7: error: `u8` has no method `area`
+    n.area()
+      ^^^^
+note: `use world.map.Area` brings it
+src/main.hype:30:10: error: `Loud` has no method `volume`
+    loud.volume()
+         ^^^^^^
+note: `use world.map.Volume` brings it
+src/main.hype:31:8: error: `u8` has no method `area`
+    u8.area(&1)
+       ^^^^
+note: `use world.map.Area` brings it
+src/main.hype:33:7: error: `u8` has no method `told`
+    n.told()
+      ^^^^
+src/main.hype:34:7: error: `u8` has no method `missing`
+    n.missing()
+      ^^^^^^^
+src/main.hype:37:31: error: `T` has no method `area`
+fn of_parameter<T>(t: &T) { t.area() }
+                              ^^^^

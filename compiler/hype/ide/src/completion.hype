@@ -11,10 +11,10 @@ use sema.program.builtin.Builtin
 use sema.program.cursor.{OfferedField, OfferedFunction, OfferedLocal, Sense}
 use sema.program.def.DefId
 use sema.program.member_key.NodeKey
-use sema.program.module.ModuleId
+use sema.program.module.{Entity, ModuleId}
 use sema.program.names.ty_name
 use sema.program.package.{PackageId, PathId}
-use sema.program.use_path.{packages_named, path_before}
+use sema.program.use_path.{packages_named, used_path}
 use sema.value.symbol.Symbol
 use source.source_file.FileId
 use source.span.Span
@@ -285,13 +285,12 @@ impl Offers {
             .Trait(def) => def,
             _ => { panic("a function of a type is in the scope of each module") },
         }
-        let name = self.program.name(trait_def)
         // One whose name the module has for another thing cannot be.
         let module = &self.program.sources.modules[self.module]
         if !self.sees(trait_def) || module.declares(self.program.defs[trait_def].name) {
             return
         }
-        if self.bring_in(function.def, self.program.defs[trait_def].module, name) {
+        if self.bring_in(function.def, trait_def) {
             self.method(function)
         }
     }
@@ -452,7 +451,7 @@ impl Offers {
         self.is_cut = away.len() > AWAY_COUNT_MAX
         away.truncate(AWAY_COUNT_MAX)
         for one in &away {
-            self.bring_in(one.def, one.module, program.name(one.def)).drop()
+            self.bring_in(one.def, one.def).drop()
         }
     }
 
@@ -484,12 +483,11 @@ impl Offers {
         away
     }
 
-    /// Offers `def` with the line that brings in `name` of `module`, and gives whether a line may.
-    fn bring_in(self: &mut Self, def: DefId, module: ModuleId, name: &Str) -> bool {
+    /// Offers `def` with the line that brings in `named`, by which it is reached, and gives whether a line may.
+    fn bring_in(self: &mut Self, def: DefId, named: DefId) -> bool {
         let heap = self.program.heap
         let lines = self.lines.as_ref() else { return false }
-        mut path = path_before(self.program, self.module, module) else { return false }
-        path.append(name)
+        let path = used_path(self.program, self.module, Entity.Def(named)) else { return false }
         let edit = lines.adding(heap, &[String.from(heap, path.as_str())])
         self.item(def, Rank.Away, Form.Call)
         self.last().used = Some(edit.move())

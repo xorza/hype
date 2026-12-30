@@ -9,6 +9,7 @@ use check.pending.Obligation
 use check.resolved.{resolved, resolved_args}
 use collections.id.Run
 use program.Program
+use program.brought.{Brought, traits_with}
 use program.def.{DefId, DefKind}
 use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.CheckError
@@ -94,19 +95,24 @@ local fn trait_method(
 /// Reports that a value of `ty`, or the type, has no function named at `name`, `of` as an error names it.
 local fn no_method(checker: &mut Checker, ty: TyId, of: FieldsOwner, name: TokenId) -> Reported {
     let at = checker.names.at_token(name)
-    if checker.names.program.editor is Some(_) {
-        let symbol = checker.names.symbol(name)
-        mut traits: Vec<DefId> = Vec.new(checker.heap)
-        for candidate in traits_of(checker, ty, Sought.All) {
-            if has_function(checker.names.program, candidate.def, symbol) {
-                traits.push(candidate.def)
-            }
-        }
-        if &mut checker.names.program.editor is Some(editor) {
-            editor.record.missing_traits.add(at, Some(traits.move()))
+    let symbol = checker.names.symbol(name)
+    let from = checker.names.scope.module
+    let given = traits_of(checker, ty, Sought.All)
+    mut traits = Brought.new()
+    for def in &traits_with(checker.names.program, from, symbol) {
+        if given.iter().any(|of| of.def == *def) {
+            traits.add(Entity.Def(*def))
         }
     }
-    checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:)))
+    checker.names.error(
+        SemaError.Check(
+            if traits.is_empty() {
+                CheckError.NoMethod(of:, at:)
+            } else {
+                CheckError.MethodOfUnnamed(of:, at:, traits:)
+            },
+        ),
+    )
 }
 
 /// The traits that give the type `ty` a method `symbol`, as [`trait_method`] looks it up.

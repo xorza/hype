@@ -38,7 +38,7 @@ enum On {
 /// Says what may stand after the dot of `base`, where the cursor is, at `name`.
 local fn after_dot(checker: &mut Checker, base: NodeId, name: TokenId, node: NodeId) -> ExprId {
     let at = checker.names.at_token(name)
-    checker.names.error(SemaError.Resolve(ResolveError.Unresolved(at))).drop()
+    checker.names.error(SemaError.Resolve(ResolveError.NotInModule(at))).drop()
     if module_before_dot(checker, base) is Some(module) {
         checker.names.program.offer(CursorSlot.Module(module)).drop()
         return checker.error_expr(node)

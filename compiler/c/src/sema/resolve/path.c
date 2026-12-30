@@ -1,4 +1,5 @@
 #include "path.h"
+#include "brought.h"
 #include "condition.h"
 #include "lang.h"
 #include "scope.h"
@@ -77,6 +78,8 @@ const Item *item_at_path(Module *here, const Node *n, ItemPath path) {
             no_module(s, n->kind == N_FIELD ? required(n, R_BASE) : n);
         } else if (at == n->first && reserved_name(name)) {
             diagnose(s, (Problem){.span = at->span, .text = "expected a type"});
+        } else if (at == n->first) {
+            not_declared(here, at);
         } else {
             diagnose(s, (Problem){.span = at->span,
                                   .text = combine(s->arena, "`", name, "` is not declared")});

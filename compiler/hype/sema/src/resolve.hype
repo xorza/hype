@@ -867,7 +867,7 @@ impl Resolver {
             if self.is_cursor(token) {
                 self.program.offer(CursorSlot.Module(module)).drop()
             }
-            fail self.error(SemaError.Resolve(ResolveError.Unresolved(at)))
+            fail self.error(SemaError.Resolve(ResolveError.NotInModule(at)))
         }
         if !sees(self.program, self.scope.module, module, self.program.defs[*def].visibility) {
             fail self.unseen(*def, at)

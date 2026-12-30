@@ -40,9 +40,11 @@ use main.twice
 src/user.hype:6:5: error: `given` is not declared
     given()
     ^^^^^
+note: `use main.given` brings it
 src/user.hype:7:18: error: `Hidden` is not declared
     let hidden = Hidden()
                  ^^^^^^
 src/user.hype:8:17: error: `main` is not declared
     let other = main.Vec()
                 ^^^^
+note: `use main` brings it

@@ -38,6 +38,33 @@ static bool candidate(Checker *c, Trait *trait, Type owner) {
     }
     return false;
 }
+Brought traits_brought(Checker *c, Type owner, const Token *at) {
+    Brought found = {0};
+    if (owner.kind == TYPE_PARAM || owner.kind == DYN_TYPE) {
+        // It has the functions of its bounds, whatever the file names.
+        return found;
+    }
+    const char *name = token_text(c->syntax, at);
+    const NamedPackages packages = packages_named(c->module);
+    for (size_t i = 0; i < packages.count; ++i) {
+        const NamedPackage of = packages.all[i];
+        for (const Module *m = of.package->modules; m; m = m->next) {
+            for (const Item *item = m->scope->first; item; item = item->next) {
+                if (item->node->kind != N_TRAIT || !method_of(item->value.trait, name) ||
+                    !visible_from(c->module, m, item->node)) {
+                    continue;
+                }
+                // What the file declares by its name stands in the way of a `use`.
+                if (!file_declares(c->module, item->name) &&
+                    item_named(c->module, item->name) != item &&
+                    candidate(c, item->value.trait, owner)) {
+                    add_brought(c->arena, &found, of, m, item->name);
+                }
+            }
+        }
+    }
+    return found;
+}
 static Function *lookup_method(Checker *c, Type owner, const Token *at, const Bound *b) {
     if (owner.kind == UNKNOWN || owner.kind == NEVER ||
         (owner.kind == ARRAY_TYPE && !element_if_any(owner))) {

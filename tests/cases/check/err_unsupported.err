@@ -25,3 +25,4 @@ src/main.hype:16:14: error: nothing here states what the closure takes, so its p
 src/main.hype:18:10: error: `Clock` is not declared
     with Clock = a { }
          ^^^^^
+note: `use std.clock.Clock` brings it

@@ -13,6 +13,7 @@ src/main.hype:15:5: error: an `unsafe fn` is called in an `unsafe` block
 src/main.hype:16:5: error: `sys` is not declared
     sys.exit(2)
     ^^^
+note: `use sys` brings it
 src/main.hype:19:66: error: `at` was moved, and holds no value here
 fn moved_and_read(at: *i32) -> i32 { unsafe { at.move().read() + at.read() } }
                                                                  ^^

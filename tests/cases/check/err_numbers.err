@@ -19,6 +19,7 @@ src/main.hype:9:21: error: a number needs a type here: a suffix, as `5_i32`, or 
 src/main.hype:10:16: error: `u8` has no method `parse`
     let g = u8.parse(1_i32)
                ^^^^^
+note: `use core.number.Parse` brings it
 src/main.hype:14:15: error: `f64` has no method `wrapping_add`
     let a = x.wrapping_add(1.0)
               ^^^^^^^^^^^^

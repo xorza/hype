@@ -1,4 +1,5 @@
 #pragma once
+#include "brought.h"
 #include "sema/drive/check.h"
 
 enum { SOLVE_DEPTH_MAX = 128 };
@@ -142,6 +143,8 @@ Type associated_type(Checker *c, Type base, const Node *path);
 Type specialize_assoc(Arena *arena, const Parameter *param, Generics args);
 Function *receiver_method(Checker *c, Type owner, const Token *at);
 bool possible_method(Checker *c, Type owner, const Token *at);
+// The traits that give `owner` a function of the name at `at`, and that the file does not name.
+Brought traits_brought(Checker *c, Type owner, const Token *at);
 Function *bound_method(Checker *c, Type owner, const Token *at);
 Function *trait_method_of_type(Checker *c, Type *owner, const Node *base, const Token *at);
 Function *named_method(Function *list, const char *name);

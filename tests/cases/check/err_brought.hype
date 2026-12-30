@@ -1,0 +1,84 @@
+//- package.hon
+Package(name: "corpus.err_brought", dependencies: (near: Path("near"), beside: Path("beside")))
+//- src/main.hype
+//! An error for a name that nothing declares says which `use` brings it.
+use world.map
+
+pub struct Loud { }
+
+trait Told { }
+
+fn of_the_library(deque: Deque<u8>) { }
+
+// The package's own first, then the library's, and those of the manifest in their order. Four have `places`.
+fn of_many(at: Place) { places() }
+
+fn of_two() { two() }
+
+// A module where a dot stands after the name, and an item anywhere.
+fn before_a_dot() { grid.new() }
+fn alone() { grid() }
+fn an_enum() -> Ordering { Ordering.Less }
+
+// What another package keeps, what none has, and what is looked for in a module.
+fn kept() { kept_by_near() }
+fn of_none() { nowhere() }
+fn after_a_dot() { map.two() }
+
+fn used{Out}() { Out.print("") }
+
+// The trait of a method, of a value and of a type.
+fn method(n: &u8, loud: &Loud) {
+    n.area()
+    loud.volume()
+    u8.area(&1)
+    // The file has another by the name of this one.
+    n.told()
+    n.missing()
+}
+
+fn of_parameter<T>(t: &T) { t.area() }
+
+fn main() { }
+//- src/world/map.hype
+use main
+
+pub struct Place { }
+
+pub fn places() { }
+
+pub trait Area { fn area(self: &Self) { } }
+
+impl Area for u8 { }
+
+pub trait Volume { fn volume(self: &Self) { } }
+
+impl Volume for main.Loud { }
+
+pub trait Told { fn told(self: &Self) { } }
+
+impl Told for u8 { }
+//- src/world/grid.hype
+pub fn grid() { }
+
+pub fn new() { }
+//- near/package.hon
+Package(name: "corpus.near")
+//- near/src/near.hype
+export struct Place { }
+
+export fn two() { }
+
+export fn places() { }
+
+fn kept_by_near() { }
+//- near/src/nearer.hype
+export fn places() { }
+//- beside/package.hon
+Package(name: "corpus.beside")
+//- beside/src/beside.hype
+export struct Place { }
+
+export fn two() { }
+
+export fn places() { }

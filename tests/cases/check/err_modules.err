@@ -172,6 +172,7 @@ struct Hidden { }
 src/main.hype:34:5: error: `world` is not declared
     world.map.load()
     ^^^^^
+note: `use world` or `use std.tasks.world` brings it
 src/main.hype:35:9: error: `map` has no method `load`
     map.load()
         ^^^^

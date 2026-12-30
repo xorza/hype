@@ -1,6 +1,7 @@
 //! What is not written where the check finds an error by that, for an editor that offers to write it.
 
 use program.Program
+use program.brought.{Brought, named}
 use program.def.{Def, DefId, DefKind}
 use program.diagnostics.broken_names
 use program.used_effect.operation_of
@@ -15,12 +16,10 @@ export struct Missing { export at: Span, export message: String, export what: Wh
 
 @derive(Eq)
 export enum What {
-    /// A declaration of the name that stands there.
-    Name,
+    /// A `use` of one of these, by the name that stands there or the function that a trait has.
+    Used(brought: Brought),
     /// Arms of the `match` that matches what stands there.
     Arms(arms: &MissingArms),
-    /// One of these traits, brought in: each has the function named there.
-    Trait(traits: &[DefId]),
     /// These functions, in the order their trait or their effect declares them, in the `impl` whose header is there.
     Functions(functions: Vec<DefId>),
     /// These fields, of the value there.
@@ -69,15 +68,12 @@ export fn missing(program: &Program, file: FileId, within: Span) -> Vec<Missing>
     for nth in 0..program.told.errors().len() {
         let error = &program.told.errors()[nth]
         let (at:, what:) = match *error {
-            .Resolve(.Unresolved(at)) => (at:, what: What.Name),
+            .Resolve(.Unresolved(at)) => (at:, what: What.Used(named(program, at))),
             .Pattern(.NonExhaustive(at:, ..)) => {
                 let arms = record.missing_arms.get(at) else { continue }
                 (at:, what: What.Arms(arms))
             },
-            .Check(.NoMethod(at:, ..)) => {
-                let traits = record.missing_traits.get(at) else { continue }
-                (at:, what: What.Trait(traits.as_slice()))
-            },
+            .Check(.MethodOfUnnamed(at:, traits:, ..)) => { (at:, what: What.Used(traits)) },
             .Trait(.ImplItemMissing(at:, declared:)) => {
                 if program.defs[declared].kind != DefKind.Fn {
                     continue

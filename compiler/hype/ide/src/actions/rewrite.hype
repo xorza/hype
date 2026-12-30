@@ -10,7 +10,7 @@ use sema.program.audience.sees
 use sema.program.builtin.Builtin
 use sema.program.def.DefId
 use sema.program.module.{Entity, ModuleId}
-use sema.program.use_path.path_before
+use sema.program.use_path.used_path
 use source.location.Location
 use source.source_file.FileId
 use source.span.Span
@@ -123,13 +123,12 @@ impl Rewrite {
         if !sees(program, self.module, of.module, of.visibility) {
             fail String.from(program.heap, "`${name}` is not seen in this module")
         }
-        mut path = path_before(program, self.module, of.module) else {
+        let path = used_path(program, self.module, Entity.Def(def)) else {
             fail String.from(
                 program.heap,
                 "`${name}` is of a package that this one does not depend on",
             )
         }
-        path.append(name)
         self.bring_in(path.as_str())
         Ok(())
     }

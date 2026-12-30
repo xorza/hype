@@ -63,8 +63,6 @@ export struct Record {
     export missing_arms: Lacked<MissingArms>,
     /// The fields that the value there lacks.
     pub missing_fields: Lacked<Vec<MissingField>>,
-    /// The traits not brought in that have the function named there.
-    pub missing_traits: Lacked<Vec<DefId>>,
 }
 
 /// What is missing at each place where the check tells so. `None` where it is not written, or is another each time.
@@ -95,7 +93,6 @@ impl Record {
             bodies: Map.new(heap),
             missing_arms: Lacked(by_place: Map.new(heap)),
             missing_fields: Lacked(by_place: Map.new(heap)),
-            missing_traits: Lacked(by_place: Map.new(heap)),
         )
     }
 

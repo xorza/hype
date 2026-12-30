@@ -142,6 +142,7 @@ src/main.hype:88:2: error: expected a type
 src/main.hype:88:6: error: `name` is not declared
 @Str(name)
      ^^^^
+note: `use core.path.name` brings it
 src/main.hype:96:16: error: `T.attr<Range>()` is known at compile time and never changes: `mut copy = T.attr<Range>()` makes a value that does
     widen(&mut T.attr<Range>())
                ^^^^^^^^^^^^^^^

@@ -84,6 +84,11 @@ static Expr *failed_beside(Checker *c, const Node *n, Expr *taken) {
     failed->first = taken;
     return failed;
 }
+static void has_no_method(Checker *c, const char *owner, const Token *at, const Brought *found) {
+    const char *start = combine(c->arena, owner, " has no method `", "");
+    const char *text = combine(c->arena, start, token_text(c->syntax, at), "`");
+    diagnose_brought(c->syntax, at->span, text, found);
+}
 static Expr *no_method(Checker *c, const Node *n, Type type, const Token *at) {
     const Member *field = member_of(type, token_text(c->syntax, at));
     if (field && required(n, R_CALLEE)->kind == N_GENERIC) {
@@ -103,10 +108,8 @@ static Expr *no_method(Checker *c, const Node *n, Type type, const Token *at) {
         const char *owner = record && record->item && !is_closure(type)
                                 ? combine(c->arena, "`", record->item->name, "`")
                                 : type_phrase(c->arena, type);
-        const char *start = combine(c->arena, owner, " has no method `", "");
-        diagnose(c->syntax,
-                 (Problem){.span = at->span,
-                           .text = combine(c->arena, start, token_text(c->syntax, at), "`")});
+        const Brought found = traits_brought(c, type, at);
+        has_no_method(c, owner, at, &found);
     }
     return failed_call(c, n);
 }
@@ -694,7 +697,8 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         }
         Function *operation_fn = method_of(trait, member);
         if (!operation_fn) {
-            return no_method(c, n, (Type){.name = head->name, .kind = UNIT}, at);
+            has_no_method(c, combine(c->arena, "`", head->name, "`"), at, &(Brought){0});
+            return failed_call(c, n);
         }
         signature(c->checked, operation_fn);
         note_use(c->module, at, operation_fn->module, token_of(operation_fn->node, R_NAME),
@@ -719,10 +723,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         if (f) {
             return call_method(c, n, f, at, (CallSite){.want = want, .trait = base});
         }
-        const char *start = combine(c->arena, "`", head->name, "` has no method `");
-        diagnose(c->syntax,
-                 (Problem){.span = at->span,
-                           .text = combine(c->arena, start, token_text(c->syntax, at), "`")});
+        has_no_method(c, combine(c->arena, "`", head->name, "`"), at, &(Brought){0});
         return failed_call(c, n);
     }
     if (root->kind == N_NAME && equals(spelling(c->syntax, root->first), "Array")) {
