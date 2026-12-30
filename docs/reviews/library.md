@@ -255,10 +255,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 - **Each pass of what overlaps waits for what came before, on Metal too**, though only the first has a barrier: one holds for [every later encoder of the queue](https://developer.apple.com/documentation/metal/mtl4commandencoder/barrier(afterqueuestages:beforestages:visibilityoptions:)). A dispatch and three passes at once now test it, which fail without the barrier.
 
-## Batch 11: `window`, `gpu` and `linear`
-
-- [ ] `gpu` `buffer.hype:113`: a picture is written a byte at a time, by a call each. Time 33 MB against one copy.
-
 ## Batch 12: `std` log and terminal, and what is left
 
 - [ ] **read** `log/file_log.hype:28`: on a full disk a record is torn, and the next one stands on its line. `Lines` (1.5) knows that a line was torn. `log.hype` parts by its types.

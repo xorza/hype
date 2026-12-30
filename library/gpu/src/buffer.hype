@@ -64,7 +64,7 @@ impl<T: GpuData> Buffer<T> {
         self.check(start, items.len())
         let size = T.layout().size
         let bytes = unsafe { self.bytes(start * size, items.len() * size) }
-        write_all(items, bytes)
+        T.write_all(items, bytes)
     }
 
     /// Reads as many as `to` takes, from the one at `start` on, of a buffer in `Memory.Readback`. What the GPU wrote is there once
@@ -78,9 +78,7 @@ impl<T: GpuData> Buffer<T> {
         self.check(start, to.len())
         let size = T.layout().size
         let bytes = unsafe { self.bytes(start * size, to.len() * size) }
-        for at in 0..to.len() {
-            to[at] = T.read(&bytes[at * size..(at + 1) * size])
-        }
+        T.read_all(bytes, to)
     }
 
     /// As `check`, and where it is not of `device`.
@@ -112,13 +110,5 @@ impl<T: GpuData> Buffer<T> {
 impl<T: GpuData> Destroy for Buffer<T> {
     fn destroy(self: &mut Self) {
         self.device.retire(Garbage.Buffer(self.place.place))
-    }
-}
-
-/// Writes each of `items` where a shader looks for it.
-pub fn write_all<T: GpuData>(items: &[T], to: &mut [u8]) {
-    let size = T.layout().size
-    for at in 0..items.len() {
-        items[at].write(&mut to[at * size..(at + 1) * size])
     }
 }

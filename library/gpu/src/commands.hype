@@ -1,6 +1,6 @@
 //! What the GPU is to do, recorded before it is submitted.
 
-use buffer.{Buffer, write_all}
+use buffer.Buffer
 use compute_pipeline.ComputePipeline
 use core.marker.{Copy, Sync}
 use core.mem
@@ -314,7 +314,7 @@ impl Commands {
             self.device,
             len,
             GIVEN_ALIGN,
-            |bytes| write_all(items, bytes),
+            |bytes| T.write_all(items, bytes),
         ) else { return }
         self.start()
         unsafe {
@@ -366,7 +366,7 @@ impl Commands {
             self.device,
             len,
             GIVEN_ALIGN,
-            |bytes| write_all(items, bytes),
+            |bytes| T.write_all(items, bytes),
         ) else { return }
         self.start()
         unsafe { self.driver().write_texture(self.handle(), from, texture, part) }

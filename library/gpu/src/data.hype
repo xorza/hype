@@ -53,6 +53,24 @@ export trait GpuData: Copy {
         mut fields = Fields(bytes: from, at: 0)
         Self(comptime for f in Self.fields { f.name: next_field<f.type>(&mut fields) })
     }
+
+    /// Writes each of `items`, one right after another, to as many bytes as they take.
+    fn write_all(items: &[Self], to: &mut [u8]) {
+        let size = layout_of<Self>().size
+        assert(to.len() == items.len() * size)
+        for (at:, item:) in items.iter().enumerate() {
+            item.write(&mut to[at * size..(at + 1) * size])
+        }
+    }
+
+    /// Reads as many values as `to` has, as `write_all` writes them.
+    fn read_all(from: &[u8], to: &mut [Self]) {
+        let size = layout_of<Self>().size
+        assert(from.len() == to.len() * size)
+        for at in 0..to.len() {
+            to[at] = Self.read(&from[at * size..(at + 1) * size])
+        }
+    }
 }
 
 /// The bytes of a struct, read from one field to the next.
@@ -104,18 +122,34 @@ fn next_multiple(of: usize, step: usize) -> usize {
     (of + step - 1) / step * step
 }
 
-/// Of a number, whose bytes the machine and the GPU have in one order.
-fn write_number<T>(number: &T, to: &mut [u8]) {
-    let at: *T = number
-    to.copy_from(unsafe { slice.from_parts(at.cast(), size_of<T>()) })
+// The machine and the GPU have the bytes of a number in one order. One number goes by its bytes, which are at any address and take
+// one instruction, and many go by one copy.
+
+fn write_number<T: Copy>(number: &T, to: &mut [u8]) {
+    comptime SIZE = size_of<T>()
+    assert(to.len() == SIZE)
+    let from: *T = number
+    unsafe { to.as_mut_ptr().cast<Array<u8, SIZE>>().write(from.cast<Array<u8, SIZE>>().read()) }
 }
 
 /// The number whose bytes these are, in the place of `number`.
 fn read_number<T: Copy>(number: T, from: &[u8]) -> T {
+    comptime SIZE = size_of<T>()
+    assert(from.len() == SIZE)
     mut number = number
-    let at: *mut T = &mut number
-    unsafe { slice.from_parts_mut(at.cast(), size_of<T>()) }.copy_from(from)
+    let to: *mut T = &mut number
+    unsafe { to.cast<Array<u8, SIZE>>().write(from.as_ptr().cast<Array<u8, SIZE>>().read()) }
     number
+}
+
+fn write_numbers<T: Copy>(numbers: &[T], to: &mut [u8]) {
+    let bytes = numbers.len() * size_of<T>()
+    to.copy_from(unsafe { slice.from_parts(numbers.as_ptr().cast(), bytes) })
+}
+
+fn read_numbers<T: Copy>(from: &[u8], to: &mut [T]) {
+    let bytes = to.len() * size_of<T>()
+    unsafe { slice.from_parts_mut(to.as_mut_ptr().cast(), bytes) }.copy_from(from)
 }
 
 impl GpuData for u8 {
@@ -129,6 +163,14 @@ impl GpuData for u8 {
 
     fn read(from: &[u8]) -> u8 {
         read_number(0, from)
+    }
+
+    fn write_all(items: &[u8], to: &mut [u8]) {
+        write_numbers(items, to)
+    }
+
+    fn read_all(from: &[u8], to: &mut [u8]) {
+        read_numbers(from, to)
     }
 }
 
@@ -144,6 +186,14 @@ impl GpuData for u16 {
     fn read(from: &[u8]) -> u16 {
         read_number(0, from)
     }
+
+    fn write_all(items: &[u16], to: &mut [u8]) {
+        write_numbers(items, to)
+    }
+
+    fn read_all(from: &[u8], to: &mut [u16]) {
+        read_numbers(from, to)
+    }
 }
 
 impl GpuData for u32 {
@@ -157,6 +207,14 @@ impl GpuData for u32 {
 
     fn read(from: &[u8]) -> u32 {
         read_number(0, from)
+    }
+
+    fn write_all(items: &[u32], to: &mut [u8]) {
+        write_numbers(items, to)
+    }
+
+    fn read_all(from: &[u8], to: &mut [u32]) {
+        read_numbers(from, to)
     }
 }
 
@@ -172,6 +230,14 @@ impl GpuData for u64 {
     fn read(from: &[u8]) -> u64 {
         read_number(0, from)
     }
+
+    fn write_all(items: &[u64], to: &mut [u8]) {
+        write_numbers(items, to)
+    }
+
+    fn read_all(from: &[u8], to: &mut [u64]) {
+        read_numbers(from, to)
+    }
 }
 
 impl GpuData for i8 {
@@ -185,6 +251,14 @@ impl GpuData for i8 {
 
     fn read(from: &[u8]) -> i8 {
         read_number(0, from)
+    }
+
+    fn write_all(items: &[i8], to: &mut [u8]) {
+        write_numbers(items, to)
+    }
+
+    fn read_all(from: &[u8], to: &mut [i8]) {
+        read_numbers(from, to)
     }
 }
 
@@ -200,6 +274,14 @@ impl GpuData for i16 {
     fn read(from: &[u8]) -> i16 {
         read_number(0, from)
     }
+
+    fn write_all(items: &[i16], to: &mut [u8]) {
+        write_numbers(items, to)
+    }
+
+    fn read_all(from: &[u8], to: &mut [i16]) {
+        read_numbers(from, to)
+    }
 }
 
 impl GpuData for i32 {
@@ -213,6 +295,14 @@ impl GpuData for i32 {
 
     fn read(from: &[u8]) -> i32 {
         read_number(0, from)
+    }
+
+    fn write_all(items: &[i32], to: &mut [u8]) {
+        write_numbers(items, to)
+    }
+
+    fn read_all(from: &[u8], to: &mut [i32]) {
+        read_numbers(from, to)
     }
 }
 
@@ -228,6 +318,14 @@ impl GpuData for i64 {
     fn read(from: &[u8]) -> i64 {
         read_number(0, from)
     }
+
+    fn write_all(items: &[i64], to: &mut [u8]) {
+        write_numbers(items, to)
+    }
+
+    fn read_all(from: &[u8], to: &mut [i64]) {
+        read_numbers(from, to)
+    }
 }
 
 impl GpuData for f32 {
@@ -241,6 +339,14 @@ impl GpuData for f32 {
 
     fn read(from: &[u8]) -> f32 {
         read_number(0.0, from)
+    }
+
+    fn write_all(items: &[f32], to: &mut [u8]) {
+        write_numbers(items, to)
+    }
+
+    fn read_all(from: &[u8], to: &mut [f32]) {
+        read_numbers(from, to)
     }
 }
 
@@ -256,6 +362,14 @@ impl GpuData for f64 {
     fn read(from: &[u8]) -> f64 {
         read_number(0.0, from)
     }
+
+    fn write_all(items: &[f64], to: &mut [u8]) {
+        write_numbers(items, to)
+    }
+
+    fn read_all(from: &[u8], to: &mut [f64]) {
+        read_numbers(from, to)
+    }
 }
 
 impl<T: GpuData, comptime N: usize> GpuData for Array<T, N> {
@@ -268,19 +382,24 @@ impl<T: GpuData, comptime N: usize> GpuData for Array<T, N> {
     }
 
     fn write(self: &Self, to: &mut [u8]) {
-        let size = T.layout().size
-        for (at:, item:) in self.iter().enumerate() {
-            item.write(&mut to[at * size..(at + 1) * size])
-        }
+        T.write_all(self, to)
     }
 
     fn read(from: &[u8]) -> Array<T, N> {
-        let size = T.layout().size
-        mut items = Array<T, N>.filled(T.read(&from[..size]))
-        for at in 1..N {
-            items[at] = T.read(&from[at * size..(at + 1) * size])
-        }
+        mut items = Array<T, N>.filled(T.read(&from[..T.layout().size]))
+        T.read_all(from, &mut items)
         items
+    }
+
+    fn write_all(items: &[Array<T, N>], to: &mut [u8]) {
+        // An array has nothing between its values, nor before the next one.
+        let all = unsafe { slice.from_parts(items.as_ptr().cast(), items.len() * N) }
+        T.write_all(all, to)
+    }
+
+    fn read_all(from: &[u8], to: &mut [Array<T, N>]) {
+        let all = unsafe { slice.from_parts_mut(to.as_mut_ptr().cast(), to.len() * N) }
+        T.read_all(from, all)
     }
 }
 
@@ -358,6 +477,37 @@ test "a struct is written as its fields are and 0 between them" {
     ]
     assert(bytes == expected)
     assert(Outer.read(bytes.as_slice()) == outer)
+}
+
+test "many values are written as each alone is, and read back" {
+    let corner = |nth: u8| Outer(
+        small: nth,
+        inner: [Inner(a: nth + 1, b: 2, c: 3), Inner(a: 4, b: 5, c: 6)],
+        address: u64.from(nth),
+        sides: [f32.from(nth), 0.5],
+    )
+    let corners = [corner(1), corner(2), corner(3)]
+    mut bytes: Array<u8, 96> = Array.filled(0xff)
+    Outer.write_all(&corners, &mut bytes)
+    for nth in 0..3_usize {
+        mut alone: Array<u8, 32> = Array.filled(0xff)
+        corners[nth].write(&mut alone)
+        assert(&bytes[nth * 32..nth * 32 + 32] == alone.as_slice())
+    }
+    mut back = [corner(0), corner(0), corner(0)]
+    Outer.read_all(&bytes, &mut back)
+    assert(back == corners)
+
+    // Arrays go as all their numbers do.
+    let pairs = [[0x0201_u16, 0x0403], [0x0605, 0x0807]]
+    mut bytes: Array<u8, 8> = Array.filled(0)
+    Array<u16, 2>.write_all(&pairs, &mut bytes)
+    assert(bytes == [1, 2, 3, 4, 5, 6, 7, 8])
+    mut back = [[0_u16, 0], [0, 0]]
+    Array<u16, 2>.read_all(&bytes, &mut back)
+    assert(back == pairs)
+    // None is none.
+    u32.write_all(&[], &mut [])
 }
 
 test "an address goes on by whole values" {

@@ -1,6 +1,5 @@
 //! What one thread records with: a buffer of commands, and memory for what they are given.
 
-use buffer.write_all
 use core.cmp.max
 use core.panic.panic
 use core.slice
@@ -91,7 +90,7 @@ impl Recording {
             device,
             items.len() * T.layout().size,
             GIVEN_ALIGN,
-            |bytes| write_all(items, bytes),
+            |bytes| T.write_all(items, bytes),
         )
         Address(number: match place {
             Some(place) => place.address,
