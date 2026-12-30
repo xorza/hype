@@ -145,6 +145,33 @@ fn more() -> i32 {
             and_a_third_of_them_x,
         ),
     }
+    let long =
+        if a_condition_that_is_long(with_an_argument) && another_condition_of_it(another_one) && c {
+            1
+        } else {
+            2
+        }
+    let longer = if a_condition_that_is_long(with_an_argument) &&
+            another_condition_of_it(another_one) &&
+            a_third {
+        1
+    } else {
+        2
+    }
+    match kind {
+        .FirstOfThem => if a_condition_that_is_long(with_an_argument) && another_of_it(one) == b {
+            c()
+        },
+        .SecondOfThem(a_name) =>
+            for each in a_function_with_a_long_name(with_an_argument, and_another) {
+                c()
+            },
+        .ThirdOfThem(a_name) =>
+            match a_function_with_a_long_name(with_an_argument, and_another_one) {
+                _ => 1,
+            },
+        .Last => { },
+    }
     match a, b.c {
         .Circle(r), None if r > 0 => r,
         Shape.Dot | .Box(w:, ..), _ => 0,

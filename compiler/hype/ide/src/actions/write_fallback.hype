@@ -25,14 +25,14 @@ pub fn write_fallback(asked: &Asked, of: Fallible, rewrite: &mut Rewrite) -> Opt
     let is_present = |nth: usize, matched: Matched| {
         matched == Matched.Variant(nth:, is_whole: true)
     }
-    let (absent:, arm:, is_rest:) = if arms.first.gives_bound &&
-            is_present(0, arms.first.test.matched) {
-        (absent: second, arm: arms.second, is_rest: arms.second.test.matched == Matched.Any)
-    } else if arms.second.gives_bound && is_present(0, arms.second.test.matched) {
-        (absent: first, arm: arms.first, is_rest: false)
-    } else {
-        return None
-    }
+    let (absent:, arm:, is_rest:) =
+        if arms.first.gives_bound && is_present(0, arms.first.test.matched) {
+            (absent: second, arm: arms.second, is_rest: arms.second.test.matched == Matched.Any)
+        } else if arms.second.gives_bound && is_present(0, arms.second.test.matched) {
+            (absent: first, arm: arms.first, is_rest: false)
+        } else {
+            return None
+        }
     if !is_rest && !is_present(1, arm.test.matched) {
         return None
     }

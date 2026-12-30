@@ -35,13 +35,11 @@ pub fn stated_cases(program: &mut Program, def: DefId) -> Result<Option<u32>, Re
     let file = program.def_file(def)
     let marker = marker_of(program, def) else { return Ok(None) }
     let wrong = SemaError.Marker(MarkerError.CasesForm(program.node_location(file, marker)))
-    let stated = match program.sources
-        .ast(file)
-        .marker(program.sources.files()[file].text(), marker)
-        .args {
-        Some(args) if args.len() == 1 => program.sources.ast(file).list(args)[0],
-        _ => fail program.report(wrong),
-    }
+    let stated =
+        match program.sources.ast(file).marker(program.sources.files()[file].text(), marker).args {
+            Some(args) if args.len() == 1 => program.sources.ast(file).list(args)[0],
+            _ => fail program.report(wrong),
+        }
     let module = program.defs[def].module
     let count = value_arg(&mut Resolver.new(program, module), stated, ValueTy.Int(U32))?
     match program.types.values[count] {

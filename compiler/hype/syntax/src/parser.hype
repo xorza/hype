@@ -965,13 +965,12 @@ impl Parser {
         }
         let is_statement = !has_words && (is_variable || self.at(TokenKind.KwUse))
         // An item that takes no attribute, and one that takes no `pub` or `export` either.
-        let is_unmarkable = if self.at(TokenKind.KwImpl) ||
-                is_type_item ||
-                self.at_test() is Some(_) {
-            visibility != Visibility.Private
-        } else {
-            is_statement && self.pos > start
-        }
+        let is_unmarkable =
+            if self.at(TokenKind.KwImpl) || is_type_item || self.at_test() is Some(_) {
+                visibility != Visibility.Private
+            } else {
+                is_statement && self.pos > start
+            }
         if is_unmarkable {
             self.error(SyntaxErrorKind.Unmarkable)
         } else if when is Some(when) && is_type_item {

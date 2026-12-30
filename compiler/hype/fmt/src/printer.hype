@@ -33,6 +33,8 @@ enum Until {
     Tail(at: usize, end: usize),
     /// To the first line end that may be taken after the group's own.
     First,
+    /// To the first line end that is of the group at the position, or as `End` where it has none.
+    Of(at: usize),
 }
 
 /// Writes a layout as text, in one pass.
@@ -220,10 +222,10 @@ impl Printer {
             .Head | .Broken => { },
         }
         if group.kind == GroupKind.Head {
-            let fits = group.fit != Fit.Broken && self.fits(at, Until.First)
-            return if fits { Mode.Head } else { Mode.Broken }
+            let is_head = group.fit != Fit.Broken && self.starts_here(at, group)
+            return if is_head { Mode.Head } else { Mode.Broken }
         }
-        if group.fit == Fit.Line && self.fits(at, Until.End) {
+        if group.fit == Fit.Line && self.fits(at, Until.End, self.next_column()) {
             return Mode.Flat
         }
         let tail = at + group.tail
@@ -232,11 +234,32 @@ impl Printer {
                 .Open(last) => last.len,
                 _ => { panic("a tail is a group") },
             }
-            if self.fits(at, Until.Tail(at: tail, end: tail + len)) {
+            if self.fits(at, Until.Tail(at: tail, end: tail + len), self.next_column()) {
                 return Mode.UpTo(tail)
             }
         }
         Mode.Broken
+    }
+
+    /// Whether the value in `group`, a `Head` that opens at `at`, starts on this line. What stands before the `{` of an
+    /// `if`, a `match` or a loop is its start, and moves only to where it is whole.
+    fn starts_here(self: &Self, at: usize, group: Group) -> bool {
+        if group.tail == 0 {
+            return self.fits(at, Until.First, self.next_column())
+        }
+        let until = Until.Of(at + group.tail)
+        // The group's own line end is measured as a space.
+        self.fits(at, until, self.next_column()) ||
+            !self.fits(at, until, (self.indent + 1) * LEVEL - 1)
+    }
+
+    /// The column the next piece is written at.
+    fn next_column(self: &Self) -> usize {
+        match self.pending {
+            .Nothing => if self.column > 0 { self.column } else { self.indent * LEVEL },
+            .Space => self.column + 1,
+            .LineEnd | .BlankLine => self.indent * LEVEL,
+        }
     }
 
     /// Whether what stands between the `Fill` at `at` and the next line end fits after a space.
@@ -255,20 +278,16 @@ impl Printer {
         column <= COLUMNS
     }
 
-    /// Whether what follows the group's `Open` at `at` fits its line up to `until`, with no
+    /// Whether what follows the group's `Open` at `at`, written from `column` on, fits its line up to `until`, with no
     /// line end taken before. It stops where the line is full, so its cost has a bound.
-    fn fits(self: &Self, at: usize, until: Until) -> bool {
-        mut column = match self.pending {
-            .Nothing => if self.column > 0 { self.column } else { self.indent * LEVEL },
-            .Space => self.column + 1,
-            .LineEnd | .BlankLine => self.indent * LEVEL,
-        }
+    fn fits(self: &Self, at: usize, until: Until, mut column: usize) -> bool {
         // The groups open of those from `at` on, the group itself the first, and once it is
         // closed how many are open around it.
         mut depth = 1_usize
         mut around = self.modes.len()
         mut is_after = false
         mut is_first = true
+        mut depth_of_tail = 0_usize
         for next in at + 1..self.ops.len() {
             let op = self.ops[next]
             match op {
@@ -289,6 +308,7 @@ impl Printer {
                                 is_first = false
                                 !is_own
                             },
+                            .Of(_) => depth == depth_of_tail,
                         }
                     }
                     if is_taken {
@@ -303,7 +323,12 @@ impl Printer {
                     }
                 },
                 .Hard(..) | .TextLine | .TextEnd | .Comment(..) | .Trailing(..) => { return true },
-                .Open(..) => { depth += 1 },
+                .Open(..) => {
+                    depth += 1
+                    if until == Until.Of(next) {
+                        depth_of_tail = depth
+                    }
+                },
                 .Close => {
                     if depth > 0 {
                         depth -= 1

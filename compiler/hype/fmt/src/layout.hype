@@ -83,7 +83,7 @@ pub enum GroupKind {
     /// On one line where all of it fits.
     Whole,
     /// What follows an `=`, whose one line end stands first: it is taken where the text up to
-    /// the first line end that may be taken inside does not fit.
+    /// the first line end that may be taken inside does not fit, or up to the first of its tail, where it has one.
     Head,
 }
 

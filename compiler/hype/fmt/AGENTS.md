@@ -20,7 +20,7 @@ Its measures are in [`DESIGN.md`](../../../docs/DESIGN.md#formatting).
 - Neighbouring `use` lines are sorted, and those of one module become one, its names in order: braces hold two names or more, and those too long for a line fill several. A blank line or a comment starts a new run, and a `use` with a comment in it or after it joins no other.
 - A field whose value is a name as its own is written short, `w:`, for `w: w`, and `mut w:`, for `w: mut w`, unless a comment stands between the two.
 - One blank line between items, statements, fields or arms stays, more become one, and those at a block's ends go, as [Prettier](https://prettier.io/docs/rationale) has it: where a thought ends is in no token.
-- The outermost list that does not fit breaks first, then the next inside it. A value starts a line of its own after `=`, `=>`, `:` or `else` only where not even its start fits.
+- The outermost list that does not fit breaks first, then the next inside it. A value starts a line of its own after `=`, `=>`, `:` or `else` only where not even its start fits. That of an `if`, a `match` or a loop is all before its `{`, which moves only to where it is whole.
 - A last argument that ends in a block keeps the call on its line: `each(|p| {`.
 - A chain of two calls or more breaks before every `.` after its first name, or after `Type.function(…)` and `Type<A>.function(…)`, and a chain of operators after every operator of its level. In the head of an `if` or a loop its lines stand two levels in, apart from the body.
 - A comment is never rewrapped, and one inside a list breaks it. One before a `.` breaks the chain from there on. What does not fit after every break, as a long text, stays past the 100 columns.

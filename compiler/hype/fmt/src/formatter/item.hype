@@ -478,11 +478,20 @@ local fn assigned_value(f: &mut Formatter, value: NodeId) -> Option<Mark> {
     f.line(true)
     let tail = expression(f, value, Place.Value)
     f.dedent()
-    f.close(mark, None)
+    f.close(mark, if has_head(f, value) { tail } else { None })
     if is_commented {
         f.layout.break_group(mark)
     }
     tail
+}
+
+/// Whether something stands before the `{` of the block that `value` is.
+fn has_head(f: &Formatter, value: NodeId) -> bool {
+    let block = match f.node(value) {
+        .Comptime(inner) => f.node(inner),
+        node => node,
+    }
+    block is .If(..) | .Match(..) | .While(..) | .For(..) | .With(..)
 }
 
 /// Whether a statement of a block is an item, or the `comptime` binding both have.

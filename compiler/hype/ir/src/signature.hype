@@ -103,10 +103,8 @@ impl Shape {
                 add_leaves(leaves, run, &mut shape.returned)
             },
             // C may reach the memory by another pointer.
-            .ByAddress if linkage == Linkage.Extern => if CRules.of(program.target)
-                .returns_address() {
-                shape.returned.push(Class.Word)
-            },
+            .ByAddress if linkage == Linkage.Extern =>
+                if CRules.of(program.target).returns_address() { shape.returned.push(Class.Word) },
             .ByAddress => shape.has_result = true,
         }
         shape.move()

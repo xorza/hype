@@ -82,6 +82,12 @@ fn more() -> i32 {
         comptime for v in Self.variants { v(_) => v.name },
         _ => a_function_with_a_long_name(with_an_argument, and_another_argument, and_a_third_of_them_x)
     }
+    let long = if a_condition_that_is_long(with_an_argument) && another_condition_of_it(another_one) && c { 1 } else { 2 }
+    let longer = if a_condition_that_is_long(with_an_argument) && another_condition_of_it(another_one) && a_third { 1 } else { 2 }
+    match kind { .FirstOfThem => if a_condition_that_is_long(with_an_argument) && another_of_it(one) == b { c() },
+        .SecondOfThem(a_name) => for each in a_function_with_a_long_name(with_an_argument, and_another) { c() },
+        .ThirdOfThem(a_name) => match a_function_with_a_long_name(with_an_argument, and_another_one) { _ => 1 },
+        .Last => { } }
     match a ,b . c { . Circle( r ) , None if r>0=>r, Shape.Dot|.Box(w:,..) , _   =>0, _,_ if a is .Dot && b=>{ 1 } }
     match a_function_with_a_long_name(with_an_argument), another_function_of_a_long_name(and_another_argument) { _, _ => 1 }
     match shape { .FirstOfThem(a_long_name_of_what_it_holds) | .SecondOfThem(a_long_name_of_what_it_holds), .Third => 1,

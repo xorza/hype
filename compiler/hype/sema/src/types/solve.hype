@@ -349,12 +349,12 @@ fn solve_thread(
         } else {
             fail search.unmet(program.heap, goal, UnmetWhy.Absent)
         },
-        .Dyn(dyn_ty) => if dyn_ty.threads.has(which) ||
-                dyn_traits(program, dyn_ty).contains(&goal) {
-            return Ok(Source.Dyn(dyn_ty))
-        } else {
-            fail search.unmet(program.heap, goal, UnmetWhy.Absent)
-        },
+        .Dyn(dyn_ty) =>
+            if dyn_ty.threads.has(which) || dyn_traits(program, dyn_ty).contains(&goal) {
+                return Ok(Source.Dyn(dyn_ty))
+            } else {
+                fail search.unmet(program.heap, goal, UnmetWhy.Absent)
+            },
         .Param(..) | .Assoc(..) => if env_holds(program, goal, &search.env) {
             return Ok(Source.Bound)
         } else {

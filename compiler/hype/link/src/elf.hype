@@ -310,10 +310,10 @@ impl Executable {
             file.pad_to(part.part.offset)
             match part.held {
                 .Data(kind) => file.put_bytes(data.data(kind).bytes.as_slice()),
-                .Written(written) => if layout.dynamic.as_ref() is Some(dynamic) &&
-                        tables is Some(tables) {
-                    dynamic.put_written(&mut file, tables, written)
-                },
+                .Written(written) =>
+                    if layout.dynamic.as_ref() is Some(dynamic) && tables is Some(tables) {
+                        dynamic.put_written(&mut file, tables, written)
+                    },
             }
         }
         file.pad_to(link_offset)

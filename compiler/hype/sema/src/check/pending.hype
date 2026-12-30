@@ -454,12 +454,12 @@ local fn settle_hidings(checker: &mut Checker) {
                 let at = checker.names.at(node)
                 conformance.unmet(&mut checker.names, unmet.move(), at, None).drop()
             },
-            Ok(_) => if hides_other(checker, ty, dyn_ty) is
-                    Some(StatedPair(item:, found:, stated:)) {
-                let at = checker.names.at(node)
-                let error = TraitError.StatedOther(ty:, item:, found:, stated:, at:)
-                checker.names.error(SemaError.Trait(error)).drop()
-            },
+            Ok(_) =>
+                if hides_other(checker, ty, dyn_ty) is Some(StatedPair(item:, found:, stated:)) {
+                    let at = checker.names.at(node)
+                    let error = TraitError.StatedOther(ty:, item:, found:, stated:, at:)
+                    checker.names.error(SemaError.Trait(error)).drop()
+                },
         }
     }
     checker.body.pending.hidings.clear()

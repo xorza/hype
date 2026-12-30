@@ -85,12 +85,11 @@ fn deprecated_blocks(program: &Program) -> Vec<Location> {
     for block in &program.defs.impls {
         let target = match block.of {
             .Ty(target: .Done(Ok(OwnerRef(owner: .Adt(def) | .Effect(def), ..))), ..) => def,
-            .Trait(header: .Done(Ok(header)), ..) => match program.types[
-                self_arg(program, header)
-            ] {
-                .Adt(def:, ..) => def,
-                _ => continue,
-            },
+            .Trait(header: .Done(Ok(header)), ..) =>
+                match program.types[self_arg(program, header)] {
+                    .Adt(def:, ..) => def,
+                    _ => continue,
+                },
             .Ty(..) | .Trait(..) => continue,
         }
         let of = NodeKey(file: program.def_file(target), node: program.defs[target].node)

@@ -56,15 +56,14 @@ impl Collector {
     fn module(self: &mut Self, module: ModuleId) {
         self.locals_at_top(module)
         let file = self.program.sources.modules[module].file
-        let items = match self.program.sources
-            .ast(file)
-            .node(self.program.sources.ast(file).root()) {
-            .File(items:, ..) => items,
-            _ => {
-                self.options(module)
-                return
-            },
-        }
+        let items =
+            match self.program.sources.ast(file).node(self.program.sources.ast(file).root()) {
+                .File(items:, ..) => items,
+                _ => {
+                    self.options(module)
+                    return
+                },
+            }
         for nth in 0..items.len() {
             let item = self.nth(module, items, nth)
             self.item(module, item)

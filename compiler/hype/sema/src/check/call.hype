@@ -570,20 +570,20 @@ fn method_call(
     let this = declared(checker, this, instance)
     let receiver = match checker.kind(this) {
         // A `&` is copied to the method; a `&mut` is lent on, as anything else is lent.
-        .Ref(mutability:, ..) => if mutability == Mutability.Shared &&
-                checker.ty(receiver) == this {
-            receiver
-        } else {
-            let place = through_references(checker, receiver)
-            let borrow = match mutability {
-                .Shared => Borrow.Shared,
-                .Mutable => {
-                    changeable(checker, place, Change.Borrow)
-                    Borrow.TwoPhase
-                },
-            }
-            checker.push(Expr.Ref(borrow:, place:), this, base)
-        },
+        .Ref(mutability:, ..) =>
+            if mutability == Mutability.Shared && checker.ty(receiver) == this {
+                receiver
+            } else {
+                let place = through_references(checker, receiver)
+                let borrow = match mutability {
+                    .Shared => Borrow.Shared,
+                    .Mutable => {
+                        changeable(checker, place, Change.Borrow)
+                        Borrow.TwoPhase
+                    },
+                }
+                checker.push(Expr.Ref(borrow:, place:), this, base)
+            },
         // How it takes one is not known.
         .Error => receiver,
         _ => {

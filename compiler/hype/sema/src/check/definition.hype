@@ -291,12 +291,11 @@ fn body_head(
 fn body_params(checker: &mut Checker, written: &Function, signature: Signature) {
     let Function(linkage:, params:, ret:, ..) = *written
     for nth in 0..params.len() {
-        let (mutability:, name:, written:) = match checker.names.node(
-            checker.names.nth(params, nth),
-        ) {
-            .Param(mutability:, name:, ty: written) => (mutability:, name:, written:),
-            _ => { panic("a tree with no error holds whole parameters") },
-        }
+        let (mutability:, name:, written:) =
+            match checker.names.node(checker.names.nth(params, nth)) {
+                .Param(mutability:, name:, ty: written) => (mutability:, name:, written:),
+                _ => { panic("a tree with no error holds whole parameters") },
+            }
         let ty = checker.names.program.types.lists[signature.params][nth]
         checker.declare(name, ty, mutability).drop()
         if linkage == Linkage.Extern && !is_passed_to_c(checker.names.program, ty) {
