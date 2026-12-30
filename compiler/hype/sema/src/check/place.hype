@@ -9,7 +9,7 @@ use check.expect.{Change, Expect, FieldName, FieldsOf, Reach}
 use check.fit.{held_to, known, known_for}
 use check.name.{module_before_dot, named_before_dot, named_value}
 use check.offered.after_dot
-use check.overload.{borrowed, index_trait, is_builtin_operand, lang_call, lent_mut}
+use check.overload.{borrowed, call_of_bounds_met, index_trait, is_builtin_operand, lent_mut}
 use check.reflection.reflected_value
 use check.resolved.{behind_references, resolved}
 use collections.list_pool.no_ids
@@ -231,7 +231,8 @@ local fn box_get(checker: &mut Checker, expr: ExprId) -> Option<ExprId> {
     let args = Vec.from_slice(checker.heap, &checker.names.program.types.args[args])
     let place = through_references(checker, expr)
     let lent = borrowed(checker, place)
-    let call = lang_call(checker, def, args.as_slice(), &[lent], checker.node(expr))
+    // Its bounds are those of the type of the `Box`, held where that is written.
+    let call = call_of_bounds_met(checker, def, args.as_slice(), &[lent], checker.node(expr))
     checker.body.lendings.insert(call, Lending.Box).drop()
     Some(call)
 }

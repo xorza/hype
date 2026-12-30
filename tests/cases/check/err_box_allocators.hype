@@ -37,4 +37,9 @@ fn stated_after() {
     let x: Option<Arena<Heap>> = none
 }
 
+// What is no allocator is told of where the type is written, and not where the value is reached.
+fn read(b: &Box<i32, i32>) -> i32 { **b }
+
+fn written(b: &mut Box<i32, i32>) { **b = 3 }
+
 fn main() { }

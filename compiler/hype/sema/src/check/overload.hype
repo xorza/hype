@@ -254,7 +254,10 @@ local fn lent_mut(checker: &mut Checker, call: ExprId) -> Option<(place: ExprId,
     checker.body.hir.lending.insert(call, shared).drop()
     let ty = declared(checker, signature.ret, generics)
     checker.body.hir.tys[call] = ty
-    oblige(checker, def, generics, node)
+    // The bounds of the other are those of the type of the `Box`, held where that is written.
+    if of == Lending.Index {
+        oblige(checker, def, generics, node)
+    }
     Some(lending)
 }
 
@@ -409,6 +412,20 @@ local fn lang_call(
     operands: &[ExprId],
     node: NodeId,
 ) -> ExprId {
+    let call = call_of_bounds_met(checker, def, args, operands, node)
+    let generics = checker.names.program.types.args.intern(args)
+    oblige(checker, def, generics, node)
+    call
+}
+
+/// [`lang_call`], of a function whose bounds `args` are known to meet.
+local fn call_of_bounds_met(
+    checker: &mut Checker,
+    def: DefId,
+    args: &[Arg],
+    operands: &[ExprId],
+    node: NodeId,
+) -> ExprId {
     let signature = signature(&mut checker.names, def)
     let signature = signature catch _ { panic("a lang trait's functions are read with no error") }
     let params = Vec.from_slice(checker.heap, &checker.names.program.types.lists[signature.params])
@@ -425,7 +442,6 @@ local fn lang_call(
     }
     let args = checker.take_list(mark)
     let ty = declared(checker, signature.ret, instance)
-    oblige(checker, def, instance, node)
     let call = Expr.Call(callee: def, generics: instance, args:)
     checker.push(call, ty, node)
 }
