@@ -371,8 +371,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 ## Batch 3: `compress`
 
-- [ ] `deflate/matches.hype:50`: each call of `pack` clears 384 KiB, so a zip of 10,000 small files writes 3.9 GB of zeros. Size the tables by the input, as zstd's; the same for `zstd/steps.hype:25`. `Matches` and `DeepFinder` share their chains.
-- [ ] `LENS_ORDER` and `HISTORY` stand twice; `bit_writer.hype:76` `bits_of_byte` has no caller.
 - [ ] `tests/compare.py`: what this package packs is read by `zlib` and `libzstd`, in CI. Only its own reader does so today.
 
 ## Batch 4: `archive`

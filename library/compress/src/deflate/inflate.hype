@@ -6,8 +6,8 @@ use core.box.Box
 use core.cmp.min
 use core.marker.Copy
 use deflate.codes.{
-    COUNT_AT, DISTANCES, DISTANCES_ROOM, DISTANCE_BITS, END, LENS, LENS_ROOM, LEN_BITS, LITERAL,
-    LONGER, SPECIAL, SYMBOLS, SYMBOLS_ROOM, SYMBOL_BITS, fill, pair,
+    COUNT_AT, DISTANCES, DISTANCES_ROOM, DISTANCE_BITS, END, LENS, LENS_ORDER, LENS_ROOM, LEN_BITS,
+    LITERAL, LONGER, SPECIAL, SYMBOLS, SYMBOLS_ROOM, SYMBOL_BITS, fill, pair,
 }
 use place.Place
 use unpack_error.UnpackError
@@ -92,11 +92,6 @@ impl Bits {
         }
     }
 }
-
-/// The lengths of the codes come in this order.
-comptime LENS_ORDER: Array<u8, 19> = [
-    16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
-]
 
 /// How much input and room the quick loop needs for each turn: for its two reads, of which the first goes on by 7 bytes and
 /// each loads 16, and room for 6 literals, the longest copy and the 15 bytes

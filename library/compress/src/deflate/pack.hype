@@ -88,7 +88,7 @@ pub fn pack(heap: Heap, format: Format, bytes: &[u8], effort: Effort) -> Vec<u8>
 }
 
 fn deflate(heap: Heap, writer: &mut BitWriter, bytes: &[u8], way: Way) {
-    mut matches = Matches.new(heap)
+    mut matches = Matches.new(heap, bytes.len())
     mut block = Block.new(heap)
     mut lengths = CodeLengths.new(heap)
     mut at = 0_usize

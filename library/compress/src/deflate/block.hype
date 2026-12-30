@@ -7,6 +7,7 @@ use core.cmp.{max, min}
 use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
+use deflate.codes.LENS_ORDER
 
 /// The literals and the copies of a block, and how often each symbol of theirs comes.
 pub struct Block {
@@ -30,10 +31,6 @@ struct Codes<comptime N: usize> { bits: Array<u16, N>, lens: Array<u8, N> }
 
 comptime END = 256_usize
 
-/// The lengths of the codes of the lengths stand in this order, as the last ones are seldom there.
-comptime LENS_ORDER: Array<u8, 19> = [
-    16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
-]
 /// How many bits follow 16, 17 and 18.
 comptime RUN_BITS: Array<u32, 3> = [2, 3, 7]
 

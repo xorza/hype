@@ -94,7 +94,7 @@ test "the number of copies takes one byte, two or three" fn(heap: Heap) {
     ] {
         let bytes: Vec<u8> = Vec.filled(heap, 2 + *count * *len, 0)
         let bytes = bytes.as_slice()
-        mut steps = Steps.new(heap)
+        mut steps = Steps.new(heap, bytes.len())
         for nth in 0..*count {
             let at = if nth == 0 { 0_usize } else { 2 + nth * *len }
             steps.push(bytes, at, 2 + nth * *len, 1 + nth % 2, *len)

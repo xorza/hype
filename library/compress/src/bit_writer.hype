@@ -72,11 +72,6 @@ impl BitWriter {
         (&mut self.bytes.as_mut_slice()[at..at + bytes.len()]).copy_from(bytes)
     }
 
-    /// How many bits of the last byte are written.
-    pub fn bits_of_byte(self: &Self) -> u64 {
-        self.count
-    }
-
     pub fn into_bytes(self: Self) -> Vec<u8> {
         mut writer = self.move()
         writer.end_byte()

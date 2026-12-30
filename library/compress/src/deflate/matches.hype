@@ -1,22 +1,15 @@
 //! Where the bytes ahead stood before.
 
+use chains.Chains
 use copy.{four_at, same_len}
 use core.alloc.Heap
 use core.cmp.min
 use core.marker.Copy
 use core.panic.assert
-use core.vec.Vec
 use deflate.HISTORY
 
-/// The places where each four bytes were, by a hash of them, the last one first.
-pub struct Matches {
-    /// The last place of each hash. A place is its low 32 bits.
-    heads: Vec<u32>,
-    /// The place before each with its hash, by its low 15 bits.
-    before: Vec<u32>,
-    /// Up to where the places are known.
-    known: usize,
-}
+/// The places where each four bytes were.
+pub struct Matches { chains: Chains }
 
 /// Bytes ahead that stood before.
 @derive(Copy)
@@ -35,6 +28,7 @@ pub comptime LEN_MAX = 258_usize
 /// How many bytes are hashed, and the least that are found.
 comptime HASHED = 4_usize
 comptime HASH_BITS = 16_u32
+comptime HISTORY_BITS: u32 = HISTORY.trailing_zeros()
 
 /// How hard to look.
 @derive(Copy)
@@ -46,30 +40,22 @@ pub struct Search {
 }
 
 impl Matches {
-    pub fn new(heap: Heap) -> Matches {
-        Matches(
-            heads: Vec.filled(heap, 1 << usize.from(HASH_BITS), 0),
-            before: Vec.filled(heap, HISTORY, 0),
-            known: 0,
-        )
+    /// For `len` bytes.
+    pub fn new(heap: Heap, len: usize) -> Matches {
+        Matches(chains: Chains.new(heap, len, HASH_BITS, HISTORY_BITS))
     }
 
     /// Knows each place before `at`.
     pub fn learn_to(self: &mut Self, bytes: &[u8], at: usize) {
         let end = min(at, bytes.len() - min(bytes.len(), HASHED - 1))
-        while self.known < end {
-            self.learn(bytes, four_at(bytes, self.known)).drop()
+        while self.chains.known < end {
+            self.learn(four_at(bytes, self.chains.known)).drop()
         }
     }
 
     /// Puts the next place, which has these four bytes, at the front of its list, and gives the one that was.
-    fn learn(self: &mut Self, bytes: &[u8], four: u32) -> u32 {
-        let hash = usize.from(four.wrapping_mul(0x9e37_79b1) >> 32 - HASH_BITS)
-        let head = self.heads[hash]
-        self.before[self.known % HISTORY] = head
-        self.heads[hash] = u32.wrapping_from(self.known)
-        self.known += 1
-        head
+    fn learn(self: &mut Self, four: u32) -> u32 {
+        self.chains.learn(usize.from(four.wrapping_mul(0x9e37_79b1) >> 32 - self.chains.head_bits))
     }
 
     /// What saves the most of the bytes at `at`, by how many bits each literal takes. None where nothing saves more than `gain`. Each
@@ -85,9 +71,9 @@ impl Matches {
         if bytes.len() - at < HASHED {
             return None
         }
-        assert(self.known == at)
+        assert(self.chains.known == at)
         let four = four_at(bytes, at)
-        mut place = self.learn(bytes, four)
+        let first = self.learn(four)
         let len_max = min(bytes.len() - at, LEN_MAX)
         // One no longer than this saves too little, however near it is.
         mut len_past = 0_usize
@@ -101,17 +87,11 @@ impl Matches {
         if len_past == len_max {
             return None
         }
-        let before = &self.before.as_slice()[..HISTORY]
+        mut places = self.chains.from(first, at)
         mut end = four_at(bytes, at + len_past - 3)
         mut best = Match(len: 0, distance: 0, gain:)
-        mut nearer = 0_usize
         for _ in 0..search.depth {
-            // Each is farther than the one before it, or it is of a list that was written over.
-            let distance = usize.from(u32.wrapping_from(at).wrapping_sub(place))
-            if distance <= nearer || distance > HISTORY || distance > at {
-                break
-            }
-            nearer = distance
+            let distance = places.next() else { break }
             let from = at - distance
             // It is looked at whole only where it has the bytes that would make it the longest.
             if four_at(bytes, from + len_past - 3) == end && four_at(bytes, from) == four {
@@ -132,7 +112,6 @@ impl Matches {
                     end = four_at(bytes, at + len - 3)
                 }
             }
-            place = before[from % HISTORY]
         }
         if best.distance > 0 { Some(best) } else { None }
     }

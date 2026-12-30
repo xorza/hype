@@ -36,6 +36,11 @@ comptime LEN_MAX = 15_usize
 /// An entry for bits that are no code.
 comptime NONE = SPECIAL | 1
 
+/// The lengths of the codes of the lengths stand in this order, as the last ones are seldom there.
+pub comptime LENS_ORDER: Array<u8, 19> = [
+    16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+]
+
 /// What each symbol says, but for its code's length.
 pub comptime SYMBOLS: Array<u32, 288> = symbols()
 pub comptime DISTANCES: Array<u32, 32> = distances()

@@ -1,0 +1,98 @@
+//! Where bytes stood before.
+
+use core.alloc.Heap
+use core.cmp.min
+use core.panic.assert
+use core.vec.Vec
+
+/// The places that have the same hash, the last one first, as far back as a window. A place is its low 32 bits.
+pub struct Chains {
+    /// The last place of each hash.
+    heads: Vec<u32>,
+    pub head_bits: u32,
+    /// The place before each with its hash, by as many of its low bits as the window has.
+    before: Vec<u32>,
+    /// Up to where the places are known.
+    pub known: usize,
+}
+
+impl Chains {
+    /// For `len` bytes, by up to so many bits of a hash and of a window. It takes no more memory than has something in it.
+    pub fn new(heap: Heap, len: usize, head_bits_max: u32, window_bits: u32) -> Chains {
+        let bits = bits_of(len)
+        let head_bits = min(bits, head_bits_max)
+        Chains(
+            heads: Vec.filled(heap, 1 << usize.from(head_bits), 0),
+            head_bits:,
+            before: Vec.filled(heap, 1 << usize.from(min(bits, window_bits)), 0),
+            known: 0,
+        )
+    }
+
+    /// Puts the next place, which has the hash, at the front of its list, and gives the one that was.
+    @inline
+    pub fn learn(self: &mut Self, hash: usize) -> u32 {
+        let head = self.heads[hash]
+        let mask = self.before.len() - 1
+        self.before[self.known & mask] = head
+        self.heads[hash] = u32.wrapping_from(self.known)
+        self.known += 1
+        head
+    }
+
+    /// The places before `at` from `first` on, each farther than the one before it. The last may be the first place of all, whatever its
+    /// hash, as a list that has none says 0.
+    @inline
+    pub fn from(self: &Self, first: u32, at: usize) -> Farther {
+        Farther(before: self.before.as_slice(), at:, place: first, nearer: 0)
+    }
+}
+
+/// How far the places of one list are, one after another.
+pub struct Farther { before: &[u32], at: usize, place: u32, nearer: usize }
+
+impl Farther {
+    /// How far the next is: `None` behind the last, or where the list was written over.
+    @inline
+    pub fn next(self: &mut Self) -> Option<usize> {
+        let distance = usize.from(u32.wrapping_from(self.at).wrapping_sub(self.place))
+        if distance <= self.nearer || distance > self.before.len() || distance > self.at {
+            return None
+        }
+        self.nearer = distance
+        self.place = self.before[self.at - distance & self.before.len() - 1]
+        Some(distance)
+    }
+}
+
+/// How many bits a table of `len` places has, and six at the least.
+pub fn bits_of(len: usize) -> u32 {
+    64 - (u64.from(len) | 63).leading_zeros()
+}
+
+test "a list has the places of its hash that the window reaches" fn(heap: Heap) {
+    // 64 places by 6 bits, so the window has 64.
+    mut chains = Chains.new(heap, 63, 16, 15)
+    assert(chains.head_bits == 6)
+    for at in 0..200_usize {
+        let first = chains.learn(at % 3)
+        mut farther = chains.from(first, at)
+        for nth in 1..min(at, 64) / 3 + 1 {
+            assert(farther.next() == Some(nth * 3))
+        }
+        // The first place, which is not of this hash.
+        if at % 3 > 0 && at <= 64 {
+            assert(farther.next() == Some(at))
+        }
+        assert(farther.next() is None)
+    }
+    assert(chains.known == 200)
+    for (len:, bits:) in &[
+        (len: 0_usize, bits: 6_u32),
+        (len: 63, bits: 6),
+        (len: 64, bits: 7),
+        (len: 1 << 20, bits: 21),
+    ] {
+        assert(bits_of(*len) == *bits)
+    }
+}

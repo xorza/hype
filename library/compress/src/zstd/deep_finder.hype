@@ -1,25 +1,22 @@
 //! Copies found by a look at several places, and at those from the next two bytes on.
 
+use chains.Chains
 use copy.{four_at, same_len, word_at}
 use core.alloc.Heap
 use core.cmp.{max, min}
 use core.marker.Copy
-use core.vec.Vec
 use zstd.quick_finder.{AHEAD, MULTIPLIER, four_of}
 use zstd.steps.Steps
 
-/// The places where each four or five bytes were, by a hash of them, the last one first. A place is its low 32 bits.
+/// The places where each four or five bytes were.
 pub struct DeepFinder {
-    heads: Vec<u32>,
-    head_bits: u32,
+    chains: Chains,
     /// How many bits of eight bytes are not hashed.
     past: u64,
-    /// The place before each with its hash, by as many of its low bits as the window has.
-    before: Vec<u32>,
-    window: usize,
-    /// Up to where the places are known.
-    known: usize,
 }
+
+/// How many bits of a hash there are at the most.
+comptime HASH_BITS = 20_u32
 
 @derive(Copy)
 struct Found { at: usize, len: usize, distance: usize, worth: i64 }
@@ -34,23 +31,20 @@ comptime ALONE = 16_usize
 comptime LEN_ENOUGH = 256_usize
 
 impl DeepFinder {
-    /// The window is a power of two.
-    pub fn new(heap: Heap, len: usize, head_bits: u32, window: usize) -> DeepFinder {
-        DeepFinder(
-            heads: Vec.filled(heap, 1 << usize.from(head_bits), 0),
-            head_bits:,
-            past: if len <= FEW { 32 } else { 24 },
-            before: Vec.filled(heap, window, 0),
-            window:,
-            known: 0,
-        )
+    /// For `len` bytes.
+    pub fn new(heap: Heap, len: usize, window_bits: u32) -> DeepFinder {
+        DeepFinder(chains: Chains.new(heap, len, HASH_BITS, window_bits), past: if len <= FEW {
+            32
+        } else {
+            24
+        })
     }
 
     /// Gives `steps` what `bytes[start..end]` is made of.
     pub fn find(self: &mut Self, bytes: &[u8], start: usize, end: usize, steps: &mut Steps) {
         // Behind this no place is looked at.
         let limit = min(end, max(bytes.len(), AHEAD) - AHEAD)
-        self.known = max(self.known, start)
+        self.chains.known = max(self.chains.known, start)
         mut from = start
         mut at = max(start, 1)
         while at < limit {
@@ -128,21 +122,14 @@ impl DeepFinder {
                 }
             }
         }
-        while self.known < at {
-            self.learn(bytes, self.known).drop()
+        while self.chains.known < at {
+            self.learn(bytes).drop()
         }
-        mut place = self.learn(bytes, at)
-        let mask = self.before.len() - 1
-        let before = self.before.as_slice()
-        mut nearer = 0_usize
+        let first = self.learn(bytes)
+        mut places = self.chains.from(first, at)
         mut len_past = 3_usize
         for _ in 0..depth {
-            // Each is farther than the one before it, or it is of a list that was written over.
-            let distance = usize.from(u32.wrapping_from(at).wrapping_sub(place))
-            if distance <= nearer || distance > self.window || distance > at {
-                break
-            }
-            nearer = distance
+            let distance = places.next() else { break }
             let from = at - distance
             // It is looked at whole only where it has the bytes that would make it the longest.
             if len_past < len_max &&
@@ -163,22 +150,17 @@ impl DeepFinder {
                     }
                 }
             }
-            place = before[from & mask]
         }
         best
     }
 
-    /// Puts the place at the front of its list, and gives the one that was.
-    fn learn(self: &mut Self, bytes: &[u8], at: usize) -> u32 {
-        let hash = usize.wrapping_from(
-            (word_at(bytes, at) << self.past).wrapping_mul(MULTIPLIER) >>
-                u64.from(64 - self.head_bits),
+    /// Puts the next place at the front of its list, and gives the one that was.
+    fn learn(self: &mut Self, bytes: &[u8]) -> u32 {
+        self.chains.learn(
+            usize.wrapping_from(
+                (word_at(bytes, self.chains.known) << self.past).wrapping_mul(MULTIPLIER) >>
+                    u64.from(64 - self.chains.head_bits),
+            ),
         )
-        let head = self.heads[hash]
-        let mask = self.before.len() - 1
-        self.before[at & mask] = head
-        self.heads[hash] = u32.wrapping_from(at)
-        self.known = at + 1
-        head
     }
 }

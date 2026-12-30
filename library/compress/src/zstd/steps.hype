@@ -2,6 +2,7 @@
 
 use copy.{PAD, put}
 use core.alloc.Heap
+use core.cmp.min
 use core.marker.Copy
 use core.vec.Vec
 use zstd.block.BLOCK_MAX
@@ -22,9 +23,10 @@ pub struct Steps {
 pub struct Step { pub run: u32, pub len: u32, pub number: u32 }
 
 impl Steps {
-    pub fn new(heap: Heap) -> Steps {
+    /// Of `len` bytes in all.
+    pub fn new(heap: Heap, len: usize) -> Steps {
         Steps(
-            literals: Vec.filled(heap, BLOCK_MAX + PAD, 0),
+            literals: Vec.filled(heap, min(len, BLOCK_MAX) + PAD, 0),
             literal_count: 0,
             all: Vec.new(heap),
             last: [1, 4, 8],
