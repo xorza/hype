@@ -1,6 +1,7 @@
 //! Comparing values.
 
-use words.{WORD, first_marked, word_at}
+use slice.from_parts
+use words.{is_same, order}
 
 /// Values that are equal or not: `==` and `!=`. By `@derive(Eq)`, a struct is equal to one whose
 /// every field is, and a value of an enum to one of the same variant whose every field is.
@@ -53,27 +54,16 @@ impl Eq for () {
 
 impl Eq for Str {
     fn eq(self: &Self, other: &Self) -> bool {
-        let a = self.as_bytes()
-        let b = other.as_bytes()
-        if a.len() != b.len() || a.len() < WORD {
-            return a.eq(b)
-        }
-        let last = a.len() - WORD
-        mut at = 0_usize
-        while at < last {
-            if word_at(a, at) != word_at(b, at) {
-                return false
-            }
-            at += WORD
-        }
-        // It may hold some of the bytes of the one before.
-        word_at(a, last) == word_at(b, last)
+        is_same(self.as_bytes(), other.as_bytes())
     }
 }
 
 /// As many values, each equal to the one at its place.
 impl<T: Eq> Eq for [T] {
     fn eq(self: &Self, other: &Self) -> bool {
+        comptime if T.name == "u8" {
+            return unsafe { is_same(as_bytes(self), as_bytes(other)) }
+        }
         if self.len() != other.len() {
             return false
         }
@@ -180,25 +170,16 @@ impl Ord for () {
 /// By its bytes, which is the order of its characters' numbers.
 impl Ord for Str {
     fn cmp(self: &Self, other: &Self) -> Ordering {
-        let a = self.as_bytes()
-        let b = other.as_bytes()
-        let len = min(a.len(), b.len())
-        mut at = 0_usize
-        while len - at >= WORD {
-            let apart = word_at(a, at) ^ word_at(b, at)
-            if apart != 0 {
-                let first = at + first_marked(apart)
-                return a[first].cmp(&b[first])
-            }
-            at += WORD
-        }
-        (&a[at..]).cmp(&b[at..])
+        order(self.as_bytes(), other.as_bytes())
     }
 }
 
 /// By the first value that differs, or the shorter first where none does.
 impl<T: Ord> Ord for [T] {
     fn cmp(self: &Self, other: &Self) -> Ordering {
+        comptime if T.name == "u8" {
+            return unsafe { order(as_bytes(self), as_bytes(other)) }
+        }
         mut at = 0_usize
         while at < self.len() && at < other.len() {
             let order = self[at].cmp(&other[at])
@@ -217,6 +198,11 @@ impl<T: Ord, N: usize> Ord for Array<T, N> {
     }
 }
 
+/// The values of a slice of `u8`, as those.
+unsafe fn as_bytes<T>(values: &[T]) -> &[u8] {
+    unsafe { from_parts(values.as_ptr().cast(), values.len()) }
+}
+
 test "texts are told apart by the first byte that differs" {
     for len in 0..=17_usize {
         mut a = Array<u8, 17>.filled(0x6d)
@@ -227,6 +213,9 @@ test "texts are told apart by the first byte that differs" {
             assert((a_text.cmp(b_text) == .Equal) == (len == longer))
             assert((a_text.cmp(b_text) == .Less) == (len < longer))
             assert((b_text.cmp(a_text) == .Greater) == (len < longer))
+            let (a_bytes:, b_bytes:) = (a_bytes: a_text.as_bytes(), b_bytes: b_text.as_bytes())
+            assert((a_bytes == b_bytes) == (len == longer))
+            assert((a_bytes.cmp(b_bytes) == .Less) == (len < longer))
         }
         for at in 0..len {
             for (byte:, order:) in &[
@@ -243,6 +232,13 @@ test "texts are told apart by the first byte that differs" {
                 assert(a_text != b_text)
                 assert(a_text.cmp(b_text) == *order)
                 assert((b_text < a_text) == (*order == .Greater))
+                // Bytes that are no text: 0xec is above 0x6d, as a byte has no sign.
+                for more in b[at..len].iter_mut() {
+                    *more = 0xec
+                }
+                assert(&a[..len] != &b[..len])
+                assert((&a[..len]).cmp(&b[..len]) == .Less)
+                assert((&b[..len]).cmp(&a[..len]) == .Greater)
             }
         }
     }

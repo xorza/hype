@@ -1,5 +1,6 @@
 //! Bytes looked at eight at a time.
 
+use cmp.{Ordering, min}
 use intrinsics.copy_bytes
 
 /// The lowest bit of each byte of a word, and the highest.
@@ -22,4 +23,49 @@ pub fn word_at(bytes: &[u8], at: usize) -> u64 {
 /// How many bytes of a word come before the first that has a bit in `marks`.
 pub fn first_marked(marks: u64) -> usize {
     usize.from(marks.trailing_zeros() / 8)
+}
+
+pub fn is_same(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false
+    }
+    if a.len() < WORD {
+        for at in 0..a.len() {
+            if a[at] != b[at] {
+                return false
+            }
+        }
+        return true
+    }
+    let last = a.len() - WORD
+    mut at = 0_usize
+    while at < last {
+        if word_at(a, at) != word_at(b, at) {
+            return false
+        }
+        at += WORD
+    }
+    // It may hold some of the bytes of the one before.
+    word_at(a, last) == word_at(b, last)
+}
+
+/// By the first byte that differs, or the shorter first where none does.
+pub fn order(a: &[u8], b: &[u8]) -> Ordering {
+    let len = min(a.len(), b.len())
+    mut at = 0_usize
+    while len - at >= WORD {
+        let apart = word_at(a, at) ^ word_at(b, at)
+        if apart != 0 {
+            let first = at + first_marked(apart)
+            return a[first].cmp(&b[first])
+        }
+        at += WORD
+    }
+    while at < len {
+        if a[at] != b[at] {
+            return a[at].cmp(&b[at])
+        }
+        at += 1
+    }
+    a.len().cmp(&b.len())
 }
