@@ -212,7 +212,7 @@ local fn keep_captures(checker: &mut Checker, nth: usize) -> Result<(), Reported
     let captures = if fields.is_empty() {
         program.types.intern(TyKind.Unit)
     } else {
-        program.tuple(fields.as_mut_slice())
+        program.tuple(&mut fields)
     }
     let is_told = program.closures.is_refused(closure_ty)
     let kept = program.closures.insert(&mut program.types, def, closure_ty, captures, held.move())

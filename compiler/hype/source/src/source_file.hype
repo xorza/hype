@@ -110,14 +110,14 @@ impl SourceFile {
 
     /// The path as it was given.
     export fn name(self: &Self) -> &Str {
-        self.name.as_str()
+        &self.name
     }
 
     export fn copy(self: &Self, heap: Heap) -> SourceFile {
         SourceFile(
             name: String.from(heap, self.name.as_str()),
             text: String.from(heap, self.text.as_str()),
-            line_starts: Vec.from_slice(heap, self.line_starts.as_slice()),
+            line_starts: Vec.from_slice(heap, &self.line_starts),
             blocks: Once.new(),
             digest: Once.new(),
             heap:,
@@ -125,7 +125,7 @@ impl SourceFile {
     }
 
     export fn text(self: &Self) -> &Str {
-        self.text.as_str()
+        &self.text
     }
 
     /// The hash of the text, made for the first who asks for it.
@@ -144,7 +144,7 @@ impl SourceFile {
 
     /// The place of an offset, as an error and a panic name it.
     pub fn position(self: &Self, offset: usize) -> Position {
-        Position(name: self.name.as_str(), at: self.line_col(offset))
+        Position(name: &self.name, at: self.line_col(offset))
     }
 
     /// The line and column of `offset`, which may be the end of the text. An offset inside a
@@ -265,7 +265,7 @@ test "a place far into a line is counted as one near its start" fn(heap: Heap) {
         text.append("aé名😀b")
     }
     text.append("\nc")
-    let file = file_of(heap, "a.hype", text.as_str())
+    let file = file_of(heap, "a.hype", &text)
     // Where the characters of the five start, and how many units are before each.
     let starts = [0_usize, 1, 3, 6, 10]
     let units = [0_usize, 1, 2, 3, 5]

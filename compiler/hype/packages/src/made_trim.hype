@@ -38,7 +38,7 @@ test "what was used longest ago leaves until four fifths of the limit are left" 
                 ),
             )
         }
-        let count = leaving(entries.as_mut_slice(), limit)
+        let count = leaving(&mut entries, limit)
         mut told = String.new(heap)
         for entry in &entries.as_slice()[..count] {
             told.append("${entry.path} ")

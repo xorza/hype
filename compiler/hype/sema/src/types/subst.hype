@@ -66,7 +66,7 @@ pub fn subst(program: &mut Program, ty: TyId, args: ArgsId, bounds: Bounds) -> T
                     TupleField(name: field.name, ty: subst(program, field.ty, args, bounds)),
                 )
             }
-            program.tuple(substituted.as_mut_slice())
+            program.tuple(&mut substituted)
         },
         .ArrayTy(elem:, len:) => {
             let elem = subst(program, elem, args, bounds)
@@ -107,7 +107,7 @@ pub fn subst_args(program: &mut Program, inner: ArgsId, args: ArgsId, bounds: Bo
             .Value(value) => Arg.Value(subst_value(program, value, args)),
         })
     }
-    program.types.args.intern(substituted.as_slice())
+    program.types.args.intern(&substituted)
 }
 
 /// A value with the argument of a value parameter, from `args`, put in where it is one, and

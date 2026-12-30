@@ -164,7 +164,7 @@ test "what a console gives stays in the room for it" fn(heap: Heap) {
     long.push(0x20ac)
     expected.append("\u{fffd}€")
     assert(expected.len() == 4095)
-    read_script(long.as_slice(), 4096, expected.as_str(), 1364)
+    read_script(&long, 4096, &expected, 1364)
 }
 
 test "Ctrl-Z ends what a console gives" {
@@ -211,7 +211,7 @@ test "a console is given whole characters, and U+FFFD for what is none" fn(heap:
     ] {
         mut text = Vec.filled(heap, *letters, 0x61_u8)
         text.push_all("😀a".as_bytes())
-        let found = given(text.as_slice())
+        let found = given(&text)
         assert(found.lens.as_slice() == **lens)
         assert(&found.units[*letters..] == &[0xd83d_u16, 0xde00, 0x61])
     }

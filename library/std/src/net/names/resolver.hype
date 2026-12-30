@@ -41,7 +41,7 @@ local async unsafe fn resolve{Tasks}(heap: Heap, name: &Str) -> Result<Addresses
     unsafe {
         let known = read_file(heap, "/etc/hosts")?
         mut ips = Addresses.new()
-        hosts.find(text_of(heap, &known).as_str(), name, &mut ips)
+        hosts.find(&text_of(heap, &known), name, &mut ips)
         if !ips.is_empty() {
             return Ok(ips)
         }
@@ -49,7 +49,7 @@ local async unsafe fn resolve{Tasks}(heap: Heap, name: &Str) -> Result<Addresses
             return Ok(Addresses.of(&names.LOCAL))
         }
         let told = read_file(heap, "/etc/resolv.conf")?
-        let servers = servers.parse(heap, text_of(heap, &told).as_str(), |name| unsafe {
+        let servers = servers.parse(heap, &text_of(heap, &told), |name| unsafe {
             linux.link_of(name)
         })?
         look_up(heap, &servers, &SystemExchange.new(heap), name).await()
@@ -147,10 +147,10 @@ async fn look_up<E: Exchange + Sync>{Tasks}(
             let end = servers.search[if is_first { nth - 1 } else { nth }].as_str()
             String.from(heap, "${name}.${end}")
         }
-        if !names.is_name(whole.as_str()) {
+        if !names.is_name(&whole) {
             continue
         }
-        match ask_both(heap, servers, exchange, whole.as_str()).await()? {
+        match ask_both(heap, servers, exchange, &whole).await()? {
             .Known(ips) => if !ips.is_empty() { return Ok(ips) },
             // A name nobody could be asked about may be there.
             .Failed => error = NetError.NoAnswer,
@@ -464,7 +464,7 @@ test "servers that are silent are not waited for with each end" fn{Random, Tasks
         }
     }
     // Twice 5 s for a name with an end, and as long for it as it is.
-    let five = Asking(count: 1, dots: 5, search: &ENDS, says: says.as_slice())
+    let five = Asking(count: 1, dots: 5, search: &ENDS, says: &says)
     let (given:, asked:, took_s:) = looked_up(heap, "example.org", &five)
     assert(given is Err(.NoAnswer))
     assert(took_s == 20)
@@ -479,7 +479,7 @@ test "servers that are silent are not waited for with each end" fn{Random, Tasks
         ],
     )
     // Where that was first it was asked for already.
-    let one = Asking(count: 1, dots: 1, search: &ENDS, says: says.as_slice())
+    let one = Asking(count: 1, dots: 1, search: &ENDS, says: &says)
     let (given:, asked:, took_s:) = looked_up(heap, "example.org", &one)
     assert(given is Err(.NoAnswer))
     assert(took_s == 10)

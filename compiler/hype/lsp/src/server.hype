@@ -187,7 +187,7 @@ impl Server {
         out: &mut String,
     ) -> Option<Work> {
         let heap = self.heap
-        let document = self.documents.of_question(name.as_str())
+        let document = self.documents.of_question(&name)
         let at = offset(&document.source, at, self.client.encoding)
         if document.kind is .Manifest(file) {
             let source = &document.source
@@ -234,7 +234,7 @@ impl Server {
         out: &mut String,
     ) -> Option<Work> {
         let heap = self.heap
-        let document = self.documents.of_question(changes.name.as_str())
+        let document = self.documents.of_question(&changes.name)
         let reach = changes.picked.reach(&document.source, self.client.encoding)
         let checked = match self.workspaces.checked(document, reach) {
             .Waits => {
@@ -252,7 +252,7 @@ impl Server {
             match picked.move() {
                 Ok(picked) => picked.move(),
                 Err(why) => {
-                    self.refuse(&id, why.as_str(), out)
+                    self.refuse(&id, &why, out)
                     return None
                 },
             }
@@ -261,14 +261,14 @@ impl Server {
         mut texts = self.documents.texts()
         for one in program.sources.files().ids() {
             let source = &program.sources.files()[one]
-            if changed(heap, texts_changed.as_slice(), one, source.text()) is Some(text) {
+            if changed(heap, &texts_changed, one, source.text()) is Some(text) {
                 texts.insert(uri.of_path(heap, source.name()), text.move()).drop()
             }
         }
         let folder = String.from(heap, folder)
         Some(
             Work.Read(
-                before: self.workspaces.lend(folder.as_str()),
+                before: self.workspaces.lend(&folder),
                 folder: folder.move(),
                 texts: texts.move(),
                 reason: Reason.Trial(
@@ -289,7 +289,7 @@ impl Server {
         let heap = self.heap
         let document = self.documents.get_mut(name) else { return }
         if path.move() is Some(path) {
-            document.place_at(uri.of_path(heap, path.as_str()), path.move())
+            document.place_at(uri.of_path(heap, &path), path.move())
         } else {
             document.miss()
             self.take_home(name, out)
@@ -313,7 +313,7 @@ impl Server {
     /// Takes the text on the disk of the file at `path`, which is closed, or that there is none.
     export fn on_disk(self: &mut Self, path: &Str, text: Option<String>, out: &mut String) {
         if self.documents.take_closed(path) is Some(closed) {
-            let is_known = self.workspaces.hold(closed.uri.as_str(), text_of(&text), None)
+            let is_known = self.workspaces.hold(&closed.uri, text_of(&text), None)
             if !is_known && closed.kind is .Manifest(_) {
                 self.ask_again()
             }
@@ -325,7 +325,7 @@ impl Server {
     /// may give each document another home.
     fn hold_programs(self: &mut Self) {
         while self.documents.take_new() is Some(name) {
-            let document = self.documents.of_question(name.as_str())
+            let document = self.documents.of_question(&name)
             let uri = document.uri() else { continue }
             let (text:, kind:) = (text: document.source.text(), kind: document.kind)
             let is_known = self.workspaces.hold(uri, Some(text), document.folder())
@@ -346,7 +346,7 @@ impl Server {
         match reason.move() {
             .Check => { },
             .Completion(id:, name:, asked:) =>
-                return self.complete(folder, &id, name.as_str(), &asked, given.move(), out),
+                return self.complete(folder, &id, &name, &asked, given.move(), out),
             .Trial(trying) => {
                 let program = given.move() catch _ {
                     return self.refuse(&trying.id, FILES_CHANGED, out)
@@ -415,7 +415,7 @@ impl Server {
         out: &mut String,
     ) {
         if trying.trial.refusal(&mut program) is Some(why) {
-            self.refuse(&trying.id, why.as_str(), out)
+            self.refuse(&trying.id, &why, out)
         } else {
             out.append(trying.answer.as_str())
         }
@@ -614,8 +614,8 @@ impl Server {
     fn answer_questions(self: &mut Self, out: &mut String) {
         for question in self.queue.take() {
             let has_answer = match &question.asked {
-                .Here(name:, what:) => self.answer_here(&question.id, name.as_str(), what, out),
-                .Symbols(query) => self.answer_symbols(&question.id, query.as_str(), out),
+                .Here(name:, what:) => self.answer_here(&question.id, name, what, out),
+                .Symbols(query) => self.answer_symbols(&question.id, query, out),
                 .Completion(..) | .Changes(_) => false,
             }
             if !has_answer {
@@ -645,7 +645,7 @@ impl Server {
                 let encoding = self.client.encoding
                 let said = what.answer(id, name, checked, &self.documents, encoding, out)
                 if said.move() is Err(why) {
-                    self.refuse(id, why.as_str(), out)
+                    self.refuse(id, &why, out)
                 }
             },
         }
@@ -659,7 +659,7 @@ impl Server {
         }
         let programs = self.workspaces.programs() else { return false }
         let encoding = self.client.encoding
-        answer_symbols(self.heap, id, query, programs.as_slice(), &self.documents, encoding, out)
+        answer_symbols(self.heap, id, query, &programs, &self.documents, encoding, out)
         true
     }
 
@@ -705,7 +705,7 @@ impl Server {
                 let Opened(text_document:) = noticed(heap, message)?
                 let OpenedText(uri:, version:, text:) = text_document.move()
                 let name = uri.as_str()
-                let document = Document.new(heap, name, version, text.as_str())?
+                let document = Document.new(heap, name, version, &text)?
                 self.documents.insert(name, document.move())
                 self.end_questions(name, out)
                 self.tell_alone(name, out)
@@ -724,7 +724,7 @@ impl Server {
             // folders it has open.
             "textDocument/didSave" => {
                 let OfDocument(text_document:) = noticed(heap, message)?
-                let document = self.documents.get(text_document.uri.as_str())?
+                let document = self.documents.get(&text_document.uri)?
                 let is_known = self.client.tells_files &&
                     !(document.kind is .Manifest(_)) &&
                     self.workspaces.may_hold(document)
@@ -749,13 +749,13 @@ impl Server {
     /// Whether a change of a file on the disk is of more than the text of an open one, whose text is the
     /// editor's.
     fn is_news(self: &Self, change: &FileChange) -> bool {
-        change.kind != FILE_CHANGED || self.documents.get(change.uri.as_str()) is None
+        change.kind != FILE_CHANGED || self.documents.get(&change.uri) is None
     }
 
     /// The open file that a request names.
     fn document(self: &Self, message: &Str) -> Result<&Document, Failure> {
         let OfDocument(text_document:) = params(self.heap, message)?
-        match self.documents.get(text_document.uri.as_str()) {
+        match self.documents.get(&text_document.uri) {
             Some(document) => Ok(document),
             None => fail Failure.BadParams,
         }

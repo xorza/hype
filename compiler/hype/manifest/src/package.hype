@@ -137,8 +137,8 @@ impl Manifest {
                 dependencies.push(dependency.move())
             }
         }
-        each_is_named(&mut reader, &set_options, dependencies.as_slice())
-        if Library.named(name.of.text.as_str()) is Some(_) &&
+        each_is_named(&mut reader, &set_options, &dependencies)
+        if Library.named(&name.of.text) is Some(_) &&
                 dependencies.as_slice().get(0) is Some(dependency) {
             reader.error(ManifestError.DependencyOfLibrary(dependency.at))
         }
@@ -182,7 +182,7 @@ impl Manifest {
     /// The name of the package's executable: the package's part of its own where none is written.
     export fn executable_name(self: &Self) -> &Str {
         match &self.executable {
-            Some(executable) => executable.of.text.as_str(),
+            Some(executable) => &executable.of.text,
             None => self.name.of.package(),
         }
     }
@@ -213,11 +213,11 @@ impl Manifest {
 
     /// The packages it depends on, in the order written.
     export fn dependencies(self: &Self) -> &[Dependency] {
-        self.dependencies.as_slice()
+        &self.dependencies
     }
 
     /// The options it declares, in the order written: its module `options`.
     export fn options(self: &Self) -> &[PackageOption] {
-        self.options.as_slice()
+        &self.options
     }
 }

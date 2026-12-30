@@ -276,8 +276,8 @@ test "a character is equal to its other case" fn(heap: Heap) {
         let large = text.as_str().to_upper(heap)
         let small = text.as_str().to_lower(heap)
         // The upper case of `ı` is that of `i`.
-        assert(text.as_str().eq_ignoring_case(large.as_str()) == (c != '\u{131}'))
-        assert(text.as_str().eq_ignoring_case(small.as_str()))
+        assert(text.as_str().eq_ignoring_case(&large) == (c != '\u{131}'))
+        assert(text.as_str().eq_ignoring_case(&small))
         assert(text.as_str().fold_case(heap) == small.as_str().fold_case(heap))
     }
 }

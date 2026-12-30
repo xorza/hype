@@ -30,7 +30,7 @@ impl Repository {
     }
 
     export fn as_str(self: &Self) -> &Str {
-        self.text.as_str()
+        &self.text
     }
 
     export fn copy(self: &Self, heap: Heap) -> Repository {

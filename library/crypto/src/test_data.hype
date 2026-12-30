@@ -102,6 +102,6 @@ fn sum_of<H: Hash>(heap: Heap, new: &H, text: &[u8]) -> String {
     mut hash = new.clone()
     hash.write(text)
     mut sum = Vec.filled(heap, new.size(), 0_u8)
-    hash.sum(sum.as_mut_slice())
-    hex(heap, sum.as_slice())
+    hash.sum(&mut sum)
+    hex(heap, &sum)
 }

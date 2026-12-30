@@ -99,7 +99,7 @@ fn kept_tests{Clock, Fs}(
             Some(tests) => tests.iter().any(|test| !is_left_out(&test.name, &passed, options)),
             None => true,
         }
-        let built = if has_some_to_run { made.program(keys, root, output.as_str()) } else { None }
+        let built = if has_some_to_run { made.program(keys, root, &output) } else { None }
         if tests is Some(_) && has_some_to_run && built is None {
             started.push(root)
         }
@@ -150,15 +150,7 @@ impl FoundTests {
                 known.push(None)
             }
         }
-        let (kept:, started:) = kept_tests(
-            heap,
-            &graph,
-            kind,
-            options,
-            &read.keys,
-            known.as_slice(),
-            made,
-        )
+        let (kept:, started:) = kept_tests(heap, &graph, kind, options, &read.keys, &known, made)
         let is_known = made.is_right(&read.keys) && known.iter().all(|root| root is Some(_))
         let (stage:, declared:) = if is_known {
             let declared = known
@@ -174,7 +166,7 @@ impl FoundTests {
             let roots = Roots(known: proofs.move(), started: started.move())
             let checked = read.move().check(heap, &graph, Bodies.Taken, &roots, None, made)?
             let declared = declared_tests(heap, &checked, known.move(), kind)?
-            made.keep_roots(&checked.keys, &checked.session.program, declared.as_slice())
+            made.keep_roots(&checked.keys, &checked.session.program, &declared)
             if checked.is_silent {
                 made.keep_right(&checked.keys)
             }
@@ -272,7 +264,7 @@ impl FoundTests {
                 let message = String.from(heap, REPLACED)
                 tell_report{Out, Terminal}(heap, &Report.of_path(heap, path.move(), message.move()))
             } else {
-                made.keep_passed(self.keys(), of.root, options, of.passed.as_slice())
+                made.keep_passed(self.keys(), of.root, options, &of.passed)
             }
         }
     }
@@ -347,7 +339,7 @@ impl FoundTests {
         }
         for package in &self.packages {
             // One that is not there yet is no file.
-            let output = Fs.real_path(heap, package.executable.as_str()) catch _ { continue }
+            let output = Fs.real_path(heap, &package.executable) catch _ { continue }
             if output == real {
                 fail OlderBuildError.IsNew(String.from(heap, executable))
             }

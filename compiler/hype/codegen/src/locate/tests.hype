@@ -219,7 +219,7 @@ impl Case {
         for (block:, before:, shown:) in marks {
             all.push((block: *block, before: *before, from: 0_u64, size: 8_u64, shown: *shown))
         }
-        self.add(8, Reach.Own, None, all.as_slice())
+        self.add(8, Reach.Own, None, &all)
     }
 
     fn locate(self: &mut Self) -> Locator {
@@ -244,7 +244,7 @@ impl Case {
         let scopes = Scopes.of_names(
             self.heap,
             &self.function,
-            self.names.as_slice(),
+            &self.names,
             &self.rows,
             &[],
             self.size,
@@ -258,7 +258,7 @@ impl Case {
             frame: &frame,
             spots: &self.spots,
             scopes: &scopes,
-            checks: self.checks.as_slice(),
+            checks: &self.checks,
             size: self.size,
         )
         mut locator = Locator.new(self.heap)
@@ -343,7 +343,7 @@ test "a variable is where the values are that its marks name" fn(heap: Heap) {
     case.loses(2, &[RAX, RDI])
     case.plan.saved.push(AnyReg.of(RBX))
     let steps = [inst(1), inst(2), inst(3)]
-    case.block(&[(reg: RDI, value: 0)], steps.as_slice(), &[moved(RDI, RAX)])
+    case.block(&[(reg: RDI, value: 0)], &steps, &[moved(RDI, RAX)])
     case.block(&[(reg: RDI, value: 4)], &[], &[])
     case.check(1, 1)
 
@@ -582,7 +582,7 @@ test "a value that has memory is there from where it is written on" fn(heap: Hea
     case.given(&[(value: 2, reg: RCX), (value: 3, reg: RAX)])
     case.plan.spill(param)
     let first = [Action.Store(value: param, from: AnyReg.of(RDI))]
-    case.block(&[(reg: RDI, value: 0)], &[], first.as_slice())
+    case.block(&[(reg: RDI, value: 0)], &[], &first)
     case.block(&[(reg: RDI, value: 0)], &[inst(2)], &[])
     case.block(&[], &[inst(3)], &[Action.Store(value: param, from: AnyReg.of(RAX))])
     case.block(&[], &[], &[])

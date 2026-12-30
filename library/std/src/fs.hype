@@ -208,9 +208,9 @@ impl Fs {
             ".new-",
             |new| Fs.open_for(new, real),
         )?
-        let done = write_and_move(File(number:, fs: Fs), new.as_str(), real, write)
+        let done = write_and_move(File(number:, fs: Fs), &new, real, write)
         if done is Err(_) {
-            Fs.remove(new.as_str()).drop()
+            Fs.remove(&new).drop()
         }
         done.move()
     }

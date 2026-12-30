@@ -292,7 +292,7 @@ impl Symbols {
         let name = instance_path(program, program.instances[instance])
         self.text.clear()
         self.text.append(name)
-        let inlinee = self.object.add_inlinee(self.text.as_str(), declared)
+        let inlinee = self.object.add_inlinee(&self.text, declared)
         self.inlinees.insert(instance, inlinee).drop()
         inlinee
     }
@@ -303,7 +303,7 @@ impl Symbols {
         }
         self.text.clear()
         self.text.append(run_file(program, file))
-        let source = self.object.add_source(self.text.as_str())
+        let source = self.object.add_source(&self.text)
         self.sources.insert(file, source).drop()
         source
     }
@@ -323,9 +323,9 @@ impl Symbols {
     fn told(self: &mut Self, line: &Str) -> DatumId {
         self.line.clear()
         self.line.resize(LINE_LEN_SIZE, 0)
-        put_u32_at(self.line.as_mut_slice(), 0, u32.from(line.len()))
+        put_u32_at(&mut self.line, 0, u32.from(line.len()))
         self.line.push_all(line.as_bytes())
-        self.object.add_datum(self.line.as_slice(), 1, DatumKind.ReadOnly)
+        self.object.add_datum(&self.line, 1, DatumKind.ReadOnly)
     }
 
     /// The text of a string literal: one datum, however many places name it.
@@ -403,7 +403,7 @@ impl Symbols {
             file.pad_to(usize.from(TABLE_ROOM))
             file.put_u64(usize.from(room_offset(program, program.tables[table].ty)))
         }
-        let datum = self.object.add_datum(file.bytes.as_slice(), 8, DatumKind.ReadOnly)
+        let datum = self.object.add_datum(&file.bytes, 8, DatumKind.ReadOnly)
         mut targets = Vec<DataTarget>.new(self.heap)
         for instance in instances {
             targets.push(DataTarget.Distance(self.function(Item.Instance(*instance))))
@@ -448,7 +448,7 @@ impl Symbols {
 
     fn zeros(self: &mut Self, size: usize, align: usize) -> DatumId {
         let zeros = Vec.filled(self.heap, size, 0_u8)
-        self.object.add_datum(zeros.as_slice(), align, DatumKind.Writable)
+        self.object.add_datum(&zeros, align, DatumKind.Writable)
     }
 }
 

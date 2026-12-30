@@ -83,7 +83,7 @@ fn hold(heap: Heap, suite: &[Case]) {
             if bytes.len() > 100_000 && *len < 512 {
                 continue
             }
-            let told = told(heap, bytes.as_slice(), *len)
+            let told = told(heap, &bytes, *len)
             if told.as_str() != case.told {
                 panic("${case.name} by ${*len}:\n${told}")
             }
@@ -115,9 +115,9 @@ test "a head of which a byte is another one is none" fn(heap: Heap) {
     let bytes = MADE[0].bytes(heap)
     for at in 0..512_usize {
         for turned in &[1_u8, 0x40, 0x80] {
-            mut other = Vec.from_slice(heap, bytes.as_slice())
+            mut other = Vec.from_slice(heap, &bytes)
             other[at] ^= *turned
-            assert(told(heap, other.as_slice(), 1_000).as_str() == "malformed 0")
+            assert(told(heap, &other, 1_000).as_str() == "malformed 0")
         }
     }
 }
@@ -136,12 +136,12 @@ test "a file is as long as its number of 64 bits says" fn(heap: Heap) {
         is_program: false,
     )
     head(Kind.More(More.Lines), 22).write(&mut out)
-    out.push_all(lines.as_slice())
+    out.push_all(&lines)
     out.resize(1024, 0)
     head(Kind.File, 0).write(&mut out)
 
     mut reader = TarReader.new(heap)
-    let step = reader.step(out.as_slice()) catch _ { panic("it is right") }
+    let step = reader.step(&out) catch _ { panic("it is right") }
     assert(&step.part is .Entry(entry) && entry.size == size)
 }
 
@@ -166,11 +166,11 @@ test "what is written is what was read, and what Python writes" fn(heap: Heap) {
     for case in PROGRAMS {
         let bytes = case.bytes(heap)
         mut writer = TarWriter.new(heap)
-        for (entry:, bytes:) in entries(heap, bytes.as_slice()).iter() {
-            writer.add(entry, bytes.as_slice())
+        for (entry:, bytes:) in entries(heap, &bytes).iter() {
+            writer.add(entry, bytes)
         }
         let written = writer.move().end()
-        assert(told(heap, written.as_slice(), 1_000).as_str() == case.told)
+        assert(told(heap, &written, 1_000).as_str() == case.told)
         if case.name == "Python, pax" {
             // Which has more zeros behind the end.
             for at in 0..written.len() {
@@ -209,7 +209,7 @@ test "what is written with nothing said of it" fn(heap: Heap) {
         heap,
         "F- a 315532800.000000000 4 046701c6\nFx run 315532800.000000000 0 00000001\nD- folder 315532800.000000000 0 00000001\nF- ${hundred} 8589934591.000000000 0 00000001\nF- ${hundred}n 8589934592.000000000 0 00000001\nF- n 0.000000001 0 00000001\nF- n -1.999999999 0 00000001\nF- n -7.000000000 0 00000001\nend",
     )
-    assert(told(heap, writer.move().end().as_slice(), 1_000).as_str() == wanted.as_str())
+    assert(told(heap, &writer.move().end(), 1_000).as_str() == wanted.as_str())
 }
 
 /// Whether each head has its sum again, of the blocks that are heads in `right`.
@@ -244,8 +244,8 @@ test "whatever comes in whatever pieces, it is as the whole and is written again
     // The longest have nothing more that these have not.
     let right = &right.as_slice()[..min(right.len(), 20 * 512)]
     mut bytes = Vec.from_slice(heap, right)
-    change(&mut bytes, edits.as_slice())
-    sum_again(heap, right, bytes.as_mut_slice())
+    change(&mut bytes, &edits)
+    sum_again(heap, right, &mut bytes)
     let bytes = bytes.as_slice()
 
     let whole = told(heap, bytes, 1 << 20)
@@ -258,14 +258,14 @@ test "whatever comes in whatever pieces, it is as the whole and is written again
     mut as_zip = ZipWriter.new(heap, ZipMethod.Stored)
     mut names = Set<String>.new(heap)
     for (entry:, bytes:) in read.iter() {
-        as_tar.add(entry, bytes.as_slice())
+        as_tar.add(entry, bytes)
         // A zip has each name once, and nothing that is the same as another.
         if !(entry.kind is .SameAs(_)) && names.insert(String.from(heap, entry.name.as_str())) {
-            as_zip.add(entry, bytes.as_slice())
+            as_zip.add(entry, bytes)
         }
     }
-    assert(told(heap, as_tar.move().end().as_slice(), 1 << 20).as_str() == whole.as_str())
+    assert(told(heap, &as_tar.move().end(), 1 << 20).as_str() == whole.as_str())
     let as_zip = as_zip.move().end()
-    let zip = Zip.open(heap, as_zip.as_slice(), names.len()) catch why { panic("${why}") }
+    let zip = Zip.open(heap, &as_zip, names.len()) catch why { panic("${why}") }
     assert(zip.entries().len() == names.len())
 }

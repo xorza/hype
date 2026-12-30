@@ -29,12 +29,9 @@ pub fn refuse_dyns(resolver: &mut Resolver, start: usize) {
         match of {
             Some(of) => {
                 let scope = Scope.of_bounds(resolver.program, of)
-                resolver.away(
-                    scope.move(),
-                    |resolver| hold_stated(resolver, ty, stated_at.as_slice()),
-                )
+                resolver.away(scope.move(), |resolver| hold_stated(resolver, ty, &stated_at))
             },
-            None => hold_stated(resolver, ty, stated_at.as_slice()),
+            None => hold_stated(resolver, ty, &stated_at),
         }
     }
 }

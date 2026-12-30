@@ -56,7 +56,7 @@ pub fn dyn_trait_ref(program: &mut Program, self_ty: TyId, dyn_ty: DynTy) -> Tra
     mut args = Vec<Arg>.new(program.heap)
     args.push(Arg.Ty(self_ty))
     args.push_all(&program.types.args[dyn_ty.args][..trait_arg_count(program, dyn_ty)])
-    let args = program.types.args.intern(args.as_slice())
+    let args = program.types.args.intern(&args)
     program.trait_ref(dyn_ty.def, args)
 }
 
@@ -138,7 +138,7 @@ fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option<NoDyn> {
                 unstated.push(item)
             }
         }
-        if trait_refusal(program, held.def, unstated.as_slice()) is Some(why) {
+        if trait_refusal(program, held.def, &unstated) is Some(why) {
             return Some(why)
         }
     }

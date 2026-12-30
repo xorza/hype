@@ -135,7 +135,7 @@ impl Dynamic {
             listed.append(if listed.is_empty() { "" } else { ":" })
             listed.append(*folder)
         }
-        let folders = (!listed.is_empty()).then(|| add_name(&mut names, "", listed.as_str()))
+        let folders = (!listed.is_empty()).then(|| add_name(&mut names, "", &listed))
         // One list, which is empty: nobody finds a function in the executable.
         mut hash = File.new(heap)
         hash.put_u32(1)
@@ -199,9 +199,9 @@ impl Dynamic {
             file.put_u64(nth + 1 << 32 | kind)
             file.put_u64(0)
         }
-        file.put_bytes(self.symbols.bytes.as_slice())
-        file.put_bytes(self.hash.bytes.as_slice())
-        file.put_bytes(self.names.bytes.as_slice())
+        file.put_bytes(&self.symbols.bytes)
+        file.put_bytes(&self.hash.bytes)
+        file.put_bytes(&self.names.bytes)
         file.put_text(self.loader)
         assert(file.len() == tables.loader.end())
     }

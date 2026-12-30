@@ -89,13 +89,13 @@ fn import(resolver: &mut Resolver, path: NodeId, names: NodeList) {
     tokens.as_mut_slice().reverse()
     if names.is_empty() {
         let at = resolver.at(path)
-        import_one(resolver, tokens.as_slice(), at)
+        import_one(resolver, &tokens, at)
     }
     for nth in 0..names.len() {
         let name = resolver.nth(names, nth)
         let at = resolver.at(name)
         tokens.push(resolver.first_token(name))
-        import_one(resolver, tokens.as_slice(), at)
+        import_one(resolver, &tokens, at)
         tokens.pop().drop()
     }
 }

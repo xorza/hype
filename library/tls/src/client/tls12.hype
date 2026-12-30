@@ -274,7 +274,7 @@ impl ExpectServerKx {
         }
         hs.transcript.add(encoded)
 
-        let kx = ServerKeyExchange.read_bytes(common.heap, opaque_kx.bytes.as_slice())
+        let kx = ServerKeyExchange.read_bytes(common.heap, &opaque_kx.bytes)
         let kx = kx.move() catch _ {
             fail common.send_fatal_alert(
                 AlertDescription.DecodeError,
@@ -316,7 +316,7 @@ impl ExpectServerDone {
                 // We ignore certreq.certtypes as a result, since the information it contains is entirely duplicated in
                 // certreq.sigschemes.
                 state.client_auth = Some(
-                    ClientAuthDetails.resolve(state.hs.config, certreq.sigschemes.as_slice()),
+                    ClientAuthDetails.resolve(state.hs.config, &certreq.sigschemes),
                 )
                 return Ok(Tls12State.ExpectServerDone(state.move()))
             },
@@ -403,7 +403,7 @@ impl ExpectServerDone {
         if client_auth is Some(.Verify(certified:, scheme:)) {
             // They are kept where there is a certificate.
             let messages = transcript.take_messages() else { unreachable() }
-            let sig = certified.key.sign(common.heap, scheme, messages.as_slice()) else {
+            let sig = certified.key.sign(common.heap, scheme, &messages) else {
                 fail common.send_fatal_alert(AlertDescription.InternalError, Error.SigningFailed)
             }
             let verify = DigitallySignedStruct.new(scheme, sig.move())
@@ -443,7 +443,7 @@ fn verify_server_kx(
     }
     let message = signed_server_kx(common.heap, &hs.randoms, &server_kx.params)
     let end_entity = server_cert.cert_chain[0].bytes.as_slice()
-    verify_tls12_signature(message.as_slice(), end_entity, &server_kx.dss) catch error {
+    verify_tls12_signature(&message, end_entity, &server_kx.dss) catch error {
         fail common.send_cert_verify_error_alert(error)
     }
     return Ok(())
@@ -500,7 +500,7 @@ impl Ending {
         mut kept = Vec<u8>.new(heap)
         mut lifetime_secs = 0_u32
         if ticket.as_ref() is Some(nst) {
-            kept.push_all(nst.ticket.bytes.as_slice())
+            kept.push_all(&nst.ticket.bytes)
             lifetime_secs = nst.lifetime_hint
         }
         // One that goes on without another ticket is there as it was.

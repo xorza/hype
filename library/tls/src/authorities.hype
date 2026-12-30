@@ -46,7 +46,7 @@ impl Authorities {
         let certificates = certificates_of(self.heap, text)?
         mut anchors = Vec<TrustAnchor>.new(self.heap)
         for certificate in &certificates {
-            anchors.push(anchor_of(certificate.as_slice())?)
+            anchors.push(anchor_of(certificate)?)
         }
         for anchor in &anchors {
             self.roots.add(anchor)
@@ -123,10 +123,10 @@ test "the names of authorities are said where a request has room for all of them
         (len: HINTS_SIZE_MAX - around + 1, count: 0),
     ] {
         let name = Vec.filled(heap, *len, 0x61_u8)
-        let name = some(Str.from_bytes(name.as_slice()))
+        let name = some(Str.from_bytes(&name))
         mut authorities = Authorities.new(heap)
         let long = authority(heap, &Party.new(heap, name, 2), &issuer)
-        assert(authorities.add_der(long.as_slice()) is Ok(_))
+        assert(authorities.add_der(&long) is Ok(_))
         assert(authorities.root_hint_subjects(heap).len() == *count)
     }
 }
@@ -138,8 +138,8 @@ pub comptime BAD_PEM = "-----BEGIN CERTIFICATE-----\nMAEA\n-----END CERTIFICATE-
 test "a file of certificates is trusted, or none of it" fn(heap: Heap) {
     let one = Party.new(heap, "one", 1)
     let two = Party.new(heap, "two", 2)
-    let text = pem(heap, authority(heap, &one, &one).as_slice())
-    let other = pem(heap, authority(heap, &two, &two).as_slice())
+    let text = pem(heap, &authority(heap, &one, &one))
+    let other = pem(heap, &authority(heap, &two, &two))
     let both = String.from(heap, "${text}between\n${other}")
 
     mut authorities = Authorities.new(heap)

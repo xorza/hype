@@ -58,11 +58,11 @@ fn copies{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         commands.copy_buffer(&numbers, 0, &numbers, 8, 0)
     })?
     // 6 and 70, of the places 5 and 6, are at 1 and 2.
-    same("copies", bench.values(&numbers, 8, 0)?.as_slice(), &[1, 6, 70, 4, 5, 6, 70, 80])
+    same("copies", &bench.values(&numbers, 8, 0)?, &[1, 6, 70, 4, 5, 6, 70, 80])
     mut uploaded: Buffer<u32> = bench.buffer(4, Memory.Upload)?
     uploaded.write(0, &[9, 9, 9, 9])
     uploaded.write(1, &[5, 6])
-    same("an upload", bench.values(&uploaded, 4, 0)?.as_slice(), &[9, 5, 6, 9])
+    same("an upload", &bench.values(&uploaded, 4, 0)?, &[9, 5, 6, 9])
     Ok(())
 }
 
@@ -70,17 +70,12 @@ fn computes{Gpu}(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError>
     let to: Buffer<u32> = bench.buffer(1000, Memory.Gpu)?
     let from = row(bench, 1000, 7)
     bench.run(|commands| {
-        let root = ScaleRoot(
-            from: commands.give(from.as_slice()),
-            to: to.address(),
-            count: 1000,
-            factor: 3,
-        )
+        let root = ScaleRoot(from: commands.give(&from), to: to.address(), count: 1000, factor: 3)
         // 16 groups of 64 are 1024.
         commands.dispatch(scale, &root, [16, 1, 1])
     })?
     // 7 × at × 3 + at
-    same("a dispatch", bench.values(&to, 1000, 0)?.as_slice(), row(bench, 1000, 22).as_slice())
+    same("a dispatch", &bench.values(&to, 1000, 0)?, &row(bench, 1000, 22))
     // More than a room of what commands are given holds.
     let large = 300_000_usize
     let to: Buffer<u32> = bench.buffer(large, Memory.Gpu)?
@@ -88,7 +83,7 @@ fn computes{Gpu}(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError>
     bench.run(|commands| {
         let root = ScaleRoot(
             // From the second on.
-            from: commands.give(from.as_slice()).at(1),
+            from: commands.give(&from).at(1),
             to: to.address(),
             count: u32.from(large - 1),
             factor: 1,
@@ -99,7 +94,7 @@ fn computes{Gpu}(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError>
     for number in want.iter_mut() {
         *number += 1
     }
-    same("a large dispatch", bench.values(&to, large - 1, 0)?.as_slice(), want.as_slice())
+    same("a large dispatch", &bench.values(&to, large - 1, 0)?, &want)
     Ok(())
 }
 
@@ -109,18 +104,13 @@ fn asks_the_gpu{Gpu}(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuEr
     let nothing = row(bench, 200, 0)
     let from = row(bench, 200, 1)
     bench.run(|commands| {
-        commands.write_buffer(&to, 0, nothing.as_slice())
+        commands.write_buffer(&to, 0, &nothing)
         commands.write_buffer(
             &groups,
             0,
             &[DispatchArguments(groups: [4, 1, 1]), DispatchArguments(groups: [2, 1, 1])],
         )
-        let root = ScaleRoot(
-            from: commands.give(from.as_slice()),
-            to: to.address(),
-            count: 200,
-            factor: 1,
-        )
+        let root = ScaleRoot(from: commands.give(&from), to: to.address(), count: 200, factor: 1)
         commands.dispatch_from(scale, &root, &groups, 1)
     })?
     // The second one says 2 groups, so 128 numbers.
@@ -128,7 +118,7 @@ fn asks_the_gpu{Gpu}(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuEr
     for at in 128_usize..200 {
         want[at] = 0
     }
-    same("a dispatch by the GPU", bench.values(&to, 200, 0)?.as_slice(), want.as_slice())
+    same("a dispatch by the GPU", &bench.values(&to, 200, 0)?, &want)
     Ok(())
 }
 
@@ -137,7 +127,7 @@ fn waits_in_turn{Gpu}(bench: &Bench, step: &ComputePipeline) -> Result<(), GpuEr
     let numbers: Buffer<u32> = bench.buffer(4096, Memory.Gpu)?
     let start = row(bench, 4096, 1)
     bench.run(|commands| {
-        commands.write_buffer(&numbers, 0, start.as_slice())
+        commands.write_buffer(&numbers, 0, &start)
         let root = StepRoot(from: numbers.address(), to: numbers.address(), count: 4096, rounds: 1)
         for _ in 0_u32..20 {
             commands.dispatch(step, &root, [64, 1, 1])
@@ -147,7 +137,7 @@ fn waits_in_turn{Gpu}(bench: &Bench, step: &ComputePipeline) -> Result<(), GpuEr
     for number in want.iter_mut() {
         *number = stepped(*number, 20)
     }
-    same("dispatches in turn", bench.values(&numbers, 4096, 0)?.as_slice(), want.as_slice())
+    same("dispatches in turn", &bench.values(&numbers, 4096, 0)?, &want)
     Ok(())
 }
 
@@ -162,9 +152,9 @@ fn overlaps{Gpu}(bench: &Bench, step: &ComputePipeline) -> Result<(), GpuError> 
     let nothing = row(bench, 64, 0)
     let one = [1_u32, 1, 1]
     bench.run(|commands| {
-        commands.write_buffer(&numbers, 0, start.as_slice())
+        commands.write_buffer(&numbers, 0, &start)
         for buffer in &[&first, &second, &last] {
-            commands.write_buffer(*buffer, 0, nothing.as_slice())
+            commands.write_buffer(*buffer, 0, &nothing)
         }
         // They have one pipeline, as a driver may wait where that changes.
         let steps = |from: &Buffer<u32>, to: &Buffer<u32>, rounds: u32| StepRoot(
@@ -191,9 +181,9 @@ fn overlaps{Gpu}(bench: &Bench, step: &ComputePipeline) -> Result<(), GpuError> 
         wants[1][at] = stepped(once, 1)
         wants[2][at] = stepped(once, ROUNDS)
     }
-    same("one of two at once", bench.values(&first, 64, 0)?.as_slice(), wants[0].as_slice())
-    same("the other", bench.values(&second, 64, 0)?.as_slice(), wants[1].as_slice())
-    same("what is after both", bench.values(&last, 64, 0)?.as_slice(), wants[2].as_slice())
+    same("one of two at once", &bench.values(&first, 64, 0)?, &wants[0])
+    same("the other", &bench.values(&second, 64, 0)?, &wants[1])
+    same("what is after both", &bench.values(&last, 64, 0)?, &wants[2])
     Ok(())
 }
 
@@ -219,10 +209,10 @@ fn records_at_once{Gpu, Threads}(bench: &Bench, scale: &ComputePipeline) -> Resu
         jobs.push(Job(factor:, commands: Some(Commands.new(bench.device)?)))
     }
     let from = row(bench, 64, 1)
-    Threads.each(jobs.as_mut_slice(), &|job: &mut Job| {
+    Threads.each(&mut jobs, &|job: &mut Job| {
         if &mut job.commands is Some(commands) {
             let root = ScaleRoot(
-                from: commands.give(from.as_slice()),
+                from: commands.give(&from),
                 to: to.address().at(usize.from(job.factor) * 64),
                 count: 64,
                 factor: job.factor,
@@ -241,7 +231,7 @@ fn records_at_once{Gpu, Threads}(bench: &Bench, scale: &ComputePipeline) -> Resu
             want.push(at * (factor + 1))
         }
     }
-    same("threads", bench.values(&to, 8 * 64, 0)?.as_slice(), want.as_slice())
+    same("threads", &bench.values(&to, 8 * 64, 0)?, &want)
     Ok(())
 }
 
@@ -268,11 +258,7 @@ fn uses_memory_again{Gpu}(bench: &Bench, scale: &ComputePipeline) -> Result<(), 
         commands.dispatch(scale, &to_sums, [1, 1, 1])
         Gpu.submit(commands.move())?
     }
-    same(
-        "memory used again",
-        bench.values(&sums, 200, 0)?.as_slice(),
-        row(bench, 200, 10).as_slice(),
-    )
+    same("memory used again", &bench.values(&sums, 200, 0)?, &row(bench, 200, 10))
     // Commands that are never submitted leave nothing behind.
     for _ in 0_u32..100 {
         mut commands = Commands.new(bench.device)?

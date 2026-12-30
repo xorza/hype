@@ -185,7 +185,7 @@ fn destroys_every(resolver: &mut Resolver, block: ImplId, def: DefId, args: Args
         let arg = *arg else { panic("each parameter of an impl stands in its header") }
         to.push(arg)
     }
-    let to = resolver.program.types.args.intern(to.as_slice())
+    let to = resolver.program.types.args.intern(&to)
     let env = resolver.program.defs.bounds[def]
     for nth in resolver.program.defs.impl_bounds[block] {
         let bound = resolver.program.defs.predicates[nth]
@@ -237,7 +237,7 @@ pub fn unmet(
     if is_wrong || has_unread_bound(resolver, self_arg(resolver.program, unmet.goal)) {
         return resolver.assert_reported()
     }
-    let chain = resolver.program.told.keep_chain(unmet.chain.as_slice())
+    let chain = resolver.program.told.keep_chain(&unmet.chain)
     let error = TraitError.Unmet(goal: unmet.goal, at:, bound_at:, chain:, why: unmet.why)
     resolver.error(SemaError.Trait(error))
 }
@@ -364,7 +364,7 @@ fn is_fn_of_trait(
             Err(_) => return false,
         }
     }
-    let args = resolver.program.types.args.intern(args.as_slice())
+    let args = resolver.program.types.args.intern(&args)
     let env = resolver.program.defs.bounds[def]
     let params = Vec.from_slice(
         resolver.program.heap,
@@ -394,7 +394,7 @@ fn is_fn_of_trait(
     }
     // What a `fn` gives of a parameter of the trait is so by the trait's own signature, which
     // is what a caller knows: the impl can only write the argument there.
-    let params = resolver.program.types.lists.intern(stated.as_slice())
+    let params = resolver.program.types.lists.intern(&stated)
     if is_same && is_known {
         let written = signature.types()
         let stated = FnTypes(params:, ret:)
@@ -424,8 +424,8 @@ fn is_fn_of_trait(
         for bound in expected_bounds.move() {
             expected.push(asked_by(resolver.program, bound, args, Bounds.InForce(env)))
         }
-        if !say_all(resolver.program, own.as_slice(), expected.as_slice()) ||
-                !say_all(resolver.program, expected.as_slice(), own.as_slice()) {
+        if !say_all(resolver.program, &own, &expected) ||
+                !say_all(resolver.program, &expected, &own) {
             is_same = false
         }
     }
@@ -590,7 +590,7 @@ fn shared_effect_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) 
                 Err(why) => {
                     let Unmet(goal:, chain: after, why:) = why.move()
                     mut chain = Vec.from(resolver.program.heap, [Step.Shared(effect_def)])
-                    chain.push_all(after.as_slice())
+                    chain.push_all(&after)
                     let at = resolver.program.header_location(block)
                     let whole = Unmet(goal:, chain: chain.move(), why:)
                     let bound_at: Option<Location> = None

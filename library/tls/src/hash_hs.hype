@@ -28,7 +28,7 @@ impl HandshakeHashBuffer {
     /// Get the hash value if we were to hash `extra` too.
     pub fn hash_given(self: &Self, algorithm: HashAlgorithm, extra: &[u8]) -> Output {
         mut context = algorithm.start()
-        context.write(self.buffer.as_slice())
+        context.write(&self.buffer)
         context.write(extra)
         context.finish()
     }
@@ -36,14 +36,14 @@ impl HandshakeHashBuffer {
     /// We now know what hash function the verify_data will use.
     pub fn start_hash(self: Self, algorithm: HashAlgorithm) -> HandshakeHash {
         mut context = algorithm.start()
-        context.write(self.buffer.as_slice())
+        context.write(&self.buffer)
         HandshakeHash(algorithm:, context: context.move(), messages: None)
     }
 
     /// As `start_hash`, where a client may show a certificate by TLS 1.2: it signs the messages themselves then, by a hash of its own.
     pub fn start_hash_and_keep(self: Self, algorithm: HashAlgorithm) -> HandshakeHash {
         mut context = algorithm.start()
-        context.write(self.buffer.as_slice())
+        context.write(&self.buffer)
         HandshakeHash(algorithm:, context: context.move(), messages: Some(self.buffer.move()))
     }
 }

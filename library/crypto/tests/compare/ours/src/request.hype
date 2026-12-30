@@ -39,7 +39,7 @@ impl Request {
             return None
         }
         mut array = Array<u8, N>.filled(0)
-        array.as_mut_slice().copy_from(bytes.as_slice())
+        array.as_mut_slice().copy_from(&bytes)
         Some(array)
     }
 }

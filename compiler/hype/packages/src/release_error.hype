@@ -39,11 +39,11 @@ impl ReleaseError {
             },
             .NotRun(program:, cause:) => {
                 let line = String.from(heap, "${Untrusted.of(program)}: ${*cause}")
-                report.remark(heap, line.as_str())
+                report.remark(heap, &line)
             },
             .OtherContent(stated:, found:) => {
-                report.remark(heap, String.from(heap, "its hash is ${*found}").as_str())
-                report.remark(heap, String.from(heap, "and not ${*stated}").as_str())
+                report.remark(heap, &String.from(heap, "its hash is ${*found}"))
+                report.remark(heap, &String.from(heap, "and not ${*stated}"))
             },
             _ => (),
         }

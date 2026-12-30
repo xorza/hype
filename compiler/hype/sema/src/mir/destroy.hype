@@ -258,7 +258,7 @@ impl Destroyer {
         let read = Statement.Assign(place: tag, value: Rvalue.Discriminant(place))
         let switch = Terminator.Switch(
             value: Operand.Copy(tag),
-            cases: self.mir.cases.push(cases.as_slice()),
+            cases: self.mir.cases.push(&cases),
             otherwise: next,
         )
         self.mir.push_block(&[read], switch, node)

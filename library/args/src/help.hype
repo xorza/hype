@@ -43,34 +43,32 @@ pub fn help_of(
             }
             let left = String.from(heap, Usage(part:))
             text.append(" ${left}")
-            places.push(
-                Row(left: left.move(), help: part.told.help.as_str(), fallback: part.default()),
-            )
+            places.push(Row(left: left.move(), help: &part.told.help, fallback: part.default()))
         }
     }
     text.append("\n")
-    write_rows(heap, &mut text, page, "Arguments", places.as_slice())
+    write_rows(heap, &mut text, page, "Arguments", &places)
     mut commands = Vec<Row>.new(heap)
     for command in shape.commands.iter() {
         if !command.told.is_hidden {
             let left = String.from(heap, command.name.as_str())
-            commands.push(Row(left: left.move(), help: command.told.help.as_str(), fallback: None))
+            commands.push(Row(left: left.move(), help: &command.told.help, fallback: None))
         }
     }
-    write_rows(heap, &mut text, page, "Commands", commands.as_slice())
+    write_rows(heap, &mut text, page, "Commands", &commands)
     mut own = options(heap, shape)
     own.push(Row(left: String.from(heap, "-h, --help"), help: "Print this text", fallback: None))
     if path.is_empty() {
         let left = String.from(heap, "    --version")
         own.push(Row(left: left.move(), help: "Print the version", fallback: None))
     }
-    write_rows(heap, &mut text, page, "Options", own.as_slice())
+    write_rows(heap, &mut text, page, "Options", &own)
     // Those of what it is a command of stand beside its own.
     mut names = String.from(heap, about.name)
     for level in 0..path.len() {
         let above = root.below(&path[..level])
         let title = String.from(heap, "Options of ${names}")
-        write_rows(heap, &mut text, page, title.as_str(), options(heap, above).as_slice())
+        write_rows(heap, &mut text, page, &title, &options(heap, above))
         names.append(" ${above.commands[path[level]].name}")
     }
     if path.is_empty() && !about.more.is_empty() {
@@ -87,9 +85,7 @@ fn options(heap: Heap, shape: &Shape) -> Vec<Row> {
     for (at: _, part:) in shape.of_kind(Kind.Named) {
         if !part.told.is_hidden {
             let left = String.from(heap, Usage(part:))
-            rows.push(
-                Row(left: left.move(), help: part.told.help.as_str(), fallback: part.default()),
-            )
+            rows.push(Row(left: left.move(), help: &part.told.help, fallback: part.default()))
         }
     }
     rows
@@ -132,7 +128,7 @@ fn write_rows(heap: Heap, text: &mut String, page: Page, title: &Str, rows: &[Ro
     text.append("\n${page.paint.of(&"${title}:", TITLE)}\n")
     mut width = 0_usize
     for row in rows {
-        let len = cells(row.left.as_str())
+        let len = cells(&row.left)
         if len <= LEFT_MAX {
             width = max(width, len)
         }
@@ -143,8 +139,8 @@ fn write_rows(heap: Heap, text: &mut String, page: Page, title: &Str, rows: &[Ro
             text.append(" ")
         }
         text.append("${page.paint.of(&row.left, TYPED)}")
-        mut at = INDENT + cells(row.left.as_str())
-        if cells(row.left.as_str()) > width {
+        mut at = INDENT + cells(&row.left)
+        if cells(&row.left) > width {
             text.append("\n")
             at = 0
         }
@@ -157,7 +153,7 @@ fn write_rows(heap: Heap, text: &mut String, page: Page, title: &Str, rows: &[Ro
         if row.fallback is Some(fallback) {
             // In one piece, as it is typed so.
             let told = String.from(heap, "[default: ${fallback}]")
-            put_word(text, page, &mut at, start, told.as_str(), is_first)
+            put_word(text, page, &mut at, start, &told, is_first)
         }
         text.append("\n")
     }

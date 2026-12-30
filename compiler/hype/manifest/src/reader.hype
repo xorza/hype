@@ -142,7 +142,7 @@ impl Reader {
         read: &fn(&Str) -> Option<T>,
     ) -> Option<T> {
         let written = self.string(value)?
-        let given = read(written.as_str())
+        let given = read(&written)
         if given is None {
             self.expected(form, value)
         }

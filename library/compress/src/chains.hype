@@ -41,7 +41,7 @@ impl Chains {
     /// hash, as a list that has none says 0.
     @inline
     pub fn from(self: &Self, first: u32, at: usize) -> Farther {
-        Farther(before: self.before.as_slice(), at:, place: first, nearer: 0)
+        Farther(before: &self.before, at:, place: first, nearer: 0)
     }
 }
 

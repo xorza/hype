@@ -27,7 +27,7 @@ impl<A: Alloc + Copy> Shapes<A> {
 
 impl<A: Alloc> Shapes<A> {
     pub fn schema(self: &Self, root: Shape) -> Schema {
-        Schema(nodes: self.nodes.as_slice(), members: self.members.as_slice(), root: root.at)
+        Schema(nodes: &self.nodes, members: &self.members, root: root.at)
     }
 
     /// A type that is made of those told before it, which stands there once.

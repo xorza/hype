@@ -225,13 +225,10 @@ test "a value is as long as its two bytes say" fn(heap: Heap) {
     bytes[1] = 0x82
     bytes[2] = 0xff
     bytes[3] = 0xfe
-    assert(
-        expect_tag(&mut Reader.new(bytes.as_slice()), SEQUENCE) is Ok(value) &&
-            value.len() == 0xfffe,
-    )
+    assert(expect_tag(&mut Reader.new(&bytes), SEQUENCE) is Ok(value) && value.len() == 0xfffe)
     // The longest that two bytes write is refused, as webpki does.
     bytes[3] = 0xff
-    assert(expect_tag(&mut Reader.new(bytes.as_slice()), SEQUENCE) is Err(.BadDer))
+    assert(expect_tag(&mut Reader.new(&bytes), SEQUENCE) is Err(.BadDer))
 }
 
 test "a bool is one of two values, and false where there is none" {

@@ -32,7 +32,7 @@ pub struct Payload { pub bytes: Vec<u8> }
 
 impl Codec for Payload {
     fn encode(self: &Self, bytes: &mut Vec<u8>) {
-        bytes.push_all(self.bytes.as_slice())
+        bytes.push_all(&self.bytes)
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
@@ -51,14 +51,14 @@ impl<C: Cardinality> PayloadU24<C> {
     }
 
     pub fn clone(self: &Self, heap: Heap) -> PayloadU24<C> {
-        PayloadU24(bytes: Vec.from_slice(heap, self.bytes.as_slice()))
+        PayloadU24(bytes: Vec.from_slice(heap, &self.bytes))
     }
 }
 
 impl<C: Cardinality> Codec for PayloadU24<C> {
     fn encode(self: &Self, bytes: &mut Vec<u8>) {
         U24(value: u32.from(self.bytes.len())).encode(bytes)
-        bytes.push_all(self.bytes.as_slice())
+        bytes.push_all(&self.bytes)
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
@@ -82,14 +82,14 @@ impl<C: Cardinality> PayloadU16<C> {
     }
 
     pub fn clone(self: &Self, heap: Heap) -> PayloadU16<C> {
-        PayloadU16(bytes: Vec.from_slice(heap, self.bytes.as_slice()))
+        PayloadU16(bytes: Vec.from_slice(heap, &self.bytes))
     }
 }
 
 impl<C: Cardinality> Codec for PayloadU16<C> {
     fn encode(self: &Self, bytes: &mut Vec<u8>) {
         u16.from(self.bytes.len()).encode(bytes)
-        bytes.push_all(self.bytes.as_slice())
+        bytes.push_all(&self.bytes)
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
@@ -118,13 +118,13 @@ impl<C: Cardinality> PayloadU8<C> {
     }
 
     pub fn clone(self: &Self, heap: Heap) -> PayloadU8<C> {
-        PayloadU8(bytes: Vec.from_slice(heap, self.bytes.as_slice()))
+        PayloadU8(bytes: Vec.from_slice(heap, &self.bytes))
     }
 }
 
 impl<C: Cardinality> Codec for PayloadU8<C> {
     fn encode(self: &Self, bytes: &mut Vec<u8>) {
-        PayloadU8<C>.encode_slice(self.bytes.as_slice(), bytes)
+        PayloadU8<C>.encode_slice(&self.bytes, bytes)
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {

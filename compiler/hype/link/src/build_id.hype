@@ -155,11 +155,11 @@ test "what no build of this package began has no id" {
     // One whose first header is of a note that lies past what is there, and one whose note is another.
     mut other = Array<u8, 160>.filled(0)
     other.as_mut_slice()[..4].copy_from(&[0x7f, 0x45, 0x4c, 0x46])
-    put_u32_at(other.as_mut_slice(), 32, 64)
-    put_u32_at(other.as_mut_slice(), 56, 1)
-    put_u32_at(other.as_mut_slice(), 64, 4)
-    put_u32_at(other.as_mut_slice(), 72, 152)
+    put_u32_at(&mut other, 32, 64)
+    put_u32_at(&mut other, 56, 1)
+    put_u32_at(&mut other, 64, 4)
+    put_u32_at(&mut other, 72, 152)
     assert(build_id(&other) == BuildId.Past(168))
-    put_u32_at(other.as_mut_slice(), 72, 120)
+    put_u32_at(&mut other, 72, 120)
     assert(build_id(&other) == BuildId.Unknown)
 }

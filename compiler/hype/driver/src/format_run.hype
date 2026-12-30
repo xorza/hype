@@ -101,22 +101,21 @@ pub fn format_packages{Clock, Fs, Out, Terminal}(
             changed.push(Changed(path: path.move(), before: before.move(), text: formatted.move()))
         }
     }
-    tell{Out}(report.as_str())
+    tell{Out}(&report)
 
     mut names = String.new(heap)
     mut failed: Option<LoadError> = None
     for one in &changed {
         if mode == FormatMode.Write {
             let path = one.path.as_str()
-            if replace{Clock, Fs}(heap, path, one.before.as_str(), one.text.as_str()) is
-                    Err(error) {
+            if replace{Clock, Fs}(heap, path, &one.before, &one.text) is Err(error) {
                 failed = Some(error.move())
                 break
             }
         }
         names.append("${Untrusted.of(&one.path)}\n")
     }
-    let printed = print_all{Out}(heap, names.as_str())
+    let printed = print_all{Out}(heap, &names)
     if failed.move() is Some(error) {
         fail error.move()
     }
@@ -125,7 +124,7 @@ pub fn format_packages{Clock, Fs, Out, Terminal}(
         return Ok(report.is_empty())
     }
     let files = if changed.len() == 1 { "file is" } else { "files are" }
-    tell{Out}(String.from(heap, "${changed.len()} ${files} not formatted\n").as_str())
+    tell{Out}(&String.from(heap, "${changed.len()} ${files} not formatted\n"))
     Ok(false)
 }
 
@@ -136,7 +135,7 @@ pub fn format_packages{Clock, Fs, Out, Terminal}(
 pub fn format_input{In, Out, Terminal}(heap: Heap) -> Result<bool, LoadError> {
     let text = of_path(heap, INPUT, In.read_text(heap))?
     mut files = Table<SourceFile>.new(heap)
-    let bare = String.from(heap, unmarked(text.as_str()))
+    let bare = String.from(heap, unmarked(&text))
     let file = files.push(source(heap, String.from(heap, INPUT), bare.move())?)
     let text = files[file].text()
     let module = Ast.parse(heap, text)
@@ -147,11 +146,11 @@ pub fn format_input{In, Out, Terminal}(heap: Heap) -> Result<bool, LoadError> {
     if !ast.errors().is_empty() {
         mut report = String.new(heap)
         render_errors(heap, ast, &files, file, page{Terminal}(), &mut report)
-        tell{Out}(report.as_str())
+        tell{Out}(&report)
         return Ok(false)
     }
     // An editor puts what it is given in the place of the text, so a part of it is no success.
-    print_all{Out}(heap, format(heap, INPUT, ast, text).as_str())?
+    print_all{Out}(heap, &format(heap, INPUT, ast, text))?
     Ok(true)
 }
 

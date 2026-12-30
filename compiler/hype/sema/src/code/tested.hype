@@ -61,10 +61,8 @@ export struct Tested {
 export fn two_arms(code: &Code, node: NodeId) -> Option<TwoArms> {
     let hir = &code.body.hir
     let (scrutinees:, arms:) = match hir.tables.exprs[one_at(code, node)?] {
-        .Match(scrutinees:, arms:) => (
-            scrutinees: hir.tables.lists.get(scrutinees),
-            arms: items_of(hir.tables.arms.as_slice(), arms),
-        ),
+        .Match(scrutinees:, arms:) =>
+            (scrutinees: hir.tables.lists.get(scrutinees), arms: items_of(&hir.tables.arms, arms)),
         _ => return None,
     }
     if scrutinees.len() != 1 || arms.len() != 2 || !ends_alike(code, scrutinees[0]) {

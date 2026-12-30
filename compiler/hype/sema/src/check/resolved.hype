@@ -164,7 +164,7 @@ fn resolved_list(checker: &mut Checker, tys: TysId) -> Result<TysId, Reported> {
     if known.contains(&checker.error) {
         fail checker.names.assert_reported()
     }
-    Ok(checker.names.program.types.lists.intern(known.as_slice()))
+    Ok(checker.names.program.types.lists.intern(&known))
 }
 
 /// Generic arguments as far as they are known now, each resolved: an error where one is.

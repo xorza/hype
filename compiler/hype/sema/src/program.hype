@@ -174,7 +174,7 @@ impl Program {
         let ast = self.sources.ast(file)
         mut errors = Vec<ManifestError>.new(self.heap)
         let workspace = Workspace.read(self.heap, ast, text, &mut self.symbols, &mut errors)
-        self.add_manifest_errors(file, errors.as_slice())
+        self.add_manifest_errors(file, &errors)
         let stated = match workspace.move() {
             Some(workspace) => Ok(workspace.move()),
             None => Err(self.assert_reported()),
@@ -207,17 +207,17 @@ impl Program {
         }
         mut errors = Vec<ManifestError>.new(self.heap)
         let manifest = Manifest.read(self.heap, ast, text, standing, &mut self.symbols, &mut errors)
-        self.add_manifest_errors(file, errors.as_slice())
+        self.add_manifest_errors(file, &errors)
         let manifest = match manifest.move() {
             Some(manifest) => Ok(manifest.move()),
             None => Err(self.assert_reported()),
         }
         let first = match &manifest {
-            Ok(manifest) => self.sources.package_named(manifest.name().text.as_str()),
+            Ok(manifest) => self.sources.package_named(&manifest.name().text),
             Err(_) => None,
         }
         let library = match &manifest {
-            Ok(manifest) => Library.named(manifest.name().text.as_str()),
+            Ok(manifest) => Library.named(&manifest.name().text),
             Err(_) => None,
         }
         let declares_options = &manifest is Ok(manifest) && !manifest.options().is_empty()
@@ -318,7 +318,7 @@ impl Program {
         for name in names {
             symbols.push(self.symbols.intern(*name))
         }
-        let path = self.paths.intern(symbols.as_slice())
+        let path = self.paths.intern(&symbols)
         let parent = self.paths.intern(&symbols[..symbols.len() - 1])
         let module = self.sources.add_module(
             self.heap,
@@ -733,7 +733,7 @@ impl Program {
             return None
         }
         Some(match self.sources.packages[package].manifest() {
-            Ok(manifest) => manifest.name().text.as_str(),
+            Ok(manifest) => &manifest.name().text,
             // Such a program does not run: an error alone names what is in it.
             Err(_) => "{error}",
         })

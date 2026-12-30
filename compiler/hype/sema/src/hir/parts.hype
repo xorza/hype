@@ -47,10 +47,9 @@ pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec<Part>) {
             push(out, callee, Turn.Once)
             push_all(hir, out, args, Turn.Once)
         },
-        .Struct(inits) | .Variant(inits:, ..) =>
-            for init in items_of(hir.tables.inits.as_slice(), inits) {
-                push(out, init.value, Turn.Once)
-            },
+        .Struct(inits) | .Variant(inits:, ..) => for init in items_of(&hir.tables.inits, inits) {
+            push(out, init.value, Turn.Once)
+        },
         .ArrayOf(items) => push_all(hir, out, items, Turn.Once),
         .Index(base:, index:) => {
             push(out, base, Turn.Once)
@@ -101,7 +100,7 @@ pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec<Part>) {
         .Loop(body) => push(out, body, Turn.Maybe),
         .Match(scrutinees:, arms:) => {
             push_all(hir, out, scrutinees, Turn.Once)
-            for arm in items_of(hir.tables.arms.as_slice(), arms) {
+            for arm in items_of(&hir.tables.arms, arms) {
                 if arm.guard is Some(guard) {
                     push(out, guard, Turn.Maybe)
                 }

@@ -217,8 +217,7 @@ impl Conditions {
         if asked.len() > ASKED_MAX {
             asked.truncate(needed_count)
         }
-        let is_implied = asked.len() <= ASKED_MAX &&
-            self.is_so_in_all(known, needed, asked.as_slice())
+        let is_implied = asked.len() <= ASKED_MAX && self.is_so_in_all(known, needed, &asked)
         self.implied.insert(pair, is_implied).drop()
         is_implied
     }
@@ -426,7 +425,7 @@ test "a condition implies what holds in each of its builds" fn(heap: Heap) {
     mut many = is_big
     for nth in 0..ASKED_MAX {
         let key = String.from(heap, "many ${nth}")
-        let fact = all.ask(key.as_str(), String.new(heap))
+        let fact = all.ask(&key, String.new(heap))
         let fact = all.fact(fact, true)
         many = all.both(many, fact)
     }

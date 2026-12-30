@@ -130,7 +130,7 @@ impl CommonState {
     pub fn protocol(self: &Self) -> Option<&Str> {
         let name = self.alpn_protocol.as_ref() else { return None }
         // It is one of those that were given as a text.
-        Str.from_bytes(name.bytes.as_slice())
+        Str.from_bytes(&name.bytes)
     }
 
     /// Copies of the certificates that the peer showed.
@@ -138,7 +138,7 @@ impl CommonState {
         mut copies = Vec<Vec<u8>>.new(heap)
         if self.peer_certificates.as_ref() is Some(chain) {
             for certificate in chain {
-                copies.push(Vec.from_slice(heap, certificate.bytes.as_slice()))
+                copies.push(Vec.from_slice(heap, &certificate.bytes))
             }
         }
         copies
@@ -216,7 +216,7 @@ impl CommonState {
 
     fn perhaps_write_key_update(self: &mut Self) {
         if replace(&mut self.queued_key_update_message, None) is Some(message) {
-            self.sendable_tls.bytes.push_all(message.as_slice())
+            self.sendable_tls.bytes.push_all(&message)
         }
     }
 
@@ -333,7 +333,7 @@ impl CommonState {
         self.record_layer.encrypt_outgoing(
             message.typ,
             message.version,
-            message.payload.as_slice(),
+            &message.payload,
             &mut record,
         )
         self.queued_key_update_message = Some(record.move())
@@ -517,13 +517,13 @@ test "what is written goes in records of 16 KiB, as many as there is room for" f
     common.start_traffic()
     let payload = Vec.filled(heap, DEFAULT_BUFFER_LIMIT + 1, 5_u8)
     let before = Usage.heap() else { panic("a test counts its heap") }
-    assert(common.buffer_plaintext(payload.as_slice()) is Ok(65536))
+    assert(common.buffer_plaintext(&payload) is Ok(65536))
     let after = Usage.heap() else { panic("a test counts its heap") }
     assert(after.blocks == before.blocks + 1)
     // Four full ones, each with its header.
     assert(common.sendable_tls.len() == DEFAULT_BUFFER_LIMIT + 4 * 5)
     assert(&common.sendable_tls.peek()[..5] == &[23, 3, 3, 0x40, 0])
-    assert(common.buffer_plaintext(payload.as_slice()) is Ok(0))
+    assert(common.buffer_plaintext(&payload) is Ok(0))
 }
 
 test "by TLS 1.2 what is too long for the key is not sent in part" fn(heap: Heap) {
@@ -546,14 +546,14 @@ test "by TLS 1.2 what is too long for the key is not sent in part" fn(heap: Heap
     }
     // A record has a header, 8 bytes of a nonce, what it is of, and 16 to tell a change by.
     mut common = wears_out_after(1)
-    assert(common.buffer_plaintext(payload.as_slice()) == Err(Error.EncryptError))
+    assert(common.buffer_plaintext(&payload) == Err(Error.EncryptError))
     assert(common.sendable_tls.len() == 5 + 8 + 2 + 16)
     assert(&common.sendable_tls.peek()[..5] == &[21, 3, 3, 0, 26])
     assert(common.buffer_plaintext(&[1]) == Err(Error.EncryptError))
     assert(common.sendable_tls.len() == 5 + 8 + 2 + 16)
 
     mut common = wears_out_after(2)
-    assert(common.buffer_plaintext(payload.as_slice()) == Ok(MAX_FRAGMENT_LEN + 1))
+    assert(common.buffer_plaintext(&payload) == Ok(MAX_FRAGMENT_LEN + 1))
     assert(common.sendable_tls.len() == (5 + 8 + 16) * 2 + MAX_FRAGMENT_LEN + 1)
     // Nothing takes no record.
     assert(common.buffer_plaintext(&[]) == Ok(0))

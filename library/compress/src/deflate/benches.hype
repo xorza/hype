@@ -8,19 +8,19 @@ use samples.{grain_of, log_of}
 use std.bench.Bench
 
 fn pack(heap: Heap, bench: Bench, bytes: &Vec<u8>, effort: Effort) {
-    bench.move().run(|| Format.Zlib.pack(heap, bytes.as_slice(), effort))
+    bench.move().run(|| Format.Zlib.pack(heap, bytes, effort))
 }
 
 fn unpack(heap: Heap, bench: Bench, bytes: &Vec<u8>) {
-    let packed = Format.Zlib.pack(heap, bytes.as_slice(), Effort.Default)
-    bench.move().run(|| Format.Zlib.unpack(heap, packed.as_slice(), bytes.len()) catch _ {
+    let packed = Format.Zlib.pack(heap, bytes, Effort.Default)
+    bench.move().run(|| Format.Zlib.unpack(heap, &packed, bytes.len()) catch _ {
         panic("it was packed")
     })
 }
 
 /// Unpacks what comes in pieces of 64 KiB.
 fn unpack_by_parts(heap: Heap, bench: Bench, bytes: &Vec<u8>) {
-    let packed = Format.Zlib.pack(heap, bytes.as_slice(), Effort.Default)
+    let packed = Format.Zlib.pack(heap, bytes, Effort.Default)
     let packed = packed.as_slice()
     bench.move().run(|| {
         mut unpacker = Unpacker.new(heap, Format.Zlib)

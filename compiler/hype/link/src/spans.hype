@@ -222,12 +222,12 @@ test "a variable's spans are those of its parts, in the code of its scope" fn(he
             if (*of is Some(_)) != *is_block {
                 continue
             }
-            object.add_shown(spans.as_slice())
+            object.add_shown(spans)
             shown_end += spans.len()
             object.add_variable(name, ty, VariableKind.Local, *of, shown_end)
         }
     }
-    object.add_function("main.main", Vec.filled(heap, 80, 0_u8).as_slice(), Caller.OfRecord).drop()
+    object.add_function("main.main", &Vec.filled(heap, 80, 0_u8), Caller.OfRecord).drop()
 
     mut scopes = ScopeTree.new(heap)
     mut spans = Spans.new(heap)
@@ -244,7 +244,7 @@ test "a variable's spans are those of its parts, in the code of its scope" fn(he
                 spans.fill(&object, function, *variable, runs)
                 for span in &spans.list {
                     mut pieces = Vec<(offset: usize, place: Place)>.new(heap)
-                    for piece in items_of(spans.pieces.as_slice(), span.pieces) {
+                    for piece in items_of(&spans.pieces, span.pieces) {
                         pieces.push((offset: piece.bytes.offset, place: piece.place))
                     }
                     found.push((start: span.start, end: span.end, pieces: pieces.move()))

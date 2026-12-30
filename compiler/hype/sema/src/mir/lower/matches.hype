@@ -68,7 +68,7 @@ local fn lower_let(lowerer: &mut Lowerer, heap: Heap, pat: PatId, value: ExprId,
         _ => { },
     }
     bindings_of(lowerer, pat)
-    let known = known_after_let(lowerer, lowerer.pat_bindings.as_slice(), node, end)
+    let known = known_after_let(lowerer, &lowerer.pat_bindings, node, end)
     for nth in 0..lowerer.pat_bindings.len() {
         let local = declare(lowerer, lowerer.pat_bindings[nth], known)
         begin(lowerer, local, node)
@@ -143,14 +143,14 @@ local fn lower_match(
         if guard is Some(guard) {
             let untested = untested else { panic("an arm with a guard has one after it") }
             lowerer.scopes.open(arm_node)
-            lower_guard(lowerer, heap, guard, pats, subjects.as_slice(), body, untested, end)
+            lower_guard(lowerer, heap, guard, pats, &subjects, body, untested, end)
         } else {
             let of = subjects.as_slice()
             lower_cases(lowerer, pats, of, Binds.PerCase, body, untested)
             lowerer.builder.enter(body)
             lowerer.scopes.open(arm_node)
         }
-        lowerer.scopes.hold(locals.as_slice())
+        lowerer.scopes.hold(&locals)
         let mark = lowerer.scopes.start_statement()
         lowerer.lower(heap, value, dest)
         exit_to(lowerer, mark, hir.tables.nodes[value])
@@ -193,7 +193,7 @@ local fn lower_chosen(
     }
     let bits = u64.from(nth)
     let value = lowerer.program.types.values.intern(Value.Int(ty: IntType.Usize, bits:))
-    let cases = lowerer.builder.cases.push(cases.as_slice())
+    let cases = lowerer.builder.cases.push(&cases)
     let value = Operand.Const(value)
     lowerer.builder.end(Terminator.Switch(value:, cases:, otherwise: blocks[0]), node)
     let join = lowerer.builder.block()
@@ -257,10 +257,10 @@ fn lower_guard(
     hold(lowerer, subjects, &mut held)
     condition(lowerer, heap, guard, lowerer.scopes.mark(), refused, end)
     lowerer.elsewhere.truncate(elsewhere)
-    release(lowerer, held.as_slice())
+    release(lowerer, &held)
     lower_cases(lowerer, pats, subjects, Binds.PerCase, body, None)
     lowerer.builder.enter(refused)
-    release(lowerer, held.as_slice())
+    release(lowerer, &held)
     lowerer.builder.end(Terminator.Goto(untested), lowerer.hir.tables.nodes[guard])
     lowerer.builder.enter(body)
 }
@@ -390,6 +390,6 @@ fn lower_subjects(
             hold(lowerer, &subjects[nth..], &mut held)
         }
     }
-    release(lowerer, held.as_slice())
+    release(lowerer, &held)
     subjects
 }

@@ -153,7 +153,7 @@ fn each_of(selected: &Selected, own: &[ValueId], needs: Needs, read: &mut fn(Val
             read(own[nth])
         }
     }
-    for pass in items_of(selected.passes.as_slice(), needs.passed) {
+    for pass in items_of(&selected.passes, needs.passed) {
         read(pass.value)
     }
 }

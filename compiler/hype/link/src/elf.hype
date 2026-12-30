@@ -97,7 +97,7 @@ impl Layout {
     fn new(heap: Heap, object: &Object, target: Target, data: &DataLayout) -> Self from object {
         let dynamic = (object.imports.len() > 0).then(|| Dynamic.new(heap, object, target))
         // How many words and how many segments there are does not depend on where anything is.
-        let word_count = relr(heap, data.address_places.as_slice()).len()
+        let word_count = relr(heap, &data.address_places).len()
         let first = Self.behind(heap, object, dynamic.move(), word_count, data, 0)
         let segment_count = first.segments(heap).len()
         Self.behind(heap, object, first.dynamic.move(), word_count, data, segment_count)
@@ -185,7 +185,7 @@ impl Layout {
             read_only: self.starts[0],
             addresses: self.starts[1],
             writable: self.starts[2],
-            slots: self.slots.as_slice(),
+            slots: &self.slots,
             moved: Some(self.moved.part.addr),
         )
     }
@@ -299,17 +299,17 @@ impl Executable {
         let id_at = put_note(&mut file)
         let tables = layout.tables()
         if layout.dynamic.as_ref() is Some(dynamic) && tables is Some(tables) {
-            dynamic.put_tables(&mut file, tables, layout.slots.as_slice())
+            dynamic.put_tables(&mut file, tables, &layout.slots)
         }
         let Placed(data:, addrs:, ..) = placed
         let places = data.address_places.iter().map(|place| addrs.addresses + *place).collect(heap)
-        layout.moved.put(&mut file, layout.protected, relr(heap, places.as_slice()).as_slice())
+        layout.moved.put(&mut file, layout.protected, &relr(heap, &places))
         file.pad_to(layout.text.offset)
         placed.put_code(&mut file)?
         for part in &layout.datas {
             file.pad_to(part.part.offset)
             match part.held {
-                .Data(kind) => file.put_bytes(data.data(kind).bytes.as_slice()),
+                .Data(kind) => file.put_bytes(&data.data(kind).bytes),
                 .Written(written) =>
                     if layout.dynamic.as_ref() is Some(dynamic) && tables is Some(tables) {
                         dynamic.put_written(&mut file, tables, written)
@@ -319,7 +319,7 @@ impl Executable {
         file.pad_to(link_offset)
         file.put_text(debug_name)
         file.pad_to(checksum_at + 4)
-        put_sections(&mut file, sections.as_slice(), &names, sections_offset)
+        put_sections(&mut file, &sections, &names, sections_offset)
         assert(file.len() == size)
         Ok(Executable(file: file.move(), id_at:, checksum_at:))
     }
@@ -347,14 +347,14 @@ pub fn link{Threads}(
         placed,
         &layout,
         headers.move(),
-        debug_name.as_str(),
+        &debug_name,
     )?
 
-    identify(heap, file.bytes.as_mut_slice(), id_at, &mut debug)
+    identify(heap, &mut file.bytes, id_at, &mut debug)
     // By which gdb holds the debug file that it finds to the executable
     // (https://sourceware.org/gdb/current/onlinedocs/gdb.html/Separate-Debug-Files.html).
-    let checksum = crc32.of_file(heap, debug.bytes.as_slice())
-    put_u32_at(file.bytes.as_mut_slice(), checksum_at, checksum)
+    let checksum = crc32.of_file(heap, &debug.bytes)
+    put_u32_at(&mut file.bytes, checksum_at, checksum)
     let DebugFile(bytes:, ..) = debug.move()
     Ok(Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: debug_name.move()))
 }

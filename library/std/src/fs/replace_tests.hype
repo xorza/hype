@@ -109,17 +109,17 @@ test "a link stays one, and what it leads to is replaced" fn{Fs}(
     with Random = SeededRandom.new(1) {
         make_empty(heap, "build/fs-replace-link/inner")?
         let real = Fs.real_path(heap, "build/fs-replace-link/inner")?
-        let target = join(heap, real.as_str(), "a")
+        let target = join(heap, &real, "a")
         let link = "build/fs-replace-link/link"
-        unsafe { folders.make_folder_link(link, target.as_str()) }?
+        unsafe { folders.make_folder_link(link, &target) }?
         // As yet it leads to nothing.
         assert(put(heap, link, "new") == Err(IoError.NotFound))
-        write_text(target.as_str(), "old")?
+        write_text(&target, "old")?
         put(heap, link, "new")?
-        assert(read_whole(heap, target.as_str())?.as_str() == "new")
+        assert(read_whole(heap, &target)?.as_str() == "new")
         assert(Fs.real_path(heap, link)? == target)
         assert(Fs.list(heap, "build/fs-replace-link")?.len() == 2)
-        assert(Fs.list(heap, real.as_str())?.len() == 1)
+        assert(Fs.list(heap, &real)?.len() == 1)
         // What is no file stays.
         assert(put(heap, "/dev/null", "new") == Err(IoError.AlreadyExists))
         assert(Fs.info("/dev/null")?.kind == FileKind.Other)
@@ -131,7 +131,7 @@ test "below a link to a folder a file is replaced" fn{Fs}(heap: Heap) -> Result<
     with Random = SeededRandom.new(1) {
         make_empty(heap, "build/fs-replace-below/inner")?
         let real = Fs.real_path(heap, "build/fs-replace-below/inner")?
-        unsafe { folders.make_folder_link("build/fs-replace-below/link", real.as_str()) }?
+        unsafe { folders.make_folder_link("build/fs-replace-below/link", &real) }?
         for text in &["one", "two"] {
             put(heap, "build/fs-replace-below/link/a", *text)?
             assert(read_whole(heap, "build/fs-replace-below/inner/a")?.as_str() == *text)
@@ -245,8 +245,8 @@ test "a folder that many replace files in has each whole and nothing else" fn{Fs
                 }
                 // Each file is replaced by two of them.
                 let name = String.from(heap, "${nth / 2}")
-                let path = join(heap, folder, name.as_str())
-                if put(heap, path.as_str(), name.as_str()) is Err(_) {
+                let path = join(heap, folder, &name)
+                if put(heap, &path, &name) is Err(_) {
                     failed.add(1).drop()
                 }
             }
@@ -255,8 +255,8 @@ test "a folder that many replace files in has each whole and nothing else" fn{Fs
         let names = names_in(heap, folder)?
         assert(names.len() == 200)
         for name in &names {
-            let path = join(heap, folder, name.as_str())
-            assert(read_whole(heap, path.as_str())? == *name)
+            let path = join(heap, folder, name)
+            assert(read_whole(heap, &path)? == *name)
         }
         Fs.remove_all(heap, folder)
     }
@@ -280,7 +280,7 @@ test "a file that is written meanwhile has its real path" fn{Fs, Threads}(
         }
         for _ in 0..200_u32 {
             match Fs.real_path(heap, "build/fs-written/a") {
-                Ok(path) => assert(parent(path.as_str()) == Some(real.as_str())),
+                Ok(path) => assert(parent(&path) == Some(&real)),
                 Err(why) => wrong.add(why),
             }
         }

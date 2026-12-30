@@ -197,13 +197,13 @@ impl Task {
 
 local unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<Ready, IoError> {
     mut asked = posix.asked(child)
-    unsafe { poll(asked.as_mut_slice(), ns) }?
+    unsafe { poll(&mut asked, ns) }?
     Ok(posix.ready(&asked))
 }
 
 local unsafe fn is_ready(file: i32) -> Result<bool, IoError> {
     mut asked = [posix.pollfd(file, posix.POLLIN)]
-    unsafe { poll(asked.as_mut_slice(), Some(0)) }?
+    unsafe { poll(&mut asked, Some(0)) }?
     Ok(posix.is_said(asked[0]))
 }
 

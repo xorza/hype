@@ -277,7 +277,7 @@ impl Resolver {
     /// its definition. One written with a name of the language's is refused, and the name stays what
     /// it is without it.
     pub fn generic_named(self: &Self, name: Symbol) -> Option<(nth: usize, param: GenericParam)> {
-        let params = items_of(self.program.defs.generic_params.as_slice(), self.scope.generic_scope)
+        let params = items_of(&self.program.defs.generic_params, self.scope.generic_scope)
         let nth = params.iter().position(|param| param.name == name)?
         if Builtin.from_name(&self.program.symbols[name]) is Some(_) &&
                 self.node(params[nth].node) is .TypeParam(..) | .ValueParam(..) {
@@ -573,10 +573,7 @@ impl Resolver {
             }
             locals.push(OfferedLocal(name:, binding:, holds: None))
         }
-        for param in items_of(
-            self.program.defs.generic_params.as_slice(),
-            self.scope.generic_scope,
-        ) {
+        for param in items_of(&self.program.defs.generic_params, self.scope.generic_scope) {
             if param.origin == ParamOrigin.Written &&
                     locals.iter().all(|one| one.name != param.name) {
                 locals.push(OfferedLocal(name: param.name, binding: None, holds: None))

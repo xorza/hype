@@ -159,8 +159,8 @@ impl Asked {
     /// The document it is of.
     pub fn name(self: &Self) -> Option<&Str> {
         match self {
-            .Here(name:, ..) | .Completion(name:, ..) => Some(name.as_str()),
-            .Changes(asked) => Some(asked.name.as_str()),
+            .Here(name:, ..) | .Completion(name:, ..) => Some(name),
+            .Changes(asked) => Some(&asked.name),
             .Symbols(_) => None,
         }
     }
@@ -214,13 +214,13 @@ impl HereQuestion {
         let (at:, what:) = match self {
             .Colors => {
                 let colors = colors(program, file)
-                let drawn = drawn_colors(heap, source, colors.as_slice(), encoding)
+                let drawn = drawn_colors(heap, source, &colors, encoding)
                 answer(heap, id, drawn.move(), out)
                 return Ok(())
             },
             .Hints(range) => {
                 let hints = hints(program, file, span_of(source, *range, encoding))
-                let drawn = drawn_hints(heap, source, hints.as_slice(), encoding)
+                let drawn = drawn_hints(heap, source, &hints, encoding)
                 answer(heap, id, drawn.move(), out)
                 return Ok(())
             },
@@ -232,14 +232,14 @@ impl HereQuestion {
                     range: *range,
                     only: only.as_ref(),
                 )
-                answer(heap, id, offered(heap, actions.as_slice(), &asked), out)
+                answer(heap, id, offered(heap, &actions, &asked), out)
                 return Ok(())
             },
             .OfPlace(at:, what:) => (at: offset(source, *at, encoding), what:),
         }
         match what {
             .Hover => if hover(program, file, at) is Some(hover) {
-                let contents = markdown(hover.text.as_str())
+                let contents = markdown(&hover.text)
                 let range = range(source, hover.at, encoding)
                 answer(heap, id, HoverAnswer(contents: contents.move(), range:), out)
             } else {
@@ -247,12 +247,12 @@ impl HereQuestion {
             },
             .Definition => {
                 let places = definitions(program, file, at)
-                let places = file_places(program, places.as_slice(), documents, encoding)
+                let places = file_places(program, &places, documents, encoding)
                 answer(heap, id, places.move(), out)
             },
             .TypeDefinition => {
                 let places = type_definitions(program, file, at)
-                let places = file_places(program, places.as_slice(), documents, encoding)
+                let places = file_places(program, &places, documents, encoding)
                 answer(heap, id, places.move(), out)
             },
             .Uses => {
@@ -271,11 +271,11 @@ impl HereQuestion {
             .Renamable => {
                 let of = renamable(program, folder, file, at)?
                 let range = range(source, of.at, encoding)
-                answer(heap, id, Placeholder(range:, placeholder: of.name.as_str()), out)
+                answer(heap, id, Placeholder(range:, placeholder: &of.name), out)
             },
             .References(has_declaration) => {
                 let places = references(program, file, at, *has_declaration)
-                let places = file_places(program, places.as_slice(), documents, encoding)
+                let places = file_places(program, &places, documents, encoding)
                 answer(heap, id, places.move(), out)
             },
         }

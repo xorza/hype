@@ -200,9 +200,9 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
     let has_receiver = receiver?
     let of = result_of(resolver.program, def, has_receiver)
     let effects = effects?
-    param_names(resolver, names.as_slice())
+    param_names(resolver, &names)
     effect_params_of(resolver, def, effects, &mut tys)
-    let listed = resolver.program.types.lists.intern(tys.as_slice())
+    let listed = resolver.program.types.lists.intern(&tys)
     mut signature = Signature(
         params: listed,
         ret:,
@@ -223,9 +223,9 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
     }
     let passed = passed_effects(resolver.program, effects)
     let params_named = FromParams(
-        names: names.as_slice(),
-        effects: passed.as_slice(),
-        tys: tys.as_slice(),
+        names: &names,
+        effects: &passed,
+        tys: &tys,
         of: match of, self_of {
             .Operation, _ => FromOf.Operation,
             .Method, Some(.Trait | .Impl(..)) => FromOf.Trait,

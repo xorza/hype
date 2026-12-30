@@ -114,12 +114,8 @@ impl Url {
             }
         }
         path.append(parts.path)
-        let path = if parts.path.is_empty() {
-            path.move()
-        } else {
-            without_dots(heap, path.as_str())
-        }
-        let target = target_of(heap, path.as_str(), query, parts.fragment)?
+        let path = if parts.path.is_empty() { path.move() } else { without_dots(heap, &path) }
+        let target = target_of(heap, &path, query, parts.fragment)?
         Ok(Url(origin: origin.move(), target: target.move()))
     }
 
@@ -134,7 +130,7 @@ impl Url {
 
     /// The name of the machine, in lower case, or its address, without brackets.
     export fn host(self: &Self) -> &Str {
-        self.origin.host.as_str()
+        &self.origin.host
     }
 
     export fn port(self: &Self) -> u16 {
@@ -143,7 +139,7 @@ impl Url {
 
     /// The path, a `/` where the text had none, and its query behind a `?`.
     export fn target(self: &Self) -> &Str {
-        self.target.as_str()
+        &self.target
     }
 }
 

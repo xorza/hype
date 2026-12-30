@@ -112,7 +112,7 @@ test "what follows two dashes is the program's" fn(heap: Heap) {
         match asked(heap, case.args) {
             .Run(run) => {
                 assert(folder(&run.package) == case.package)
-                assert(texts(heap, run.args.as_slice()).as_slice() == &case.args[case.rest..])
+                assert(texts(heap, &run.args).as_slice() == &case.args[case.rest..])
             },
             _ => panic("a run is asked for"),
         }
@@ -255,7 +255,7 @@ test "an update names what moves" fn(heap: Heap) {
     for count in &[0_usize, 2] {
         match asked(heap, &args[..*count + 1]) {
             .Update(update) =>
-                assert(texts(heap, update.labels.as_slice()).as_slice() == &args[1..*count + 1]),
+                assert(texts(heap, &update.labels).as_slice() == &args[1..*count + 1]),
             _ => panic("an update is asked for"),
         }
     }
@@ -326,6 +326,6 @@ test "a command line that is no command says why" fn(heap: Heap) {
             heap,
             "`--at` takes a tag, as `v1.4.0`, or the 40 digits of a commit, not `${*at}`",
         )
-        refused(heap, &["add", ADDRESS, "--at", *at], "hype add", expected.as_str())
+        refused(heap, &["add", ADDRESS, "--at", *at], "hype add", &expected)
     }
 }

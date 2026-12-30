@@ -119,14 +119,14 @@ impl Records {
         file.put_u32(self.hashes.len() + self.offsets.len())
         file.put_u32(0)
         assert(file.len() == 56)
-        file.put_bytes(self.file.bytes.as_slice())
+        file.put_bytes(&self.file.bytes)
         file.bytes.move()
     }
 
     /// The stream of their hashes.
     local fn hash_stream(self: Self) -> Vec<u8> {
         mut file = self.hashes.move()
-        file.put_bytes(self.offsets.bytes.as_slice())
+        file.put_bytes(&self.offsets.bytes)
         file.bytes.move()
     }
 }
@@ -188,7 +188,7 @@ local fn end_at(file: &mut File, start: usize) {
     let len = file.len() - start
     assert(len % 4 == 0)
     assert(len <= RECORD_LEN_MAX + 2)
-    put_u16_at(file.bytes.as_mut_slice(), start, len - 2)
+    put_u16_at(&mut file.bytes, start, len - 2)
 }
 
 /// As much of a name as a record of `head_len` bytes before it has room for.
@@ -199,6 +199,6 @@ local fn name_of_record(name: &[u8], head_len: usize) -> &[u8] {
 test "a name is cut to what a record holds" fn(heap: Heap) {
     let name = Vec.filled(heap, RECORD_LEN_MAX, 120_u8)
     // Its length, its kind and its end are beside what stands before the name.
-    assert(name_of_record(name.as_slice(), 37).len() == RECORD_LEN_MAX - 37 - 8)
+    assert(name_of_record(&name, 37).len() == RECORD_LEN_MAX - 37 - 8)
     assert(name_of_record("main.main".as_bytes(), 37).len() == 9)
 }

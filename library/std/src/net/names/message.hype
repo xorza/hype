@@ -275,7 +275,7 @@ test "an answer gives the addresses of its question alone" fn(heap: Heap) {
         let second = [0xc0_u8, 12, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 192, 0, 2, 2]
         let good = answer_of(heap, sent, (high: 0x81, low: 0x80), &[&alias, &first, &second])
         mut ips = Addresses.new()
-        assert(read_answer(good.as_slice(), &asked, &mut ips) == Reply.Given)
+        assert(read_answer(&good, &asked, &mut ips) == Reply.Given)
         assert(ips.as_slice() == &[Ip.V4([192, 0, 2, 1]), Ip.V4([192, 0, 2, 2])])
 
         // Every start of it that has the question is broken, and none is read past its end or gives a part.
@@ -299,7 +299,7 @@ test "an answer gives the addresses of its question alone" fn(heap: Heap) {
         ] {
             mut answer = answer_of(heap, sent, (high: *high, low: *low), &[])
             answer[11] = *more
-            assert(read_answer(answer.as_slice(), &asked, &mut ips) == *reply)
+            assert(read_answer(&answer, &asked, &mut ips) == *reply)
             assert(ips.as_slice().len() == 2)
         }
         // One that does not understand may leave the question out.
@@ -308,25 +308,25 @@ test "an answer gives the addresses of its question alone" fn(heap: Heap) {
         assert(read_answer(&bare[..11], &asked, &mut ips) == Reply.Other)
         // Of another number, and of another name.
         let other = Question.new(heap, 8, "ab.c", Record.V4, *has_size)
-        assert(read_answer(good.as_slice(), &other, &mut ips) == Reply.Other)
+        assert(read_answer(&good, &other, &mut ips) == Reply.Other)
         assert(read_answer(&bare, &other, &mut ips) == Reply.Other)
         let other = Question.new(heap, 7, "ab.d", Record.V4, *has_size)
-        assert(read_answer(good.as_slice(), &other, &mut ips) == Reply.Other)
+        assert(read_answer(&good, &other, &mut ips) == Reply.Other)
         let same = Question.new(heap, 7, "AB.c", Record.V4, *has_size)
-        assert(read_answer(good.as_slice(), &same, &mut ips) == Reply.Given)
+        assert(read_answer(&good, &same, &mut ips) == Reply.Given)
         assert(ips.as_slice().len() == 4)
     }
 }
 
 test "of many addresses the first are kept" fn(heap: Heap) {
     let asked = Question.new(heap, 7, "a", Record.V4, true)
-    mut answer = answer_of(heap, asked.bytes.as_slice(), (high: 0x81, low: 0x80), &[])
+    mut answer = answer_of(heap, &asked.bytes, (high: 0x81, low: 0x80), &[])
     answer[7] = 40
     for nth in 0..40_u8 {
         answer.push_all(&[0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 192, 0, 2, nth])
     }
     mut ips = Addresses.new()
-    assert(read_answer(answer.as_slice(), &asked, &mut ips) == Reply.Given)
+    assert(read_answer(&answer, &asked, &mut ips) == Reply.Given)
     assert(ips.as_slice().len() == 16)
     for nth in 0..16_u8 {
         assert(ips.as_slice()[usize.from(nth)] == Ip.V4([192, 0, 2, nth]))
@@ -340,8 +340,8 @@ test "an address of this machine is told as one, however a server writes it" fn(
         0xc0_u8, 12, 0, 28, 0, 1, 0, 0, 0, 9, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 127,
         0, 0, 1,
     ]
-    let answer = answer_of(heap, asked.bytes.as_slice(), (high: 0x81, low: 0x80), &[&record])
+    let answer = answer_of(heap, &asked.bytes, (high: 0x81, low: 0x80), &[&record])
     mut ips = Addresses.new()
-    assert(read_answer(answer.as_slice(), &asked, &mut ips) == Reply.Given)
+    assert(read_answer(&answer, &asked, &mut ips) == Reply.Given)
     assert(ips.as_slice() == &[Ip.V4([127, 0, 0, 1])])
 }

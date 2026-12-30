@@ -52,7 +52,7 @@ comptime USED: &Str = "use shapes.{Ends, Held, Part, change, ends, seen}\n"
 /// the text, or that it is not offered.
 fn made(heap: Heap, text: &Str, title: &Str) -> String {
     let text = String.from(heap, "${USED}${text}")
-    let asked = Asked.new(heap, text.as_str(), SHAPES)
+    let asked = Asked.new(heap, &text, SHAPES)
     let errors = asked.errors(heap)
     if !errors.is_empty() {
         return errors
@@ -61,7 +61,7 @@ fn made(heap: Heap, text: &Str, title: &Str) -> String {
         return String.from(heap, "it is not offered")
     }
     let made = asked.written(heap, SHAPES, title)
-    String.from(heap, made.as_str().strip_prefix(USED) else made.as_str())
+    String.from(heap, made.as_str().strip_prefix(USED) else &made)
 }
 
 /// Those of `texts` that the refactoring `title` is offered in, or that have an error, for which nothing is offered.
@@ -69,7 +69,7 @@ fn wrongly_offered(heap: Heap, texts: &[&Str], title: &Str) -> String {
     mut wrong = String.new(heap)
     for text in texts {
         let text = String.from(heap, "${USED}${text}")
-        let asked = Asked.new(heap, text.as_str(), SHAPES)
+        let asked = Asked.new(heap, &text, SHAPES)
         wrong.append(asked.errors(heap).as_str())
         if asked.offered(heap).as_str().contains(title) {
             wrong.append(text.as_str())
@@ -1382,7 +1382,7 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         ),
     ] {
         let text = String.from(heap, "comptime ON = true\ncomptime OFF = false\n${*text}")
-        assert(wrongly_offered(heap, &[text.as_str()], *title).as_str() == "")
+        assert(wrongly_offered(heap, &[&text], *title).as_str() == "")
     }
     // It would take several lines in a text.
     assert(

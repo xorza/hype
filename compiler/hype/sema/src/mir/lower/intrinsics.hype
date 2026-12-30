@@ -73,7 +73,7 @@ local fn lower_intrinsic(
             &mut program.types,
             &mut program.symbols,
             ty,
-            files.as_slice(),
+            &files,
         )
         let data = data_place(lowerer, Rvalue.Lend(files), ty, lowerer.hir.tables.nodes[call])
         return Rvalue.Use(Operand.Copy(data))

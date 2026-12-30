@@ -85,11 +85,11 @@ local fn program_stream(
     file.put_u16(IMAGE_FILE_MACHINE_AMD64)
     file.put_u32(0)
     assert(file.len() == 64)
-    file.put_bytes(modules.bytes.as_slice())
-    file.put_bytes(contributions.bytes.as_slice())
-    file.put_bytes(sections.bytes.as_slice())
-    file.put_bytes(files.bytes.as_slice())
-    file.put_bytes(changed.file.bytes.as_slice())
+    file.put_bytes(&modules.bytes)
+    file.put_bytes(&contributions.bytes)
+    file.put_bytes(&sections.bytes)
+    file.put_bytes(&files.bytes)
+    file.put_bytes(&changed.file.bytes)
     for nth in 0..DATA_STREAM_COUNT {
         file.put_u16(if nth == SECTION_HEADERS_DATA { SECTION_HEADERS } else { NO_STREAM })
     }

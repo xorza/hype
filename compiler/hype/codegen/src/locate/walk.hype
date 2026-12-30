@@ -185,7 +185,7 @@ impl Walking {
         let known = self.known
         let spot = known.spots.blocks[id.index()]
         self.by.moved.clear()
-        self.by.moved.push_all(self.by.stale.as_slice())
+        self.by.moved.push_all(&self.by.stale)
         for value in &self.by.stale {
             self.by.is_stale[value.index()] = false
         }
@@ -202,7 +202,7 @@ impl Walking {
         } else if preds[0].index() + 1 != id.index() {
             self.by.regs = self.by.ways[id.index()]
         }
-        for held in items_of(known.plan.held.as_slice(), known.plan.starts[id.index()]) {
+        for held in items_of(&known.plan.held, known.plan.starts[id.index()]) {
             self.by.regs.hold(held.reg, held.value)
         }
         for reg in self.by.regs.occupied.iter() {

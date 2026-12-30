@@ -344,7 +344,7 @@ pub fn folder(package: &Option<String>) -> &Str {
 
 pub fn text(given: &Option<String>) -> Option<&Str> {
     match given {
-        Some(text) => Some(text.as_str()),
+        Some(text) => Some(text),
         None => None,
     }
 }
@@ -353,7 +353,7 @@ pub fn texts(heap: Heap, given: &[String]) -> Vec<&Str> {
     mut texts = Vec<&Str>.new(heap)
     texts.reserve(given.len())
     for text in given {
-        texts.push(text.as_str())
+        texts.push(text)
     }
     texts.move()
 }

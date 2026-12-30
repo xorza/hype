@@ -124,7 +124,7 @@ impl Searcher {
             for part in &self.later {
                 self.are_parts[part.index()] = true
             }
-            function.forget_after(id, self.later.as_slice())
+            function.forget_after(id, &self.later)
             is_any = true
         }
         if is_any {

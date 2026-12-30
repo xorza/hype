@@ -38,7 +38,7 @@ pub fn load_native_certs{Fs}(heap: Heap, files: &[&Str], dirs: &[&Str]) -> Certi
         }
     }
 
-    out.certs.as_mut_slice().sort_by(|a, b| a.as_slice().cmp(b.as_slice()))
+    out.certs.as_mut_slice().sort_by(|a, b| a.as_slice().cmp(b))
     mut certs = Vec<Vec<u8>>.new(heap)
     for cert in out.certs.move() {
         if !(certs.last() is Some(last) && last.as_slice() == cert.as_slice()) {
@@ -63,9 +63,9 @@ fn load_pem_certs_from_dir{Fs}(heap: Heap, dir: &Str, out: &mut CertificateResul
             out.failed(IoError.NotUtf8)
             continue
         }
-        let path = join(heap, dir, name.as_str())
+        let path = join(heap, dir, &name)
         // `openssl rehash` used to create this directory uses symlinks, and what is at the path is what they lead to.
-        let info = Fs.info(path.as_str()) catch error {
+        let info = Fs.info(&path) catch error {
             // A dangling symlink is no error.
             if error != IoError.NotFound {
                 out.failed(error)
@@ -75,9 +75,9 @@ fn load_pem_certs_from_dir{Fs}(heap: Heap, dir: &Str, out: &mut CertificateResul
         if info.kind != FileKind.File {
             continue
         }
-        for cert in load_pem_certs(heap, path.as_str(), out) {
+        for cert in load_pem_certs(heap, &path, out) {
             // A folder has certificates of this machine too, as that which `ssl-cert` of Debian makes for a server.
-            if is_authority(cert.as_slice()) {
+            if is_authority(&cert) {
                 out.certs.push(cert.move())
             }
         }
@@ -91,7 +91,7 @@ fn load_pem_certs{Fs}(heap: Heap, path: &Str, out: &mut CertificateResult) -> Ve
         out.failed(error)
         return certs
     }
-    for section in SliceIter.new(heap, text.as_slice()) {
+    for section in SliceIter.new(heap, &text) {
         if section.move() is Ok(section) && section.kind == SectionKind.Certificate {
             certs.push(section.der.move())
         }
@@ -143,23 +143,20 @@ test "each certificate of a file and of folders is found once" fn{Fs}(
     let someone = Party.new(heap, "someone", 3)
     let silent = certificate(heap, &someone, &someone, Params.new(&[]))
     let is_none = extension(heap, 19, &[])
-    let no_authority = certificate(heap, &someone, &someone, Params.new(&[is_none.as_slice()]))
+    let no_authority = certificate(heap, &someone, &someone, Params.new(&[&is_none]))
 
     let _ = Fs.remove_all(heap, "build/tls-native-certs")
     Fs.make_folders("build/tls-native-certs/dir/inner")?
     let bundle = "build/tls-native-certs/bundle.crt"
-    write(
-        bundle,
-        &[pem(heap, one.as_slice()).as_str(), "text", pem(heap, two.as_slice()).as_str()],
-    )?
-    write("build/tls-native-certs/dir/71f3bb26.0", &[pem(heap, two.as_slice()).as_str()])?
+    write(bundle, &[&pem(heap, &one), "text", &pem(heap, &two)])?
+    write("build/tls-native-certs/dir/71f3bb26.0", &[&pem(heap, &two)])?
     write(
         "build/tls-native-certs/dir/broken.pem",
         &["-----BEGIN CERTIFICATE-----\n!!!\n-----END CERTIFICATE-----\n"],
     )?
     write(
         "build/tls-native-certs/dir/ssl-cert-snakeoil.pem",
-        &[pem(heap, silent.as_slice()).as_str(), pem(heap, no_authority.as_slice()).as_str()],
+        &[&pem(heap, &silent), &pem(heap, &no_authority)],
     )?
     let none = "build/tls-native-certs/none"
     let dir = "build/tls-native-certs/dir"

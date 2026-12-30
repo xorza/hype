@@ -179,9 +179,9 @@ test "a path goes to a system with a 0 after it" fn(heap: Heap) {
     while path.len() < max {
         path.append("a")
     }
-    let raw = RawAddress.at_path(path.as_str()) else { panic("it has room") }
+    let raw = RawAddress.at_path(&path) else { panic("it has room") }
     assert(raw.byte(max + 1) == 97)
     assert(raw.byte(max + 2) == 0)
     path.append("a")
-    assert(RawAddress.at_path(path.as_str()) is None)
+    assert(RawAddress.at_path(&path) is None)
 }

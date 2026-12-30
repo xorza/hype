@@ -78,7 +78,7 @@ impl ReadPackages {
             .checked(heap, graph, bodies, known, hir.move(), made)
         mut report = String.new(heap)
         let error_count = session.report(page{Terminal}(), &mut report)
-        tell{Out}(report.as_str())
+        tell{Out}(&report)
         if error_count > 0 {
             return None
         }
@@ -105,7 +105,7 @@ impl ReadPackages {
         for warning in &grant_warnings(&session.program) {
             warning.render(session.program.sources.files(), page{Terminal}(), &mut told)
         }
-        tell{Out}(told.as_str())
+        tell{Out}(&told)
     }
 
     /// Checks the packages, as [`check`](Self.check) does, whatever is wrong with them.
@@ -163,7 +163,7 @@ impl CheckedPackages {
             Err(error) => {
                 mut told = String.new(heap)
                 error.render(heap, program, page{Terminal}(), &mut told)
-                tell{Out}(told.as_str())
+                tell{Out}(&told)
                 None
             },
         }

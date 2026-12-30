@@ -85,7 +85,7 @@ impl CodeLengths {
                 }
             }
             self.last.clear()
-            self.last.push_all(self.counts.as_slice())
+            self.last.push_all(&self.counts)
         }
         // Of the last level the first `2 * n - 2` are taken, and of each before it both that each pair is of.
         mut taken = 2 * self.used.len() - 2

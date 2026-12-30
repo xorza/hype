@@ -252,7 +252,7 @@ impl BodyBuilder {
         self.projection.clear()
         self.projection.push_all(&self.projections[of.projection])
         self.projection.push(step)
-        Place(local: of.local, projection: self.projections.intern(self.projection.as_slice()))
+        Place(local: of.local, projection: self.projections.intern(&self.projection))
     }
 
     /// The body, without the blocks nothing reaches, and its reads in the order of their points.
@@ -290,8 +290,8 @@ impl BodyBuilder {
                 let End(statement: end, reads_end:, terminator:, node:) = block.ended()
                 let run = Run.new(block.start, end)
                 let start = statements.len()
-                statements.push_all(items_of(self.statements.as_slice(), run))
-                nodes.push_all(items_of(self.nodes.as_slice(), run))
+                statements.push_all(items_of(&self.statements, run))
+                nodes.push_all(items_of(&self.nodes, run))
                 for read in &self.reads[block.reads_start..reads_end] {
                     assert(read.at.block == *id)
                     let at = Point(
@@ -301,7 +301,7 @@ impl BodyBuilder {
                     reads.push(Read(at:, place: read.place, node: read.node))
                 }
                 let terminator = terminator.renumbered(
-                    numbers.as_slice(),
+                    &numbers,
                     &self.cases,
                     &mut cases,
                     &mut case_list,

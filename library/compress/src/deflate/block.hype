@@ -236,8 +236,8 @@ impl Block {
         distances: &Array<u8, 30>,
     ) -> (codes: Codes<19>, bits: u64) {
         mut lens = Array<u8, 316>.filled(0)
-        let symbol_count = count_of(symbols.as_slice(), 257)
-        let distance_count = count_of(distances.as_slice(), 1)
+        let symbol_count = count_of(symbols, 257)
+        let distance_count = count_of(distances, 1)
         let count = symbol_count + distance_count
         lens.as_mut_slice()[..symbol_count].copy_from(&symbols.as_slice()[..symbol_count])
         lens.as_mut_slice()[symbol_count..count].copy_from(&distances.as_slice()[..distance_count])
@@ -292,8 +292,8 @@ impl Block {
         codes: &Codes<19>,
     ) {
         let count = lens_count(&codes.lens)
-        writer.put(u64.from(count_of(symbols.as_slice(), 257) - 257), 5)
-        writer.put(u64.from(count_of(distances.as_slice(), 1) - 1), 5)
+        writer.put(u64.from(count_of(symbols, 257) - 257), 5)
+        writer.put(u64.from(count_of(distances, 1) - 1), 5)
         writer.put(u64.from(count - 4), 4)
         for nth in 0..count {
             writer.put(u64.from(codes.lens[usize.from(LENS_ORDER[nth])]), 3)

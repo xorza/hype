@@ -162,7 +162,7 @@ pub fn outer_generic_count(program: &Program, def: DefId) -> usize {
 /// How many generic parameters of a definition a program writes arguments for: those that
 /// stand for the implementations of its effects follow.
 pub fn written_generic_count(program: &Program, def: DefId) -> usize {
-    let params = items_of(program.defs.generic_params.as_slice(), program.defs.generics[def])
+    let params = items_of(&program.defs.generic_params, program.defs.generics[def])
     mut count = params.len()
     while count > 0 && params[count - 1].origin == ParamOrigin.Effect {
         count -= 1

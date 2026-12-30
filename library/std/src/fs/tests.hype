@@ -166,10 +166,10 @@ test "each thing is moved to where each stands" fn{Fs}(heap: Heap) -> Result<(),
                     .File => write_text(*at, "")?,
                     .Folder => Fs.make_folder(*at)?,
                     .LinkToNothing => {
-                        let none = path.join(heap, kept.as_str(), "none")
-                        unsafe { folders.make_folder_link(*at, none.as_str()) }?
+                        let none = path.join(heap, &kept, "none")
+                        unsafe { folders.make_folder_link(*at, &none) }?
                     },
-                    .LinkToFolder => unsafe { folders.make_folder_link(*at, kept.as_str()) }?,
+                    .LinkToFolder => unsafe { folders.make_folder_link(*at, &kept) }?,
                 }
             }
             let is_taken = *there == There.Folder ||
@@ -236,7 +236,7 @@ test "what is taken away is never outside of the tree" fn{Clock, Fs, Threads}(
     while Clock.now() < end {
         Fs.make_folders("build/fs-swap/tree/a")?
         write_text("build/fs-swap/tree/a/kept", "")?
-        unsafe { folders.make_folder_link("build/fs-swap/link", real.as_str()) }?
+        unsafe { folders.make_folder_link("build/fs-swap/link", &real) }?
         Threads.join(
             || {
                 for _ in 0..8_u8 {
@@ -252,7 +252,7 @@ test "what is taken away is never outside of the tree" fn{Clock, Fs, Threads}(
             .drop()
         assert(Fs.info("build/fs-swap/outside/kept") is Ok(_))
         for left in &["tree", "folder", "link"] {
-            let gone = Fs.remove_all(heap, path.join(heap, "build/fs-swap", *left).as_str())
+            let gone = Fs.remove_all(heap, &path.join(heap, "build/fs-swap", *left))
             assert(gone == Ok(()) || gone == Err(IoError.NotFound))
         }
     }
@@ -266,7 +266,7 @@ test "a link goes, and what it leads to stays" fn{Fs}(heap: Heap) -> Result<(), 
     write_text("build/fs-link/outside/kept", "1")?
     let real = Fs.real_path(heap, "build/fs-link/outside")?
     for at in &["build/fs-link/tree/link", "build/fs-link/tree/a/link", "build/fs-link/alone"] {
-        unsafe { folders.make_folder_link(*at, real.as_str()) }?
+        unsafe { folders.make_folder_link(*at, &real) }?
     }
     Fs.remove_all(heap, "build/fs-link/tree")?
     assert(Fs.info("build/fs-link/tree") == Err(IoError.NotFound))
@@ -287,7 +287,7 @@ test "a folder tells what each thing in it is" fn{Fs}(heap: Heap) -> Result<(), 
     write_text("build/fs-names-of/é", "")?
     let real = Fs.real_path(heap, "build/fs-names-of/folder")?
     unsafe {
-        folders.make_folder_link("build/fs-names-of/link", real.as_str())?
+        folders.make_folder_link("build/fs-names-of/link", &real)?
         let folder = OpenFolder.open("build/fs-names-of", Links.Itself)?
         defer folder.close()
         for _ in 0..2_u8 {
@@ -297,7 +297,7 @@ test "a folder tells what each thing in it is" fn{Fs}(heap: Heap) -> Result<(), 
                 let name = Str.from_bytes(entry.name) else { panic("each name is a text") }
                 assert(entry.is_folder == (name == "folder"))
                 let at = path.join(heap, "build/fs-names-of", name)
-                assert(folder.look(&entry)? == files.look(at.as_str())?)
+                assert(folder.look(&entry)? == files.look(&at)?)
                 found += 1
             }
             assert(found == 4)
@@ -313,7 +313,7 @@ test "a link is a folder where it is to be followed" fn{Fs}(heap: Heap) -> Resul
     let real = Fs.real_path(heap, "build/fs-followed/folder")?
     let link = "build/fs-followed/link"
     unsafe {
-        folders.make_folder_link(link, real.as_str())?
+        folders.make_folder_link(link, &real)?
         assert(OpenFolder.open(link, Links.Itself) is Err(.NotAFolder))
         OpenFolder.open(link, Links.Followed)?.close()
         for links in &[Links.Followed, Links.Itself] {
@@ -336,12 +336,12 @@ test "a new file takes the place of nothing" fn{Clock, Fs}(heap: Heap) -> Result
     made.move().close()
     written?
     Fs.make_folder("build/fs-new/b")?
-    let nothing = path.join(heap, real.as_str(), "none")
-    unsafe { folders.make_folder_link("build/fs-new/c", nothing.as_str()) }?
-    let file = path.join(heap, real.as_str(), "a")
-    unsafe { folders.make_folder_link("build/fs-new/d", file.as_str()) }?
+    let nothing = path.join(heap, &real, "none")
+    unsafe { folders.make_folder_link("build/fs-new/c", &nothing) }?
+    let file = path.join(heap, &real, "a")
+    unsafe { folders.make_folder_link("build/fs-new/d", &file) }?
     for name in &["a", "b", "c", "d"] {
-        match File.open(path.join(heap, folder, *name).as_str(), OpenMode.WriteNew) {
+        match File.open(&path.join(heap, folder, *name), OpenMode.WriteNew) {
             Err(error) => assert(error == IoError.AlreadyExists),
             Ok(file) => {
                 file.move().close()
@@ -352,7 +352,7 @@ test "a new file takes the place of nothing" fn{Clock, Fs}(heap: Heap) -> Result
     let file = File.open("build/fs-new/a", OpenMode.Read)?
     defer file.move().close()
     assert(file.read_text(heap)?.as_str() == "one")
-    assert(Fs.info(nothing.as_str()) is Err(.NotFound))
+    assert(Fs.info(&nothing) is Err(.NotFound))
     Fs.remove_all(heap, folder)
 }
 
@@ -373,13 +373,13 @@ test "a link leads to what its text says from where it is" fn{Fs}(
     Fs.make_link("build/fs-links/nothing", "none")?
     for name in &["file", "inner/up", "folder/a", "folder/up"] {
         let whole = path.join(heap, "build/fs-links", *name)
-        assert(read_whole(heap, whole.as_str())?.as_str() == "text")
+        assert(read_whole(heap, &whole)?.as_str() == "text")
     }
     assert(Fs.info("build/fs-links/folder")?.kind == FileKind.Folder)
     assert(Fs.info("build/fs-links/nothing") == Err(IoError.NotFound))
     for name in &["file", "folder", "nothing", "inner", "inner/a"] {
         let whole = path.join(heap, "build/fs-links", *name)
-        assert(Fs.make_link(whole.as_str(), "inner/a") == Err(IoError.AlreadyExists))
+        assert(Fs.make_link(&whole, "inner/a") == Err(IoError.AlreadyExists))
     }
     assert(Fs.make_link("build/fs-links/none/a", "a") == Err(IoError.NotFound))
     assert(Fs.make_link("build/fs-links/empty", "") == Err(IoError.NotFound))
@@ -435,12 +435,12 @@ test "what may be taken away of a tree goes, whatever stays" fn{Fs}(
     make_empty(heap, "build/fs-stays")?
     for folder in &["a", "b/c", "b/shut/in", "b/z", "d/shut", "e"] {
         let folder = String.from(heap, "build/fs-stays/${*folder}")
-        Fs.make_folders(folder.as_str())?
-        write_text(String.from(heap, "${folder}/file").as_str(), "")?
+        Fs.make_folders(&folder)?
+        write_text(&String.from(heap, "${folder}/file"), "")?
     }
     // Some of them come before the folder there, whatever the order is.
     for nth in 0..9_u32 {
-        write_text(String.from(heap, "build/fs-stays/b/shut/${nth}").as_str(), "")?
+        write_text(&String.from(heap, "build/fs-stays/b/shut/${nth}"), "")?
     }
     for folder in &kept {
         unsafe { files.set_mode_of(*folder, 0o500) }
@@ -467,15 +467,15 @@ test "a wide and a deep tree is taken away" fn{Fs}(heap: Heap) -> Result<(), IoE
     Fs.make_folder("build/fs-tree/wide")?
     for nth in 0..300_u32 {
         let path = String.from(heap, "build/fs-tree/wide/a-name-of-thirty-bytes-${1000 + nth}")
-        write_text(path.as_str(), "")?
+        write_text(&path, "")?
     }
     mut folder = String.from(heap, "build/fs-tree")
     for _ in 0..40_u32 {
         folder.append("/deep")
-        Fs.make_folder(folder.as_str())?
-        Fs.make_folder(String.from(heap, "${folder}/beside").as_str())?
-        write_text(String.from(heap, "${folder}/a").as_str(), "")?
-        write_text(String.from(heap, "${folder}/z").as_str(), "")?
+        Fs.make_folder(&folder)?
+        Fs.make_folder(&String.from(heap, "${folder}/beside"))?
+        write_text(&String.from(heap, "${folder}/a"), "")?
+        write_text(&String.from(heap, "${folder}/z"), "")?
     }
     Fs.remove_all(heap, "build/fs-tree")?
     assert(Fs.info("build/fs-tree") == Err(IoError.NotFound))
@@ -490,7 +490,7 @@ test "a tree deeper than a path is long is taken away" fn{Fs}(heap: Heap) -> Res
     let into = String.from(heap, "build/fs-deep/next/${FIFTY}${FIFTY}${FIFTY}${FIFTY}")
     for _ in 0..100_u32 {
         Fs.make_folder("build/fs-deep/next")?
-        Fs.rename("build/fs-deep/tree", into.as_str())?
+        Fs.rename("build/fs-deep/tree", &into)?
         Fs.rename("build/fs-deep/next", "build/fs-deep/tree")?
     }
     Fs.remove_all(heap, "build/fs-deep")?
@@ -502,7 +502,7 @@ test "a tree deeper than a path is long is taken away" fn{Fs}(heap: Heap) -> Res
 test "a long path is as any other" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     make_empty(heap, "build/fs-far")?
     let real = Fs.real_path(heap, "build/fs-far")?
-    for start in &["build/fs-far", real.as_str()] {
+    for start in &["build/fs-far", &real] {
         mut folder = String.from(heap, *start)
         for _ in 0..6_u8 {
             folder.append("/${FIFTY}")
@@ -511,19 +511,19 @@ test "a long path is as any other" fn{Fs}(heap: Heap) -> Result<(), IoError> {
         Fs.make_folders(folder)?
         assert(Fs.make_folder(folder) == Err(IoError.AlreadyExists))
         let file = String.from(heap, "${folder}/a")
-        write_text(file.as_str(), "1")?
-        assert(Fs.info(file.as_str())?.size == 1)
-        assert(Fs.remove_folder(file.as_str()) == Err(IoError.NotAFolder))
+        write_text(&file, "1")?
+        assert(Fs.info(&file)?.size == 1)
+        assert(Fs.remove_folder(&file) == Err(IoError.NotAFolder))
         let below = String.from(heap, "${file}/b")
-        assert(write_text(below.as_str(), "") == Err(IoError.NotAFolder))
+        assert(write_text(&below, "") == Err(IoError.NotAFolder))
         let inner = String.from(heap, "${folder}/${FIFTY}")
-        Fs.make_folder(inner.as_str())?
+        Fs.make_folder(&inner)?
         let other = String.from(heap, "${folder}/${FIFTY}/../b")
-        Fs.rename(file.as_str(), other.as_str())?
-        assert(read_whole(heap, other.as_str())?.as_str() == "1")
+        Fs.rename(&file, &other)?
+        assert(read_whole(heap, &other)?.as_str() == "1")
         let ends = [String.new(heap), String.from(heap, "/"), String.from(heap, "/${FIFTY}/..")]
         for end in &ends {
-            let names = names_in(heap, String.from(heap, "${folder}${end}").as_str())?
+            let names = names_in(heap, &String.from(heap, "${folder}${end}"))?
             assert(names.len() == 2)
             assert(names[0].as_str() == FIFTY)
             assert(names[1].as_str() == "b")

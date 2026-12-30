@@ -107,7 +107,7 @@ export fn offered(
 ) -> Vec<Offered> {
     let Around(steps:, fields:) = around(heap, tokens, text, word) else { return Vec.new(heap) }
     mut offers = Offers(heap:, taken: fields.move(), all: Vec.new(heap))
-    let cursor = Cursor(steps: steps.as_slice())
+    let cursor = Cursor(steps: &steps)
     match file {
         .Package => Package.offer_fields(cursor, &mut offers),
         .Workspace => Workspace.offer_fields(cursor, &mut offers),

@@ -88,7 +88,7 @@ pub fn write_call(heap: Heap, out: &mut Vec<u8>, serial: u32, method: &Method, b
     }
     writer.end(fields)
     writer.align(8)
-    out.push_all(writer.bytes.as_slice())
+    out.push_all(&writer.bytes)
     out.push_all(body)
 }
 
@@ -169,7 +169,7 @@ test "a call is written as the specification has it" fn(heap: Heap) {
     let method = Method(of: "a.b", path: "/", interface: "c.d", name: "Do", takes: "u")
     mut body = Writer.new(heap)
     body.number(9)
-    write_call(heap, &mut out, 258, &method, body.bytes.as_slice())
+    write_call(heap, &mut out, 258, &method, &body.bytes)
     let parts = [
         // The length of the body, the number, and the length of the fields.
         "l<1><0><1><4><0><0><0><2><1><0><0>G<0><0><0>",
@@ -180,18 +180,18 @@ test "a call is written as the specification has it" fn(heap: Heap) {
         "<8><1>g<0><1>u<0><0>",
         "<9><0><0><0>",
     ]
-    let shown = shown(heap, out.as_slice())
+    let shown = shown(heap, &out)
     mut left = shown.as_str()
     for part in &parts {
         left = left.strip_prefix(*part) else { panic("${left}") }
     }
     assert(left == "")
-    assert(len_of(out.as_slice()) is Ok(Some(len)) && len == out.len())
+    assert(len_of(&out) is Ok(Some(len)) && len == out.len())
     assert(len_of(&out.as_slice()[..15]) is Ok(None))
     // It is as whole as what comes, which has other kinds.
-    assert(read(out.as_slice()) is Ok(.Other))
+    assert(read(&out) is Ok(.Other))
     out[1] = SIGNAL
-    let signal = read(out.as_slice())
+    let signal = read(&out)
     assert(signal is Ok(.Signal(path: "/", interface: "c.d", name: "Do", ..)))
     if signal is Ok(.Signal(body:, ..)) {
         assert(body.read("s") is None)
@@ -203,8 +203,8 @@ test "a message that does not hold together is told" fn(heap: Heap) {
     let start = [108_u8, REPLY, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0]
     mut good = Vec<u8>.from_slice(heap, &start)
     good.push_all(&[8, 0, 0, 0, REPLY_SERIAL, 1, 117, 0, 3, 0, 0, 0])
-    assert(len_of(good.as_slice()) is Ok(Some(24)))
-    assert(read(good.as_slice()) is Ok(.Reply(to: 3, ..)))
+    assert(len_of(&good) is Ok(Some(24)))
+    assert(read(&good) is Ok(.Reply(to: 3, ..)))
     // What it is of, each with another byte in one place.
     for (at:, value:) in &[
         // One that answers to no call, a list of fields longer than it has, and a type that is none.
@@ -225,7 +225,7 @@ test "a message that does not hold together is told" fn(heap: Heap) {
     ] {
         let kept = good[*at]
         good[*at] = *value
-        assert(len_of(good.as_slice()) is Err(_))
+        assert(len_of(&good) is Err(_))
         good[*at] = kept
     }
 }

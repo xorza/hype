@@ -35,9 +35,9 @@ test "a name is cut between two characters" fn(heap: Heap) {
     }
     // 512 of two bytes fit, and the zero is no part of them.
     let whole = String.from(heap, "${name}\0")
-    assert(name_of(heap, name.as_str()) == whole)
+    assert(name_of(heap, &name) == whole)
     let longer = String.from(heap, "a${name}")
-    let sent = name_of(heap, longer.as_str())
+    let sent = name_of(heap, &longer)
     // The one byte before them leaves room for 511.
     assert(sent.len() == 1 + 511 * 2 + 1)
     assert(sent.as_str().as_bytes()[..1023] == longer.as_str().as_bytes()[..1023])

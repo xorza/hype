@@ -28,9 +28,7 @@ pub fn add_core(program: &mut Program) {
     while files[at].strip_prefix("core/") is Some(path) {
         let names = path["src/".len()..path.len() - ".hype".len()].split('/').collect(heap)
         let path = String.from(heap, "/core/${path}")
-        program
-            .add_module(core, names.as_slice(), file_of(heap, path.as_str(), files[at + 1]))
-            .drop()
+        program.add_module(core, &names, file_of(heap, &path, files[at + 1])).drop()
         at += 2
     }
 }

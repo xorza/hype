@@ -40,7 +40,7 @@ impl Show for Hex {
 export fn read(heap: Heap, text: &Str) -> Result<Vec<u8>, TextError> {
     // Of an odd one the last digit has no byte, and the text is told to end too early.
     mut bytes = Vec.filled(heap, text.len() / 2 + text.len() % 2, 0_u8)
-    read_into(text, bytes.as_mut_slice())?
+    read_into(text, &mut bytes)?
     Ok(bytes.move())
 }
 
@@ -130,8 +130,8 @@ test "a text longer than a piece is whole" fn(heap: Heap) {
             bytes.push(byte)
             one_by_one.append("${byte >> 4:x}${byte & 0xf:x}")
         }
-        let text = String.from(heap, of(bytes.as_slice()))
+        let text = String.from(heap, of(&bytes))
         assert(text.as_str() == one_by_one.as_str())
-        assert(read(heap, text.as_str()) == Ok(bytes.move()))
+        assert(read(heap, &text) == Ok(bytes.move()))
     }
 }

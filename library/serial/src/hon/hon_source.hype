@@ -196,7 +196,7 @@ impl HonSource {
             let kind = ReadErrorKind.WrongKind(Kind.WholeNumber)
             fail ReadError.new(self.cursor.heap, kind, written.at)
         }
-        let magnitude = parse_digits(self.plain.as_str(), written.base) catch _ {
+        let magnitude = parse_digits(&self.plain, written.base) catch _ {
             fail self.past_range(written)
         }
         Ok((written:, magnitude:))
@@ -358,7 +358,7 @@ impl Source for HonSource {
             return Ok(value)
         }
         let written = self.decimal()?
-        let value = f32.parse(self.plain.as_str()) catch _ { fail self.past_range(written) }
+        let value = f32.parse(&self.plain) catch _ { fail self.past_range(written) }
         Ok(if written.is_negative { -value } else { value })
     }
 
@@ -367,7 +367,7 @@ impl Source for HonSource {
             return Ok(f64.from(value))
         }
         let written = self.decimal()?
-        let value = f64.parse(self.plain.as_str()) catch _ { fail self.past_range(written) }
+        let value = f64.parse(&self.plain) catch _ { fail self.past_range(written) }
         Ok(if written.is_negative { -value } else { value })
     }
 

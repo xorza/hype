@@ -44,7 +44,7 @@ pub fn stated_by_dyn(program: &mut Program, dyn_ty: DynTy) -> Stated {
             .Value(_) => panic("an associated type is a type"),
         })
     }
-    stated_types(program, dyn_ty.stated, tys.as_slice())
+    stated_types(program, dyn_ty.stated, &tys)
 }
 
 /// Each type that `asked` states, with what the type that it asks its trait of has, where the bounds

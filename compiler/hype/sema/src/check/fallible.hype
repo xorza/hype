@@ -8,7 +8,7 @@ use check.{Checker, pattern}
 use check.captures.is_in_own_closure
 use check.construct.{has_fields, positional_field}
 use check.expect.{Expect, FieldsOf, Reach, Use}
-use check.fit.{Unify, adapted, allowed, could_be, given, known, unify}
+use check.fit.{Unify, adapted, allowed, could_be, given, known, unify, viewed}
 use check.generic_args.forget_ty
 use check.overload.{lang_call, lang_method}
 use check.pattern.{push_pat, push_variant}
@@ -111,7 +111,7 @@ local fn unwrapped(
     }
     let given = checker.ty(lent)
     // What it would be wrapped as states nothing.
-    if !could_be(checker, given, held) {
+    if !could_be(checker, given, held) && viewed(checker, lent, held) is None {
         adapted(checker, lent, held)?.drop()
     }
     let is_place = checker.body.hir.exprs[expr] is .Move(_) ||

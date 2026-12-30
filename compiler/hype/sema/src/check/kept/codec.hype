@@ -107,7 +107,7 @@ impl BodyWriter {
             let is_shared = replace(&mut self.is_shared, true)
             write(self, self.program)
             let row = replace(&mut self.bytes, around.move())
-            let nth = self.of.push_row(named, row.as_slice(), self.is_shared)
+            let nth = self.of.push_row(named, &row, self.is_shared)
             FoundRow(nth:, is_shared: replace(&mut self.is_shared, is_shared))
         }
         self.is_shared = self.is_shared && found.is_shared
@@ -492,7 +492,7 @@ impl Kept for Id<[TyId]> {
     fn read(from: &mut BodyReader) -> Id<[TyId]> {
         from.row(|from| {
             let items: Vec<TyId> = from.list()
-            from.program.types.lists.intern(items.as_slice())
+            from.program.types.lists.intern(&items)
         })
     }
 }
@@ -506,7 +506,7 @@ impl Kept for Id<[TupleField]> {
     fn read(from: &mut BodyReader) -> Id<[TupleField]> {
         from.row(|from| {
             let items: Vec<TupleField> = from.list()
-            from.program.types.tuples.intern(items.as_slice())
+            from.program.types.tuples.intern(&items)
         })
     }
 }
@@ -520,7 +520,7 @@ impl Kept for Id<[Arg]> {
     fn read(from: &mut BodyReader) -> Id<[Arg]> {
         from.row(|from| {
             let items: Vec<Arg> = from.list()
-            from.program.types.args.intern(items.as_slice())
+            from.program.types.args.intern(&items)
         })
     }
 }
@@ -535,7 +535,7 @@ impl Kept for Id<[DefId]> {
     fn read(from: &mut BodyReader) -> Id<[DefId]> {
         from.row(|from| {
             let items: Vec<DefId> = from.list()
-            from.program.types.items.intern(items.as_slice())
+            from.program.types.items.intern(&items)
         })
     }
 }
@@ -549,7 +549,7 @@ impl Kept for Id<[usize]> {
     fn read(from: &mut BodyReader) -> Id<[usize]> {
         from.row(|from| {
             let items: Vec<usize> = from.list()
-            from.program.types.positions.intern(items.as_slice())
+            from.program.types.positions.intern(&items)
         })
     }
 }
@@ -563,7 +563,7 @@ impl Kept for Id<[UsedEffect]> {
     fn read(from: &mut BodyReader) -> Id<[UsedEffect]> {
         from.row(|from| {
             let items: Vec<UsedEffect> = from.list()
-            from.program.types.effects.intern(items.as_slice())
+            from.program.types.effects.intern(&items)
         })
     }
 }
@@ -577,7 +577,7 @@ impl Kept for Id<[ResultSource]> {
     fn read(from: &mut BodyReader) -> Id<[ResultSource]> {
         from.row(|from| {
             let items: Vec<ResultSource> = from.list()
-            from.program.types.result_sources.intern(items.as_slice())
+            from.program.types.result_sources.intern(&items)
         })
     }
 }
@@ -679,7 +679,7 @@ impl<T: Kept> Kept for Table<T> {
 
 impl<T: Kept> Kept for Vec<T> {
     fn write(self: &Self, to: &mut BodyWriter) {
-        to.list(self.as_slice())
+        to.list(self)
     }
 
     fn read(from: &mut BodyReader) -> Vec<T> {
@@ -703,7 +703,7 @@ impl<T: Kept + Copy> Kept for Slices<T> {
             for _ in 0..from.number() {
                 items.push(read_one<T>(from))
             }
-            slices.push(items.as_slice()).drop()
+            slices.push(&items).drop()
         }
         slices
     }

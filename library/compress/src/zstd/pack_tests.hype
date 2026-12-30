@@ -19,12 +19,12 @@ comptime EFFORTS: Array<Effort, 3> = [Effort.Fast, Effort.Default, Effort.Best]
 /// How long it is once it is packed, and read back whole and piece by piece.
 fn kept(heap: Heap, bytes: &[u8], effort: Effort) -> usize {
     let packed = pack(heap, bytes, effort)
-    let back = unpack(heap, packed.as_slice(), bytes.len()) catch _ { panic("it is not read back") }
+    let back = unpack(heap, &packed, bytes.len()) catch _ { panic("it is not read back") }
     assert(back.as_slice() == bytes)
     mut unpacker = Unpacker.new(heap, 1 << 22)
     let parts = fed(
         heap,
-        packed.as_slice(),
+        &packed,
         10_000,
         |part, whole| Ok(taken(unpacker.step(part)?, whole)),
     ) catch _ { panic("it is not read back in parts") }
@@ -53,7 +53,7 @@ test "a file is these bytes" fn(heap: Heap) {
         (bytes: "aaaaa".as_bytes(), hex: "28b52ffd24052b00006168414513"),
     ] {
         let packed = pack(heap, *bytes, Effort.Default)
-        assert(String.from(heap, &hex.of(packed.as_slice())).as_str() == *wanted)
+        assert(String.from(heap, &hex.of(&packed)).as_str() == *wanted)
     }
 }
 
@@ -99,7 +99,7 @@ test "the number of copies takes one byte, two or three" fn(heap: Heap) {
         mut packed = Vec<u8>.from_slice(heap, &[0x28, 0xb5, 0x2f, 0xfd, 0, 7 << 3])
         BlockWriter.new(heap).write(&mut packed, bytes, &mut steps, true)
         assert(packed[6] >> 1 & 3 == 2)
-        assert(unpack(heap, packed.as_slice(), bytes.len()) is Ok(back) && back.as_slice() == bytes)
+        assert(unpack(heap, &packed, bytes.len()) is Ok(back) && back.as_slice() == bytes)
     }
 }
 
@@ -115,12 +115,12 @@ test "a copy comes from as far as the window reaches and not from one byte more"
         for nth in 0..2_usize {
             mut bytes = Vec<u8>.new(heap)
             bytes.resize(20, 0)
-            bytes.push_all(word.as_slice())
+            bytes.push_all(&word)
             bytes.resize(20 + *window + nth, 0)
-            bytes.push_all(word.as_slice())
+            bytes.push_all(&word)
             bytes.resize(bytes.len() + 20, 0)
-            let packed = pack(heap, bytes.as_slice(), *effort)
-            assert(unpack(heap, packed.as_slice(), bytes.len()) is Ok(back) && back == bytes)
+            let packed = pack(heap, &bytes, *effort)
+            assert(unpack(heap, &packed, bytes.len()) is Ok(back) && back == bytes)
             lens[nth] = packed.len()
         }
         // The word is written twice where it is one too far.
@@ -135,7 +135,7 @@ test "it is as small as what zstd makes, and smaller the more effort it takes" f
     ] {
         for nth in 0..3_usize {
             // Within two in a hundred of its size.
-            let len = kept(heap, bytes.as_slice(), EFFORTS[nth])
+            let len = kept(heap, bytes, EFFORTS[nth])
             assert(len * 100 <= lens[nth] * 102)
         }
     }

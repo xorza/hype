@@ -162,7 +162,7 @@ local fn put_list(
         scratch.bytes.clear()
         put(placed, items_of(pieces, span.pieces), size, scratch)
         file.put_uleb(scratch.len())
-        file.put_bytes(scratch.bytes.as_slice())
+        file.put_bytes(&scratch.bytes)
     }
     file.put_u8(DW_LLE_END_OF_LIST)
 }
@@ -254,7 +254,7 @@ test "a list of places is of the code from its function on once it is long" fn(h
     ]
     for (count:, expected:) in &[
         (count: 2_usize, expected: short.as_slice()),
-        (count: 3, expected: long.as_slice()),
+        (count: 3, expected: &long),
     ] {
         mut file = File.new(heap)
         mut scratch = File.new(heap)

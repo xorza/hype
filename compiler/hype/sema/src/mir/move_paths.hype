@@ -91,7 +91,7 @@ impl MovePaths {
                 }
             }
         }
-        keys.as_mut_slice().sort_by(|a, b| order(steps.as_slice(), *a, *b))
+        keys.as_mut_slice().sort_by(|a, b| order(&steps, *a, *b))
 
         mut paths = MovePaths(
             paths: Table.new(heap),
@@ -104,7 +104,7 @@ impl MovePaths {
         mut open = Vec<(path: MovePathId, depth: usize)>.new(heap)
         for nth in 0..keys.len() {
             let key = keys[nth]
-            if nth > 0 && order(steps.as_slice(), keys[nth - 1], key) == Ordering.Equal {
+            if nth > 0 && order(&steps, keys[nth - 1], key) == Ordering.Equal {
                 continue
             }
             // A place follows what it is inside of, one step further in.

@@ -147,16 +147,8 @@ local fn check_signature(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaE
         }
     }
 
-    check_params(borrowck, heap, shorts.as_slice(), &mut assumed, &of_closure, errors)
-    check_result(
-        borrowck,
-        heap,
-        shorts.as_slice(),
-        &mut assumed,
-        &of_closure,
-        reported.as_slice(),
-        errors,
-    )
+    check_params(borrowck, heap, &shorts, &mut assumed, &of_closure, errors)
+    check_result(borrowck, heap, &shorts, &mut assumed, &of_closure, &reported, errors)
 }
 
 /// The universal regions, those of one local from the inside: what outlives a region outlives those
@@ -460,11 +452,11 @@ fn assumed_of(borrowck: &Borrowck, heap: Heap) -> Assumed {
         given: signature.given,
         params: (0..mir.param_count).map(|nth| Some(value_of(Mir.param(nth)))).collect(heap),
         result: value_of(RESULT),
-        groups: groups.as_slice(),
+        groups: &groups,
         same:,
     )
     state_contract(program, &signed, &mut ContractScratch.new(heap), &mut stated)
-    Assumed.new(heap, stated.as_slice(), count)
+    Assumed.new(heap, &stated, count)
 }
 
 /// The regions of what the closure that the body is of captured.

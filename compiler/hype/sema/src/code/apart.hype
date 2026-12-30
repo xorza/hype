@@ -318,9 +318,7 @@ impl Cut {
                     )
                 },
                 .Named => if !inside.is_empty() {
-                    apart.inputs.push(
-                        self.input(*binding, inside.as_slice(), outside.as_slice(), gives_loan)?,
-                    )
+                    apart.inputs.push(self.input(*binding, inside, outside, gives_loan)?)
                 },
             }
         }

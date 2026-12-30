@@ -52,7 +52,7 @@ impl<@unsized T> ListPool<T> {
     }
 
     export fn get(self: &Self, list: IdList<T>) -> &[Id<T>] {
-        items_of(self.ids.as_slice(), list.run)
+        items_of(&self.ids, list.run)
     }
 }
 

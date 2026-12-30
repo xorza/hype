@@ -35,7 +35,7 @@ pub fn real_path{Fs}(heap: Heap, path: &Str) -> Option<String> {
         return Some(real.move())
     }
     let folder = Fs.real_path(heap, parent(path)?) catch _ { return None }
-    Some(join(heap, folder.as_str(), name(path)?))
+    Some(join(heap, &folder, name(path)?))
 }
 
 /// What the file at the real path `path` is, and the folder it is checked with: the workspace's that lists
@@ -66,7 +66,7 @@ fn package_of_module{Fs}(heap: Heap, path: &Str) -> Option<&Str> {
         let above = parent(below)?
         // One that cannot be asked about is none.
         if name(below) == Some(FOLDER) &&
-                (exists{Fs}(heap, package_files.manifest(heap, above).as_str()) catch _ { false }) {
+                (exists{Fs}(heap, &package_files.manifest(heap, above)) catch _ { false }) {
             return Some(above)
         }
         below = above
@@ -118,7 +118,7 @@ pub fn program{Clock, Env, Fs, Out, Processes, Threads}(
         // What it is about may be a file that no editor shows, or none.
         Err(error) => {
             let workspace = package_files.workspace(heap, folder)
-            let has_workspace = exists{Fs}(heap, workspace.as_str()) catch _ { false }
+            let has_workspace = exists{Fs}(heap, &workspace) catch _ { false }
             let path = if has_workspace {
                 workspace.move()
             } else {

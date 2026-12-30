@@ -53,7 +53,7 @@ impl FrameErrors {
     /// Tells `program` of each.
     pub fn report(self: &Self, program: &mut Program) {
         for ring in &self.rings {
-            let ring = program.told.keep_ring(items_of(self.steps.as_slice(), *ring))
+            let ring = program.told.keep_ring(items_of(&self.steps, *ring))
             program.report(SemaError.Instance(InstanceError.AsyncRing(ring))).drop()
         }
         for at in &self.too_large {

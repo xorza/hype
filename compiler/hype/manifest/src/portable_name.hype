@@ -138,10 +138,10 @@ test "a name and a path have so many bytes and no more" fn(heap: Heap) {
         all
     }
     let name = repeated("n", 255)
-    assert(is_portable(name.as_str()))
-    assert(!is_portable(String.from(heap, "${name}n").as_str()))
+    assert(is_portable(&name))
+    assert(!is_portable(&String.from(heap, "${name}n")))
     let path = String.from(heap, "${repeated("ab/", 341)}c")
     assert(path.len() == 1024)
-    assert(PortableNames.new(heap).add(path.as_str()))
-    assert(!PortableNames.new(heap).add(String.from(heap, "${path}c").as_str()))
+    assert(PortableNames.new(heap).add(&path))
+    assert(!PortableNames.new(heap).add(&String.from(heap, "${path}c")))
 }

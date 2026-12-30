@@ -12,12 +12,10 @@ use std.fs.Fs
 /// that it has none where it is checked.
 export fn all{Fs}(graph: &PackageGraph) -> Result<Vec<usize>, LoadError> {
     let heap = graph.heap
-    let place = graph.asked_workspace else {
-        return Ok(Vec.from_slice(heap, graph.roots.as_slice()))
-    }
+    let place = graph.asked_workspace else { return Ok(Vec.from_slice(heap, &graph.roots)) }
     mut programs = Vec<usize>.new(heap)
     for root in &graph.roots {
-        if has_program(heap, graph.nodes[*root].folder.at.as_str())? {
+        if has_program(heap, &graph.nodes[*root].folder.at)? {
             programs.push(*root)
         }
     }
@@ -57,7 +55,7 @@ export fn executable_name{Fs}(graph: &mut PackageGraph, node: usize) -> Result<S
     }
     mut members = Vec<usize>.new(heap)
     for path in graph.member_paths(place) {
-        members.push(graph.reach_from(Stated.Workspace(place), path.as_str()))
+        members.push(graph.reach_from(Stated.Workspace(place), &path))
     }
     let manifest = graph.whole_manifest(node)
     let name = manifest.executable_name()
@@ -66,7 +64,7 @@ export fn executable_name{Fs}(graph: &mut PackageGraph, node: usize) -> Result<S
         let other = graph.nodes[*member].manifest() else { continue }
         let is_shared = *member != node &&
             other.executable_name() == name &&
-            has_program(heap, graph.nodes[*member].folder.at.as_str())?
+            has_program(heap, &graph.nodes[*member].folder.at)?
         if is_shared {
             fail LoadError.SameExecutable(
                 workspace: graph.workspace_file(place),
@@ -146,9 +144,9 @@ test "a command takes the members of a workspace, and the program of one" fn{Fs}
             }
             text
         }
-        assert(shown(graph.roots.as_slice()).as_str() == *packages)
+        assert(shown(&graph.roots).as_str() == *packages)
         let found = match with Fs = &files { all(&graph) } {
-            Ok(nodes) => shown(nodes.as_slice()),
+            Ok(nodes) => shown(&nodes),
             Err(error) => told(heap, error.move()),
         }
         assert(found.as_str() == *programs)

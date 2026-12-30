@@ -424,7 +424,7 @@ test "the vectors of RFC 6979" fn{Random}(heap: Heap) {
                 "306402306d6defac9ab64dabafe36c6bf510352a4cc27001263638e5b16d9bb51d451559f918eedaf2293be5b475cc8f0188636b02302d46f3becbcc523d5f1a1256bf0c9b024d879ba9e838144c8ba6baeb4b53b47d51ab373f9845c0514eefb14024787265",
         ),
     ] {
-        let key = some(PrivateKey.from_bytes(*curve, unhex(heap, *d).as_slice()))
+        let key = some(PrivateKey.from_bytes(*curve, &unhex(heap, *d)))
         assert(hex(heap, key.as_bytes()).as_str() == *d)
         assert(hex(heap, key.public_key().as_bytes()).as_str() == *q)
         assert(key.public_key().curve() == *curve)
@@ -465,12 +465,12 @@ test "a digest is cut at the length of the order" fn{Random}(heap: Heap) {
         let read = some(PublicKey.from_bytes(*curve, key.public_key().as_bytes()))
         assert(read == *key.public_key())
         assert(read != *PrivateKey.generate(*curve).public_key())
-        let signature = key.sign(digest.as_slice())
-        assert(key.public_key().verify(digest.as_slice(), signature.as_slice()))
+        let signature = key.sign(&digest)
+        assert(key.public_key().verify(&digest, signature.as_slice()))
         assert(key.public_key().verify(&digest[..*len], signature.as_slice()))
         assert(!key.public_key().verify(&digest[..*len - 1], signature.as_slice()))
         // Two signatures of one digest have two secret numbers.
-        assert(key.sign(digest.as_slice()).as_slice() != signature.as_slice())
+        assert(key.sign(&digest).as_slice() != signature.as_slice())
     }
 }
 

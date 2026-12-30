@@ -24,13 +24,13 @@ fn main{Fs, In, Out}(heap: Heap) -> Result<(), IoError> {
         let to = words.next() else { panic("a place was to be there") }
         let bytes = read(heap, archive)?
         match operation {
-            "extract" => match extract{Fs}(heap, bytes.as_slice(), to, LIMITS) {
+            "extract" => match extract{Fs}(heap, &bytes, to, LIMITS) {
                 Ok(_) => Out.print("done"),
                 Err(why) => Out.print("${why}"),
             },
             "again" => {
                 let as_zip = words.next() else { panic("a zip was to be there") }
-                again(heap, bytes.as_slice(), to, as_zip)?
+                again(heap, &bytes, to, as_zip)?
                 Out.print("done")
             },
             _ => panic("no such operation"),
@@ -72,7 +72,7 @@ fn again{Fs}(heap: Heap, bytes: &[u8], as_tar: &Str, as_zip: &Str) -> Result<(),
     for (at: nth, item: value) in entries.iter().enumerate() {
         let entry = &value.entry
         let name = entry.name.as_str()
-        tar.add(entry, value.bytes.as_slice())
+        tar.add(entry, &value.bytes)
         if &entry.kind is .SameAs(first) {
             let place = places.get(first.as_str()) else { panic("it is the same as none") }
             let copy = Entry(
@@ -80,12 +80,12 @@ fn again{Fs}(heap: Heap, bytes: &[u8], as_tar: &Str, as_zip: &Str) -> Result<(),
                 is_program: entry.is_program,
                 modified: entry.modified,
             )
-            zip.add(&copy, entries[*place].bytes.as_slice())
+            zip.add(&copy, &entries[*place].bytes)
         } else {
             places.insert(String.from(heap, name), nth).drop()
-            zip.add(entry, value.bytes.as_slice())
+            zip.add(entry, &value.bytes)
         }
     }
-    write(as_tar, tar.move().end().as_slice())?
-    write(as_zip, zip.move().end().as_slice())
+    write(as_tar, &tar.move().end())?
+    write(as_zip, &zip.move().end())
 }

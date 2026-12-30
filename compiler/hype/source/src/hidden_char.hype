@@ -25,7 +25,7 @@ export struct Untrusted { export text: &Str }
 
 impl Untrusted {
     export fn of(text: &String) -> Untrusted {
-        Untrusted(text: text.as_str())
+        Untrusted(text:)
     }
 }
 

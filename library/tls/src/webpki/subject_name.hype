@@ -225,7 +225,7 @@ impl GeneralName {
 }
 
 test "names end after an error" {
-    mut names = NameIterator.new(Some([0x30].as_slice()))
+    mut names = NameIterator.new(Some(&[0x30]))
     assert(names.next() is Some(Err(error)) && error == Error.BadDer)
     assert(names.next() is None)
 }

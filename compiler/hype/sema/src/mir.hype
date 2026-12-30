@@ -164,7 +164,7 @@ impl Terminator {
                 }
                 Terminator.Switch(
                     value:,
-                    cases: to.push(list.as_slice()),
+                    cases: to.push(list),
                     otherwise: numbers[otherwise.index()],
                 )
             },
@@ -394,7 +394,7 @@ impl Mir {
     pub fn project(self: &mut Self, heap: Heap, place: Place, step: Projection) -> Place {
         mut projection = Vec.from_slice(heap, &self.projections[place.projection])
         projection.push(step)
-        Place(local: place.local, projection: self.projections.push(projection.as_slice()))
+        Place(local: place.local, projection: self.projections.push(&projection))
     }
 
     /// A local of the type `ty` a pass adds, whose storage is the call's, as a flag's is.
@@ -525,7 +525,7 @@ impl Mir {
             return Place.whole(place.local)
         }
         let before = Vec.from_slice(heap, &steps[..last])
-        Place(local: place.local, projection: self.projections.push(before.as_slice()))
+        Place(local: place.local, projection: self.projections.push(&before))
     }
 
     /// The operands of `value`, in the order they are written. One of a place, as
@@ -574,14 +574,14 @@ impl Mir {
         locals.copy_from(&self.locals)
         Mir(
             blocks: blocks.move(),
-            statements: Vec.from_slice(heap, self.statements.as_slice()),
-            nodes: Vec.from_slice(heap, self.nodes.as_slice()),
+            statements: Vec.from_slice(heap, &self.statements),
+            nodes: Vec.from_slice(heap, &self.nodes),
             locals: locals.move(),
             projections: self.projections.copied(heap),
             operands: self.operands.copied(heap),
             cases: self.cases.copied(heap),
             param_count: self.param_count,
-            captured: Vec.from_slice(heap, self.captured.as_slice()),
+            captured: Vec.from_slice(heap, &self.captured),
             env: self.env,
         )
     }
@@ -837,7 +837,7 @@ pub fn virtual_callee(
     mut all = Vec<TyId>.new(program.heap)
     all.push(first)
     all.push_all(&program.types.lists[params])
-    Callee.Virtual(asyncness:, params: program.types.lists.intern(all.as_slice()), ret:, slot:)
+    Callee.Virtual(asyncness:, params: program.types.lists.intern(&all), ret:, slot:)
 }
 
 test "the operands of a value are given in the order they are written" fn(heap: Heap) {

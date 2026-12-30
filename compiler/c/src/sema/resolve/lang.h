@@ -37,6 +37,8 @@ typedef enum {
     LI_ORDERING,
     LI_INDEX,
     LI_INDEX_MUT,
+    LI_VIEW,
+    LI_VIEW_MUT,
     LI_FROM,
     LI_RANGE,
     LI_RANGE_INCLUSIVE,

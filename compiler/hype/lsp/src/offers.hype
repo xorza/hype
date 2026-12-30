@@ -79,12 +79,12 @@ fn offer(
     CompletionItem(
         label: name,
         label_details: match &item.from {
-            Some(from) => Some(LabelDetails(description: from.as_str())),
+            Some(from) => Some(LabelDetails(description: from)),
             None => None,
         },
         kind: item_kind(item.kind),
         detail: (!item.detail.is_empty()).then(|| item.detail.as_str()),
-        documentation: documentation(item.docs.as_str()),
+        documentation: documentation(&item.docs),
         sort_text: String.from(heap, "${rank}${name}"),
         insert_text_format: has_cursor.then(|| SNIPPET),
         text_edit: Edit(
@@ -133,7 +133,7 @@ pub fn workspace_edit(
         let source = &program.sources.files()[change.file]
         if last != Some(change.file) {
             let uri = documents.name_of(source) else { panic("only a file of a folder is changed") }
-            let version = match documents.get(uri.as_str()) {
+            let version = match documents.get(&uri) {
                 Some(document) => document.version,
                 None => None,
             }
@@ -189,7 +189,7 @@ pub fn signature_help(heap: Heap, parameters: &Parameters) -> SignatureHelp {
         signatures: [
             SignatureInformation(
                 label: head,
-                documentation: documentation(parameters.docs.as_str()),
+                documentation: documentation(&parameters.docs),
                 parameters: all.move(),
             ),
         ],
@@ -255,7 +255,7 @@ pub fn code_action(
     data: Option<ActionData>,
 ) -> CodeAction {
     CodeAction(
-        title: action.title.as_str(),
+        title: &action.title,
         kind: action_kind(action.kind),
         is_preferred: action.is_preferred.then(|| true),
         edit: edit.move(),

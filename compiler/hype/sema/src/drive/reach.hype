@@ -428,7 +428,7 @@ impl Reach {
                         program.heap,
                         &program.types.lists[signature.params][1..],
                     )
-                    let params = program.types.lists.intern(params.as_slice())
+                    let params = program.types.lists.intern(&params)
                     let bounds = Bounds.InForce(NO_BOUNDS)
                     let params = subst_tys(program, params, args, bounds)
                     let ret = subst(program, signature.ret, args, bounds)
@@ -492,7 +492,7 @@ impl Reach {
         for (def:, args: trait_args) in trait_slots.move() {
             mut args = Vec.from_slice(program.heap, &program.types.args[trait_args])
             args[0] = Arg.Ty(ty)
-            let args = program.types.args.intern(args.as_slice())
+            let args = program.types.args.intern(&args)
             match called_of(program, def, args, caller, node) {
                 Ok(.Instance(called)) => self.slots.push(reached_by(program, called, caller, node)),
                 Ok(.Virtual(..)) => panic("a `dyn` is made of a type with a table of its own"),
@@ -504,7 +504,7 @@ impl Reach {
             self.reaches.push((instance: *instance, node:))
         }
         whole?
-        program.tables.push(table, self.slots.as_slice())
+        program.tables.push(table, &self.slots)
         for to in program.tables.upcasts(&program.types, of) {
             self.tables.push(Made(ty:, of: *to, node:))
         }

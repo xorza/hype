@@ -38,7 +38,7 @@ local fn use_run(f: &mut Formatter, run: Vec<UseLine>) {
         }
         if goes_on {
             let at = lines.len() - 1
-            lines[at].names.names.push_all(line.names.names.as_slice())
+            lines[at].names.names.push_all(&line.names.names)
         } else {
             lines.push(line.move())
             last_module = Some(module.move())

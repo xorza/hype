@@ -304,7 +304,7 @@ impl Codec for ServerNamePayload {
                 if found is Some(_) {
                     fail InvalidMessage.InvalidServerName
                 }
-                found = Some(host_name(heap, raw.bytes.as_slice()))
+                found = Some(host_name(heap, &raw.bytes))
             } else {
                 // Consume remainder of extension bytes.  Since the length of the item is
                 // unknown, we cannot tell if there is a following item.
@@ -1462,7 +1462,7 @@ impl DigitallySignedStruct {
 
     /// Get the signature.
     pub fn signature(self: &Self) -> &[u8] {
-        self.sig.bytes.as_slice()
+        &self.sig.bytes
     }
 }
 

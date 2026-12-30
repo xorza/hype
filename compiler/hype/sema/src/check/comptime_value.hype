@@ -148,7 +148,7 @@ pub fn compute(
                     return Ok(Comptime(ty:, value:))
                 },
                 Ok(.Text(text)) => {
-                    let text = Value.Text(program.symbols.intern(text.as_str()))
+                    let text = Value.Text(program.symbols.intern(&text))
                     let value = ComptimeValue.Value(program.types.values.intern(text))
                     return Ok(Comptime(ty:, value:))
                 },
@@ -201,7 +201,7 @@ pub fn compute(
             SemaError.Comptime(
                 ComptimeError.ComptimePanicked(
                     def:,
-                    what: program.symbols.intern(what.as_str()),
+                    what: program.symbols.intern(&what),
                     panicked: at,
                 ),
             )
@@ -298,7 +298,7 @@ fn comptime_body(
     let ty = stated else checker.body.hir.tys[root]
     let program = &mut *checker.names.program
     mut signature = signature_of_constant(program, ty)
-    signature.params = program.types.lists.intern(params.as_slice())
+    signature.params = program.types.lists.intern(&params)
     // One whose value has a type that is wrong has none, as `constant_body` keeps.
     if !program.defs.generics[def].is_empty() && ty != checker.error {
         program.defs.signatures[def] = Lazy.Done(Ok(signature))
@@ -527,7 +527,7 @@ local fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
     let at = checker.names.at_token(name)
     checker.names.scope.outer_scope(&mut checker.scope)
     // What is wrong with it is reported, and the name stands for it all the same.
-    let _ = comptime_of(checker.names.program, def, at, checker.scope.as_slice())
+    let _ = comptime_of(checker.names.program, def, at, &checker.scope)
     if checker.names.declarable(name) is Ok(_) {
         checker.names.scope.declare_local(symbol, Local.Comptime(def))
     }
@@ -568,7 +568,7 @@ local fn comptime_if(checker: &mut Checker, inner: NodeId, node: NodeId, expect:
         branches.push((node: at, known: checker.names.scope.known))
     }
     checker.names.scope.known = around
-    chosen_of(checker, branches.as_slice(), chosen, has_else, node, expect)
+    chosen_of(checker, &branches, chosen, has_else, node, expect)
 }
 
 /// Whether an `else` is the last of the branches from `node`, after one, on.
@@ -589,7 +589,7 @@ local fn comptime_match(
 ) -> ExprId {
     let def = picking(checker, node)
     let at = checker.names.at(node)
-    let picked = comptime_of(checker.names.program, def, at, checker.scope.as_slice()) catch _ {
+    let picked = comptime_of(checker.names.program, def, at, &checker.scope) catch _ {
         return checker.error_expr(node)
     }
     let picked = match picked.value {
@@ -608,7 +608,7 @@ local fn comptime_match(
             _ => panic("a `comptime match` has arms alone"),
         }
     }
-    chosen_of(checker, values.as_slice(), Some(nth), true, node, expect)
+    chosen_of(checker, &values, Some(nth), true, node, expect)
 }
 
 /// The value of `branches`, of which the one at `chosen` is compiled, or none. All are
@@ -695,7 +695,7 @@ local fn picked(checker: &mut Checker, branches: NodeId, node: NodeId) -> Result
 /// compiled.
 fn picks(checker: &mut Checker, condition: NodeId, node: NodeId) -> Result<bool, Reported> {
     let def = picking(checker, node)
-    holds(&mut checker.names, def, condition, checker.scope.as_slice())
+    holds(&mut checker.names, def, condition, &checker.scope)
 }
 
 /// Declares what picks the code of the `comptime if` or `comptime match` that starts at

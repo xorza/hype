@@ -109,9 +109,7 @@ fn is_json<T: Encode + Decode + Eq>(heap: Heap, value: &T, text: &Str) {
     }
     for layout in &[Layout.OneLine, Layout.Pretty] {
         let written = json.write(heap, value, *layout) catch _ { panic("it is finite") }
-        let back: T = json.read(heap, written.as_str()) catch error {
-            panic("${written}: ${error}")
-        }
+        let back: T = json.read(heap, &written) catch error { panic("${written}: ${error}") }
         assert(back == *value)
     }
 }
@@ -342,7 +340,7 @@ test "128 values in each other are read, and no more" fn(heap: Heap) {
         for _ in 0..127 + more {
             text.append("}")
         }
-        let read: Result<Tree, ReadError> = json.read(heap, text.as_str())
+        let read: Result<Tree, ReadError> = json.read(heap, &text)
         match read.move() {
             Ok(_) => assert(more == 0),
             Err(error) => {

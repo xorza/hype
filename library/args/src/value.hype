@@ -190,7 +190,7 @@ impl Value for String {
     }
 
     fn write(self: &Self, out: &mut Writer) {
-        out.put(self.as_str())
+        out.put(self)
     }
 }
 

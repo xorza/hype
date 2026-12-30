@@ -37,7 +37,7 @@ export fn prove(program: &mut Program, proof: PackageProof) {
         program.bodies.taken.insert(package, bodies.move()).drop()
     }
     for ProvenEffect(name:, at:) in &effects {
-        let effect_name = program.symbols.intern(name.as_str())
+        let effect_name = program.symbols.intern(name)
         program.told.effect_uses.insert(EffectUse(package:, effect_name:), *at).drop()
     }
 }
@@ -382,7 +382,7 @@ test "a body that is kept is taken where each package has a name of its own" fn(
     ] {
         (mut program:, let package:) = dependent_program(heap, "fn main() { }", "fn near() { }")
         let manifest = String.from(heap, "Package(name: \"${other}\")")
-        add_package(&mut program, manifest.as_str(), Role.Dependency).drop()
+        add_package(&mut program, &manifest, Role.Dependency).drop()
         // The head of the bodies of a package that has none.
         let bodies = Vec.filled(heap, 12, 0_u8)
         prove(&mut program, PackageProof(package:, effects: Vec.new(heap), bodies: bodies.move()))

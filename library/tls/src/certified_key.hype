@@ -52,14 +52,14 @@ impl CertifiedKey {
             if section.kind == SectionKind.Certificate {
                 chain.push(CertificateDer(bytes: section.der.move()))
             } else {
-                wipe(section.der.as_mut_slice())
+                wipe(&mut section.der)
             }
         }
         for section in SliceIter.new(heap, key) {
             mut section = section.move() catch error { fail KeyError.Pem(error) }
             if section.kind != SectionKind.Certificate {
-                let key = SigningKey.parse(section.kind, section.der.as_slice())
-                wipe(section.der.as_mut_slice())
+                let key = SigningKey.parse(section.kind, &section.der)
+                wipe(&mut section.der)
                 let key = key.move() else { fail KeyError.PrivateKey }
                 return CertifiedKey.new(chain.move(), key.move())
             }
@@ -87,7 +87,7 @@ impl CertifiedKey {
             fail KeyError.NoCertificate
         }
         {
-            let end_entity = Cert.from_der(cert[0].bytes.as_slice()) catch error {
+            let end_entity = Cert.from_der(&cert[0].bytes) catch error {
                 fail KeyError.Certificate(CertificateError.of(error))
             }
             if !key.is_of(end_entity.spki) {
@@ -114,8 +114,8 @@ impl Show for KeyError {
 test "a certificate and its key are read from a text, in any order" fn(heap: Heap) {
     let party = Party.new(heap, "server", 2)
     let of_party = authority(heap, &party, &party)
-    let certificate = pem_of(heap, "CERTIFICATE", of_party.as_slice())
-    let key = pem_of(heap, "PRIVATE KEY", party.pkcs8(heap).as_slice())
+    let certificate = pem_of(heap, "CERTIFICATE", &of_party)
+    let key = pem_of(heap, "PRIVATE KEY", &party.pkcs8(heap))
     let read = |certificates: &Str, key: &Str| {
         CertifiedKey.from_pem(heap, certificates.as_bytes(), key.as_bytes())
     }
@@ -123,20 +123,20 @@ test "a certificate and its key are read from a text, in any order" fn(heap: Hea
         if read(certificates, key) is Err(why) { why } else { panic("it is read") }
     }
     let both = String.from(heap, "${key}between\n${certificate}${certificate}")
-    let certified = read(both.as_str(), both.as_str()) catch why { panic("${why}") }
+    let certified = read(&both, &both) catch why { panic("${why}") }
     assert(certified.cert.len() == 2)
     assert(certified.cert[0].bytes == of_party)
 
-    assert(error(key.as_str(), key.as_str()) == KeyError.NoCertificate)
-    assert(error(certificate.as_str(), certificate.as_str()) == KeyError.NoPrivateKey)
+    assert(error(&key, &key) == KeyError.NoCertificate)
+    assert(error(&certificate, &certificate) == KeyError.NoPrivateKey)
     let encrypted = pem_of(heap, "ENCRYPTED PRIVATE KEY", &[0x30, 0])
-    assert(error(certificate.as_str(), encrypted.as_str()) == KeyError.NoPrivateKey)
-    let other = pem_of(heap, "PRIVATE KEY", Party.new(heap, "server", 3).pkcs8(heap).as_slice())
-    assert(error(certificate.as_str(), other.as_str()) == KeyError.KeyMismatch)
+    assert(error(&certificate, &encrypted) == KeyError.NoPrivateKey)
+    let other = pem_of(heap, "PRIVATE KEY", &Party.new(heap, "server", 3).pkcs8(heap))
+    assert(error(&certificate, &other) == KeyError.KeyMismatch)
     let bad = pem_of(heap, "PRIVATE KEY", &[0x30, 0])
-    assert(error(certificate.as_str(), bad.as_str()) == KeyError.PrivateKey)
+    assert(error(&certificate, &bad) == KeyError.PrivateKey)
     let unreadable = KeyError.Certificate(CertificateError.BadEncoding)
-    assert(error(pem_of(heap, "CERTIFICATE", &[0x30, 0]).as_str(), key.as_str()) == unreadable)
+    assert(error(&pem_of(heap, "CERTIFICATE", &[0x30, 0]), &key) == unreadable)
     let cut = &key.as_str()[..key.len() - 10]
-    assert(error(certificate.as_str(), cut) == KeyError.Pem(pem.Error.MissingSectionEnd))
+    assert(error(&certificate, cut) == KeyError.Pem(pem.Error.MissingSectionEnd))
 }

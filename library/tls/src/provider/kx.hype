@@ -224,8 +224,8 @@ test "both sides of each group have one secret, and a share that is not of the g
         assert(ours.group() == *group)
         assert(KxGroup.of(group.name()) == Some(*group))
         let share = ours.pub_key(heap)
-        let theirs = theirs_of(*group, share.as_slice(), heap)
-        let secret = ours.complete(theirs.share.as_slice()) catch _ { panic("it is right") }
+        let theirs = theirs_of(*group, &share, heap)
+        let secret = ours.complete(&theirs.share) catch _ { panic("it is right") }
         assert(secret.as_slice() == theirs.secret.as_slice())
 
         mut long = theirs.share.move()
@@ -235,7 +235,7 @@ test "both sides of each group have one secret, and a share that is not of the g
         }
         // The point of X25519 that gives a secret of zeros, and no point of the others.
         let zeros = Vec.filled(heap, long.len() - 1, 0_u8)
-        assert(ours.complete(zeros.as_slice()) is Err(.PeerMisbehaved(.InvalidKeyShare)))
+        assert(ours.complete(&zeros) is Err(.PeerMisbehaved(.InvalidKeyShare)))
     }
 }
 
@@ -245,9 +245,7 @@ test "the classical half of a hybrid share is one by itself" fn{Random}(heap: He
     assert(half.group == KxGroup.X25519)
     assert(half.pub_key == &ours.pub_key(heap)[mlkem.ENCAPSULATION_KEY_SIZE..])
     let theirs = theirs_of(half.group, half.pub_key, heap)
-    let secret = ours.complete_hybrid_component(theirs.share.as_slice()) catch _ {
-        panic("it is right")
-    }
+    let secret = ours.complete_hybrid_component(&theirs.share) catch _ { panic("it is right") }
     assert(secret.as_slice() == theirs.secret.as_slice())
     assert(KxGroup.X25519.start(heap).hybrid_component() is None)
 }

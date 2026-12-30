@@ -23,13 +23,13 @@ pub fn make_anew<T>{Random}(
 ) -> Result<(path: String, made: T), IoError> {
     for _ in 0..TRIES_MAX {
         mut bits = Array<u8, 10>.filled(0)
-        Random.fill(bits.as_mut_slice())
+        Random.fill(&mut bits)
         mut name = String.from(heap, start)
         for nth in 0..DIGIT_COUNT {
             name.append(digit(&bits, nth))
         }
-        let path = join(heap, folder, name.as_str())
-        match make(path.as_str()) {
+        let path = join(heap, folder, &name)
+        match make(&path) {
             Ok(made) => return Ok((path: path.move(), made: made.move())),
             Err(.AlreadyExists) => { },
             Err(why) => fail why,

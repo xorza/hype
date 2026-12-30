@@ -125,7 +125,7 @@ impl ReadError {
 
     /// The field it is in, `items[3].heals`, and empty where that is the value itself.
     export fn path(self: &Self) -> &Str {
-        self.told.path.as_str()
+        &self.told.path
     }
 
     /// The same, where only `name` would be right.

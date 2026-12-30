@@ -111,7 +111,7 @@ impl CaseTest {
             String.from(heap, "${first}"),
             String.from(heap, "${end}"),
         ]
-        let args = [self.name, words[0].as_str(), words[1].as_str(), words[2].as_str()]
+        let args = [self.name, &words[0], &words[1], &words[2]]
         Run.start(heap, self.place, &args, &[])
     }
 }
@@ -240,7 +240,7 @@ impl Tries {
         if stops(now) is Some(why) {
             return Ok(Try.Stopped(why))
         }
-        mut run = Run.start(heap, self.test.place, &[self.test.name, "numbers"], input.as_slice())?
+        mut run = Run.start(heap, self.test.place, &[self.test.name, "numbers"], &input)?
         loop {
             let asked = min(now + Duration.from_ms(ASKED_MS), min(self.until, own_end))
             match run.move().read(Some(asked))? {
@@ -480,7 +480,7 @@ test "what is after a try that fails is ended, and what is before it is waited f
             is_cut: false,
         )
         with Processes = &children {
-            assert(tries.run(heap, all.as_slice()) == *tried)
+            assert(tries.run(heap, &all) == *tried)
         }
         assert(!tries.is_cut)
         assert(Clock.now() - start < second)

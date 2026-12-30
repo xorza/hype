@@ -70,8 +70,8 @@ export fn read(heap: Heap, text: &Str) -> Result<String, TextError> {
             at += 1
         }
     }
-    if Str.from_bytes(read.as_slice()) is None {
-        fail TextError(at: written_at(bytes, valid_len(read.as_slice())))
+    if Str.from_bytes(&read) is None {
+        fail TextError(at: written_at(bytes, valid_len(&read)))
     }
     let read = String.from_bytes(read.move()) else { panic("its bytes are UTF-8") }
     Ok(read.move())

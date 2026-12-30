@@ -14,7 +14,7 @@ use types.subst.subst_args
 pub fn with_self(program: &mut Program, of: TraitRef, ty: TyId) -> TraitRef {
     mut args = Vec.from_slice(program.heap, &program.types.args[of.args])
     args[0] = Arg.Ty(ty)
-    let args = program.types.args.intern(args.as_slice())
+    let args = program.types.args.intern(&args)
     program.trait_ref(of.def, args)
 }
 

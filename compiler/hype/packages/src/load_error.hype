@@ -115,7 +115,7 @@ impl LoadError {
             ),
             .SeveralPrograms(workspace:, programs:) => {
                 mut message = String.from(heap, "several members have a program: ")
-                list(programs.as_slice(), &mut message)
+                list(&programs, &mut message)
                 message.append(": the command takes the folder of one")
                 Report.of_path(heap, workspace.move(), message.move())
             },

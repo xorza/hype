@@ -33,14 +33,14 @@ pub fn choose{Clock, Env, Fs, Out, Processes}(
     }
     let root = root.as_str()
     mut asked = asked.move()
-    let (roots:, used:) = used_folders(graph, root, workspace, members.as_slice(), &mut asked)?
+    let (roots:, used:) = used_folders(graph, root, workspace, &members, &mut asked)?
     let choice = Choice.new(heap, roots.move())
     mut choice = held(heap, root, choice.move())?
     for node in &used {
         let by = graph.nodes[*node].folder.file(heap, MANIFEST_FILE).shown.move()
         for dependency in graph.whole_manifest(*node).dependencies() {
             if &dependency.source is .Repository(release) {
-                held(heap, root, choice.ask(release, by.as_str()))?
+                held(heap, root, choice.ask(release, &by))?
             }
         }
     }
@@ -55,15 +55,8 @@ pub fn choose{Clock, Env, Fs, Out, Processes}(
     }
     let chosen = settled(heap, root, &mut choice, &mut releases)?
     graph.kept = releases.move().into_kept()
-    let named = named_repositories(graph, workspace, members.as_slice())
-    give_needs(
-        graph,
-        used.as_slice(),
-        asked.as_slice(),
-        nodes.as_slice(),
-        &chosen,
-        named.as_slice(),
-    )
+    let named = named_repositories(graph, workspace, &members)
+    give_needs(graph, &used, &asked, &nodes, &chosen, &named)
     Ok(())
 }
 
@@ -175,7 +168,7 @@ fn add_pins{Fs}(
     }
     mut nodes = Vec<usize>.new(heap)
     for path in paths.move() {
-        let node = graph.reach_from(from, path.as_str())
+        let node = graph.reach_from(from, &path)
         graph.require(node)?
         let shown = graph.nodes[node].folder.shown.as_str()
         held(heap, by, roots.add_folder(graph.whole_manifest(node), shown, node, Naming.Pin))?
@@ -200,7 +193,7 @@ fn named_repositories(
     mut named = Vec<Repository>.new(graph.heap)
     mut lists = Vec<&[Dependency]>.new(graph.heap)
     if graph.rules() is Some(rules) {
-        lists.push(rules.pins.as_slice())
+        lists.push(&rules.pins)
     }
     if workspace is Some(workspace) {
         if graph.workspaces[workspace].stated() is Some(stated) {

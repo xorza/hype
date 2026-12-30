@@ -119,7 +119,7 @@ impl Logged for &Str {
 
 impl<A: Alloc> Logged for String<A> {
     fn logged(self: &Self) -> LogValue {
-        LogValue.Text(self.as_str())
+        LogValue.Text(self)
     }
 }
 

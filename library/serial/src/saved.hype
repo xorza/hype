@@ -59,7 +59,7 @@ export fn write_to<T: Encode>(heap: Heap, value: &T, lists: Lists, out: &mut Vec
         Stated.of(heap, |to| encode.shape_of<T, Heap>(to))
     }
     let stated = &STATED
-    out.push_all(HEAD.as_slice())
+    out.push_all(&HEAD)
     out.push(match lists {
         .ByRows => 0,
         .ByColumns => 1,

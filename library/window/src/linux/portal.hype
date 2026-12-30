@@ -72,8 +72,8 @@ impl Portal {
             "type='signal',sender='${BUS}',member='NameOwnerChanged',arg0='${DESKTOP}'",
         ] {
             mut body = Writer.new(heap)
-            body.text(String.from(heap, *rule).as_str())
-            bus.call(&of_bus("AddMatch", "s"), body.bytes.as_slice()).drop()
+            body.text(&String.from(heap, *rule))
+            bus.call(&of_bus("AddMatch", "s"), &body.bytes).drop()
         }
         mut body = Writer.new(heap)
         body.text(CHOOSER)
@@ -86,7 +86,7 @@ impl Portal {
                 name: "Get",
                 takes: "ss",
             ),
-            body.bytes.as_slice(),
+            &body.bytes,
         )
         Portal(
             heap:,
@@ -143,13 +143,13 @@ impl Portal {
         let count = unsafe { system.getrandom(token.as_mut_slice().as_mut_ptr(), 16, 0) }
         // The kernel gives as few as these at once.
         assert(count == 16)
-        let token = String.from(self.heap, "hype_${hex.of(token.as_slice())}")
+        let token = String.from(self.heap, "hype_${hex.of(&token)}")
         let name = match &self.name {
             Some(name) => name.as_str(),
             None => panic("`has_files` was not asked"),
         }
-        let path = request_path(self.heap, name, token.as_str())
-        let body = body_of(self.heap, handle, token.as_str(), dialog)
+        let path = request_path(self.heap, name, &token)
+        let body = body_of(self.heap, handle, &token, dialog)
         let method = Method(
             of: DESKTOP,
             path: DESKTOP_PATH,
@@ -157,7 +157,7 @@ impl Portal {
             name: if dialog.kind is .Save(_) { "SaveFile" } else { "OpenFile" },
             takes: "ssa{sv}",
         )
-        let serial = self.bus.call(&method, body.bytes.as_slice())
+        let serial = self.bus.call(&method, &body.bytes)
         self.asked.push(Asked(window:, serial:, path: path.move(), exported:))
     }
 
@@ -165,12 +165,7 @@ impl Portal {
     pub unsafe fn forget(self: &mut Self, window: WindowId) {
         let at = self.asked.iter().position(|it| it.window == window) else { return }
         let asked = self.asked.remove(at)
-        let close = Method(
-            of: DESKTOP,
-            path: asked.path.as_str(),
-            interface: REQUEST,
-            name: "Close",
-        )
+        let close = Method(of: DESKTOP, path: &asked.path, interface: REQUEST, name: "Close")
         self.bus.call(&close, &[]).drop()
         // At once, as the program may end now. Where the bus is gone, `go_on` hears of it.
         self.bus.send() catch _ { }
@@ -252,7 +247,7 @@ fn body_of(heap: Heap, handle: &Str, token: &Str, dialog: &FileDialog) -> Writer
     if handle.is_empty() {
         body.text("")
     } else {
-        body.text(String.from(heap, "wayland:${handle}").as_str())
+        body.text(&String.from(heap, "wayland:${handle}"))
     }
     body.text(dialog.title)
     let options = body.start(8)
@@ -315,7 +310,7 @@ fn write_filter(heap: Heap, body: &mut Writer, filter: &FileFilter) {
         }
         body.align(8)
         body.number(0)
-        body.text(pattern.as_str())
+        body.text(&pattern)
     }
     body.end(patterns)
 }
@@ -390,8 +385,8 @@ fn write_answer(heap: Heap, out: &mut Vec<u8>, to: u32, types: &Str, body: &Writ
     writer.signature(types)
     writer.end(fields)
     writer.align(8)
-    out.push_all(writer.bytes.as_slice())
-    out.push_all(body.bytes.as_slice())
+    out.push_all(&writer.bytes)
+    out.push_all(&body.bytes)
 }
 
 test "a desktop that says nothing is waited for once, and is believed once it speaks" fn(

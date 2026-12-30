@@ -185,7 +185,7 @@ fn tell(units: &mut [u16], what: u32, room: &mut Room, give: &mut fn(&Str, Where
         }
     }
     let is_new = what == FILE_ACTION_ADDED || what == FILE_ACTION_RENAMED_NEW_NAME
-    let len = write_utf8(units, room.as_mut_slice())
+    let len = write_utf8(units, room)
     // One that is no text is an error of the list.
     let path = Str.from_bytes(&room.as_slice()[..len]) else { return give("", Where.AllBelow) }
     match start_of_short_name(path) {

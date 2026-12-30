@@ -94,7 +94,7 @@ fn turn{Clock, Gpu}(session: &mut Session, heap: Heap, device: &Device) -> Resul
     let cube = corners_of_a_cube(heap)
     let kept = BufferOptions(label: "corners", len: cube.len(), memory: Memory.Upload)
     mut corners = Buffer<Corner>.new(device, kept)?
-    corners.write(0, cube.as_slice())
+    corners.write(0, &cube)
     mut scene = Scene(
         device:,
         pipeline: DrawPipeline.new(device, options)?,

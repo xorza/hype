@@ -41,7 +41,7 @@ pub fn dump(hir: &Hir, program: &Program, def: DefId, ret: TyId, out: &mut Strin
             out.append("${name}: ${ty}")
         }
         out.append(") -> ${ty_name(program, closure.ret)}\n")
-        let captures = items_of(hir.tables.captures.as_slice(), closure.captures)
+        let captures = items_of(&hir.tables.captures, closure.captures)
         if !captures.is_empty() {
             out.append("  captures")
             for nth in 0..captures.len() {
@@ -305,7 +305,7 @@ fn dump_expr(
             None => field_symbol(program, of, field),
         }
         let label = String.from(program.heap, "${program.symbols[name]}: ")
-        dump_expr(hir, program, value, label.as_str(), depth + 1, out)
+        dump_expr(hir, program, value, &label, depth + 1, out)
     }
     for nth in arms_first {
         dump_arm(hir, program, hir.tables.arms[nth], depth + 1, out)
@@ -410,7 +410,7 @@ fn dump_pat(hir: &Hir, program: &Program, pat: PatId, label: &Str, depth: usize,
             Some(name) => String.from(program.heap, "${program.symbols[name]}: "),
             None => String.new(program.heap),
         }
-        dump_pat(hir, program, item, label.as_str(), depth + 1, out)
+        dump_pat(hir, program, item, &label, depth + 1, out)
     }
 }
 

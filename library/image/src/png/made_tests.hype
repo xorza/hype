@@ -27,12 +27,12 @@ fn start(heap: Heap, width: u8, height: u8, depth: u8, kind: u8) -> Vec<u8> {
 
 /// Adds the rows, each with its filter before it, and the end.
 fn end(heap: Heap, file: &mut Vec<u8>, rows: &[u8]) {
-    put_chunk(file, "IDAT", Format.Zlib.pack(heap, rows, Effort.Default).as_slice())
+    put_chunk(file, "IDAT", &Format.Zlib.pack(heap, rows, Effort.Default))
     put_chunk(file, "IEND", &[])
 }
 
 fn read_all(heap: Heap, file: &Vec<u8>) -> Result<Image, ImageError> {
-    read(heap, file.as_slice(), &ReadLimits())
+    read(heap, file, &ReadLimits())
 }
 
 fn picture(heap: Heap, file: &Vec<u8>) -> Image {
@@ -41,7 +41,7 @@ fn picture(heap: Heap, file: &Vec<u8>) -> Image {
 
 fn bytes_of(image: &Image) -> &[u8] {
     match image.samples() {
-        .Bits8(samples) => samples.as_slice(),
+        .Bits8(samples) => samples,
         .Bits16(_) => panic("it has 16 bits"),
     }
 }
@@ -78,7 +78,7 @@ test "each bit counts, and none that is wrong stops the program" fn(heap: Heap) 
             for byte in &[0_u8, 1, 0xff] {
                 file[at] = *byte
                 sum_up(&mut file)
-                match read(heap, file.as_slice(), &ReadLimits(bytes_max: 100_000)) {
+                match read(heap, &file, &ReadLimits(bytes_max: 100_000)) {
                     Ok(image) => assert(image.width() > 0),
                     Err(_) => (),
                 }
@@ -92,9 +92,9 @@ test "each bit counts, and none that is wrong stops the program" fn(heap: Heap) 
 @cases(1_000)
 test "whatever comes is an error or is written again" fn(heap: Heap, pick: u8, edits: Vec<u32>) {
     mut file = SUITE[usize.from(pick) % SUITE.len()].bytes(heap)
-    change(&mut file, edits.as_slice())
+    change(&mut file, &edits)
     sum_up(&mut file)
-    let first = read(heap, file.as_slice(), &ReadLimits(bytes_max: 1 << 20)) catch _ { return }
+    let first = read(heap, &file, &ReadLimits(bytes_max: 1 << 20)) catch _ { return }
     let again = picture(heap, &write(heap, &first, Effort.Fast))
     assert(told(heap, &again).as_str() == told(heap, &first).as_str())
 }
@@ -102,7 +102,7 @@ test "whatever comes is an error or is written again" fn(heap: Heap, pick: u8, e
 /// Sets the checksum of each chunk as far as they can be followed.
 fn sum_up(file: &mut Vec<u8>) {
     mut at = 8_usize
-    while Chunk.read(file.as_slice(), at) is Ok(chunk) {
+    while Chunk.read(file, at) is Ok(chunk) {
         let next = chunk.end()
         mut crc = Crc32.new()
         crc.add(&file.as_slice()[at + 4..next - 4])
@@ -129,12 +129,9 @@ test "no room is made for what is too large, or cannot be there" fn(heap: Heap) 
         }
         let row_len = 1 + (usize.from(*width) * usize.from(*depth) + 7) / 8
         let rows = Vec<u8>.filled(heap, row_len * usize.from(*height), 0)
-        end(heap, &mut file, rows.as_slice())
-        assert(read(heap, file.as_slice(), &ReadLimits(bytes_max: *bytes)) is Ok(_))
-        assert(
-            read(heap, file.as_slice(), &ReadLimits(bytes_max: *bytes - 1)) is
-                Err(ImageError.TooLarge),
-        )
+        end(heap, &mut file, &rows)
+        assert(read(heap, &file, &ReadLimits(bytes_max: *bytes)) is Ok(_))
+        assert(read(heap, &file, &ReadLimits(bytes_max: *bytes - 1)) is Err(ImageError.TooLarge))
     }
     mut file = start(heap, 1, 1, 8, GRAY)
     end(heap, &mut file, &[0, 1])
@@ -161,7 +158,7 @@ test "no room is made for what is too large, or cannot be there" fn(heap: Heap) 
         file[25] = *kind
         file[28] = *is_interlaced
         sum_up(&mut file)
-        match read(heap, file.as_slice(), &ReadLimits(bytes_max: !0)) {
+        match read(heap, &file, &ReadLimits(bytes_max: !0)) {
             Ok(_) => panic("it is read"),
             Err(error) => assert(error == *wanted),
         }
@@ -267,7 +264,7 @@ test "one gray is clear, by the bits that it has" fn(heap: Heap) {
 test "what says most of the colors is taken, in whatever order they stand" fn(heap: Heap) {
     let profile = Format.Zlib.pack(heap, &[5, 6, 7], Effort.Default)
     mut named = Vec<u8>.from_slice(heap, &[0x61, 0, 0])
-    named.push_all(profile.as_slice())
+    named.push_all(&profile)
     // By 100,000 / 45,455.
     let gamma = (kind: "gAMA", data: (&[0_u8, 0, 0xb1, 0x8f]).as_slice())
     let srgb = (kind: "sRGB", data: (&[0_u8]).as_slice())

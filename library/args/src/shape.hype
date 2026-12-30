@@ -40,12 +40,12 @@ impl Told {
 
 impl Part {
     pub fn value(self: &Self) -> &Str {
-        if self.told.value.is_empty() { self.name.as_str() } else { self.told.value.as_str() }
+        if self.told.value.is_empty() { &self.name } else { &self.told.value }
     }
 
     pub fn default(self: &Self) -> Option<&Str> {
         match &self.fallback {
-            Some(text) => Some(text.as_str()),
+            Some(text) => Some(text),
             None => None,
         }
     }
@@ -81,7 +81,7 @@ impl Shape {
     }
 
     pub fn of_kind(self: &Self, kind: Kind) -> OfKind {
-        OfKind(parts: self.parts.as_slice(), at: 0, kind:)
+        OfKind(parts: &self.parts, at: 0, kind:)
     }
 }
 

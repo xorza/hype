@@ -61,7 +61,7 @@ impl SymbolStreams {
             end_record(&mut records, start, symbol.name)
         }
 
-        let by_name = symbol_table(heap, publics.as_slice())
+        let by_name = symbol_table(heap, &publics)
         by_address.as_mut_slice().sort_by(|a, b| a.code.cmp(&b.code))
         mut stream = File.new(heap)
         // The bytes of the table by name, and of the one by address, then what a linker that
@@ -69,11 +69,11 @@ impl SymbolStreams {
         stream.put_u32(by_name.len())
         stream.put_u32(4 * by_address.len())
         stream.pad_to(28)
-        stream.put_bytes(by_name.bytes.as_slice())
+        stream.put_bytes(&by_name.bytes)
         for (offset:, ..) in &by_address {
             stream.put_u32(*offset)
         }
-        let globals = symbol_table(heap, globals.as_slice())
+        let globals = symbol_table(heap, &globals)
         SymbolStreams(records: records.move(), globals: globals.move(), publics: stream.move())
     }
 }
@@ -149,7 +149,7 @@ local fn symbol_table(heap: Heap, records: &[SymbolRecord]) -> File {
     for word in &bitmap {
         file.put_u32(*word)
     }
-    file.put_bytes(starts.bytes.as_slice())
+    file.put_bytes(&starts.bytes)
     file
 }
 

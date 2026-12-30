@@ -43,19 +43,15 @@ impl Data {
     /// places.
     export fn get(self: &Self, global: GlobalId) -> (ty: TyId, bytes: &[u8], links: &[GlobalLink]) {
         let Global(ty:, bytes:, links:, ..) = self.globals[global]
-        (
-            ty:,
-            bytes: items_of(self.bytes.as_slice(), bytes),
-            links: items_of(self.links.as_slice(), links),
-        )
+        (ty:, bytes: items_of(&self.bytes, bytes), links: items_of(&self.links, links))
     }
 
     pub fn push(self: &mut Self, def: Option<DefId>, ty: TyId, value: &Constant) -> GlobalId {
         let start = self.bytes.len()
-        self.bytes.push_all(value.bytes.as_slice())
+        self.bytes.push_all(&value.bytes)
         let bytes = Run.new(start, self.bytes.len())
         let start = self.links.len()
-        self.links.push_all(value.links.as_slice())
+        self.links.push_all(&value.links)
         let links = Run.new(start, self.links.len())
         self.globals.push(Global(def:, ty:, bytes:, links:))
     }
@@ -111,7 +107,7 @@ impl Data {
         }
         mut value = Constant(bytes: Vec.new(heap), links: Vec.new(heap))
         for one in texts {
-            let target = LinkTarget.Text(symbols.intern(one.as_str()))
+            let target = LinkTarget.Text(symbols.intern(one))
             push_wide(&mut value, target, one.len())
         }
         let array = self.push_list(types, text, u64.from(texts.len()), &value)

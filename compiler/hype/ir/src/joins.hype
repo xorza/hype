@@ -143,7 +143,7 @@ impl Joins {
 
     /// The pieces a block takes.
     pub fn of(self: &Self, block: BlockId) -> Joined {
-        Joined(list: self.list.as_slice(), next: self.firsts[block.index()])
+        Joined(list: &self.list, next: self.firsts[block.index()])
     }
 }
 

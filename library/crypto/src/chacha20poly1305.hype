@@ -107,40 +107,40 @@ test "a text is sealed as in RFC 8439 and opened by its own tag alone" fn(heap: 
     let clear =
         "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it."
     let key: Array<u8, 32> = array(
-        unhex(heap, "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f").as_slice(),
+        &unhex(heap, "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"),
     )
-    let nonce: Array<u8, 12> = array(unhex(heap, "070000004041424344454647").as_slice())
+    let nonce: Array<u8, 12> = array(&unhex(heap, "070000004041424344454647"))
     let beside = unhex(heap, "50515253c0c1c2c3c4c5c6c7")
     let cipher = ChaCha20Poly1305.new(&key)
 
     mut text = Vec.from_slice(heap, clear.as_bytes())
-    let tag = cipher.seal(&nonce, text.as_mut_slice(), beside.as_slice())
+    let tag = cipher.seal(&nonce, &mut text, &beside)
     assert(
-        hex(heap, text.as_slice()).as_str() ==
+        hex(heap, &text).as_str() ==
             "d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d63dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b3692ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc3ff4def08e4b7a9de576d26586cec64b6116",
     )
     assert(hex(heap, &tag).as_str() == "1ae10b594f09e26a7e902ecbd0600691")
 
-    let sealed = Vec.from_slice(heap, text.as_slice())
-    assert(cipher.open(&nonce, text.as_mut_slice(), &tag, beside.as_slice()) is Ok(_))
+    let sealed = Vec.from_slice(heap, &text)
+    assert(cipher.open(&nonce, &mut text, &tag, &beside) is Ok(_))
     assert(text.as_slice() == clear.as_bytes())
 
     for at in 0..16_usize {
-        mut text = Vec.from_slice(heap, sealed.as_slice())
+        mut text = Vec.from_slice(heap, &sealed)
         mut wrong = tag
         wrong[at] ^= 1
-        assert(cipher.open(&nonce, text.as_mut_slice(), &wrong, beside.as_slice()) is Err(_))
+        assert(cipher.open(&nonce, &mut text, &wrong, &beside) is Err(_))
         assert(text == Vec.filled(heap, sealed.len(), 0_u8))
     }
-    mut text = Vec.from_slice(heap, sealed.as_slice())
-    assert(cipher.open(&nonce, text.as_mut_slice(), &tag, &beside[1..]) is Err(_))
-    mut text = Vec.from_slice(heap, sealed.as_slice())
+    mut text = Vec.from_slice(heap, &sealed)
+    assert(cipher.open(&nonce, &mut text, &tag, &beside[1..]) is Err(_))
+    mut text = Vec.from_slice(heap, &sealed)
     text[0] ^= 1
-    assert(cipher.open(&nonce, text.as_mut_slice(), &tag, beside.as_slice()) is Err(_))
+    assert(cipher.open(&nonce, &mut text, &tag, &beside) is Err(_))
 }
 
 bench "ChaCha20-Poly1305 seals 16 KiB" fn(heap: Heap, bench: Bench) {
     mut text = Vec.filled(heap, 16_384, 1_u8)
     let cipher = ChaCha20Poly1305.new(&Array<u8, 32>.filled(1))
-    bench.move().run(|| cipher.seal(&Array<u8, 12>.filled(2), text.as_mut_slice(), &[]))
+    bench.move().run(|| cipher.seal(&Array<u8, 12>.filled(2), &mut text, &[]))
 }

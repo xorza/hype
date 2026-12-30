@@ -133,19 +133,19 @@ impl Machine for X64Assembler {
         // Those that pass no argument go first.
         let lost = [RAX, R10, R9, R8, RCX, RDX, RSI, RDI]
         mut bank = general(heap, &lost)
-        bank.push_all(general(heap, &kept).as_slice())
+        bank.push_all(&general(heap, &kept))
         let float_bank = floats(heap, 15)
-        mut lost = RegSet.of(general(heap, &lost).as_slice())
-        lost = lost.with_all(RegSet.of(float_bank.as_slice()))
+        mut lost = RegSet.of(&general(heap, &lost))
+        lost = lost.with_all(RegSet.of(&float_bank))
         Registers(
             general: bank.move(),
             floats: float_bank.move(),
-            kept: RegSet.of(general(heap, &kept).as_slice()),
+            kept: RegSet.of(&general(heap, &kept)),
             kept_by_c: match system {
                 .Linux => NO_REGS,
                 .Macos => panic("no code is written for macOS on x86-64"),
                 .Windows => {
-                    mut kept = RegSet.of(general(heap, &[RDI, RSI]).as_slice())
+                    mut kept = RegSet.of(&general(heap, &[RDI, RSI]))
                     for number in 6_u8..16 {
                         kept.add(AnyReg.float(FpReg(number:)))
                     }

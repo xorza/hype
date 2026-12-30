@@ -33,7 +33,7 @@ async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Re
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
         return Ok(stop.tell{Out, Terminal}(heap))
     }
-    let file = File.open{Fs}(asked.file.as_str(), OpenMode.Append)?
+    let file = File.open{Fs}(&asked.file, OpenMode.Append)?
     defer file.move().close{Fs}()
     for stream in &[Stream.Output, Stream.Error] {
         match Terminal.size(*stream) {

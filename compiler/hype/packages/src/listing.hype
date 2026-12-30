@@ -35,7 +35,7 @@ impl Listing {
             None => {
                 let node = graph.roots[0]
                 let (at:, shown:) = graph.nodes[node].folder.file(heap, MANIFEST_FILE)
-                if !exists(heap, at.as_str())? {
+                if !exists(heap, &at)? {
                     fail LoadError.Edit(path: shown.move(), cause: EditError.NoManifest)
                 }
                 graph.require(node)?
@@ -145,7 +145,7 @@ impl Listing {
             .Workspace(_) => of,
             .Package(node) => self.graph.base_of(node, dependency),
         }
-        let node = self.graph.reach_from(from, path.as_str())
+        let node = self.graph.reach_from(from, &path)
         self.graph.require(node)?
         Ok(String.from(heap, self.graph.whole_manifest(node).name().text.as_str()))
     }

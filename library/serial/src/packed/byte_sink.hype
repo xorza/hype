@@ -153,7 +153,7 @@ impl Columns {
             out.push_all(part.as_slice())
             part.truncate(0)
         }
-        out.push_all(others.as_slice())
+        out.push_all(&others)
         self.list = None
     }
 

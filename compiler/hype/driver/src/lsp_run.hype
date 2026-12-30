@@ -52,7 +52,7 @@ pub fn serve{Clock, Env, Fs, In, Out, Processes, Terminal, Threads}(heap: Heap) 
             },
         }
         if message.move() is Some(message) {
-            if server.receive(message.as_slice(), &mut out) is .Exit(status) {
+            if server.receive(&message, &mut out) is .Exit(status) {
                 return status
             }
             continue
@@ -67,7 +67,7 @@ pub fn serve{Clock, Env, Fs, In, Out, Processes, Terminal, Threads}(heap: Heap) 
                 continue
             }
         }
-        let count = In.read(piece.as_mut_slice()) catch _ { return GONE }
+        let count = In.read(&mut piece) catch _ { return GONE }
         if count == 0 {
             return GONE
         }
@@ -110,12 +110,11 @@ impl Disk {
                 }
                 server.on_disk(path, text.move(), out)
             },
-            .Place(name:, path:) =>
-                server.placed(name.as_str(), editor.real_path(heap, path.as_str()), out),
+            .Place(name:, path:) => server.placed(&name, editor.real_path(heap, &path), out),
             .House(name:, path:) => {
                 let texts = server.texts()
-                let home = editor.home(heap, path.as_str(), Reader.Editor(texts: &texts, library:))
-                server.housed(name.as_str(), home.move(), out)
+                let home = editor.home(heap, &path, Reader.Editor(texts: &texts, library:))
+                server.housed(&name, home.move(), out)
             },
             .Read(folder:, before:, texts:, reason:) => {
                 let folder = folder.as_str()

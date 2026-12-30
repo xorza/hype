@@ -83,7 +83,7 @@ impl OlderBuild {
         let text = given.output.text(heap)
         mut benches = Vec<TestLabel>.new(heap)
         mut has_some = false
-        for name in told(text.as_str()) {
+        for name in told(&text) {
             has_some = true
             let label = TestLabel.new(heap, package, String.from(heap, name))
             if label.shown.as_str().contains(only) {
@@ -113,7 +113,7 @@ export fn run{Clock, Out, Processes}(
     mut count = 0_usize
     for package in packages {
         for bench in &package.tests {
-            let own = cells(bench.label.shown.as_str())
+            let own = cells(&bench.label.shown)
             width = if own > width { own } else { width }
             count += 1
         }
@@ -135,19 +135,19 @@ export fn run{Clock, Out, Processes}(
                     } else if before is None {
                         Older.New
                     } else {
-                        Older.Had(turns.as_slice())
+                        Older.Had(turns)
                     }
-                    line(heap, shown, width, now.as_slice(), older)
+                    line(heap, shown, width, now, older)
                 },
                 Err(why) => {
                     failed += 1
                     failure(heap, shown, why)
                 },
             }
-            print_all{Out}(heap, text.as_str())?
+            print_all{Out}(heap, &text)?
         }
     }
-    print_all{Out}(heap, summary(heap, packages, count, failed, older).as_str())?
+    print_all{Out}(heap, &summary(heap, packages, count, failed, older))?
     Ok(failed == 0)
 }
 
@@ -179,8 +179,8 @@ fn turns{Clock, Out, Processes}(
     for nth in 0..count {
         let of_older = if nth % 4 == 0 || nth % 4 == 3 { older } else { None }
         let place = TestPlace(
-            executable: of_older else package.executable.as_str(),
-            folder: package.folder.as_str(),
+            executable: of_older else &package.executable,
+            folder: &package.folder,
         )
         let failure = |end: End| Failure(is_older: of_older is Some(_), end: end.move())
         let not_run = |cause: IoError| failure(End.NotRun(cause))
@@ -193,16 +193,14 @@ fn turns{Clock, Out, Processes}(
             .Late(run) => {
                 is_told = true
                 let line = String.from(heap, "bench ${label.shown} has run for ${SLOW_S} s\n")
-                tell{Out}(line.as_str())
+                tell{Out}(&line)
                 run.move().to_end() catch cause { fail not_run(cause) }
             },
         }
         if !outcome.is_passed() {
             fail failure(End.Failed(outcome.move()))
         }
-        let turn = Turn.of_text(outcome.output.text(heap).as_str()) else {
-            fail failure(End.Untimed)
-        }
+        let turn = Turn.of_text(&outcome.output.text(heap)) else { fail failure(End.Untimed) }
         if of_older is Some(_) { before.push(turn) } else { now.push(turn) }
     }
     Ok((now: now.move(), before: before.move()))

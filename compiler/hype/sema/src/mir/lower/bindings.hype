@@ -112,7 +112,7 @@ local fn declare_bindings(
     locals: &mut Vec<LocalId>,
 ) {
     bindings_of(lowerer, pat)
-    let known = known_after(lowerer, lowerer.pat_bindings.as_slice(), end)
+    let known = known_after(lowerer, &lowerer.pat_bindings, end)
     for nth in 0..lowerer.pat_bindings.len() {
         let binding = lowerer.pat_bindings[nth]
         let local = declare(lowerer, binding, known)

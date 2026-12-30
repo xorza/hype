@@ -108,7 +108,7 @@ comptime VALUES: Array<&Str, 41> = [
 fn body_of(heap: Heap, place: &Str, value: &Str) -> (ast: Ast, text: String) {
     let (before:, after:) = place.split_once(HOLE) else { panic("a place has a hole") }
     let text = String.from(heap, "fn f() {\n    ${before}${value}${after}\n}\n")
-    (ast: Ast.parse(heap, text.as_str()), text: text.move())
+    (ast: Ast.parse(heap, &text), text: text.move())
 }
 
 /// The one statement of such a body.
@@ -146,13 +146,13 @@ test "a value takes parentheses where the parser asks for them" fn(heap: Heap) {
         let parents = Parents.new(heap, &ast)
         let hole = ast.ids().find(|node| {
             ast.node(*node) == Node.Name &&
-                token_text(ast.tokens(), text.as_str(), ast.first_token(*node)) == HOLE
+                token_text(ast.tokens(), &text, ast.first_token(*node)) == HOLE
         }) else { panic("it is there") }
         let slot = Slot.of(&ast, &parents, hole)
         for value in &VALUES {
             let apart = String.from(heap, "(${*value})")
             mut meant = String.new(heap)
-            let (ast: whole, ..) = body_of(heap, *place, apart.as_str())
+            let (ast: whole, ..) = body_of(heap, *place, &apart)
             append_kinds(heap, &whole, whole.root(), &mut meant)
             let (ast: bare, ..) = body_of(heap, *place, *value)
             mut kinds = String.new(heap)

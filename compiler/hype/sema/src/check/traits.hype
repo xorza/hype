@@ -77,7 +77,7 @@ local fn trait_method(
     let inference = if first.args is Some(args) {
         let args = checker.names.args_in_instance(args)
         let args = Vec.from_slice(checker.heap, &checker.names.program.types.args[args])
-        checker.walk.arg_stack.push_all(args.as_slice())
+        checker.walk.arg_stack.push_all(&args)
         Inference.NothingLeft
     } else {
         checker.walk.arg_stack.push(Arg.Ty(ty))
@@ -227,7 +227,7 @@ local fn trait_method_of_type(
             _ => return None,
         }
         let program = &*checker.names.program
-        if differing_arg(program, def, args, fitting.as_slice()) is Some(name) {
+        if differing_arg(program, def, args, &fitting) is Some(name) {
             let at = checker.names.at(base)
             return Some(
                 Err(checker.names.error(SemaError.Check(CheckError.CannotInfer(name:, at:)))),
@@ -334,7 +334,7 @@ fn fresh_args(checker: &mut Checker, block: ImplId) -> Option<ArgsId> {
         }
         args.push(arg)
     }
-    Some(checker.names.program.types.args.intern(args.as_slice()))
+    Some(checker.names.program.types.args.intern(&args))
 }
 
 /// Whether a bound of `ty`, or a trait one builds on, is the trait `item`.
@@ -383,7 +383,7 @@ fn bounds_on(checker: &mut Checker, ty: TyId) -> Vec<TraitRef> {
             bounds.push(bound)
         }
     }
-    if iterator_bound(checker.names.program, ty, bounds.as_slice()) is Some(into) {
+    if iterator_bound(checker.names.program, ty, &bounds) is Some(into) {
         bounds.push(into)
     }
     bounds
@@ -583,7 +583,7 @@ fn args_beside_stated(checker: &mut Checker, obligation: Obligation) -> Option<A
             return None
         }
     }
-    Some(checker.names.program.types.args.intern(args.as_slice()))
+    Some(checker.names.program.types.args.intern(&args))
 }
 
 /// Takes what the bounds of `def` state, called with the arguments `args`, for what is not known yet of

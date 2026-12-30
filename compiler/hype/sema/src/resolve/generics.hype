@@ -218,7 +218,7 @@ fn effect_params(resolver: &mut Resolver, used_effects: NodeList) {
             resolver.program.heap,
             "impl ${resolver.token_text(resolver.last_token(effect_def))}",
         )
-        let name = resolver.program.symbols.intern(name.as_str())
+        let name = resolver.program.symbols.intern(&name)
         resolver.program.defs.generic_params.push(
             GenericParam(
                 name:,

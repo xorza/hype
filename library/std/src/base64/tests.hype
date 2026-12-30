@@ -58,15 +58,13 @@ test "each length goes there and back" fn(heap: Heap) {
     mut bytes = Vec<u8>.new(heap)
     for len in 0..200_usize {
         for alphabet in &[Alphabet.Standard, Alphabet.Url] {
-            let text = String.from(heap, of(bytes.as_slice(), *alphabet))
+            let text = String.from(heap, of(&bytes, *alphabet))
             let expected = match alphabet {
                 .Standard => (len + 2) / 3 * 4,
                 .Url => (len * 4 + 2) / 3,
             }
             assert(text.len() == expected)
-            assert(
-                read(heap, text.as_str(), *alphabet) == Ok(Vec.from_slice(heap, bytes.as_slice())),
-            )
+            assert(read(heap, &text, *alphabet) == Ok(Vec.from_slice(heap, &bytes)))
         }
         bytes.push(u8.wrapping_from(len * 73 + 5))
     }
@@ -84,12 +82,12 @@ test "a changed letter is an error or another value" fn(heap: Heap) {
                     mut changed = Vec.from_slice(heap, text.as_str().as_bytes())
                     changed[at] = byte
                     let changed = String.from_bytes(changed.move()) else { continue }
-                    match read(heap, changed.as_str(), *alphabet) {
+                    match read(heap, &changed, *alphabet) {
                         Ok(other) => {
                             assert(other.as_slice() != bytes.as_bytes())
                             // And that has this text alone.
                             assert(
-                                String.from(heap, of(other.as_slice(), *alphabet)).as_str() ==
+                                String.from(heap, of(&other, *alphabet)).as_str() ==
                                     changed.as_str(),
                             )
                         },

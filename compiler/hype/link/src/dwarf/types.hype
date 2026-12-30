@@ -131,7 +131,7 @@ local fn put(heap: Heap, object: &Object, file: &mut File) -> Result<Vec<usize>,
     joined_len(&[types.file.len()])?.drop()
     for wait in &types.waiting {
         let start = u32.from(starts[wait.ty.index()])
-        put_u32_at(types.file.bytes.as_mut_slice(), wait.at, start)
+        put_u32_at(&mut types.file.bytes, wait.at, start)
     }
     Ok(starts.move())
 }
@@ -171,16 +171,13 @@ impl Types {
                 self.file.put_uleb(count)
                 self.file.put_uleb(0)
             },
-            .Struct(fields) => self.put_struct(
-                object.text(ty.name),
-                ty.size,
-                items_of(object.fields.as_slice(), fields),
-            ),
+            .Struct(fields) =>
+                self.put_struct(object.text(ty.name), ty.size, items_of(&object.fields, fields)),
             .Enum(tag:, variants:) => {
                 file.put_uleb(STRUCT)
                 file.put_text(object.text(ty.name))
                 file.put_uleb(ty.size)
-                let variants = items_of(object.variants.as_slice(), variants)
+                let variants = items_of(&object.variants, variants)
                 if tag is Some(tag) {
                     file.put_uleb(VARIANTS)
                     // The entry right after this one.
@@ -227,10 +224,10 @@ impl Types {
     fn put_variant_types(self: &mut Self, variants: &[Variant], size: usize) {
         for nth in 0..variants.len() {
             let start = u32.wrapping_from(self.file.len())
-            put_u32_at(self.file.bytes.as_mut_slice(), self.held[nth], start)
+            put_u32_at(&mut self.file.bytes, self.held[nth], start)
             let Variant(name:, fields:, ..) = variants[nth]
             let object = self.object
-            self.put_struct(object.text(name), size, items_of(object.fields.as_slice(), fields))
+            self.put_struct(object.text(name), size, items_of(&object.fields, fields))
         }
         self.held.clear()
     }

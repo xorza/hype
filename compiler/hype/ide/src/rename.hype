@@ -133,9 +133,9 @@ export fn rename(
             }
         }
     }
-    let moves = Moves.new(heap, changes.as_slice())
+    let moves = Moves.new(heap, &changes)
     let files = whole_files(program)
-    let expected = links(program, files.as_slice(), &moves)
+    let expected = links(program, &files, &moves)
     let errors = errors_of(program)
     let rename = Rename(
         files: files.move(),

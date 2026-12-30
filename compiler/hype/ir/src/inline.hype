@@ -353,7 +353,7 @@ impl Inliner {
         for nth in given {
             self.classes.push(function.insts[ValueId.new(nth)].class)
         }
-        let started = out.start_block(self.classes.as_slice(), call_origin)
+        let started = out.start_block(&self.classes, call_origin)
         assert(started == after)
         let first = out.blocks[started].params.start()
         for nth in 0..given.len() {
@@ -432,7 +432,7 @@ fn start(
     for nth in block.params {
         classes.push(from.insts[ValueId.new(nth)].class)
     }
-    let started = out.start_block(classes.as_slice(), shift.origin(block.origin))
+    let started = out.start_block(classes, shift.origin(block.origin))
     let first = out.blocks[started].params.start()
     for nth in 0..block.params.len() {
         now[block.params.start() + nth] = ValueId.new(first + nth)
@@ -482,7 +482,7 @@ fn listed(
     for value in from.list(values) {
         buffer.push(now[value.index()])
     }
-    out.push_list(buffer.as_slice())
+    out.push_list(buffer)
 }
 
 /// The end of a block of `from` with its values as they are in `out`, and its blocks as they were.

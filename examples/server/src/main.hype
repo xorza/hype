@@ -87,7 +87,7 @@ async fn answer{Clock, Log, Net, Random, Tasks}(heap: Heap, request: Request, nu
         let start = Clock.now()
         let method = request.method
         let path = String.from(heap, request.path())
-        let (status:, text:) = match page(path.as_str()) {
+        let (status:, text:) = match page(&path) {
             Some(text) => (status: Status.OK, text:),
             None => (status: Status.NOT_FOUND, text: "there is no such page\n"),
         }

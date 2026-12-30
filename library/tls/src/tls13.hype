@@ -182,7 +182,7 @@ test "a record opens to its text, with its padding off, and only by its number" 
         assert(record.len() == HEADER_SIZE + 22)
 
         mut other = Vec.from_slice(heap, &record[HEADER_SIZE..])
-        assert(opener.decrypt(other.as_mut_slice(), 6) is Err(.DecryptError))
+        assert(opener.decrypt(&mut other, 6) is Err(.DecryptError))
         let payload = &mut record[HEADER_SIZE..]
         let span = opener.decrypt(payload, 5) catch _ { panic("it does not open") }
         assert(span.typ == ContentType.Handshake)
@@ -205,10 +205,10 @@ test "the type of a record is its last byte that is not zero, and its text is no
     assert(read(&[1, 20]) is Err(.PeerMisbehaved(.IllegalMiddleboxChangeCipherSpec)))
 
     let full = Vec.filled(heap, MAX_FRAGMENT_LEN + 1, 23_u8)
-    let span = read(full.as_slice()) catch _ { panic("it is right") }
+    let span = read(&full) catch _ { panic("it is right") }
     assert(span.end == MAX_FRAGMENT_LEN)
     let over = Vec.filled(heap, MAX_FRAGMENT_LEN + 2, 23_u8)
-    assert(read(over.as_slice()) is Err(.PeerSentOversizedRecord))
+    assert(read(&over) is Err(.PeerSentOversizedRecord))
 }
 
 test "what a side signs is 64 spaces, its name, a zero and the hash" {

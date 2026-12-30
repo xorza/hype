@@ -101,7 +101,7 @@ test "values stand at multiples of their sizes" fn(heap: Heap) {
         "<1><0><0><0>k<0><1>u<0><0><0><0><5><0><0><0>",
         "<0><0><0><0><0><0><0><0>",
     ]
-    let shown = shown(heap, writer.bytes.as_slice())
+    let shown = shown(heap, &writer.bytes)
     mut left = shown.as_str()
     for part in &parts {
         left = left.strip_prefix(*part) else { return assert(false) }

@@ -170,7 +170,7 @@ pub fn prepare_resumption(
     now_s: i64,
 ) -> PresharedKeyOffer {
     let identity = PresharedKeyIdentity(
-        identity: PayloadU16.new(Vec.from_slice(heap, session.common.ticket.as_slice())),
+        identity: PayloadU16.new(Vec.from_slice(heap, &session.common.ticket)),
         obfuscated_ticket_age: session.obfuscated_ticket_age(now_s),
     )
     let binder = PayloadU8<NonEmpty>.new(Vec.filled(heap, session.suite.hash().output_len(), 0_u8))
@@ -185,7 +185,7 @@ pub fn fill_in_psk_binder(
     hello: &mut HandshakePayload,
 ) {
     let binder_plaintext = hello.encoding_for_binder_signing(heap)
-    let handshake_hash = transcript.hash_given(session.suite.hash(), binder_plaintext.as_slice())
+    let handshake_hash = transcript.hash_given(session.suite.hash(), &binder_plaintext)
     let key_schedule = KeyScheduleEarly.new(session.suite, session.common.secret.as_slice())
     let real_binder = key_schedule.resumption_psk_binder_key_and_sign_verify_data(&handshake_hash)
     if hello is .ClientHello(ch) && ch.extensions.preshared_key_offer.as_mut() is Some(offer) {
@@ -210,7 +210,7 @@ impl KeyShares {
     pub fn entries(self: &Self, heap: Heap) -> Vec<KeyShareEntry> {
         mut entries = Vec<KeyShareEntry>.new(heap)
         let pub_key = self.kx.pub_key(heap)
-        entries.push(KeyShareEntry.new(heap, self.kx.group().name(), pub_key.as_slice()))
+        entries.push(KeyShareEntry.new(heap, self.kx.group().name(), &pub_key))
         if self.offers_component && self.kx.hybrid_component() is Some(component) {
             entries.push(KeyShareEntry.new(heap, component.group.name(), component.pub_key))
         }
@@ -362,7 +362,7 @@ impl Handshake {
             )
         }
 
-        let client_auth = ClientAuthDetails.resolve(hs.config, compatible.as_slice())
+        let client_auth = ClientAuthDetails.resolve(hs.config, &compatible)
         Ok(
             ClientState.ExpectCertificate(
                 ExpectCertificate(hs: hs.move(), client_auth: Some(client_auth.move())),
@@ -506,7 +506,7 @@ impl ExpectFinished {
         }
 
         let handshake_hash = transcript.current_hash()
-        if !key_schedule.verify_server_finish(&handshake_hash, finished.bytes.as_slice()) {
+        if !key_schedule.verify_server_finish(&handshake_hash, &finished.bytes) {
             fail common.send_fatal_alert(AlertDescription.DecryptError, Error.DecryptError)
         }
 

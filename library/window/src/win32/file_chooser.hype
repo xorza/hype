@@ -134,9 +134,9 @@ unsafe fn take_path(heap: Heap, item: Option<*mut IShellItem>, paths: &mut Vec<S
                 }
             }
             CoTaskMemFree(name.cast())
-            let path = narrow(heap, units.as_slice())
+            let path = narrow(heap, &units)
             // Half a character became another one.
-            if wide(heap, path.as_str()).as_slice() == units.as_slice() {
+            if wide(heap, &path).as_slice() == units.as_slice() {
                 paths.push(path.move())
             }
         }
@@ -167,7 +167,7 @@ unsafe fn set_up(heap: Heap, made: *mut IFileDialog, dialog: &FileDialog) {
             ((*table).SetFileName)(made, name.as_slice().as_ptr()).drop()
         }
         if !dialog.folder.is_empty() {
-            let folder = wide(heap, dialog.folder.replace(heap, '/', "\\").as_str())
+            let folder = wide(heap, &dialog.folder.replace(heap, '/', "\\"))
             mut item: Option<*mut IShellItem> = None
             let kind = shobjidl.IID_IShellItem
             let from = folder.as_slice().as_ptr()
@@ -187,7 +187,7 @@ unsafe fn set_filters(heap: Heap, made: *mut IFileDialog, dialog: &FileDialog) {
     mut texts = Vec<(name: Vec<u16>, patterns: Vec<u16>)>.new(heap)
     for filter in dialog.filters {
         let patterns = patterns_of(heap, filter.extensions)
-        texts.push((name: wide(heap, filter.name), patterns: wide(heap, patterns.as_str())))
+        texts.push((name: wide(heap, filter.name), patterns: wide(heap, &patterns)))
     }
     mut filters = Vec<COMDLG_FILTERSPEC>.new(heap)
     for (name:, patterns:) in &texts {

@@ -314,7 +314,7 @@ impl Check {
         mut unreachable = Vec<Unreachable>.new(self.heap)
         for nth in 0..reached {
             let run = cases.runs[nth]
-            let of_run = items_of(is_useful.as_slice(), run)
+            let of_run = items_of(&is_useful, run)
             if of_run.iter().all(|useful| *useful) {
                 continue
             }
@@ -323,19 +323,12 @@ impl Check {
                 for case in run {
                     of_arm.push(case)
                 }
-                let covered = self.covered_cases(first, &cases, Side.Arm(nth), of_arm.as_slice())?
+                let covered = self.covered_cases(first, &cases, Side.Arm(nth), &of_arm)?
                 unreachable.push(Unreachable(side: Side.Arm(nth), covered:))
                 continue
             }
             for case in run {
-                self.unreached_sides(
-                    first,
-                    &cases,
-                    is_useful.as_slice(),
-                    run,
-                    case,
-                    &mut unreachable,
-                )?
+                self.unreached_sides(first, &cases, &is_useful, run, case, &mut unreachable)?
             }
         }
         mut wilds = Vec<usize>.new(self.heap)
@@ -344,7 +337,7 @@ impl Check {
         }
         let all = Before(end: cases.alternatives.len(), arm: arms.len())
         mut missing: Option<Missing> = None
-        if self.case(first, wilds.as_slice(), all)? is Some(witness) {
+        if self.case(first, &wilds, all)? is Some(witness) {
             mut value = String.new(self.heap)
             mut grows: Option<DefId> = None
             for (at:, item: of) in witness.iter().rev().enumerate() {
@@ -354,7 +347,7 @@ impl Check {
                 write_witness(self.of.program, of, &mut value, &mut grows)
             }
             let arms = if wanted == Wanted.Arms {
-                self.missing_arms(first, wilds.as_slice(), all.end)
+                self.missing_arms(first, &wilds, all.end)
             } else {
                 None
             }
@@ -408,7 +401,7 @@ impl Check {
                     inner.push(self.flat_of(&fields[nth], tys[nth]))
                 }
                 let start = self.fields.len()
-                self.fields.push_all(inner.as_slice())
+                self.fields.push_all(&inner)
                 let fields = Run.new(start, self.fields.len())
                 self.flat(ty, FlatKind.Ctor(ctor: *ctor, fields:))
             },
@@ -450,7 +443,7 @@ impl Check {
             }
             if is_outer_useful {
                 let side = Side.Pat(*pat)
-                let covered = self.covered_cases(first, cases, side, with_side.as_slice())?
+                let covered = self.covered_cases(first, cases, side, &with_side)?
                 unreachable.push(Unreachable(side:, covered:))
             }
         }
@@ -568,10 +561,10 @@ impl Check {
             mut crossed = Vec<Alternative>.new(self.heap)
             for before in &partial {
                 for case in &cases {
-                    mut flats = Vec.from_slice(self.heap, before.flats.as_slice())
-                    flats.push_all(case.flats.as_slice())
-                    mut sides = Vec.from_slice(self.heap, before.sides.as_slice())
-                    sides.push_all(case.sides.as_slice())
+                    mut flats = Vec.from_slice(self.heap, &before.flats)
+                    flats.push_all(&case.flats)
+                    mut sides = Vec.from_slice(self.heap, &before.sides)
+                    sides.push_all(&case.sides)
                     crossed.push(Alternative(flats: flats.move(), sides: sides.move()))
                 }
             }
@@ -604,7 +597,7 @@ impl Check {
                             }
                             sides.push(inner)
                         }
-                        let flats = Vec.from_slice(self.heap, alt.flats.as_slice())
+                        let flats = Vec.from_slice(self.heap, &alt.flats)
                         all.push(Alternative(flats: flats.move(), sides: sides.move()))
                     }
                     if all.len() > ALTERNATIVES_MAX {
@@ -650,7 +643,7 @@ impl Check {
         mut cases = self.expand_all(fields)?
         for case in cases.iter_mut() {
             let start = self.fields.len()
-            self.fields.push_all(case.flats.as_slice())
+            self.fields.push_all(&case.flats)
             let fields = Run.new(start, self.fields.len())
             case.flats.clear()
             case.flats.push(self.flat(ty, FlatKind.Ctor(ctor:, fields:)))
@@ -680,7 +673,7 @@ impl Check {
         let rest = &pattern[1..]
         match kind {
             .Ctor(ctor:, fields:) => {
-                let first = Vec.from_slice(self.heap, items_of(self.fields.as_slice(), fields))
+                let first = Vec.from_slice(self.heap, items_of(&self.fields, fields))
                 return self.useful_as(node, ty, ctor, first.move(), rest, before)
             },
             .Wild => { },
@@ -689,7 +682,7 @@ impl Check {
             .Complete(all) => {
                 for ctor in &all {
                     let group = self.group(node, ty, *ctor)
-                    let first = Vec.from_slice(self.heap, self.groups[group].wilds.as_slice())
+                    let first = Vec.from_slice(self.heap, &self.groups[group].wilds)
                     let found = self.useful_as(node, ty, *ctor, first.move(), rest, before)?
                     if found is Some(_) {
                         return Ok(found.move())
@@ -727,7 +720,7 @@ impl Check {
         let arity = first.len()
         first.push_all(rest)
         let specialized = self.specialized(node, ty, ctor)
-        mut witness = self.useful(specialized, first.as_slice(), before)? else { return Ok(None) }
+        mut witness = self.useful(specialized, &first, before)? else { return Ok(None) }
         let fields = (0..arity)
             .map(|_| witness.pop() else { panic("a witness has a value for each column") })
             .collect(self.heap)
@@ -757,11 +750,11 @@ impl Check {
             match self.flats[self.cells[row.cells.start()]].kind {
                 .Wild => {
                     self.groups[group].wilds_taken += 1
-                    self.cells.push_all(self.groups[group].wilds.as_slice())
+                    self.cells.push_all(&self.groups[group].wilds)
                 },
                 .Ctor(fields:, ..) => {
                     self.groups[group].taken += 1
-                    self.cells.push_all(items_of(self.fields.as_slice(), fields))
+                    self.cells.push_all(items_of(&self.fields, fields))
                 },
             }
             self.add_rest(to, start, row)

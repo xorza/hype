@@ -144,7 +144,7 @@ fn pattern(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
         _ => {
             let (part:, passed: layers) = part_behind(checker, part)
             let pat = pattern_of_value(checker, node, part)
-            through_layers(checker, pat, layers.as_slice(), node)
+            through_layers(checker, pat, &layers, node)
         },
     }
 }
@@ -596,7 +596,7 @@ fn text_pattern(checker: &mut Checker, pieces: NodeList, ty: TyId, node: NodeId)
     oblige(checker, callee, generics, node)
     let pat = Pat.Text(text:, callee:, generics:)
     let pat = push_pat(checker, pat, str_ty, node)
-    through_layers(checker, pat, layers.as_slice(), node)
+    through_layers(checker, pat, &layers, node)
 }
 
 /// A literal pattern, matched against a value of the type `ty`. Where nothing is known

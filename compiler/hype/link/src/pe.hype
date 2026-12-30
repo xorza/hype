@@ -188,7 +188,7 @@ impl Layout {
             File.new(heap)
         }
         let relocations_addr = after(resources_addr + resources.len(), SECTION_ALIGN)?
-        let relocations = relocation_table(heap, addresses_addr, data.address_places.as_slice())
+        let relocations = relocation_table(heap, addresses_addr, &data.address_places)
         let end = after(relocations_addr + relocations.len(), SECTION_ALIGN)?
         Ok(
             Layout(
@@ -217,7 +217,7 @@ impl Layout {
             read_only: BASE + self.read_only_addr,
             addresses: BASE + self.addresses_addr,
             writable: BASE + self.writable_addr,
-            slots: self.imports.slot_addrs.as_slice(),
+            slots: &self.imports.slot_addrs,
             moved: None,
         )
     }
@@ -225,15 +225,15 @@ impl Layout {
     /// Appends the bytes of `.rdata`.
     fn put_read_only(self: &Self, file: &mut File, data: &DataLayout) {
         let start = file.len()
-        file.put_bytes(data.read_only.bytes.as_slice())
+        file.put_bytes(&data.read_only.bytes)
         file.pad_to(start + self.addresses_addr - self.read_only_addr)
-        file.put_bytes(data.addresses.bytes.as_slice())
+        file.put_bytes(&data.addresses.bytes)
         file.pad_to(start + self.imports_addr - self.read_only_addr)
-        file.put_bytes(self.imports.file.bytes.as_slice())
+        file.put_bytes(&self.imports.file.bytes)
         file.pad_to(start + self.unwind_addr - self.read_only_addr)
-        file.put_bytes(self.unwind.records.as_slice())
+        file.put_bytes(&self.unwind.records)
         file.pad_to(start + self.record_addr - self.read_only_addr)
-        file.put_bytes(self.record.bytes.as_slice())
+        file.put_bytes(&self.record.bytes)
     }
 
     /// Appends the bytes of `.pdata`: where each function starts and ends, and its record.
@@ -407,13 +407,13 @@ pub fn link{Threads}(
 ) -> Result<Linked, LinkError> {
     let pdb_name = String.from(heap, "${name.strip_suffix(EXE) else name}.pdb")
     mut data = lay_out_data(heap, object)
-    let layout = Layout.new(heap, object, &data, pdb_name.as_str(), is_windowed)?
+    let layout = Layout.new(heap, object, &data, &pdb_name, is_windowed)?
     let addrs = layout.addrs()
     patch_data(object, &mut data, addrs)?
     let placed = Placed(object:, arch: Arch.X86_64, data: &data, addrs:)
 
     let sections = layout.sections(heap, object, &data)
-    mut file = layout.headers(heap, sections.as_slice(), object.entry())
+    mut file = layout.headers(heap, &sections, object.entry())
     end_section(&mut file)
     mut size = file.len()
     for section in &sections {
@@ -425,20 +425,20 @@ pub fn link{Threads}(
     layout.put_read_only(&mut file, &data)
     end_section(&mut file)
     // One of no bytes, which has no header, adds none here.
-    file.put_bytes(data.writable.bytes.as_slice())
+    file.put_bytes(&data.writable.bytes)
     end_section(&mut file)
     layout.put_exceptions(&mut file, object)
     end_section(&mut file)
-    file.put_bytes(layout.resources.bytes.as_slice())
+    file.put_bytes(&layout.resources.bytes)
     end_section(&mut file)
-    file.put_bytes(layout.relocations.bytes.as_slice())
+    file.put_bytes(&layout.relocations.bytes)
     end_section(&mut file)
     assert(file.len() == size)
     let record_at = read_only_at + layout.record_addr - layout.read_only_addr + DEBUG_ENTRY_LEN
-    put_u32_at(file.bytes.as_mut_slice(), record_at - 4, u32.from(record_at))
+    put_u32_at(&mut file.bytes, record_at - 4, u32.from(record_at))
 
-    mut debug = pdb.write(heap, object, sections.as_slice())?
-    identify(heap, file.bytes.as_mut_slice(), record_at + PDB_MARK.len(), &mut debug)
+    mut debug = pdb.write(heap, object, &sections)?
+    identify(heap, &mut file.bytes, record_at + PDB_MARK.len(), &mut debug)
     let DebugFile(bytes:, ..) = debug.move()
     Ok(Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: pdb_name.move()))
 }

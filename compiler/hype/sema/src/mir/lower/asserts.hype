@@ -118,7 +118,7 @@ fn shown_side(
     } else {
         mut text = ty_phrase(lowerer.program, compared)
         text.append(", which has no `Show`")
-        let text = Value.Text(lowerer.program.symbols.intern(text.as_str()))
+        let text = Value.Text(lowerer.program.symbols.intern(&text))
         let text = Operand.Const(lowerer.program.types.values.intern(text))
         let text_ty = lowerer.program.types.intern(TyKind.StrTy)
         let text_ty = lowerer.lent_ty(text_ty)
@@ -149,7 +149,7 @@ fn panic_place(lowerer: &mut Lowerer, heap: Heap, call: ExprId) -> Operand {
     let program = &mut *lowerer.program
     let place = program.node_location(lowerer.file, node)
     let place = run_place(program, place).panicked(heap)
-    let place = Value.Text(program.symbols.intern(place.as_str()))
+    let place = Value.Text(program.symbols.intern(&place))
     Operand.Const(program.types.values.intern(place))
 }
 

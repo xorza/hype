@@ -20,7 +20,7 @@ impl Reader {
     export fn text(self: Self, heap: Heap, path: &Str) -> Option<&Str> {
         match self {
             .Command | .Formatter => None,
-            .Editor(texts:, ..) => Some(texts.get(uri.of_path(heap, path).as_str())?.as_str()),
+            .Editor(texts:, ..) => Some(texts.get(uri.of_path(heap, path).as_str())?),
         }
     }
 }

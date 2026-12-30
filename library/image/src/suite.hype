@@ -49,7 +49,7 @@ pub fn hold(
     read: &fn(Heap, &[u8], &ReadLimits) -> Result<Image, ImageError>,
 ) {
     for case in suite {
-        let found = match read(heap, case.bytes(heap).as_slice(), &ReadLimits()) {
+        let found = match read(heap, &case.bytes(heap), &ReadLimits()) {
             Ok(image) => told(heap, &image),
             Err(error) => String.from(heap, "${error}"),
         }
@@ -65,7 +65,7 @@ pub fn told(heap: Heap, image: &Image) -> String {
     mut sum = Adler32.new()
     let bits = match image.samples() {
         .Bits8(samples) => {
-            sum.add(samples.as_slice())
+            sum.add(samples)
             8_u32
         },
         .Bits16(samples) => {

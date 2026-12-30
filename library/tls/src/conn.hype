@@ -651,7 +651,7 @@ test "a message in parts is whole after a record that is passed over" fn{Random}
     assert(progress.take_discard() == 0)
     mut progress = core.hs_deframer.progress()
     let len = bytes.len()
-    let found = core.deframe(bytes.as_mut_slice(), &mut progress) catch _ { panic("sealed") }
+    let found = core.deframe(&mut bytes, &mut progress) catch _ { panic("sealed") }
     let span = found else { panic("whole") }
     assert(&bytes[span.start..span.end] == &[24, 0, 0, 1, 0])
     assert(progress.take_discard() == len)

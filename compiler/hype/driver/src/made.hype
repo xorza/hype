@@ -127,7 +127,7 @@ impl Made {
                 entries.push(Entry(package: Id.new(place), key: needed, proof: None))
             }
         }
-        self.read(entries.as_mut_slice())
+        self.read(&mut entries)
         for (at: nth, item: entry) in entries.move().into_iter().enumerate() {
             let Entry(package:, proof:, ..) = entry.move()
             let none = KeptProof(effects: Vec.new(self.heap), bodies: Vec.new(self.heap))
@@ -142,7 +142,7 @@ impl Made {
                 .Taken => checked.move(),
                 .Checked => Vec.new(self.heap),
             }
-            self.give(program, package, effects else own.as_slice(), checked.move())
+            self.give(program, package, effects else &own, checked.move())
         }
         for nth in &roots.started {
             start_proven(program, Id.new(keys.roots[*nth].place))
@@ -158,9 +158,7 @@ impl Made {
 
     fn known_root{Clock, Fs}(self: &Self, key: Key) -> Option<KnownRoot> {
         let bytes = self.take(MadeKind.Package, key)?
-        let kept: KeptRoot = packed.read(self.heap, bytes.as_slice(), Lists.ByRows) catch _ {
-            return None
-        }
+        let kept: KeptRoot = packed.read(self.heap, &bytes, Lists.ByRows) catch _ { return None }
         let KeptRoot(effects:, name:, tests: kept) = kept.move()
         mut tests = Vec<DeclaredTest>.new(self.heap)
         for KeptTest(name:, runs:, has_effects:) in kept.move() {
@@ -193,7 +191,7 @@ impl Made {
                 }
             }
             let kept = KeptRoot(
-                effects: self.kept_effects(program, package, effects.as_slice()),
+                effects: self.kept_effects(program, package, &effects),
                 name: program.package_name(package).map(|name| String.from(self.heap, name)),
                 tests: tests.move(),
             )
@@ -214,7 +212,7 @@ impl Made {
         for entry in &mut entries {
             entry.proof = known.of.remove(&entry.key)
         }
-        self.read(entries.as_mut_slice())
+        self.read(&mut entries)
         for RootKeys(place:, asked:, ..) in &keys.roots {
             let proof = match known.of.remove(asked) {
                 Some(proof) => Some(proof.move()),
@@ -228,7 +226,7 @@ impl Made {
         *known = KnownProofs.new(self.heap)
         for Entry(package:, key:, proof:) in entries.move() {
             let KeptProof(effects:, ..) = proof.move() else { continue }
-            self.give(program, package, effects.as_slice(), Vec.new(self.heap))
+            self.give(program, package, &effects, Vec.new(self.heap))
             let bodies = Vec<u8>.new(self.heap)
             known.of.insert(key, KeptProof(effects: effects.move(), bodies: bodies.move())).drop()
         }
@@ -249,7 +247,7 @@ impl Made {
             let manifest = program.sources.packages[package].manifest_file
             if taken.contains(program.sources.files()[manifest].name()) &&
                     known.of.get(&key) is Some(proof) {
-                self.give(program, package, proof.effects.as_slice(), Vec.new(self.heap))
+                self.give(program, package, &proof.effects, Vec.new(self.heap))
             }
         }
         for Entry(package:, key:, ..) in &self.entries(keys) {
@@ -279,7 +277,7 @@ impl Made {
                 return
             }
             let bytes = self.take(MadeKind.Package, entry.key) else { return }
-            entry.proof = match packed.read<KeptProof>(self.heap, bytes.as_slice(), Lists.ByRows) {
+            entry.proof = match packed.read<KeptProof>(self.heap, &bytes, Lists.ByRows) {
                 Ok(proof) => Some(proof.move()),
                 Err(_) => None,
             }
@@ -309,7 +307,7 @@ impl Made {
         let keys = keys.as_ref() else { return }
         let found = proofs(program)
         for PackageProof(package:, effects:, bodies:, ..) in found.move() {
-            let effects = self.kept_effects(program, package, effects.as_slice())
+            let effects = self.kept_effects(program, package, &effects)
             let kept = KeptProof(effects: effects.move(), bodies: bodies.move())
             let bytes = packed.write(self.heap, &kept, Lists.ByRows)
             let key = keys.dependencies[package.index()] else { panic("it is a dependency") }
@@ -347,9 +345,7 @@ impl Made {
     ) -> Option<BuiltProgram> {
         let of = keys.as_ref()?.roots[nth].asked
         let bytes = self.take(MadeKind.Program, self.key_of_path(output)?)?
-        let kept: KeptProgram = packed.read(self.heap, bytes.as_slice(), Lists.ByRows) catch _ {
-            return None
-        }
+        let kept: KeptProgram = packed.read(self.heap, &bytes, Lists.ByRows) catch _ { return None }
         let KeptProgram(of: kept_of, files:) = kept.move()
         if kept_of.as_slice() != &of.digest {
             return None
@@ -383,7 +379,7 @@ impl Made {
         let keys = keys.as_ref() else { return none.move() }
         let key = self.key_of_passed(keys, nth, options)
         let bytes = self.take(MadeKind.Tests, key) else { return none.move() }
-        let kept: KeptPassed = packed.read(self.heap, bytes.as_slice(), Lists.ByRows) catch _ {
+        let kept: KeptPassed = packed.read(self.heap, &bytes, Lists.ByRows) catch _ {
             return none.move()
         }
         kept.names.move()
@@ -414,7 +410,7 @@ impl Made {
             Some(seed) => String.from(self.heap, seed),
             None => String.new(self.heap),
         }
-        writer.put_text(seed.as_str())
+        writer.put_text(&seed)
         writer.put_count(usize.from(options.times))
         writer.key()
     }
@@ -430,7 +426,7 @@ impl Made {
     fn key_of_path{Fs}(self: &Self, path: &Str) -> Option<Key> {
         let real = Fs.real_path(self.heap, path) catch _ { return None }
         mut writer = KeyWriter.new(self.heap)
-        writer.put_text(real.as_str())
+        writer.put_text(&real)
         Some(writer.key())
     }
 

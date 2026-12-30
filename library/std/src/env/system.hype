@@ -51,7 +51,7 @@ impl Env for SystemEnv {
     fn executable(self: &Self, heap: Heap) -> Result<String, IoError> {
         mut path = Vec<u8>.new(heap)
         unsafe { files.executable(&mut path) }?
-        real_path_of(heap, path_of(path.move())?.as_str())
+        real_path_of(heap, &path_of(path.move())?)
     }
 }
 
@@ -115,9 +115,9 @@ test "every thread is given one list of the arguments" fn{Env, Threads}() {
 
 test "a program knows the file it runs from" fn{Env, Fs}(heap: Heap) {
     let path = Env.executable(heap) catch cause { panic("${cause}") }
-    assert(is_absolute(path.as_str()))
-    let info = Fs.info(path.as_str()) catch cause { panic("${path}: ${cause}") }
+    assert(is_absolute(&path))
+    let info = Fs.info(&path) catch cause { panic("${path}: ${cause}") }
     assert(info.kind == FileKind.File)
-    let name = name(path.as_str()) else { panic("it is of a file") }
+    let name = name(&path) else { panic("it is of a file") }
     assert(name.starts_with("hype.std.test"))
 }

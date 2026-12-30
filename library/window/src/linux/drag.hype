@@ -138,7 +138,7 @@ impl Drag {
             }
             over.offer.end()
             let paths = match reading.move().text() {
-                Some(text) if end == End.Whole => paths_of(self.heap, text.as_str()),
+                Some(text) if end == End.Whole => paths_of(self.heap, &text),
                 _ => Vec.new(self.heap),
             }
             let Over(window:, place:, ..) = over

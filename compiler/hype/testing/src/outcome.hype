@@ -87,13 +87,13 @@ impl Tail {
     }
 
     export fn text(self: &Self, heap: Heap) -> String {
-        lossy.shown(heap, self.kept(heap).as_slice())
+        lossy.shown(heap, &self.kept(heap))
     }
 
     /// The last bytes, `KEPT_MAX` at most.
     fn kept(self: &Self, heap: Heap) -> Vec<u8> {
         mut kept = Vec.from_slice(heap, &self.parts[1 - self.last][self.excess()..])
-        kept.push_all(self.parts[self.last].as_slice())
+        kept.push_all(&self.parts[self.last])
         kept.move()
     }
 
@@ -148,7 +148,7 @@ test "the end of what a test wrote is kept" fn(heap: Heap) {
     // As many as are kept, then one more, and then twice as many and one.
     let full = Vec.filled(heap, KEPT_MAX, 0x61_u8)
     mut tail = Tail.new(heap)
-    tail.push(full.as_slice())
+    tail.push(&full)
     let text = shown(heap, &tail)
     assert(text.as_str().starts_with("    aaaa"))
     assert(text.len() == KEPT_MAX + 5)
@@ -159,7 +159,7 @@ test "the end of what a test wrote is kept" fn(heap: Heap) {
     assert(text.as_str().ends_with("ab\n"))
     // Less the `a` of the head, and the `b` and the line's end more.
     assert(text.len() == head.len() + KEPT_MAX)
-    tail.push(full.as_slice())
+    tail.push(&full)
     let text = shown(heap, &tail)
     assert(text.as_str().starts_with("    ... 65537 bytes before\n    a"))
     assert(!text.as_str().contains("ab"))

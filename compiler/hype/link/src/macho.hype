@@ -173,9 +173,9 @@ impl Layout {
             heap,
             object,
             libraries,
-            empty.segments(heap, import_count, data).as_slice(),
+            &empty.segments(heap, import_count, data),
             data_const,
-            filled.as_slice(),
+            &filled,
         )
         let fixups = Part(offset: writable.offset + writable.pages(), size: fixups_file.len())
         let symbols_files = Symbols.of_imports(heap, object, libraries)
@@ -220,7 +220,7 @@ impl Layout {
             read_only: BASE + self.read_only.offset,
             addresses: BASE + self.addresses.offset,
             writable: BASE + self.data.offset,
-            slots: self.slot_addrs.as_slice(),
+            slots: &self.slot_addrs,
             moved: None,
         )
     }
@@ -297,7 +297,7 @@ impl Layout {
         let import_count = object.imports.len()
         mut commands = Commands.new(heap)
         for loaded in &self.segments(heap, import_count, data) {
-            commands.segment(loaded.segment, loaded.sections.as_slice())
+            commands.segment(loaded.segment, &loaded.sections)
         }
         commands.linkedit(LC_DYLD_CHAINED_FIXUPS, self.fixups)
         commands.numbers(
@@ -379,27 +379,27 @@ pub fn link{Threads}(
     file.pad_to(layout.text.offset)
     placed.put_code(&mut file)?
     file.pad_to(layout.read_only.offset)
-    file.put_bytes(data.read_only.bytes.as_slice())
+    file.put_bytes(&data.read_only.bytes)
     file.pad_to(layout.data_const.offset)
     if layout.data_const.size > 0 {
         put_data_const(
             &mut file,
             import_count,
-            data.addresses.bytes.as_slice(),
+            &data.addresses.bytes,
             layout.addresses.offset - layout.data_const.offset,
-            layout.filled.as_slice(),
+            &layout.filled,
         )
     }
     file.pad_to(layout.data.offset)
-    file.put_bytes(data.writable.bytes.as_slice())
+    file.put_bytes(&data.writable.bytes)
     file.pad_to(layout.fixups.offset)
-    file.put_bytes(layout.fixups_file.bytes.as_slice())
-    file.put_bytes(layout.symbols_files.table.bytes.as_slice())
+    file.put_bytes(&layout.fixups_file.bytes)
+    file.put_bytes(&layout.symbols_files.table.bytes)
     // The symbol of each import, in the imports' order.
     for nth in 0..import_count {
         file.put_u32(nth)
     }
-    file.put_bytes(layout.symbols_files.names.bytes.as_slice())
+    file.put_bytes(&layout.symbols_files.names.bytes)
     file.pad_to(layout.signature.offset)
 
     let segments = layout.segments(heap, import_count, &data)
@@ -407,7 +407,7 @@ pub fn link{Threads}(
     let of_program = &segments[..segments.len() - 1]
     let end = BASE + layout.fixups.offset
     mut debug = debug_file.write(heap, placed, of_program, end, macos)?
-    identify(heap, file.bytes.as_mut_slice(), HEADER_LEN + commands.uuid_at, &mut debug)
+    identify(heap, &mut file.bytes, HEADER_LEN + commands.uuid_at, &mut debug)
 
     sign(heap, &mut file, layout.text_segment_size)
     assert(file.len() == layout.signature.end())

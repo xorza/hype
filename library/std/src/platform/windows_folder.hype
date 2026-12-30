@@ -427,7 +427,7 @@ unsafe fn is_named(file: isize, name: &Str) -> bool {
         let len = usize.from(into.cast<u32>().read()) / 2
         let units: *u16 = into.add(4).cast()
         mut text = Array<u8, TEXT_MAX>.filled(0)
-        let len = write_utf8(slice.from_parts(units, len), text.as_mut_slice())
+        let len = write_utf8(slice.from_parts(units, len), &mut text)
         let start = len - min(len, name.len())
         &text.as_slice()[start..len] == name.as_bytes()
     }

@@ -156,7 +156,7 @@ local fn entries(program: &mut Program, part: Part) {
             }
         }
         if !own.is_empty() {
-            let tests = start_tests(program, own.as_slice())
+            let tests = start_tests(program, &own)
             program.sources.packages[package].tests = tests.move()
         }
     }
@@ -315,7 +315,7 @@ fn default_implementations(
             is_whole = false
         }
     }
-    is_whole.then(|| (args: program.types.args.intern(args.as_slice()), is_drawn:, has_effects:))
+    is_whole.then(|| (args: program.types.args.intern(&args), is_drawn:, has_effects:))
 }
 
 /// What `ret` is as the type `entry` returns: `None` where no run ends with one.
@@ -371,11 +371,11 @@ fn start_cases(
     let count = Value.Int(ty: U32, bits: u64.from(count))
     let count = program.types.values.intern(count)
     let name = String.from(program.heap, test_name(program, at))
-    let name = Value.Text(program.symbols.intern(name.as_str()))
+    let name = Value.Text(program.symbols.intern(&name))
     let name = program.types.values.intern(name)
     let mir = of_cases(program, case, cases, name, count, program.defs[at].node)
     let name = String.from(program.heap, "${item_name(program, at)}.cases")
-    let name = program.symbols.intern(name.as_str())
+    let name = program.symbols.intern(&name)
     push_start(program, name, at, &[], mir.move())
 }
 
@@ -431,10 +431,10 @@ local fn start(
         .Main => program.symbols.intern("start"),
         .Test | .Bench => {
             let name = String.from(program.heap, "${item_name(program, at)}.start")
-            program.symbols.intern(name.as_str())
+            program.symbols.intern(&name)
         },
     }
-    push_start(program, name, at, params.as_slice(), mir.move())
+    push_start(program, name, at, &params, mir.move())
 }
 
 /// The type of the closure of the compiler's own that calls what `started` does, a `main` or a test that
@@ -454,7 +454,7 @@ fn start_closure(program: &mut Program, started: &StartOf) -> TyId {
         let name = program.symbols.intern("test")
         captures.push(TupleField(name:, ty: cases.lent(program)))
     }
-    let captures = program.tuple(captures.as_mut_slice())
+    let captures = program.tuple(&mut captures)
     let effects = Vec<ClosureEffect>.new(program.heap)
     let types = &mut program.types
     assert(program.closures.insert(types, def, closure, captures, effects.move()) is Ok(_))
@@ -492,11 +492,11 @@ fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option<Tests> {
     for TestRun(test:, start:) in runs {
         tests.push({
             let name = String.from(program.heap, test_name(program, test.def))
-            let name = Value.Text(program.symbols.intern(name.as_str()))
+            let name = Value.Text(program.symbols.intern(&name))
             (name: program.types.values.intern(name), instance: *start)
         })
     }
-    let mir = of_tests(program, tests.as_slice(), program.defs[at].node)
+    let mir = of_tests(program, &tests, program.defs[at].node)
     let name = program.symbols.intern("tests.start")
     let entry = push_start(program, name, at, &[], mir.move())
     let tests = runs.iter().map(|run| run.test).collect(program.heap)

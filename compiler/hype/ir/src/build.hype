@@ -288,7 +288,7 @@ impl Building {
         self.by.classes.clear()
         let types = (params:, ret: result)
         add_params(program, &mut self.by.leaves, linkage, types, &mut self.by.classes)
-        self.out.start_block(self.by.classes.as_slice(), self.origin).drop()
+        self.out.start_block(&self.by.classes, self.origin).drop()
 
         mut next = 0_usize
         if !is_result_apart {
@@ -299,7 +299,7 @@ impl Building {
         }
         {
             let by = &mut *self.by
-            by.within.find(program, &mut by.leaves, mir, by.order.as_slice())
+            by.within.find(program, &mut by.leaves, mir, &by.order)
         }
         for local in mir.locals.ids() {
             let ty = mir.locals[local].ty

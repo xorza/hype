@@ -219,9 +219,9 @@ test "types may lie in each other as deep as they like" fn(heap: Heap) {
         new = now.maybe(list)
     }
     let bytes = was.schema(old).bytes(heap)
-    let read = ReadSchema.read(
-        ByteSource.new(heap, bytes.as_slice(), 0, Lists.ByRows),
-    ) catch error { panic("${error}") }
+    let read = ReadSchema.read(ByteSource.new(heap, &bytes, 0, Lists.ByRows)) catch error {
+        panic("${error}")
+    }
     let plan = Plan.new(heap, &read, now.schema(new)) catch error { panic("${error}") }
     mut at = 0_usize
     for _ in 0..1_000_u32 {

@@ -37,7 +37,7 @@ local fn info_stream(heap: Heap) -> File {
         names.put_text(*name)
     }
     file.put_u32(names.len())
-    file.put_bytes(names.bytes.as_slice())
+    file.put_bytes(&names.bytes)
     file.put_u32(named.len())
     file.put_u32(places.len())
     // Which places are taken, in one word, and which had a name that was removed, in none.

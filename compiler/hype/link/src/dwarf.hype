@@ -149,8 +149,8 @@ fn abbreviations(heap: Heap) -> Vec<u8> {
         (name: DW_AT_DECL_LINE, form: DW_FORM_UDATA),
     ]
     mut file = File.new(heap)
-    abbreviation(&mut file, UNIT, DW_TAG_COMPILE_UNIT, 1, unit.as_slice())
-    abbreviation(&mut file, INLINEE, DW_TAG_SUBPROGRAM, 0, inlinee.as_slice())
+    abbreviation(&mut file, UNIT, DW_TAG_COMPILE_UNIT, 1, &unit)
+    abbreviation(&mut file, INLINEE, DW_TAG_SUBPROGRAM, 0, &inlinee)
     functions.put_abbreviations(&mut file)
     types.put_abbreviations(&mut file)
     variables.put_abbreviations(&mut file)
@@ -204,7 +204,7 @@ fn unit{Threads}(heap: Heap, placed: Placed) -> Result<Written, LinkError> {
         file.put_uleb(inlinee.declared.line)
     }
     joined_len(&[file.len()])?.drop()
-    let named = Named(types: types.as_slice(), inlinees: inlinees.as_slice())
+    let named = Named(types: &types, inlinees: &inlinees)
     functions.put(heap, placed, named, &mut written)?
     // The end of the unit's children.
     written.entries.put_uleb(0)
@@ -339,7 +339,7 @@ test "a row is one opcode where its line and its address are near enough" fn(hea
     }
     object.add_row(Row(offset: 46, place: None, scope: None))
     let code = Vec.filled(heap, 50, 0_u8)
-    object.add_function("start", code.as_slice(), Caller.Nobody).drop()
+    object.add_function("start", &code, Caller.Nobody).drop()
 
     mut file = File.new(heap)
     line_program(&object, 0x1000, &mut file)

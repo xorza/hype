@@ -13,7 +13,7 @@ fn letters(heap: Heap, len: usize) -> Vec<u8> {
 
 fn text_of(heap: Heap, len: usize) -> String {
     let bytes = letters(heap, len)
-    String.from(heap, Str.from_bytes(bytes.as_slice()) else "")
+    String.from(heap, Str.from_bytes(&bytes) else "")
 }
 
 bench "two texts of 24 bytes are equal" fn(heap: Heap, bench: Bench) {

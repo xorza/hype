@@ -56,7 +56,7 @@ impl<T: Copy> Table<T> {
     /// is pushed to has up to twice as much.
     export fn copy_from(self: &mut Self, other: &Self) {
         self.rows.clear()
-        self.rows.push_all(other.rows.as_slice())
+        self.rows.push_all(&other.rows)
     }
 }
 

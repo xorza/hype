@@ -40,7 +40,7 @@ test "a value in the language's syntax is an expression to its parser" fn(heap: 
     )
     for layout in &[Layout.OneLine, Layout.Pretty] {
         let written = hon.write(heap, &save, *layout)
-        let ast = Ast.parse_hon(heap, written.as_str())
+        let ast = Ast.parse_hon(heap, &written)
         for error in ast.errors() {
             panic("${error.kind} in ${written.as_str()}")
         }

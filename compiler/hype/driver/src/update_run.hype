@@ -69,7 +69,7 @@ pub fn update{Clock, Env, Fs, Out, Processes}(
             let Candidate(label:, name:, at:, origin:, version:) = one.move()
             let repository = &origin.repository
             if newest.get(repository) is None {
-                let latest = releases.newest{Clock, Env, Fs, Processes}(repository, path.as_str())?
+                let latest = releases.newest{Clock, Env, Fs, Processes}(repository, &path)?
                 newest.insert(repository.copy(heap), latest).drop()
             }
             let latest = *(newest.get(repository) else { panic("it is kept") }) else { continue }
@@ -80,7 +80,7 @@ pub fn update{Clock, Env, Fs, Out, Processes}(
                 let hash = releases.hash{Clock, Env, Fs, Out, Processes}(
                     repository,
                     At.Tag(latest),
-                    path.as_str(),
+                    &path,
                 )?
                 hashes.insert(repository.copy(heap), hash).drop()
             }
@@ -95,7 +95,7 @@ pub fn update{Clock, Env, Fs, Out, Processes}(
                 heap,
                 &mut releases,
                 &origin,
-                path.as_str(),
+                &path,
             )?
             let found = manifest.name().text.as_str()
             if found != name.as_str() {
@@ -113,7 +113,7 @@ pub fn update{Clock, Env, Fs, Out, Processes}(
         }
         if !moved.is_empty() {
             let before = String.from(heap, listing.text(file))
-            let text = with_releases(heap, before.as_str(), moved.as_slice())
+            let text = with_releases(heap, &before, &moved)
             edited.push(
                 Edited(
                     path: path.move(),
@@ -124,11 +124,11 @@ pub fn update{Clock, Env, Fs, Out, Processes}(
             )
         }
     }
-    tell{Out}(stays.as_str())
+    tell{Out}(&stays)
     if edited.is_empty() {
         tell{Out}("no dependency has a newer version\n")
     }
-    write_all(heap, edited.as_slice())?
+    write_all(heap, &edited)?
     Ok(!edited.is_empty())
 }
 
@@ -139,13 +139,13 @@ fn write_all{Clock, Fs, Out}(heap: Heap, edited: &[Edited]) -> Result<(), LoadEr
     mut failed: Option<LoadError> = None
     for one in edited {
         let path = one.path.as_str()
-        if write_formatted(heap, path, one.before.as_str(), one.text.as_str()) is Err(error) {
+        if write_formatted(heap, path, &one.before, &one.text) is Err(error) {
             failed = Some(error.move())
             break
         }
         moves.append(one.moves.as_str())
     }
-    let printed = print_all{Out}(heap, moves.as_str())
+    let printed = print_all{Out}(heap, &moves)
     if failed.move() is Some(error) {
         fail error.move()
     }
@@ -216,7 +216,7 @@ test "what is written before a manifest that cannot be is told of" fn{Clock, Fs}
     ] {
         let path = String.from(heap, "${folder}/${*name}")
         let held = String.from(heap, "// ${*name}\n")
-        whole_file.create{Fs}(path.as_str(), held.as_str().as_bytes(), OpenMode.Write)?
+        whole_file.create{Fs}(&path, held.as_str().as_bytes(), OpenMode.Write)?
         edited.push(
             Edited(
                 path: path.move(),
@@ -228,7 +228,7 @@ test "what is written before a manifest that cannot be is told of" fn{Clock, Fs}
     }
     let printed = Printed.new(heap)
     with Out = &printed {
-        assert(write_all(heap, edited.as_slice()) is Err(.WrittenSince(..)))
+        assert(write_all(heap, &edited) is Err(.WrittenSince(..)))
     }
     printed.text.lock(|text| assert(text.as_str() == "a\n"))
     for (one:, text:) in &[

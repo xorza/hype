@@ -11,7 +11,7 @@ comptime PIECE_LEN: usize = 64 << 10
 /// The id that the linker gave this executable, or `None` where it cannot be read.
 pub fn of_this_compiler{Env, Fs}(heap: Heap) -> Option<Array<u8, ID_LEN>> {
     let path = Env.executable(heap) catch _ { return None }
-    of_executable(heap, path.as_str())
+    of_executable(heap, &path)
 }
 
 fn of_executable{Fs}(heap: Heap, path: &Str) -> Option<Array<u8, ID_LEN>> {
@@ -22,13 +22,13 @@ fn of_executable{Fs}(heap: Heap, path: &Str) -> Option<Array<u8, ID_LEN>> {
     mut needed = PIECE_LEN
     loop {
         while start.len() < needed {
-            let len = file.read{Fs}(piece.as_mut_slice()) catch _ { return None }
+            let len = file.read{Fs}(&mut piece) catch _ { return None }
             if len == 0 {
                 break
             }
             start.push_all(&piece[..len])
         }
-        match build_id(start.as_slice()) {
+        match build_id(&start) {
             .Known(id) => return Some(id),
             .Unknown => return None,
             .Past(len) => {

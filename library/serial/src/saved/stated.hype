@@ -48,17 +48,17 @@ impl<comptime NODES: usize, comptime MEMBERS: usize, comptime LEN: usize> Stated
         mut nodes = Array<Node, NODES>.filled(Node.Maybe(0))
         mut members = Array<Member, MEMBERS>.filled(Member(name: "", was: "", of: Shape(at: 0)))
         mut bytes = Array<u8, LEN>.filled(0)
-        nodes.as_mut_slice().copy_from(shapes.nodes.as_slice())
-        members.as_mut_slice().copy_from(shapes.members.as_slice())
-        bytes.as_mut_slice().copy_from(schema.bytes(heap).as_slice())
+        nodes.as_mut_slice().copy_from(&shapes.nodes)
+        members.as_mut_slice().copy_from(&shapes.members)
+        bytes.as_mut_slice().copy_from(&schema.bytes(heap))
         Stated(root: schema.root, nodes:, members:, bytes:)
     }
 
     pub fn schema(self: &Self) -> Schema {
-        Schema(nodes: self.nodes.as_slice(), members: self.members.as_slice(), root: self.root)
+        Schema(nodes: &self.nodes, members: &self.members, root: self.root)
     }
 
     pub fn as_slice(self: &Self) -> &[u8] {
-        self.bytes.as_slice()
+        &self.bytes
     }
 }

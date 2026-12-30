@@ -79,7 +79,7 @@ pub fn of_file{Threads}(heap: Heap, bytes: &[u8]) -> u32 {
         pieces.push(Piece(bytes: &bytes[end..end + PIECE_LEN], value: 0))
         end += PIECE_LEN
     }
-    Threads.each(pieces.as_mut_slice(), |piece| piece.value = update(piece.value, piece.bytes))
+    Threads.each(&mut pieces, |piece| piece.value = update(piece.value, piece.bytes))
     mut value = pieces[0].value
     for piece in &pieces[1..] {
         value = product(value, PAST_PIECE) ^ piece.value

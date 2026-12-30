@@ -173,7 +173,7 @@ impl Selected {
                 let instance = function.origins[OWN].instance
                 let (params:, ret:) = program.signature_types(instance)
                 self.pass_to_c(target, params, ret).drop()
-                self.incoming.push_all(self.to_c.as_slice())
+                self.incoming.push_all(&self.to_c)
             },
         }
     }

@@ -164,7 +164,7 @@ pub fn named(program: &Program, package: PackageId) -> (name: &Str, at: Location
         Err(_) => panic("a package with a name"),
     }
     (
-        name: manifest.name().text.as_str(),
+        name: &manifest.name().text,
         at: Location(file: package.manifest_file, span: manifest.name_at()),
     )
 }

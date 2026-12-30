@@ -74,7 +74,7 @@ impl Solved {
         }
 
         let live = live_runs(heap, mir, of.destroying, &points, &regions)
-        let values = RegionValues.solve(heap, region_count, all.as_slice(), |region, runs| {
+        let values = RegionValues.solve(heap, region_count, &all, |region, runs| {
             if region.index() < regions.universal_count() {
                 let end = points.end(region).index()
                 runs.push(Run.new(0, points.count()))

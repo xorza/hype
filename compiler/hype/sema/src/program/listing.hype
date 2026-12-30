@@ -42,7 +42,7 @@ impl Listing {
         for id in &self.built {
             seen.insert(*id)
         }
-        mut reached = Vec.from_slice(program.heap, self.built.as_slice())
+        mut reached = Vec.from_slice(program.heap, &self.built)
         mut taken = Vec<Taken>.new(program.heap)
         mut next = 0_usize
         while next < reached.len() {

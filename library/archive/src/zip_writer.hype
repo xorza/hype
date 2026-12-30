@@ -71,7 +71,7 @@ impl ZipWriter {
         mut (method:, data:) = (method: 0_u64, data: held)
         if packed.as_ref() is Some(packed) && packed.bytes.len() < held.len() {
             method = packed.method
-            data = packed.bytes.as_slice()
+            data = &packed.bytes
         }
         mut whole_name = String.from(self.heap, stem)
         if entry.kind is .Folder && stem != "/" {
@@ -81,7 +81,7 @@ impl ZipWriter {
         mut sum = Crc32.new()
         sum.add(held)
         let written = Written(
-            name: whole_name.as_str(),
+            name: &whole_name,
             method:,
             sum: sum.get(),
             packed_len: u64.from(data.len()),
@@ -99,7 +99,7 @@ impl ZipWriter {
     export fn end(self: Self) -> Vec<u8> {
         mut out = self.out.move()
         let from = u64.from(out.len())
-        out.push_all(self.directory.as_slice())
+        out.push_all(&self.directory)
         write_end(&mut out, from, u64.from(self.names.len()))
         out.move()
     }

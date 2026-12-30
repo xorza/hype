@@ -43,33 +43,24 @@ async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap)
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
         return stop.tell{Out, Terminal}(heap)
     }
-    let server_name = ServerName.parse(asked.name.as_str()) else { panic("no name of a server") }
+    let server_name = ServerName.parse(&asked.name) else { panic("no name of a server") }
     let input = In.read_text(heap) catch _ { panic("no input") }
 
     mut trust = Trust.of(Authorities.new(heap))
-    trust.add_der(read_file{Fs}(heap, asked.trusted.as_str()).as_slice()) catch _ {
-        panic("not a certificate")
-    }
+    trust.add_der(&read_file{Fs}(heap, &asked.trusted)) catch _ { panic("not a certificate") }
     mut config = ClientConfig.new(heap, &trust)
     mut protocols = Vec<&Str>.new(heap)
     if &asked.protocol is Some(protocol) {
-        protocols.push(protocol.as_str())
+        protocols.push(protocol)
     }
     if &asked.certificate is Some(certificate) {
         let key = asked.key.as_ref() else { panic("a certificate has a key") }
-        let certified = certified{Fs}(heap, certificate.as_str(), key.as_str())
+        let certified = certified{Fs}(heap, certificate, key)
         config.present_certificate(certified.move())
     }
 
     for _ in 0..asked.count {
-        ask(
-            heap,
-            asked.port,
-            &config,
-            protocols.as_slice(),
-            server_name,
-            input.as_str(),
-        ).await() catch error {
+        ask(heap, asked.port, &config, &protocols, server_name, &input).await() catch error {
             Out.write_error(String.from(heap, "${error}\n").as_str().as_bytes()) catch _ { }
             return 1
         }

@@ -16,7 +16,7 @@ impl ContentHash {
     /// The one whose `digits` these are.
     pub fn of_digits(digits: &Str) -> Option<Self> {
         mut hash = ContentHash(digest: Array.filled(0))
-        read_digits(digits, hash.digest.as_mut_slice())?
+        read_digits(digits, &mut hash.digest)?
         Some(hash)
     }
 
@@ -26,7 +26,7 @@ impl ContentHash {
 
     /// Its digits alone, which name a folder on every system.
     export fn digits(self: &Self, heap: Heap) -> String {
-        String.from(heap, hex.of(self.digest.as_slice()))
+        String.from(heap, hex.of(&self.digest))
     }
 }
 
@@ -41,7 +41,7 @@ pub fn read_digits(digits: &Str, into: &mut [u8]) -> Option<()> {
 
 impl Show for ContentHash {
     fn show(self: &Self, out: &mut Writer) {
-        out.write("${FORM}${hex.of(self.digest.as_slice())}")
+        out.write("${FORM}${hex.of(&self.digest)}")
     }
 }
 
@@ -54,7 +54,7 @@ test "a hash is written and read" fn(heap: Heap) {
     assert(read.digits(heap).as_str() == &none[3..])
     assert(ContentHash.of_digits(&none[3..]) == Some(read))
     let capitals = none.replace(heap, "e3b0", "E3B0")
-    for wrong in &["", "h2:", "h1:e3b0", &none[3..], &none[..66], capitals.as_str()] {
+    for wrong in &["", "h2:", "h1:e3b0", &none[3..], &none[..66], &capitals] {
         assert(ContentHash.new(*wrong) is None)
     }
 }

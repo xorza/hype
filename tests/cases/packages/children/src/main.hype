@@ -125,7 +125,7 @@ fn read{Processes}(heap: Heap, child: Child, room: usize) -> Result<Given, IoErr
     mut error = Vec<u8>.new(heap)
     mut room = Vec.filled(heap, room, 0_u8)
     loop {
-        match child.read{Processes}(room.as_mut_slice(), None) {
+        match child.read{Processes}(&mut room, None) {
             Ok(ChildRead.Output(count)) => output.push_all(&room[..count]),
             Ok(ChildRead.Error(count)) => error.push_all(&room[..count]),
             Ok(ChildRead.Ended) => break,
@@ -150,7 +150,7 @@ fn inputs{Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
         let given = read(heap, start(this, &["status", "3"], None, streams)?, 4096)?
         assert(given.ended == Ended.Exited(3))
     }
-    let streams = Streams.Read(bytes.as_slice())
+    let streams = Streams.Read(&bytes)
     assert(why_not(this, &["echo"], None, streams) == IoError.InvalidArgument)
     Out.print("an input")
     Ok(())
@@ -255,8 +255,8 @@ fn variables{Env, Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoEr
     let name = if target.os == Os.Windows { "cmd" } else { "sh" }
     let found = find_program{Env, Fs}(heap, name) catch _ { panic("not UTF-8") }
     let found = found.move() else { panic("each system has it") }
-    assert(is_absolute(found.as_str()))
-    assert((stem(found.as_str()) else "") == name)
+    assert(is_absolute(&found))
+    assert((stem(&found) else "") == name)
     assert(find_program{Env, Fs}(heap, "no such program") == Ok(None))
     Out.print("variables")
     Ok(())
@@ -343,7 +343,7 @@ fn folders{Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     assert(given.output.as_str().trim() == here.as_str())
     // The program is found from this program's folder, whatever the child's is.
     let whole = Fs.real_path(heap, this)?
-    let given = run(heap, whole.as_str(), &["folder"], Some("inside"))?
+    let given = run(heap, &whole, &["folder"], Some("inside"))?
     assert(given.output.as_str().trim() == real.as_str())
     Out.print("a folder of its own")
     Ok(())
@@ -379,7 +379,7 @@ fn nest{Processes}(heap: Heap, this: &Str, left: u64) -> Result<(), IoError> {
         return Ok(())
     }
     let number = String.from(heap, left)
-    let child = start(this, &["args", number.as_str()], None, Streams.Read(&[]))?
+    let child = start(this, &["args", &number], None, Streams.Read(&[]))?
     let inner = nest(heap, this, left - 1)
     let given = read(heap, child.move(), 4096)?
     inner?
@@ -417,16 +417,16 @@ fn far{Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     {
         let from = File.open{Fs}(this, OpenMode.Read)?
         defer from.move().close{Fs}()
-        let to = File.open{Fs}(program.as_str(), OpenMode.WriteProgram)?
+        let to = File.open{Fs}(&program, OpenMode.WriteProgram)?
         defer to.move().close{Fs}()
-        to.write{Fs}(from.read_all{Fs}(heap)?.as_slice())?
+        to.write{Fs}(&from.read_all{Fs}(heap)?)?
     }
-    let given = run(heap, program.as_str(), &["say"], None)?
+    let given = run(heap, &program, &["say"], None)?
     assert(given.output.as_str() == "one\nthree\n")
     if target.os == Os.Windows {
         assert(why_not(this, &[], Some(folder), Streams.Read(&[])) == IoError.InvalidPath)
     } else {
-        let given = run(heap, program.as_str(), &["folder"], Some(folder))?
+        let given = run(heap, &program, &["folder"], Some(folder))?
         assert(given.output.as_str().trim() == Fs.real_path(heap, folder)?.as_str())
     }
     Fs.remove_all(heap, "far")?

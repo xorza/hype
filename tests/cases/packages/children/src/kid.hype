@@ -105,7 +105,7 @@ pub fn kid{Clock, Env, Fs, In, Log, Out, Processes, Terminal}(
         "echo" => {
             mut room = Array<u8, 1000>.filled(0)
             loop {
-                let count = In.read(room.as_mut_slice())?
+                let count = In.read(&mut room)?
                 if count == 0 {
                     break
                 }

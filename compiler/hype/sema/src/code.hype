@@ -310,7 +310,7 @@ impl Code {
         loop {
             // The compiler writes the arms of an `else`, each at the same place.
             if hir.tables.exprs[value] is .Match(arms:, ..) &&
-                    items_of(hir.tables.arms.as_slice(), arms).iter().any(|arm| arm.node == node) {
+                    items_of(&hir.tables.arms, arms).iter().any(|arm| arm.node == node) {
                 return None
             }
             parts.clear()
@@ -591,9 +591,7 @@ impl Code {
         match hir.tables.exprs[expr] {
             .Literal(_) => true,
             .Struct(inits) => !(self.program.types[hir.tables.tys[expr]] is .Adt(..)) &&
-                items_of(hir.tables.inits.as_slice(), inits)
-                    .iter()
-                    .all(|init| self.is_constant(init.value)),
+                items_of(&hir.tables.inits, inits).iter().all(|init| self.is_constant(init.value)),
             .ArrayOf(items) => hir.tables.lists.get(items).iter().all(|one| self.is_constant(*one)),
             _ => false,
         }

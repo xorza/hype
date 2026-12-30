@@ -233,7 +233,7 @@ test "a picture of more than a block is turned, whatever a pixel has" fn(heap: H
         for orientation in 1..9_u16 {
             let turn = Turn.of(orientation)
             let size = turn.size_of(u32.from(width), u32.from(height))
-            let copy = Vec.from_slice(heap, samples.as_slice())
+            let copy = Vec.from_slice(heap, &samples)
             let upright = turn.back(heap, copy.move(), u32.from(width), u32.from(height), count)
             assert(upright.len() == samples.len())
             for y in 0..usize.from(size.height) {

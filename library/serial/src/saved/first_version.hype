@@ -84,15 +84,12 @@ comptime COLUMNS: Array<u8, 86> = [
 ]
 
 test "a file of the first version is read" fn(heap: Heap) {
-    for (lists:, value:) in &[
-        (lists: 0_u8, value: ROWS.as_slice()),
-        (lists: 1, value: COLUMNS.as_slice()),
-    ] {
+    for (lists:, value:) in &[(lists: 0_u8, value: ROWS.as_slice()), (lists: 1, value: &COLUMNS)] {
         let head = [0x93, 0x48, 0x53, 0x56, 1, *lists]
         mut bytes = Vec.from(heap, head)
-        bytes.push_all(SCHEMA.as_slice())
+        bytes.push_all(&SCHEMA)
         bytes.push_all(*value)
-        let read: Result<Vec<Hero>, ReadError> = saved.read(heap, bytes.as_slice())
+        let read: Result<Vec<Hero>, ReadError> = saved.read(heap, &bytes)
         assert(read == Ok(heroes(heap)))
     }
 }

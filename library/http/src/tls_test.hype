@@ -349,7 +349,7 @@ test "what a slow client had no room for goes out before the answer has ended" f
             ServerLimits(),
             async |request| {
                 let body = Vec.filled(heap, COUNT, 7_u8)
-                assert(request.move().answer(Status.OK, body.as_slice()).await() == Ok(()))
+                assert(request.move().answer(Status.OK, &body).await() == Ok(()))
             },
             async |_| {
                 let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }

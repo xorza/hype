@@ -56,7 +56,7 @@ pub fn write_file(heap: Heap, image: &Image, quality: u8) -> Result<Vec<u8>, Unw
     match &image.color {
         // Which is what one that says nothing is taken for.
         .Unsaid | .Srgb => (),
-        .Profile(icc) => put_profile(&mut file, icc.as_slice())?,
+        .Profile(icc) => put_profile(&mut file, icc)?,
         .Coded(_) | .Gamma(_) => fail UnwritableError.Color,
     }
     mut shares = Array<Shares, 2>.filled(Array.filled(0.0))
@@ -67,7 +67,7 @@ pub fn write_file(heap: Heap, image: &Image, quality: u8) -> Result<Vec<u8>, Unw
         for at in 0..64_usize {
             ordered[at] = steps[usize.from(ZIGZAG[at])]
         }
-        put_segment(&mut file, 0xdb, &[&[u8.from(nth)], ordered.as_slice()])
+        put_segment(&mut file, 0xdb, &[&[u8.from(nth)], &ordered])
     }
     let size = [
         8,
@@ -78,18 +78,14 @@ pub fn write_file(heap: Heap, image: &Image, quality: u8) -> Result<Vec<u8>, Unw
         count,
     ]
     let parts = [1_u8, if is_halved { 0x22 } else { 0x11 }, 0, 2, 0x11, 1, 3, 0x11, 1]
-    put_segment(&mut file, 0xc0, &[size.as_slice(), &parts.as_slice()[..usize.from(count) * 3]])
+    put_segment(&mut file, 0xc0, &[&size, &parts.as_slice()[..usize.from(count) * 3]])
 
     let blocks = blocks_of(heap, image, is_halved, is_gray, &shares)
     let codes = codes_of(heap, &blocks, tables)
     for at in 0..codes.len() {
         // The kind above the number of the table.
         let head = u8.from(at % 2 << 4 | at / 2)
-        put_segment(
-            &mut file,
-            0xc4,
-            &[&[head], codes[at].counts.as_slice(), codes[at].symbols.as_slice()],
-        )
+        put_segment(&mut file, 0xc4, &[&[head], &codes[at].counts, &codes[at].symbols])
     }
     // All frequencies, and all of their bits.
     let of_parts = [1_u8, 0, 2, 0x11, 3, 0x11]
@@ -98,7 +94,7 @@ pub fn write_file(heap: Heap, image: &Image, quality: u8) -> Result<Vec<u8>, Unw
         0xda,
         &[&[count], &of_parts.as_slice()[..usize.from(count) * 2], &[0, 63, 0]],
     )
-    file = put_blocks(file.move(), &blocks, codes.as_slice())
+    file = put_blocks(file.move(), &blocks, &codes)
     file.push_all(&[0xff, 0xd9])
     Ok(file.move())
 }
@@ -192,7 +188,7 @@ fn blocks_of(
                 } else {
                     let samples = &planes.component(0)[y * 8 * planes.stride + x * 8..]
                     (&mut numbers.as_mut_slice()[start..start + 64]).copy_from(
-                        frequencies(samples, planes.stride, &shares[0]).as_slice(),
+                        &frequencies(samples, planes.stride, &shares[0]),
                     )
                 }
                 at += 1
@@ -200,7 +196,7 @@ fn blocks_of(
             for nth in 1..of_unit - bright + 1 {
                 let samples = &planes.component(nth)[unit * 8..]
                 (&mut numbers.as_mut_slice()[at * 64..at * 64 + 64]).copy_from(
-                    frequencies(samples, planes.stride, &shares[1]).as_slice(),
+                    &frequencies(samples, planes.stride, &shares[1]),
                 )
                 at += 1
             }

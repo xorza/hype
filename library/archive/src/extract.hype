@@ -65,7 +65,7 @@ fn extract_zip{Fs}(
             Vec.new(heap)
         }
         if tree.add(entry)? is Some(file) {
-            if file.move().write(bytes.as_slice())? is Some(file) {
+            if file.move().write(&bytes)? is Some(file) {
                 file.move().close()
             }
         }

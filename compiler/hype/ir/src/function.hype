@@ -193,13 +193,13 @@ impl Function {
         self.blocks.copy_from(&other.blocks)
         self.insts.copy_from(&other.insts)
         self.values.clear()
-        self.values.push_all(other.values.as_slice())
+        self.values.push_all(&other.values)
         self.slots.copy_from(&other.slots)
         self.has_result = other.has_result
         self.origins.copy_from(&other.origins)
         self.variables.copy_from(&other.variables)
         self.marks.clear()
-        self.marks.push_all(other.marks.as_slice())
+        self.marks.push_all(&other.marks)
     }
 
     /// A copy to keep, with room for what it has alone.
@@ -264,7 +264,7 @@ impl Function {
         for nth in self.blocks[other].marks {
             let Mark(variable:, bytes:, ..) = self.marks[nth]
             let mark = Mark(before:, variable:, bytes:, shown: Shown.Nowhere)
-            let is_said = items_of(self.marks.as_slice(), said).contains(&mark) ||
+            let is_said = items_of(&self.marks, said).contains(&mark) ||
                 self.marks[start..].contains(&mark)
             if !is_said {
                 self.marks.push(mark)
@@ -338,7 +338,7 @@ impl Function {
 
     /// The values of a run of the list.
     export fn list(self: &Self, run: Run) -> &[ValueId] {
-        items_of(self.values.as_slice(), run)
+        items_of(&self.values, run)
     }
 
     /// Adds values to the list.

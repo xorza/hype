@@ -154,7 +154,7 @@ pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
     if !is_known {
         return program.types.intern(TyKind.Error)
     }
-    hold_named(program, named.as_slice())
+    hold_named(program, &named)
     subst(program, ty, NO_ARGS, Bounds.Open)
 }
 
@@ -172,7 +172,7 @@ pub fn args_with_values(program: &mut Program, args: ArgsId) -> ArgsId {
             }
         }
     }
-    let settled = program.types.args.intern(settled.as_slice())
+    let settled = program.types.args.intern(&settled)
     subst_args(program, settled, NO_ARGS, Bounds.Open)
 }
 
@@ -266,7 +266,7 @@ pub fn fn_with_values(program: &mut Program, types: FnTypes, within: Location) -
         *param = with_values(program, *param, within)
     }
     let ret = with_values(program, types.ret, within)
-    FnTypes(params: program.types.lists.intern(params.as_slice()), ret:)
+    FnTypes(params: program.types.lists.intern(&params), ret:)
 }
 
 /// `ty`, which the associated type `def` of an impl states, with the values it names, kept.

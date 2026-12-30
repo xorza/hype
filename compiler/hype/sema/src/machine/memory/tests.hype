@@ -335,7 +335,7 @@ test "data is read where the program has it and never written" fn(heap: Heap) {
     // Two numbers around a reference to the `i` of the text, whose bytes are zeros in data.
     let table_bytes = [7_u8, 7, 7, 7, 7, 7, 7, 7, 0, 0, 0, 0, 0, 0, 0, 0, 9, 9, 9, 9, 9, 9, 9, 9]
     let link = GlobalLink(at: 8, target: hi, offset: 1)
-    let table = global_of(&mut program, 8, table_bytes.as_slice(), &[link])
+    let table = global_of(&mut program, 8, &table_bytes, &[link])
     mut memory = Memory.new(&program)
     let text = Pointer.into_data(hi, 0)
     let nothing = Pointer.into_data(empty, 0)

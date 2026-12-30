@@ -155,7 +155,7 @@ test "a record opens to its text, by its number, its type and its version alone"
 
         let refuses = |typ: ContentType, version: ProtocolVersion, seq: u64| {
             mut copy = Vec.from_slice(heap, &record[HEADER_SIZE..])
-            opener.decrypt(typ, version, copy.as_mut_slice(), seq) is Err(.DecryptError)
+            opener.decrypt(typ, version, &mut copy, seq) is Err(.DecryptError)
         }
         assert(refuses(data, tls12, 6))
         assert(refuses(ContentType.Handshake, tls12, 5))
@@ -169,13 +169,13 @@ test "a record opens to its text, by its number, its type and its version alone"
 
         let short = Vec.filled(heap, explicit_nonce_len + 15, 0_u8)
         mut short = short.move()
-        let opened = opener.decrypt(data, tls12, short.as_mut_slice(), 0)
+        let opened = opener.decrypt(data, tls12, &mut short, 0)
         assert(opened is Err(.DecryptError))
 
         // As much as a record holds, and a byte more.
         for len in &[MAX_FRAGMENT_LEN, MAX_FRAGMENT_LEN + 1] {
             mut full = Vec<u8>.new(heap)
-            sealer.encrypt(data, tls12, Vec.filled(heap, *len, 0_u8).as_slice(), 0, &mut full)
+            sealer.encrypt(data, tls12, &Vec.filled(heap, *len, 0_u8), 0, &mut full)
             let opened = opener.decrypt(data, tls12, &mut full[HEADER_SIZE..], 0)
             if *len == MAX_FRAGMENT_LEN {
                 assert(opened is Ok(_))

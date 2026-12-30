@@ -196,7 +196,7 @@ impl Encode for Str {
 
 impl Encode for String {
     fn encode<S: Sink>(self: &Self, to: &mut S) {
-        to.text(self.as_str())
+        to.text(self)
     }
 
     fn is_key() -> bool {
@@ -550,7 +550,7 @@ impl<T: Encode> Encode for Vec<T> {
 impl<T: Encode, comptime N: usize> Encode for Array<T, N> {
     fn encode<S: Sink>(self: &Self, to: &mut S) {
         to.array(N)
-        encode_items(self.as_slice(), to)
+        encode_items(self, to)
         to.list_end()
     }
 

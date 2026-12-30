@@ -140,13 +140,7 @@ impl Rewriter {
             self.block(function, self.order[nth])
         }
         self.finish()
-        self.tracker.finish(
-            self.now.as_slice(),
-            self.slots.as_slice(),
-            self.origins.as_slice(),
-            self.heap,
-            &mut self.writer,
-        )
+        self.tracker.finish(&self.now, &self.slots, &self.origins, self.heap, &mut self.writer)
         let old = replace(function, replace(&mut self.writer.out, Function.new(self.heap)))
         self.writer.out = old.move()
         self.writer.has_taken_apart ||
@@ -260,14 +254,7 @@ impl Rewriter {
             if !is_remade && self.live.has(old, value) && !self.pieces.is_gone(old, value) {
                 self.inst(old, value)
             }
-            self.tracker.wrote(
-                old,
-                value,
-                &self.live,
-                &self.pieces,
-                self.now.as_slice(),
-                &mut self.writer,
-            )
+            self.tracker.wrote(old, value, &self.live, &self.pieces, &self.now, &mut self.writer)
         }
         for mark in mark..marks.end() {
             self.carry(old, mark)
@@ -278,7 +265,7 @@ impl Rewriter {
 
     fn carry(self: &mut Self, old: &Function, mark: usize) {
         let mark = old.marks[mark]
-        self.tracker.carry(old, mark, &self.pieces, self.now.as_slice(), &mut self.writer)
+        self.tracker.carry(old, mark, &self.pieces, &self.now, &mut self.writer)
     }
 
     /// An origin as it is now. It calls itself for each call that what is written there was put in the
@@ -425,7 +412,7 @@ impl Rewriter {
             }
             nth += 1
         }
-        let start = self.writer.start(self.classes.as_slice())
+        let start = self.writer.start(&self.classes)
         self.blocks[id.index()] = Some(self.writer.block())
         self.assign(id, start)
     }
@@ -566,7 +553,7 @@ impl Rewriter {
             let value = self.value(old, *value)
             self.values.push(value)
         }
-        self.writer.out.push_list(self.values.as_slice())
+        self.writer.out.push_list(&self.values)
     }
 
     /// What is held as one access gives it, as another of as many bytes does.
@@ -676,9 +663,7 @@ impl Rewriter {
 
     /// Whether a block has a parameter still.
     fn is_taking(self: &Self, block: BlockId) -> bool {
-        items_of(self.takes.as_slice(), self.takes_of[block.index()])
-            .iter()
-            .any(|taken| taken.is_param)
+        items_of(&self.takes, self.takes_of[block.index()]).iter().any(|taken| taken.is_param)
     }
 
     /// What a way to a block gives it, of the values a jump gave it.
@@ -703,7 +688,7 @@ impl Rewriter {
             }
             self.values.push(self.writer.settled(value))
         }
-        self.writer.out.push_list(self.values.as_slice())
+        self.writer.out.push_list(&self.values)
     }
 
     /// Notes a way to a block, where that is not written yet.
@@ -727,7 +712,7 @@ impl Rewriter {
                 .Jump(to:, args:) => {
                     // What is no parameter was taken out of the values.
                     mut left = 0_usize
-                    for taken in items_of(takes.as_slice(), takes_of[to.index()]) {
+                    for taken in items_of(takes, takes_of[to.index()]) {
                         if taken.is_param {
                             left += 1
                         }

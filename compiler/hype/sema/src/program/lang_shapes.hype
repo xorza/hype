@@ -157,12 +157,12 @@ impl LangShapes {
     /// The type parameters of an enum, or of a trait besides `Self`, by the names its shape is
     /// told with.
     pub fn params(self: &Self, item: LangItem) -> &[Symbol] {
-        items_of(self.param_names.as_slice(), self.spec(item).params)
+        items_of(&self.param_names, self.spec(item).params)
     }
 
     /// The variants of an enum, in their order.
     pub fn variants(self: &Self, item: LangItem) -> &[LangVariant] {
-        items_of(self.variants.as_slice(), self.spec(item).variants)
+        items_of(&self.variants, self.spec(item).variants)
     }
 
     /// The position of the variant `name` of an enum the compiler knows.
@@ -204,17 +204,17 @@ impl LangShapes {
 
     /// The names of the parameters that the types of a function's shape may be.
     local fn names_at(self: &Self, run: Run) -> &[Symbol] {
-        items_of(self.param_names.as_slice(), run)
+        items_of(&self.param_names, run)
     }
 
     /// The fields of a variant or the parameters of a function.
     pub fn fields_at(self: &Self, run: Run) -> &[LangField] {
-        items_of(self.fields.as_slice(), run)
+        items_of(&self.fields, run)
     }
 
     /// The items a trait declares, by which the compiler calls it: each it has, among any others.
     pub fn items(self: &Self, item: LangItem) -> &[LangTraitItem] {
-        items_of(self.items.as_slice(), self.spec(item).items)
+        items_of(&self.items, self.spec(item).items)
     }
 
     pub fn ty(self: &Self, ty: Id<LangTy>) -> LangTy {

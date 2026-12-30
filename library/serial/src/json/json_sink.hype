@@ -102,7 +102,7 @@ impl Sink for JsonSink {
 
     fn character(self: &mut Self, value: char) {
         let text = String.from(self.heap, value)
-        self.quoted(text.as_str())
+        self.quoted(&text)
     }
 
     fn text(self: &mut Self, value: &Str) {
@@ -189,7 +189,7 @@ impl Sink for JsonSink {
             .Null => self.none(),
             .Bool(value) => self.boolean(*value),
             .Number(value) => self.digits(value.as_str()),
-            .Text(value) => self.text(value.as_str()),
+            .Text(value) => self.text(value),
             .List(items) => {
                 self.list(items.len())
                 for item in items {
@@ -201,7 +201,7 @@ impl Sink for JsonSink {
             .Object(members) => {
                 self.map(members.len())
                 for (key:, value:) in members {
-                    self.name(key.as_str())
+                    self.name(key)
                     self.json(value).drop()
                 }
                 self.map_end()

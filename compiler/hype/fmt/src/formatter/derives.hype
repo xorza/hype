@@ -84,7 +84,7 @@ fn derive_run(f: &mut Formatter, run: Vec<Derive>) {
     for derive in run.move() {
         if !derive.line.is_alone() {
             if joined is Some(at) {
-                lines[at].traits.push_all(derive.traits.as_slice())
+                lines[at].traits.push_all(&derive.traits)
                 continue
             }
             joined = Some(lines.len())
@@ -97,7 +97,7 @@ fn derive_run(f: &mut Formatter, run: Vec<Derive>) {
         traits
             .as_mut_slice()
             .sort_by(|a, b| path_text(heap, ast, text, *a).cmp(&path_text(heap, ast, text, *b)))
-        line.write(f, |f| write_derive(f, traits.as_slice()))
+        line.write(f, |f| write_derive(f, &traits))
         f.layout.push(Op.Hard(false))
     }
 }

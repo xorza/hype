@@ -44,7 +44,7 @@ export fn diagnostics(program: &Program) -> Vec<Diagnostic> {
     // same way in each: it is told once.
     mut shown = Vec<Diagnostic>.new(program.heap)
     for diagnostic in diagnostics.move() {
-        if !is_told(shown.as_slice(), &diagnostic) {
+        if !is_told(&shown, &diagnostic) {
             shown.push(diagnostic.move())
         }
     }

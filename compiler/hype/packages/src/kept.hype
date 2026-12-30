@@ -22,17 +22,17 @@ impl Kept {
         shown: String,
         reader: Reader,
     ) -> Result<SourceFile, LoadError> {
-        let at = join(heap, self.folder.as_str(), path)
+        let at = join(heap, &self.folder, path)
         // What an editor has open and not written yet is a person's own text.
-        if reader.text(heap, at.as_str()) is Some(text) {
+        if reader.text(heap, &at) is Some(text) {
             return source(heap, shown.move(), String.from(heap, text))
         }
-        let bytes = match read_bytes(heap, at.as_str()) {
+        let bytes = match read_bytes(heap, &at) {
             Ok(bytes) => bytes.move(),
             Err(.NotFound) => fail self.changed(heap, at.move()),
             Err(cause) => fail LoadError.Io(path: at.move(), cause:),
         }
-        if !self.list.holds(path, bytes.as_slice()) {
+        if !self.list.holds(path, &bytes) {
             fail self.changed(heap, at.move())
         }
         let text = String.from_bytes(bytes.move()) else {
@@ -52,7 +52,7 @@ impl Kept {
         let above = String.from(heap, "${join(heap, package, FOLDER)}/")
         for path in &self.list.paths(heap) {
             let inner = path.strip_prefix(above.as_str()) else { continue }
-            if ModuleFile.of(heap, self.folder.as_str(), *path, inner)? is Some(module) {
+            if ModuleFile.of(heap, &self.folder, *path, inner)? is Some(module) {
                 modules.push(module.move())
             }
         }
@@ -73,8 +73,8 @@ test "a module is found as deep in a repository as in a folder" fn{Fs}(
     for _ in 0..FOLDER_DEPTH_MAX {
         folder.append("/d")
     }
-    let deepest = join(heap, folder.as_str(), "a.hype")
-    let past = join(heap, folder.as_str(), "d/a.hype")
+    let deepest = join(heap, &folder, "a.hype")
+    let past = join(heap, &folder, "d/a.hype")
     // Which modules are found below `src`, by the names of each, or the folder that is too deep.
     let told = |found: Result<Vec<ModuleFile>, LoadError>| match &found {
         Ok(modules) => {
@@ -86,15 +86,13 @@ test "a module is found as deep in a repository as in a folder" fn{Fs}(
         Err(.TooDeep(path)) => Some(String.from(heap, path.as_str())),
         Err(_) => panic("it is read"),
     }
-    for path in &[deepest.as_str(), past.as_str()] {
+    for path in &[deepest.as_str(), &past] {
         let at = join(heap, package, *path)
-        Fs.make_folders(parent(at.as_str()) else "")?
-        File.open{Fs}(at.as_str(), OpenMode.Write)?.close{Fs}()
+        Fs.make_folders(parent(&at) else "")?
+        File.open{Fs}(&at, OpenMode.Write)?.close{Fs}()
         let files = [ContentFile(path: String.from(heap, *path), bytes: Vec.new(heap))]
         let kept = Kept(folder: String.from(heap, package), list: ContentList.of(heap, &files))
-        let too_deep = (*path == past.as_str()).then(
-            || join(heap, package, parent(past.as_str()) else ""),
-        )
+        let too_deep = (*path == past.as_str()).then(|| join(heap, package, parent(&past) else ""))
         assert(told(kept.modules(heap, "")) == too_deep)
         assert(told(package_files.modules(heap, package)) == too_deep)
     }

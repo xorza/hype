@@ -324,15 +324,11 @@ impl Driver for VulkanDriver {
         let pool = self.new_pool()?
         mut whole = [VkCommandBuffer()]
         mut part = [VkCommandBuffer()]
-        let first = self.fill_buffers(
-            pool,
-            vulkan.VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-            whole.as_mut_slice(),
-        )
+        let first = self.fill_buffers(pool, vulkan.VK_COMMAND_BUFFER_LEVEL_PRIMARY, &mut whole)
         let both = if first is Err(_) {
             first.move()
         } else {
-            self.fill_buffers(pool, vulkan.VK_COMMAND_BUFFER_LEVEL_SECONDARY, part.as_mut_slice())
+            self.fill_buffers(pool, vulkan.VK_COMMAND_BUFFER_LEVEL_SECONDARY, &mut part)
         }
         if both is Err(error) {
             unsafe { (self.commands.vkDestroyCommandPool)(self.handle, pool, None) }

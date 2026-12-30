@@ -113,19 +113,19 @@ test "a path that says where it is goes to the system as it is, but for a long o
         "\\??\\C:\\a",
     ]
     for path in &as_it_is {
-        assert(is_given_as_it_is(wide(heap, *path).as_slice()))
+        assert(is_given_as_it_is(&wide(heap, *path)))
     }
     for path in &["a", ".", "C:", "C:a", "\\a", "/a", "\\?\\a", "NUL"] {
-        assert(!is_given_as_it_is(wide(heap, *path).as_slice()))
+        assert(!is_given_as_it_is(&wide(heap, *path)))
     }
     for start in &["C:\\", "\\\\s\\t\\"] {
         mut path = wide(heap, *start)
         while path.len() < 246 {
             path.push(0x61)
         }
-        assert(is_given_as_it_is(path.as_slice()))
+        assert(is_given_as_it_is(&path))
         path.push(0x61)
-        assert(!is_given_as_it_is(path.as_slice()))
+        assert(!is_given_as_it_is(&path))
     }
 }
 
@@ -136,9 +136,9 @@ fn check_mark(heap: Heap, start: &Str, mark: &Str, replaced: usize) {
     while path.len() < 246 {
         path.push(0x61)
     }
-    assert(mark_of(path.as_slice()).mark.is_empty())
+    assert(mark_of(&path).mark.is_empty())
     path.push(0x61)
-    let marked = mark_of(path.as_slice())
+    let marked = mark_of(&path)
     assert(marked.mark == wide(heap, mark).as_slice())
     assert(marked.replaced == replaced)
 }
@@ -153,7 +153,7 @@ test "a long path is marked by what it starts with" fn(heap: Heap) {
 }
 
 test "the names of a marked path start after its root" fn(heap: Heap) {
-    let start = |path: &Str| start_of_names(wide(heap, path).as_slice())
+    let start = |path: &Str| start_of_names(&wide(heap, path))
     assert(start("C:\\a") == 0)
     assert(start("\\\\s\\t\\a") == 0)
     assert(start("\\\\?\\C:\\a\\b") == 7)

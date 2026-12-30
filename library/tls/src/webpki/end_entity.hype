@@ -66,7 +66,7 @@ impl EndEntityCert {
             supported_sig_algs:,
             trust_anchors:,
             distrusted_spkis: &DISTRUSTED_SPKIS,
-        ).build_chain(&self.inner, intermediates.as_slice(), time)
+        ).build_chain(&self.inner, &intermediates, time)
     }
 
     /// Verifies that the certificate is valid for the given Subject Name.

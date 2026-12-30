@@ -208,7 +208,7 @@ impl Taken {
         }
         let ret = self.result_type(rewrite)?
         // The effects after a `fn` type are its own, and nothing parts those of the function from them.
-        let last = ret.as_str().strip_prefix('&') else ret.as_str()
+        let last = ret.as_str().strip_prefix('&') else &ret
         let last = last.strip_prefix("mut ") else last
         if !self.apart.used_effects.is_empty() &&
                 (last.starts_with("fn(") || last.starts_with("async fn(")) {
@@ -217,12 +217,12 @@ impl Taken {
         for used in &self.apart.used_effects {
             rewrite.name(*used) catch _ { return None }
         }
-        let generics = self.generics(types.as_slice(), ret.as_str())
+        let generics = self.generics(&types, &ret)
         mut call = Vec<Piece>.new(heap)
-        self.call(generics.as_slice(), types.as_slice(), own, &mut call)
+        self.call(&generics, &types, own, &mut call)
         rewrite.write(self.at, call.move())
         mut written = Vec<Piece>.new(heap)
-        self.function(generics.as_slice(), types.as_slice(), ret.as_str(), &mut written)
+        self.function(&generics, &types, &ret, &mut written)
         let end = self.house.after.end()
         rewrite.write(Span.new(end, end), written.move())
         Some(())
@@ -317,7 +317,7 @@ impl Taken {
             is_named.push(
                 self.is_named_in(self.at, name) ||
                     names(heap, ret, name) ||
-                    types.iter().any(|one| names(heap, one.as_str(), name)),
+                    types.iter().any(|one| names(heap, one, name)),
             )
         }
         mut is_more = true
@@ -395,7 +395,7 @@ impl Taken {
         out.push(Piece.Reads(self.name))
         // One that no parameter says is said here.
         let is_said = generics.iter().all(|node| {
-            types.iter().any(|one| says(heap, one.as_str(), self.generic_name(*node)))
+            types.iter().any(|one| says(heap, one, self.generic_name(*node)))
         })
         if !is_said {
             for nth in 0..generics.len() {

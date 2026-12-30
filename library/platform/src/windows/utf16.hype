@@ -75,7 +75,7 @@ test "a text goes to UTF-16 and back, and half a character does not" fn(heap: He
     assert(wide(heap, "").as_slice() == &[0_u16])
     let units = wide(heap, "aé😀")
     assert(units.as_slice() == &[0x61_u16, 0xe9, 0xd83d, 0xde00, 0])
-    assert(narrow(heap, units.as_slice()).as_str() == "aé😀")
+    assert(narrow(heap, &units).as_str() == "aé😀")
     assert(narrow(heap, &units.as_slice()[..3]).as_str() == "aé\u{fffd}")
     assert(narrow(heap, &[0x61_u16, 0, 0x62]).as_str() == "a")
     assert(narrow(heap, &[]).as_str() == "")

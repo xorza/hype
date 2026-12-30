@@ -121,11 +121,11 @@ test "a file is told of whatever is in its place" async fn{Clock, Fs, Tasks, Wat
     write_text("build/watch/one/b", "12")?
     expect_nothing(heap, &mut watch).await()
     Fs.rename("build/watch/one/b", "build/watch/one/a")?
-    expect(heap, &mut watch, String.from(heap, "~${path} ").as_str()).await()
+    expect(heap, &mut watch, &String.from(heap, "~${path} ")).await()
     Fs.remove("build/watch/one/a")?
-    expect(heap, &mut watch, String.from(heap, "-${path} ").as_str()).await()
+    expect(heap, &mut watch, &String.from(heap, "-${path} ")).await()
     write_text("build/watch/one/a", "")?
-    expect(heap, &mut watch, String.from(heap, "+${path} ").as_str()).await()
+    expect(heap, &mut watch, &String.from(heap, "+${path} ")).await()
     Ok(())
 }
 
@@ -167,7 +167,7 @@ fn shut{Processes}(folder: &Str, is_shut: bool) -> Result<(), IoError> {
         // To everybody, by the number that stands for them in each language.
         let deny = [folder, "/deny", "*S-1-1-0:(RD)"]
         let allow = [folder, "/remove:d", "*S-1-1-0"]
-        let args = if is_shut { deny.as_slice() } else { allow.as_slice() }
+        let args = if is_shut { deny.as_slice() } else { &allow }
         let program = "C:/Windows/System32/icacls.exe"
         let child = Child.start(&Command(program:, args:, streams: Streams.Read(&[])))?
         assert(child.move().wait()? == Ended.Exited(0))

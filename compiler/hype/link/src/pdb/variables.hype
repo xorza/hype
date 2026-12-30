@@ -129,7 +129,7 @@ impl Variables {
             return end_record(symbols, start, name)
         }
         self.find_parts()
-        let returns = items_of(object.returns.as_slice(), function.returns)
+        let returns = items_of(&object.returns, function.returns)
         self.records.bytes.clear()
         for part in 0..self.parts.len() {
             self.put_part(function, self.parts[part], size, returns)
@@ -145,7 +145,7 @@ impl Variables {
         let is_gone = if self.records.len() == 0 { IS_OPTIMIZED_OUT } else { 0 }
         symbols.put_u16(is_given | is_gone)
         end_record(symbols, start, name)
-        symbols.put_bytes(self.records.bytes.as_slice())
+        symbols.put_bytes(&self.records.bytes)
     }
 
     fn find_parts(self: &mut Self) {
@@ -163,7 +163,7 @@ impl Variables {
         self.ranges.clear()
         for nth in 0..self.spans.list.len() {
             let Span(start:, end:, pieces:) = self.spans.list[nth]
-            let pieces = items_of(self.spans.pieces.as_slice(), pieces)
+            let pieces = items_of(&self.spans.pieces, pieces)
             let piece = pieces.iter().find(|piece| piece.bytes == part)
             let now = match piece {
                 Some(piece) => said(piece.place),
@@ -248,7 +248,7 @@ impl Variables {
                     }
                     nth += 1
                 }
-                put_u16_at(self.records.bytes.as_mut_slice(), len_at, end - first)
+                put_u16_at(&mut self.records.bytes, len_at, end - first)
                 end_at(&mut self.records, start)
             }
         }
@@ -465,7 +465,7 @@ test "a variable is told of by each place of each part" fn(heap: Heap) {
     for (kind:, size:, spans:, ..) in &cases {
         let ty = object.add_type("T", *size)
         let name = object.add_name("v")
-        object.add_shown(spans.as_slice())
+        object.add_shown(spans)
         shown_end += spans.len()
         object.add_variable(name, ty, *kind, None, shown_end)
     }
@@ -478,7 +478,7 @@ test "a variable is told of by each place of each part" fn(heap: Heap) {
     object.add_variable(name, ty, local, None, shown_end + 1)
     object.add_return(32)
     let code = Vec.filled(heap, 0xf020, 0_u8)
-    let function = add(&mut object, "main.other", code.as_slice(), Caller.OfRecord)
+    let function = add(&mut object, "main.other", &code, Caller.OfRecord)
     let function = &object.functions[function]
 
     mut variables = Variables.new(heap)

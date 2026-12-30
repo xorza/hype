@@ -61,7 +61,7 @@ impl Clipboard {
             }
             KillTimer(window, TIMER).drop()
             if replace(&mut self.given, None) is Some(text) && is_open {
-                give(self.heap, text.as_str())
+                give(self.heap, &text)
             }
             mut told: Option<Event> = None
             if self.is_asked {
@@ -79,7 +79,7 @@ impl Clipboard {
 
 /// Of a clipboard that is open.
 unsafe fn give(heap: Heap, text: &Str) {
-    let units = wide(heap, with_returns(heap, text).as_str())
+    let units = wide(heap, &with_returns(heap, text))
     unsafe {
         let memory = GlobalAlloc(kernel32.GMEM_MOVEABLE, units.len() * 2)
         let to = GlobalLock(memory) else { return }
@@ -104,7 +104,7 @@ unsafe fn read(heap: Heap) -> Option<String> {
         let from = GlobalLock(memory)?
         let text = narrow(heap, slice.from_parts(from, GlobalSize(memory) / 2))
         GlobalUnlock(memory).drop()
-        Some(without_returns(heap, text.as_str()))
+        Some(without_returns(heap, &text))
     }
 }
 

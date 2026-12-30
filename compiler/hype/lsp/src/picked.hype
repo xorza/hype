@@ -31,8 +31,8 @@ impl Picked {
         let tried = match changes {
             .Rename(at:, name:) => {
                 let at = offset(source, *at, client.encoding)
-                let tried = rename(program, folder, file, at, name.as_str())?
-                let edit = workspace_edit(program, tried.changes.as_slice(), documents, client)
+                let tried = rename(program, folder, file, at, name)?
+                let edit = workspace_edit(program, &tried.changes, documents, client)
                 said.answer(heap, id, edit.move(), &mut answer)
                 tried.move()
             },
@@ -42,7 +42,7 @@ impl Picked {
                     fail String.from(heap, "the program changed, and this is offered no more")
                 }
                 let tried = action.tried(program)?
-                let edit = workspace_edit(program, tried.changes.as_slice(), documents, client)
+                let edit = workspace_edit(program, &tried.changes, documents, client)
                 let action = code_action(action, Some(edit.move()), None)
                 said.answer(heap, id, action.move(), &mut answer)
                 tried.move()

@@ -93,7 +93,7 @@ impl Report {
 
     /// Its errors, in the [order](Diagnostic.order) they are told in.
     export fn errors(self: &Self) -> &[Diagnostic] {
-        self.errors.as_slice()
+        &self.errors
     }
 
     export fn render(self: &Self, page: Page, out: &mut String) {

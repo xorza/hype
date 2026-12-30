@@ -67,7 +67,7 @@ local fn fixups(
             panic("what the loader fills is in a segment")
         }
         let at = u32.from(file.len() - starts)
-        put_u32_at(file.bytes.as_mut_slice(), of_segments + 4 * segment, at)
+        put_u32_at(&mut file.bytes, of_segments + 4 * segment, at)
         let page_count = data_const.pages() / PAGE_SIZE
         // This entry's length, the page, how an address is held, where the segment is in
         // the image, nothing for a 32-bit system, and for each page where its first address
@@ -100,11 +100,11 @@ local fn fixups(
         put_c_name(&mut names, object.text(import.name))
     }
     let symbols = u32.from(file.len())
-    file.put_bytes(names.bytes.as_slice())
+    file.put_bytes(&names.bytes)
     let end = next_multiple(file.len(), 8)
     file.pad_to(end)
-    put_u32_at(file.bytes.as_mut_slice(), 8, imports)
-    put_u32_at(file.bytes.as_mut_slice(), 12, symbols)
+    put_u32_at(&mut file.bytes, 8, imports)
+    put_u32_at(&mut file.bytes, 12, symbols)
     file
 }
 
@@ -160,19 +160,19 @@ fn of_two_pages(heap: Heap, object: &Object, filled: &[usize]) -> File {
         segments.push(Loaded(segment: Segment.of(*name, part, 0, 0), sections: Vec.new(heap)))
     }
     let libraries = Libraries.new(heap, object) catch _ { panic("one library is loaded") }
-    fixups(heap, object, &libraries, segments.as_slice(), part, filled)
+    fixups(heap, object, &libraries, &segments, part, filled)
 }
 
 test "the 2049th import starts a chain of its own" fn(heap: Heap) {
     mut object = Object.new(heap)
     for nth in 0..2049_u32 {
         let name = String.from(heap, "f${nth}")
-        object.add_import(name.as_str(), LIB_SYSTEM).drop()
+        object.add_import(&name, LIB_SYSTEM).drop()
     }
     // A page of 16 KiB holds 2048 of 8 bytes.
     let filled = filled_places(heap, 2049, 2049 * SLOT_LEN, &[])
     assert(filled.len() == 2049)
-    let file = of_two_pages(heap, &object, filled.as_slice())
+    let file = of_two_pages(heap, &object, &filled)
     let bytes = file.bytes.as_slice()
     // The starts are told from 32 on: their number, five of 4 bytes, the fourth of the one with addresses, which
     // begins at 32 + 24.
@@ -190,7 +190,7 @@ test "the 2049th import starts a chain of its own" fn(heap: Heap) {
     assert(u32_at(bytes, 8) == 84)
 
     mut slots = File.new(heap)
-    put_data_const(&mut slots, 2049, &[], 2049 * SLOT_LEN, filled.as_slice())
+    put_data_const(&mut slots, 2049, &[], 2049 * SLOT_LEN, &filled)
     let bytes = slots.bytes.as_slice()
     // The next is two units of 4 bytes on, and the last of a page has none.
     assert(u64_at(bytes, 2046 * 8) == 1 << 63 | 2 << 51 | 2046)
@@ -210,8 +210,8 @@ test "an address on each side of a page's end is in a chain of its own" fn(heap:
     // The places count from where the part starts in its file.
     mut file = File.new(heap)
     file.put_u64(1)
-    put_data_const(&mut file, 1, addresses.bytes.as_slice(), start, filled.as_slice())
-    assert(u64_at(file.bytes.as_slice(), 0) == 1)
+    put_data_const(&mut file, 1, &addresses.bytes, start, &filled)
+    assert(u64_at(&file.bytes, 0) == 1)
     let bytes = &file.bytes[8..]
     // The import, and 0x3ff8 bytes on the next: 4094 units of 4.
     assert(u64_at(bytes, 0) == 1 << 63 | 4094 << 51)
@@ -219,15 +219,15 @@ test "an address on each side of a page's end is in a chain of its own" fn(heap:
     assert(u64_at(bytes, 0x4000) == 0x20)
 
     // The first pages start at their first byte, and a page with no address says so.
-    let both = of_two_pages(heap, &object, filled.as_slice())
-    assert(u32_at(both.bytes.as_slice(), 76) == 2)
-    assert(u32_at(both.bytes.as_slice(), 80) == 0)
+    let both = of_two_pages(heap, &object, &filled)
+    assert(u32_at(&both.bytes, 76) == 2)
+    assert(u32_at(&both.bytes, 80) == 0)
     let first = of_two_pages(heap, &object, &filled[..2])
-    assert(u32_at(first.bytes.as_slice(), 80) == 0xffff)
+    assert(u32_at(&first.bytes, 80) == 0xffff)
     // With no address no segment is told of, and the import follows.
     let none = of_two_pages(heap, &object, &[])
-    assert(u32_at(none.bytes.as_slice(), 48) == 0)
-    assert(u32_at(none.bytes.as_slice(), 8) == 56)
+    assert(u32_at(&none.bytes, 48) == 0)
+    assert(u32_at(&none.bytes, 8) == 56)
 }
 
 test "an import's name is found by 23 bits" fn(heap: Heap) {
@@ -237,9 +237,9 @@ test "an import's name is found by 23 bits" fn(heap: Heap) {
     for _ in 0..(1_u32 << 23) - 4 {
         name.append('a')
     }
-    object.add_import(name.as_str(), LIB_SYSTEM).drop()
+    object.add_import(&name, LIB_SYSTEM).drop()
     object.add_import("g", LIB_SYSTEM).drop()
     let file = of_two_pages(heap, &object, &[])
-    assert(u32_at(file.bytes.as_slice(), 56) == 1 | 1 << 9)
-    assert(u32_at(file.bytes.as_slice(), 60) == 1 | 0x7f_ffff << 9)
+    assert(u32_at(&file.bytes, 56) == 1 | 1 << 9)
+    assert(u32_at(&file.bytes, 60) == 1 | 0x7f_ffff << 9)
 }

@@ -190,7 +190,7 @@ impl Hoister {
                 function.insts.push(Inst(op:, class:, origin:))
             }
         }
-        let args = function.push_list(self.values.as_slice())
+        let args = function.push_list(&self.values)
         let first = start + params.len()
         function.blocks
             .push(

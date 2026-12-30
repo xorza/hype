@@ -91,7 +91,7 @@ impl JsonSource {
     fn shown(self: &Self, quoted: Quoted) -> &Str {
         match quoted {
             .Plain(start:, end:) => &self.cursor.text[start..end],
-            .Unescaped => self.unescaped.as_str(),
+            .Unescaped => &self.unescaped,
         }
     }
 
@@ -344,10 +344,10 @@ impl JsonSource {
                     let name = String.from(self.cursor.heap, self.shown(name))
                     if members.contains(&name) {
                         let error = ReadError.new(self.cursor.heap, ReadErrorKind.Twice, at)
-                        fail error.move().in_field(self.cursor.heap, name.as_str())
+                        fail error.move().in_field(self.cursor.heap, &name)
                     }
                     let value = self.any() catch error {
-                        fail error.move().in_field(self.cursor.heap, name.as_str())
+                        fail error.move().in_field(self.cursor.heap, &name)
                     }
                     members.insert(name.move(), value.move()).drop()
                 }

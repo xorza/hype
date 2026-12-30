@@ -27,7 +27,7 @@ export fn within(heap: Heap, folder: &Str, path: &Str) -> Option<String> {
     }
     mut whole = String.new(heap)
     for name in &names {
-        whole = join(heap, whole.as_str(), *name)
+        whole = join(heap, &whole, *name)
     }
     Some(whole.move())
 }

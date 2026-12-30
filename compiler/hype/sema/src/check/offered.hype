@@ -151,7 +151,7 @@ fn own_functions(
         found.push(*def)
     }
     let on = if args is Some(_) { On.Value } else { On.Name }
-    offer_functions(checker, found.as_slice(), true, on, out)
+    offer_functions(checker, &found, true, on, out)
 }
 
 /// The functions that the traits of a type give it, brought in or not.
@@ -179,7 +179,7 @@ fn functions_of_trait(
             found.push(*def)
         }
     }
-    offer_functions(checker, found.as_slice(), is_in_scope, on, out)
+    offer_functions(checker, &found, is_in_scope, on, out)
 }
 
 /// Offers those that may be called here, but for one whose name is offered: it hides the later one.

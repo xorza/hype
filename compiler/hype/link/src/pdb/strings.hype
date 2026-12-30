@@ -31,7 +31,7 @@ impl Strings {
         file.put_u32(0xeffe_effe)
         file.put_u32(1)
         file.put_u32(strings.len())
-        file.put_bytes(strings.bytes.as_slice())
+        file.put_bytes(&strings.bytes)
         file.put_u32(places.len())
         for place in &places {
             file.put_u32(*place)
@@ -45,6 +45,6 @@ test "a string is found by where it starts, after the empty one" fn(heap: Heap) 
     let strings = Strings.new(heap, &["a".as_bytes(), "bc".as_bytes()])
     assert(strings.offsets.as_slice() == &[1_usize, 3])
     // Past the mark, the version and the length: 1 + 2 + 3 bytes.
-    assert(u32_at(strings.file.bytes.as_slice(), 8) == 6)
+    assert(u32_at(&strings.file.bytes, 8) == 6)
     assert(&strings.file.bytes[12..18] == "\0a\0bc\0".as_bytes())
 }

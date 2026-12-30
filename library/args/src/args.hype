@@ -145,7 +145,7 @@ fn field_of<T: Value>(heap: Heap, parts: &mut Parts) -> Result<Option<T>, UsageE
     if texts.is_empty() {
         return Ok(None)
     }
-    match T.read_all(heap, texts.as_slice()) {
+    match T.read_all(heap, &texts) {
         Ok(value) => Ok(Some(value.move())),
         Err(nth) => {
             mut takes = String.new(heap)

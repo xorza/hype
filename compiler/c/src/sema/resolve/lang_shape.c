@@ -29,6 +29,8 @@ typedef enum {
     OUTPUT,
     OUTPUT_REF,
     OUTPUT_MUT,
+    VIEW_REF,
+    VIEW_MUT,
     NEXT_ITEM,
     INTO_ITER,
     ORDERING,
@@ -161,6 +163,13 @@ static const LangShape shapes[LI_COUNT] = {
                                  .result = OUTPUT_MUT,
                                  .params = {{.name = "self", .type = SELF_MUT},
                                             {.name = "index", .type = FIRST}}}}},
+    [LI_VIEW] = {.parts = {{.name = "Of"},
+                           {.name = "view",
+                            .result = VIEW_REF,
+                            .params = {{.name = "self", .type = SELF_REF}}}}},
+    [LI_VIEW_MUT] = {.parts = {{.name = "view_mut",
+                                .result = VIEW_MUT,
+                                .params = {{.name = "self", .type = SELF_MUT}}}}},
     [LI_FROM] = {.parameters = {"T"},
                  .parts = {{.name = "from",
                             .result = SELF_FORM,
@@ -329,6 +338,8 @@ static const char *form_name(const LangShape *shape, Form form) {
                                          [OUTPUT] = "Self.Output",
                                          [OUTPUT_REF] = "&Self.Output",
                                          [OUTPUT_MUT] = "&mut Self.Output",
+                                         [VIEW_REF] = "&Self.Of",
+                                         [VIEW_MUT] = "&mut Self.Of",
                                          [NEXT_ITEM] = "Option<Self.Item>",
                                          [INTO_ITER] = "Self.IntoIter",
                                          [ORDERING] = "Ordering",
@@ -500,6 +511,10 @@ static bool matches(Form form, Type type, size_t first) {
     case OUTPUT_MUT:
         return type.kind == (form == OUTPUT_REF ? SHARED_REF : MUT_REF) &&
                projection(*element_of(type), "Output");
+    case VIEW_REF:
+    case VIEW_MUT:
+        return type.kind == (form == VIEW_REF ? SHARED_REF : MUT_REF) &&
+               projection(*element_of(type), "Of");
     case NEXT_ITEM:
         return item_type(type, LI_OPTION, 1) &&
                projection(named_record(type)->generics.args[0].type, "Item");

@@ -68,8 +68,8 @@ impl ServerConfig {
         session: &ServerSessionValue,
     ) -> Option<Vec<u8>> {
         mut plain = session.get_encoding(heap)
-        let ticket = self.ticketer.encrypt(heap, plain.as_slice())
-        wipe(plain.as_mut_slice())
+        let ticket = self.ticketer.encrypt(heap, &plain)
+        wipe(&mut plain)
         ticket
     }
 
@@ -80,8 +80,8 @@ impl ServerConfig {
         ticket: &[u8],
     ) -> Option<ServerSessionValue> {
         mut plain = self.ticketer.decrypt(heap, ticket)?
-        let session = ServerSessionValue.read_bytes(heap, plain.as_slice())
-        wipe(plain.as_mut_slice())
+        let session = ServerSessionValue.read_bytes(heap, &plain)
+        wipe(&mut plain)
         Some(session.move() catch _ { return None })
     }
 
@@ -119,6 +119,6 @@ impl ServerConfig {
 fn is_for(certified: &CertifiedKey, name: Option<&Str>) -> bool {
     let name = name else { return true }
     let name = DnsName.parse(name) else { return false }
-    let cert = EndEntityCert.from_der(certified.cert[0].bytes.as_slice()) catch _ { return false }
+    let cert = EndEntityCert.from_der(&certified.cert[0].bytes) catch _ { return false }
     cert.verify_is_valid_for_subject_name(ServerName.DnsName(name)) is Ok(_)
 }

@@ -51,7 +51,7 @@ impl BuiltProgram {
     }
 
     pub fn path(self: &Self) -> &Str {
-        self.path.as_str()
+        &self.path
     }
 
     pub fn files(self: &Self) -> &BuiltFiles {
@@ -60,8 +60,8 @@ impl BuiltProgram {
 
     /// Whether both files are still those that were written.
     pub fn is_there{Fs}(self: &Self, heap: Heap) -> bool {
-        let debug_path = join(heap, parent(self.path()) else "", self.files.debug_path.as_str())
-        is_at(self.path(), self.files.executable) && is_at(debug_path.as_str(), self.files.debug)
+        let debug_path = join(heap, parent(self.path()) else "", &self.files.debug_path)
+        is_at(self.path(), self.files.executable) && is_at(&debug_path, self.files.debug)
     }
 }
 

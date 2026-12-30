@@ -103,8 +103,8 @@ pub fn add{Clock, Env, Fs, Out, Processes}(heap: Heap, wanted: Wanted) -> Result
         },
     }
     let before = listing.text(listing.here)
-    let edited = with_dependency(heap, before, entry.as_str())
-    write_formatted(heap, by, before, edited.as_str())?
+    let edited = with_dependency(heap, before, &entry)
+    write_formatted(heap, by, before, &edited)?
     let told = match &shared {
         Some(label) => String.from(heap, "added ${label}: ${name}, as the workspace has it\n"),
         None => String.from(
@@ -112,7 +112,7 @@ pub fn add{Clock, Env, Fs, Out, Processes}(heap: Heap, wanted: Wanted) -> Result
             "added ${label}: ${name} ${at.shown(heap)} of `${Untrusted(text: origin.repository.as_str())}`\n",
         ),
     }
-    print_all{Out}(heap, told.as_str())
+    print_all{Out}(heap, &told)
 }
 
 /// The folder of the package that is meant where none is named: the root, or the only one there is.
@@ -164,7 +164,7 @@ pub fn write_formatted{Clock, Fs}(
 ) -> Result<(), LoadError> {
     let ast = Ast.parse_hon(heap, text)
     assert(ast.errors().is_empty())
-    replace{Clock, Fs}(heap, path, before, format(heap, path, &ast, text).as_str())
+    replace{Clock, Fs}(heap, path, before, &format(heap, path, &ast, text))
 }
 
 fn refused(heap: Heap, path: &Str, cause: EditError) -> LoadError {

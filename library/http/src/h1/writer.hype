@@ -234,7 +234,7 @@ impl Writer {
         self: &mut Self,
         transport: &Transport,
     ) -> Result<(), HttpError> {
-        let result = transport.write_all(self.out.as_slice(), &mut 0, &self.pace).await()
+        let result = transport.write_all(&self.out, &mut 0, &self.pace).await()
         self.out.clear()
         self.fail_by(result)
         result

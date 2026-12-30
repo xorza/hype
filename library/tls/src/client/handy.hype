@@ -158,15 +158,9 @@ test "a server's tickets are taken once each, the newest first, and there are ei
     }
     assert(cache.take_tls13_ticket(name) is None)
 
-    cache.insert_tls13_ticket(
-        name,
-        session(heap, Vec.filled(heap, SESSION_SIZE_MAX + 1, 0_u8).as_slice()),
-    )
+    cache.insert_tls13_ticket(name, session(heap, &Vec.filled(heap, SESSION_SIZE_MAX + 1, 0_u8)))
     assert(cache.take_tls13_ticket(name) is None)
-    cache.insert_tls13_ticket(
-        name,
-        session(heap, Vec.filled(heap, SESSION_SIZE_MAX, 0_u8).as_slice()),
-    )
+    cache.insert_tls13_ticket(name, session(heap, &Vec.filled(heap, SESSION_SIZE_MAX, 0_u8)))
     assert(cache.take_tls13_ticket(name) is Some(_))
 }
 
@@ -193,7 +187,7 @@ test "the server that came first makes room for one more" fn(heap: Heap) {
     let name = |i: usize| String.from(heap, "server-${i}.example")
     let group = KxGroup.Secp384r1
     for i in 0..MAX_SERVERS {
-        cache.set_kx_hint(some(ServerName.parse(name(i).as_str())), group)
+        cache.set_kx_hint(some(ServerName.parse(&name(i))), group)
     }
     let first = some(ServerName.parse("server-0.example"))
     let second = some(ServerName.parse("SERVER-1.example"))

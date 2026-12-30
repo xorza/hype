@@ -256,6 +256,11 @@ test "a shape is told from its parts" fn(heap: Heap) {
             shape:
                 "`IndexMut<Idx>` is a trait with the function `index_mut(self: &mut Self, index: Idx) -> &mut Self.Output`",
         ),
+        (
+            item: LangItem.View,
+            shape:
+                "`View` is a trait with the associated type `Of` and the function `view(self: &Self) -> &Self.Of`",
+        ),
     ]
     for (item:, shape:) in &cases {
         assert(String.from(heap, LangShape.new(&shapes, *item)).as_str() == *shape)

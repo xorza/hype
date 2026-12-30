@@ -84,7 +84,7 @@ impl Inbox {
     }
 
     pub fn all_news(self: &mut Self) -> &mut [News] {
-        self.news.as_mut_slice()
+        &mut self.news
     }
 
     /// The keys go to `window` from now on. `pads` is where each gamepad stands of which the system said nothing meanwhile: with it no button

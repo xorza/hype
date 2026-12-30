@@ -202,9 +202,9 @@ fn function(checker: &mut Checker, def: DefId) {
     // another package than its function.
     let has_uses_told = program.is_declared(def) || program.told.effect_use_count == use_count
     if program.type_ids.asked() != asked {
-        note_asked(program, def, closures.as_slice())
+        note_asked(program, def, &closures)
     } else if kind == DefKind.Fn && body == Ok(BodyState.Kept) && has_uses_told {
-        leave_body(program, def, closures.as_slice())
+        leave_body(program, def, &closures)
     }
 }
 

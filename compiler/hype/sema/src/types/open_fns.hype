@@ -111,7 +111,7 @@ pub fn settled_fn(program: &mut Program, open: FnTy, written: Id<OpenFn>) -> FnT
         Some(sources) => sources,
         None => {
             let meant = sources_meant(program, types.params, ret, ResultOf.Function)
-            program.types.result_sources.intern(meant.as_slice())
+            program.types.result_sources.intern(&meant)
         },
     }
     // Those it is made with are settled too.

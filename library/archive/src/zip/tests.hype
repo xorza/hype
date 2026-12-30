@@ -24,7 +24,7 @@ fn told(heap: Heap, bytes: &[u8]) -> String {
     }
     for nth in 0..zip.entries().len() {
         let entry = &zip.entries()[nth]
-        assert(zip.find(entry.name.as_str()) == Some(nth))
+        assert(zip.find(&entry.name) == Some(nth))
         show(&mut out, entry)
         out.append(" ")
         let held = zip.read(heap, nth, 1 << 20) catch why {
@@ -59,7 +59,7 @@ fn tell(out: &mut String, why: ArchiveError) {
 
 test "what other programs write is read" fn(heap: Heap) {
     for case in PROGRAMS {
-        let told = told(heap, case.bytes(heap).as_slice())
+        let told = told(heap, &case.bytes(heap))
         if told.as_str() != case.told {
             panic("${case.name}:\n${told}")
         }
@@ -69,7 +69,7 @@ test "what other programs write is read" fn(heap: Heap) {
 test "each part of the format says what it is to say" fn(heap: Heap) {
     mut wrong = String.new(heap)
     for case in MADE {
-        let told = told(heap, case.bytes(heap).as_slice())
+        let told = told(heap, &case.bytes(heap))
         if told.as_str() != case.told {
             wrong.append("${case.name}: ${told} and not ${case.told}\n")
         }
@@ -94,7 +94,7 @@ test "what is cut anywhere is an error" fn(heap: Heap) {
 test "what is written is what was read" fn(heap: Heap) {
     for case in PROGRAMS {
         let bytes = case.bytes(heap)
-        let zip = Zip.open(heap, bytes.as_slice(), 100_000) catch _ { panic("it is right") }
+        let zip = Zip.open(heap, &bytes, 100_000) catch _ { panic("it is right") }
         for method in &[
             ZipMethod.Stored,
             ZipMethod.Deflate(Effort.Default),
@@ -104,9 +104,9 @@ test "what is written is what was read" fn(heap: Heap) {
             for nth in 0..zip.entries().len() {
                 let entry = &zip.entries()[nth]
                 let held = zip.read(heap, nth, 1 << 20) catch _ { panic("it is right") }
-                writer.add(entry, if entry.kind is .File { held.as_slice() } else { "".as_bytes() })
+                writer.add(entry, if entry.kind is .File { &held } else { "".as_bytes() })
             }
-            let told = told(heap, writer.move().end().as_slice())
+            let told = told(heap, &writer.move().end())
             assert(told.as_str() == case.told)
         }
     }
@@ -126,7 +126,7 @@ test "what is written with nothing said of it" fn(heap: Heap) {
         let whole = writer.move().end()
         // Two names, two times of 9 bytes, and the three heads.
         lens.push(whole.len() - 2 - 18 - 30 - 46 - 22)
-        assert(told(heap, whole.as_slice()).as_str() == "F- a 315532800.000000000 39 2c8a0f09\nend")
+        assert(told(heap, &whole).as_str() == "F- a 315532800.000000000 39 2c8a0f09\nend")
     }
     assert(lens[0] == 39)
     assert(lens[1] == 9)
@@ -155,7 +155,7 @@ test "a time is as near as a zip has it" fn(heap: Heap) {
         mut writer = ZipWriter.new(heap, ZipMethod.Stored)
         writer.add(&Entry(name: String.from(heap, "a"), modified:), "".as_bytes())
         let bytes = writer.move().end()
-        let zip = Zip.open(heap, bytes.as_slice(), 100_000) catch _ { panic("it is right") }
+        let zip = Zip.open(heap, &bytes, 100_000) catch _ { panic("it is right") }
         assert(zip.entries()[0].modified == Time.from_unix(*kept, 0))
     }
 }
@@ -171,7 +171,7 @@ test "more files than two bytes count" fn(heap: Heap) {
         }
         let bytes = writer.move().end()
         assert(bytes.len() == *count * (30 + 46 + 2 * (5 + 9)) + *end_len)
-        let zip = Zip.open(heap, bytes.as_slice(), 100_000) catch _ { panic("it is right") }
+        let zip = Zip.open(heap, &bytes, 100_000) catch _ { panic("it is right") }
         assert(zip.entries().len() == *count)
         assert(zip.find("65533") == Some(65_533))
         assert(zip.find("70000") is None)
@@ -204,7 +204,7 @@ test "a number that four bytes have no room for stands in eight" fn(heap: Heap) 
         out.clear()
         written.write_listed(&mut out)
         assert(out.len() == 46 + 1 + 9 + *listed)
-        let read = Listed.read(out.as_slice(), 0, out.len()) catch _ { panic("it is right") }
+        let read = Listed.read(&out, 0, out.len()) catch _ { panic("it is right") }
         assert(read.packed_len == *packed_len)
         assert(read.len == *len)
         assert(u64.from(read.from) == *from)
@@ -216,12 +216,12 @@ test "whatever comes is an error or is written again" fn(heap: Heap, pick: u8, e
     let at = usize.from(pick) % (PROGRAMS.len() + MADE.len())
     let case = if at < MADE.len() { &MADE[at] } else { &PROGRAMS[at - MADE.len()] }
     mut bytes = case.bytes(heap)
-    change(&mut bytes, edits.as_slice())
-    let whole = told(heap, bytes.as_slice())
+    change(&mut bytes, &edits)
+    let whole = told(heap, &bytes)
     if !whole.as_str().ends_with("end") {
         return
     }
-    let zip = Zip.open(heap, bytes.as_slice(), 100) catch _ { panic("it was opened") }
+    let zip = Zip.open(heap, &bytes, 100) catch _ { panic("it was opened") }
     mut as_tar = TarWriter.new(heap)
     mut as_zip = ZipWriter.new(heap, ZipMethod.Deflate(Effort.Fast))
     for nth in 0..zip.entries().len() {
@@ -231,9 +231,9 @@ test "whatever comes is an error or is written again" fn(heap: Heap, pick: u8, e
         as_tar.add(entry, held)
         as_zip.add(entry, held)
     }
-    assert(tests.told(heap, as_tar.move().end().as_slice(), 1 << 20).as_str() == whole.as_str())
+    assert(tests.told(heap, &as_tar.move().end(), 1 << 20).as_str() == whole.as_str())
     let as_zip = as_zip.move().end()
-    let again = Zip.open(heap, as_zip.as_slice(), zip.entries().len()) catch why { panic("${why}") }
+    let again = Zip.open(heap, &as_zip, zip.entries().len()) catch why { panic("${why}") }
     assert(again.entries().len() == zip.entries().len())
 }
 
@@ -243,6 +243,6 @@ test "one with more entries than are asked for is too large" fn(heap: Heap) {
         writer.add(&Entry(name: String.from(heap, *name)), "".as_bytes())
     }
     let bytes = writer.move().end()
-    assert(Zip.open(heap, bytes.as_slice(), 3) is Ok(_))
-    assert(Zip.open(heap, bytes.as_slice(), 2) is Err(.TooLarge))
+    assert(Zip.open(heap, &bytes, 3) is Ok(_))
+    assert(Zip.open(heap, &bytes, 2) is Err(.TooLarge))
 }

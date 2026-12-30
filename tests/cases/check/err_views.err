@@ -1,0 +1,72 @@
+src/main.hype:21:10: error: expected `&Str`, found `&Holder`
+    text(&h)
+         ^^
+src/main.hype:22:10: error: expected `&Str`, found `String<Heap>`
+    text(s)
+         ^
+src/main.hype:23:10: error: expected `&Str`, found `&&String<Heap>`
+    text(&&s)
+         ^^^
+src/main.hype:24:10: error: expected `&Str`, found `&Vec<u8, Heap>`
+    text(&v)
+         ^^
+src/main.hype:25:11: error: expected `&[u8]`, found `&String<Heap>`
+    bytes(&s)
+          ^^
+src/main.hype:26:11: error: expected `&[u8]`, found `&Vec<u16, Heap>`
+    bytes(&Vec<u16>.new(heap))
+          ^^^^^^^^^^^^^^^^^^^
+src/main.hype:28:12: error: expected `&mut [u8]`, found `&Vec<u8, Heap>`
+    change(&v)
+           ^^
+src/main.hype:30:12: error: expected `&mut [u8]`, found `&mut List<u8>`
+    change(&mut l)
+           ^^^^^^
+src/main.hype:32:30: error: expected `&Str`, found `&T`
+fn of_param<T>(a: &T) { text(a) }
+                             ^
+src/main.hype:33:34: error: expected `&Str`, found `&T`
+fn of_any<T: View>(a: &T) { text(a) }
+                                 ^
+src/main.hype:38:9: error: the type of `v` is not known here, and what follows makes it `Vec<u8, Heap>`: state it
+    let v = Vec.new(heap)
+        ^
+src/main.hype:40:9: error: the type of `l` is not known here, and what follows makes it `List<u8>`: state it
+    let l = List(items: Vec.new(heap))
+        ^
+src/main.hype:43:11: error: expected `&[u8]`, found `&Option<_>`
+    bytes(&none)
+          ^^^^^
+src/main.hype:48:20: error: expected `&Str`, found `&String<Heap>`
+    let a = "a" == &s
+                   ^^
+src/main.hype:49:19: error: expected `&String<Heap>`, found `&Str`
+    let b = &s == "a"
+                  ^^^
+src/main.hype:50:20: error: expected `&Str`, found `String<Heap>`
+    let c = "a" == s
+                   ^
+src/main.hype:51:24: error: expected `&Array<u8, 1>`, found `&Vec<u8, Heap>`
+    let d = &[1_u8] == &v
+                       ^^
+src/main.hype:55:33: error: expected `Option<&Str>`, found `&String<Heap>`: write `Some(&s)`
+    let wrapped: Option<&Str> = &s
+                                ^^
+src/main.hype:57:25: error: expected `*Str`, found `&String<Heap>`
+    let pointer: *Str = &s
+                        ^^
+src/main.hype:58:26: error: expected `&String<Heap>`, found `&Str`
+    let whole: &String = "a"
+                         ^^^
+src/main.hype:70:5: error: the result refers to `s`, which ends with the call
+    &s
+    ^^
+src/main.hype:71:1: note: it ends here
+}
+^
+src/main.hype:74:5: error: `v` is lent, and the loan is still used: this lends it as `&mut`
+    v.push(1)
+    ^
+src/main.hype:73:23: note: lent here
+    let seen: &[u8] = &v
+                      ^^

@@ -26,7 +26,7 @@ fn main{Env, In, Out}(heap: Heap) -> Result<(), IoError> {
                 put(&mut results, bits)
             }
         }
-        return Out.write(results.as_slice())
+        return Out.write(&results)
     }
     let name = args[2]
     let input = In.read_all(heap)?
@@ -49,7 +49,7 @@ fn main{Env, In, Out}(heap: Heap) -> Result<(), IoError> {
             _ => panic("no such type"),
         })
     }
-    Out.write(results.as_slice())
+    Out.write(&results)
 }
 
 fn word(words: &[u8], at: usize) -> u64 {

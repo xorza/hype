@@ -168,7 +168,7 @@ test "a hello may have no extensions" fn(heap: Heap) {
     early.early_data_request = Some(())
     let bytes = early.get_encoding(heap)
     assert(bytes.as_slice() == &[0, 4, 0, 0x2a, 0, 0])
-    let read = ClientExtensions.read_bytes(heap, bytes.as_slice()) catch _ { panic("refused") }
+    let read = ClientExtensions.read_bytes(heap, &bytes) catch _ { panic("refused") }
     assert(read.collect_used(heap).as_slice() == &[ExtensionType.EarlyData])
 }
 
@@ -214,8 +214,8 @@ test "what is cut short is refused" fn(heap: Heap) {
     ).get_encoding(heap)
     for l in 0..offer.len() {
         if l != 9 {
-            put_u16(u16.from(l), offer.as_mut_slice())
-            assert(is_refused<PresharedKeyOffer>(heap, offer.as_slice()))
+            put_u16(u16.from(l), &mut offer)
+            assert(is_refused<PresharedKeyOffer>(heap, &offer))
         }
     }
 
@@ -242,8 +242,8 @@ fn are_refused_cut<T: Codec>(heap: Heap, value: &T) {
     // "inner" truncation, where the extension-level length agrees with the input
     // length, but isn't long enough for the type of extension
     for l in 0..enc.len() - 4 {
-        put_u16(u16.from(l), enc.as_mut_slice())
-        assert(is_refused<T>(heap, enc.as_slice()))
+        put_u16(u16.from(l), &mut enc)
+        assert(is_refused<T>(heap, &enc))
     }
 }
 
@@ -258,7 +258,7 @@ test "every message of 1.3 goes there and back, and is refused where it is cut" 
 fn check_all(heap: Heap, version: ProtocolVersion, messages: &Vec<HandshakePayload>) {
     for hm in messages {
         mut enc = hm.get_encoding(heap)
-        mut rd = Reader.init(heap, enc.as_slice())
+        mut rd = Reader.init(heap, &enc)
         let other = HandshakePayload.read_version(&mut rd, version) catch _ { panic("refused") }
         assert(!rd.any_left())
         assert(other.handshake_type() == hm.handshake_type())
@@ -282,7 +282,7 @@ fn check_all(heap: Heap, version: ProtocolVersion, messages: &Vec<HandshakePaylo
                 _ => false,
             }
             if !is_cut_unseen {
-                assert(&read_as(heap, version, enc.as_slice()) is Err(_))
+                assert(&read_as(heap, version, &enc) is Err(_))
             }
         }
     }
@@ -303,7 +303,7 @@ fn read_as(
 test "a hash of messages stands in no message" fn(heap: Heap) {
     let mh = HandshakePayload.build_handshake_hash(heap, &[1, 2, 3])
     assert(
-        error_of<HandshakePayload>(heap, mh.get_encoding(heap).as_slice()) ==
+        error_of<HandshakePayload>(heap, &mh.get_encoding(heap)) ==
             InvalidMessage.UnexpectedMessage,
     )
 }
@@ -332,10 +332,10 @@ test "the exchange of keys of 1.2 goes there and back" fn(heap: Heap) {
     )
     mut enc = message.get_encoding(heap)
     assert(enc.as_slice() == &[3, 0, 0x1d, 3, 1, 2, 3, 8, 4, 0, 2, 4, 5])
-    assert(round_trips<ServerKeyExchange>(heap, enc.as_slice()))
+    assert(round_trips<ServerKeyExchange>(heap, &enc))
     // A curve that is not one with a name.
     enc[0] = 1
-    assert(error_of<ServerKeyExchange>(heap, enc.as_slice()) == InvalidMessage.UnsupportedCurveType)
+    assert(error_of<ServerKeyExchange>(heap, &enc) == InvalidMessage.UnsupportedCurveType)
 }
 
 fn identity(heap: Heap, id: &[u8], age: u32) -> PresharedKeyIdentity {

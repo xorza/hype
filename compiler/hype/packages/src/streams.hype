@@ -31,7 +31,7 @@ export fn page{Terminal}() -> Page {
 export fn tell_report{Out, Terminal}(heap: Heap, report: &Report) {
     mut told = String.new(heap)
     report.render(page(), &mut told)
-    tell(told.as_str())
+    tell(&told)
 }
 
 /// Writes `text`, which the command was run for, to the standard output: a part of it is no success.

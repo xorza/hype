@@ -49,11 +49,11 @@ impl Layout {
             mut segment = *segment
             segment.offset = 0
             segment.file_size = 0
-            mut sections = Vec.from_slice(heap, sections.as_slice())
+            mut sections = Vec.from_slice(heap, sections)
             for section in &mut sections {
                 section.offset = 0
             }
-            commands.segment(segment, sections.as_slice())
+            commands.segment(segment, &sections)
         }
         let linkedit = Part(
             offset: self.symbols.offset,
@@ -69,7 +69,7 @@ impl Layout {
             let size = debug[nth].bytes.len()
             sections.push(
                 Section(
-                    name: names[nth].as_str(),
+                    name: &names[nth],
                     addr: start + before,
                     size:,
                     offset: self.debug.offset + before,
@@ -79,7 +79,7 @@ impl Layout {
             )
             before += size
         }
-        commands.segment(tool_segment("__DWARF", start, self.debug), sections.as_slice())
+        commands.segment(tool_segment("__DWARF", start, self.debug), &sections)
         commands
     }
 }
@@ -124,7 +124,7 @@ local fn write{Threads}(
 
     let none = Part(offset: 0, size: 0)
     let commands_len = Layout(symbols: none, names: none, debug: none)
-        .commands(heap, object, segments, debug.as_slice(), end, macos)
+        .commands(heap, object, segments, &debug, end, macos)
         .file
         .len()
     let symbols = Part(
@@ -138,17 +138,17 @@ local fn write{Threads}(
         fail LinkError.TooLarge
     }
     let layout = Layout(symbols:, names: names_part, debug: debug_part)
-    let commands = layout.commands(heap, object, segments, debug.as_slice(), end, macos)
+    let commands = layout.commands(heap, object, segments, &debug, end, macos)
 
     mut file = File.with_room(heap, debug_part.end())
     put_header(&mut file, MH_DSYM, 0, &commands)
     file.pad_to(symbols.offset)
-    file.put_bytes(table.bytes.as_slice())
-    file.put_bytes(names.bytes.as_slice())
+    file.put_bytes(&table.bytes)
+    file.put_bytes(&names.bytes)
     file.pad_to(debug_part.offset)
     // Each ends once the file has it.
     for section in debug.move() {
-        file.put_bytes(section.bytes.as_slice())
+        file.put_bytes(&section.bytes)
     }
     assert(file.len() == debug_part.end())
     Ok(DebugFile(bytes: file.bytes.move(), id_at: HEADER_LEN + commands.uuid_at))

@@ -131,7 +131,7 @@ pub fn verify_certificate(
     // always place the end-entity certificate at the start.
     //
     // Ref: https://developer.apple.com/documentation/security/1401555-sectrustcreatewithcertificates
-    let certificates = Object.array(heap, certificates.as_slice())
+    let certificates = Object.array(heap, &certificates)
     mut trust: Option<*mut u8> = None
     done(unsafe { SecTrustCreateWithCertificates(certificates.at, policy.at, &mut trust) })?
     let trust = Object.made(trust)
@@ -153,7 +153,7 @@ pub fn verify_certificate(
         for root in extra_roots {
             anchors.push(Object.certificate(*root)?)
         }
-        let anchors = Object.array(heap, anchors.as_slice())
+        let anchors = Object.array(heap, &anchors)
         done(unsafe { SecTrustSetAnchorCertificates(trust.at, anchors.at) })?
         // We want to trust both the system-installed and the extra roots. This must be set
         // since calling `SecTrustSetAnchorCertificates` "disables the trusting of any

@@ -107,7 +107,7 @@ impl Closures {
     pub fn effects(self: &Self, def: DefId) -> &[ClosureEffect] {
         (self.effects.get(&def) else {
             panic("a closure's captures are known once its body is checked")
-        }).as_slice()
+        })
     }
 
     /// The captures of the closure type `ty`, where they are found yet.

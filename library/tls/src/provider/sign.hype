@@ -246,35 +246,35 @@ test "a key of a curve is read where its two names of that are one" fn(heap: Hea
     let octets = tagged(heap, der.OCTET_STRING, &[&secret])
     let of_curve = |curve: &[u8]| {
         let name = tagged(heap, der.CONTEXT_SPECIFIC_CONSTRUCTED_0, &[curve])
-        tagged(heap, der.SEQUENCE, &[&[der.INTEGER, 1, 1], octets.as_slice(), name.as_slice()])
+        tagged(heap, der.SEQUENCE, &[&[der.INTEGER, 1, 1], &octets, &name])
     }
     let p256 = of_curve(&alg_id.ECDSA_P256[ID_EC_PUBLIC_KEY_SIZE..])
     let p384 = of_curve(&alg_id.ECDSA_P384[ID_EC_PUBLIC_KEY_SIZE..])
-    let nameless = tagged(heap, der.SEQUENCE, &[&[der.INTEGER, 1, 1], octets.as_slice()])
-    let sec1 = |bytes: &Vec<u8>| SigningKey.parse(SectionKind.EcPrivateKey, bytes.as_slice())
+    let nameless = tagged(heap, der.SEQUENCE, &[&[der.INTEGER, 1, 1], &octets])
+    let sec1 = |bytes: &Vec<u8>| SigningKey.parse(SectionKind.EcPrivateKey, bytes)
     assert(sec1(&p256) is Some(.Ecdsa(_)))
     // A key of 32 bytes is none of P-384.
     assert(sec1(&p384) is None)
     assert(sec1(&nameless) is None)
-    assert(ecdsa_key(nameless.as_slice(), Some(ecdsa.Curve.P256)) is Some(_))
-    assert(ecdsa_key(p256.as_slice(), Some(ecdsa.Curve.P256)) is Some(_))
-    assert(ecdsa_key(p256.as_slice(), Some(ecdsa.Curve.P384)) is None)
+    assert(ecdsa_key(&nameless, Some(ecdsa.Curve.P256)) is Some(_))
+    assert(ecdsa_key(&p256, Some(ecdsa.Curve.P256)) is Some(_))
+    assert(ecdsa_key(&p256, Some(ecdsa.Curve.P384)) is None)
 }
 
 test "a key of Ed25519 is read with its public key, or with none" fn(heap: Heap) {
     let algorithm = tagged(heap, der.SEQUENCE, &[&alg_id.ED25519])
     let info = |version: u8, seed_len: usize, public_tag: Option<u8>| {
-        let seed = tagged(heap, der.OCTET_STRING, &[Vec.filled(heap, seed_len, 1_u8).as_slice()])
-        let octets = tagged(heap, der.OCTET_STRING, &[seed.as_slice()])
+        let seed = tagged(heap, der.OCTET_STRING, &[&Vec.filled(heap, seed_len, 1_u8)])
+        let octets = tagged(heap, der.OCTET_STRING, &[&seed])
         let public = if public_tag is Some(tag) {
             tagged(heap, tag, &[&[0], &Array<u8, 32>.filled(9)])
         } else {
             Vec.new(heap)
         }
         let first = [der.INTEGER, 1, version]
-        let parts = [first.as_slice(), algorithm.as_slice(), octets.as_slice(), public.as_slice()]
+        let parts = [first.as_slice(), &algorithm, &octets, &public]
         let bytes = tagged(heap, der.SEQUENCE, &parts)
-        SigningKey.parse(SectionKind.PrivateKey, bytes.as_slice())
+        SigningKey.parse(SectionKind.PrivateKey, &bytes)
     }
     assert(info(0, 32, None) is Some(.Ed25519(_)))
     assert(info(1, 32, Some(CONTEXT_SPECIFIC_1)) is Some(.Ed25519(_)))
@@ -287,7 +287,7 @@ test "a key of Ed25519 is read with its public key, or with none" fn(heap: Heap)
 
 test "a key signs by the first scheme of its own that is offered" fn(heap: Heap) {
     let party = Party.new(heap, "server", 2)
-    let certified = party.certified(heap, &[authority(heap, &party, &party).as_slice()])
+    let certified = party.certified(heap, &[&authority(heap, &party, &party)])
     let key = &certified.key
     let p256 = SignatureScheme.EcdsaNistp256Sha256
     assert(key.choose_scheme(&[SignatureScheme.Ed25519, p256]) == Some(p256))

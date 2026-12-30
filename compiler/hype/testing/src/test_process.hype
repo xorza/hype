@@ -64,7 +64,7 @@ impl Run {
     export fn read{Processes}(self: Self, until: Option<Instant>) -> Result<Read, IoError> {
         mut run = self.move()
         loop {
-            match run.child.read{Processes}(run.room.as_mut_slice(), until) {
+            match run.child.read{Processes}(&mut run.room, until) {
                 Ok(.Output(count)) => run.output.push(&run.room[..count]),
                 Ok(.Error(count)) => run.error.push(&run.room[..count]),
                 Ok(.Late) => return Ok(Read.Late(run.move())),

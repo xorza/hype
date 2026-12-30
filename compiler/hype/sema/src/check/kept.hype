@@ -111,7 +111,7 @@ local fn leave_body(program: &mut Program, def: DefId, closures: &[DefId]) {
         rows.instance_place(declared.len())
     }
     if body_bytes(program, rows, place, instance, def, closures) is Some(bytes) {
-        rows.push_body(place, bytes.as_slice())
+        rows.push_body(place, &bytes)
     }
     program.bodies.left = Some(left.move())
 }
@@ -353,11 +353,11 @@ fn four_packages(
     for nth in 0_usize..2 {
         let (name:, text:) = far[if is_turned { 1 - nth } else { nth }]
         let manifest = String.from(heap, "Package(name: \"test.${name}\")")
-        let package = add_package(&mut program, manifest.as_str(), Role.Dependency)
+        let package = add_package(&mut program, &manifest, Role.Dependency)
         let name_of = program.symbols.intern(name)
         program.add_dependency(near, name_of, package)
         let path = String.from(heap, "${name}/src/${name}.hype")
-        program.add_module(package, &[name], file_of(heap, path.as_str(), text)).drop()
+        program.add_module(package, &[name], file_of(heap, &path, text)).drop()
     }
     (program: program.move(), lib: near)
 }
@@ -389,7 +389,7 @@ fn instances_left(program: &Program, package: PackageId) -> String {
     for (key: instance, ..) in instances {
         names.push(String.from(program.heap, "${instance_path(program, *instance)}"))
     }
-    names.as_mut_slice().sort_by(|a, b| a.as_str().cmp(b.as_str()))
+    names.as_mut_slice().sort_by(|a, b| a.as_str().cmp(b))
     mut all = String.new(program.heap)
     for name in &names {
         all.append("${name} ")

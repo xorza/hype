@@ -51,7 +51,7 @@ pub fn give{Fs, Threads}(
     graph: &PackageGraph,
     mut texts: PackageTexts,
 ) -> Vec<PackageId> {
-    parse(heap, program.unreadable(), texts.modules.as_mut_slice())
+    parse(heap, program.unreadable(), &mut texts.modules)
     declare(heap, program, graph, texts.move())
 }
 
@@ -69,7 +69,7 @@ fn parse{Threads}(heap: Heap, unreadable: Unreadable, modules: &mut [ModuleText]
     mut parsers: Vec<Vec<(nth: usize, ast: Ast)>> = (0..count).map(|_| Vec.new(heap)).collect(heap)
     let next = Atomic.new(0_usize)
     let waiting = waiting.as_slice()
-    Threads.each(parsers.as_mut_slice(), |parsed| {
+    Threads.each(&mut parsers, |parsed| {
         Threads.with_stack(TREE_STACK, || {
             loop {
                 let place = next.add(1)
@@ -123,9 +123,9 @@ fn declare{Fs}(
             let ast = ast.move() else { panic("each is parsed") }
             mut names = Vec<&Str>.new(heap)
             for name in &path {
-                names.push(name.as_str())
+                names.push(name)
             }
-            program.add_parsed(id, names.as_slice(), file.move(), ast.move()).drop()
+            program.add_parsed(id, &names, file.move(), ast.move()).drop()
         }
     }
     let id_of = |node: usize| ids[node] else { panic("what is needed is read") }
@@ -140,7 +140,7 @@ fn declare{Fs}(
             program.add_dependency(from, name, id_of(*need))
         }
     }
-    share(heap, program, graph, ids.as_slice(), workspaces.as_slice())
+    share(heap, program, graph, &ids, &workspaces)
     graph.roots.iter().map(|root| id_of(*root)).collect(heap)
 }
 
@@ -166,9 +166,7 @@ fn package_place(
         role:,
         library:,
         chooser: node.chooser,
-        release: node.origin
-            .as_ref()
-            .map(|origin| program.symbols.intern(origin.at.shown(heap).as_str())),
+        release: node.origin.as_ref().map(|origin| program.symbols.intern(&origin.at.shown(heap))),
     )
 }
 
@@ -320,9 +318,9 @@ test "a program is the same whichever thread parses each file" fn{
         &[
             (path: "app/package.hon", text: "Package(name: \"mona.app\")"),
             (path: "app/src/main.hype", text: "fn main() { }"),
-            (path: "app/src/a.hype", text: texts[0].as_str()),
-            (path: "app/src/b.hype", text: texts[1].as_str()),
-            (path: "app/src/c.hype", text: texts[2].as_str()),
+            (path: "app/src/a.hype", text: &texts[0]),
+            (path: "app/src/b.hype", text: &texts[1]),
+            (path: "app/src/c.hype", text: &texts[2]),
         ],
     )
     let told = || {

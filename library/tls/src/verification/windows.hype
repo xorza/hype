@@ -199,7 +199,7 @@ pub fn verify_certificate(
         cert_chain = store.new_chain_in(&primary_cert, now, Some(engine.at), network.left_ms())?
     }
 
-    let error = cert_chain.verify_chain_policy(server.as_slice())?
+    let error = cert_chain.verify_chain_policy(&server)?
     if error == 0 {
         return Ok(())
     }

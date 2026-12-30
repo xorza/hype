@@ -267,7 +267,7 @@ impl Open {
             for nth in 0..given.len() {
                 pairs.push(Given(ty: params[nth], value: given[nth]))
             }
-            return self.of_params(node, callee, Some(signature.ret), pairs.as_slice())
+            return self.of_params(node, callee, Some(signature.ret), &pairs)
         }
         let made = self.expr_at(node, |expr| expr is .Struct(_) | .Variant(..))
         if is_stated { Said.Type } else { self.made(made else { return Said.Type }) }
@@ -295,12 +295,12 @@ impl Open {
             .Struct(inits) => (fields: adt_fields(program, def) else { return Said.Type }, inits:),
             _ => return Said.Type,
         }
-        let fields = items_of(program.adts.fields.as_slice(), fields)
+        let fields = items_of(&program.adts.fields, fields)
         mut pairs = Vec<Given>.new(program.heap)
-        for init in items_of(tables.inits.as_slice(), inits) {
+        for init in items_of(&tables.inits, inits) {
             pairs.push(Given(ty: fields[init.field].ty, value: init.value))
         }
-        self.of_params(tables.nodes[expr], def, None, pairs.as_slice())
+        self.of_params(tables.nodes[expr], def, None, &pairs)
     }
 
     /// What is made of `given` at `node`, by the generic `def`. It says its type where they say each

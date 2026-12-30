@@ -36,7 +36,7 @@ impl BitWriter {
             u8.wrapping_from(word),
         ]
         if is_plain {
-            self.file.push_all(bytes.as_slice())
+            self.file.push_all(&bytes)
             return
         }
         for byte in &bytes {

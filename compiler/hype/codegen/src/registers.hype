@@ -42,8 +42,8 @@ impl Registers {
     /// Those of a kind that hold values.
     pub fn bank(self: &Self, kind: RegKind) -> &[AnyReg] {
         match kind {
-            .General => self.general.as_slice(),
-            .Float => self.floats.as_slice(),
+            .General => &self.general,
+            .Float => &self.floats,
         }
     }
 

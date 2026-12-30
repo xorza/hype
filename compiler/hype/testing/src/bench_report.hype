@@ -158,7 +158,7 @@ fn sorted_times(heap: Heap, turns: &[Turn]) -> Vec<f64> {
 }
 
 fn pad(width: usize, part: &String, out: &mut String) {
-    for _ in cells(part.as_str())..width {
+    for _ in cells(part)..width {
         out.append(' ')
     }
 }
@@ -356,8 +356,8 @@ test "a change is told at one in a thousand" fn(heap: Heap) {
     ]
     for case in &cases {
         let now = turns_of(heap, &case.now)
-        assert(is_change(heap, before.as_slice(), now.as_slice()) == case.is_change)
-        assert(is_change(heap, now.as_slice(), before.as_slice()) == case.is_change)
+        assert(is_change(heap, &before, &now) == case.is_change)
+        assert(is_change(heap, &now, &before) == case.is_change)
     }
 }
 
@@ -463,7 +463,7 @@ test "the lines of benches have their columns" fn(heap: Heap) {
         ),
         // (5.5 - 104.5) / 104.5, and the even one of two whole numbers as near.
         (
-            older: Older.Had(hundreds.as_slice()),
+            older: Older.Had(&hundreds),
             line:
                 "a: é     5.50 ns ±64%    0 allocations     was   104 ns ±4%     0 allocations     -94.7%\n",
         ),

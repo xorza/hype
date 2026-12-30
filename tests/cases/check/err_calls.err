@@ -64,9 +64,9 @@ src/main.hype:48:21: error: expected `i32`, found `Pair<i32, i32>`
 src/main.hype:49:5: error: expected 2 arguments, found 1
     both("a").a.drop()
     ^^^^^^^^^
-src/main.hype:54:20: error: expected `Pair<_, _>`, found `u8`
+src/main.hype:54:19: error: expected `&Pair<_, _>`, found `&u8`
     let f = first(&2_u8)
-                   ^^^^
+                  ^^^^^
 src/main.hype:55:5: error: `lacking` is not declared
     lacking((p: absent(), n: 1))
     ^^^^^^^

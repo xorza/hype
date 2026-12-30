@@ -133,17 +133,17 @@ impl Machine for A64Assembler {
         let kept = general(heap, 19, 28)
         // Those that pass no argument go first.
         mut bank = general(heap, 8, 15)
-        bank.push_all(general(heap, 0, 7).as_slice())
+        bank.push_all(&general(heap, 0, 7))
         mut float_bank = floats(heap, 16, 30)
-        float_bank.push_all(floats(heap, 0, 7).as_slice())
-        let lost = RegSet.of(bank.as_slice()).with_all(RegSet.of(float_bank.as_slice()))
-        bank.push_all(kept.as_slice())
+        float_bank.push_all(&floats(heap, 0, 7))
+        let lost = RegSet.of(&bank).with_all(RegSet.of(&float_bank))
+        bank.push_all(&kept)
         mut syscall = general(heap, 8, 8)
-        syscall.push_all(general(heap, 0, 5).as_slice())
+        syscall.push_all(&general(heap, 0, 5))
         Registers(
             general: bank.move(),
             floats: float_bank.move(),
-            kept: RegSet.of(kept.as_slice()),
+            kept: RegSet.of(&kept),
             // `d8` to `d15`, which are in no bank.
             kept_by_c: NO_REGS,
             lost:,

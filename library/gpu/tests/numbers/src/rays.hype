@@ -169,7 +169,7 @@ fn meets_the_nearest{Gpu}(bench: &Bench, pipeline: &ComputePipeline) -> Result<(
         }
     }
     // Six numbers a ray.
-    same("rays", bench.values(&mets, rays.len() * 6, 0)?.as_slice(), row.as_slice())
+    same("rays", &bench.values(&mets, rays.len() * 6, 0)?, &row)
     Ok(())
 }
 
@@ -204,6 +204,6 @@ fn meets_what_is_built_last{Gpu}(
             want.push(*number)
         }
     })?
-    same("rays in turn", bench.values(&mets, want.len(), 0)?.as_slice(), want.as_slice())
+    same("rays in turn", &bench.values(&mets, want.len(), 0)?, &want)
     Ok(())
 }

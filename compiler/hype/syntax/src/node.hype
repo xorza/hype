@@ -739,6 +739,6 @@ test "a node is read back as it was written" fn(heap: Heap) {
         mut words = Vec<u32>.new(heap)
         node.write(&mut words)
         assert(words.len() == *count)
-        assert(Node.read(node.kind(), words.as_slice()) == *node)
+        assert(Node.read(node.kind(), &words) == *node)
     }
 }

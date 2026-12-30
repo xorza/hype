@@ -240,7 +240,7 @@ export fn range_ty(program: &Program, ty: TyId) -> TyId {
 pub fn lay_out(program: &mut Program, ty: TyId, fields: Run) -> Lies {
     mut offsets = Vec<u64>.new(program.heap)
     if parts_of(program, ty, fields, &mut offsets) is Some(Parts(layout:, spare:, tag:)) {
-        return Lies.At(program.layouts.push_laid(ty, layout, offsets.as_slice(), spare, tag))
+        return Lies.At(program.layouts.push_laid(ty, layout, &offsets, spare, tag))
     }
     for nth in fields {
         let field = program.layouts.field_ty(nth)
@@ -327,7 +327,7 @@ fn lay_out_as_c(program: &Program, fields: Run, offsets: &mut Vec<u64>) -> Optio
         offsets.push(offset)
         whole = layout
     }
-    Some(Parts(layout: whole, spare: fields_spare(program, fields, offsets.as_slice())))
+    Some(Parts(layout: whole, spare: fields_spare(program, fields, offsets)))
 }
 
 /// What a value with `fields`, which start at `offsets`, never is.

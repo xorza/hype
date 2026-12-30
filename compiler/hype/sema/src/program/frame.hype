@@ -55,11 +55,11 @@ impl Frame {
 
     /// The locals that are copied to their rooms at a wait.
     export fn saved(self: &Self, wait: Wait) -> &[LocalId] {
-        items_of(self.saved.as_slice(), wait.saved)
+        items_of(&self.saved, wait.saved)
     }
 
     export fn lent(self: &Self, wait: Wait) -> &[LentCopy] {
-        items_of(self.lent.as_slice(), wait.lent)
+        items_of(&self.lent, wait.lent)
     }
 }
 

@@ -216,7 +216,7 @@ local fn named_ty(resolver: &mut Resolver, def: DefId) -> Result<TyId, TooEarly>
 /// Tells that the type of `of`, which is being read, is named by one that it needs, and gives the error. Of those that
 /// need each other the first is told of, wherever one is entered.
 local fn circle(resolver: &mut Resolver, of: LazyTy) -> TyId {
-    let circle = circle_of(resolver.program.defs.types_running.as_slice(), of)
+    let circle = circle_of(&resolver.program.defs.types_running, of)
     let (depth:, first:) = (depth: circle[0].depth, first: first_declared(circle))
     // One that a value it names needs is told of by that value.
     if resolver.program.comptimes.has_begun_after(depth) {

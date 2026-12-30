@@ -85,7 +85,7 @@ impl<M: Machine> Emitter<M> {
         let own = self.program.instances[function.origins[OWN].instance].def
         let source = self.program.def_location(own).span.start()
         self.asm.code_mut().row(CodePlace(call: None, source:))
-        self.asm.enter(self.plan.saved.as_slice(), self.frame.size)
+        self.asm.enter(&self.plan.saved, self.frame.size)
         for nth in 0..self.plan.saved_floats.len() {
             self.asm.store_low(
                 self.plan.saved_floats[nth],
@@ -374,7 +374,7 @@ impl<M: Machine> Emitter<M> {
                     let reg = self.plan.saved_floats[nth]
                     self.asm.load_low(reg, self.frame.saved_float(nth), WHOLE_FLOAT)
                 }
-                self.asm.leave(self.plan.saved.as_slice(), self.frame.size)
+                self.asm.leave(&self.plan.saved, self.frame.size)
             },
             // The call before does not return.
             .Stop => { },

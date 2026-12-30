@@ -381,6 +381,17 @@ impl ShapeBuilder {
         let output = self.assoc_ty("Output")
         let output = self.reference(Mutability.Mutable, output)
         self.method("index_mut", &params, output)
+        self.begin(LangItem.View, DefKind.Trait, "view", "View")
+        self.assoc("Of")
+        let of = self.assoc_ty("Of")
+        let params = [self.field("self", by_ref)]
+        let viewed = self.reference(Mutability.Shared, of)
+        self.method("view", &params, viewed)
+        self.begin(LangItem.ViewMut, DefKind.Trait, "view_mut", "ViewMut")
+        let of = self.assoc_ty("Of")
+        let params = [self.field("self", by_mut)]
+        let viewed = self.reference(Mutability.Mutable, of)
+        self.method("view_mut", &params, viewed)
         self.begin(LangItem.From, DefKind.Trait, "from", "From")
         self.with_params(&["T"])
         let params = [self.field("value", LangTy.Param(0))]

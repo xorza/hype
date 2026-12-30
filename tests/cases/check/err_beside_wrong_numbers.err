@@ -28,21 +28,21 @@ fn h() -> &[i32] { &if true { 4 } else { 5 } }
 src/main.hype:10:22: error: expected `i32`, found `u8`
 fn i() -> &[i32] { &[4_u8] }
                      ^^^^
-src/main.hype:11:19: error: expected `Str`, found an integer
+src/main.hype:11:18: error: expected `&Str`, found `&{integer}`
 fn j() -> &Str { &4 }
-                  ^
+                 ^^
 src/main.hype:12:24: error: expected `&mut [i32]`, found `&mut {integer}`
 fn k() -> &mut [i32] { &mut 4 }
                        ^^^^^^
 src/main.hype:13:20: error: expected `&[f64]`, found `&{integer}`
 fn l() -> &[f64] { &4 }
                    ^^
-src/main.hype:14:29: error: expected `Array<i32, 2>`, found an integer
+src/main.hype:14:28: error: expected `&Array<i32, 2>`, found `&{integer}`
 fn m() -> &Array<i32, 2> { &4 }
-                            ^
-src/main.hype:15:20: error: expected `bool`, found an integer
+                           ^^
+src/main.hype:15:19: error: expected `&bool`, found `&{integer}`
 fn n() -> &bool { &4 }
-                   ^
+                  ^^
 src/main.hype:16:20: error: expected `&[i32]`, found `&{integer}`
 fn o() -> &[i32] { &!4 }
                    ^^^

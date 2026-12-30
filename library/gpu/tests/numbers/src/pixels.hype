@@ -101,11 +101,11 @@ fn copies{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         commands.write_texture(&texture, &Region(level: 1), &[101_u32, 102])
     })?
     let all = bench.pixels(&texture, &Region(), 12, 0_u32)?
-    same("a texture", all.as_slice(), &[1, 2, 3, 4, 5, 60, 70, 8, 9, 10, 11, 12])
+    same("a texture", &all, &[1, 2, 3, 4, 5, 60, 70, 8, 9, 10, 11, 12])
     let rest = bench.pixels(&texture, &Region(left: 2, top: 1), 4, 0_u32)?
-    same("the rest of a texture", rest.as_slice(), &[70, 8, 11, 12])
+    same("the rest of a texture", &rest, &[70, 8, 11, 12])
     let level = bench.pixels(&texture, &Region(level: 1), 2, 0_u32)?
-    same("a level", level.as_slice(), &[101, 102])
+    same("a level", &level, &[101, 102])
     Ok(())
 }
 
@@ -256,11 +256,11 @@ fn makes_levels{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuErr
         commands.fill_levels(&texture)
     })?
     let half = bench.pixels(&texture, &Region(level: 1), 4, 0_u32)?
-    same("the second level", half.as_slice(), &[20, 40, 60, 80])
+    same("the second level", &half, &[20, 40, 60, 80])
     let last = bench.pixels(&texture, &Region(level: 2), 1, 0_u32)?
-    same("the last level", last.as_slice(), &[50])
+    same("the last level", &last, &[50])
     let other = bench.pixels(&texture, &Region(level: 2, layer: 1), 1, 0_u32)?
-    same("the last level of the other layer", other.as_slice(), &[8])
+    same("the last level of the other layer", &other, &[8])
     let volume = Texture.new(
         bench.device,
         TextureOptions(
@@ -278,7 +278,7 @@ fn makes_levels{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuErr
     })?
     // 360 / 8
     let small = bench.pixels(&volume, &Region(level: 1), 1, 0_u32)?
-    same("the last level of a volume", small.as_slice(), &[45])
+    same("the last level of a volume", &small, &[45])
     // Shaders read the level they name.
     let bright = Texture.new(
         bench.device,
@@ -366,7 +366,7 @@ fn compares_depths{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), Gpu
     )?
     let depths = bench.pixels(&texture, &Region(), 4, 0_u32)?
     // 0.5 is 0x3f000000.
-    same("depths read back", depths.as_slice(), &[0x3f000000, 0x3f000000, 0x3f000000, 0x3f000000])
+    same("depths read back", &depths, &[0x3f000000, 0x3f000000, 0x3f000000, 0x3f000000])
     Ok(())
 }
 
@@ -403,6 +403,6 @@ fn paints{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         0_u32,
     )?
     // Alpha and blue are full, green is 3 and red 5, 6 and 7.
-    same("what a shader writes", row.as_slice(), &[0xffff0305, 0xffff0306, 0xffff0307])
+    same("what a shader writes", &row, &[0xffff0305, 0xffff0306, 0xffff0307])
     Ok(())
 }

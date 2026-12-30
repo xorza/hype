@@ -16,7 +16,6 @@ An item leaves this file when it lands. A missing number is of one that was refu
 
 ## The language says one thing in one way
 
-8. **`&Vec<T>` is taken where `&[T]` is stated, and `&String` where `&Str` is**, by `View` and `ViewMut` of `core`, the one name for it that the compiler knows. 3,200 of 5,400 `.as_str()` and `.as_slice()` go; the rest stand before a method, and stay.
 10. **`.Name` stands for a variant wherever the place states the enum**, at some 4,500 places. A statement does not start with it, as such a line continues the one before.
 11. **`let .Trait(at) = parent else { return None }`.** 353 `match`es have one arm that only leaves.
 
@@ -56,7 +55,7 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 **A rule that refuses what was right before lands in one batch by three steps**, as the bootstrap has to build the compiler at each: the compilers take the new form, the code is written again, and the old form becomes an error.
 
-6. **What a line may leave out**: 8, 10, 11 and 3.
+6. **What a line may leave out**: 10, 11 and 3.
 7. **Compile time**: 20, then 19.
 8. **Effects**: 15.
 9. Two parts that share no source file:

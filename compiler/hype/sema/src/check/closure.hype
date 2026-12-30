@@ -274,7 +274,7 @@ fn fn_found(checker: &mut Checker, params: Run, ret: TyId) -> FnTy {
     FnTy(
         head: FnHead(
             asyncness: Asyncness.Plain,
-            result_from: FnSources.Settled(program.types.result_sources.intern(sources.as_slice())),
+            result_from: FnSources.Settled(program.types.result_sources.intern(&sources)),
             threads: NO_THREADS,
         ),
         params:,
@@ -291,7 +291,7 @@ fn param_tys(checker: &mut Checker, params: Run) -> TysId {
     for binding in params {
         tys.push(resolved(checker, checker.body.hir.bindings[BindingId.new(binding)].ty))
     }
-    checker.names.program.types.lists.intern(tys.as_slice())
+    checker.names.program.types.lists.intern(&tys)
 }
 
 /// The statements that take the arguments of a closure's parameters apart, each by its pattern.
@@ -408,7 +408,7 @@ local fn closure_value(
         checker.walk.inits.push(Init(field:, value:))
     }
     let inits = checker.take_inits(mark)
-    closure_of(checker, node, taken, frame.captures.as_slice(), inits, params, root)
+    closure_of(checker, node, taken, &frame.captures, inits, params, root)
 }
 
 /// The closure whose body `root` is, as [`closure_value`] gives it, with each of `captures` set by
@@ -476,7 +476,7 @@ fn closure_of(
 fn closure_def(checker: &mut Checker, owner: DefId, node: NodeId) -> DefId {
     let program = &mut *checker.names.program
     let name = String.from(checker.heap, "{closure#${checker.body.hir.closures.len()}}")
-    let name = program.symbols.intern(name.as_str())
+    let name = program.symbols.intern(&name)
     let def = declare_closure(program, owner, name, node)
     checker.body.closure_defs.push(def)
     def
@@ -686,7 +686,7 @@ fn identity_args(checker: &mut Checker, def: DefId) -> Result<ArgsId, Reported> 
     for nth in 0..count {
         args.push(checker.names.param_arg(nth)?)
     }
-    Ok(checker.names.program.types.args.intern(args.as_slice()))
+    Ok(checker.names.program.types.args.intern(&args))
 }
 
 /// What a closure of the body `body` returns, which its `fn` says is `ret`. Where nothing states
@@ -785,10 +785,10 @@ local fn settle_closures(checker: &mut Checker) {
                 passed.push(UsedEffect(def:, passing: Passing.Table))
             }
         }
-        let effects = program.types.effects.intern(passed.as_slice())
+        let effects = program.types.effects.intern(&passed)
         let sources = past_captures(program, result_from)
-        let result_from = program.types.result_sources.intern(sources.as_slice())
-        let params = program.types.lists.intern(tys.as_slice())
+        let result_from = program.types.result_sources.intern(&sources)
+        let params = program.types.lists.intern(&tys)
         program.defs.signatures[def] = Lazy.Done(
             Ok(
                 Signature(

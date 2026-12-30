@@ -12,6 +12,7 @@ use ptr
 use range.{Range, RangeFrom, RangeInclusive}
 use slice
 use slice.{Iter, IterMut}
+use view.{View, ViewMut}
 
 /// The first room a list takes, which it doubles where it is full.
 comptime ROOM_MIN = 4_usize
@@ -300,13 +301,13 @@ impl<T, A: Alloc> Destroy for Vec<T, A> {
 
 impl<T: Eq, A: Alloc> Eq for Vec<T, A> {
     fn eq(self: &Self, other: &Self) -> bool {
-        self.as_slice().eq(other.as_slice())
+        self.as_slice().eq(other)
     }
 }
 
 impl<T: Ord, A: Alloc> Ord for Vec<T, A> {
     fn cmp(self: &Self, other: &Self) -> Ordering {
-        self.as_slice().cmp(other.as_slice())
+        self.as_slice().cmp(other)
     }
 }
 
@@ -319,6 +320,20 @@ impl<T: Hash, A: Alloc> Hash for Vec<T, A> {
 impl<T: Show, A: Alloc> Show for Vec<T, A> {
     fn show(self: &Self, out: &mut Writer) {
         self.as_slice().show(out)
+    }
+}
+
+impl<T, A: Alloc> View for Vec<T, A> {
+    type Of = [T]
+
+    fn view(self: &Self) -> &[T] {
+        self.as_slice()
+    }
+}
+
+impl<T, A: Alloc> ViewMut for Vec<T, A> {
+    fn view_mut(self: &mut Self) -> &mut [T] {
+        self.as_mut_slice()
     }
 }
 

@@ -176,9 +176,9 @@ export fn find_program{Env, Fs}(heap: Heap, name: &Str) -> Result<Option<String>
     let file = String.from(heap, "${name}${PROGRAM_END}")
     let list = Env.var("PATH")? else { return Ok(None) }
     for folder in &folders_of(heap, list, FOLDERS_PART) {
-        if path.is_absolute(folder.as_str()) {
-            let whole = path.join(heap, folder.as_str(), file.as_str())
-            if Fs.is_program(whole.as_str()) == Ok(true) {
+        if path.is_absolute(folder) {
+            let whole = path.join(heap, folder, &file)
+            if Fs.is_program(&whole) == Ok(true) {
                 return Ok(Some(whole.move()))
             }
         }

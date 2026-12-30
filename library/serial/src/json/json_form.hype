@@ -32,7 +32,7 @@ impl LogForm for JsonForm {
         let line = json.write(heap, &line, Layout.OneLine) catch _ {
             panic("a float that is none of JSON's is a text here")
         }
-        out.put(line.as_str())
+        out.put(&line)
     }
 }
 

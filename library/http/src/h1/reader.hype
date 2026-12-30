@@ -109,7 +109,7 @@ impl Reader {
         self.trailers.clear()
         let too_long = HttpError.TooLong(Part.FirstLine)
         let first = Vec.from_slice(self.heap, self.line(transport, too_long).await()?)
-        let line = RequestLine.parse(first.as_slice())?
+        let line = RequestLine.parse(&first)?
         mut headers = self.headers(transport, Folding.Refused).await()?
         let host = String.from(self.heap, machine_of(line.host, &headers, line.version)?)
         let framing = framing(&headers, line.version)?
@@ -118,7 +118,7 @@ impl Reader {
         self.start_body(next_of(framing))
         self.named.clear()
         self.strip(&mut headers)
-        self.is_last = line.version == Version.V10 || is_listed(self.named.as_str(), "close")
+        self.is_last = line.version == Version.V10 || is_listed(&self.named, "close")
         let asked = Asked(
             method: line.method,
             target: String.from(self.heap, line.target),
@@ -179,7 +179,7 @@ impl Reader {
         self.strip(&mut headers)
         self.is_last = first.version == Version.V10 ||
             next is .ToEnd ||
-            is_listed(self.named.as_str(), "close")
+            is_listed(&self.named, "close")
         Ok(Some(AnswerHead(status:, headers: headers.move(), length: framing.length())))
     }
 
@@ -187,7 +187,7 @@ impl Reader {
     /// [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#section-7.6.1).
     fn strip(self: &mut Self, headers: &mut Headers) {
         headers.put_lists("connection", &mut self.named)
-        headers.strip_listed(self.named.as_str())
+        headers.strip_listed(&self.named)
         headers.strip_framing()
     }
 

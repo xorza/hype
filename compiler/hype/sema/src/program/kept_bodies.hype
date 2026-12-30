@@ -55,11 +55,7 @@ impl KeptBodies {
         if bytes.is_empty() {
             return None
         }
-        let counts = [
-            word(bytes.as_slice(), 0),
-            word(bytes.as_slice(), 1),
-            word(bytes.as_slice(), 2),
-        ]
+        let counts = [word(&bytes, 0), word(&bytes, 1), word(&bytes, 2)]
         Some(
             KeptBodies(
                 bytes: bytes.move(),
@@ -89,7 +85,7 @@ impl KeptBodies {
     pub fn packages(self: &Self, heap: Heap) -> Vec<usize> {
         mut rows = Vec<usize>.new(heap)
         for nth in 0..self.package_count {
-            rows.push(word(self.bytes.as_slice(), COUNTS + nth))
+            rows.push(word(&self.bytes, COUNTS + nth))
         }
         rows
     }
@@ -129,7 +125,7 @@ impl KeptBodies {
     /// Where the row at `nth` starts.
     pub fn row(self: &Self, nth: usize) -> usize {
         let list = COUNTS + self.package_count + 2 * self.body_count
-        word(self.bytes.as_slice(), list + nth)
+        word(&self.bytes, list + nth)
     }
 
     /// The id here of what the row at `nth` has, where it is read.
@@ -248,7 +244,7 @@ impl BodyRows {
             }
         }
         packages.as_mut_slice().sort_by(|a, b| a.first.cmp(&b.first))
-        mut bodies = Vec.from_slice(heap, self.bodies.as_slice())
+        mut bodies = Vec.from_slice(heap, &self.bodies)
         bodies.as_mut_slice().sort_by(|a, b| a.place.cmp(&b.place))
         let head = (COUNTS + packages.len() + 2 * bodies.len() + self.rows.len()) * WORD
         mut bytes = Vec<u8>.new(heap)
@@ -267,8 +263,8 @@ impl BodyRows {
             push_word(&mut bytes, head + self.body_bytes.len() + *start)
         }
         assert(bytes.len() == head)
-        bytes.push_all(self.body_bytes.as_slice())
-        bytes.push_all(self.row_bytes.as_slice())
+        bytes.push_all(&self.body_bytes)
+        bytes.push_all(&self.row_bytes)
         bytes
     }
 }

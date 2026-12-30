@@ -115,12 +115,12 @@ test "a seed gives the same numbers" fn(heap: Heap) {
         Random.bits().drop()
         assert(Random.fraction() == 0.8713317598767438)
         mut values = (0..10_u8).collect(heap)
-        Random.shuffle(values.as_mut_slice())
+        Random.shuffle(&mut values)
         assert(values.as_slice() == &[4, 1, 2, 8, 9, 6, 5, 7, 3, 0])
         assert(Random.pick(&["a", "b", "c"]) == Some(&"b"))
         // A word and a part of the next, the lowest byte first.
         mut bytes = Array<u8, 11>.filled(0)
-        Random.fill(bytes.as_mut_slice())
+        Random.fill(&mut bytes)
         assert(bytes == [48, 206, 73, 93, 223, 214, 12, 231, 233, 185, 31])
         let none: &[u8] = &[]
         assert(Random.pick(none) is None)

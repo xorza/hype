@@ -53,12 +53,12 @@ fn by_pem(heap: Heap) {
     text.push_all("-----END PRIVATE KEY-----\n".as_bytes())
     secret_part(&mut text[start.len()..start.len() + lines.len()])
 
-    let section = SliceIter.new(heap, text.as_slice()).next() else { panic("the text has a key") }
+    let section = SliceIter.new(heap, &text).next() else { panic("the text has a key") }
     let section = section.move() catch _ { panic("the key is of base 64") }
     assert(section.kind == SectionKind.PrivateKey)
     let Section(der:, ..) = section.move()
     mut der = der.move()
-    public(der.as_mut_slice())
+    public(&mut der)
     assert(der.len() == 96)
     for nth in 0..der.len() {
         assert(usize.from(der[nth]) == nth)
@@ -74,9 +74,9 @@ fn by_exchange{Random}(heap: Heap, group: KxGroup) {
         peer.resize(mlkem.CIPHERTEXT_SIZE, 1_u8)
         of_classical = KxGroup.X25519
     }
-    peer.push_all(of_classical.start(heap).pub_key(heap).as_slice())
-    public(peer.as_mut_slice())
-    assert(ours.complete(peer.as_slice()) is Ok(_))
+    peer.push_all(&of_classical.start(heap).pub_key(heap))
+    public(&mut peer)
+    assert(ours.complete(&peer) is Ok(_))
 }
 
 fn by_suite(heap: Heap, suite: Tls13CipherSuite) {
@@ -121,14 +121,14 @@ fn by_suite_of_server(heap: Heap, suite: Tls13CipherSuite) {
     let (verify_data:, ..) = schedule.move().into_pre_finished_client_traffic(&hash, &hash)
     // It is sent.
     mut finished = Vec.from_slice(heap, verify_data.as_slice())
-    public(finished.as_mut_slice())
+    public(&mut finished)
 
     mut common = CommonState.new(heap, Side.Server, &[])
     let schedule = start().derive_server_handshake_secrets(&hash, &mut common)
     schedule.sign_server_finish(&hash).drop()
     schedule.set_handshake_decrypter(None, &mut common)
     let pending = schedule.move().into_traffic_with_client_finished_pending(&hash, &mut common)
-    let verified = pending.move().verify_client_finish(&hash, finished.as_slice(), &mut common)
+    let verified = pending.move().verify_client_finish(&hash, &finished, &mut common)
     assert(verified is Some(_))
 }
 
@@ -165,6 +165,6 @@ fn by_ticket{Clock, Random}(heap: Heap) {
         panic("it is not too long")
     }
     mut ticket = ticket.move()
-    public(ticket.as_mut_slice())
-    assert(tickets.decrypt(heap, ticket.as_slice()) is Some(_))
+    public(&mut ticket)
+    assert(tickets.decrypt(heap, &ticket) is Some(_))
 }

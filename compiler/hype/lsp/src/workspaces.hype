@@ -121,7 +121,7 @@ impl Workspaces {
                         true
                     },
                     Some(_) => false,
-                    None => home != Some(workspace.folder.as_str()),
+                    None => home != Some(&workspace.folder),
                 },
             }
             if !is_same {
@@ -136,11 +136,11 @@ impl Workspaces {
     pub fn follow(self: &mut Self, listener: &mut Listener) {
         mut kept = Vec<Workspace>.new(self.heap)
         for workspace in replace(&mut self.all, Vec.new(self.heap)) {
-            if listener.documents.have_home(workspace.folder.as_str()) {
+            if listener.documents.have_home(&workspace.folder) {
                 kept.push(workspace.move())
             } else {
                 let none = Set<String>.new(self.heap)
-                listener.told.take_back_others(workspace.folder.as_str(), &none, listener.out)
+                listener.told.take_back_others(&workspace.folder, &none, listener.out)
             }
         }
         self.all = kept.move()
@@ -239,12 +239,12 @@ impl Workspaces {
                     if reach is .Uses(offset) {
                         let unseen = unseen(program, file, offset)
                         if !unseen.is_empty() {
-                            check_proven(program, unseen.as_slice())
+                            check_proven(program, &unseen)
                             *stage = Stage.Open
                             return Standing.Waits
                         }
                     }
-                    Standing.Checked(Checked(program:, file:, folder: workspace.folder.as_str()))
+                    Standing.Checked(Checked(program:, file:, folder: &workspace.folder))
                 },
             }
         }
@@ -255,7 +255,7 @@ impl Workspaces {
     pub fn may_hold(self: &Self, document: &Document) -> bool {
         let uri = document.uri() else { return false }
         self.all.iter().any(|one| {
-            document.is_in(one.folder.as_str()) && match &one.state {
+            document.is_in(&one.folder) && match &one.state {
                 .Changed(_) => true,
                 .Unread => false,
                 .Read(program:, ..) => file_at(program, uri) is Some(_),
@@ -304,21 +304,21 @@ impl Workspaces {
                             return None
                         }
                         *stage = Stage.Typed
-                        tell(heap, workspace.folder.as_str(), program, Extent.File(file), listener)
+                        tell(heap, &workspace.folder, program, Extent.File(file), listener)
                         return None
                     }
                     *stage = Stage.Typed
                 }
                 for file in program.sources.files().ids() {
                     let uri = uri_of(heap, &program.sources.files()[file]) else { continue }
-                    if listener.documents.standing_for(uri.as_str()) is Some(_) {
+                    if listener.documents.standing_for(&uri) is Some(_) {
                         if !check_file(program, file, pause) {
                             return None
                         }
                     }
                 }
                 *stage = Stage.Open
-                tell(heap, workspace.folder.as_str(), program, Extent.Open, listener)
+                tell(heap, &workspace.folder, program, Extent.Open, listener)
                 return None
             }
         }
@@ -331,7 +331,7 @@ impl Workspaces {
                     return None
                 }
                 *stage = Stage.All
-                tell(heap, workspace.folder.as_str(), program, Extent.All, listener)
+                tell(heap, &workspace.folder, program, Extent.All, listener)
                 return Some(nth)
             }
         }
@@ -342,8 +342,7 @@ impl Workspaces {
     pub fn whole(self: &Self, nth: usize) -> Option<WholeProgram> {
         let workspace = &self.all[nth]
         match &workspace.state {
-            .Read(program:, stage: .All) =>
-                Some(WholeProgram(folder: workspace.folder.as_str(), program:)),
+            .Read(program:, stage: .All) => Some(WholeProgram(folder: &workspace.folder, program:)),
             _ => None,
         }
     }
@@ -370,10 +369,10 @@ fn tell(heap: Heap, folder: &Str, program: &Program, extent: Extent, listener: &
             continue
         }
         let name = documents.name_of(&files[file]) else { continue }
-        let document = documents.get(name.as_str())
+        let document = documents.get(&name)
         let is_told = match document {
             Some(document) => document.is_in(folder),
-            None => extent == Extent.All && !listener.told.is_of_another(name.as_str(), folder),
+            None => extent == Extent.All && !listener.told.is_of_another(&name, folder),
         }
         if !is_told {
             continue
@@ -386,13 +385,7 @@ fn tell(heap: Heap, folder: &Str, program: &Program, extent: Extent, listener: &
             Some(document) => document.version,
             None => None,
         }
-        listener.told.tell(
-            name.as_str(),
-            Some(folder),
-            version,
-            errors.move().finish(),
-            listener.out,
-        )
+        listener.told.tell(&name, Some(folder), version, errors.move().finish(), listener.out)
         still.insert(name.move()).drop()
     }
     if extent is .File(_) {
@@ -409,7 +402,7 @@ fn tell(heap: Heap, folder: &Str, program: &Program, extent: Extent, listener: &
 fn tell_others(heap: Heap, folder: &Str, still: &mut Set<String>, listener: &mut Listener) {
     for (key: name, value: document) in listener.documents.iter() {
         if document.is_in(folder) && !still.contains(name.as_str()) {
-            listener.tell_syntax(heap, name.as_str(), document, Some(folder))
+            listener.tell_syntax(heap, name, document, Some(folder))
             still.insert(String.from(heap, name.as_str())).drop()
         }
     }
@@ -422,7 +415,7 @@ fn tell_unread(heap: Heap, folder: &Str, report: &Report, listener: &mut Listene
     mut still = Set<String>.new(heap)
     for file in files.ids() {
         let name = documents.name_of(&files[file]) else { continue }
-        let document = documents.get(name.as_str())
+        let document = documents.get(&name)
         mut errors = ErrorList.new(heap, listener.client)
         mut has_place = false
         for error in report.errors() {
@@ -442,13 +435,7 @@ fn tell_unread(heap: Heap, folder: &Str, report: &Report, listener: &mut Listene
             },
             None => None,
         }
-        listener.told.tell(
-            name.as_str(),
-            Some(folder),
-            version,
-            errors.move().finish(),
-            listener.out,
-        )
+        listener.told.tell(&name, Some(folder), version, errors.move().finish(), listener.out)
         still.insert(name.move()).drop()
     }
     tell_others(heap, folder, &mut still, listener)

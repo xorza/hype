@@ -420,7 +420,7 @@ impl Within {
                 for nth in start..end {
                     let Event(member:, does:, ..) = self.events[nth]
                     if does is .Use | .Move {
-                        set(self.now.as_mut_slice(), member)
+                        set(&mut self.now, member)
                     }
                 }
                 for nth in start..end {
@@ -429,7 +429,7 @@ impl Within {
                 for nth in start..end {
                     let Event(member:, does:, ..) = self.events[nth]
                     if does != Does.Use {
-                        unset(self.now.as_mut_slice(), member)
+                        unset(&mut self.now, member)
                     }
                 }
                 start = end
@@ -444,14 +444,14 @@ impl Within {
         match does {
             .End => return,
             .Begin => {
-                join(self.begins.of_mut(member), self.now.as_slice())
+                join(self.begins.of_mut(member), &self.now)
                 return
             },
-            .Use | .Move => join(self.apart.of_mut(member), self.now.as_slice()),
+            .Use | .Move => join(self.apart.of_mut(member), &self.now),
         }
         if self.goes[member] is Some(Goes(into:, ..)) &&
                 other != Some(into) &&
-                has(self.now.as_slice(), into) {
+                has(&self.now, into) {
             self.goes[member] = None
         }
         mut next = self.comes[member]
@@ -460,7 +460,7 @@ impl Within {
             next = self.comes_next[part]
             let goes = self.goes[part] else { continue }
             let is_met = start < goes.offset + self.members[part].size && goes.offset < end
-            if is_met && other != Some(part) && has(self.now.as_slice(), part) {
+            if is_met && other != Some(part) && has(&self.now, part) {
                 self.goes[part] = None
             }
         }
@@ -508,7 +508,7 @@ impl Within {
 
     /// Those that are made in the memory of a root, itself among them.
     fn made_in(self: &Self, root: usize) -> MadeIn {
-        MadeIn(members: self.members.as_slice(), next: Some(self.members[root].last))
+        MadeIn(members: &self.members, next: Some(self.members[root].last))
     }
 }
 

@@ -65,7 +65,7 @@ impl Standing {
             match piece {
                 .Text(text) => {
                     mut errors = Vec<SyntaxError>.new(program.heap)
-                    let tokens = Tokens.lex(program.heap, text.as_str(), &mut errors)
+                    let tokens = Tokens.lex(program.heap, text, &mut errors)
                     for token in tokens.ids() {
                         if tokens.kind_at(token.index()) == TokenKind.Ident {
                             self.names.push(Expected.Free)
@@ -135,7 +135,7 @@ impl Standing {
                     declared.is_empty() == before.is_empty() &&
                         declared.iter().all(|place| {
                             let place = if place.file == self.file {
-                                self.place_before(starts.as_slice(), *place)
+                                self.place_before(&starts, *place)
                             } else {
                                 Some(*place)
                             }

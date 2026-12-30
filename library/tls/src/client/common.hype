@@ -36,14 +36,14 @@ impl AwaitedVerdict {
         let chain = &self.server_cert.cert_chain
         mut intermediates = Vec<&[u8]>.new(heap)
         for certificate in &chain[1..] {
-            intermediates.push(certificate.bytes.as_slice())
+            intermediates.push(&certificate.bytes)
         }
         self.config.trust.verify_server_within(
             heap,
-            chain[0].bytes.as_slice(),
-            intermediates.as_slice(),
+            &chain[0].bytes,
+            &intermediates,
             self.server_name,
-            self.server_cert.ocsp_response.as_slice(),
+            &self.server_cert.ocsp_response,
             now,
             network_time,
         )

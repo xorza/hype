@@ -24,7 +24,7 @@ local fn relocation_table(heap: Heap, start: usize, places: &[usize]) -> File {
         // To a multiple of 4, by an entry that is of nothing.
         let end = next_multiple(file.len(), 4)
         file.pad_to(end)
-        put_u32_at(file.bytes.as_mut_slice(), block + 4, u32.from(end - block))
+        put_u32_at(&mut file.bytes, block + 4, u32.from(end - block))
     }
     file
 }

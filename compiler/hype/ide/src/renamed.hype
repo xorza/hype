@@ -156,14 +156,14 @@ impl Rename {
     /// end.
     pub fn refusal(self: &Self, after: &Program) -> Option<String> {
         let heap = after.heap
-        let wrong = new_error(self.errors.as_slice(), after, Some(&self.renaming))
+        let wrong = new_error(&self.errors, after, Some(&self.renaming))
         if wrong is Some(_) {
             return wrong.move()
         }
         if entry_count(after) != self.entry_count {
             return Some(String.from(heap, "a system starts the function `main`, by its name"))
         }
-        let links = links(after, self.files.as_slice(), &Moves.none(heap))
+        let links = links(after, &self.files, &Moves.none(heap))
         mut nth = 0_usize
         while nth < links.len() && nth < self.expected.len() && links[nth] == self.expected[nth] {
             nth += 1

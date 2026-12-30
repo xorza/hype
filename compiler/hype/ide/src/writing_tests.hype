@@ -87,8 +87,8 @@ fn completed(heap: Heap, marked: &Str) -> Option<Completion> {
 
 fn completed_of(heap: Heap, marked: &Str, shapes: &Str) -> Option<Completion> {
     let (text:, cursor:) = unmarked(heap, marked)
-    let asked = AskedText.new(heap, text.as_str(), cursor)?
-    mut program = TestProgram(main: asked.text.as_str(), shapes:).read(heap)
+    let asked = AskedText.new(heap, &text, cursor)?
+    mut program = TestProgram(main: &asked.text, shapes:).read(heap)
     if marked.contains("lib") {
         add_lib(heap, &mut program)
     }
@@ -98,7 +98,7 @@ fn completed_of(heap: Heap, marked: &Str, shapes: &Str) -> Option<Completion> {
     program.complete_at(CURSOR_NAME)
     read_program(&mut program, RUN)
     check_cursor(&mut program, MAIN, asked.word.start())
-    completion(&program, MAIN, &asked, text.as_str())
+    completion(&program, MAIN, &asked, &text)
 }
 
 /// The items but for the language's: what is written of each, and the module it is brought in from.
@@ -261,7 +261,7 @@ test "the best of many names are offered" fn(heap: Heap) {
         (more: "pub struct Os { }\n", is_cut: true, first: "Os"),
     ] {
         let shapes = String.from(heap, "${shapes}${*more}")
-        let completion = completed_of(heap, text, shapes.as_str()) else { panic("a name") }
+        let completion = completed_of(heap, text, &shapes) else { panic("a name") }
         let away = completion.items.iter().filter(|one| one.rank == Rank.Away).collect(heap)
         assert(away.len() == 100)
         assert(away[0].name.as_str() == *first)
@@ -269,7 +269,7 @@ test "the best of many names are offered" fn(heap: Heap) {
     }
     // As many as are offered at most, and no more.
     let shapes = String.from(heap, &shapes.as_str()[..100 * "pub struct O100s { }\n".len()])
-    let completion = completed_of(heap, text, shapes.as_str()) else { panic("a name") }
+    let completion = completed_of(heap, text, &shapes) else { panic("a name") }
     assert(completion.items.iter().filter(|one| one.rank == Rank.Away).count() == 100)
     assert(!completion.is_incomplete)
 }
@@ -370,7 +370,7 @@ test "a call tells what it takes" fn(heap: Heap) {
         )
         let (before:, after:) = marked.as_str().split_once("‸") else { panic("a cursor") }
         let (text:, cursor:) = (text: String.from(heap, "${before}${after}"), cursor: before.len())
-        let program = TestProgram(main: text.as_str(), shapes: SHAPES).checked(heap)
+        let program = TestProgram(main: &text, shapes: SHAPES).checked(heap)
         mut said = String.new(heap)
         if parameters(&program, MAIN, cursor) is Some(parameters) {
             for nth in 0..parameters.all.len() {

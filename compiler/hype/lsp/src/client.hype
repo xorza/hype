@@ -233,7 +233,7 @@ test "a client is what its `initialize` says" fn(heap: Heap) {
         ),
     ] {
         let message = String.from(heap, "{\"params\":{\"capabilities\":{${said}}}}")
-        let read = Client.read(heap, message.as_str())
+        let read = Client.read(heap, &message)
         assert(read.move() is Ok(read) && read == *client)
     }
     assert(Client.read(heap, "{\"params\":{}}") is Err(.BadParams))

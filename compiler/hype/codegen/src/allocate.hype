@@ -155,7 +155,7 @@ impl Allocator {
         self.leaving_at.refill(insts, None)
         self.entering_at.refill(insts, None)
         self.hints.clear()
-        self.hints.push_all(selected.hints.as_slice())
+        self.hints.push_all(&selected.hints)
         self.at_ends.resize(blocks, NO_RUN)
         self.calls.clear()
         self.calls_behind = 0
@@ -279,7 +279,7 @@ impl Allocating {
                 continue
             }
             mut count = 0_usize
-            for held in items_of(self.plan.held.as_slice(), self.by.at_ends[pred.index()]) {
+            for held in items_of(&self.plan.held, self.by.at_ends[pred.index()]) {
                 if self.by.entering_at[held.value.index()] == Some(id) {
                     count += 1
                 }
@@ -385,7 +385,7 @@ impl Allocating {
                 continue
             }
             mut hint = self.by.hints[value.index()]
-            for held in items_of(self.plan.held.as_slice(), self.by.at_ends[from.index()]) {
+            for held in items_of(&self.plan.held, self.by.at_ends[from.index()]) {
                 if held.value == args[nth] && !self.by.occupied.has(held.reg) {
                     hint = Some(held.reg)
                 }
@@ -467,7 +467,7 @@ impl Allocating {
     /// of: the register of each value of its own.
     fn read(self: &mut Self, own: &[ValueId], needs: Needs) -> Reads {
         let selected = self.selected
-        let passes = items_of(selected.passes.as_slice(), needs.passed)
+        let passes = items_of(&selected.passes, needs.passed)
         mut reads = NO_READS
         // The registers that are written before all is read.
         mut written = needs.lost

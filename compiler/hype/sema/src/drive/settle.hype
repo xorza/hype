@@ -83,7 +83,7 @@ pub fn settle_values(resolver: &mut Resolver) {
             nth += 1
         }
     }
-    hold_named(program, named.as_slice())
+    hold_named(program, &named)
     settle_misplaced(program)
     impl_types(resolver)
 }

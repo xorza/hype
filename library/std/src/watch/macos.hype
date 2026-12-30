@@ -341,6 +341,6 @@ fn kept_of(heap: Heap, below: Below, paths: &[&Str]) -> String {
 test "of one file nothing below its folder is noted" fn(heap: Heap) {
     let paths = ["/top/ab", "/top/c/d", "/top/e/"]
     // Each a mark, its bytes and a zero.
-    assert(kept_of(heap, Below.Unwatched, paths.as_slice()).as_str() == "*.. *. ")
-    assert(kept_of(heap, Below.Watched, paths.as_slice()).as_str() == "*.. *... *. ")
+    assert(kept_of(heap, Below.Unwatched, &paths).as_str() == "*.. *. ")
+    assert(kept_of(heap, Below.Watched, &paths).as_str() == "*.. *... *. ")
 }

@@ -50,7 +50,7 @@ fn crowded(heap: Heap, class: Class, arch: Arch) -> Function {
     mut draft = Draft.new(heap)
     mut params = Vec<Class>.filled(heap, 10, Class.Word)
     params.resize(20, class)
-    draft.block(params.as_slice()).drop()
+    draft.block(&params).drop()
     mut words = Vec<ValueId>.new(heap)
     mut floats = Vec<ValueId>.new(heap)
     for nth in 0..MANY {
@@ -70,10 +70,10 @@ fn crowded(heap: Heap, class: Class, arch: Arch) -> Function {
     let left = draft.int(BinOp.Rem, divided, words[2])
     let c = draft.int(BinOp.Shl, left, words[3])
     mut args = Vec<ValueId>.new(heap)
-    args.push_all(words.as_slice())
-    args.push_all(floats.as_slice())
+    args.push_all(&words)
+    args.push_all(&floats)
     args.push(c)
-    let call = draft.call(args.as_slice())
+    let call = draft.call(&args)
     let given = draft.give(Class.Word, Op.Given(call:, nth: 0))
     let other = draft.give(class, Op.Given(call:, nth: 1))
     mut sum = given
@@ -351,7 +351,7 @@ test "a plan is refused for the first step that brings something else" fn(heap: 
     plan.actions[nth] = Action.Load(to:, value: a)
     is_refused(&plan, Fault.NotInMemory(a))
     let reg_of = |plan: &Plan, value: ValueId| {
-        for held in items_of(plan.held.as_slice(), plan.starts[0]) {
+        for held in items_of(&plan.held, plan.starts[0]) {
             if held.value == value {
                 return held.reg
             }
@@ -390,7 +390,7 @@ fn enters(heap: Heap, has_call: bool, count: usize, expected: &[usize]) {
     draft.end(End.Return(values))
     let by = Setting(system: Os.Linux, linkage: Linkage.Own, count:)
     let Planned(registers:, plan:, ..) = planned<X64Assembler>(heap, &draft.function, by)
-    let held = items_of(plan.held.as_slice(), plan.starts[1])
+    let held = items_of(&plan.held, plan.starts[1])
     assert(held.len() == expected.len())
     for nth in 0..held.len() {
         assert(held[nth].value.index() == expected[nth])

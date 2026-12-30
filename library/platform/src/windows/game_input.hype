@@ -186,7 +186,7 @@ unsafe fn newest(heap: Heap) -> Option<Vec<u16>> {
         let system = folder_of_system(heap)
         mut paths = Vec.from(heap, [String.from(heap, "${system}\\GameInput.dll")])
         let installed = String.from(heap, "${system}\\GameInputRedist.dll")
-        if version_of(heap, installed.as_str()) is Some(_) {
+        if version_of(heap, &installed) is Some(_) {
             paths.push(installed.move())
         } else if folder_of_installer(heap) is Some(folder) {
             paths.push(String.from(heap, "${folder}\\GameInputRedist.dll"))
@@ -195,13 +195,13 @@ unsafe fn newest(heap: Heap) -> Option<Vec<u16>> {
         mut found: Option<String> = None
         mut version = 0_u64
         for path in paths.move() {
-            if version_of(heap, path.as_str()) is Some(own) && own >= version {
+            if version_of(heap, &path) is Some(own) && own >= version {
                 found = Some(path.move())
                 version = own
             }
         }
         let found = found.move()?
-        Some(wide(heap, found.as_str()))
+        Some(wide(heap, &found))
     }
 }
 
@@ -234,7 +234,7 @@ comptime PATH_LEN_MAX = 32_768_usize
 unsafe fn folder_of_system(heap: Heap) -> String {
     mut path = Vec.filled(heap, PATH_LEN_MAX, 0_u16)
     unsafe { GetSystemDirectoryW(path.as_mut_slice().as_mut_ptr(), u32.from(PATH_LEN_MAX)).drop() }
-    narrow(heap, path.as_slice())
+    narrow(heap, &path)
 }
 
 unsafe fn folder_of_program(heap: Heap) -> String {
@@ -270,6 +270,6 @@ unsafe fn folder_of_installer(heap: Heap) -> Option<String> {
     if result != 0 {
         return None
     }
-    let folder = narrow(heap, path.as_slice())
+    let folder = narrow(heap, &path)
     if folder.is_empty() { None } else { Some(folder.move()) }
 }

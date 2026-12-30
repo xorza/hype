@@ -54,7 +54,7 @@ impl Sum {
 
 @cases(100)
 test "a list is the same backwards" fn(heap: Heap, list: Vec<u8>) {
-    mut other = Vec.from_slice(heap, list.as_slice())
+    mut other = Vec.from_slice(heap, &list)
     other.as_mut_slice().reverse()
     assert(list == other)
 }

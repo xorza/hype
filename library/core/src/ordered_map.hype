@@ -30,14 +30,14 @@ impl<@unsized K: Ord> OrderOf<&K> for K {
 
 impl<A: Alloc> OrderOf<String<A>> for Str {
     fn cmp_key(self: &Self, key: &String<A>) -> Ordering {
-        self.cmp(key.as_str())
+        self.cmp(key)
     }
 }
 
 /// So a list is looked for by the values of one, with none of its own to make.
 impl<T: Ord, A: Alloc> OrderOf<Vec<T, A>> for [T] {
     fn cmp_key(self: &Self, key: &Vec<T, A>) -> Ordering {
-        self.cmp(key.as_slice())
+        self.cmp(key)
     }
 }
 

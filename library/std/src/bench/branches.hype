@@ -22,7 +22,7 @@ fn input(heap: Heap, order: Order, stride: usize) -> Vec<u8> {
         values.push(u8.from(index * stride))
     }
     if order is .Shuffled {
-        with Random = SeededRandom.new(7) { Random.shuffle(values.as_mut_slice()) }
+        with Random = SeededRandom.new(7) { Random.shuffle(&mut values) }
     }
     values.move()
 }
@@ -101,11 +101,11 @@ test "each batch covers all sixteen cases" fn(heap: Heap) {
     for order in &[Order.Grouped, Order.Repeating, Order.Shuffled] {
         let values = input(heap, *order, 1)
         // Each of the 16 values occurs 4,096 times. Nine reach the limit.
-        assert(clamped(values.as_slice(), 7) == (21 + 9 * 7) * 4_096)
-        assert(in_range(values.as_slice()) == 4 * 4_096)
+        assert(clamped(&values, 7) == (21 + 9 * 7) * 4_096)
+        assert(in_range(&values) == 4 * 4_096)
     }
     // The sparse results are a permutation of 0 through 15.
-    assert(sparse(input(heap, Order.Shuffled, 13).as_slice()) == 120 * 4_096)
+    assert(sparse(&input(heap, Order.Shuffled, 13)) == 120 * 4_096)
     let values = input(heap, Order.Repeating, 1)
     // After the first eight operations the word is 247 << 3. The next four give
     // ((1,995 ^ 37) >> 1) * 11 = 11,165. Its predecessor has low six bits 28.
@@ -116,40 +116,40 @@ test "each batch covers all sixteen cases" fn(heap: Heap) {
 
 bench "clamp grouped bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, Order.Grouped, 1)
-    bench.move().run(|| clamped(values.as_slice(), hidden(7)))
+    bench.move().run(|| clamped(&values, hidden(7)))
 }
 
 bench "clamp shuffled bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, Order.Shuffled, 1)
-    bench.move().run(|| clamped(values.as_slice(), hidden(7)))
+    bench.move().run(|| clamped(&values, hidden(7)))
 }
 
 bench "range grouped bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, Order.Grouped, 1)
-    bench.move().run(|| in_range(values.as_slice()))
+    bench.move().run(|| in_range(&values))
 }
 
 bench "range shuffled bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, Order.Shuffled, 1)
-    bench.move().run(|| in_range(values.as_slice()))
+    bench.move().run(|| in_range(&values))
 }
 
 bench "dispatch grouped bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, Order.Grouped, 1)
-    bench.move().run(|| execute(values.as_slice()))
+    bench.move().run(|| execute(&values))
 }
 
 bench "dispatch repeating bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, Order.Repeating, 1)
-    bench.move().run(|| execute(values.as_slice()))
+    bench.move().run(|| execute(&values))
 }
 
 bench "dispatch shuffled bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, Order.Shuffled, 1)
-    bench.move().run(|| execute(values.as_slice()))
+    bench.move().run(|| execute(&values))
 }
 
 bench "dispatch sparse bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, Order.Shuffled, 13)
-    bench.move().run(|| sparse(values.as_slice()))
+    bench.move().run(|| sparse(&values))
 }

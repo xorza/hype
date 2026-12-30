@@ -75,10 +75,10 @@ impl UseRun {
         if beside is Some(nth) {
             let known = &self.lines[nth]
             if known.path.as_str() < path {
-                first = known.path.as_str()
+                first = &known.path
             }
             let both = String.from(heap, "${known.text}${line}")
-            line = format(heap, name, &Ast.parse(heap, both.as_str()), both.as_str())
+            line = format(heap, name, &Ast.parse(heap, &both), &both)
         }
         mut text = String.from(heap, self.before.as_str())
         mut is_put = false

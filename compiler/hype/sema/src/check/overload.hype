@@ -344,7 +344,7 @@ fn stated_operands(checker: &mut Checker, method: DefId, ty: TyId) -> Vec<Option
             if is_open {
                 None
             } else {
-                let args = checker.names.program.types.args.intern(args.as_slice())
+                let args = checker.names.program.types.args.intern(&args)
                 Some(
                     subst(
                         checker.names.program,
@@ -368,7 +368,7 @@ local fn borrowed(checker: &mut Checker, place: ExprId) -> ExprId {
 }
 
 /// The function `name` of the trait the library marks as `item`, where it is one.
-fn lang_function(checker: &Checker, item: LangItem, name: &Str) -> Option<DefId> {
+local fn lang_function(checker: &Checker, item: LangItem, name: &Str) -> Option<DefId> {
     let program = &*checker.names.program
     let trait_def = program.lang.get(item)?
     let symbol = program.symbols.find(name)?

@@ -123,7 +123,7 @@ fn error(code: isize) -> WatchError {
 local unsafe fn add(number: usize, folder: &Str) -> Result<usize, WatchError> {
     unsafe {
         let watched = &mut *at(number)
-        let path = join(watched.heap, watched.root.as_str(), folder)
+        let path = join(watched.heap, &watched.root, folder)
         let path = posix.zero_ended(path.as_str().as_bytes())
         let path = path.as_slice().as_ptr().address()
         // A `struct statfs`, 120 bytes, the kind of the file system first.
@@ -213,7 +213,7 @@ fn tell(
 ) {
     let folder = folders.get(&id) else { return }
     if what & IN_UNMOUNT != 0 {
-        return give(folder.as_str(), if folder.is_empty() { Where.Gone } else { Where.AllBelow })
+        return give(folder, if folder.is_empty() { Where.Gone } else { Where.AllBelow })
     }
     // Of the folder itself, which the one above it tells of too, where there is one.
     if name.is_empty() {
@@ -224,14 +224,14 @@ fn tell(
         return
     }
     // One that is no text is an error of the list.
-    let name = Str.from_bytes(name) else { return give(folder.as_str(), Where.AllBelow) }
+    let name = Str.from_bytes(name) else { return give(folder, Where.AllBelow) }
     mut path = String.from(heap, folder)
     if !path.is_empty() {
         path.append("/")
     }
     path.append(name)
     let is_new = what & (IN_CREATE | IN_MOVED_TO) != 0
-    give(path.as_str(), if is_new { Where.AllBelow } else { Where.Itself })
+    give(&path, if is_new { Where.AllBelow } else { Where.Itself })
 }
 
 local unsafe fn end(number: usize) {

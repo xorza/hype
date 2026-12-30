@@ -33,7 +33,7 @@ pub fn list(heap: Heap) -> Vec<Monitor> {
     mut monitors = Vec<Monitor>.new(heap)
     for handle in &handles(heap) {
         let info = info_of(*handle) else { continue }
-        let name = narrow(heap, info.szDevice.as_slice())
+        let name = narrow(heap, &info.szDevice)
         let path = paths.iter().find(|it| unsafe { is_of(*it, &info) })
         let (description:, refresh_hz:) = match path {
             Some(path) =>
@@ -141,7 +141,7 @@ unsafe fn friendly_name(heap: Heap, path: &DISPLAYCONFIG_PATH_INFO) -> String {
     if unsafe { DisplayConfigGetDeviceInfo(at.cast()) } != 0 {
         return String.new(heap)
     }
-    narrow(heap, target.monitorFriendlyDeviceName.as_slice())
+    narrow(heap, &target.monitorFriendlyDeviceName)
 }
 
 fn refresh_of(path: &DISPLAYCONFIG_PATH_INFO) -> f64 {

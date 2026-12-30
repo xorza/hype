@@ -38,7 +38,7 @@ export fn found(heap: Heap, programs: &[&Program], asked: &Str) -> Vec<Found> fr
                 if symbol.kind == SymbolKind.Impl {
                     continue
                 }
-                let fit = fit(symbol.name.as_str(), asked) else { continue }
+                let fit = fit(&symbol.name, asked) else { continue }
                 found.push(
                     Found(
                         name: symbol.name.move(),
@@ -100,7 +100,7 @@ test "no more names are given than are asked for" fn(heap: Heap) {
         text.append("fn a${nth}() { }\n")
     }
     text.append("fn b() { }\n")
-    let program = TestProgram(main: text.as_str()).read(heap)
+    let program = TestProgram(main: &text).read(heap)
     let programs = [&program, &program]
     let all = found(heap, &programs[..1], "")
     assert(all.len() == FOUND_COUNT_MAX)

@@ -68,7 +68,7 @@ impl ClientSessionCommon {
 
     fn clone(self: &Self, heap: Heap) -> ClientSessionCommon {
         ClientSessionCommon(
-            ticket: Vec.from_slice(heap, self.ticket.as_slice()),
+            ticket: Vec.from_slice(heap, &self.ticket),
             secret: self.secret.clone(),
             epoch_s: self.epoch_s,
             lifetime_secs: self.lifetime_secs,
@@ -135,9 +135,7 @@ impl Codec for ServerSessionValue {
         mut sni: Option<String> = None
         if u8.read(r)? == 1 {
             let bytes = PayloadU8<MaybeEmpty>.read(r)?
-            let name = Str.from_bytes(bytes.bytes.as_slice()) else {
-                fail InvalidMessage.InvalidServerName
-            }
+            let name = Str.from_bytes(&bytes.bytes) else { fail InvalidMessage.InvalidServerName }
             sni = Some(String.from(heap, name))
         }
         let cipher_suite = CipherSuite.read(r)?
@@ -234,7 +232,7 @@ test "what a server knows of a session is read back, and is refused where it is 
     let bytes = session.get_encoding(heap)
     // Of the name 1 + 1 + 11, of the suite 2, of the secret 1 + 48, and of the certificates 1 + 3 + 3 + 3.
     assert(bytes.len() == 74)
-    let read = ServerSessionValue.read_bytes(heap, bytes.as_slice()) catch _ { panic("whole") }
+    let read = ServerSessionValue.read_bytes(heap, &bytes) catch _ { panic("whole") }
     assert(read.sni.as_ref() is Some(name) && name.as_str() == "example.com")
     assert(read.cipher_suite == session.cipher_suite)
     assert(read.master_secret.as_slice() == session.master_secret.as_slice())
@@ -248,7 +246,7 @@ test "what a server knows of a session is read back, and is refused where it is 
     session.sni = None
     session.client_cert_chain = None
     let bytes = session.get_encoding(heap)
-    let read = ServerSessionValue.read_bytes(heap, bytes.as_slice()) catch _ { panic("whole") }
+    let read = ServerSessionValue.read_bytes(heap, &bytes) catch _ { panic("whole") }
     assert(read.sni is None)
     assert(read.client_cert_chain is None)
 }

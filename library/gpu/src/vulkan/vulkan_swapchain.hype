@@ -421,11 +421,7 @@ impl VulkanSwapchain {
                 )
             })?
             mut buffers = Vec.filled(device.heap, images.len() * 2, VkCommandBuffer())
-            device.fill_buffers(
-                chain.pool,
-                vulkan.VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-                buffers.as_mut_slice(),
-            )?
+            device.fill_buffers(chain.pool, vulkan.VK_COMMAND_BUFFER_LEVEL_PRIMARY, &mut buffers)?
             chain.images.reserve(images.len())
             for (at:, item: handle) in images.iter().enumerate() {
                 let image = Image(
@@ -621,9 +617,7 @@ unsafe fn of_surface(
         check(
             (table.vkGetPhysicalDeviceSurfaceCapabilitiesKHR)(device.physical, surface, &mut can),
         )?
-        let format = format_of(formats.as_slice(), range) else {
-            fail GpuError.CannotPresent(Lack.Format)
-        }
+        let format = format_of(&formats, range) else { fail GpuError.CannotPresent(Lack.Format) }
         let pace = if modes.contains(&vulkan.VK_PRESENT_MODE_MAILBOX_KHR) {
             Pace.Free
         } else if modes.contains(&vulkan.VK_PRESENT_MODE_IMMEDIATE_KHR) {

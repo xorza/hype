@@ -85,7 +85,7 @@ local fn capture_name(checker: &mut Checker, binding: BindingId) -> Symbol {
         .Effect(effect_def) => {
             let program = &mut *checker.names.program
             let path = String.from(checker.heap, def_path(program, effect_def))
-            program.symbols.intern(path.as_str())
+            program.symbols.intern(&path)
         },
         .Implementation(..) => panic("a closure holds what is passed for it"),
         .Pattern => panic("no name reaches the argument"),

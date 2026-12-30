@@ -279,8 +279,8 @@ impl Memory {
         match base {
             .Text(text) => self.program.text(text).as_bytes(),
             .Global(global) => self.program.data.get(global).bytes,
-            .Stack(_) => self.stack.buffer.bytes.as_slice(),
-            .Heap(id) => self.heap[id.index()].buffer.bytes.as_slice(),
+            .Stack(_) => &self.stack.buffer.bytes,
+            .Heap(id) => &self.heap[id.index()].buffer.bytes,
             .Ended | .Number => &[],
         }
     }
@@ -288,8 +288,8 @@ impl Memory {
     /// What each of those bytes is, or `None` for the program's data, whose references are its links.
     fn marks_of(self: &Self, base: Base) -> Option<&[Mark]> {
         match base {
-            .Stack(_) => Some(self.stack.buffer.marks.as_slice()),
-            .Heap(id) => Some(self.heap[id.index()].buffer.marks.as_slice()),
+            .Stack(_) => Some(&self.stack.buffer.marks),
+            .Heap(id) => Some(&self.heap[id.index()].buffer.marks),
             .Text(_) | .Global(_) | .Ended | .Number => None,
         }
     }

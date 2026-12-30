@@ -433,7 +433,7 @@ test "what is assumed is followed to its end" fn(heap: Heap) {
         .iter()
         .map(|(long:, short:)| Stated(long: RegionId.new(*long), short: RegionId.new(*short)))
         .collect(heap)
-    mut assumed = Assumed.new(heap, stated.as_slice(), 6)
+    mut assumed = Assumed.new(heap, &stated, 6)
     mut known = BitSet<Region>.new(heap, assumed.region_count())
     // A ring, one of constant data, which outlives all, one with nothing stated, and two at once.
     let expected: &[(longs: &[usize], outlived: &Str)] = &[

@@ -54,7 +54,7 @@ pub fn structs(resolver: &mut Resolver) -> Vec<DefId> {
     ) else { panic("the structs are read once") }
     let (heap:, count:) = (heap: resolver.program.heap, count: resolver.program.defs.len())
     resolver.program.adts.start_facts(heap, count)
-    find_held_params(resolver.program, exact_params.as_slice())
+    find_held_params(resolver.program, &exact_params)
     let nested = nest(resolver)
     find_must_close(resolver.program)
     find_adt_regions(resolver.program)
@@ -204,7 +204,7 @@ fn read_fields(resolver: &mut Resolver, def: DefId) -> Result<Run, Reported> {
         }
     }
     let start = resolver.program.adts.fields.len()
-    resolver.program.adts.fields.push_all(resolver.fields.as_slice())
+    resolver.program.adts.fields.push_all(&resolver.fields)
     Ok(Run.new(start, resolver.program.adts.fields.len()))
 }
 
@@ -263,7 +263,7 @@ fn read_variants(resolver: &mut Resolver, def: DefId) -> Result<Run, Reported> {
     result?
     // The fields' runs are of `self.fields` so far, and move with them.
     let fields_start = resolver.program.adts.fields.len()
-    resolver.program.adts.fields.push_all(resolver.fields.as_slice())
+    resolver.program.adts.fields.push_all(&resolver.fields)
     let start = resolver.program.adts.variants.len()
     for variant in &mut resolver.variants {
         variant.fields = Run.new(
@@ -271,7 +271,7 @@ fn read_variants(resolver: &mut Resolver, def: DefId) -> Result<Run, Reported> {
             variant.fields.end() + fields_start,
         )
     }
-    resolver.program.adts.variants.push_all(resolver.variants.as_slice())
+    resolver.program.adts.variants.push_all(&resolver.variants)
     Ok(Run.new(start, resolver.program.adts.variants.len()))
 }
 
@@ -516,7 +516,7 @@ fn nest(resolver: &mut Resolver) -> Vec<DefId> {
         if visits[root.index()] != Visit.Unseen {
             continue
         }
-        open(resolver, root, visits.as_mut_slice(), &mut stack, &mut edges)
+        open(resolver, root, &mut visits, &mut stack, &mut edges)
         loop {
             let (def:, edges: rest) = *(stack.last() else { break })
             if rest.is_empty() {
@@ -533,7 +533,7 @@ fn nest(resolver: &mut Resolver) -> Vec<DefId> {
             stack[top].edges = Run.new(rest.start() + 1, rest.end())
             let (field:, def: inner) = edges[rest.start()]
             match visits[inner.index()] {
-                .Unseen => open(resolver, inner, visits.as_mut_slice(), &mut stack, &mut edges),
+                .Unseen => open(resolver, inner, &mut visits, &mut stack, &mut edges),
                 // A field whose type already closed a circle holds nothing more.
                 .Open => if resolver.program.types[resolver.program.adts.fields[field].ty] !=
                         TyKind.Error {

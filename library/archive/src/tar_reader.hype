@@ -97,7 +97,7 @@ impl TarReader {
                     if !self.hold(input, read, BLOCK) {
                         return Ok(TarPart.MoreInput)
                     }
-                    let is_empty = is_zeros(self.held.as_slice())
+                    let is_empty = is_zeros(&self.held)
                     if is_empty && self.next is Some(_) {
                         fail ArchiveError.Malformed(0)
                     }
@@ -106,7 +106,7 @@ impl TarReader {
                         self.doing = Doing.HalfEnd
                         continue
                     }
-                    let head = Head.read(self.heap, self.held.as_slice()) else {
+                    let head = Head.read(self.heap, &self.held) else {
                         fail ArchiveError.Malformed(0)
                     }
                     self.held.clear()
@@ -152,7 +152,7 @@ impl TarReader {
                     if !self.hold(input, read, BLOCK) {
                         return Ok(TarPart.MoreInput)
                     }
-                    if !is_zeros(self.held.as_slice()) {
+                    if !is_zeros(&self.held) {
                         fail ArchiveError.Malformed(0)
                     }
                     self.doing = Doing.End
@@ -240,7 +240,7 @@ impl TarReader {
         let size = size else head.size
         mut name = match name.move() {
             Some(name) => name.move(),
-            None => text_of(self.heap, head.name.as_slice(), 0)?,
+            None => text_of(self.heap, &head.name, 0)?,
         }
         let kind: EntryKind = match head.kind {
             .Folder => EntryKind.Folder,
@@ -249,7 +249,7 @@ impl TarReader {
             .Link | .SameAs => {
                 let to = match link.move() {
                     Some(link) => link.move(),
-                    None => text_of(self.heap, head.link.as_slice(), 0)?,
+                    None => text_of(self.heap, &head.link, 0)?,
                 }
                 if head.kind is .Link {
                     EntryKind.Link(to.move())
@@ -261,7 +261,7 @@ impl TarReader {
             .Other | .More(_) => fail ArchiveError.Unsupported(Unsupported.EntryKind),
         }
         if kind is .Folder {
-            name = String.from(self.heap, without_end(name.as_str()))
+            name = String.from(self.heap, without_end(&name))
         }
         // Of a folder or a link that says how long it is, some skip as much and some read a head there.
         let is_wrong = if kind is .File { name.as_str().ends_with("/") } else { size > 0 }

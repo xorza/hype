@@ -49,8 +49,8 @@ pub fn unsorted(heap: Heap, count: usize) -> Vec<u32> {
 test "values are sorted" fn(heap: Heap) {
     for count in &[0_usize, 1, 2, 3, 10, 1000] {
         let values = unsorted(heap, *count)
-        mut sorted = Vec.from_slice(heap, values.as_slice())
-        heap_sort(sorted.as_mut_slice())
+        mut sorted = Vec.from_slice(heap, &values)
+        heap_sort(&mut sorted)
         mut expected = values.move()
         expected.as_mut_slice().sort()
         assert(sorted.as_slice() == expected.as_slice())
@@ -59,10 +59,5 @@ test "values are sorted" fn(heap: Heap) {
 
 bench "a heap sort of 20,000" fn(heap: Heap, bench: Bench) {
     let values = unsorted(heap, hidden(20_000))
-    bench
-        .move()
-        .run_on(
-            || Vec.from_slice(heap, values.as_slice()),
-            |values| heap_sort(values.as_mut_slice()),
-        )
+    bench.move().run_on(|| Vec.from_slice(heap, &values), |values| heap_sort(values))
 }

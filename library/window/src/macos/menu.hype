@@ -41,7 +41,7 @@ pub unsafe fn set(heap: Heap, methods: &AppKitMethods, application: Id) {
             if item.has_name {
                 title.append(name)
             }
-            let title = methods.object.string(title.as_str())
+            let title = methods.object.string(&title)
             let key = methods.object.string(item.key)
             let add = menus.addItemWithTitle_action_keyEquivalent_
             let added = (add.call)(menu, add.name, title, selector(item.does), key)

@@ -597,7 +597,7 @@ extern fn keys_came(view: Id, _name: Selector, _note: Id) {
             Some(devices) => devices.current(),
             None => Vec.new((*state).heap),
         }
-        (*state).inbox.focus(id, pads.as_slice())
+        (*state).inbox.focus(id, &pads)
     }
 }
 

@@ -172,25 +172,25 @@ test "the vectors of the authors of Ed25519" fn(heap: Heap) {
         ),
     ] {
         mut seed_bytes = Array<u8, SEED_SIZE>.filled(0)
-        seed_bytes.as_mut_slice().copy_from(unhex(heap, *seed).as_slice())
+        seed_bytes.as_mut_slice().copy_from(&unhex(heap, *seed))
         let key = PrivateKey.from_seed(&seed_bytes)
         assert(key.seed() == &seed_bytes)
         assert(hex(heap, key.public_key().as_bytes()).as_str() == *key_text)
 
         let message = unhex(heap, *message)
-        let found = key.sign(message.as_slice())
+        let found = key.sign(&message)
         assert(hex(heap, &found).as_str() == *signature)
 
         let public_key = some(PublicKey.from_bytes(key.public_key().as_bytes()))
         assert(public_key == *key.public_key())
-        assert(public_key.verify(message.as_slice(), &found))
+        assert(public_key.verify(&message, &found))
         for at in 0..SIGNATURE_SIZE {
             mut wrong = found
             wrong[at] ^= 1
-            assert(!public_key.verify(message.as_slice(), &wrong))
+            assert(!public_key.verify(&message, &wrong))
         }
         assert(!public_key.verify(&[1, 2, 3], &found))
-        assert(!public_key.verify(message.as_slice(), &found[..63]))
+        assert(!public_key.verify(&message, &found[..63]))
     }
 }
 
@@ -203,8 +203,8 @@ test "a signature with the order added to its number is refused" fn(heap: Heap) 
         "7c38e026f29e14aabd059a0f2db8b0cd783040609a8be684db12f82a27774ab067654bce3832c2d76f8f6f5dafc08d9339d4eef676573336a5c51eb6f946b31d",
     )
     let public_key = unhex(heap, "7d4d0e7f6153a69b6242b522abbee685fda4420f8834b108c3bdae369ef549fa")
-    let public_key = some(PublicKey.from_bytes(public_key.as_slice()))
-    assert(!public_key.verify(message.as_slice(), signature.as_slice()))
+    let public_key = some(PublicKey.from_bytes(&public_key))
+    assert(!public_key.verify(&message, &signature))
 }
 
 test "a key that is no point is refused, and two that are made differ" fn{Random}(heap: Heap) {

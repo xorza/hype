@@ -248,7 +248,7 @@ impl Lowerer {
             .Let(..) | .Defer(..) => panic("a `let` and a `defer` are statements of a block"),
             .Match(scrutinees:, arms:) => {
                 let scrutinees = hir.tables.lists.get(scrutinees)
-                let arms = items_of(hir.tables.arms.as_slice(), arms)
+                let arms = items_of(&hir.tables.arms, arms)
                 lower_match(self, heap, scrutinees, arms, dest, node)
             },
             .Call(callee:, generics:, args:) =>
@@ -260,7 +260,7 @@ impl Lowerer {
                 self.builder.push(dest, Rvalue.Function(def), node)
             },
             .Struct(inits) | .Variant(inits:, ..) =>
-                lower_struct(self, heap, expr, items_of(hir.tables.inits.as_slice(), inits), dest),
+                lower_struct(self, heap, expr, items_of(&hir.tables.inits, inits), dest),
             .ArrayOf(items) => lower_array(self, heap, expr, hir.tables.lists.get(items), dest),
             .Slice(..) => panic("a slice is borrowed or indexed, and never read"),
             .Unsize(of) => lower_unsize(self, heap, expr, of, dest),

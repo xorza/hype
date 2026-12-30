@@ -76,7 +76,7 @@ test "both ends agree, and each opens what the other seals" fn{Random}(heap: Hea
                 mut server = Connection.server(heap, &by_server, &[])
                 let ends = joined(heap, &mut client, &mut server, &mut |bytes: &mut Vec<u8>| {
                     if bytes[0] == 22 && bytes[5] == 2 {
-                        let is_tls13 = place_of(bytes.as_slice(), &IS_TLS13) is Some(_)
+                        let is_tls13 = place_of(bytes, &IS_TLS13) is Some(_)
                         assert(is_tls13 == (*highest == ProtocolVersion.Tls13))
                     }
                 })
@@ -111,7 +111,7 @@ test "a client that somebody keeps from 1.3 goes on by no older version" fn{Rand
         let ends = joined(heap, &mut client, &mut server, &mut |bytes: &mut Vec<u8>| {
             // The hello of the client, whose list of versions names one that nobody knows in the place of 1.3.
             if bytes[0] == 22 && bytes[5] == 1 {
-                let at = place_of(bytes.as_slice(), &[0, 43, 0, 5, 4, 3, 4, 3, 3])
+                let at = place_of(bytes, &[0, 43, 0, 5, 4, 3, 4, 3, 3])
                 bytes[(at else { panic("it offers both") }) + 5] = 0x7a
             }
         })
@@ -127,10 +127,10 @@ test "a message whose records take more room than there is for it is refused" fn
     let config = with Clock = NOW { Cast.new(heap).server("example.com", 2) }
     // In records of a byte it takes six times its length; the other is too long by its own four bytes.
     for (len:, size:) in &[(len: 0xff00_usize, size: 1_usize), (len: 0xffff, size: 0x4000)] {
-        let hello = message(heap, 1, Vec.filled(heap, *len, 0_u8).as_slice())
+        let hello = message(heap, 1, &Vec.filled(heap, *len, 0_u8))
         with Clock = NOW {
             mut server = Connection.server(heap, &config, &[])
-            let taken = given(&mut server, records(heap, hello.as_slice(), *size).as_slice())
+            let taken = given(&mut server, &records(heap, &hello, *size))
             assert(taken == Err(Error.InvalidMessage(InvalidMessage.HandshakePayloadTooLarge)))
             // A fatal alert, `decode_error`.
             assert(server.sendable() == &[21, 3, 3, 0, 2, 2, 50])
@@ -167,7 +167,7 @@ test "a cookie of a retry is sent back beside a session, both as long as they ma
     ] {
         // The session is of the second 1000.
         with Clock = At(unix_s: 1000) {
-            config.sessions.insert_tls13_ticket(name, session(heap, ticket.as_slice()))
+            config.sessions.insert_tls13_ticket(name, session(heap, &ticket))
             mut client = Connection.client(heap, &config, name, &[])
             let first = hello_of(heap, client.sendable())
             client.sent(client.sendable().len())
@@ -182,9 +182,9 @@ test "a cookie of a retry is sent back beside a session, both as long as they ma
             retry.push_all(&[0, 43, 0, 2, 3, 4, 0, 44])
             (long + 2).encode(&mut retry)
             long.encode(&mut retry)
-            retry.push_all(Vec.filled(heap, *len, 5_u8).as_slice())
-            let retry = message(heap, 2, retry.as_slice())
-            let taken = given(&mut client, records(heap, retry.as_slice(), 0x4000).as_slice())
+            retry.push_all(&Vec.filled(heap, *len, 5_u8))
+            let retry = message(heap, 2, &retry)
+            let taken = given(&mut client, &records(heap, &retry, 0x4000))
             if *is_taken {
                 assert(taken == Ok(()))
                 let second = hello_of(heap, client.sendable())
@@ -398,7 +398,7 @@ fn seal(
     server.core.common_state.record_layer.encrypt_outgoing(
         outer_typ,
         ProtocolVersion.Tls12,
-        inner.as_slice(),
+        &inner,
         out,
     )
 }
@@ -438,8 +438,8 @@ test "whatever comes, a connection goes on or keeps its error" fn{Random}(heap: 
             }).drop()
             // Whoever failed is given more, and whoever waits is given what is no TLS.
             let more = Vec.filled(heap, 40_000, u8.from(numbers.below(256)))
-            hold_to_error(&mut client, more.as_slice())
-            hold_to_error(&mut server, more.as_slice())
+            hold_to_error(&mut client, &more)
+            hold_to_error(&mut server, &more)
         }
 
         // What is sealed right says anything: a first record of each kind, a long one, and some by chance.
@@ -459,16 +459,16 @@ test "whatever comes, a connection goes on or keeps its error" fn{Random}(heap: 
                     seal(heap, &mut server, *typ, &first[..*len], *padding, &mut records)
                     let long = Vec.filled(heap, 16_000, 0_u8)
                     let data = ContentType.ApplicationData
-                    seal(heap, &mut server, data, long.as_slice(), 0, &mut records)
+                    seal(heap, &mut server, data, &long, 0, &mut records)
                     for _ in 0..10_usize {
                         let typ = SEALED_TYPES[numbers.below(4)]
                         mut text = Vec.filled(heap, numbers.below(300), 0_u8)
                         for at in 0..min(text.len(), 5) {
                             text[at] = u8.from([0_usize, 1, 2, 4, 24, 255][numbers.below(6)])
                         }
-                        seal(heap, &mut server, typ, text.as_slice(), 0, &mut records)
+                        seal(heap, &mut server, typ, &text, 0, &mut records)
                     }
-                    hold_to_error(&mut client, records.as_slice())
+                    hold_to_error(&mut client, &records)
                 }
             }
         }

@@ -1,0 +1,16 @@
+//! What a value may be read as with no call written.
+
+/// A type that is taken where one it holds is stated: `&Vec<T>` where a `&[T]` is, and `&String` where a `&Str` is.
+@lang(view)
+export trait View {
+    @unsized
+    type Of
+
+    fn view(self: &Self) -> &Self.Of
+}
+
+/// As [`View`], of a `&mut`: `&mut Vec<T>` where a `&mut [T]` is stated.
+@lang(view_mut)
+export trait ViewMut: View {
+    fn view_mut(self: &mut Self) -> &mut Self.Of
+}

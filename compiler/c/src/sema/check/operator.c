@@ -106,17 +106,11 @@ Expr *unary_expr(Checker *c, const Node *n, Type want, Expect expect) {
             hint_type = unknown_type();
         }
         const Expect usage = invalid_place(expect) ? INVALID_HINT : PLACE;
-        // A slice is lent of an array, and what is neither, or of other values, is told of with the
-        // `&`.
+        // It is the reference that is held to its place, as one to an array is taken where a slice
+        // is stated.
         const bool number = hint_type.kind == SLICE_TYPE && is_number(operand);
         Expr *place = infer_expression(c, operand, number ? unknown_type() : hint_type, usage);
-        const bool run = place->type.kind == ARRAY_TYPE || place->type.kind == SLICE_TYPE;
-        const bool sliced =
-            hint_type.kind != SLICE_TYPE ||
-            (run && (op == V_REF_MUT || want.kind != MUT_REF) &&
-             (element_of(place->type)->kind != NEVER || element_of(hint_type)->kind == NEVER) &&
-             could_be(*element_of(hint_type), *element_of(place->type)));
-        place = hold_to(c, operand, place, sliced ? hint_type : unknown_type(), usage);
+        place = hold_to(c, operand, place, unknown_type(), usage);
         if (place->type.kind == UNKNOWN) {
             if (op == V_REF_MUT) {
                 changeable(c, place, BORROW_VALUE);

@@ -301,7 +301,7 @@ fn dyn_ty(
     for ty in &tys {
         args.push(Arg.Ty(*ty))
     }
-    let args = resolver.program.types.args.intern(args.as_slice())
+    let args = resolver.program.types.args.intern(&args)
     let dyn_ty = DynTy(def:, args:, stated:, threads:)
     let at = resolver.at(node)
     let of = resolver.scope.reading
@@ -785,7 +785,7 @@ fn text_arg(resolver: &mut Resolver, node: NodeId, pieces: NodeList) -> Result<V
         }
         resolver.push_text(resolver.first_token(piece), &mut text)
     }
-    let text = Value.Text(resolver.program.symbols.intern(text.as_str()))
+    let text = Value.Text(resolver.program.symbols.intern(&text))
     Ok(resolver.program.types.values.intern(text))
 }
 
@@ -912,18 +912,13 @@ fn fn_ty(
                 let item = effect_pair(resolver.program, *def)
                 tys.push(item)
             }
-            let named_as = FromParams(
-                names: names.as_slice(),
-                effects: defs.as_slice(),
-                tys: tys.as_slice(),
-                of: FromOf.Function,
-            )
-            let types = FnTypes(params: resolver.program.types.lists.intern(tys.as_slice()), ret:)
+            let named_as = FromParams(names: &names, effects: &defs, tys: &tys, of: FromOf.Function)
+            let types = FnTypes(params: resolver.program.types.lists.intern(&tys), ret:)
             fn_from(resolver, params, returned, named_as, types)
         },
         Err(reported) => Err(reported),
     }
-    let listed = resolver.program.types.lists.intern(tys.as_slice())
+    let listed = resolver.program.types.lists.intern(&tys)
     let (threads:, result_from:) =
         match threads, result_from, is_known && resolver.program.types[ret] != TyKind.Error {
             Ok(threads), Ok(result_from), true => (threads:, result_from:),
@@ -972,7 +967,7 @@ fn extern_fn_ty(
     if ret == error || tys.contains(&error) {
         return error
     }
-    let params = resolver.program.types.lists.intern(tys.as_slice())
+    let params = resolver.program.types.lists.intern(&tys)
     resolver.intern(TyKind.ExternFn(params:, ret:))
 }
 

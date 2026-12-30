@@ -27,7 +27,7 @@ impl TempFolder {
                 Err(_) => fail IoError.NotUtf8,
             }
         }
-        TempFolder.new_in(heap, Fs.temp_folder(heap)?.as_str())
+        TempFolder.new_in(heap, &Fs.temp_folder(heap)?)
     }
 
     /// One in a folder that is there, as on a disk with more room. What is moved out of it is the user's alone on Windows still, where a file
@@ -38,7 +38,7 @@ impl TempFolder {
     }
 
     export fn path(self: &Self) -> &Str {
-        self.path.as_str()
+        &self.path
     }
 
     /// Leaves it there, to be looked at, and gives its path.
@@ -50,6 +50,6 @@ impl TempFolder {
     /// Takes it away with all it holds. What the system does not let go stays there, with no word of it.
     export fn close{Fs}(self: Self) {
         let TempFolder(heap:, path:, fs:) = self
-        fs.remove_all(heap, path.as_str()).drop()
+        fs.remove_all(heap, &path).drop()
     }
 }

@@ -49,11 +49,7 @@ async fn main{Clock, Env, Fs, Out, Processes, Signals, Tasks, Terminal, Watches}
     defer signals.move().close{Signals}()
     let skip = texts(heap, &rerun.skip)
     // First, so that what changes while the command runs is told after it.
-    mut watch = Watch.start{Tasks, Watches}(
-        heap,
-        rerun.path.as_str(),
-        WatchOptions(skip: skip.as_slice()),
-    ).await()?
+    mut watch = Watch.start{Tasks, Watches}(heap, &rerun.path, WatchOptions(skip: &skip)).await()?
     defer watch.move().close{Watches}()
     run(heap, &rerun.command).await()
     loop {
@@ -88,8 +84,7 @@ async fn run{Env, Fs, Out, Processes, Tasks}(heap: Heap, command: &Vec<String>) 
         Err(why) => return Out.print("${why}"),
     }
     let ended: Result<Ended, IoError> = Tasks.blocking(|| {
-        Child.start{Processes}(&Command(program: program.as_str(), args: &words[1..]))?
-            .wait{Processes}()
+        Child.start{Processes}(&Command(program: &program, args: &words[1..]))?.wait{Processes}()
     }).await()
     match ended {
         Ok(ended) => Out.print("${words[0]}: ${ended}"),
@@ -100,7 +95,7 @@ async fn run{Env, Fs, Out, Processes, Tasks}(heap: Heap, command: &Vec<String>) 
 fn texts(heap: Heap, of: &Vec<String>) -> Vec<&Str> {
     mut texts = Vec<&Str>.new(heap)
     for text in of {
-        texts.push(text.as_str())
+        texts.push(text)
     }
     texts.move()
 }

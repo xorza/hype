@@ -110,7 +110,7 @@ impl Kept {
 
     /// The types of the values in the blocks, each once.
     local fn types(self: &Self) -> &[TyId] {
-        self.types.as_slice()
+        &self.types
     }
 
     /// The blocks, in their order.

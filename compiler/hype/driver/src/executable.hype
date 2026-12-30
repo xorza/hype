@@ -105,12 +105,12 @@ pub fn write{Clock, Fs, Metrics, Threads}(
         // that runs, the debugger's file stays that of the program which is there.
         NewFile(path: String.from(heap, output), bytes: bytes.move(), mode: OpenMode.WriteProgram),
         NewFile(
-            path: path.join(heap, path.parent(output) else "", debug_path.as_str()),
+            path: path.join(heap, path.parent(output) else "", &debug_path),
             bytes: debug_bytes.move(),
             mode: OpenMode.Write,
         ),
     ]
-    let written = whole_file.write_together{Clock, Fs}(heap, files.as_slice()) catch error {
+    let written = whole_file.write_together{Clock, Fs}(heap, &files) catch error {
         let Unwritten(path:, cause:, ..) = error.move()
         fail BuildError.Output(path: path.move(), cause:)
     }
@@ -221,7 +221,7 @@ test "an executable is the same whichever thread writes each function" fn{
         heap,
         &[
             (path: "app/package.hon", text: "Package(name: \"mona.app\")"),
-            (path: "app/src/main.hype", text: text.as_str()),
+            (path: "app/src/main.hype", text: &text),
         ],
     )
     drive.check(&mut program)

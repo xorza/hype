@@ -141,7 +141,7 @@ impl AeadTicketer {
         mut tag = Array<u8, TAG_SIZE>.filled(0)
         tag.as_mut_slice().copy_from(&ticket[end..])
         mut plain = Vec.from_slice(heap, &ticket[start..end])
-        self.key.open(&nonce, plain.as_mut_slice(), &tag, &self.key_name) catch _ { return None }
+        self.key.open(&nonce, &mut plain, &tag, &self.key_name) catch _ { return None }
         Some(plain.move())
     }
 }
@@ -155,7 +155,7 @@ test "a ticket is opened by the key that sealed it and until the one after it is
     }
     let opens_at = |ticket: &Vec<u8>, unix_s: i64| {
         with Clock = At(unix_s:) {
-            match tickets.decrypt(heap, ticket.as_slice()) {
+            match tickets.decrypt(heap, ticket) {
                 Some(plain) => {
                     assert(plain.as_slice() == &[1, 2, 3])
                     true
@@ -190,16 +190,16 @@ test "a ticket that another made, or changed, is not opened" fn{Random}(heap: He
     with Clock = At(unix_s: 0) {
         let tickets = TicketRotator.new()
         let ticket = some(tickets.encrypt(heap, &[1, 2, 3]))
-        assert(TicketRotator.new().decrypt(heap, ticket.as_slice()) is None)
+        assert(TicketRotator.new().decrypt(heap, &ticket) is None)
         for i in 0..ticket.len() {
-            mut changed = Vec.from_slice(heap, ticket.as_slice())
+            mut changed = Vec.from_slice(heap, &ticket)
             changed[i] ^= 1
-            assert(tickets.decrypt(heap, changed.as_slice()) is None)
+            assert(tickets.decrypt(heap, &changed) is None)
             assert(tickets.decrypt(heap, &ticket[..i]) is None)
         }
         let most = TICKET_LEN_MAX - KEY_NAME_SIZE - NONCE_SIZE - TAG_SIZE
         let message = Vec.filled(heap, most + 1, 0_u8)
         assert(some(tickets.encrypt(heap, &message[1..])).len() == TICKET_LEN_MAX)
-        assert(tickets.encrypt(heap, message.as_slice()) is None)
+        assert(tickets.encrypt(heap, &message) is None)
     }
 }

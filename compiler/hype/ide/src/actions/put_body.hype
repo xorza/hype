@@ -173,7 +173,7 @@ impl PutBody {
     /// The name that a `let` in the body's place has for one that the body binds.
     fn written_name(self: &Self, token: TokenId) -> &Str {
         let name = self.name_of(token)
-        if name == "self" { self.this_text.as_str() } else { name }
+        if name == "self" { &self.this_text } else { name }
     }
 
     fn word(self: &Self, text: &Str) -> Piece {
@@ -219,7 +219,7 @@ impl PutBody {
                 file: self.file,
                 node: arg.node,
                 meant: arg.meant,
-                numbers: arg.numbers.as_slice(),
+                numbers: &arg.numbers,
             )
             for read in &arg.reads {
                 if self.placed[nth] {
@@ -248,7 +248,7 @@ impl PutBody {
                 changes.push(Edit(at: Span.new(end, end), pieces: pieces.move()))
             }
         }
-        for number in typed(self.program, self.of, self.called.numbers.as_slice()) {
+        for number in typed(self.program, self.of, &self.called.numbers) {
             changes.push(number.move())
         }
         changes.as_mut_slice().sort_by(|a, b| a.at.start().cmp(&b.at.start()))

@@ -467,13 +467,13 @@ test "a struct is written as its fields are and 0 between them" {
         sides: [1.0, -2.0],
     )
     mut bytes = Array<u8, 32>.filled(0xff)
-    outer.write(bytes.as_mut_slice())
+    outer.write(&mut bytes)
     let expected: Array<u8, 32> = [
         1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 0, 0, 0, 0, 0, 0, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17,
         0x18, 0, 0, 0x80, 0x3f, 0, 0, 0, 0xc0,
     ]
     assert(bytes == expected)
-    assert(Outer.read(bytes.as_slice()) == outer)
+    assert(Outer.read(&bytes) == outer)
 }
 
 test "many values are written as each alone is, and read back" {
@@ -547,11 +547,11 @@ test "a matrix is its columns with nothing between them" {
         cell: Vec2(x: 0x0201, y: 0x0403),
     )
     mut bytes = Array<u8, 136>.filled(0xff)
-    value.write(bytes.as_mut_slice())
+    value.write(&mut bytes)
     assert(&bytes[..4] == [9, 0, 0, 0].as_slice())
     for nth in 0..32_usize {
         assert(f32.read(&bytes[4 + nth * 4..8 + nth * 4]) == f32.from(nth + 1))
     }
     assert(&bytes[132..] == [1, 2, 3, 4].as_slice())
-    assert(Spatial.read(bytes.as_slice()) == value)
+    assert(Spatial.read(&bytes) == value)
 }

@@ -18,7 +18,7 @@ pub fn folders_of(heap: Heap, list: &Str, part: u8) -> Vec<String> {
         }
         if !folder.is_empty() {
             // It is cut at a character of one byte alone.
-            folders.push(String.from(heap, unsafe { Str.from_bytes_unchecked(folder.as_slice()) }))
+            folders.push(String.from(heap, unsafe { Str.from_bytes_unchecked(&folder) }))
             folder.clear()
         }
     }

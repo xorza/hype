@@ -143,8 +143,8 @@ impl Connector {
         port: u16,
     ) -> Result<TcpStream, NetError> from inner(self) {
         let ips = self.net.resolve(heap, name).await()?
-        let ips = in_turns(heap, ips.as_slice())
-        connect_first(self.net, heap, ips.as_slice(), port).await()
+        let ips = in_turns(heap, &ips)
+        connect_first(self.net, heap, &ips, port).await()
     }
 }
 

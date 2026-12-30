@@ -28,9 +28,7 @@ impl ListedFs {
         let folder = folded(heap, folder)
         mut listed = Vec<Listed>.new(heap)
         for (path:, text:) in files {
-            listed.push(
-                Listed(path: whole(heap, folder.as_str(), *path), text: String.from(heap, *text)),
-            )
+            listed.push(Listed(path: whole(heap, &folder, *path), text: String.from(heap, *text)))
         }
         ListedFs(
             heap:,
@@ -46,7 +44,7 @@ impl ListedFs {
         self.opened.lock(
             |opened| opened
                 .iter()
-                .filter(|one| name(self.files[one.file].path.as_str()) == Some(of))
+                .filter(|one| name(&self.files[one.file].path) == Some(of))
                 .count(),
         )
     }
@@ -58,23 +56,23 @@ impl ListedFs {
 
     /// The one path of what is at `path`.
     fn whole(self: &Self, heap: Heap, path: &Str) -> String {
-        whole(heap, self.folder.as_str(), path)
+        whole(heap, &self.folder, path)
     }
 
     /// Whether `path` is the current folder, or lies in it.
     pub fn is_inside(self: &Self, path: &Str) -> bool {
         let whole = self.whole(self.heap, path)
-        whole == self.folder || is_inside(self.folder.as_str(), whole.as_str())
+        whole == self.folder || is_inside(&self.folder, &whole)
     }
 
     fn has_folder(self: &Self, path: &Str) -> bool {
         let folder = self.whole(self.heap, path)
-        self.files.iter().any(|file| is_inside(folder.as_str(), file.path.as_str()))
+        self.files.iter().any(|file| is_inside(&folder, &file.path))
     }
 }
 
 fn whole(heap: Heap, folder: &Str, path: &Str) -> String {
-    folded(heap, join(heap, folder, path).as_str())
+    folded(heap, &join(heap, folder, path))
 }
 
 impl Fs for &ListedFs {

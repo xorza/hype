@@ -109,7 +109,8 @@ const char *wrapped_text(Checker *c, const Node *n, Expr *e, Type want) {
         !copyable(e->type) && (e->kind == TAKE || (is_place(e) && reach.kind == OWNED));
     const bool is_unit = e->type.kind == UNIT;
     Expr *lent = e->type.kind == MUT_REF ? given(c, e, inner, GIVEN) : e;
-    const Expr *held = coerce(c, n, lent, inner);
+    const Expr *view = viewed(c, lent, inner);
+    const Expr *held = view ? view : coerce(c, n, lent, inner);
     if (held->type.kind == UNKNOWN || !could_be(inner, held->type)) {
         return NULL;
     }

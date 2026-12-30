@@ -49,13 +49,13 @@ impl SystemExchange {
             let bytes = question.bytes.as_slice()
             mut sent = Vec<u8>.from(self.heap, length_of(bytes))
             sent.push_all(bytes)
-            readiness.write(source, sent.as_slice()).await()?
+            readiness.write(source, &sent).await()?
             mut len = [0_u8, 0]
             read_whole(source, &mut len).await()?
             let len = usize.from(len[0]) << 8 | usize.from(len[1])
             mut answer = Vec<u8>.filled(self.heap, len, 0)
-            read_whole(source, answer.as_mut_slice()).await()?
-            match message.read_answer(answer.as_slice(), question, into) {
+            read_whole(source, &mut answer).await()?
+            match message.read_answer(&answer, question, into) {
                 // What it had no room for here is nowhere else.
                 .Other | .Cut => Ok(Reply.Failed),
                 reply => Ok(reply),
@@ -75,10 +75,10 @@ impl Exchange for SystemExchange {
             let family = server.address.ip.family()
             let source = socket.open_messages(&mut raw_of(server), family)?
             defer socket.close(source)
-            readiness.write(source, question.bytes.as_slice()).await()?
+            readiness.write(source, &question.bytes).await()?
             mut room = Vec<u8>.filled(self.heap, usize.from(MESSAGE_MAX), 0)
             loop {
-                let len = readiness.read(source, room.as_mut_slice()).await()?
+                let len = readiness.read(source, &mut room).await()?
                 match message.read_answer(&room.as_slice()[..len], question, into) {
                     .Other => (),
                     .Cut => break,
@@ -120,7 +120,7 @@ async unsafe fn read_whole(source: *mut Source, into: &mut [u8]) -> Result<(), N
 async fn cut_each{Net}(heap: Heap, server: &UdpSocket) -> Result<(), NetError> {
     mut room = Vec<u8>.filled(heap, 512, 0)
     loop {
-        let got = server.receive(room.as_mut_slice()).await()?
+        let got = server.receive(&mut room).await()?
         let asked = &room.as_slice()[..got.count]
         // One whose name is as long as this one's alone has its answer here.
         let is_cut = asked[12] == 1
@@ -131,8 +131,8 @@ async fn cut_each{Net}(heap: Heap, server: &UdpSocket) -> Result<(), NetError> {
         }
         mut other = message.answer_of(heap, asked, (high: 0x81, low: 0x83), &[])
         other[1] ^= 1
-        server.send(other.as_slice(), got.from).await()?
-        server.send(reply.as_slice(), got.from).await()?
+        server.send(&other, got.from).await()?
+        server.send(&reply, got.from).await()?
     }
 }
 
@@ -148,10 +148,10 @@ async fn answer_each{Net}(heap: Heap, server: &TcpListener) -> Result<(), NetErr
         defer stream.move().close()
         mut room = Vec<u8>.filled(heap, 512, 0)
         // What is asked is written at once, and is short.
-        let len = stream.read(room.as_mut_slice()).await()?
+        let len = stream.read(&mut room).await()?
         let asked = &room.as_slice()[2..len]
         let reply = message.answer_of(heap, asked, (high: 0x81, low: 0x80), &[&ADDRESS])
-        let length = length_of(reply.as_slice())
+        let length = length_of(&reply)
         stream.write(&[length[0], length[1], reply[0]]).await()?
         stream.write(&reply.as_slice()[1..]).await()?
     }
@@ -176,7 +176,7 @@ test "a server is asked over UDP, and over TCP where its answer is cut" async fn
             async || answer_each(heap, &whole).await() catch _ { },
         ).await()
             .drop(),
-        async || for name in &["here", "c", long.as_str()] {
+        async || for name in &["here", "c", &long] {
             let question = Question.new(heap, 7, *name, Record.V4, true)
             mut ips = Addresses.new()
             let exchange = SystemExchange.new(heap)

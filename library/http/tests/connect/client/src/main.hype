@@ -83,14 +83,12 @@ async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap)
     }
     mut trust = Trust.of(Authorities.new(heap))
     if &line.trusted is Some(trusted) {
-        trust.add_der(read_file{Fs}(heap, trusted.as_str()).as_slice()) catch _ {
-            panic("not a certificate")
-        }
+        trust.add_der(&read_file{Fs}(heap, trusted)) catch _ { panic("not a certificate") }
     }
     mut config = ClientConfig.new(heap, &trust)
     if &line.certificate is Some(certificate) {
         let key = line.key.as_ref() else { panic("a certificate has a key") }
-        let certified = certified{Fs}(heap, certificate.as_str(), key.as_str())
+        let certified = certified{Fs}(heap, certificate, key)
         config.present_certificate(certified.move())
     }
     let input = In.read_text(heap) catch _ { panic("no input") }
@@ -99,10 +97,10 @@ async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap)
         .Known => Some(Length.Known(u64.from(input.len()))),
         .Unknown => Some(Length.Unknown),
     }
-    let method = Method.parse(line.method.as_str()) catch _ { panic("no method") }
-    let url = Url.parse(heap, line.url.as_str()) catch why { panic("${why}") }
+    let method = Method.parse(&line.method) catch _ { panic("no method") }
+    let url = Url.parse(heap, &line.url) catch why { panic("${why}") }
     let beside = match &line.beside {
-        .Some(text) => Some(Url.parse(heap, text.as_str()) catch why { panic("${why}") }),
+        .Some(text) => Some(Url.parse(heap, text) catch why { panic("${why}") }),
         .None => None,
     }
     let turn = Mutex.new(())
@@ -110,7 +108,7 @@ async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap)
         method:,
         url: &url,
         length:,
-        input: input.as_str(),
+        input: &input,
         beside: beside.as_ref(),
         turn: &turn,
     )
@@ -206,7 +204,7 @@ async fn tell_answer{Clock, Net, Out, Random, Tasks}(
     mut room = Vec.filled(heap, LATE_PIECE, 0_u8)
     mut came = Vec<u8>.new(heap)
     loop {
-        let count = exchange.body().read{Clock, Net, Random, Tasks}(room.as_mut_slice()).await()?
+        let count = exchange.body().read{Clock, Net, Random, Tasks}(&mut room).await()?
         if count == 0 {
             break
         }

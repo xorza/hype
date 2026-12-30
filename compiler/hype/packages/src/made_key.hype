@@ -38,7 +38,7 @@ impl KeyWriter {
     }
 
     export fn key(self: &Self) -> Key {
-        Key(digest: digest(self.bytes.as_slice()))
+        Key(digest: digest(&self.bytes))
     }
 }
 

@@ -1,0 +1,81 @@
+//- package.hon
+Package(name: "corpus.err_views")
+//- src/main.hype
+use core.view.View
+
+// What it is viewed as is viewed no further.
+struct Holder { held: String }
+impl View for Holder {
+    type Of = String
+    fn view(self: &Self) -> &String { &self.held }
+}
+// It has no `ViewMut`.
+struct List<T> { items: Vec<T> }
+impl<T> View for List<T> {
+    type Of = [T]
+    fn view(self: &Self) -> &[T] { &self.items }
+}
+
+fn text(a: &Str) { }
+fn bytes(a: &[u8]) { }
+fn change(a: &mut [u8]) { }
+
+fn arguments(heap: Heap, s: String, mut v: Vec<u8>, h: Holder, mut l: List<u8>) {
+    text(&h)
+    text(s)
+    text(&&s)
+    text(&v)
+    bytes(&s)
+    bytes(&Vec<u16>.new(heap))
+    bytes(&l)
+    change(&v)
+    change(&mut v)
+    change(&mut l)
+}
+fn of_param<T>(a: &T) { text(a) }
+fn of_any<T: View>(a: &T) { text(a) }
+
+// What it is of is not known yet.
+fn open(heap: Heap) {
+    bytes(&Vec.new(heap))
+    let v = Vec.new(heap)
+    bytes(&v)
+    let l = List(items: Vec.new(heap))
+    bytes(&l)
+    let none = None
+    bytes(&none)
+}
+
+// No operand of a comparison is viewed.
+fn compared(s: String, v: Vec<u8>) {
+    let a = "a" == &s
+    let b = &s == "a"
+    let c = "a" == s
+    let d = &[1_u8] == &v
+}
+
+fn places(heap: Heap, s: String, v: Vec<u8>) {
+    let wrapped: Option<&Str> = &s
+    let shown: &dyn Show = &s
+    let pointer: *Str = &s
+    let whole: &String = "a"
+    let text: &[&Str] = &[&s]
+    mut x = "a"
+    x = &s
+    let y = &s
+    x = y
+    (x: &s, y: &v).drop()
+}
+
+// A view lends what it is of.
+fn kept(heap: Heap) -> &Str {
+    let s = String.new(heap)
+    &s
+}
+fn grown(mut v: Vec<u8>) {
+    let seen: &[u8] = &v
+    v.push(1)
+    bytes(seen)
+}
+
+fn main() { }

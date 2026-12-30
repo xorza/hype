@@ -57,10 +57,7 @@ export fn run{Clock, Out, Processes, Threads}(
     mut tests = Vec<Listed>.new(heap)
     mut names = Vec<String>.new(heap)
     for package in packages {
-        let place = TestPlace(
-            executable: package.executable.as_str(),
-            folder: package.folder.as_str(),
-        )
+        let place = TestPlace(executable: &package.executable, folder: &package.folder)
         for test in &package.tests {
             tests.push(Listed(place:, test:))
             names.push(String.from(heap, test.label.shown.as_str()))
@@ -96,7 +93,7 @@ export fn run{Clock, Out, Processes, Threads}(
             }
             // Printed inside the lock, so the lines keep their order.
             let printed = report.lock(
-                move |report| print_all{Out}(heap, report.ended(at, end.move()).as_str()),
+                move |report| print_all{Out}(heap, &report.ended(at, end.move())),
             )
             if printed.move() is Err(error) {
                 failed.lock(move |failed| *failed = Some(error.move()))
@@ -114,9 +111,9 @@ export fn run{Clock, Out, Processes, Threads}(
     mut left = Duration.from_s(SMALLER_S)
     for (at:, first:) in failures.move() {
         let end = tests[at].case_test(options).find(heap, first.move(), &mut left)
-        print_all{Out}(heap, report.ended(at, end.move()).as_str())?
+        print_all{Out}(heap, &report.ended(at, end.move()))?
     }
-    print_all{Out}(heap, report.summary().as_str())?
+    print_all{Out}(heap, &report.summary())?
     Ok(TestsRan(has_failed: report.move().into_failed()))
 }
 
@@ -144,14 +141,14 @@ impl Listed {
         match run.move().read(Some(slow))? {
             .Ended(outcome) => Ok(outcome.move()),
             .Late(run) => {
-                report.lock(|report| tell{Out}(report.slow(at, SLOW_S).as_str()))
+                report.lock(|report| tell{Out}(&report.slow(at, SLOW_S)))
                 run.move().to_end()
             },
         }
     }
 
     fn seed(self: Self, options: TestOptions) -> u64 {
-        options.seed else CaseNumbers.seed(self.test.label.name.as_str())
+        options.seed else CaseNumbers.seed(&self.test.label.name)
     }
 
     fn count(self: Self, options: TestOptions) -> u64 {
@@ -165,7 +162,7 @@ impl Listed {
         let jobs = options.jobs else TRIES_MAX
         CaseTest(
             place: self.place,
-            name: self.test.label.name.as_str(),
+            name: &self.test.label.name,
             seed: self.seed(options),
             count: self.count(options),
             width: if self.test.has_effects {
@@ -301,7 +298,7 @@ test "failures are searched in the order of the tests, whichever ended first" fn
         test p/b ... failed at case 1 of 1
 
     "
-    printed.text.lock(|text| assert(ends(text.as_str(), heap).as_str() == expected))
+    printed.text.lock(|text| assert(ends(text, heap).as_str() == expected))
 }
 
 test "the tries of a test run at once where it uses no effect" fn(heap: Heap) {

@@ -118,12 +118,8 @@ local fn reference(
         },
         None => Expect.Anything,
     }
-    let place = match hint {
-        // What an array refers to is taken where a slice is stated: the values' type
-        // goes to the array, and the reference is held to the slice.
-        .Ty(pointee) if checker.kind(pointee) is .Slice(..) => checker.infer_expr(operand, hint),
-        _ => place(checker, operand, hint),
-    }
+    // It is the reference that is held to its place, as one to an array is taken where a slice is stated.
+    let place = checker.infer_expr(operand, hint)
     if mutability == Mutability.Mutable {
         changeable(checker, place, Change.Borrow)
     }
@@ -230,7 +226,7 @@ local fn box_get(checker: &mut Checker, expr: ExprId) -> Option<ExprId> {
     let place = through_references(checker, expr)
     let lent = borrowed(checker, place)
     // Its bounds are those of the type of the `Box`, held where that is written.
-    let call = call_of_bounds_met(checker, def, args.as_slice(), &[lent], checker.node(expr))
+    let call = call_of_bounds_met(checker, def, &args, &[lent], checker.node(expr))
     checker.body.lendings.insert(call, Lending.Box).drop()
     Some(call)
 }

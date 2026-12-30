@@ -46,7 +46,7 @@ impl Asked {
     /// Of `marked` less its marks, beside `shapes`.
     pub fn new(heap: Heap, marked: &Str, shapes: &Str) -> Asked {
         let (text:, at:) = selected(heap, marked)
-        mut program = unread(heap, text.as_str(), shapes)
+        mut program = unread(heap, &text, shapes)
         read_program(&mut program, RUN)
         check_file(&mut program, MAIN, || false).drop()
         check_file(&mut program, SHAPES, || false).drop()
@@ -84,10 +84,10 @@ impl Asked {
         match action.tried(&self.program) {
             Ok(tried) => {
                 let changes = tried.changes.as_slice()
-                let text = changed(heap, changes, MAIN, self.text.as_str()) else {
+                let text = changed(heap, changes, MAIN, &self.text) else {
                     panic("it changes the text")
                 }
-                mut after = unread(heap, text.as_str(), shapes)
+                mut after = unread(heap, &text, shapes)
                 tried.trial.refusal(&mut after) else text.move()
             },
             Err(why) => why.move(),
@@ -228,11 +228,10 @@ test "the arms that are left out are written" fn(heap: Heap) {
             text.append(" V${nth},")
         }
         text.append(" }\nfn f(m: Many) { match ‹m { } }\n")
-        let found = if offered(heap, text.as_str(), "").is_empty() {
+        let found = if offered(heap, &text, "").is_empty() {
             0
         } else {
-            written(heap, text.as_str(), "", ARMS).as_str().split("=> not_implemented()").count() -
-                1
+            written(heap, &text, "", ARMS).as_str().split("=> not_implemented()").count() - 1
         }
         assert(found == *arms)
     }
@@ -495,7 +494,7 @@ test "what else is missing is written" fn(heap: Heap) {
     )
     let marked = String.from(heap, "‹${made}")
     assert(
-        Asked.new(heap, marked.as_str(), shapes).errors(heap).as_str() ==
+        Asked.new(heap, &marked, shapes).errors(heap).as_str() ==
             "`s` was moved, and holds no value here\n",
     )
 }

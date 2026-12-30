@@ -36,7 +36,7 @@ pub fn hold_to_grants(program: &mut Program) {
         // A file that is wrong states nothing, so nothing is refused by it.
         let rules = rules_of(program, listing.built[0]) catch _ { continue }
         let taken = listing.taken(program)
-        let needed = needed(program, taken.as_slice())
+        let needed = needed(program, &taken)
         if needed.iter().any(|grant| !is_given(program, rules, *grant)) {
             errors.push(SemaError.Package(PackageError.GrantsMissing(listing.file)))
         }
@@ -48,7 +48,7 @@ pub fn hold_to_grants(program: &mut Program) {
                 errors.push(SemaError.Package(error))
             }
         }
-        tell_unused(program, listing, taken.as_slice(), rules, &mut warnings)
+        tell_unused(program, listing, &taken, rules, &mut warnings)
     }
     for error in errors.move() {
         program.report(error).drop()
@@ -127,7 +127,7 @@ fn tell_unused(
             if program.told.effect_uses.contains(&EffectUse(package:, effect_name:)) {
                 continue
             }
-            if list.packages.place_of(manifest.name().text.as_str()) is Some(span) {
+            if list.packages.place_of(&manifest.name().text) is Some(span) {
                 let kind = WarningKind.UnusedGrant(package:, effect_name:)
                 warnings.push(Warning(kind:, at: Location(file: listing.file, span:)))
             }
@@ -148,7 +148,7 @@ pub fn missing_grants(program: &Program, file: FileId) -> Diagnostic {
     }
     // Once for each name: that two packages have one is an error of its own.
     mut missing = Vec<Grant>.new(heap)
-    for grant in &needed(program, listing.taken(program).as_slice()) {
+    for grant in &needed(program, &listing.taken(program)) {
         let is_told = missing.last() is Some(before) &&
             used_name(program, *before) == used_name(program, *grant) &&
             named(program, before.package).name == named(program, grant.package).name
@@ -176,7 +176,7 @@ pub fn missing_grants(program: &Program, file: FileId) -> Diagnostic {
     Diagnostic(
         severity: Severity.Error,
         message: String.from(heap, message),
-        lines: Some(fields(program, rules, missing.as_slice())),
+        lines: Some(fields(program, rules, &missing)),
         place: Place.File(file),
         notes: notes.move(),
     )
@@ -250,7 +250,7 @@ fn push_list(
     mut names = Vec<&Str>.new(program.heap)
     if list is Some(list) {
         for listed in &list.names {
-            names.push(listed.name.text.as_str())
+            names.push(&listed.name.text)
         }
     }
     for grant in missing {

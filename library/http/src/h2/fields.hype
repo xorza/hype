@@ -172,7 +172,7 @@ impl Fields {
         }
         let method = Method.of_bytes(method.as_str().as_bytes())?
         let scheme = scheme.move() else { fail HttpError.Malformed(Malformed.BadFirstLine) }
-        if Scheme.of(scheme.as_str()) is None {
+        if Scheme.of(&scheme) is None {
             fail HttpError.Malformed(Malformed.BadFirstLine)
         }
         let target = path.move() else { fail HttpError.Malformed(Malformed.BadTarget) }
@@ -261,7 +261,7 @@ impl Fields {
 fn whole(headers: Headers, cookie: Option<Vec<u8>>) -> Headers {
     mut headers = headers.move()
     if &cookie is Some(cookie) {
-        headers.push("cookie".as_bytes(), cookie.as_slice())
+        headers.push("cookie".as_bytes(), cookie)
     }
     headers
 }
@@ -350,10 +350,10 @@ test "a request that has too little, too much or what is of 1.1 is none" fn(heap
         (line: "expect=x", why: Malformed.UnknownExpectation),
     ] {
         let lines = String.from(heap, "${start}\n${line}")
-        assert(why_not(fields_of(heap, lines.as_str()).request(false)) == HttpError.Malformed(*why))
+        assert(why_not(fields_of(heap, &lines).request(false)) == HttpError.Malformed(*why))
     }
     let lines = String.from(heap, "${start}\nhost=A\nte=trailers")
-    assert(fields_of(heap, lines.as_str()).request(false) is .Ok(_))
+    assert(fields_of(heap, &lines).request(false) is .Ok(_))
 }
 
 @when(test)

@@ -172,7 +172,7 @@ impl Commands {
         let whole = self.handle()
         let count = parts.len()
         Threads.each(
-            parts.as_mut_slice(),
+            &mut parts,
             &|part: &mut Part| part.record(device, formats, size, whole, count, draw),
         )
         for part in parts.move() {

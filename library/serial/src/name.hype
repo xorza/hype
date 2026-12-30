@@ -110,7 +110,7 @@ struct Spelled<comptime N: usize> { bytes: Array<u8, N> }
 
 impl<comptime N: usize> Spelled<N> {
     fn as_str(self: &Self) -> &Str {
-        Str.from_bytes(self.bytes.as_slice()) else { panic("the letters of ASCII alone change") }
+        Str.from_bytes(&self.bytes) else { panic("the letters of ASCII alone change") }
     }
 }
 
@@ -366,7 +366,7 @@ test "a name is spelled by its words" fn(heap: Heap) {
         ] {
             mut bytes = Vec<u8>.new(heap)
             spell(one.name, Some(*spelling), |byte| bytes.push(byte))
-            assert(Str.from_bytes(bytes.as_slice()) == Some(*spelled))
+            assert(Str.from_bytes(&bytes) == Some(*spelled))
             assert(spelled_len(one.name, Some(*spelling)) == spelled.len())
         }
     }

@@ -289,14 +289,14 @@ local fn match_(
             pats.push(checker.body.hir.pat_lists.get(arm.pats)[nth])
         }
         let scrutinee = values[nth]
-        values[nth] = pattern.scrutinee(checker, scrutinee, pats.as_slice())
+        values[nth] = pattern.scrutinee(checker, scrutinee, &pats)
     }
     let looped = looped.map(|looped| looped - mark)
     let start = checker.body.hir.arms.len()
     checker.body.hir.arms.push_all(&checker.walk.arms[mark..])
     checker.walk.arms.truncate(mark)
     let arms = Run.new(start, checker.body.hir.arms.len())
-    let scrutinees = checker.body.hir.lists.push(values.as_slice())
+    let scrutinees = checker.body.hir.lists.push(&values)
     if !is_known {
         return checker.push(Expr.Match(scrutinees:, arms:), checker.error, node)
     }
@@ -356,7 +356,7 @@ fn arm(
     let scope = checker.names.scope.locals_mark()
     let variants = checker.body.loop_variants
     let bindings = checker.body.hir.bindings.len()
-    let pats = arm_patterns(checker, run.scrutinees.as_slice(), patterns, node)
+    let pats = arm_patterns(checker, &run.scrutinees, patterns, node)
     let is_of_loop = checker.body.loop_variants > variants
     let names_read = match run.values {
         .Written => Names.Read,

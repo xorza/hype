@@ -205,7 +205,7 @@ test "a block is dominated by those on every way" fn(heap: Heap) {
     for _ in 0..=long {
         ways.push(&[])
     }
-    assert(dominators.find(&graph(heap, ways.as_slice())))
+    assert(dominators.find(&graph(heap, &ways)))
     let on_way = |block: usize| if block > long { block - long - 1 } else { block }
     for a in 0..ways.len() {
         for b in 0..ways.len() {
@@ -263,7 +263,7 @@ test "a block is dominated by those it is not reached without" fn(heap: Heap) {
         for part in &parts {
             ways.push(part)
         }
-        assert(dominators.find(&graph(heap, ways.as_slice())))
+        assert(dominators.find(&graph(heap, &ways)))
         for by in 0..count {
             mut is_reached = Vec<bool>.filled(heap, count, false)
             mut waiting = Vec<usize>.new(heap)

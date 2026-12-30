@@ -57,7 +57,7 @@ test "a set has what was added and not taken away, and none of the next" fn(heap
     assert(rows.of(1) == &[1, 1])
     assert(rows.of(2) == &[0x8000_0000_0000_0000, 0])
     let last = Vec.from_slice(heap, rows.of(2))
-    join(rows.of_mut(1), last.as_slice())
+    join(rows.of_mut(1), &last)
     unset(rows.of_mut(1), 0)
     let held: Vec<usize> = (0..65_usize).filter(|number| has(rows.of(1), *number)).collect(heap)
     assert(held.as_slice() == &[63, 64])

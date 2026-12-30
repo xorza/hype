@@ -167,11 +167,11 @@ impl Writing {
         self.name.push_all(object.text(ty.name).as_bytes())
         match ty.kind {
             .Struct(fields) => {
-                self.put_fields(items_of(object.fields.as_slice(), fields))
+                self.put_fields(items_of(&object.fields, fields))
                 self.end(LF_STRUCTURE, ty.size).drop()
             },
             .Enum(tag:, variants:) => {
-                let variants = items_of(object.variants.as_slice(), variants)
+                let variants = items_of(&object.variants, variants)
                 self.held.clear()
                 let len = self.name.len()
                 for Variant(name:, fields:, ..) in variants {
@@ -180,7 +180,7 @@ impl Writing {
                     }
                     self.name.push_all("::".as_bytes())
                     self.name.push_all(object.text(*name).as_bytes())
-                    self.put_fields(items_of(object.fields.as_slice(), *fields))
+                    self.put_fields(items_of(&object.fields, *fields))
                     let number = self.end(LF_STRUCTURE, ty.size)
                     self.held.push(number)
                     self.name.truncate(len)
@@ -253,7 +253,7 @@ impl Writing {
         }
         self.fields.bytes.clear()
         self.count = 0
-        self.records.end_by_name(self.name.as_slice())
+        self.records.end_by_name(&self.name)
     }
 }
 
@@ -290,11 +290,11 @@ test "the fields that one record has no room for go to another" fn(heap: Heap) {
         while name.len() < NAME_LEN_MAX {
             name.append('x')
         }
-        let name = object.add_name(name.as_str())
+        let name = object.add_name(&name)
         fields.push(Field(name:, ty: number, offset: 4 * nth))
     }
     let large = object.add_type("Large", 64)
-    let run = object.add_fields(fields.as_slice())
+    let run = object.add_fields(&fields)
     object.describe(large, TypeKind.Struct(run))
     let types = Types.new(heap, &object)
     let bytes = types.records.file.bytes.as_slice()

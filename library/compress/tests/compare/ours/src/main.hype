@@ -20,7 +20,7 @@ fn main{In, Out}(heap: Heap) -> Result<(), IoError> {
     for line in input.as_str().lines() {
         match answer(heap, line) {
             Some(bytes) if bytes.is_empty() => output.append("-"),
-            Some(bytes) => output.append("${hex.of(bytes.as_slice())}"),
+            Some(bytes) => output.append("${hex.of(&bytes)}"),
             None => output.append("error"),
         }
         output.append("\n")
@@ -50,13 +50,13 @@ fn answer(heap: Heap, line: &Str) -> Option<Vec<u8>> {
     }
     match operation {
         "pack" => Some(match format {
-            .Zstd => zstd.pack(heap, bytes.as_slice(), effort),
-            .Deflate(format) => format.pack(heap, bytes.as_slice(), effort),
+            .Zstd => zstd.pack(heap, &bytes, effort),
+            .Deflate(format) => format.pack(heap, &bytes, effort),
         }),
         "unpack" => {
             let unpacked = match format {
-                .Zstd => zstd.unpack(heap, bytes.as_slice(), BYTES_MAX),
-                .Deflate(format) => format.unpack(heap, bytes.as_slice(), BYTES_MAX),
+                .Zstd => zstd.unpack(heap, &bytes, BYTES_MAX),
+                .Deflate(format) => format.unpack(heap, &bytes, BYTES_MAX),
             }
             match unpacked.move() {
                 Ok(text) => Some(text.move()),

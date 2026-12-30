@@ -20,8 +20,8 @@ comptime MARK: &Str = "//- "
 export fn given_files{Fs, In}(heap: Heap) -> Result<ListedFs, LoadError> {
     let folder = of_path(heap, INPUT, Fs.real_path(heap, "."))?
     let text = of_path(heap, INPUT, In.read_text(heap))?
-    let files = split(heap, text.as_str()) else { fail LoadError.NoFiles(String.from(heap, INPUT)) }
-    Ok(ListedFs.new(heap, folder.as_str(), files.as_slice()))
+    let files = split(heap, &text) else { fail LoadError.NoFiles(String.from(heap, INPUT)) }
+    Ok(ListedFs.new(heap, &folder, &files))
 }
 
 /// The files that stand in one text. `None` where it is none of such.
@@ -88,7 +88,7 @@ impl GivenFs {
         }
         let rest = &path[inside.len()..]
         let rest = rest.strip_prefix('/') else rest
-        Some(join(heap, self.given.folder.as_str(), rest))
+        Some(join(heap, &self.given.folder, rest))
     }
 }
 
@@ -99,7 +99,7 @@ impl{Fs} Fs for GivenFs {
         }
         let heap = self.given.heap
         let bytes = match self.on_disk(path) {
-            Some(path) => with Fs = self.disk { read_bytes(heap, path.as_str())? },
+            Some(path) => with Fs = self.disk { read_bytes(heap, &path)? },
             None => with Fs = self.given { read_bytes(heap, path)? },
         }
         self.opened.lock(move |opened| {
@@ -129,14 +129,14 @@ impl{Fs} Fs for GivenFs {
 
     fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
         match self.on_disk(path) {
-            Some(path) => self.disk.info{Fs}(path.as_str()),
+            Some(path) => self.disk.info{Fs}(&path),
             None => with Fs = self.given { Fs.info(path) },
         }
     }
 
     fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
         match self.on_disk(path) {
-            Some(path) => self.disk.is_program{Fs}(path.as_str()),
+            Some(path) => self.disk.is_program{Fs}(&path),
             None => with Fs = self.given { Fs.is_program(path) },
         }
     }
@@ -147,14 +147,14 @@ impl{Fs} Fs for GivenFs {
         path: &Str,
     ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError> {
         match self.on_disk(path) {
-            Some(path) => self.disk.list{Fs}(heap, path.as_str()),
+            Some(path) => self.disk.list{Fs}(heap, &path),
             None => with Fs = self.given { Fs.list(heap, path) },
         }
     }
 
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
         match self.on_disk(path) {
-            Some(path) => self.disk.real_path{Fs}(heap, path.as_str()),
+            Some(path) => self.disk.real_path{Fs}(heap, &path),
             None => with Fs = self.given { Fs.real_path(heap, path) },
         }
     }
@@ -273,7 +273,7 @@ test "what is given is all of its folder, and the rest is the disk's" fn{Fs}(hea
                     Err(why) => Err(why),
                 }
                 match found.move() {
-                    Ok(found) => assert(*text == Ok(found.as_str())),
+                    Ok(found) => assert(*text == Ok(&found)),
                     Err(why) => assert(*text == Err(why)),
                 }
             }

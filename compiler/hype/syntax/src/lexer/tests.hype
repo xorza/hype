@@ -178,8 +178,8 @@ test "every word and mark is one token" fn(heap: Heap) {
         let (after: text, ..) = case.split_once(' ') else { panic("no space in a case") }
         lexes(heap, text, &[*case])
         // The same between blanks, and against a neighbour that is no part of it.
-        lexes(heap, String.from(heap, " ${text}\t").as_str(), &[*case])
-        lexes(heap, String.from(heap, "(${text})").as_str(), &["LParen (", *case, "RParen )"])
+        lexes(heap, &String.from(heap, " ${text}\t"), &[*case])
+        lexes(heap, &String.from(heap, "(${text})"), &["LParen (", *case, "RParen )"])
     }
 }
 
@@ -269,7 +269,7 @@ test "a line end closes a statement after a token that can end one" fn(heap: Hea
         "Vec<a>",
     ]
     for ender in &enders {
-        let tokens = lex_right(heap, String.from(heap, "${ender}\nx").as_str())
+        let tokens = lex_right(heap, &String.from(heap, "${ender}\nx"))
         assert(count_newlines(&tokens) == 1)
         // Before the `x` and the `Eof`.
         assert(tokens.kind_at(tokens.count() - 3) == TokenKind.Newline)
@@ -309,7 +309,7 @@ test "a line end closes a statement after a token that can end one" fn(heap: Hea
         "-",
     ]
     for opener in &openers {
-        let tokens = lex_right(heap, String.from(heap, "${opener}\nx").as_str())
+        let tokens = lex_right(heap, &String.from(heap, "${opener}\nx"))
         assert(count_newlines(&tokens) == 0)
     }
 }
@@ -759,7 +759,7 @@ test "a string open at its line end is cut there" fn(heap: Heap) {
 test "character literals" fn(heap: Heap) {
     let texts = ["'a'", "'é'", "'\\n'", "'\\''", "'\\\\'", "'\"'", "'\\u{1F600}'", "'{'", "' '"]
     for text in &texts {
-        lexes(heap, *text, &[String.from(heap, "Char ${text}").as_str()])
+        lexes(heap, *text, &[&String.from(heap, "Char ${text}")])
     }
     lexes_with(heap, "''", &["Char ''"], &[error(SyntaxErrorKind.NotOneChar, 0, 2)])
     lexes_with(heap, "'ab'", &["Char 'ab'"], &[error(SyntaxErrorKind.NotOneChar, 0, 4)])
@@ -812,7 +812,7 @@ test "characters that start no token are one invalid token" fn(heap: Heap) {
         let text = String.from(heap, "${c}")
         let expected = String.from(heap, "Invalid ${c}")
         let kind = SyntaxErrorKind.InvalidCharacter(*c)
-        lexes_with(heap, text.as_str(), &[expected.as_str()], &[error(kind, 0, text.len())])
+        lexes_with(heap, &text, &[&expected], &[error(kind, 0, text.len())])
     }
     // It is no token that ends a statement.
     lexes_with(

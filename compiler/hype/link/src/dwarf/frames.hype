@@ -169,13 +169,13 @@ fn of_record(file: &mut File, object: &Object, arch: Arch, frames: Frames, funct
     file.put_u8(DW_CFA_DEF_CFA_REGISTER)
     file.put_uleb(frames.frame_pointer)
     mut at = frames.set_at
-    for reg in items_of(object.saved.as_slice(), function.saved) {
+    for reg in items_of(&object.saved, function.saved) {
         advance(file, frames, at, reg.at)
         saved_at(file, number(arch, reg.kind, reg.number), RECORD_LEN + reg.below)
         at = reg.at
     }
     // Where a function returns its frame is gone, and what it held is still there, below the stack.
-    for returns in items_of(object.returns.as_slice(), function.returns) {
+    for returns in items_of(&object.returns, function.returns) {
         advance(file, frames, at, *returns)
         file.put_u8(DW_CFA_REMEMBER_STATE)
         file.put_u8(DW_CFA_DEF_CFA)

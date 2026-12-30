@@ -375,7 +375,7 @@ async fn ask{Clock, Fs, Net, Random}(heap: Heap, opts: &Options) -> Result<(), Q
             exec(
                 heap,
                 opts,
-                Connection.client(heap, &config, server_name, opts.protocols.as_slice()),
+                Connection.client(heap, &config, server_name, &opts.protocols),
                 i,
             ).await()?
         }
@@ -398,7 +398,7 @@ async fn serve{Clock, Fs, Net, Random}(heap: Heap, opts: &Options) -> Result<(),
     if opts.asks is Some(need) {
         mut authorities = Authorities.new(heap)
         if !opts.trusted_file.is_empty() {
-            authorities.add_pem(read_file(heap, opts.trusted_file).as_slice()) catch _ {
+            authorities.add_pem(&read_file(heap, opts.trusted_file)) catch _ {
                 panic("no authority")
             }
         }
@@ -407,12 +407,7 @@ async fn serve{Clock, Fs, Net, Random}(heap: Heap, opts: &Options) -> Result<(),
     let start = Clock.time()
     for i in 0..opts.resumes + 1 {
         with Clock = clock_of(opts, start, i) {
-            exec(
-                heap,
-                opts,
-                Connection.server(heap, &config, opts.protocols.as_slice()),
-                i,
-            ).await()?
+            exec(heap, opts, Connection.server(heap, &config, &opts.protocols), i).await()?
         }
     }
     return Ok(())
@@ -426,9 +421,7 @@ fn clock_of{Clock}(opts: &Options, start: Time, count: u32) -> StoppedClock {
 fn certified{Fs}(heap: Heap, opts: &Options) -> CertifiedKey {
     let certificates = read_file(heap, opts.cert_file)
     let key = read_file(heap, opts.key_file)
-    CertifiedKey.from_pem(heap, certificates.as_slice(), key.as_slice()) catch why {
-        panic("${why}")
-    }
+    CertifiedKey.from_pem(heap, &certificates, &key) catch why { panic("${why}") }
 }
 
 fn read_file{Fs}(heap: Heap, path: &Str) -> Vec<u8> {
@@ -525,12 +518,10 @@ impl Exchange {
                 } else {
                     None
                 }
-                self.session.export_keying_material(
-                    exported.as_mut_slice(),
-                    label,
-                    context,
-                ) catch e { fail quit_of(e) }
-                self.pending.push_all(exported.as_slice())
+                self.session.export_keying_material(&mut exported, label, context) catch e {
+                    fail quit_of(e)
+                }
+                self.pending.push_all(&exported)
                 sent_exporter = true
             }
 
@@ -631,7 +622,7 @@ impl Exchange {
         if self.pending.is_empty() {
             return Ok(())
         }
-        let count = self.session.write(self.pending.as_slice()) catch e { fail quit_of(e) }
+        let count = self.session.write(&self.pending) catch e { fail quit_of(e) }
         let len = self.pending.len()
         self.pending.as_mut_slice().copy_within(count..len, 0)
         self.pending.truncate(len - count)

@@ -3,6 +3,7 @@
 use alloc.Alloc
 use cmp.Ordering
 use hash.Hasher
+use view.View
 
 /// UTF-8 in memory of an allocator, as `Vec` holds its values.
 @prelude
@@ -23,7 +24,7 @@ impl<A: Alloc> String<A> {
 
     /// The text of `bytes`, whose memory it keeps, or `None` where they are not UTF-8.
     export fn from_bytes(bytes: Vec<u8, A>) -> Option<String<A>> {
-        if Str.from_bytes(bytes.as_slice()) is None {
+        if Str.from_bytes(&bytes) is None {
             return None
         }
         Some(String(bytes: bytes.move()))
@@ -36,7 +37,7 @@ impl<A: Alloc> String<A> {
 
     export fn as_str(self: &Self) -> &Str {
         // The bytes are of a `Str`, or were read as one.
-        unsafe { Str.from_bytes_unchecked(self.bytes.as_slice()) }
+        unsafe { Str.from_bytes_unchecked(&self.bytes) }
     }
 
     /// The text in memory that has room for no more.
@@ -78,9 +79,17 @@ impl<A: Alloc> String<A> {
     }
 }
 
+impl<A: Alloc> View for String<A> {
+    type Of = Str
+
+    fn view(self: &Self) -> &Str {
+        self.as_str()
+    }
+}
+
 impl<A: Alloc> Eq for String<A> {
     fn eq(self: &Self, other: &Self) -> bool {
-        self.as_str().eq(other.as_str())
+        self.as_str().eq(other)
     }
 }
 
@@ -99,6 +108,6 @@ impl<A: Alloc> Hash for String<A> {
 
 impl<A: Alloc> Ord for String<A> {
     fn cmp(self: &Self, other: &Self) -> Ordering {
-        self.as_str().cmp(other.as_str())
+        self.as_str().cmp(other)
     }
 }

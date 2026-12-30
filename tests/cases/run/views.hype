@@ -1,0 +1,103 @@
+//- package.hon
+Package(
+    name: "corpus.views",
+)
+//- src/main.hype
+use core.view.{View, ViewMut}
+use std.out.Out
+
+fn total(items: &[i32]) -> i32 {
+    mut sum = 0_i32
+    for item in items {
+        sum += *item
+    }
+    sum
+}
+fn zero(items: &mut [i32]) {
+    items[0] = 0
+}
+fn first<T: Copy>(items: &[T]) -> T {
+    items[0]
+}
+fn len(text: &Str) -> usize {
+    text.len()
+}
+
+struct Named { name: String, at: Vec<i32> }
+struct Lent { name: &Str }
+impl Named {
+    fn name(self: &Self) -> &Str {
+        &self.name
+    }
+    fn at(self: &mut Self) -> &mut [i32] {
+        return &mut self.at
+    }
+}
+
+// A type of the program, whose view has a size.
+struct Own { held: i32 }
+impl View for Own {
+    type Of = i32
+    fn view(self: &Self) -> &i32 {
+        &self.held
+    }
+}
+impl ViewMut for Own {
+    fn view_mut(self: &mut Self) -> &mut i32 {
+        &mut self.held
+    }
+}
+fn twice(n: &i32) -> i32 {
+    *n * 2
+}
+
+// Of what a bound states.
+fn len_of<V: View<Of = Str>>(value: &V) -> usize {
+    len(value)
+}
+fn summed<V: ViewMut<Of = [i32]>>(value: &mut V) -> i32 {
+    zero(value)
+    total(value)
+}
+
+fn main{Out}(heap: Heap) {
+    mut items = Vec<i32>.new(heap)
+    items.push(3)
+    items.push(4)
+    // An argument, of a `&`, of a `&mut` and of one lent as shared.
+    let given = total(&items)
+    zero(&mut items)
+    let lent = &mut items
+    let after = total(lent)
+    Out.print(
+        "${given} ${after} ${first(&items)} ${total(&Vec<i32>.new(heap))} ${summed(&mut items)}",
+    )
+
+    // A result and a `return`.
+    mut whole = Named(name: String.from(heap, "abc"), at: items.move())
+    whole.at()[1] += 1
+    Out.print("${whole.name()} ${whole.at[1]}")
+
+    // An annotation, a field, a variant, a branch, an arm, a fallback, an item and an assignment.
+    let stated: &Str = &whole.name
+    let field = Lent(name: &whole.name)
+    let some: Option<&Str> = Some(&whole.name)
+    let branch: &Str = if given == 7 { &whole.name } else { "none" }
+    let arm: &Str = match given {
+        7 => &whole.name,
+        _ => "none",
+    }
+    let none: Option<&Str> = None
+    let fallback = none else &whole.name
+    let list: Array<&Str, 2> = ["d", &whole.name]
+    mut assigned = "e"
+    assigned = &whole.name
+    Out.print(
+        "${stated} ${field.name} ${some else "none"} ${branch} ${arm} ${fallback} ${list[1]} ${assigned}",
+    )
+
+    mut own = Own(held: 4)
+    let held: &mut i32 = &mut own
+    *held += 1
+    Out.print("${twice(&own)} ${len_of(&whole.name)}")
+}

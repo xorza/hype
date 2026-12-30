@@ -26,15 +26,12 @@ impl<T: Copy> Slices<T> {
 
     /// The items of every slice, one's after those of the one before it.
     export fn items_mut(self: &mut Self) -> &mut [T] {
-        self.items.as_mut_slice()
+        &mut self.items
     }
 
     /// Others under the same ids, in room for those alone.
     export fn copied(self: &Self, heap: Heap) -> Slices<T> {
-        Slices(
-            items: Vec.from_slice(heap, self.items.as_slice()),
-            runs: Vec.from_slice(heap, self.runs.as_slice()),
-        )
+        Slices(items: Vec.from_slice(heap, &self.items), runs: Vec.from_slice(heap, &self.runs))
     }
 }
 
@@ -42,7 +39,7 @@ impl<T: Copy> Index<Id<[T]>> for Slices<T> {
     type Output = [T]
 
     fn index(self: &Self, id: Id<[T]>) -> &[T] {
-        items_of(self.items.as_slice(), self.runs[id.index()])
+        items_of(&self.items, self.runs[id.index()])
     }
 }
 

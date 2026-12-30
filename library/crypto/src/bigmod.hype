@@ -683,19 +683,19 @@ test "arithmetic modulo an odd number is that of Python" fn(heap: Heap) {
             root: "0000000000000002",
         ),
     ] {
-        let modulus = some(Modulus<16>.new(unhex(heap, *m).as_slice()))
-        let read = |text: &Str| some(Nat.from_bytes(unhex(heap, text).as_slice(), &modulus))
+        let modulus = some(Modulus<16>.new(&unhex(heap, *m)))
+        let read = |text: &Str| some(Nat.from_bytes(&unhex(heap, text), &modulus))
         let holds = |found: &Nat<16>, text: &Str| {
             mut bytes = Vec.filled(heap, text.len() / 2, 1_u8)
-            found.write_bytes(bytes.as_mut_slice())
-            assert(hex(heap, bytes.as_slice()).as_str() == text)
+            found.write_bytes(&mut bytes)
+            assert(hex(heap, &bytes).as_str() == text)
         }
         let (a:, b:) = (a: read(*a), b: read(*b_text))
         holds(&a.add(&b, &modulus), *sum)
         holds(&a.sub(&b, &modulus), *diff)
         holds(&a.mul(&b, &modulus), *product)
         holds(&a.mul_by_even(&b, &modulus), *product)
-        holds(&a.exp(unhex(heap, *b_text).as_slice(), &modulus), *power)
+        holds(&a.exp(&unhex(heap, *b_text), &modulus), *power)
         holds(&a.exp_short_var_time(65_537, &modulus), *root)
     }
 }
@@ -703,27 +703,18 @@ test "arithmetic modulo an odd number is that of Python" fn(heap: Heap) {
 test "a number is reduced and multiplied modulo an even one" fn(heap: Heap) {
     let m = some(
         Modulus<8>.new(
-            unhex(
-                heap,
-                "db8e8fb2bff29101f3001cee05da8467f06313fff9a01fe8419521fe0e979cf2",
-            ).as_slice(),
+            &unhex(heap, "db8e8fb2bff29101f3001cee05da8467f06313fff9a01fe8419521fe0e979cf2"),
         ),
     )
     let a = some(
         Nat.from_bytes(
-            unhex(
-                heap,
-                "60597bdc5dbe44096b384309c9a937a68c8f95ef04a012e8677fd139d84a1d3a",
-            ).as_slice(),
+            &unhex(heap, "60597bdc5dbe44096b384309c9a937a68c8f95ef04a012e8677fd139d84a1d3a"),
             &m,
         ),
     )
     let b = some(
         Nat.from_bytes(
-            unhex(
-                heap,
-                "9faba8272e50bd4eb52fa53c0bf64ef773ec28d00252f615d75b1e249419cf4d",
-            ).as_slice(),
+            &unhex(heap, "9faba8272e50bd4eb52fa53c0bf64ef773ec28d00252f615d75b1e249419cf4d"),
             &m,
         ),
     )
@@ -736,10 +727,10 @@ test "a number is reduced and multiplied modulo an even one" fn(heap: Heap) {
 
     let wide = some(
         Nat<8>.trimmed(
-            unhex(
+            &unhex(
                 heap,
                 "403a960a8652dbd0e488b6c85ad3ba328332f05a5829681876531737f129c8c6d1ca4dc4edfde4163eff8b3fc177f1131e782196324f3e81f453324ef486ab73",
-            ).as_slice(),
+            ),
         ),
     )
     wide.mod(&m).write_bytes(&mut bytes)

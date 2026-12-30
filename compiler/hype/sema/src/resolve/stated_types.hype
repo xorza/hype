@@ -43,7 +43,7 @@ pub fn hold_stated_bounds(resolver: &mut Resolver) {
     )
     for StatedWritten(of:, asked:, at:) in written.move() {
         let scope = Scope.of_bounds(resolver.program, of)
-        resolver.away(scope.move(), |resolver| hold_stated(resolver, asked, at.as_slice()))
+        resolver.away(scope.move(), |resolver| hold_stated(resolver, asked, &at))
     }
     if resolver.program.traits.has_stated {
         for def in resolver.program.defs.ids() {
@@ -172,7 +172,7 @@ local fn stated_types(
     let items = stated.iter().map(|each| each.item).collect(resolver.program.heap)
     let tys = stated.iter().map(|each| each.ty).collect(resolver.program.heap)
     let at = stated.iter().map(|each| each.at).collect(resolver.program.heap)
-    let items = resolver.program.types.items.intern(items.as_slice())
+    let items = resolver.program.types.items.intern(&items)
     Ok(StatedTypes(items:, tys: tys.move(), at: at.move()))
 }
 

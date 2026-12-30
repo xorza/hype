@@ -30,9 +30,9 @@ pub fn answer_symbols(
         let uri = documents.name_of(one.source) else { continue }
         all.push(
             SymbolInformation(
-                name: one.name.as_str(),
+                name: &one.name,
                 kind: symbol_kind(one.kind),
-                container_name: one.module.as_str(),
+                container_name: &one.module,
                 location: FilePlace(
                     uri: uri.move(),
                     range: range(one.source, one.name_at, encoding),

@@ -79,7 +79,7 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
         for _ in 0..1_000_usize {
             title.append("é")
         }
-        let options = WindowOptions(title: title.as_str(), app: "org.example.Events")
+        let options = WindowOptions(title: &title, app: "org.example.Events")
         mut second = if asked.two || asked.closes { Some(session.open(&options)?) } else { None }
         if &second is Some(second) {
             present_at_once(second, session)
@@ -133,7 +133,7 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
                             return Ok(())
                         }
                         if &asked.dialogs is Some(folder) {
-                            ask_files(number, folder.as_str(), &window, session)
+                            ask_files(number, folder, &window, session)
                             return Ok(())
                         }
                         comptime if target.os == Os.Windows {
@@ -285,7 +285,7 @@ fn obey{Out}(heap: Heap, number: u32, window: &Window, session: &mut Session) {
             for _ in 0..GIVEN_COUNT {
                 text.append("é")
             }
-            session.set_clipboard(text.as_str())
+            session.set_clipboard(&text)
         },
         6 => session.ask_clipboard(),
         7 | 13 => {

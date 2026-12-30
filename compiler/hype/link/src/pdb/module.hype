@@ -122,7 +122,7 @@ fn begin_part(file: &mut File, kind: usize) -> usize {
 fn end_part(file: &mut File, start: usize) {
     let len = file.len() - start
     assert(len % 4 == 0)
-    put_u32_at(file.bytes.as_mut_slice(), start - 4, u32.from(len))
+    put_u32_at(&mut file.bytes, start - 4, u32.from(len))
 }
 
 /// The files, then the lines of each function.
@@ -177,8 +177,8 @@ fn lines(heap: Heap, object: &Object, names: &[usize]) -> File {
             count += 1
             last = line
         }
-        put_u32_at(file.bytes.as_mut_slice(), counts, count)
-        put_u32_at(file.bytes.as_mut_slice(), counts + 4, 12 + 8 * count)
+        put_u32_at(&mut file.bytes, counts, count)
+        put_u32_at(&mut file.bytes, counts + 4, 12 + 8 * count)
         end_part(&mut file, start)
     }
     file

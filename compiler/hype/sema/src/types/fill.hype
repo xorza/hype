@@ -74,7 +74,7 @@ fn fill_in(program: &mut Program, ty: TyId, env: &Run, open: &mut Vec<TyId>) -> 
         program.layouts.set(&program.types, ty, env, Filled.Unknown)
         return FillEnd.Filled
     }
-    let fields = program.layouts.push_fields(fields.as_slice())
+    let fields = program.layouts.push_fields(&fields)
     let lies = Lies.Filling(depth: program.comptimes.depth(), is_broken: false)
     program.layouts.set(&program.types, ty, env, Filled.Held(fields:, lies:))
     open.push(ty)
@@ -82,7 +82,7 @@ fn fill_in(program: &mut Program, ty: TyId, env: &Run, open: &mut Vec<TyId>) -> 
     mut holds_broken = false
     for nth in fields {
         let field = program.layouts.field_ty(nth)
-        end = if is_deep(program, open.as_slice()) && holds_itself(program, open.as_slice()) {
+        end = if is_deep(program, open) && holds_itself(program, open) {
             FillEnd.Endless
         } else {
             fill_in(program, field, env, open)

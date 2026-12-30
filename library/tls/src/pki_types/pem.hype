@@ -73,11 +73,11 @@ impl SliceIter {
     fn decode(self: &mut Self, kind: SectionKind) -> Result<Section, Error> {
         mut der = Vec.filled(self.heap, base64.decoded_length(self.b64_buf.len()), 0_u8)
         let der_len = if kind.is_secret() {
-            let decoded = base64.decode_secret(self.b64_buf.as_slice(), der.as_mut_slice())
-            wipe(self.b64_buf.as_mut_slice())
+            let decoded = base64.decode_secret(&self.b64_buf, &mut der)
+            wipe(&mut self.b64_buf)
             decoded
         } else {
-            base64.decode_public(self.b64_buf.as_slice(), der.as_mut_slice())
+            base64.decode_public(&self.b64_buf, &mut der)
         }
         let der_len = der_len catch _ { fail Error.Base64Decode }
         der.truncate(der_len)

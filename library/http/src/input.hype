@@ -141,7 +141,7 @@ test "a line is given once its end has come" fn(heap: Heap) {
     assert(input.has_line() == Ok(true))
     assert(input.line() == "gh".as_bytes())
     mut taken = [0_u8, 0, 0]
-    assert(input.take(taken.as_mut_slice()) == 1)
+    assert(input.take(&mut taken) == 1)
     assert(taken == [0x69, 0, 0])
     put(&mut input, "jk")
     input.clear()

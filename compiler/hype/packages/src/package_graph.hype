@@ -137,7 +137,7 @@ impl PackageGraph {
         reader: Reader,
     ) -> Result<PackageGraph, LoadError> from reader {
         let folder = Folder.asked(heap, folder, reader)?
-        if !exists(heap, folder.file(heap, WORKSPACE_FILE).at.as_str())? {
+        if !exists(heap, &folder.file(heap, WORKSPACE_FILE).at)? {
             return Ok(PackageGraph.of_package(heap, folder.move(), reader))
         }
         mut graph = PackageGraph.new(heap, reader)
@@ -162,7 +162,7 @@ impl PackageGraph {
             Some(place) => &self.workspaces[place].folder,
             None => &node.folder,
         }
-        folder.shown.as_str()
+        &folder.shown
     }
 
     /// The path of a workspace's file, for a reader.
@@ -215,9 +215,9 @@ impl PackageGraph {
             }
             passed.push(place)
             for path in self.member_paths(place) {
-                let library = self.library_at(path.as_str(), place)? else { continue }
+                let library = self.library_at(&path, place)? else { continue }
                 if self.member_of(library) is None {
-                    let node = self.reach_from(Stated.Workspace(place), path.as_str())
+                    let node = self.reach_from(Stated.Workspace(place), &path)
                     match library {
                         .Core => self.core = Some(node),
                         .Std => self.std = Some(node),
@@ -255,12 +255,12 @@ impl PackageGraph {
             return Ok(Library.named(self.nodes[*node].name() else ""))
         }
         let path = folder.file(heap, MANIFEST_FILE).at.move()
-        if !exists(heap, path.as_str())? {
+        if !exists(heap, &path)? {
             return Ok(None)
         }
         let source = read(heap, path.move(), self.reader)?
         Ok(match self.manifest(&source, Some(workspace)) {
-            Ok(manifest) => Library.named(manifest.name().text.as_str()),
+            Ok(manifest) => Library.named(&manifest.name().text),
             Err(_) => None,
         })
     }
@@ -301,7 +301,7 @@ impl PackageGraph {
         self.places.insert(String.from(self.heap, folder.real.as_str()), place).drop()
         let (at:, shown:) = folder.file(self.heap, MANIFEST_FILE)
         // The manifest first: a folder that is no package has none.
-        let source = read_as(self.heap, at.as_str(), shown.move(), self.reader)
+        let source = read_as(self.heap, &at, shown.move(), self.reader)
         let node = match source.move() {
             Ok(source) => match self.local_workspace(&folder) {
                 Ok(workspace) => (file: self.manifest_file(source.move(), workspace), workspace:),
@@ -336,7 +336,7 @@ impl PackageGraph {
             mut all = Vec<Asked>.new(self.heap)
             while self.asked_at(node, all.len()) is Some(one) {
                 all.push(match one.move() {
-                    .Folder(from:, path:) => Asked.Folder(self.reach_from(from, path.as_str())),
+                    .Folder(from:, path:) => Asked.Folder(self.reach_from(from, &path)),
                     .Release(name) => Asked.Name(name.move()),
                 })
             }
@@ -374,12 +374,12 @@ impl PackageGraph {
     ) -> Option<&Str> from (self, dependency) {
         match &dependency.source {
             .Folder(path) => {
-                let folder = workspace.folder.reach(self.heap, path.as_str(), self.reader) catch _ {
+                let folder = workspace.folder.reach(self.heap, path, self.reader) catch _ {
                     return None
                 }
                 self.nodes[*self.places.get(&folder.real)?].name()
             },
-            .Repository(release) => Some(release.name.text.as_str()),
+            .Repository(release) => Some(&release.name.text),
         }
     }
 
@@ -389,7 +389,7 @@ impl PackageGraph {
             .Package(node) => &self.nodes[node].folder,
             .Workspace(place) => &self.workspaces[place].folder,
         }
-        let written = join(self.heap, from.shown.as_str(), path)
+        let written = join(self.heap, &from.shown, path)
         match from.reach(self.heap, path, self.reader) {
             Ok(folder) => self.reach(folder.move()),
             Err(error) => {
@@ -434,14 +434,14 @@ impl PackageGraph {
         let symbols = &mut self.symbols
         match Manifest.read(heap, &ast, source.text(), standing, symbols, &mut errors) {
             Some(manifest) => Ok(manifest.move()),
-            None => fail broken(heap, source.copy(heap), &ast, errors.as_slice()),
+            None => fail broken(heap, source.copy(heap), &ast, &errors),
         }
     }
 
     /// The workspace that lists a package: the nearest one, where that one does.
     fn local_workspace{Fs}(self: &mut Self, package: &Folder) -> Result<Option<usize>, LoadError> {
         let heap = self.heap
-        let nearest = nearest_workspace(heap, package.real.as_str(), |path| exists(heap, path))?
+        let nearest = nearest_workspace(heap, &package.real, |path| exists(heap, path))?
         let nearest = nearest.move() else { return Ok(None) }
         let known = self.workspace_places.get(nearest.folder)
         let workspace = if known is Some(known) {
@@ -451,7 +451,7 @@ impl PackageGraph {
             let up_count = if inner == ROOT { 0 } else { inner.split('/').count() }
             self.read_workspace(package.above(heap, nearest.folder, up_count, self.reader))?
         }
-        Ok(self.lists(workspace, nearest.inner.as_str()).then(|| workspace))
+        Ok(self.lists(workspace, &nearest.inner).then(|| workspace))
     }
 
     /// Whether a workspace has the member `inner`.
@@ -466,7 +466,7 @@ impl PackageGraph {
     /// Adds the workspace whose file is in `folder`.
     pub fn read_workspace{Fs}(self: &mut Self, folder: Folder) -> Result<usize, LoadError> {
         let (at:, shown:) = folder.file(self.heap, WORKSPACE_FILE)
-        let source = read_as(self.heap, at.as_str(), shown.move(), self.reader)?
+        let source = read_as(self.heap, &at, shown.move(), self.reader)?
         Ok(self.add_workspace(folder.move(), source.move()))
     }
 
@@ -478,7 +478,7 @@ impl PackageGraph {
         address: &Str,
     ) -> Result<usize, LoadError> {
         let heap = self.heap
-        let real = below(heap, kept.folder.as_str(), inner)
+        let real = below(heap, &kept.folder, inner)
         let folder = Folder(
             shown: below(heap, address, inner),
             at: String.from(heap, real.as_str()),
@@ -486,7 +486,7 @@ impl PackageGraph {
         )
         let path = join(heap, inner, WORKSPACE_FILE)
         let shown = folder.file(heap, WORKSPACE_FILE).shown.move()
-        let source = kept.read(heap, path.as_str(), shown.move(), self.reader)?
+        let source = kept.read(heap, &path, shown.move(), self.reader)?
         Ok(self.add_workspace(folder.move(), source.move()))
     }
 
@@ -497,7 +497,7 @@ impl PackageGraph {
         let stated = Workspace.read(heap, &ast, source.text(), &mut self.symbols, &mut errors)
         let file = match stated.move() {
             Some(stated) => WorkspaceFile.Read(stated.move()),
-            None => WorkspaceFile.Wrong(broken(heap, source.copy(heap), &ast, errors.as_slice())),
+            None => WorkspaceFile.Wrong(broken(heap, source.copy(heap), &ast, &errors)),
         }
         let place = self.workspaces.len()
         self.workspace_places.insert(String.from(heap, folder.real.as_str()), place).drop()
@@ -520,18 +520,14 @@ impl PackageGraph {
     /// The nodes of every member of what is built, or that of the one package.
     pub fn members{Fs}(self: &mut Self, workspace: Option<usize>) -> Result<Vec<usize>, LoadError> {
         let heap = self.heap
-        let place = workspace else { return Ok(Vec.from_slice(heap, self.roots.as_slice())) }
+        let place = workspace else { return Ok(Vec.from_slice(heap, &self.roots)) }
         self.require_workspace(place)?
         mut members = Vec<usize>.new(heap)
         for path in self.member_paths(place) {
-            let node = self.reach_from(Stated.Workspace(place), path.as_str())
-            let own = member_folder(
-                heap,
-                self.workspaces[place].folder.real.as_str(),
-                path.as_str(),
-            )
+            let node = self.reach_from(Stated.Workspace(place), &path)
+            let own = member_folder(heap, &self.workspaces[place].folder.real, &path)
             let package = &self.nodes[node]
-            let real = slashed(heap, package.folder.real.as_str())
+            let real = slashed(heap, &package.folder.real)
             let is_here = package.workspace == Some(place) && real == own
             if !is_here && !(package.file is .Unread(_)) {
                 let workspace = self.workspace_file(place)
@@ -568,12 +564,12 @@ impl PackageGraph {
         by: &Str,
     ) -> Result<(node: usize, fetched: Fetched), LoadError> {
         let heap = self.heap
-        let real = below(heap, kept.folder.as_str(), origin.folder.as_str())
+        let real = below(heap, &kept.folder, &origin.folder)
         let at = origin.at.shown(heap)
         let address = String.from(heap, "${origin.repository}@${at}")
-        let workspace = self.release_workspace(kept, origin.folder.as_str(), address.as_str())?
-        let path = join(heap, origin.folder.as_str(), MANIFEST_FILE)
-        if !kept.list.has(path.as_str()) {
+        let workspace = self.release_workspace(kept, &origin.folder, &address)?
+        let path = join(heap, &origin.folder, MANIFEST_FILE)
+        if !kept.list.has(&path) {
             let folder = String.from(heap, origin.folder.as_str())
             fail unusable(
                 heap,
@@ -592,9 +588,9 @@ impl PackageGraph {
             ),
             .Editor(..) => Folder.of_real(heap, String.from(heap, real.as_str())),
         }
-        mut folder = named(join(heap, address.as_str(), origin.folder.as_str()))
+        mut folder = named(join(heap, &address, &origin.folder))
         let shown = folder.file(heap, MANIFEST_FILE).shown.move()
-        mut source = kept.read(heap, path.as_str(), shown.move(), reader)?
+        mut source = kept.read(heap, &path, shown.move(), reader)?
         // A reader is told of it by its own name, once that is known.
         let (manifest:, file:) = match self.manifest(&source, workspace) {
             Ok(manifest) => {
@@ -649,13 +645,13 @@ impl PackageGraph {
         let heap = self.heap
         let nearest = nearest_workspace(heap, inner, |path| Ok(kept.list.has(path)))?
         let nearest = nearest.move() else { return Ok(None) }
-        let known = self.workspace_places.get(&below(heap, kept.folder.as_str(), nearest.folder))
+        let known = self.workspace_places.get(&below(heap, &kept.folder, nearest.folder))
         let workspace = if known is Some(known) {
             *known
         } else {
             self.read_kept_workspace(kept, nearest.folder, address)?
         }
-        Ok(self.lists(workspace, nearest.inner.as_str()).then(|| workspace))
+        Ok(self.lists(workspace, &nearest.inner).then(|| workspace))
     }
 }
 
@@ -663,7 +659,7 @@ impl PackageGraph {
 fn old_manifest{Fs}(heap: Heap, folder: &Folder) -> Option<LoadError> {
     for name in &["package.hype", "workspace.hype"] {
         let (at:, shown:) = folder.file(heap, *name)
-        if exists(heap, at.as_str()) is Ok(true) {
+        if exists(heap, &at) is Ok(true) {
             return Some(LoadError.OldName(shown.move()))
         }
     }
@@ -676,10 +672,10 @@ fn member_folder(heap: Heap, folder: &Str, inner: &Str) -> String {
     mut path = String.from(heap, folder)
     if inner != ROOT {
         for name in inner.split('/') {
-            path = join(heap, path.as_str(), name)
+            path = join(heap, &path, name)
         }
     }
-    slashed(heap, path.as_str())
+    slashed(heap, &path)
 }
 
 /// The folder `inner` of `folder`, or `folder` itself where that is empty.
@@ -707,8 +703,8 @@ impl PackageNode {
     /// The name it declares: `None` where its manifest has errors or is not read.
     export fn name(self: &Self) -> Option<&Str> {
         match &self.file {
-            .Read(manifest:, ..) => Some(manifest.name().text.as_str()),
-            .Released(name:, ..) => Some(name.as_str()),
+            .Read(manifest:, ..) => Some(&manifest.name().text),
+            .Released(name:, ..) => Some(name),
             .Unread(_) | .Wrong(..) | .Told => None,
         }
     }

@@ -244,7 +244,7 @@ async fn answer{Net}(heap: Heap, listener: &TcpListener) -> Result<(), NetError>
     let stream = listener.accept().await()?
     defer stream.move().close()
     let read = read_all(heap, &stream).await()?
-    stream.write(read.as_slice()).await()?
+    stream.write(&read).await()?
     stream.finish()
 }
 
@@ -293,7 +293,7 @@ fn world_of(heap: Heap, lasts: &[u8]) -> World {
     for last in lasts {
         ips.push(named(*last))
     }
-    world.name("name", ips.as_slice())
+    world.name("name", &ips)
     world.silence(named(3))
     world
 }
@@ -429,7 +429,7 @@ test "a listener that closes cuts who was not accepted" fn{Random, Tasks}(heap: 
 @cases(100)
 test "what is written comes whole and in order" fn{Random, Tasks}(heap: Heap, bytes: Vec<u8>) {
     let world = World.new(heap, Weather.USUAL)
-    let read = asked(heap, &world, bytes.as_slice()) catch why { panic("${why}") }
+    let read = asked(heap, &world, &bytes) catch why { panic("${why}") }
     let count = bytes.len()
     assert(read.len() == 2 * count)
     assert(&read[..count] == bytes.as_slice())
@@ -540,13 +540,13 @@ test "what is written at once waits for no room and no other task" fn{Tasks}(hea
                 assert(near.try_write(&[]) == Ok(0))
                 // Whoever writes has the turn as it waits, also once there is room.
                 mut room = Vec.filled(heap, 1_000_000, 0_u8)
-                Tasks.race(async || near.write(bytes.as_slice()).await(), async || {
+                Tasks.race(async || near.write(&bytes).await(), async || {
                     Tasks.sleep(Duration(ns: 1)).await().drop()
                     assert(near.try_write(&[1]) == Ok(0))
                 }).await()
                     .drop()
                 assert(world.now_ns() - since_ns == 1)
-                assert(far.read(room.as_mut_slice()).await() is Ok(_))
+                assert(far.read(&mut room).await() is Ok(_))
             })
         }
     }
@@ -620,7 +620,7 @@ test "a connection holds 64 KiB that nobody reads" fn{Random, Tasks}(heap: Heap)
             let (near:, far:) = pair(&listener).await()
             assert(near.write_some(&[]).await() is Ok(0))
             // As many as there is room for.
-            assert(near.write_some(bytes.as_slice()).await() is Ok(65536))
+            assert(near.write_some(&bytes).await() is Ok(65536))
             let more = Tasks.timeout(LONG, async || near.write(&[1]).await()).await()
             assert(more is Err(.TimedOut))
             let some = Tasks.timeout(LONG, async || near.write_some(&[1]).await()).await()
@@ -788,10 +788,9 @@ async fn times_received{Net, Tasks}(heap: Heap) -> u32 {
     mut count = 0_u32
     loop {
         mut room = Vec<u8>.filled(heap, 3, 0)
-        let message = Tasks.timeout(
-            LONG,
-            async || far.receive(room.as_mut_slice()).await(),
-        ).await() catch _ { break }
+        let message = Tasks.timeout(LONG, async || far.receive(&mut room).await()).await() catch _ {
+            break
+        }
         assert(message.count == 2)
         assert(message.from == from)
         assert(room.as_slice() == &[1, 2, 0])

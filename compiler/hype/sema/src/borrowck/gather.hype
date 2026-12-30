@@ -277,7 +277,7 @@ fn relate_erased(
         for nth in taken {
             regions.push(gatherer.to.regions.nth(dest, nth))
         }
-        join_same(gatherer, same, regions.as_slice(), at)
+        join_same(gatherer, same, &regions, at)
     }
     let is_lent = program.types[ty] is .Ref(..)
     // Those of the `fn` or the `dyn` come after that of a reference to it: its
@@ -345,7 +345,7 @@ fn relate_fields(
         for nth in own..dest.len() {
             regions.push(gatherer.to.regions.nth(dest, nth))
         }
-        join_same(gatherer, gatherer.of.same.of_call(def, args), regions.as_slice(), at)
+        join_same(gatherer, gatherer.of.same.of_call(def, args), &regions, at)
     }
 }
 
@@ -601,7 +601,7 @@ fn constrain_call(
             given:,
             params: params.move(),
             result: signed_value(gatherer, heap, ret, results),
-            groups: gatherer.groups.as_slice(),
+            groups: &gatherer.groups,
             same:,
         )
         state_contract(program, &signed, &mut scratch, &mut stated)

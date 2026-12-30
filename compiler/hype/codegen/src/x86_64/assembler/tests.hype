@@ -540,7 +540,7 @@ test "a short copy takes the smallest last chunk that covers the bytes left" fn(
                 insts.push(Inst.Store(width:, rn: TEMP, to: to(*at)))
             }
         }
-        assert(is_copied(heap, *size, insts.as_slice(), &[]))
+        assert(is_copied(heap, *size, &insts, &[]))
     }
 }
 
@@ -566,7 +566,7 @@ test "a copy uses its loop counter for the last word only within reach of the ba
             insts.push(Inst.LoadBlock(block: Block.B16, rd: FP_TEMP, from:))
             insts.push(Inst.StoreBlock(block: Block.B16, rn: FP_TEMP, to:))
         }
-        assert(is_copied(heap, *whole + 8, insts.as_slice(), &back))
+        assert(is_copied(heap, *whole + 8, &insts, &back))
     }
 }
 

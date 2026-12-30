@@ -117,7 +117,7 @@ fn write_all<M: Machine + Send>{Threads}(
     let count = min(1 + waiting.len() / FUNCTIONS_PER_WRITER, WRITERS_MAX)
     mut writers = (0..count).map(|_| Writer<M>.new(heap)).collect(heap)
     let next = Atomic.new(0_usize)
-    Threads.each(writers.as_mut_slice(), |writer| {
+    Threads.each(&mut writers, |writer| {
         loop {
             let nth = next.add(1)
             if nth >= waiting.len() {

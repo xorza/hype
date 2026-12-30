@@ -102,15 +102,15 @@ unsafe fn open_instance(
         })?
         mut names = Vec<*u8>.new(heap)
         mut presents = Presents.No
-        if SURFACE_EXTENSIONS.iter().all(|it| has(found.as_slice(), *it)) {
+        if SURFACE_EXTENSIONS.iter().all(|it| has(&found, *it)) {
             presents = Presents.Yes
             for name in &SURFACE_EXTENSIONS {
                 names.push(name.as_bytes().as_ptr())
             }
-            if has(found.as_slice(), COLORS_EXTENSION) {
+            if has(&found, COLORS_EXTENSION) {
                 names.push(COLORS_EXTENSION.as_bytes().as_ptr())
             }
-            if SURFACE_FENCES_EXTENSIONS.iter().all(|it| has(found.as_slice(), *it)) {
+            if SURFACE_FENCES_EXTENSIONS.iter().all(|it| has(&found, *it)) {
                 presents = Presents.WithFences
                 for name in &SURFACE_FENCES_EXTENSIONS {
                     names.push(name.as_bytes().as_ptr())
@@ -193,12 +193,12 @@ unsafe fn open_on(
         })?
         let named = Extras(
             has_present_fences: presents == Presents.WithFences &&
-                has(extensions.as_slice(), FENCES_EXTENSION),
-            has_meshes: has(extensions.as_slice(), MESHES_EXTENSION),
-            has_rays: RAY_EXTENSIONS.iter().all(|it| has(extensions.as_slice(), *it)),
+                has(&extensions, FENCES_EXTENSION),
+            has_meshes: has(&extensions, MESHES_EXTENSION),
+            has_rays: RAY_EXTENSIONS.iter().all(|it| has(&extensions, *it)),
         )
         let extras = Features.extras(&commands, physical, named)
-        let presents = if !has(extensions.as_slice(), SWAPCHAIN_EXTENSION) {
+        let presents = if !has(&extensions, SWAPCHAIN_EXTENSION) {
             Presents.No
         } else if presents == Presents.WithFences && !extras.has_present_fences {
             Presents.Yes

@@ -433,7 +433,7 @@ test "a copy ends with one chunk" fn(heap: Heap) {
         }
         let copy = Op.Copy(to: Id.new(0), from: Id.new(0), size: *size)
         let places = [general(X0), general(X1), Place.Const(0)]
-        assert(is_step(heap, insts.as_slice(), copy, None, places))
+        assert(is_step(heap, &insts, copy, None, places))
     }
 }
 

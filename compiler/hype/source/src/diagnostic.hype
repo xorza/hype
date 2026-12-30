@@ -113,7 +113,7 @@ impl Diagnostic {
     /// found first.
     export fn order(self: &Self, other: &Diagnostic) -> Ordering {
         let by_kind = first_of(self.place.cmp(&other.place), self.severity.cmp(&other.severity))
-        first_of(by_kind, self.message.as_str().cmp(other.message.as_str()))
+        first_of(by_kind, self.message.as_str().cmp(&other.message))
     }
 
     /// An error with no note.
@@ -138,14 +138,13 @@ impl Diagnostic {
         match self.place {
             .Nowhere => {
                 out.append("${label.on(page)}: ")
-                push_line(self.message.as_str(), out)
+                push_line(&self.message, out)
             },
             .File(file) => {
                 out.append("${Untrusted(text: files[file].name())}: ${label.on(page)}: ")
-                push_line(self.message.as_str(), out)
+                push_line(&self.message, out)
             },
-            .Span(at) =>
-                render_place(&files[at.file], at.span, label, self.message.as_str(), page, out),
+            .Span(at) => render_place(&files[at.file], at.span, label, &self.message, page, out),
         }
         if &self.lines is Some(lines) {
             for line in lines.as_str().lines() {
@@ -156,17 +155,11 @@ impl Diagnostic {
         let note_label = Label(text: "note", style: NOTE)
         for note in &self.notes {
             match note.location {
-                Some(at) => render_place(
-                    &files[at.file],
-                    at.span,
-                    note_label,
-                    note.message.as_str(),
-                    page,
-                    out,
-                ),
+                Some(at) =>
+                    render_place(&files[at.file], at.span, note_label, &note.message, page, out),
                 None => {
                     out.append("${note_label.on(page)}: ")
-                    push_line(note.message.as_str(), out)
+                    push_line(&note.message, out)
                 },
             }
         }
@@ -498,7 +491,7 @@ test "a long line is cut around the marked part" fn(heap: Heap) {
             heap,
             "a.hype:1:${col}: error: the number has no digit\n${line}\n${spaces}${carets}\n",
         )
-        renders(heap, text.as_str(), *start, *end, expected.as_str())
+        renders(heap, text, *start, *end, &expected)
     }
 }
 

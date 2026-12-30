@@ -57,7 +57,7 @@ impl Documents {
             self.last = None
         }
         if place.move() is .Known(uri:, path:, ..) {
-            let other = self.standing_for(uri.as_str()).map(|one| String.from(self.heap, one.name))
+            let other = self.standing_for(&uri).map(|one| String.from(self.heap, one.name))
             if other.move() is Some(other) {
                 let other = self.files.get_mut(other.as_str()) else { panic("it stands for one") }
                 other.is_new = true
@@ -77,14 +77,14 @@ impl Documents {
 
     /// The path of a closed file whose text on the disk is to be asked for.
     pub fn next_closed(self: &Self) -> Option<&Str> {
-        Some(self.closed.last()?.path.as_str())
+        Some(&self.closed.last()?.path)
     }
 
     /// The closed file at `path`, which waits no longer. `None` where it is open again.
     pub fn take_closed(self: &mut Self, path: &Str) -> Option<Closed> {
         let nth = self.closed.iter().position(|one| one.path.as_str() == path)?
         let closed = self.closed.remove(nth)
-        if self.standing_for(closed.uri.as_str()) is Some(_) { None } else { Some(closed.move()) }
+        if self.standing_for(&closed.uri) is Some(_) { None } else { Some(closed.move()) }
     }
 
     /// The name of a document that the programs are not held to yet, which it counts as held to from here
@@ -127,7 +127,7 @@ impl Documents {
         mut standing: Option<(name: &Str, document: &Document)> = None
         for (key: name, value: document) in &self.files {
             if document.uri() == Some(uri) {
-                standing = Some((name: name.as_str(), document:))
+                standing = Some((name:, document:))
             }
         }
         standing
@@ -162,7 +162,7 @@ impl Documents {
     /// where there is no cache to write them to.
     pub fn name_of(self: &Self, file: &SourceFile) -> Option<String> {
         let uri = uri_of(self.heap, file)?
-        match self.standing_for(uri.as_str()) {
+        match self.standing_for(&uri) {
             Some((name:, ..)) => Some(String.from(self.heap, name)),
             None => Some(uri.move()),
         }

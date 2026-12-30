@@ -64,7 +64,7 @@ impl Planes {
     /// The samples of a component.
     pub fn component(self: &Self, nth: usize) -> &[u8] {
         match nth {
-            0 => self.brightness.as_slice(),
+            0 => &self.brightness,
             1 => self.blue.samples(self.rows),
             _ => self.red.samples(self.rows),
         }
@@ -131,7 +131,7 @@ impl Difference {
     }
 
     fn samples(self: &Self, rows: usize) -> &[u8] {
-        if rows < ROWS { self.full.as_slice() } else { self.halves.as_slice() }
+        if rows < ROWS { &self.full } else { &self.halves }
     }
 }
 

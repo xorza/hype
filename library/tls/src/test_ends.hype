@@ -24,7 +24,7 @@ impl Cast {
 
     pub fn authorities(self: &Self) -> Authorities {
         mut authorities = Authorities.new(self.heap)
-        assert(authorities.add_der(self.of_root.as_slice()) is Ok(_))
+        assert(authorities.add_der(&self.of_root) is Ok(_))
         authorities
     }
 
@@ -34,10 +34,7 @@ impl Cast {
 
     pub fn server{Clock, Random}(self: &Self, name: &Str, seed: u8) -> ServerConfig {
         let party = Party.new(self.heap, name, seed)
-        ServerConfig.new(
-            self.heap,
-            party.certified(self.heap, &[self.of_server(&party, name).as_slice()]),
-        )
+        ServerConfig.new(self.heap, party.certified(self.heap, &[&self.of_server(&party, name)]))
     }
 
     pub fn of_server(self: &Self, party: &Party, name: &Str) -> Vec<u8> {
@@ -78,7 +75,7 @@ fn carry{Clock, Random}(
     if !bytes.is_empty() {
         change(&mut bytes)
         if *result is Ok(_) {
-            *result = given(to_end, bytes.as_slice())
+            *result = given(to_end, &bytes)
         }
     }
 }

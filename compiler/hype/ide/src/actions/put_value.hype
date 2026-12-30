@@ -24,7 +24,7 @@ pub fn put_value(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
     }
     let (ast:, text:) = (ast: asked.ast(), text: asked.text())
     let node = ast.unwrapped(value)
-    let value = StandIn(program:, file:, node:, meant: Meant.AsWritten, numbers: numbers.as_slice())
+    let value = StandIn(program:, file:, node:, meant: Meant.AsWritten, numbers: &numbers)
     for read in &reads {
         let Placed(edit:, ..) = value.at(file, parents, read_at(ast, parents, read))?
         rewrite.write(edit.at, edit.pieces.move())

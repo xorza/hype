@@ -43,12 +43,12 @@ impl Env for Set {
 /// Puts a file below it, and a link to a folder that is not in it.
 fn fill{Fs}(heap: Heap, folder: &Str) -> Result<(), IoError> {
     let inner = join(heap, folder, "a/b")
-    Fs.make_folders(inner.as_str())?
-    write_text(join(heap, inner.as_str(), "c").as_str(), "1")?
+    Fs.make_folders(&inner)?
+    write_text(&join(heap, &inner, "c"), "1")?
     Fs.make_folder("build/temp/outside")?
     write_text("build/temp/outside/kept", "")?
     let outside = Fs.real_path(heap, "build/temp/outside")?
-    unsafe { folders.make_folder_link(join(heap, folder, "link").as_str(), outside.as_str()) }
+    unsafe { folders.make_folder_link(&join(heap, folder, "link"), &outside) }
 }
 
 test "a folder is there until it is closed, with all in it" fn{Fs}(
@@ -65,7 +65,7 @@ test "a folder is there until it is closed, with all in it" fn{Fs}(
         assert(Fs.info("build/temp/outside/kept") is Ok(_))
 
         let left = TempFolder.new_in(heap, "build/temp")?.keep()
-        assert(Fs.info(left.as_str()) is Ok(_))
+        assert(Fs.info(&left) is Ok(_))
         assert(left.as_str() != SEVENTH)
     }
     Fs.remove_all(heap, "build/temp")

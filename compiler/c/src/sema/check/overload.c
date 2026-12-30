@@ -240,6 +240,30 @@ Expr *mutable_index(Checker *c, Expr *call) {
     return base;
 }
 
+Expr *viewed(Checker *c, Expr *e, Type want) {
+    want = resolve_type(c->arena, want);
+    const Type found = resolve_type(c->arena, e->type);
+    if (!reference(want) || want.kind != found.kind) {
+        return NULL;
+    }
+    const Type of = *element_of(found);
+    if (of.kind == INFER_TYPE || of.kind == UNKNOWN || could_be(*element_of(want), of)) {
+        return NULL;
+    }
+    const bool shared = found.kind == SHARED_REF;
+    const Item *item = c->checked->lang.items[shared ? LI_VIEW : LI_VIEW_MUT];
+    if (!item) {
+        return NULL;
+    }
+    const Bound goal = goal_for(c->arena, item->value.trait, of);
+    if (!matching_impl(c->arena, &goal).impl && select_impl(c->arena, &goal).kind != ASSUMED) {
+        return NULL;
+    }
+    Function *decl = method_of(item->value.trait, shared ? "view" : "view_mut");
+    Function *method = operator_method(c, e->node, decl, of, unknown_type());
+    return method && could_be(want, method->result) ? call_expr(c, e->node, method, e) : NULL;
+}
+
 Expr *unary_trait(Checker *c, const Node *n, Expr *arg) {
     const Type type = arg->type;
     const Operator op = operator_of(tag_of(n, R_OP));

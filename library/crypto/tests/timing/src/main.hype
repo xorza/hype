@@ -63,11 +63,11 @@ fn by_cipher<C: Aead>(heap: Heap, cipher: &C) {
         for _ in 0..*len {
             text.push_all(&secret([3]))
         }
-        mut tag = cipher.seal(&nonce, text.as_mut_slice(), &[1, 2, 3])
-        public(text.as_mut_slice())
+        mut tag = cipher.seal(&nonce, &mut text, &[1, 2, 3])
+        public(&mut text)
         public(&mut tag)
-        assert(cipher.open(&nonce, text.as_mut_slice(), &tag, &[1, 2, 3]) is Ok(_))
-        assert(cipher.open(&nonce, text.as_mut_slice(), &tag, &[1, 2]) is Err(_))
+        assert(cipher.open(&nonce, &mut text, &tag, &[1, 2, 3]) is Ok(_))
+        assert(cipher.open(&nonce, &mut text, &tag, &[1, 2]) is Err(_))
     }
 }
 

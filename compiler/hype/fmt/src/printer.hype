@@ -59,7 +59,7 @@ struct Printer {
 pub fn print(heap: Heap, text: &Str, layout: &Layout) -> String {
     mut printer = Printer(
         text:,
-        ops: layout.ops.as_slice(),
+        ops: &layout.ops,
         out: String.new(heap),
         column: 0,
         pending: Pending.Nothing,

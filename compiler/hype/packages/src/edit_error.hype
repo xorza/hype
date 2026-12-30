@@ -27,7 +27,7 @@ impl EditError {
         if self is .Several(folders:, ..) {
             for folder in folders {
                 let line = String.from(heap, "one is in `${Untrusted.of(folder)}`")
-                report.remark(heap, line.as_str())
+                report.remark(heap, &line)
             }
         }
     }

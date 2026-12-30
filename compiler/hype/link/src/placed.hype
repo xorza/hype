@@ -84,7 +84,7 @@ pub fn lay_out_data(heap: Heap, object: &Object) -> DataLayout {
         let data = layout.data_mut(datum.kind)
         let start = next_multiple(data.bytes.len(), datum.align)
         data.bytes.resize(start, 0)
-        data.bytes.push_all(items_of(object.data.as_slice(), datum.bytes))
+        data.bytes.push_all(items_of(&object.data, datum.bytes))
         data.align = max(data.align, datum.align)
         layout.offsets.push(start)
     }
@@ -113,12 +113,12 @@ pub fn patch_data(
             .DatumDistance(datum) => datum_address(object, layout, addrs, datum),
             .Address(datum:, offset:) => {
                 let target = datum_address(object, layout, addrs, datum) + offset
-                put_u64_at(layout.data_mut(kind).bytes.as_mut_slice(), at, target)
+                put_u64_at(&mut layout.data_mut(kind).bytes, at, target)
                 continue
             },
         }
         let distance = distance(addrs.data(kind) + start, target, 32)?
-        put_u32_at(layout.data_mut(kind).bytes.as_mut_slice(), at, distance)
+        put_u32_at(&mut layout.data_mut(kind).bytes, at, distance)
     }
     Ok(())
 }
@@ -147,7 +147,7 @@ impl Placed {
     pub fn put_code(self: Self, file: &mut File) -> Result<(), LinkError> {
         let Placed(object:, data:, addrs:, ..) = self
         let start = file.len()
-        file.put_bytes(object.code.as_slice())
+        file.put_bytes(&object.code)
         let code = &mut file.bytes[start..]
         for relocation in &object.relocations {
             let target = match relocation.target {

@@ -27,9 +27,9 @@ pub fn write_file(heap: Heap, image: &Image, effort: Effort) -> Vec<u8> {
         .Rgba => 6,
     }
     header.push_all(&[depth, kind, 0, 0, 0])
-    put_chunk(&mut file, "IHDR", header.as_slice())
+    put_chunk(&mut file, "IHDR", &header)
     put_color(heap, &mut file, &image.color)
-    let packed = Format.Zlib.pack(heap, filtered(heap, image, effort).as_slice(), effort)
+    let packed = Format.Zlib.pack(heap, &filtered(heap, image, effort), effort)
     // A chunk may not be longer.
     mut at = 0_usize
     while at < packed.len() {
@@ -49,13 +49,13 @@ fn put_color(heap: Heap, file: &mut Vec<u8>, color: &Color) {
         .Gamma(power) => {
             mut data = Vec<u8>.new(heap)
             put_number(&mut data, u32.from((100_000.0 / *power).round()))
-            put_chunk(file, "gAMA", data.as_slice())
+            put_chunk(file, "gAMA", &data)
         },
         .Profile(icc) => {
             // Its name, and that it is packed as the only way there is.
             mut data = Vec<u8>.from_slice(heap, "icc\0\0".as_bytes())
-            data.push_all(Format.Zlib.pack(heap, icc.as_slice(), Effort.Default).as_slice())
-            put_chunk(file, "iCCP", data.as_slice())
+            data.push_all(&Format.Zlib.pack(heap, icc, Effort.Default))
+            put_chunk(file, "iCCP", &data)
         },
         .Coded(cicp) => put_chunk(
             file,
@@ -96,13 +96,7 @@ fn filtered(heap: Heap, image: &Image, effort: Effort) -> Vec<u8> {
         if !(effort is Effort.Fast) {
             mut least = u64.wrapping_from(-1_i64)
             for kind in 0_u8..5 {
-                let sum = filter.apply(
-                    kind,
-                    row.as_slice(),
-                    above.as_slice(),
-                    pixel_len,
-                    trial.as_mut_slice(),
-                )
+                let sum = filter.apply(kind, &row, &above, pixel_len, &mut trial)
                 if sum < least {
                     least = sum
                     best = kind
@@ -113,12 +107,12 @@ fn filtered(heap: Heap, image: &Image, effort: Effort) -> Vec<u8> {
         raw[start] = best
         let _ = filter.apply(
             best,
-            row.as_slice(),
-            above.as_slice(),
+            &row,
+            &above,
             pixel_len,
             &mut raw.as_mut_slice()[start + 1..start + 1 + row_len + SPARE],
         )
-        above.as_mut_slice().copy_from(row.as_slice())
+        above.as_mut_slice().copy_from(&row)
     }
     raw.truncate(height * (1 + row_len))
     raw.move()

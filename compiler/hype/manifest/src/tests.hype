@@ -24,12 +24,12 @@ comptime COMMIT: &Str = "da39a3ee5e6b4b0d3255bfef95601890afd80709"
 /// The manifest with `fields`, less its name, of a package that stands alone. The first is at 8.
 fn read(heap: Heap, fields: &Str) -> (manifest: Option<Manifest>, errors: Vec<ManifestError>) {
     let text = String.from(heap, "Package(${fields}, name: \"mona.game\")\n")
-    let ast = Ast.parse_hon(heap, text.as_str())
+    let ast = Ast.parse_hon(heap, &text)
     assert(ast.errors().is_empty())
     mut symbols = StrInterner.new(heap)
     mut errors = Vec<ManifestError>.new(heap)
     let standing = Standing.Alone
-    let manifest = Manifest.read(heap, &ast, text.as_str(), standing, &mut symbols, &mut errors)
+    let manifest = Manifest.read(heap, &ast, &text, standing, &mut symbols, &mut errors)
     assert((manifest is Some(_)) == errors.is_empty())
     (manifest: manifest.move(), errors: errors.move())
 }
@@ -59,7 +59,7 @@ test "an entry names a release of a repository" fn(heap: Heap) {
         heap,
         "dependencies: (a: Git(${entry}, at: Tag(\"v1.4.0\")), b: Git(at: Commit(\"${COMMIT}\"), folder: \"library/json\", ${entry}), c: Path(\"../c\")), pins: (a: Git(${entry}, at: Commit(\"${COMMIT}\"))), version: \"0.10.2\", set_options: (c: (x: 1_u8), a: (y: true))",
     )
-    let (manifest:, errors:) = read(heap, lines.as_str())
+    let (manifest:, errors:) = read(heap, &lines)
     assert(errors.is_empty())
     let manifest = manifest.move() else { panic("a manifest") }
     assert(manifest.version() == Version.new("0.10.2"))
@@ -203,7 +203,7 @@ test "each wrong field of a release is an error" fn(heap: Heap) {
     for case in &cases {
         let entry = String.from(heap, "Git(${case.git}, ${case.name}, ${case.at}, ${case.hash})")
         let lines = String.from(heap, "dependencies: (a: ${entry})")
-        let (errors:, ..) = read(heap, lines.as_str())
+        let (errors:, ..) = read(heap, &lines)
         let start = lines.as_str().find(case.value) else { panic("the value") }
         let at = Span.new(8 + start, 8 + start + case.value.len())
         assert(errors.as_slice() == &[ManifestError.Expected(form: case.form, at:)])
@@ -218,7 +218,7 @@ test "each wrong field of a release is an error" fn(heap: Heap) {
     ]
     for entry in &missing {
         let lines = String.from(heap, "dependencies: (a: ${entry})")
-        let (errors:, ..) = read(heap, lines.as_str())
+        let (errors:, ..) = read(heap, &lines)
         assert(errors.as_slice() == &[ManifestError.Expected(form: Form.Git, at: whole)])
     }
     // One twice, and one of no meaning.
@@ -231,7 +231,7 @@ test "each wrong field of a release is an error" fn(heap: Heap) {
             heap,
             "dependencies: (a: Git(${git}, ${*field}, ${name}, ${tag}, ${hash}))",
         )
-        let (errors:, ..) = read(heap, lines.as_str())
+        let (errors:, ..) = read(heap, &lines)
         assert(errors.as_slice() == &[*error])
     }
 }
@@ -239,7 +239,7 @@ test "each wrong field of a release is an error" fn(heap: Heap) {
 test "a version is three numbers" fn(heap: Heap) {
     for value in &["\"\"", "\"1\"", "\"v1.0.0\"", "\"1.0.0-beta\""] {
         let lines = String.from(heap, "version: ${*value}")
-        let (errors:, ..) = read(heap, lines.as_str())
+        let (errors:, ..) = read(heap, &lines)
         let at = Span.new(17, 17 + value.len())
         assert(errors.as_slice() == &[ManifestError.Expected(form: Form.Version, at:)])
     }
@@ -462,7 +462,7 @@ test "each error says what is written there" fn(heap: Heap) {
     for text in &of_workspaces {
         let (workspace:, errors:) = read_workspace(heap, *text, &mut symbols)
         assert(workspace is None)
-        said.append(told(heap, *text, errors.as_slice()).as_str())
+        said.append(told(heap, *text, &errors).as_str())
     }
     let shared = "Workspace(members: (a: \"a\"))"
     let (workspace: shared, ..) = read_workspace(heap, shared, &mut symbols)
@@ -471,7 +471,7 @@ test "each error says what is written there" fn(heap: Heap) {
         let ast = Ast.parse_hon(heap, text)
         mut errors = Vec<ManifestError>.new(heap)
         assert(Manifest.read(heap, &ast, text, standing, &mut symbols, &mut errors) is None)
-        said.append(told(heap, text, errors.as_slice()).as_str())
+        said.append(told(heap, text, &errors).as_str())
     }
     for text in &of_members {
         each(*text, Standing.Member(Some(&shared)))

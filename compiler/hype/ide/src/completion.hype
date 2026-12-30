@@ -156,7 +156,7 @@ export fn completion(
             program.heap,
             program.sources.files()[file].name(),
             program.sources.ast(file),
-            asked.text.as_str(),
+            &asked.text,
             asked.word.start(),
         ),
         items: Vec.new(program.heap),
@@ -183,7 +183,7 @@ export fn completion(
             offers.field(*field, Form.Label)
         },
         .Variant(def) => offers.variants(*def),
-        .Name(locals:, sense:) => offers.names(locals.as_slice(), *sense),
+        .Name(locals:, sense:) => offers.names(locals, *sense),
     }
     let is_incomplete = slot is .Name(..) && (typed.is_empty() || offers.is_cut)
     Some(Completion(at: asked.word, items: offers.items.move(), is_incomplete:))
@@ -336,7 +336,7 @@ impl Offers {
         let text = program.sources.files()[node.file].text()
         mut detail = String.new(program.heap)
         declaration(program.heap, program.sources.ast(node.file), text, node.node, &mut detail)
-        in_one_line(detail.as_str(), &mut self.last().detail)
+        in_one_line(&detail, &mut self.last().detail)
     }
 
     /// Whether the module being completed names `def`.

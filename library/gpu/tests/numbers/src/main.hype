@@ -42,7 +42,7 @@ fn main{Env, Gpu, Out, Terminal, Threads}(heap: Heap) -> Result<u8, GpuError> {
         return Ok(0)
     }
     if asked.wrong.as_ref() is Some(name) {
-        wrong.run(&bench, name.as_str())?
+        wrong.run(&bench, name)?
         return Ok(0)
     }
     numbers.run(&bench)?

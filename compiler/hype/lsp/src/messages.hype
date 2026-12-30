@@ -56,7 +56,7 @@ pub fn ask_at(
         heap,
         ",\"position\":{\"line\":${line},\"character\":${character}}${more}",
     )
-    ask(heap, method, name, more.as_str())
+    ask(heap, method, name, &more)
 }
 
 pub fn ask_as(heap: Heap, id: usize, method: &Str, name: &Str, more: &Str) -> String {

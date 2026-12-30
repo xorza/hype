@@ -28,7 +28,7 @@ impl ModuleFile {
             return Ok(None)
         }
         if parent(inner) is Some(folder) {
-            nests(heap, join(heap, root, parent(path) else "").as_str(), folder)?
+            nests(heap, &join(heap, root, parent(path) else ""), folder)?
         }
         mut names = inner.split('/').map(|name| String.from(heap, name)).collect(heap)
         names.pop().drop()
@@ -59,8 +59,7 @@ impl OpenFolder {
     ) -> Result<String, LoadError> {
         let real = of_path(heap, path, Fs.real_path(heap, path))?
         // The system lists a name as the disk has it.
-        let is_link = parent(real.as_str()) != Some(self.real.as_str()) ||
-            name(real.as_str()) != Some(entry)
+        let is_link = parent(&real) != Some(&self.real) || name(&real) != Some(entry)
         if is_link {
             fail LoadError.Link(String.from(heap, path))
         }
@@ -104,18 +103,14 @@ pub fn nearest_workspace(
     mut above = folder
     mut inner = String.new(heap)
     loop {
-        if is_there(workspace(heap, above).as_str())? {
+        if is_there(&workspace(heap, above))? {
             if inner.is_empty() {
                 inner.append(ROOT)
             }
             return Ok(Some(Nearest(folder: above, inner: inner.move())))
         }
         let last = name(above) else { return Ok(None) }
-        inner = if inner.is_empty() {
-            String.from(heap, last)
-        } else {
-            join(heap, last, inner.as_str())
-        }
+        inner = if inner.is_empty() { String.from(heap, last) } else { join(heap, last, &inner) }
         above = parent(above) else { return Ok(None) }
     }
 }
@@ -123,7 +118,7 @@ pub fn nearest_workspace(
 /// Whether the package in the folder `package` has a module `main`, so a command takes it for a program.
 pub fn has_program{Fs}(heap: Heap, package: &Str) -> Result<bool, LoadError> {
     let main = String.from(heap, "${FOLDER}/main.${EXTENSION}")
-    exists(heap, join(heap, package, main.as_str()).as_str())
+    exists(heap, &join(heap, package, &main))
 }
 
 /// Whether there is a file at `path`.
@@ -145,12 +140,11 @@ pub fn is_passed_over(name: &Str) -> bool {
 /// The `src` of the package in the folder `package`.
 fn source_folder{Fs}(heap: Heap, package: &Str) -> Result<OpenFolder, LoadError> {
     let path = join(heap, package, FOLDER)
-    let real = of_path(heap, path.as_str(), Fs.real_path(heap, path.as_str()))?
+    let real = of_path(heap, &path, Fs.real_path(heap, &path))?
     let above = if package.is_empty() { "." } else { package }
     let above = of_path(heap, above, Fs.real_path(heap, above))?
     // Some systems find a folder by a name in letters of another size.
-    let is_link = parent(real.as_str()) != Some(above.as_str()) ||
-        !(name(real.as_str()) else "").eq_ignoring_case(FOLDER)
+    let is_link = parent(&real) != Some(&above) || !(name(&real) else "").eq_ignoring_case(FOLDER)
     if is_link {
         fail LoadError.Link(path.move())
     }
@@ -166,7 +160,7 @@ export fn modules{Fs}(heap: Heap, package: &Str) -> Result<Vec<ModuleFile>, Load
     folders.push(source_folder(heap, package)?)
     loop {
         let folder = folders.pop() else { break }
-        let entries = of_path(heap, folder.path.as_str(), Fs.list(heap, folder.path.as_str()))?
+        let entries = of_path(heap, &folder.path, Fs.list(heap, &folder.path))?
         mut inner = Vec<OpenFolder>.new(heap)
         for entry in entries.move() {
             // Of a name that is no text nothing tells whether it is a folder's, which may hold modules.
@@ -175,20 +169,20 @@ export fn modules{Fs}(heap: Heap, package: &Str) -> Result<Vec<ModuleFile>, Load
                 if is_passed_over(shown) {
                     continue
                 }
-                fail LoadError.Name(join(heap, folder.path.as_str(), shown))
+                fail LoadError.Name(join(heap, &folder.path, shown))
             }
-            if is_passed_over(entry.as_str()) {
+            if is_passed_over(&entry) {
                 continue
             }
-            let path = join(heap, folder.path.as_str(), entry.as_str())
-            let info = of_path(heap, path.as_str(), Fs.info(path.as_str()))?
-            let below = join(heap, folder.inner.as_str(), entry.as_str())
+            let path = join(heap, &folder.path, &entry)
+            let info = of_path(heap, &path, Fs.info(&path))?
+            let below = join(heap, &folder.inner, &entry)
             if info.kind == FileKind.Folder {
-                nests(heap, path.as_str(), below.as_str())?
-                let real = folder.real_path_in(heap, entry.as_str(), path.as_str())?
+                nests(heap, &path, &below)?
+                let real = folder.real_path_in(heap, &entry, &path)?
                 inner.push(OpenFolder(path: path.move(), real: real.move(), inner: below.move()))
-            } else if ModuleFile.of(heap, "", path.as_str(), below.as_str())? is Some(module) {
-                folder.real_path_in(heap, entry.as_str(), path.as_str())?.drop()
+            } else if ModuleFile.of(heap, "", &path, &below)? is Some(module) {
+                folder.real_path_in(heap, &entry, &path)?.drop()
                 modules.push(module.move())
             }
         }
@@ -203,7 +197,7 @@ export fn modules{Fs}(heap: Heap, package: &Str) -> Result<Vec<ModuleFile>, Load
 
 /// Reads one file.
 export fn read{Fs}(heap: Heap, path: String, reader: Reader) -> Result<SourceFile, LoadError> {
-    read_as(heap, path.as_str(), String.from(heap, path.as_str()), reader)
+    read_as(heap, &path, String.from(heap, path.as_str()), reader)
 }
 
 /// Reads one file, which is named `shown`.
@@ -218,7 +212,7 @@ export fn read_as{Fs}(
         None => of_path(heap, path, read_text(heap, path))?,
     }
     if reader is .Formatter {
-        return source(heap, shown.move(), String.from(heap, unmarked(text.as_str())))
+        return source(heap, shown.move(), String.from(heap, unmarked(&text)))
     }
     source(heap, shown.move(), text.move())
 }

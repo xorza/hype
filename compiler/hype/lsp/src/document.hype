@@ -120,12 +120,12 @@ impl Document {
 
     /// The URI of its real path, where that is known.
     pub fn uri(self: &Self) -> Option<&Str> {
-        if &self.place is .Known(uri:, ..) { Some(uri.as_str()) } else { None }
+        if &self.place is .Known(uri:, ..) { Some(uri) } else { None }
     }
 
     /// The folder of what it is checked in, where that is a workspace or a package.
     pub fn folder(self: &Self) -> Option<&Str> {
-        if &self.place is .Known(home: .Folder(folder), ..) { Some(folder.as_str()) } else { None }
+        if &self.place is .Known(home: .Folder(folder), ..) { Some(folder) } else { None }
     }
 
     pub fn is_in(self: &Self, folder: &Str) -> bool {

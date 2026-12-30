@@ -93,7 +93,7 @@ impl Types {
                 if layout_in_program(program, ty) is Some(of) { usize.from(of.size) } else { 0 }
             },
         }
-        let id = object.add_type(self.name.as_str(), size)
+        let id = object.add_type(&self.name, size)
         self.ids.insert(key, id).drop()
         self.queue.push((key:, id:))
         id
@@ -144,7 +144,7 @@ impl Types {
                     let of = self.id(program, object, Key.Ty(slot.ty))
                     self.fields.push(Field(name:, ty: of, offset: usize.from(slot.offset)))
                 }
-                TypeKind.Struct(object.add_fields(self.fields.as_slice()))
+                TypeKind.Struct(object.add_fields(&self.fields))
             },
             .Unit | .NeverTy => TypeKind.Struct(object.add_fields(&[])),
             _ => panic("no value is of the type"),
@@ -188,7 +188,7 @@ impl Types {
                 let of = self.id(program, object, Key.Ty(slot.ty))
                 self.fields.push(Field(name:, ty: of, offset: usize.from(slot.offset)))
             }
-            let fields = object.add_fields(self.fields.as_slice())
+            let fields = object.add_fields(&self.fields)
             let name = object.add_name(program.text(variant_symbol(program, ty, variant)))
             let value = tag.value(variant)
             if value is Some(value) && count > 1 {
@@ -199,7 +199,7 @@ impl Types {
             let number = value.map(|value| value.number)
             self.variants.push(Variant(name:, fields:, number:))
         }
-        TypeKind.Enum(tag: tag_place, variants: object.add_variants(self.variants.as_slice()))
+        TypeKind.Enum(tag: tag_place, variants: object.add_variants(&self.variants))
     }
 }
 

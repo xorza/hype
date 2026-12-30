@@ -295,7 +295,7 @@ impl State {
 
     unsafe fn tell_seat(self: &mut Self, event: &wayland_protocol.Event) {
         if &mut self.seat is Some(seat) {
-            unsafe { seat.take(event, &self.globals, self.windows.as_mut_slice(), &mut self.inbox) }
+            unsafe { seat.take(event, &self.globals, &mut self.windows, &mut self.inbox) }
         }
     }
 

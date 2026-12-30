@@ -135,7 +135,7 @@ fn text_piece(checker: &mut Checker, text: &mut String, node: NodeId) {
     if text.is_empty() {
         return
     }
-    let value = checker.names.program.symbols.intern(text.as_str())
+    let value = checker.names.program.symbols.intern(text)
     text.clear()
     let value = constant(checker, Value.Text(value), checker.text_ref, node)
     let width = usize_constant(checker, 0, node)

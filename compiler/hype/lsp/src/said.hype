@@ -33,7 +33,7 @@ fn say<T: Encode>(heap: Heap, value: &T, out: &mut String) {
     let text = json.write(heap, value, Layout.OneLine) catch _ {
         panic("no number of the protocol is a float")
     }
-    write_message(text.as_str(), out)
+    write_message(&text, out)
 }
 
 /// Answers the request `id`.

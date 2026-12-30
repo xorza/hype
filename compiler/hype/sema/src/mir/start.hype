@@ -75,8 +75,8 @@ pub fn of_start(program: &mut Program, started: &StartOf, env: Option<TyId>, nod
     let tys = (0..called_mir.param_count)
         .map(|nth| called_mir.locals[Mir.param(nth)].ty)
         .collect(program.heap)
-    let args = start_args(program, &mut builder, started, env, tys.as_slice(), node)
-    builder.call(Callee.Instance(called), args.as_slice(), result, node)
+    let args = start_args(program, &mut builder, started, env, &tys, node)
+    builder.call(Callee.Instance(called), &args, result, node)
     let zero = status_of(program, 0)
     let StartError(error:, shown:) = started.error else {
         let value = if result_ty == u8_ty { Operand.Move(result) } else { zero }
@@ -201,7 +201,7 @@ pub fn of_async_start(
     if cases is Some(_) {
         fields.push(Operand.Copy(Place.whole(Mir.param(0))))
     }
-    let fields = builder.operands.push(fields.as_slice())
+    let fields = builder.operands.push(&fields)
     let erased = Rvalue.Erase(operand: Operand.Move(lent), ty: program.pointee(job_ty))
     builder.push(status, Rvalue.Use(status_of(program, 0)), node)
     builder.push(captured, Rvalue.Ref(borrow: Borrow.Mutable, place: status), node)

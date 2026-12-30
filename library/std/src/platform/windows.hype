@@ -1059,14 +1059,14 @@ test "a folder is listed and taken away by each path it has" fn{Fs}(
         String.from(heap, "\\\\?\\${real}\\"),
     ]
     for path in &paths {
-        let names = names_in(heap, path.as_str())?
+        let names = names_in(heap, path)?
         assert(names.len() == 1)
         assert(names[0].as_str() == "a")
     }
     // The folder the program is in, and not the root of its drive.
     let drive = &real.as_str()[..2]
     assert(Fs.list(heap, drive)? == Fs.list(heap, ".")?)
-    Fs.remove_all(heap, paths[4].as_str())?
+    Fs.remove_all(heap, &paths[4])?
     assert(Fs.info("build/fs-listed") == Err(IoError.NotFound))
     Ok(())
 }

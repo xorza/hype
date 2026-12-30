@@ -353,7 +353,7 @@ fn digests() -> (short: Array<u8, 32>, long: Array<u8, 64>) {
 }
 
 test "signatures are those of Go, and each byte of one counts" fn{Random}(heap: Heap) {
-    let key = some(PrivateKey.from_der(unhex(heap, KEY).as_slice()))
+    let key = some(PrivateKey.from_der(&unhex(heap, KEY)))
     let public_key = key.public_key()
     assert(public_key.size() == 256)
     let (short:, long:) = digests()
@@ -375,7 +375,7 @@ test "signatures are those of Go, and each byte of one counts" fn{Random}(heap: 
         assert(!public_key.verify_pkcs1v15(HashName.Sha512, &long, *signature))
     }
     let salt_32 = unhex(heap, PSS_SHA512_SALT_32)
-    assert(!public_key.verify_pss(HashName.Sha512, &long, salt_32.as_slice()))
+    assert(!public_key.verify_pss(HashName.Sha512, &long, &salt_32))
 
     for at in 0..256_usize {
         mut wrong = made
@@ -388,12 +388,12 @@ test "signatures are those of Go, and each byte of one counts" fn{Random}(heap: 
 }
 
 test "an encoding for PSS that is shorter than the modulus is read" fn(heap: Heap) {
-    let key = some(PublicKey.from_der(unhex(heap, PUBLIC_KEY_2049).as_slice()))
+    let key = some(PublicKey.from_der(&unhex(heap, PUBLIC_KEY_2049)))
     assert(key.size() == 257)
     let signature = unhex(heap, PSS_2049_SHA256)
     let (short:, long: _) = digests()
-    assert(key.verify_pss(HashName.Sha256, &short, signature.as_slice()))
-    assert(!key.verify_pss(HashName.Sha256, &Array<u8, 32>.filled(1), signature.as_slice()))
+    assert(key.verify_pss(HashName.Sha256, &short, &signature))
+    assert(!key.verify_pss(HashName.Sha256, &Array<u8, 32>.filled(1), &signature))
 }
 
 test "a key whose numbers do not belong together is refused" fn(heap: Heap) {
@@ -411,15 +411,15 @@ test "a key whose numbers do not belong together is refused" fn(heap: Heap) {
         at += 2 + len_len + len
         mut wrong = unhex(heap, KEY)
         wrong[at - 1] ^= 2
-        assert(PrivateKey.from_der(wrong.as_slice()) is None)
+        assert(PrivateKey.from_der(&wrong) is None)
         count += 1
     }
     assert(count == 9)
     assert(PrivateKey.from_der(&der[..der.len() - 1]) is None)
-    assert(PrivateKey.from_der(unhex(heap, CLOSE_PRIMES).as_slice()) is None)
+    assert(PrivateKey.from_der(&unhex(heap, CLOSE_PRIMES)) is None)
 
     // Nothing but a signature tells that a number of this one is no prime.
-    let key = some(PrivateKey.from_der(unhex(heap, COMPOSITE).as_slice()))
+    let key = some(PrivateKey.from_der(&unhex(heap, COMPOSITE)))
     assert(key.sign_pkcs1v15(HashName.Sha256, &digests().short) is None)
 }
 
@@ -448,7 +448,7 @@ test "two public keys are equal by both of their numbers" fn(heap: Heap) {
     let key = |size: usize, last: u8, e: &[u8]| {
         mut n = Vec.filled(heap, size, 0xa5_u8)
         n[size - 1] = last
-        some(PublicKey.from_parts(n.as_slice(), e))
+        some(PublicKey.from_parts(&n, e))
     }
     let one = key(256, 1, &[3])
     assert(one == key(256, 1, &[0, 3]))

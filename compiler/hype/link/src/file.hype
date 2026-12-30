@@ -156,7 +156,7 @@ impl File {
     /// Ends what was begun at `start`, whose length does not count its own bytes.
     pub fn end_counted(self: &mut Self, start: usize) -> Result<(), LinkError> {
         let len = joined_len(&[self.len() - start - 4])?
-        put_u32_at(self.bytes.as_mut_slice(), start, u32.from(len))
+        put_u32_at(&mut self.bytes, start, u32.from(len))
         Ok(())
     }
 
@@ -179,14 +179,14 @@ test "a number is written in its bytes" fn(heap: Heap) {
         0, 0, 1, 2,
     ]
     assert(file.bytes.as_slice() == expected.as_slice())
-    assert(u32_at(file.bytes.as_slice(), 2) == 0x0304_0506)
-    assert(u64_at(file.bytes.as_slice(), 6) == 0xffff_ffff_ffff_fffe)
-    put_u64_at(file.bytes.as_mut_slice(), 6, 0x0102_0304_0506_0708)
-    assert(u64_at(file.bytes.as_slice(), 6) == 0x0102_0304_0506_0708)
+    assert(u32_at(&file.bytes, 2) == 0x0304_0506)
+    assert(u64_at(&file.bytes, 6) == 0xffff_ffff_ffff_fffe)
+    put_u64_at(&mut file.bytes, 6, 0x0102_0304_0506_0708)
+    assert(u64_at(&file.bytes, 6) == 0x0102_0304_0506_0708)
     assert(file.bytes[6] == 8)
     assert(file.bytes[13] == 1)
-    put_u32_at(file.bytes.as_mut_slice(), 2, 0xa1b2_c3d4)
-    assert(u32_at(file.bytes.as_slice(), 2) == 0xa1b2_c3d4)
+    put_u32_at(&mut file.bytes, 2, 0xa1b2_c3d4)
+    assert(u32_at(&file.bytes, 2) == 0xa1b2_c3d4)
 }
 
 test "what is counted has its length before it" fn(heap: Heap) {

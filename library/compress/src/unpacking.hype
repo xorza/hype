@@ -78,7 +78,7 @@ impl<S: Stages> Unpacking<S> {
             fail why
         }
         let from = *read
-        let stop = self.stages.run(input, read, self.room.as_mut_slice(), &mut self.place)
+        let stop = self.stages.run(input, read, &mut self.room, &mut self.place)
         self.read += u64.from(*read - from)
         match stop.move() {
             Ok(stop) => {

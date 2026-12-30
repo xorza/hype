@@ -29,7 +29,7 @@ local fn rules(heap: Heap, object: &Object) -> String {
     }
     for ty in &object.types {
         if ty.kind is .Enum(tag:, variants:) {
-            let variants = items_of(object.variants.as_slice(), variants)
+            let variants = items_of(&object.variants, variants)
             out.append("<Type Name=\"")
             put_attribute(object.text(ty.name), &mut out)
             out.append("\">")

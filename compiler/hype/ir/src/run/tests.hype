@@ -244,7 +244,7 @@ fn random_turn(
                 values.push(builder.word(Op.Int(op:, ty:, lhs:, rhs:)))
             },
             5 => {
-                let test = random_test(builder, random, values.as_slice())
+                let test = random_test(builder, random, values)
                 let kind = PanicKind.IndexOutOfBounds
                 builder.push(Op.Check(test:, kind:), Class.Nothing).drop()
             },
@@ -336,7 +336,7 @@ fn random_graph(heap: Heap, random: &mut Random, is_forward: bool) -> Function {
                     values.push(builder.word(less))
                 },
                 _ => {
-                    let test = random_test(&mut builder, random, values.as_slice())
+                    let test = random_test(&mut builder, random, &values)
                     let kind = if random.below(2) == 0 {
                         PanicKind.Overflow
                     } else {
@@ -353,7 +353,7 @@ fn random_graph(heap: Heap, random: &mut Random, is_forward: bool) -> Function {
         } else if ways[block][1] == 0 {
             builder.jump(to, &[given][..if has_param[to] { 1 } else { 0 }])
         } else {
-            let test = random_test(&mut builder, random, values.as_slice())
+            let test = random_test(&mut builder, random, &values)
             builder.branch(test, to, ways[block][1])
         }
     }

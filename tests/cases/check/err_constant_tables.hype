@@ -43,7 +43,8 @@ comptime DYNS: Array<&dyn Named, 1> = [&TABLE[0]]
 comptime PLAIN: &Plain = &Plain(x: 1)
 fn plain() -> &&Plain { &&Plain(x: 1) }
 fn dyn_in_place() -> &&dyn Named {
-    let of: &&dyn Named = &(&5_i32)
+    let one: &dyn Named = &5_i32
+    let of = &one
     of
 }
 fn list() -> &[&Plain] { &[&Plain(x: 1)] }

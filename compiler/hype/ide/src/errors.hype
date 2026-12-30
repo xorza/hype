@@ -42,8 +42,7 @@ pub fn new_error(
     renaming: Option<&Renaming>,
 ) -> Option<String> {
     let is_one = |a: &String, b: &String| a == b || match renaming {
-        Some(renaming) =>
-            renaming.of(after.heap, a.as_str()) == renaming.of(after.heap, b.as_str()),
+        Some(renaming) => renaming.of(after.heap, a) == renaming.of(after.heap, b),
         None => false,
     }
     let found = errors_of(after)
@@ -54,7 +53,7 @@ pub fn new_error(
     while nth < errors.len() && is_one(&errors[nth], &found[nth]) {
         nth += 1
     }
-    Some(would_be_wrong(after.heap, found[nth].as_str()))
+    Some(would_be_wrong(after.heap, &found[nth]))
 }
 
 pub fn would_be_wrong(heap: Heap, message: &Str) -> String {

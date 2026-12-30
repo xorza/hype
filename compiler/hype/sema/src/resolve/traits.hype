@@ -47,7 +47,7 @@ local fn trait_ref_with(
     if resolver.program.types[self_ty] == TyKind.Error {
         fail resolver.assert_reported()
     }
-    let args = resolver.program.types.args.intern(args.as_slice())
+    let args = resolver.program.types.args.intern(&args)
     let trait_ref = resolver.program.trait_ref(def, args)
     Ok(trait_ref)
 }

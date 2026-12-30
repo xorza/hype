@@ -509,7 +509,7 @@ impl Session {
         self.block = None
         mut fields = Fields.new(self.heap, self.limits)
         self.decoder.decode(
-            self.block_bytes.as_slice(),
+            &self.block_bytes,
             self.decoded_max(),
             |name, value| fields.push(name, value),
         ) catch why {
@@ -929,10 +929,10 @@ impl Session {
             last.push(Header(name: "accept-encoding", value: PACKINGS))
         }
         if head.says_length() && !length.is_empty() {
-            last.push(Header(name: "content-length", value: length.as_str()))
+            last.push(Header(name: "content-length", value: &length))
         }
         let is_over = head.length == Length.Known(0)
-        self.put_headers(id, &first, head.headers, last.as_slice(), is_over)
+        self.put_headers(id, &first, head.headers, &last, is_over)
         let stream = self.at_mut(nth)
         stream.id = id
         stream.is_head = head.method == Method.Head
@@ -1026,15 +1026,15 @@ impl Session {
             .Known(count) if shape.says_length => String.from(self.heap, count),
             _ => String.new(self.heap),
         }
-        let first = [Header(name: ":status", value: code.as_str())]
+        let first = [Header(name: ":status", value: &code)]
         mut last = Vec<Header>.new(self.heap)
         if !date.is_empty() {
-            last.push(Header(name: "date", value: date.as_str()))
+            last.push(Header(name: "date", value: &date))
         }
         if !count.is_empty() {
-            last.push(Header(name: "content-length", value: count.as_str()))
+            last.push(Header(name: "content-length", value: &count))
         }
-        self.put_headers(id, &first, head.headers, last.as_slice(), is_over)
+        self.put_headers(id, &first, head.headers, &last, is_over)
     }
 
     /// Whether more of a body may be sent, `None` where the other end has no room for it now.

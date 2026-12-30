@@ -19,12 +19,12 @@ src/main.hype:9:5: error: this is behind a `&`, and only a `&mut` changes what i
 src/main.hype:10:23: error: expected `&mut i32`, found `&i32`
     let x: &mut i32 = &b
                       ^^
-src/main.hype:11:20: error: expected `i32`, found `bool`
+src/main.hype:11:19: error: expected `&i32`, found `&bool`
     let z: &i32 = &true
-                   ^^^^
-src/main.hype:12:20: error: expected `i64`, found `i32`
+                  ^^^^^
+src/main.hype:12:19: error: expected `&i64`, found `&i32`
     let v: &i64 = &5_i32
-                   ^^^^^
+                  ^^^^^^
 src/main.hype:13:6: error: this operator does not take `i32`
     *a
      ^

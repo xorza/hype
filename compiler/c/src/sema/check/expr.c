@@ -678,6 +678,8 @@ Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
             return e;
         }
         e = given(c, e, want, expect);
+        Expr *view = viewed(c, e, want);
+        e = view ? view : e;
     }
     if (expect == PLACE && can_unsize(c->arena, want, e->type)) {
         return e;

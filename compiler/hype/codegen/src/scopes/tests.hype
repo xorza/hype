@@ -72,7 +72,7 @@ test "a scope is a block with a variable or a call that stands in the place of o
         rows.push(*at, CodePlace(call: *call, source: *source))
     }
     let calls = [Some(call), None]
-    let scopes = Scopes.of_names(heap, &function, names.as_slice(), &rows, &calls, 40, 32)
+    let scopes = Scopes.of_names(heap, &function, &names, &rows, &calls, 40, 32)
 
     let expected = [
         (above: None, is_call: false, code: (start: 4_usize, end: 40_usize), body_end: 28_usize),

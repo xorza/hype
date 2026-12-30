@@ -115,14 +115,14 @@ impl Composition {
         mut composing: Option<(text: String, caret: Caret)> = None
         with_context(handle, |context| unsafe {
             if what & imm32.GCS_RESULTSTR != 0 {
-                text = Some(narrow(heap, units_of(heap, context, imm32.GCS_RESULTSTR).as_slice()))
+                text = Some(narrow(heap, &units_of(heap, context, imm32.GCS_RESULTSTR)))
             }
             if what & imm32.GCS_COMPSTR != 0 {
                 let units = units_of(heap, context, imm32.GCS_COMPSTR)
                 let looks = bytes_of(heap, context, imm32.GCS_COMPATTR)
                 let cursor = ImmGetCompositionStringW(context, imm32.GCS_CURSORPOS, None, 0)
-                let caret = caret_in(heap, units.as_slice(), looks.as_slice(), cursor)
-                composing = Some((text: narrow(heap, units.as_slice()), caret:))
+                let caret = caret_in(heap, &units, &looks, cursor)
+                composing = Some((text: narrow(heap, &units), caret:))
             }
         })
         if text.move() is Some(text) && !text.is_empty() {

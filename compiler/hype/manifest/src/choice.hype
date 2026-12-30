@@ -91,7 +91,7 @@ impl Choice {
         for (key: _, value: fixed) in &roots.fixed {
             if fixed is .Release(release:, by:) {
                 let origin = release.origin.copy(heap)
-                choice.node(Some(&release.name), origin.move(), by.as_str())?.drop()
+                choice.node(Some(&release.name), origin.move(), by)?.drop()
             }
         }
         choice.fixed = roots.fixed.move()
@@ -210,7 +210,7 @@ impl Choice {
 
     fn wanted_at(self: &Self, node: usize) -> Wanted {
         let Node(origin:, by:, ..) = &self.nodes[node]
-        Wanted(origin:, by: by.as_str())
+        Wanted(origin:, by:)
     }
 
     /// Takes what the package that is [`wanted`](Choice.wanted) states.
@@ -229,7 +229,7 @@ impl Choice {
         // In the order of the names.
         mut latest = Vec<usize>.new(heap)
         for (key: name, value: nodes) in &self.names {
-            match self.latest(name.as_str(), nodes.as_slice())? {
+            match self.latest(name, nodes)? {
                 .Node(node) => latest.push(node),
                 .History(history) => return Ok(Step.History(history)),
             }
@@ -257,9 +257,9 @@ impl Choice {
             mut needs = Vec<Taken>.new(heap)
             for need in &node.needs {
                 needs.push(match need {
-                    .Name(name) => taken(name.as_str()),
+                    .Name(name) => taken(name),
                     .Neighbour(neighbour) => match &self.nodes[*neighbour].name {
-                        Some(name) => taken(name.text.as_str()),
+                        Some(name) => taken(&name.text),
                         // Its manifest has errors.
                         None => Taken.Release(*neighbour),
                     },
@@ -325,16 +325,16 @@ impl Choice {
         let path = fetched.path.as_str()
         match &self.nodes[node].name {
             Some(asked) => if *asked != *name {
-                fail other_name(heap, asked, name, self.nodes[node].by.as_str())
+                fail other_name(heap, asked, name, &self.nodes[node].by)
             },
             // It was reached by a path, from another package of its repository.
             None => {
                 let by = String.from(heap, self.nodes[node].by.as_str())
                 self.nodes[node].name = Some(name.copy(heap))
-                if self.is_fixed(name, origin.at, by.as_str())? {
+                if self.is_fixed(name, origin.at, &by)? {
                     return Ok(())
                 }
-                self.add_candidate(name, node, by.as_str())?
+                self.add_candidate(name, node, &by)?
             },
         }
         if origin.at is .Tag(version) && manifest.version() != Some(version) {
@@ -354,9 +354,9 @@ impl Choice {
                 .Folder(written) => {
                     let from = match dependency.stated_by {
                         .Itself => origin.folder.as_str(),
-                        .Workspace => fetched.workspace.as_str(),
+                        .Workspace => &fetched.workspace,
                     }
-                    let folder = within(heap, from, written.as_str()) else {
+                    let folder = within(heap, from, written) else {
                         fail Conflict.OutsideRepository(
                             path: String.from(heap, written.as_str()),
                             by: String.from(heap, path),

@@ -146,8 +146,8 @@ local fn read_uses(
     for nth in 0..ordered.len() {
         resolver.program.defs.generic_params[hidden.start() + nth] = ordered[nth].param
     }
-    let effects = in_order(resolver, read.as_slice())
-    let known = resolver.program.types.effects.intern(effects.as_slice())
+    let effects = in_order(resolver, &read)
+    let known = resolver.program.types.effects.intern(&effects)
     resolver.program.traits.used_effects.insert(def, Ok(known)).drop()
     mut nth_next = first
     for used in &effects {
@@ -278,10 +278,10 @@ local fn impl_effects(resolver: &mut Resolver) {
         }
         let read = effect_uses.used_effects(resolver, used_effects, UsesOf.Impl, Audience.Module)
         let effects = match read.move() {
-            Ok(read) => in_order(resolver, read.as_slice()),
+            Ok(read) => in_order(resolver, &read),
             Err(_) => continue,
         }
-        let effects = resolver.program.types.effects.intern(effects.as_slice())
+        let effects = resolver.program.types.effects.intern(&effects)
         resolver.program.traits.impl_effects.insert(block, effects).drop()
     }
 }

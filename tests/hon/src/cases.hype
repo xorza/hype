@@ -45,7 +45,7 @@ struct Save {
 }
 
 fn text_of{Fs}(heap: Heap, folder: &Str, name: &Str) -> String {
-    let file = File.open{Fs}(path.join(heap, folder, name).as_str(), OpenMode.Read) catch error {
+    let file = File.open{Fs}(&path.join(heap, folder, name), OpenMode.Read) catch error {
         panic("${name}: ${error}")
     }
     defer file.move().close{Fs}()
@@ -75,21 +75,21 @@ fn is_value<T: Decode + Encode + Eq + Show>(heap: Heap, name: &Str, text: &Str, 
     }
     for layout in &[Layout.OneLine, Layout.Pretty] {
         let written = hon.write(heap, &value, *layout)
-        let back: T = hon.read(heap, written.as_str()) catch error { panic("${written}: ${error}") }
+        let back: T = hon.read(heap, &written) catch error { panic("${written}: ${error}") }
         assert(back == value)
     }
 }
 
 test "each valid file is the value beside it" fn{Fs}(heap: Heap) {
     for name in names(heap, "valid") {
-        let text = text_of(heap, "valid", name.as_str())
+        let text = text_of(heap, "valid", &name)
         let stem = name.as_str().strip_suffix(".hon") else { panic("it ends so") }
         let beside = String.from(heap, "${stem}.json")
-        let expected = text_of(heap, "valid", beside.as_str())
+        let expected = text_of(heap, "valid", &beside)
         if text.as_str().contains("Save(") {
-            is_value<Save>(heap, stem, text.as_str(), expected.as_str())
+            is_value<Save>(heap, stem, &text, &expected)
         } else {
-            is_value<Package>(heap, stem, text.as_str(), expected.as_str())
+            is_value<Package>(heap, stem, &text, &expected)
         }
     }
 }
@@ -112,11 +112,11 @@ fn is_refused<T: Decode>(heap: Heap, name: &Str, text: &Str) {
 
 test "each invalid file is refused where it says" fn{Fs}(heap: Heap) {
     for name in names(heap, "invalid") {
-        let text = text_of(heap, "invalid", name.as_str())
+        let text = text_of(heap, "invalid", &name)
         if text.as_str().contains("Save(") {
-            is_refused<Save>(heap, name.as_str(), text.as_str())
+            is_refused<Save>(heap, &name, &text)
         } else {
-            is_refused<Package>(heap, name.as_str(), text.as_str())
+            is_refused<Package>(heap, &name, &text)
         }
     }
 }

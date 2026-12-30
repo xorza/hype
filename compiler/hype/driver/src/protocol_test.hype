@@ -54,18 +54,13 @@ fn built{Clock, Env, Fs, Metrics, Out, Processes, Threads}(
 ) -> String {
     Fs.remove_all(heap, folder).drop()
     let source = String.from(heap, "${folder}/src")
-    Fs.make_folders(source.as_str()) catch cause { panic("${folder}: ${cause}") }
+    Fs.make_folders(&source) catch cause { panic("${folder}: ${cause}") }
     for (name:, text:) in &[
         (name: "package.hon", text: MANIFEST),
         (name: "src/main.hype", text: PROGRAM),
     ] {
         let path = String.from(heap, "${folder}/${*name}")
-        let written = whole_file.write{Clock, Fs}(
-            heap,
-            path.as_str(),
-            text.as_bytes(),
-            OpenMode.Write,
-        )
+        let written = whole_file.write{Clock, Fs}(heap, &path, text.as_bytes(), OpenMode.Write)
         if written is Err(cause) {
             panic("${path}: ${cause}")
         }
@@ -93,7 +88,7 @@ fn built{Clock, Env, Fs, Metrics, Out, Processes, Threads}(
         heap,
         &session.program,
         tests.entry,
-        output.as_str(),
+        &output,
         Verify.Skip,
         &mut forms,
     ) catch error {
@@ -125,13 +120,11 @@ test "a case is made of the numbers that it is handed" fn{
 ) -> Result<(), IoError> {
     let folder = "build/protocol-tests"
     let executable = built(heap, folder, TestKind.Test)
-    let place = TestPlace(executable: executable.as_str(), folder: ".")
+    let place = TestPlace(executable: &executable, folder: ".")
     let handed = |numbers: &Numbers| {
         let args = ["main: a list", "numbers"]
         let input = numbers.input(heap)
-        let run = Run.start{Processes}(heap, place, &args, input.as_slice()) catch cause {
-            panic("${cause}")
-        }
+        let run = Run.start{Processes}(heap, place, &args, &input) catch cause { panic("${cause}") }
         let outcome = run.move().to_end{Processes}() catch cause { panic("${cause}") }
         assert(outcome.is_passed())
         outcome.output.text(heap)
@@ -146,7 +139,7 @@ test "a case is made of the numbers that it is handed" fn{
     assert(handed(&numbers).as_str() == "list: []\nafter: 0\n")
 
     // The case at 3 of a seed, by its place and by what it is made of.
-    let by_seed = written(heap, executable.as_str(), &["main: a list", "7", "3", "4"])
+    let by_seed = written(heap, &executable, &["main: a list", "7", "3", "4"])
     assert(by_seed.as_str().starts_with("list: ["))
     assert(handed(&Numbers.of_case(heap, 7, 3)) == by_seed)
     assert(handed(&Numbers.of_case(heap, 7, 2)) != by_seed)
@@ -166,16 +159,16 @@ test "a bench tells its name and what a turn of it found" fn{
 ) -> Result<(), IoError> {
     let folder = "build/protocol-benches"
     let executable = built(heap, folder, TestKind.Bench)
-    let names = written(heap, executable.as_str(), &[])
-    let names = told(names.as_str()).collect(heap)
+    let names = written(heap, &executable, &[])
+    let names = told(&names).collect(heap)
     assert(names.as_slice() == &["main: a block", "main: nothing"])
-    let text = written(heap, executable.as_str(), &["main: a block"])
-    let turn = Turn.of_text(text.as_str()) else { panic("${text}") }
+    let text = written(heap, &executable, &["main: a block"])
+    let turn = Turn.of_text(&text) else { panic("${text}") }
     assert(turn.call_ns > 0.0)
     assert(turn.calls > 0)
     // Each call asks the heap for one block.
     assert(turn.allocations == turn.calls)
-    let text = written(heap, executable.as_str(), &["main: nothing"])
-    assert(Turn.of_text(text.as_str()) is None)
+    let text = written(heap, &executable, &["main: nothing"])
+    assert(Turn.of_text(&text) is None)
     Fs.remove_all(heap, folder)
 }

@@ -30,15 +30,13 @@ pub comptime AT: Address = Address(ip: HOME, port: 443)
 pub fn certificate(heap: Heap) -> CertifiedKey {
     let certificate = bytes_of(heap, CERTIFICATE)
     let key = bytes_of(heap, KEY)
-    CertifiedKey.from_der(heap, &[certificate.as_slice()], key.as_slice()) catch why {
-        panic("${why}")
-    }
+    CertifiedKey.from_der(heap, &[&certificate], &key) catch why { panic("${why}") }
 }
 
 /// Those by whose word the certificate is right.
 pub fn its_authorities(heap: Heap) -> Authorities {
     mut authorities = Authorities.new(heap)
-    authorities.add_der(bytes_of(heap, CERTIFICATE).as_slice()) catch why { panic("${why}") }
+    authorities.add_der(&bytes_of(heap, CERTIFICATE)) catch why { panic("${why}") }
     authorities
 }
 

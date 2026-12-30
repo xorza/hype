@@ -22,16 +22,14 @@ fn is_same(a: &Image, b: &Image) -> bool {
 }
 
 fn read_back(heap: Heap, image: &Image, effort: Effort) -> Image {
-    read(heap, write(heap, image, effort).as_slice(), &ReadLimits()) catch error {
-        panic("${error}")
-    }
+    read(heap, &write(heap, image, effort), &ReadLimits()) catch error { panic("${error}") }
 }
 
 /// What is packed, each row with its filter.
 fn raw_of(heap: Heap, image: &Image, effort: Effort) -> Vec<u8> {
     let file = write(heap, image, effort)
     mut at = 8_usize
-    while Chunk.read(file.as_slice(), at) is Ok(chunk) {
+    while Chunk.read(&file, at) is Ok(chunk) {
         if chunk.kind == ChunkKind.Data {
             return Format.Zlib.unpack(heap, chunk.data, 1_000_000) catch _ {
                 panic("it was packed")
@@ -45,7 +43,7 @@ fn raw_of(heap: Heap, image: &Image, effort: Effort) -> Vec<u8> {
 test "every picture of PngSuite is written and read back" fn(heap: Heap) {
     for case in SUITE {
         let file = case.bytes(heap)
-        if read(heap, file.as_slice(), &ReadLimits()) is Ok(image) {
+        if read(heap, &file, &ReadLimits()) is Ok(image) {
             for effort in &EFFORTS {
                 assert(is_same(&read_back(heap, &image, *effort), &image))
             }

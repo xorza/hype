@@ -75,7 +75,7 @@ fn work{Clock, Env, Fs, In, Out, Processes, Terminal, Threads, Usage}(
         _ => false,
     }
     if is_told {
-        tell{Out}(measured.move().told(heap, &files.counts()).as_str())
+        tell{Out}(&measured.move().told(heap, &files.counts()))
     }
     status
 }
@@ -106,12 +106,8 @@ fn command_work{Clock, Env, Fs, In, Metrics, Out, Processes, Terminal, Threads}(
             )
         },
         .Run(asked) => {
-            let args = command.texts(heap, asked.args.as_slice())
-            with_made(
-                heap,
-                true,
-                |made| run(heap, command.folder(&asked.package), args.as_slice(), made),
-            )
+            let args = command.texts(heap, &asked.args)
+            with_made(heap, true, |made| run(heap, command.folder(&asked.package), &args, made))
         },
         .Test(asked) => {
             let only = text(&asked.only)
@@ -146,8 +142,8 @@ fn command_work{Clock, Env, Fs, In, Metrics, Out, Processes, Terminal, Threads}(
             0
         },
         .Update(asked) => {
-            let labels = command.texts(heap, asked.labels.as_slice())
-            let is_written = update(heap, labels.as_slice()) catch error {
+            let labels = command.texts(heap, &asked.labels)
+            let is_written = update(heap, &labels) catch error {
                 return not_read(heap, error.move())
             }
             if is_written {
@@ -158,8 +154,8 @@ fn command_work{Clock, Env, Fs, In, Metrics, Out, Processes, Terminal, Threads}(
         .Cache(asked) => ended(heap, cache(heap, asked.limit, asked.clear)),
         .Lsp => serve(heap),
         .Syntax(asked) => {
-            let files = command.texts(heap, asked.files.as_slice())
-            syntax(heap, files.as_slice())
+            let files = command.texts(heap, &asked.files)
+            syntax(heap, &files)
         },
     }
 }
@@ -243,13 +239,13 @@ fn check{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
                     error
                         .diagnostic(&session.program)
                         .render(session.program.sources.files(), page{Terminal}(), &mut told)
-                    tell{Out}(told.as_str())
+                    tell{Out}(&told)
                     return FAILURE
                 },
             }
         }
     }
-    ended(heap, print_all{Out}(heap, form.as_str()))
+    ended(heap, print_all{Out}(heap, &form))
 }
 
 /// Prints what the manifest of the current folder does not allow the packages that it has now. Where they cannot be read, as
@@ -348,7 +344,7 @@ fn build_package{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     // One that was built before says nothing of what this compiler makes.
     let is_built = verify == Verify.Skip &&
         &output is Ok(output) &&
-        made.program(&packages.keys, 0, output.as_str()) is Some(_)
+        made.program(&packages.keys, 0, output) is Some(_)
     if !is_built || !made.is_right(&packages.keys) {
         // So that a build that takes them is held to this one.
         let bodies = match verify {
@@ -362,7 +358,7 @@ fn build_package{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
             made.keep_right(&packages.keys)
         }
         let entry = packages.session.program.entry(packages.roots[0]) else {
-            let main = path.join(heap, folder.shown.as_str(), "src/main.hype")
+            let main = path.join(heap, &folder.shown, "src/main.hype")
             tell_report{Out, Terminal}(
                 heap,
                 &Report.of_path(heap, main.move(), String.from(heap, "no `fn main`")),
@@ -371,9 +367,7 @@ fn build_package{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
         }
         if !is_built && &output is Ok(output) {
             mut forms = Forms.unshared(heap)
-            packages
-                .write_executable(heap, 0, entry, output.as_str(), verify, &mut forms, made)?
-                .drop()
+            packages.write_executable(heap, 0, entry, output, verify, &mut forms, made)?.drop()
         }
     }
     match output.move() {
@@ -405,7 +399,7 @@ fn run{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     let output = build_package(heap, &mut graph, node, host(), None, Verify.Skip, made) else {
         return FAILURE
     }
-    match executable.run(heap, output.as_str(), args) {
+    match executable.run(heap, &output, args) {
         Ok(status) => status,
         Err(error) => {
             tell_report{Out, Terminal}(heap, &error.move().report(heap))
@@ -432,12 +426,12 @@ fn test{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     }
     match test_run.run{Clock, Out, Processes, Threads}(
         heap,
-        found.packages.as_slice(),
+        &found.packages,
         found.left_out,
         options,
     ) {
         Ok(ran) => {
-            found.keep_passed(heap, ran.has_failed.as_slice(), options, made)
+            found.keep_passed(heap, &ran.has_failed, options, made)
             if ran.is_passed() { 0 } else { FAILURE }
         },
         Err(error) => not_read(heap, error.move()),
@@ -471,7 +465,7 @@ fn bench{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     if found.build(heap, made) is None {
         return FAILURE
     }
-    match bench_run.run{Clock, Out, Processes}(heap, found.packages.as_slice(), older.as_ref()) {
+    match bench_run.run{Clock, Out, Processes}(heap, &found.packages, older.as_ref()) {
         Ok(is_passed) => if is_passed { 0 } else { FAILURE },
         Err(error) => not_read(heap, error.move()),
     }
@@ -486,7 +480,7 @@ fn syntax{Fs, Out, Terminal}(heap: Heap, files: &[&Str]) -> u8 {
         }
         mut out = String.new(heap)
         describe(heap, source.move(), path.ends_with(".hon"), Page(), &mut out)
-        if print_all{Out}(heap, out.as_str()) is Err(error) {
+        if print_all{Out}(heap, &out) is Err(error) {
             return not_read(heap, error.move())
         }
     }

@@ -53,12 +53,12 @@ impl JsonNumber {
 
     /// As it is written.
     export fn as_str(self: &Self) -> &Str {
-        self.text.as_str()
+        &self.text
     }
 
     /// The nearest `f64`: infinite where it is past them all.
     export fn to_f64(self: &Self) -> f64 {
-        f64.parse(self.text.as_str()) catch _ {
+        f64.parse(&self.text) catch _ {
             // It is past them all, as a number of JSON is written by the rules of one here.
             if self.text.as_str().starts_with("-") { -1.0 / 0.0 } else { 1.0 / 0.0 }
         }
@@ -73,7 +73,7 @@ impl Show for JsonNumber {
 
 impl Encode for JsonNumber {
     fn encode<S: Sink>(self: &Self, to: &mut S) {
-        to.digits(self.text.as_str())
+        to.digits(&self.text)
     }
 
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape {
@@ -85,7 +85,7 @@ impl Decode for JsonNumber {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let text = from.digits()?
-        Ok(JsonNumber.parse(from.heap(), text.as_str()) else {
+        Ok(JsonNumber.parse(from.heap(), &text) else {
             fail ReadError.new(from.heap(), ReadErrorKind.Malformed, at)
         })
     }

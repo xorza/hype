@@ -56,7 +56,7 @@ test "an executable is of the format of its target" fn{Threads}(heap: Heap) {
         ) {
             Ok(linked) => {
                 assert(linked.debug_path.as_str() == *debug)
-                assert(linked.executable.as_slice().starts_with(start.as_slice()))
+                assert(linked.executable.as_slice().starts_with(start))
             },
             Err(error) => panic("${error}"),
         }

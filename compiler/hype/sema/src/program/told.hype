@@ -73,7 +73,7 @@ impl Told {
     }
 
     pub fn errors(self: &Self) -> &[SemaError] {
-        self.errors.as_slice()
+        &self.errors
     }
 
     /// How many of the errors are not of a declaration that was read as another part asked for it. By this what is wrong
@@ -88,7 +88,7 @@ impl Told {
     }
 
     pub fn warnings(self: &Self) -> &[Warning] {
-        self.warnings.as_slice()
+        &self.warnings
     }
 
     /// Keeps what asked in turn for a trait not met, the outermost first.
@@ -99,7 +99,7 @@ impl Told {
     }
 
     pub fn chain(self: &Self, chain: Run) -> &[Step] {
-        items_of(self.unmet_chains.as_slice(), chain)
+        items_of(&self.unmet_chains, chain)
     }
 
     /// Keeps the runs of a ring of instances whose frames would hold themselves.
@@ -110,7 +110,7 @@ impl Told {
     }
 
     pub fn ring(self: &Self, ring: Run) -> &[RingStep] {
-        items_of(self.ring_steps.as_slice(), ring)
+        items_of(&self.ring_steps, ring)
     }
 
     /// Keeps the errors told since there were `start` of them as those of `instance`.

@@ -106,7 +106,7 @@ local fn named_sources(
     named.as_mut_slice().sort_by(|a, b| a.source.param().cmp(&b.source.param()))
     let sources = named.iter().map(|each| each.source).collect(resolver.program.heap)
     let nodes = named.iter().map(|each| each.node).collect(resolver.program.heap)
-    let sources = resolver.program.types.result_sources.intern(sources.as_slice())
+    let sources = resolver.program.types.result_sources.intern(&sources)
     Ok(Some(NamedSources(sources:, nodes: nodes.move())))
 }
 
@@ -173,7 +173,7 @@ local fn held_sources(
     let program = &mut *resolver.program
     let NamedSources(sources:, nodes:) = named.move() else {
         let meant = sources_meant(program, types.params, types.ret, types.of)
-        return Ok(program.types.result_sources.intern(meant.as_slice()))
+        return Ok(program.types.result_sources.intern(&meant))
     }
     let fault = fault_of(program, &program.types.result_sources[sources], types) else {
         return Ok(sources)
@@ -211,7 +211,7 @@ local fn reports_several(
     if sure.len() <= 1 {
         return false
     }
-    let sources = program.types.result_sources.intern(sure.as_slice())
+    let sources = program.types.result_sources.intern(&sure)
     let file = resolver.scope.file
     resolver
         .error(SemaError.Borrow(BorrowError.SeveralSources(file:, params:, ret:, sources:)))
@@ -270,7 +270,7 @@ pub fn hold_fn_types(resolver: &mut Resolver, written: Vec<FnTypeWritten>) {
             resolver.program.heap,
             &resolver.program.types.lists[types.params][..params.len()],
         )
-        let written = DeclaredTypes.of_fn(tys.as_slice(), types.ret)
+        let written = DeclaredTypes.of_fn(&tys, types.ret)
         if held_sources(resolver, returned.from, named.move(), written) is Ok(sources) {
             reports_several(resolver, params, types.params, returned, sources).drop()
         }

@@ -13,7 +13,7 @@ export struct TextEdit { export at: Span, export text: String }
 /// keeps for a line there, as its cursor, stays.
 export fn format(heap: Heap, name: &Str, ast: &Ast, text: &Str) -> Option<TextEdit> {
     let formatted = format_tree.format(heap, name, ast, text)
-    difference(heap, text, formatted.as_str())
+    difference(heap, text, &formatted)
 }
 
 /// The lines of `old` that `new` has others for. `None` where they are the same.

@@ -31,7 +31,7 @@ impl NewFile {
         }
         let NewFile(heap:, file:, path:, ..) = file.move()
         file.move().close{Fs}()
-        done.move() catch why { fail ExtractError.of_file(heap, path.as_str(), why) }
+        done.move() catch why { fail ExtractError.of_file(heap, &path, why) }
         Ok(None)
     }
 

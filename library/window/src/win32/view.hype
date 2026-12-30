@@ -334,7 +334,7 @@ unsafe fn take_keys(state: *mut State, id: WindowId, of: Message) -> Option<isiz
                 Some(devices) => devices.current((*state).heap),
                 None => Vec.new((*state).heap),
             }
-            (*state).inbox.focus(id, pads.as_slice())
+            (*state).inbox.focus(id, &pads)
             return Some(0)
         }
         if of.says(user32.WM_KILLFOCUS) {

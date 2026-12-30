@@ -88,7 +88,7 @@ pub fn set_options(program: &mut Program) {
         mut options = Vec<PackageOption>.new(program.heap)
         for one in &stated.rules().set_options {
             if one.name == name {
-                options.push_all(one.options.as_slice())
+                options.push_all(&one.options)
             }
         }
         for option in &options {

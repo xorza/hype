@@ -46,7 +46,7 @@ local fn condition(
             end_above(lowerer, mark, node)
             lowerer.builder.end(Terminator.Goto(fail_), node)
             lowerer.builder.enter(matched)
-            lowerer.scopes.hold(locals.as_slice())
+            lowerer.scopes.hold(&locals)
         },
         _ => {
             let made = lowerer.scopes.mark()

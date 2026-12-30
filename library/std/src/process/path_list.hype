@@ -32,7 +32,7 @@ impl Env for Paths {
 }
 
 fn at(heap: Heap, folder: &String, inner: &Str) -> String {
-    path.join(heap, folder.as_str(), inner)
+    path.join(heap, folder, inner)
 }
 
 test "a program is the first file of the name that may be run" fn{Fs}(
@@ -41,7 +41,7 @@ test "a program is the first file of the name that may be run" fn{Fs}(
     let whole = "build/find-program"
     make_empty(heap, whole)?
     for name in &["folder/tool", "folder/tool.exe", "data", "program"] {
-        Fs.make_folders(path.join(heap, whole, *name).as_str())?
+        Fs.make_folders(&path.join(heap, whole, *name))?
     }
     let modes = [
         (folder: "data", mode: OpenMode.Write),
@@ -50,15 +50,15 @@ test "a program is the first file of the name that may be run" fn{Fs}(
     for (folder:, mode:) in &modes {
         for name in &["tool", "tool.exe"] {
             let folder = path.join(heap, whole, *folder)
-            File.open(path.join(heap, folder.as_str(), *name).as_str(), *mode)?.close()
+            File.open(&path.join(heap, &folder, *name), *mode)?.close()
         }
     }
     let is_windows = target.os == Os.Windows
     let real = Fs.real_path(heap, whole)?
-    assert(Fs.is_program(at(heap, &real, "data/tool").as_str()) == Ok(is_windows))
-    assert(Fs.is_program(at(heap, &real, "program/tool").as_str()) == Ok(true))
-    assert(Fs.is_program(at(heap, &real, "folder/tool").as_str()) == Ok(false))
-    assert(Fs.is_program(at(heap, &real, "none").as_str()) == Err(IoError.NotFound))
+    assert(Fs.is_program(&at(heap, &real, "data/tool")) == Ok(is_windows))
+    assert(Fs.is_program(&at(heap, &real, "program/tool")) == Ok(true))
+    assert(Fs.is_program(&at(heap, &real, "folder/tool")) == Ok(false))
+    assert(Fs.is_program(&at(heap, &real, "none")) == Err(IoError.NotFound))
 
     let part = if is_windows { ";" } else { ":" }
     // The first is not from the root, and the second is not there.

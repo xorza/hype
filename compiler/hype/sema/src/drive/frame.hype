@@ -49,7 +49,7 @@ local fn lay_out_frames(program: &mut Program, part: Part) -> Result<(), Reporte
         waiting.push(made[Id.new(nth)].instance)
     }
     mut errors = FrameErrors.new(heap)
-    if Framer.new(program, part, None, &mut errors).lay_out(waiting.as_slice()) is Ok(_) {
+    if Framer.new(program, part, None, &mut errors).lay_out(&waiting) is Ok(_) {
         return Ok(())
     }
     if part is .Built {
@@ -83,8 +83,7 @@ fn lay_out_again(program: &mut Program, package: PackageId, errors: &mut FrameEr
     program.frames.clear(&program.types, &mut program.layouts)
     let reached = reached_of(program, package)
     // What is wrong is among the errors.
-    let _ = Framer.new(program, Part.Built, Some(&reached), errors)
-        .lay_out(reached.instances.as_slice())
+    let _ = Framer.new(program, Part.Built, Some(&reached), errors).lay_out(&reached.instances)
 }
 
 /// Leaves out the frames of what is there by now, as something in it has an error and none is asked for. The packages that
@@ -202,7 +201,7 @@ impl Framer {
             let at = self.program.location(self.program.instances[going.instance].def, going.node)
             steps.push(RingStep(instance: going.instance, at:))
         }
-        self.errors.add_ring(steps.as_slice())
+        self.errors.add_ring(&steps)
         NoRoom()
     }
 

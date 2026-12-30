@@ -146,11 +146,8 @@ impl Git {
         }
         let revision = String.from(self.heap, commit)
         // Without the sizes, for which `git` would fetch what is large.
-        let listed = self.asked(
-            scratch,
-            &["ls-tree", "-r", "-z", "--full-tree", revision.as_str()],
-        )?
-        let listed = listed_in(self.heap, listed.as_slice())?
+        let listed = self.asked(scratch, &["ls-tree", "-r", "-z", "--full-tree", &revision])?
+        let listed = listed_in(self.heap, &listed)?
         mut files = Vec<ContentFile>.new(self.heap)
         mut start = 0_usize
         while start < listed.len() {
@@ -165,8 +162,8 @@ impl Git {
     /// The commit that a tag which was fetched names.
     fn tagged{Processes}(self: &Self, scratch: &Str, tag: At) -> Result<CommitId, ReleaseError> {
         let revision = String.from(self.heap, "refs/tags/${tag}^{commit}")
-        let given = self.asked(scratch, &["rev-parse", "--verify", "--quiet", revision.as_str()])?
-        let id = Str.from_bytes(given.as_slice()) else ""
+        let given = self.asked(scratch, &["rev-parse", "--verify", "--quiet", &revision])?
+        let id = Str.from_bytes(&given) else ""
         Ok(CommitId.new(id.trim()) else {
             fail ReleaseError.Git(String.from(self.heap, "`git rev-parse` prints no commit"))
         })
@@ -185,10 +182,7 @@ impl Git {
         self.fetch(scratch, repository, &[At.Commit(other), At.Commit(commit)], Extent.History)?
         let other = String.from(self.heap, other)
         let commit = String.from(self.heap, commit)
-        let given = self.run(
-            scratch,
-            &["merge-base", "--is-ancestor", other.as_str(), commit.as_str()],
-        )?
+        let given = self.run(scratch, &["merge-base", "--is-ancestor", &other, &commit])?
         match given.ended {
             .Exited(0) => Ok(true),
             .Exited(1) => Ok(false),
@@ -210,7 +204,7 @@ impl Git {
         self.make(scratch)?
         mut args = self.transport(scratch)?
         args.push_all(&["ls-remote", "--quiet", "--tags", "--refs", repository.as_str()])
-        let output = self.asked(scratch, args.as_slice())?
+        let output = self.asked(scratch, &args)?
         mut versions = Vec<Version>.new(self.heap)
         // `0a1b…\trefs/tags/v1.4.0`, a line for each. A name that is not UTF-8 is no version's.
         mut start = 0_usize
@@ -267,13 +261,13 @@ impl Git {
         }
         args.push(repository.as_str())
         for one in &wanted {
-            args.push(one.as_str())
+            args.push(one)
         }
-        let given = self.run(scratch, args.as_slice())?
+        let given = self.run(scratch, &args)?
         if given.is_well() {
             return Ok(())
         }
-        if !is_refused(heap, given.error.as_str(), commits) {
+        if !is_refused(heap, &given.error, commits) {
             fail ReleaseError.Git(given.error.move())
         }
         // A server may give no commit by its name, and then it is looked for in all there is.
@@ -283,7 +277,7 @@ impl Git {
         }
         args.push(repository.as_str())
         args.push_all(ALL)
-        self.asked(scratch, args.as_slice())?.drop()
+        self.asked(scratch, &args)?.drop()
         Ok(())
     }
 
@@ -301,18 +295,13 @@ impl Git {
             input.append("${file.object}\n")
         }
         let len_max = BYTES_MAX + listed.len() * ABOUT_LEN_MAX
-        let given = self.run_with(
-            scratch,
-            args.as_slice(),
-            input.as_str().as_bytes(),
-            len_max,
-        ) catch error {
+        let given = self.run_with(scratch, &args, input.as_str().as_bytes(), len_max) catch error {
             fail if error is .TooManyNames { ReleaseError.TooLarge } else { error.move() }
         }
         if !given.is_well() {
             fail ReleaseError.Git(given.error.move())
         }
-        push_contents(self.heap, given.output.as_slice(), listed, files)
+        push_contents(self.heap, &given.output, listed, files)
     }
 
     /// What a command prints. One that fails is an error.
@@ -344,7 +333,7 @@ impl Git {
         let heap = self.heap
         let git_dir = String.from(heap, "--git-dir=${scratch}")
         mut all = Vec<&Str>.new(heap)
-        all.push(git_dir.as_str())
+        all.push(&git_dir)
         all.push_all(OPTIONS)
         all.push_all(args)
         mut vars = Vec<Variable>.new(heap)
@@ -364,9 +353,9 @@ impl Git {
             vars.push(Variable(name: "GIT_ALLOW_PROTOCOL", value: Some("https:ssh")))
         }
         let command = Command(
-            program: self.program.as_str(),
-            args: all.as_slice(),
-            vars: vars.as_slice(),
+            program: &self.program,
+            args: &all,
+            vars: &vars,
             streams: Streams.Read(input),
         )
         output_of(heap, &command, len_max)
@@ -388,7 +377,7 @@ fn output_of{Processes}(
     mut error = Vec<u8>.new(heap)
     mut room = Vec.filled(heap, 0x1_0000, 0_u8)
     loop {
-        match child.read{Processes}(room.as_mut_slice(), None) {
+        match child.read{Processes}(&mut room, None) {
             Ok(.Output(count)) => {
                 if count > len_max - output.len() {
                     end(child.move())
@@ -398,7 +387,7 @@ fn output_of{Processes}(
             },
             Ok(.Error(count)) => {
                 error.push_all(&room[..count])
-                error = Vec.from_slice(heap, last_lines(error.as_slice(), ERROR_LEN_MAX))
+                error = Vec.from_slice(heap, last_lines(&error, ERROR_LEN_MAX))
             },
             Ok(.Late) => panic("late with no time given"),
             Ok(.Ended) => break,
@@ -409,7 +398,7 @@ fn output_of{Processes}(
         }
     }
     let ended = child.move().wait{Processes}() catch cause { fail not_run(cause) }
-    Ok(Given(ended:, output: output.move(), error: lossy.shown(heap, error.as_slice())))
+    Ok(Given(ended:, output: output.move(), error: lossy.shown(heap, &error)))
 }
 
 /// The end of `text`, `len_max` bytes at most, from the start of a line where that is among them.
@@ -528,12 +517,7 @@ fn is_set{Env}(name: &Str) -> bool {
 test "a command that prints more than is read of it is ended" fn{Env, Fs, Processes}(heap: Heap) {
     let git = Git.find(heap) catch _ { panic("these tests need `git`") }
     let args = ["--version"]
-    let command = Command(
-        program: git.program.as_str(),
-        args: &args,
-        vars: &[],
-        streams: Streams.Read(&[]),
-    )
+    let command = Command(program: &git.program, args: &args, vars: &[], streams: Streams.Read(&[]))
     let given = output_of(heap, &command, 4096) catch _ { panic("it ends well") }
     assert(given.output.as_slice().starts_with("git version".as_bytes()))
     let len = given.output.len()
@@ -598,10 +582,7 @@ test "the files of a list are those of code whose names every system can have" f
     assert(paths_in(heap, &twice) is Err(.FileName(path)) && path.as_str() == "A.hype")
     mut bytes = Vec.from_slice(heap, "100644 blob 0a\t?.hype\0".as_bytes())
     bytes[15] = 0xff
-    assert(
-        listed_in(heap, bytes.as_slice()) is Err(.NameNotText(shown)) &&
-            shown.as_str() == "\u{fffd}.hype",
-    )
+    assert(listed_in(heap, &bytes) is Err(.NameNotText(shown)) && shown.as_str() == "\u{fffd}.hype")
 }
 
 /// `a.hype` and `b.hype`, whose objects are `0a` and `0b`.
@@ -617,7 +598,7 @@ test "the bytes of files are parted by their sizes" fn(heap: Heap) {
     let listed = two_listed(heap)
     mut files = Vec<ContentFile>.new(heap)
     let output = "0a blob 5\nx\n0b\n\n0b blob 0\n\n"
-    assert(push_contents(heap, output.as_bytes(), listed.as_slice(), &mut files) is Ok(_))
+    assert(push_contents(heap, output.as_bytes(), &listed, &mut files) is Ok(_))
     assert(files.len() == 2)
     assert(files[0].path.as_str() == "a.hype")
     assert(files[0].bytes.as_slice() == "x\n0b\n".as_bytes())
@@ -634,7 +615,7 @@ test "the bytes of files are parted by their sizes" fn(heap: Heap) {
     ] {
         let is_large = *output == "0a blob 67108864\n\n"
         files.clear()
-        match push_contents(heap, output.as_bytes(), listed.as_slice(), &mut files) {
+        match push_contents(heap, output.as_bytes(), &listed, &mut files) {
             Err(.TooLarge) => assert(is_large),
             Err(.GitListing) => assert(!is_large),
             _ => panic("${*output}"),
@@ -669,10 +650,10 @@ test "a commit is refused by an error that names it" fn(heap: Heap) {
         "fatal: remote error: want ",
     ] {
         let error = String.from(heap, "${*refusal}${id}")
-        assert(is_refused(heap, error.as_str(), &commits))
-        assert(!is_refused(heap, error.as_str(), &commits[..1]))
+        assert(is_refused(heap, &error, &commits))
+        assert(!is_refused(heap, &error, &commits[..1]))
         let other = String.from(heap, "${*refusal}1${id.as_bytes().len()}")
-        assert(!is_refused(heap, other.as_str(), &commits))
+        assert(!is_refused(heap, &other, &commits))
     }
     assert(!is_refused(heap, "fatal: Could not resolve host: example.org", &commits))
     assert(!is_refused(heap, "", &commits))

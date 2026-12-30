@@ -17,7 +17,7 @@ pub fn of_program{Fs}(
     target: Target,
 ) -> Result<String, LoadError> {
     let name = executable_name{Fs}(graph, node)?
-    Ok(place(heap, graph.output_folder(node), name.as_str(), target))
+    Ok(place(heap, graph.output_folder(node), &name, target))
 }
 
 /// Where the executable of a package's tests or benches goes, beside that of its program. It has the
@@ -31,14 +31,14 @@ pub fn of_tests(
     target: Target,
 ) -> Option<String> {
     let name = String.from(heap, "${graph.nodes[node].name()?}.${kind.word()}")
-    Some(place(heap, graph.output_folder(node), name.as_str(), target))
+    Some(place(heap, graph.output_folder(node), &name, target))
 }
 
 /// Windows runs no file whose name does not end in `.exe`.
 fn place(heap: Heap, folder: &Str, name: &Str, target: Target) -> String {
-    let folder = join(heap, folder, String.from(heap, "build/${target}").as_str())
+    let folder = join(heap, folder, &String.from(heap, "build/${target}"))
     let ending = if target.os == Os.Windows { ".exe" } else { "" }
-    join(heap, folder.as_str(), String.from(heap, "${name}${ending}").as_str())
+    join(heap, &folder, &String.from(heap, "${name}${ending}"))
 }
 
 test "an executable goes to the folder of its target" fn(heap: Heap) {

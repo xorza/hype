@@ -310,7 +310,7 @@ test "a text has the id of its first time" fn(heap: Heap) {
     mut texts = StrInterner.new(heap)
     for _ in 0_u32..2 {
         for nth in 0_usize..1000 {
-            assert(texts.intern(String.from(heap, "${nth}").as_str()).index() == nth)
+            assert(texts.intern(&String.from(heap, "${nth}")).index() == nth)
         }
     }
     assert(&texts[Id.new(999)] == "999")

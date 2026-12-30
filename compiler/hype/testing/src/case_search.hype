@@ -35,7 +35,7 @@ impl Numbers {
         mut bytes = Vec<u8>.new(heap)
         bytes.reserve((1 + self.of_values.len() + self.of_test.len()) * 8)
         push_word(&mut bytes, u64.from(self.of_values.len()))
-        for list in &[self.of_values.as_slice(), self.of_test.as_slice()] {
+        for list in &[self.of_values.as_slice(), &self.of_test] {
             for word in *list {
                 push_word(&mut bytes, *word)
             }
@@ -45,8 +45,8 @@ impl Numbers {
 
     pub fn copy(self: &Self, heap: Heap) -> Numbers {
         Numbers(
-            of_values: Vec.from_slice(heap, self.of_values.as_slice()),
-            of_test: Vec.from_slice(heap, self.of_test.as_slice()),
+            of_values: Vec.from_slice(heap, &self.of_values),
+            of_test: Vec.from_slice(heap, &self.of_test),
         )
     }
 
@@ -214,7 +214,7 @@ impl CaseSearch {
                 }
                 gap /= 2
             }
-            let found = self.first_word(words.as_slice(), put)? else { return Ok(()) }
+            let found = self.first_word(&words, put)? else { return Ok(()) }
             from = words[found]
             if found == 0 {
                 return Ok(())
@@ -259,7 +259,7 @@ impl CaseSearch {
         if numbers == self.least {
             return
         }
-        let digest = digest(numbers.input(self.heap).as_slice())
+        let digest = digest(&numbers.input(self.heap))
         if !self.passed.contains(&digest) && !batch.digests.contains(&digest) {
             batch.tried.push(numbers.move())
             batch.digests.push(digest)
@@ -274,7 +274,7 @@ impl CaseSearch {
         if tried.is_empty() {
             return Ok(None)
         }
-        let found = match (self.try_all)(tried.as_slice()) {
+        let found = match (self.try_all)(&tried) {
             .Fails(nth) => Some(nth),
             .Passes => None,
             .Stopped(why) => fail why,
@@ -357,7 +357,7 @@ fn least(
 /// The value that the numbers of a case make.
 @when(test)
 fn value<T: Made>(heap: Heap, numbers: &Numbers) -> T {
-    with Random = HandedRandom.new(numbers.of_values.as_slice()) { T.made{Random}(heap) }
+    with Random = HandedRandom.new(&numbers.of_values) { T.made{Random}(heap) }
 }
 
 /// What the search ends at for each of a few seeds, by whose numbers a value breaks the rule.
@@ -424,7 +424,7 @@ impl Sum {
 
 test "a list is the same backwards" fn(heap: Heap) {
     let text = ends(heap, |list: &Vec<u8>| {
-        mut other = Vec.from_slice(heap, list.as_slice())
+        mut other = Vec.from_slice(heap, list)
         other.as_mut_slice().reverse()
         *list != other
     })
@@ -486,7 +486,7 @@ test "a sum with no 0 written as a divisor divides by none" fn(heap: Heap) {
 
 test "a number at a place picked in the list is below 1000" fn(heap: Heap) {
     let place = |list: &Vec<u16>, numbers: &Numbers| {
-        with Random = HandedRandom.new(numbers.of_test.as_slice()) { Random.below(list.len()) }
+        with Random = HandedRandom.new(&numbers.of_test) { Random.below(list.len()) }
     }
     let breaks = |numbers: &Numbers| {
         let list: Vec<u16> = value(heap, numbers)

@@ -45,19 +45,19 @@ test "HKDF gives the keys of RFC 5869, and all that a hash allows" fn(heap: Heap
     let salt = unhex(heap, "000102030405060708090a0b0c")
     let info = unhex(heap, "f0f1f2f3f4f5f6f7f8f9")
     mut key = Array<u8, 32>.filled(0)
-    extract(Digest.new(), secret.as_slice(), salt.as_slice(), &mut key)
+    extract(Digest.new(), &secret, &salt, &mut key)
     assert(
         hex(heap, &key).as_str() ==
             "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5",
     )
     mut out = Array<u8, 42>.filled(0)
-    expand(Digest.new(), &key, info.as_slice(), &mut out)
+    expand(Digest.new(), &key, &info, &mut out)
     assert(
         hex(heap, &out).as_str() ==
             "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865",
     )
 
-    extract(Digest.new(), secret.as_slice(), &[], &mut key)
+    extract(Digest.new(), &secret, &[], &mut key)
     assert(
         hex(heap, &key).as_str() ==
             "19ef24a32c717b167f33a91d6f648bdf96596776afdb6377ac434c1c293ccb04",
@@ -69,6 +69,6 @@ test "HKDF gives the keys of RFC 5869, and all that a hash allows" fn(heap: Heap
     )
 
     mut most = Vec.filled(heap, 255 * 32, 0_u8)
-    expand(Digest.new(), &key, &[], most.as_mut_slice())
+    expand(Digest.new(), &key, &[], &mut most)
     assert(&most[..42] == out.as_slice())
 }

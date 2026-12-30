@@ -97,7 +97,7 @@ impl<T, V: Copy> SparseMap<T, V> {
     }
 
     export fn entries(self: &Self) -> &[Entry<T, V>] {
-        self.entries.as_slice()
+        &self.entries
     }
 }
 

@@ -136,9 +136,9 @@ fn coded(heap: Heap, text: &Str) -> String {
     encode(text.as_bytes(), &mut bytes)
     assert(bytes.len() == length_of(text.as_bytes()))
     mut back = Vec<u8>.new(heap)
-    assert(decode(bytes.as_slice(), &mut back))
+    assert(decode(&bytes, &mut back))
     assert(back.as_slice() == text.as_bytes())
-    String.from(heap, hex.of(bytes.as_slice()))
+    String.from(heap, hex.of(&bytes))
 }
 
 test "a text is coded as RFC 7541 shows it" fn(heap: Heap) {
@@ -168,7 +168,7 @@ test "each byte is coded, and comes back" fn(heap: Heap, text: Vec<u8>) {
     encode(text, &mut bytes)
     assert(bytes.len() == length_of(text))
     mut back = Vec<u8>.new(heap)
-    assert(decode(bytes.as_slice(), &mut back))
+    assert(decode(&bytes, &mut back))
     assert(back.as_slice() == text)
 }
 

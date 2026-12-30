@@ -112,21 +112,11 @@ fn subw(w: u32) -> u32 {
 }
 
 test "a block is encrypted as in FIPS 197, alone and among eight" fn(heap: Heap) {
-    let clear: Array<u8, 16> = array(unhex(heap, "00112233445566778899aabbccddeeff").as_slice())
+    let clear: Array<u8, 16> = array(&unhex(heap, "00112233445566778899aabbccddeeff"))
     let short = unhex(heap, "000102030405060708090a0b0c0d0e0f")
     let long = unhex(heap, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
-    held_to(
-        heap,
-        &Block.from_128(&array(short.as_slice())),
-        &clear,
-        "69c4e0d86a7b0430d8cdb78070b4c55a",
-    )
-    held_to(
-        heap,
-        &Block.from_256(&array(long.as_slice())),
-        &clear,
-        "8ea2b7ca516745bfeafc49904b496089",
-    )
+    held_to(heap, &Block.from_128(&array(&short)), &clear, "69c4e0d86a7b0430d8cdb78070b4c55a")
+    held_to(heap, &Block.from_256(&array(&long)), &clear, "8ea2b7ca516745bfeafc49904b496089")
 }
 
 @when(test)

@@ -126,7 +126,7 @@ impl Running {
                 .Branch(test:, yes:, no:) => if self.holds(test) { yes } else { no },
                 .Return(values) => {
                     self.read(values)
-                    return Ended.Returned(Vec.from_slice(heap, self.given.as_slice()))
+                    return Ended.Returned(Vec.from_slice(heap, &self.given))
                 },
                 .Stop => return Ended.Stopped,
             }
@@ -227,7 +227,7 @@ impl Running {
                     given.push(self.of(*value))
                 }
                 self.calls.push(Called(callee:, args: given.move()))
-                self.shown.push_all(self.now.as_slice())
+                self.shown.push_all(&self.now)
                 Ok(u64.from(nth))
             },
             .MulHigh(lhs:, rhs:) => Ok(self.of(lhs).mul_wide(self.of(rhs)).high),

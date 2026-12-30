@@ -59,11 +59,7 @@ impl Zip {
             let listed = it.files[nth].listed
             let from = u64.from(listed.from)
             let text = text_of(heap, listed.name, from)?
-            let name = if listed.kind is .Folder {
-                without_end(text.as_str())
-            } else {
-                text.as_str()
-            }
+            let name = if listed.kind is .Folder { without_end(&text) } else { &text }
             if it.names.insert(String.from(heap, name), nth) is Some(_) {
                 fail ArchiveError.Malformed(from)
             }
@@ -75,7 +71,7 @@ impl Zip {
                         fail ArchiveError.Malformed(from)
                     }
                     let to = it.read(heap, nth, LINK_MAX)?
-                    EntryKind.Link(text_of(heap, to.as_slice(), from)?)
+                    EntryKind.Link(text_of(heap, &to, from)?)
                 },
             }
             it.entries.push(
@@ -93,7 +89,7 @@ impl Zip {
 
     /// In the order of its directory, and no name twice.
     export fn entries(self: &Self) -> &[Entry] {
-        self.entries.as_slice()
+        &self.entries
     }
 
     /// Which of the entries has this name.
@@ -132,7 +128,7 @@ impl Zip {
             fail ArchiveError.Malformed(u64.from(data))
         }
         mut sum = Crc32.new()
-        sum.add(unpacked.as_slice())
+        sum.add(&unpacked)
         if sum.get() != listed.sum {
             fail ArchiveError.WrongChecksum
         }

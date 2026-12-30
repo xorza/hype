@@ -88,13 +88,13 @@ impl Variables {
             self.scratch.bytes.clear()
             put(placed, pieces, size, &mut self.scratch)
             entries.put_uleb(self.scratch.len())
-            entries.put_bytes(self.scratch.bytes.as_slice())
+            entries.put_bytes(&self.scratch.bytes)
         } else if !self.spans.list.is_empty() {
             written.put_link(List.Places)
             put_list(
                 placed,
-                self.spans.list.as_slice(),
-                self.spans.pieces.as_slice(),
+                &self.spans.list,
+                &self.spans.pieces,
                 size,
                 function.code.start(),
                 &mut self.scratch,

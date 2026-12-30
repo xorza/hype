@@ -63,7 +63,7 @@ impl MadeCodes {
 /// The lengths of a Huffman code, 0 for a symbol that never comes. Of two that are as rare the later one goes first.
 fn lens_of(times: &Array<u64, 256>) -> Array<u16, 257> {
     mut left = Array<u64, 257>.filled(0)
-    (&mut left.as_mut_slice()[..NOBODY]).copy_from(times.as_slice())
+    (&mut left.as_mut_slice()[..NOBODY]).copy_from(times)
     left[NOBODY] = 1
     // The tree that each symbol is in, by its first one.
     mut trees = Array<usize, 257>.filled(0)

@@ -362,7 +362,7 @@ impl Ast {
 
     /// What is wrong with the text, the lexer's findings among them, in no order.
     export fn errors(self: &Self) -> &[SyntaxError] {
-        self.errors.as_slice()
+        &self.errors
     }
 
     /// Appends the tree as indented text, a node a line: its kind, its tokens and tags beside it,

@@ -82,7 +82,7 @@ local fn check_withs(
         return Vec.new(heap)
     }
     let solved = &borrowck.solved
-    let sources = Sources.new(heap, solved.region_count, solved.constraints.as_slice())
+    let sources = Sources.new(heap, solved.region_count, &solved.constraints)
     mut outsides = Vec<Outside>.new(heap)
     mut found = Vec<Asked>.new(heap)
     for ask in &asks {
@@ -423,7 +423,7 @@ fn askers(
         let is_passed = |region: RegionId| {
             !regions.is_of_local(region) || outside.holders.contains(regions.local_of(region))
         }
-        let sources = sources.of(heap, ask.regions.as_slice(), &is_passed)
+        let sources = sources.of(heap, &ask.regions, &is_passed)
         for (region:, of:) in &outside.origins {
             if sources.contains(*region) {
                 found.push(*of)

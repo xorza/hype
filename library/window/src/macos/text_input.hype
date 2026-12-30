@@ -60,8 +60,8 @@ impl KeptArea {
 
     /// What is selected, in units from the start of the text.
     pub fn selected(self: &Self) -> NSRange {
-        let start = units_before(self.text.as_str(), min(self.caret.start, self.caret.end))
-        let end = units_before(self.text.as_str(), max(self.caret.start, self.caret.end))
+        let start = units_before(&self.text, min(self.caret.start, self.caret.end))
+        let end = units_before(&self.text, max(self.caret.start, self.caret.end))
         NSRange(location: start, length: end - start)
     }
 

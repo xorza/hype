@@ -26,10 +26,10 @@ export fn write{Clock, Fs}(
 ) -> Result<FileInfo, IoError> {
     let name = name(path) else { fail IoError.InvalidPath }
     let scratch = make_scratch(heap, parent(path) else "")?
-    let new = join(heap, scratch.as_str(), name)
-    let written = put(new.as_str(), path, bytes, mode)
+    let new = join(heap, &scratch, name)
+    let written = put(&new, path, bytes, mode)
     // What stays is no more than room taken, under a name that no package has.
-    Fs.remove_all(heap, scratch.as_str()).drop()
+    Fs.remove_all(heap, &scratch).drop()
     written.move()
 }
 
@@ -46,11 +46,11 @@ export fn write_together{Clock, Fs}(
     heap: Heap,
     files: &[NewFile],
 ) -> Result<Vec<FileInfo>, Unwritten> {
-    let folder = parent(files[0].path.as_str()) else ""
+    let folder = parent(&files[0].path) else ""
     of(heap, folder, Fs.make_folders(folder))?
-    let scratch = of(heap, files[0].path.as_str(), make_scratch(heap, folder))?
-    let written = put_together(heap, scratch.as_str(), files)
-    Fs.remove_all(heap, scratch.as_str()).drop()
+    let scratch = of(heap, &files[0].path, make_scratch(heap, folder))?
+    let written = put_together(heap, &scratch, files)
+    Fs.remove_all(heap, &scratch).drop()
     written.move()
 }
 
@@ -63,20 +63,20 @@ fn put_together{Fs}(
     for (at: nth, item: file) in files.iter().enumerate() {
         let new = aside(heap, scratch, nth)
         let path = file.path.as_str()
-        of(heap, path, create(new.as_str(), file.bytes.as_slice(), file.mode))?
-        infos.push(of(heap, path, Fs.info(new.as_str()))?)
+        of(heap, path, create(&new, &file.bytes, file.mode))?
+        infos.push(of(heap, path, Fs.info(&new))?)
     }
     for (at: nth, item: file) in files.iter().enumerate() {
         let path = file.path.as_str()
         let folder = parent(path) else ""
         of(heap, folder, Fs.make_folders(folder))?
-        of(heap, path, Fs.rename(aside(heap, scratch, nth).as_str(), path))?
+        of(heap, path, Fs.rename(&aside(heap, scratch, nth), path))?
     }
     Ok(infos.move())
 }
 
 fn aside(heap: Heap, scratch: &Str, nth: usize) -> String {
-    join(heap, scratch, String.from(heap, "${nth}").as_str())
+    join(heap, scratch, &String.from(heap, "${nth}"))
 }
 
 fn of<T>(heap: Heap, path: &Str, done: Result<T, IoError>) -> Result<T, Unwritten> {
@@ -130,8 +130,8 @@ export fn create{Fs}(at: &Str, bytes: &[u8], mode: OpenMode) -> Result<(), IoErr
 /// that of a folder another run just took away, and Windows refuses it while a program has that one open.
 pub fn make_scratch{Clock, Fs}(heap: Heap, folder: &Str) -> Result<String, IoError> {
     for _ in 0..NAMES_MAX {
-        let scratch = join(heap, folder, String.from(heap, "${SCRATCH}${Clock.now().ns}").as_str())
-        match Fs.make_folder(scratch.as_str()) {
+        let scratch = join(heap, folder, &String.from(heap, "${SCRATCH}${Clock.now().ns}"))
+        match Fs.make_folder(&scratch) {
             Ok(_) => return Ok(scratch.move()),
             Err(.AlreadyExists) => { },
             Err(cause) => fail cause,
@@ -149,10 +149,10 @@ pub fn sweep_scratch{Clock, Fs}(heap: Heap, folder: &Str, age_s: i64) {
         if !name.as_str().starts_with(SCRATCH) {
             continue
         }
-        let path = join(heap, folder, name.as_str())
-        let info = Fs.info(path.as_str()) catch _ { continue }
+        let path = join(heap, folder, &name)
+        let info = Fs.info(&path) catch _ { continue }
         if info.kind == FileKind.Folder && !is_recent(info.modified, age_s) {
-            Fs.remove_all(heap, path.as_str()).drop()
+            Fs.remove_all(heap, &path).drop()
         }
     }
 }
@@ -218,9 +218,7 @@ test "files that belong together are written all or none" fn{Clock, Fs}(
         }
         files.move()
     }
-    let infos = write_together(heap, files("a", "in/bc").as_slice()) catch _ {
-        panic("both are written")
-    }
+    let infos = write_together(heap, &files("a", "in/bc")) catch _ { panic("both are written") }
     assert(infos.len() == 2)
     assert(infos[0] == Fs.info("build/whole-together/a")?)
     assert(infos[1] == Fs.info("build/whole-together/in/bc")?)
@@ -228,7 +226,7 @@ test "files that belong together are written all or none" fn{Clock, Fs}(
 
     // The first cannot be moved, so the second is not there, nor is its folder.
     Fs.make_folder("build/whole-together/c")?
-    let failed = write_together(heap, files("c", "far/d").as_slice())
+    let failed = write_together(heap, &files("c", "far/d"))
     match failed.move() {
         Ok(_) => panic("a folder is there"),
         Err(Unwritten(path:, cause:)) => {
@@ -284,8 +282,8 @@ test "a folder that many write to at once has each file whole and nothing else" 
                 break
             }
             let name = String.from(heap, "${nth}")
-            let path = join(heap, folder, name.as_str())
-            let written = write(heap, path.as_str(), name.as_str().as_bytes(), OpenMode.Write)
+            let path = join(heap, folder, &name)
+            let written = write(heap, &path, name.as_str().as_bytes(), OpenMode.Write)
             assert(written is Ok(_))
         }
     })
@@ -293,8 +291,8 @@ test "a folder that many write to at once has each file whole and nothing else" 
     assert(names.len() == 400)
     for name in names.move() {
         let name = name.move()?
-        let path = join(heap, folder, name.as_str())
-        assert(text_of(heap, path.as_str())?.as_str() == name.as_str())
+        let path = join(heap, folder, &name)
+        assert(text_of(heap, &path)?.as_str() == name.as_str())
     }
     Fs.remove_all(heap, folder)
 }

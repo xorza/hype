@@ -14,7 +14,7 @@ fn main{In, Out}(heap: Heap) -> Result<(), IoError> {
     mut output = String.new(heap)
     for line in input.as_str().lines() {
         match answer(heap, &Request.parse(heap, line)) {
-            Some(bytes) => output.append("${hex.of(bytes.as_slice())}"),
+            Some(bytes) => output.append("${hex.of(&bytes)}"),
             None => output.append("error"),
         }
         output.append("\n")

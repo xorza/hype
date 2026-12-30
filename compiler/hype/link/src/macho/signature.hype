@@ -90,7 +90,7 @@ local fn sign{Threads}(heap: Heap, file: &mut File, text_segment_size: usize) {
     file.put_text(SIGNATURE_IDENTIFIER)
 
     let hashes = page_hashes(heap, &file.bytes[..covered])
-    file.put_bytes(hashes.as_slice())
+    file.put_bytes(&hashes)
     assert(file.len() == covered + size)
 }
 
@@ -106,7 +106,7 @@ fn page_hashes{Threads}(heap: Heap, covered: &[u8]) -> Vec<u8> {
         runs.push(PageRun(bytes:, hashes: hashes.move()))
         start = end
     }
-    Threads.each(runs.as_mut_slice(), |run| {
+    Threads.each(&mut runs, |run| {
         mut start = 0_usize
         while start < run.bytes.len() {
             let end = min(run.bytes.len(), start + SIGNATURE_PAGE)
@@ -116,7 +116,7 @@ fn page_hashes{Threads}(heap: Heap, covered: &[u8]) -> Vec<u8> {
     })
     mut hashes = Vec<u8>.new(heap)
     for run in &runs {
-        hashes.push_all(run.hashes.as_slice())
+        hashes.push_all(&run.hashes)
     }
     hashes
 }
@@ -138,11 +138,11 @@ test "the hash of each page is of that page alone, whichever thread made it" fn{
     for page in 0_usize..258 {
         covered.resize(covered.len() + size_of(page), byte_of(page))
     }
-    let hashes = page_hashes(heap, covered.as_slice())
+    let hashes = page_hashes(heap, &covered)
     assert(hashes.len() == 258 * HASH_LEN)
     for page in 0_usize..258 {
         let bytes = Vec.filled(heap, size_of(page), byte_of(page))
-        let hash = digest(bytes.as_slice())
+        let hash = digest(&bytes)
         assert(&hashes[page * HASH_LEN..(page + 1) * HASH_LEN] == &hash)
     }
 }

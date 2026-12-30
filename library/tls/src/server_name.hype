@@ -58,7 +58,7 @@ impl OwnedServerName {
 
     pub fn as_ref(self: &Self) -> ServerName {
         match self {
-            .DnsName(text) => ServerName.DnsName(DnsName(text: text.as_str())),
+            .DnsName(text) => ServerName.DnsName(DnsName(text:)),
             .IpAddress(address) => ServerName.IpAddress(*address),
         }
     }

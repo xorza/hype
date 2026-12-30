@@ -366,7 +366,7 @@ test "the text around a caret is cut to what the protocol takes" fn(heap: Heap) 
     for _ in 0..4_000_usize {
         text.append("a")
     }
-    assert(fitted(text.as_str(), 4_000, 3) == Fitted(len: 4_000, start: 4_000, end: 3))
+    assert(fitted(&text, 4_000, 3) == Fitted(len: 4_000, start: 4_000, end: 3))
     for _ in 0..3_000_usize {
         text.append("é")
     }

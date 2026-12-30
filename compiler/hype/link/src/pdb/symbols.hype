@@ -201,7 +201,7 @@ impl Symbols {
 /// Ends the symbol at `start`, which what follows it was in.
 local fn end_symbol(file: &mut File, start: usize, kind: usize) {
     let end = u32.from(file.len())
-    put_u32_at(file.bytes.as_mut_slice(), start + 8, end)
+    put_u32_at(&mut file.bytes, start + 8, end)
     file.put_u16(2)
     file.put_u16(kind)
 }

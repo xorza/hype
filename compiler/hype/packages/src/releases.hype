@@ -79,7 +79,7 @@ impl Releases {
         let heap = self.heap
         let (cache:, git:) = self.fetching()?
         let versions: Vec<Version> = cache.with_scratch(|scratch| {
-            match git.versions(join(heap, scratch, "git").as_str(), repository) {
+            match git.versions(&join(heap, scratch, "git"), repository) {
                 Ok(versions) => Ok(versions.move()),
                 Err(cause) => fail unusable(heap, by, repository, None, cause.move()),
             }
@@ -104,22 +104,19 @@ impl Releases {
     ) -> Result<(hash: ContentHash, commit: CommitId), LoadError> {
         let heap = self.heap
         let (cache:, git:) = self.fetching()?
-        tell(
-            String.from(heap, "fetching `${Untrusted(text: repository.as_str())}` ${at}\n")
-                .as_str(),
-        )
+        tell(&String.from(heap, "fetching `${Untrusted(text: repository.as_str())}` ${at}\n"))
         let given: (kept: Kept, commit: CommitId) = cache.with_scratch(|scratch| {
             let place = join(heap, scratch, "git")
-            let cause = match git.files(place.as_str(), repository, at) {
+            let cause = match git.files(&place, repository, at) {
                 Ok(CommitFiles(commit:, files:)) => {
-                    let list = ContentList.of(heap, files.as_slice())
+                    let list = ContentList.of(heap, &files)
                     let found = list.hash
                     let stated = stated else found
                     if found == stated {
                         if at is .Tag(_) {
                             cache.keep_commit(scratch, repository, at, found, commit)?
                         }
-                        let folder = cache.keep_files(scratch, &list, files.as_slice())?
+                        let folder = cache.keep_files(scratch, &list, &files)?
                         let kept = Kept(folder: folder.move(), list: list.move())
                         return Ok((kept: kept.move(), commit:))
                     }
@@ -169,7 +166,7 @@ impl Releases {
         let (cache:, git:) = self.fetching()?
         cache.with_scratch(|scratch| {
             let place = join(heap, scratch, "git")
-            match git.holds(place.as_str(), repository, commit, other) {
+            match git.holds(&place, repository, commit, other) {
                 Ok(holds) => {
                     cache.keep_history(scratch, commit, other, holds)?
                     Ok(holds)

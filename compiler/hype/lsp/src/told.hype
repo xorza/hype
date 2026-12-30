@@ -42,7 +42,7 @@ impl Told {
             None => version is None && errors.is_empty(),
         }
         if !is_known {
-            write(heap, name, version, errors.as_slice(), out)
+            write(heap, name, version, &errors, out)
         }
         if version is None && errors.is_empty() {
             self.files.remove(name).drop()
@@ -68,7 +68,7 @@ impl Told {
             }
         }
         for name in &gone {
-            self.take_back(name.as_str(), out)
+            self.take_back(name, out)
         }
     }
 
@@ -85,7 +85,7 @@ impl Told {
 }
 
 pub fn text_of(text: &Option<String>) -> Option<&Str> {
-    Some(text.as_ref()?.as_str())
+    Some(text.as_ref()?)
 }
 
 fn kept(heap: Heap, text: Option<&Str>) -> Option<String> {

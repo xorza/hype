@@ -201,7 +201,7 @@ impl Elaborator {
         self.projection.clear()
         self.projection.push_all(self.mir.projection(of))
         self.projection.push(Projection.Field(field))
-        Place(local: of.local, projection: self.mir.projections.push(self.projection.as_slice()))
+        Place(local: of.local, projection: self.mir.projections.push(&self.projection))
     }
 
     fn flag(self: &Self, path: MovePathId) -> Option<LocalId> {
@@ -312,7 +312,7 @@ impl Elaborator {
                 self.steps_to(steps, path, self.numbers[next.index()], node)
             } else {
                 terminator.renumbered(
-                    self.numbers.as_slice(),
+                    &self.numbers,
                     &self.mir.cases,
                     &mut self.cases,
                     &mut self.case_list,

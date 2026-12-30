@@ -84,7 +84,7 @@ impl Running {
     /// Whether the parameters of the function are held where its caller leaves them.
     fn are_at_the_start(self: &Self) -> Result<(), Fault> {
         let plan = self.plan
-        for held in items_of(plan.held.as_slice(), plan.starts[ENTRY.index()]) {
+        for held in items_of(&plan.held, plan.starts[ENTRY.index()]) {
             if !(self.incoming(held.value) is Some(.Reg(reg)) && reg == held.reg) {
                 fail Fault.WrongStart(held.value)
             }
@@ -118,10 +118,10 @@ impl Running {
             *reg = NOTHING
         }
         let plan = self.plan
-        for held in items_of(plan.held.as_slice(), plan.starts[id.index()]) {
+        for held in items_of(&plan.held, plan.starts[id.index()]) {
             self.set(held.reg, Some(held.value))?
         }
-        for action in items_of(plan.actions.as_slice(), plan.blocks[id.index()]) {
+        for action in items_of(&plan.actions, plan.blocks[id.index()]) {
             self.step(*action)?
         }
         let end = self.function.blocks[id].end
@@ -137,12 +137,12 @@ impl Running {
             .Jump(..) | .Stop => { },
         }
         self.at_end.clear()
-        self.at_end.push_all(self.regs.as_slice())
+        self.at_end.push_all(&self.regs)
         mut nth = 0_usize
         for to in end.targets() {
-            self.regs.as_mut_slice().copy_from(self.at_end.as_slice())
+            self.regs.as_mut_slice().copy_from(&self.at_end)
             self.memory.clear()
-            for action in items_of(plan.actions.as_slice(), plan.way(id, nth)) {
+            for action in items_of(&plan.actions, plan.way(id, nth)) {
                 self.step(*action)?
             }
             self.way(id, to)?
@@ -154,7 +154,7 @@ impl Running {
     /// Whether the registers and the memory hold what a block begins with, once a way there is gone.
     fn way(self: &Self, from: BlockId, to: BlockId) -> Result<(), Fault> {
         let params = self.function.blocks[to].params
-        for held in items_of(self.plan.held.as_slice(), self.plan.starts[to.index()]) {
+        for held in items_of(&self.plan.held, self.plan.starts[to.index()]) {
             let value = self.given_to(from, to, held.value)
             if !self.has(held.reg, value) {
                 fail Fault.WrongWay(from:, to:, value: held.value)
@@ -305,7 +305,7 @@ impl Running {
                 return Some(own[nth])
             }
         }
-        for pass in items_of(self.selected.passes.as_slice(), needs.passed) {
+        for pass in items_of(&self.selected.passes, needs.passed) {
             let is_there = match pass.to {
                 .Reg(reg) => self.has(reg, pass.value),
                 .Stack(offset:, ..) => self.passed.get(&offset) is Some(there) &&

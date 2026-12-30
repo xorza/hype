@@ -56,7 +56,7 @@ impl Trust {
         for cert in found.certs.iter() {
             // "Parse the given DER-encoded certificates and add all that can be parsed in a best-effort fashion", as rustls does:
             // the lists of the systems often include very old or otherwise nonstandard certificates.
-            let _ = authorities.add_der(cert.as_slice())
+            let _ = authorities.add_der(cert)
         }
         if authorities.len() == 0 {
             fail if found.error is Some(error) {
@@ -88,7 +88,7 @@ impl Trust {
             .System(heap:, extra_roots:) => {
                 let certificates = certificates_of(*heap, text)?
                 for certificate in &certificates {
-                    check_extra(certificate.as_slice())?
+                    check_extra(certificate)?
                 }
                 for certificate in certificates.move() {
                     extra_roots.push(certificate.move())
@@ -140,7 +140,7 @@ impl Trust {
             },
             .System(extra_roots:, ..) => system.verify_server_cert(
                 heap,
-                extra_roots.as_slice(),
+                extra_roots,
                 end_entity,
                 intermediates,
                 server_name,
@@ -212,7 +212,7 @@ fn hold(heap: Heap, mut trust: Trust) {
     let verify = |trust: &Trust, end_entity: &[u8], name: &Str, unix_s: i64| {
         let name = some(ServerName.parse(name))
         let time = Time.from_unix(unix_s, 0)
-        trust.verify_server(heap, end_entity, &[of_middle.as_slice()], name, &[1, 2, 3], time)
+        trust.verify_server(heap, end_entity, &[&of_middle], name, &[1, 2, 3], time)
     }
     // 15 June 2025.
     let now = 1_750_000_000_i64
@@ -222,13 +222,13 @@ fn hold(heap: Heap, mut trust: Trust) {
     assert(trust.add_der(&[0x30, 1, 0]) is Err(.Certificate(.BadEncoding)))
     // An authority whose key is no point of its curve is nobody's, and no other suffers for it.
     let broken = with_broken_key(heap, &Party.new(heap, "Broken Root", 4))
-    assert(trust.add_der(broken.as_slice()) is Ok(_))
+    assert(trust.add_der(&broken) is Ok(_))
     assert(verify(&trust, of_server, "example.com", now) is Err(.UnknownIssuer))
-    assert(trust.add_der(trusted.as_slice()) is Ok(_))
+    assert(trust.add_der(&trusted) is Ok(_))
 
     assert(verify(&trust, of_server, "example.com", now) == Ok(()))
     assert(verify(&trust, of_server, "EXAMPLE.com.", now) == Ok(()))
-    assert(verify(&trust, of_client.as_slice(), "example.com", now) is Err(.InvalidPurpose))
+    assert(verify(&trust, &of_client, "example.com", now) is Err(.InvalidPurpose))
     assert(verify(&trust, of_server, "example.org", now) is Err(.NotValidForName))
     assert(verify(&trust, of_server, "192.0.2.1", now) is Err(.NotValidForName))
     // A second after its end, and one before its start.
@@ -243,7 +243,7 @@ test "a server is trusted by the word of who is added" fn(heap: Heap) {
 
 test "a text of certificates is trusted by the system too, or none of it" fn(heap: Heap) {
     let one = Party.new(heap, "one", 1)
-    let text = pem(heap, authority(heap, &one, &one).as_slice())
+    let text = pem(heap, &authority(heap, &one, &one))
     mut trust = Trust(judge: Judge.System(heap:, extra_roots: Vec.new(heap)))
     let count = |trust: &Trust| match &trust.judge {
         .WebPki(_) => 0,
@@ -270,9 +270,9 @@ test "a certificate is for whom it says, or for all where it says nothing" fn(he
     let someone = Party.new(heap, "someone", 2)
     let of_root = authority(heap, &root, &root)
     mut authorities = Authorities.new(heap)
-    assert(authorities.add_der(of_root.as_slice()) is Ok(_))
+    assert(authorities.add_der(&of_root) is Ok(_))
     mut trust = Trust.of(Authorities.new(heap))
-    assert(trust.add_der(of_root.as_slice()) is Ok(_))
+    assert(trust.add_der(&of_root) is Ok(_))
     let san = dns_name(heap, "example.com")
     let name = some(ServerName.parse("example.com"))
     let now = Time.from_unix(1_750_000_000, 0)
@@ -285,7 +285,7 @@ test "a certificate is for whom it says, or for all where it says nothing" fn(he
     ] {
         let extensions = [san.as_slice(), *usage]
         let der = certificate(heap, &someone, &root, Params.new(&extensions))
-        let verified = trust.verify_server(heap, der.as_slice(), &[], name, &[], now)
+        let verified = trust.verify_server(heap, &der, &[], name, &[], now)
         assert(verified == *as_server)
         let chain = CertificateChain.from(heap, [PayloadU24.new(der.move())])
         assert(authorities.verify_client(heap, &chain, now) == *as_client)

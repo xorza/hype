@@ -192,10 +192,10 @@ impl<M: Machine> Writer<M> {
     /// Takes the function that the assembler holds, whose debug info is told, into the lists.
     fn keep(self: &mut Self, job: Job, item: Item, error: Option<CodegenError>) {
         let code = self.asm.code()
-        self.code.push_all(code.bytes.as_slice())
-        self.links.push_all(code.links.as_slice())
-        self.saved.push_all(code.saved.as_slice())
-        self.returns.push_all(code.returns.as_slice())
+        self.code.push_all(&code.bytes)
+        self.links.push_all(&code.links)
+        self.saved.push_all(&code.saved)
+        self.returns.push_all(&code.returns)
         push_symbol(&mut self.symbols, job.program, item)
         let ends = Ends(
             names: self.names.list.len(),
@@ -247,12 +247,12 @@ impl<M: Machine> Writer<M> {
                 frame: &self.frame,
                 spots:,
                 scopes: &self.scopes_of,
-                checks: self.buffers.checks.list.as_slice(),
+                checks: &self.buffers.checks.list,
                 size:,
             ),
         )
         let first = self.spans.len()
-        self.spans.push_all(self.locator.spans.as_slice())
+        self.spans.push_all(&self.locator.spans)
         for NamedSpan(span:, name:) in &self.locator.named {
             self.bases.push(NamedSpan(span: first + *span, name: *name))
         }

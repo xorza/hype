@@ -106,8 +106,8 @@ impl Tickets {
             suite: self.suite,
             age_add: nst.age_add,
             common: ClientSessionCommon(
-                ticket: Vec.from_slice(self.heap, nst.ticket.bytes.as_slice()),
-                secret: self.resumption.derive_ticket_psk(nst.nonce.bytes.as_slice()),
+                ticket: Vec.from_slice(self.heap, &nst.ticket.bytes),
+                secret: self.resumption.derive_ticket_psk(&nst.nonce.bytes),
                 epoch_s: Clock.time().unix_s(),
                 lifetime_secs: nst.lifetime,
                 verified_s: self.verified_s,

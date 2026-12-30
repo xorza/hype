@@ -156,7 +156,7 @@ test "a call reaches 128 MiB each way" {
         (target: place - 0x0800_0000, patched: Some(BL | 0x0200_0000)),
         (target: place - 0x0800_0000 - 4, patched: None),
     ]
-    patches(RelocationKind.Call26, BL, place, cases.as_slice())
+    patches(RelocationKind.Call26, BL, place, &cases)
 }
 
 test "a page address reaches 4 GiB each way" {
@@ -175,7 +175,7 @@ test "a page address reaches 4 GiB each way" {
         (target: 0x1_0000_0000, patched: Some(ADRP | 0x4_0000 << 5)),
         (target: 0xffff_ffff, patched: None),
     ]
-    patches(RelocationKind.AdrPage21, ADRP, 0x2_0000_0abc, cases.as_slice())
+    patches(RelocationKind.AdrPage21, ADRP, 0x2_0000_0abc, &cases)
 }
 
 test "the place in a page always fits" {
@@ -184,7 +184,7 @@ test "the place in a page always fits" {
         (target: 0x41_0001, patched: Some(ADD | 1 << 10)),
         (target: 0xffff_ffff_ffff, patched: Some(ADD | 0xfff << 10)),
     ]
-    patches(RelocationKind.AddLo12, ADD, 0x40_0000, cases.as_slice())
+    patches(RelocationKind.AddLo12, ADD, 0x40_0000, &cases)
 }
 
 test "a distance from the next instruction reaches 2 GiB each way" {
@@ -200,5 +200,5 @@ test "a distance from the next instruction reaches 2 GiB each way" {
         (target: next - 0x8000_0000, patched: Some(0x8000_0000)),
         (target: next - 0x8000_0001, patched: None),
     ]
-    patches(RelocationKind.Rel32, 0, place, cases.as_slice())
+    patches(RelocationKind.Rel32, 0, place, &cases)
 }

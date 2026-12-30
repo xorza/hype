@@ -129,7 +129,7 @@ fn seen(heap: Heap, tls: &TlsStream, text: String) -> Seen {
         peer: if certificates.is_empty() {
             Vec.new(heap)
         } else {
-            Vec.from_slice(heap, certificates[0].as_slice())
+            Vec.from_slice(heap, &certificates[0])
         },
         text: text.move(),
     )
@@ -246,7 +246,7 @@ test "a server shows the certificate of the name that is asked for" fn{Random, T
         mut server = cast.server("one.example", 2)
         let two = Party.new(heap, "two.example", 3)
         let of_two = cast.of_server(&two, "two.example")
-        server.add_certificate(two.certified(heap, &[of_two.as_slice()]))
+        server.add_certificate(two.certified(heap, &[&of_two]))
 
         let (client: seen, ..) = hold(
             meet(heap, &client, &server, "TWO.example"),
@@ -311,9 +311,9 @@ test "a server asks a client who it is" fn{Random, Tasks}(heap: Heap) {
     let required = server(ClientCertificate.Required)
     let nobody = ClientConfig.new(heap, &trust)
     mut known = ClientConfig.new(heap, &trust)
-    known.present_certificate(someone.certified(heap, &[of_someone.as_slice()]))
+    known.present_certificate(someone.certified(heap, &[&of_someone]))
     mut unknown = ClientConfig.new(heap, &trust)
-    unknown.present_certificate(someone.certified(heap, &[by_stranger.as_slice()]))
+    unknown.present_certificate(someone.certified(heap, &[&by_stranger]))
 
     with Clock = NOW {
         for kind in &[HandshakeKind.Full, HandshakeKind.Resumed] {
@@ -340,7 +340,7 @@ test "a server asks a client who it is" fn{Random, Tasks}(heap: Heap) {
     // The first second of 2026, for which the client has a session of an hour before.
     let end_s = 1_767_225_600_i64
     with Clock = At(unix_s: end_s - HOUR_S) {
-        known.present_certificate(someone.certified(heap, &[of_someone.as_slice()]))
+        known.present_certificate(someone.certified(heap, &[&of_someone]))
         hold(meet(heap, &known, &required, "example.com"), HandshakeKind.Full).drop()
     }
     with Clock = At(unix_s: end_s + 1) {
@@ -600,9 +600,7 @@ test "a read that fails waits for no room, and whoever has the turn to write say
                             let since = Clock.now()
                             mut word = [0_u8]
                             Tasks.join(
-                                async || {
-                                    write_until(&tls, *how, bytes.as_slice(), &has_failed).await()
-                                },
+                                async || { write_until(&tls, *how, &bytes, &has_failed).await() },
                                 async || {
                                     let read = tls.read(&mut word).await()
                                     has_failed.store(true)
@@ -694,8 +692,8 @@ test "who writes, and who says that no more comes, waits for its turn" fn{Random
                         Tasks.join(
                             async || {
                                 Tasks.join(
-                                    async || client.write(ones.as_slice()).await(),
-                                    async || client.write(twos.as_slice()).await(),
+                                    async || client.write(&ones).await(),
+                                    async || client.write(&twos).await(),
                                 ).await()
                             },
                             async || client.finish().await(),
@@ -741,7 +739,7 @@ test "what a stopped write sealed goes out before what is written next" fn{Rando
                 let ones = Vec.filled(heap, 4_000_000, 1_u8)
                 let stopped = Tasks.timeout(
                     Duration.from_s(1),
-                    async || client.write(ones.as_slice()).await(),
+                    async || client.write(&ones).await(),
                 ).await()
                 assert(stopped == Err(TlsError.Net(NetError.TimedOut)))
                 let both = Tasks.join(

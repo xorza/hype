@@ -47,7 +47,7 @@ test "an executable loads as many libraries as an import can number" fn(heap: He
     // The system's library is the first, so 239 others fit, and it is no other where an import names it.
     for nth in 0..239_u32 {
         let path = String.from(heap, "/lib/${nth}.dylib")
-        object.add_import("f", path.as_str()).drop()
+        object.add_import("f", &path).drop()
     }
     let last = object.add_import("g", "/lib/238.dylib")
     let system = object.add_import("write", LIB_SYSTEM)

@@ -35,7 +35,7 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Ca
         args
     } else {
         let start = Vec<Arg>.from_slice(program.heap, &program.types.args[args][..count])
-        program.types.args.intern(start.as_slice())
+        program.types.args.intern(&start)
     }
     let goal = TraitRef(def: trait_def, args: trait_args)
     let found = solve(program, goal, NO_BOUNDS)
@@ -67,7 +67,7 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Ca
             Some(written) => {
                 mut all = Vec.from_slice(program.heap, &program.types.args[impl_args])
                 all.push_all(&program.types.args[args][count..])
-                Instance(def: written, args: program.types.args.intern(all.as_slice()))
+                Instance(def: written, args: program.types.args.intern(&all))
             },
             None => Instance(def:, args:),
         }),

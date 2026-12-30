@@ -23,7 +23,7 @@ test "what other programs packed is what it was, whole and in parts" fn(heap: He
         let bytes = bytes.as_slice()
         let whole = unpack(heap, bytes, packed.len) catch _ { panic("${packed.name}") }
         assert(whole.len() == packed.len)
-        assert(adler_of(whole.as_slice()) == packed.sum)
+        assert(adler_of(&whole) == packed.sum)
         for len in &[1_usize, 7, 1_000, 1_000_000] {
             let parts = by_parts(heap, bytes, *len) catch _ { panic("${packed.name} by ${*len}") }
             assert(parts.as_slice() == whole.as_slice())
@@ -59,15 +59,15 @@ fn no_bit_gives_another(heap: Heap, is_long: bool) {
         for bit in 0..bytes.len() * 8 {
             let turned = 1_u8 << u8.from(bit % 8)
             bytes[bit / 8] ^= turned
-            let whole = match unpack(heap, bytes.as_slice(), 1 << 21) {
-                Ok(whole) => Some(adler_of(whole.as_slice())),
+            let whole = match unpack(heap, &bytes, 1 << 21) {
+                Ok(whole) => Some(adler_of(&whole)),
                 Err(_) => None,
             }
-            match by_parts(heap, bytes.as_slice(), 50) {
+            match by_parts(heap, &bytes, 50) {
                 Ok(parts) => {
                     // By how much of the byte before the odds of a literal are chosen, which is one here for a text of few bytes.
                     assert(bit == 29 * 8)
-                    assert(adler_of(parts.as_slice()) == packed.sum)
+                    assert(adler_of(&parts) == packed.sum)
                     assert(whole == Some(packed.sum))
                 },
                 Err(_) => assert(whole is None),
@@ -93,12 +93,12 @@ test "whatever comes in whatever pieces, it is as the whole and an error stays" 
     edits: Vec<u32>,
     sizes: Vec<u16>,
 ) {
-    let bytes = broken(heap, WHOLE, pick, edits.as_slice())
+    let bytes = broken(heap, WHOLE, pick, &edits)
     mut unpacker = Unpacker.new(heap, !0_usize)
     hold(
         heap,
-        bytes.as_slice(),
-        sizes.as_slice(),
+        &bytes,
+        &sizes,
         false,
         |bytes, bytes_max| unpack(heap, bytes, bytes_max),
         |part, given| Ok(taken(unpacker.step(part)?, given)),
@@ -109,14 +109,14 @@ test "each part of the format gives what it is to give" fn(heap: Heap) {
     for (name:, hex: text, gives:) in MADE {
         let bytes = read_hex(heap, *text)
         for whole in &[
-            unpack(heap, bytes.as_slice(), 1 << 20),
-            by_parts(heap, bytes.as_slice(), 1),
-            by_parts(heap, bytes.as_slice(), 1_000),
+            unpack(heap, &bytes, 1 << 20),
+            by_parts(heap, &bytes, 1),
+            by_parts(heap, &bytes, 1_000),
         ] {
             match whole, gives {
                 Ok(whole), Some((len:, sum:)) => {
                     assert(whole.len() == *len)
-                    assert(adler_of(whole.as_slice()) == *sum)
+                    assert(adler_of(whole) == *sum)
                 },
                 Err(_), None => (),
                 _, _ => panic("${*name}"),
@@ -128,15 +128,15 @@ test "each part of the format gives what it is to give" fn(heap: Heap) {
 test "why a file is not unpacked is told" fn(heap: Heap) {
     for text in UNSUPPORTED {
         let bytes = read_hex(heap, *text)
-        assert(unpack(heap, bytes.as_slice(), 1 << 20) is Err(.Unsupported))
+        assert(unpack(heap, &bytes, 1 << 20) is Err(.Unsupported))
     }
     // The first of the bytes of a text, stored as it is, is another one.
     mut bytes = WHOLE[2].bytes(heap)
     bytes[30] ^= 1
-    assert(unpack(heap, bytes.as_slice(), 300) is Err(.WrongChecksum))
+    assert(unpack(heap, &bytes, 300) is Err(.WrongChecksum))
     // No more than its first 6 bytes say that it is a file of `xz`.
     bytes[5] = 1
-    assert(unpack(heap, bytes.as_slice(), 300) is Err(.Malformed(12)))
+    assert(unpack(heap, &bytes, 300) is Err(.Malformed(12)))
 }
 
 test "a window is no larger than the program allows" fn(heap: Heap) {
@@ -151,7 +151,7 @@ test "a window is no larger than the program allows" fn(heap: Heap) {
     ] {
         let head = read_hex(heap, *head)
         mut unpacker = Unpacker.new(heap, 1 << 26)
-        match unpacker.step(head.as_slice()) {
+        match unpacker.step(&head) {
             Ok(step) => {
                 assert(*bytes <= 1 << 26)
                 assert(step.read == head.len())

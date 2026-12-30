@@ -133,7 +133,7 @@ pub fn handle_client_hello{Clock, Random}(
     // -- If TLS1.2 session resumption is offered by a ticket, see if there is a session of it. None is known by an ID alone, as none
     //    is kept here.
     if exts.session_ticket.as_ref() is Some(.Offer(ticket)) &&
-            config.open_session(heap, ticket.bytes.as_slice()) is Some(session) &&
+            config.open_session(heap, &ticket.bytes) is Some(session) &&
             can_resume(suite, &chosen.sni, &session) &&
             config.may_resume(heap, &session) {
         return start_resumption(
@@ -149,7 +149,7 @@ pub fn handle_client_hello{Clock, Random}(
 
     // Now we have chosen a ciphersuite, we can make kx decisions.
     let Chosen(group:, certified:, sni:, signature_schemes:) = chosen.move()
-    let scheme = certified.key.choose_scheme(signature_schemes.as_slice()) else {
+    let scheme = certified.key.choose_scheme(&signature_schemes) else {
         fail common.send_fatal_alert(
             AlertDescription.HandshakeFailure,
             Error.PeerIncompatible(PeerIncompatible.NoSignatureSchemesInCommon),
@@ -325,7 +325,7 @@ fn emit_server_kx{Random}(
         public: PayloadU8.new(kx.pub_key(common.heap)),
     )
     let message = signed_server_kx(common.heap, randoms, &params)
-    let sig = certified.key.sign(common.heap, scheme, message.as_slice()) else {
+    let sig = certified.key.sign(common.heap, scheme, &message) else {
         fail common.send_fatal_alert(AlertDescription.InternalError, Error.SigningFailed)
     }
     let skx = ServerKeyExchange(
@@ -421,14 +421,14 @@ impl ExpectClientKx {
         let ems_seed = if using_ems { Some(transcript.current_hash()) } else { None }
 
         // Complete key agreement, and set up encryption with the resulting premaster secret.
-        let peer = PayloadU8<NonEmpty>.read_bytes(common.heap, client_kx.bytes.as_slice())
+        let peer = PayloadU8<NonEmpty>.read_bytes(common.heap, &client_kx.bytes)
         let peer = peer.move() catch _ {
             fail common.send_fatal_alert(
                 AlertDescription.DecodeError,
                 Error.InvalidMessage(InvalidMessage.MissingKeyExchange),
             )
         }
-        let shared = server_kx.complete(peer.bytes.as_slice()) catch error {
+        let shared = server_kx.complete(&peer.bytes) catch error {
             fail common.send_fatal_alert(AlertDescription.IllegalParameter, error)
         }
         let secrets = ConnectionSecrets.from_key_exchange(&shared, ems_seed, randoms, suite)
@@ -464,11 +464,9 @@ impl ExpectCertificateVerify {
         }
         // They are kept where a certificate is asked for.
         let messages = ending.transcript.take_messages() else { unreachable() }
-        verify_tls12_signature(
-            messages.as_slice(),
-            client_cert[0].bytes.as_slice(),
-            sig,
-        ) catch error { fail common.send_cert_verify_error_alert(error) }
+        verify_tls12_signature(&messages, &client_cert[0].bytes, sig) catch error {
+            fail common.send_cert_verify_error_alert(error)
+        }
         common.peer_certificates = Some(client_cert.move())
         ending.transcript.add(encoded)
         Ok(Tls12State.ExpectCcs(ending.move()))

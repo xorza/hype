@@ -77,12 +77,12 @@ impl Imports {
         table.pad_to(descriptors.size)
 
         // A slot holds what names it until the loader fills it.
-        file.put_bytes(entries.bytes.as_slice())
-        file.put_bytes(entries.bytes.as_slice())
-        file.put_bytes(table.bytes.as_slice())
-        file.put_bytes(library_names.bytes.as_slice())
+        file.put_bytes(&entries.bytes)
+        file.put_bytes(&entries.bytes)
+        file.put_bytes(&table.bytes)
+        file.put_bytes(&library_names.bytes)
         file.pad_to(names_addr - addr)
-        file.put_bytes(names.bytes.as_slice())
+        file.put_bytes(&names.bytes)
         Imports(file: file.move(), descriptors:, slots:, slot_addrs: slot_addrs.move())
     }
 }

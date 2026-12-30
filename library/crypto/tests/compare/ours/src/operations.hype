@@ -33,30 +33,24 @@ pub fn answer(heap: Heap, asked: &Request) -> Option<Vec<u8>> {
         },
         "ecdh" => {
             let curve = ecdh_curve(asked)
-            let private = ecdh.PrivateKey.from_bytes(curve, asked.bytes(1).as_slice())?
-            let public = ecdh.PublicKey.from_bytes(curve, asked.bytes(2).as_slice())?
+            let private = ecdh.PrivateKey.from_bytes(curve, &asked.bytes(1))?
+            let public = ecdh.PublicKey.from_bytes(curve, &asked.bytes(2))?
             Some(copied(heap, private.ecdh(&public)?.as_bytes()))
         },
         "ecdh_public" => {
             let curve = ecdh_curve(asked)
-            let private = ecdh.PrivateKey.from_bytes(curve, asked.bytes(1).as_slice())?
+            let private = ecdh.PrivateKey.from_bytes(curve, &asked.bytes(1))?
             Some(copied(heap, private.public_key().as_bytes()))
         },
         "ed25519_sign" => {
             let key = ed25519.PrivateKey.from_seed(&asked.array(0)?)
             mut answer = copied(heap, key.public_key().as_bytes())
-            answer.push_all(&key.sign(asked.bytes(1).as_slice()))
+            answer.push_all(&key.sign(&asked.bytes(1)))
             Some(answer.move())
         },
         "ed25519_verify" => {
-            let key = ed25519.PublicKey.from_bytes(asked.bytes(0).as_slice())
-            Some(
-                truth(
-                    heap,
-                    key is Some(key) &&
-                        key.verify(asked.bytes(1).as_slice(), asked.bytes(2).as_slice()),
-                ),
-            )
+            let key = ed25519.PublicKey.from_bytes(&asked.bytes(0))
+            Some(truth(heap, key is Some(key) && key.verify(&asked.bytes(1), &asked.bytes(2))))
         },
         "mlkem_key" => {
             let key = mlkem.DecapsulationKey.from_seed(&asked.array(0)?)
@@ -67,7 +61,7 @@ pub fn answer(heap: Heap, asked: &Request) -> Option<Vec<u8>> {
             Some(copied(heap, key.decapsulate(&asked.array(1)?).as_bytes()))
         },
         "mlkem_seal" => {
-            let key = mlkem.EncapsulationKey.from_bytes(asked.bytes(0).as_slice())?
+            let key = mlkem.EncapsulationKey.from_bytes(&asked.bytes(0))?
             let message: Array<u8, 32> = asked.array(1)?
             mut words = Array<u64, 4>.filled(0)
             for (at:, item: byte) in message.iter().enumerate() {
@@ -89,12 +83,10 @@ fn encrypted(asked: &Request, cipher: &dyn Aead) -> Option<Vec<u8>> {
     mut text = asked.bytes(3)
     let beside = asked.bytes(4)
     if asked.operation == "seal" {
-        let tag = cipher.seal(&nonce, text.as_mut_slice(), beside.as_slice())
+        let tag = cipher.seal(&nonce, &mut text, &beside)
         text.push_all(&tag)
     } else {
-        cipher.open(&nonce, text.as_mut_slice(), &asked.array(5)?, beside.as_slice()) catch _ {
-            return None
-        }
+        cipher.open(&nonce, &mut text, &asked.array(5)?, &beside) catch _ { return None }
     }
     Some(text.move())
 }
@@ -122,21 +114,21 @@ fn by_hash<H: Hash>(heap: Heap, new: H, asked: &Request) -> Option<Vec<u8>> {
     match asked.operation {
         "hash" => {
             mut hash = new.move()
-            hash.write(asked.bytes(1).as_slice())
-            hash.sum(out.as_mut_slice())
+            hash.write(&asked.bytes(1))
+            hash.sum(&mut out)
         },
         "hmac" => {
-            mut hmac = Hmac.new(new.move(), asked.bytes(1).as_slice())
-            hmac.write(asked.bytes(2).as_slice())
-            hmac.sum(out.as_mut_slice())
+            mut hmac = Hmac.new(new.move(), &asked.bytes(1))
+            hmac.write(&asked.bytes(2))
+            hmac.sum(&mut out)
         },
         "hkdf" => {
             let key = asked.bytes(1)
             let salt = asked.bytes(2)
             let info = asked.bytes(3)
-            hkdf.extract(new.clone(), key.as_slice(), salt.as_slice(), out.as_mut_slice())
+            hkdf.extract(new.clone(), &key, &salt, &mut out)
             mut made = Vec.filled(heap, asked.number(4), 0_u8)
-            hkdf.expand(new.move(), out.as_slice(), info.as_slice(), made.as_mut_slice())
+            hkdf.expand(new.move(), &out, &info, &mut made)
             return Some(made.move())
         },
         _ => return by_digest(heap, new.move(), asked),
@@ -148,45 +140,37 @@ fn by_hash<H: Hash>(heap: Heap, new: H, asked: &Request) -> Option<Vec<u8>> {
 fn by_digest<H: Hash>(heap: Heap, new: H, asked: &Request) -> Option<Vec<u8>> {
     let digest = |at: usize| {
         mut hash = new.clone()
-        hash.write(asked.bytes(at).as_slice())
+        hash.write(&asked.bytes(at))
         mut digest = Vec.filled(heap, new.size(), 0_u8)
-        hash.sum(digest.as_mut_slice())
+        hash.sum(&mut digest)
         digest
     }
     match asked.operation {
         "ecdsa_sign" => {
-            let key = ecdsa.PrivateKey.from_bytes(ecdsa_curve(asked), asked.bytes(2).as_slice())?
+            let key = ecdsa.PrivateKey.from_bytes(ecdsa_curve(asked), &asked.bytes(2))?
             mut answer = copied(heap, key.public_key().as_bytes())
-            answer.push_all(
-                key.sign_deterministic(hash_name(asked), digest(3).as_slice()).as_slice(),
-            )
+            answer.push_all(key.sign_deterministic(hash_name(asked), &digest(3)).as_slice())
             Some(answer.move())
         },
         "ecdsa_verify" => {
-            let key = ecdsa.PublicKey.from_bytes(ecdsa_curve(asked), asked.bytes(2).as_slice())?
-            Some(truth(heap, key.verify(digest(3).as_slice(), asked.bytes(4).as_slice())))
+            let key = ecdsa.PublicKey.from_bytes(ecdsa_curve(asked), &asked.bytes(2))?
+            Some(truth(heap, key.verify(&digest(3), &asked.bytes(4))))
         },
         "rsa_sign" => {
-            let key = rsa.PrivateKey.from_der(asked.bytes(1).as_slice())?
-            Some(
-                copied(heap, key.sign_pkcs1v15(hash_name(asked), digest(2).as_slice())?.as_slice()),
-            )
+            let key = rsa.PrivateKey.from_der(&asked.bytes(1))?
+            Some(copied(heap, key.sign_pkcs1v15(hash_name(asked), &digest(2))?.as_slice()))
         },
         _ => {
-            let key = rsa.PublicKey.from_der(asked.bytes(1).as_slice())?
+            let key = rsa.PublicKey.from_der(&asked.bytes(1))?
             let digest = digest(2)
             let signature = asked.bytes(3)
             Some(
                 truth(
                     heap,
                     if asked.operation == "rsa_verify" {
-                        key.verify_pkcs1v15(
-                            hash_name(asked),
-                            digest.as_slice(),
-                            signature.as_slice(),
-                        )
+                        key.verify_pkcs1v15(hash_name(asked), &digest, &signature)
                     } else {
-                        key.verify_pss(hash_name(asked), digest.as_slice(), signature.as_slice())
+                        key.verify_pss(hash_name(asked), &digest, &signature)
                     },
                 ),
             )
@@ -234,8 +218,8 @@ fn truth(heap: Heap, is_so: bool) -> Vec<u8> {
 
 fn shaken(heap: Heap, asked: &Request) -> Vec<u8> {
     mut shake = if asked.name(0) == "128" { Shake.new128() } else { Shake.new256() }
-    shake.write(asked.bytes(1).as_slice())
+    shake.write(&asked.bytes(1))
     mut out = Vec.filled(heap, asked.number(2), 0_u8)
-    shake.read(out.as_mut_slice())
+    shake.read(&mut out)
     out
 }

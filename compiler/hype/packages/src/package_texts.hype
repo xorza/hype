@@ -166,10 +166,10 @@ impl Reading {
             }
             let shown = match &folder {
                 // As the cache has them.
-                Some(folder) => join(heap, folder.as_str(), held.path),
+                Some(folder) => join(heap, folder, held.path),
                 None => String.from(heap, "${library.name()}/${held.inner()}"),
             }
-            let text = reader.text(heap, shown.as_str()) else held.text
+            let text = reader.text(heap, &shown) else held.text
             let file = package_files.source(heap, shown.move(), String.from(heap, text))?
             if held.inner() == MANIFEST_FILE {
                 manifest = Some(file.move())
@@ -240,7 +240,7 @@ impl Reading {
             ranks.push(Rank(depth:, name: String.from(heap, package.name(graph)), place:))
         }
         ranks.as_mut_slice().sort_by(|a, b| match b.depth.cmp(&a.depth) {
-            .Equal => a.name.as_str().cmp(b.name.as_str()),
+            .Equal => a.name.as_str().cmp(&b.name),
             other => other,
         })
         mut modules = modules.move().into_iter()
@@ -303,7 +303,7 @@ impl Reading {
             let ModuleFile(path:, names:, ..) = module.move()
             let path = path.as_str()
             let inner = (&path[above.len()..]).strip_prefix('/') else &path[above.len()..]
-            let shown = join(heap, node.folder.shown.as_str(), inner)
+            let shown = join(heap, &node.folder.shown, inner)
             let reader = graph.reader
             let file = match fetched {
                 Some((kept:, ..)) => kept.read(heap, path, shown.move(), reader)?,

@@ -45,15 +45,15 @@ pub fn write(heap: Heap, object: &Object, sections: &[Section]) -> Result<DebugF
         .collect(heap)
     // That of the rules is after those of the sources.
     names.push("hype.natvis".as_bytes())
-    let strings = Strings.new(heap, names.as_slice())
+    let strings = Strings.new(heap, &names)
     let types = Types.new(heap, object)
-    let module = Module.new(heap, object, types.numbers.as_slice(), strings.offsets.as_slice())?
-    let symbols = SymbolStreams.new(heap, object, module.functions.as_slice())
+    let module = Module.new(heap, object, &types.numbers, &strings.offsets)?
+    let symbols = SymbolStreams.new(heap, object, &module.functions)
     let source_count = object.sources.len()
     let program = program_stream(heap, object, &module, &names[..source_count], sections)
     let symbols_len = module.symbols.len()
     mut module_stream = module.symbols.move()
-    module_stream.put_bytes(module.lines.bytes.as_slice())
+    module_stream.put_bytes(&module.lines.bytes)
     // No references to global symbols.
     module_stream.put_u32(0)
     mut streams = Vec<Vec<u8>>.new(heap)
@@ -87,7 +87,7 @@ pub fn write(heap: Heap, object: &Object, sections: &[Section]) -> Result<DebugF
         size += stream.len()
     }
     assert(size - symbols_len <= size_max)
-    let Streams(bytes:, starts:) = msf.write(heap, streams.as_slice())?
+    let Streams(bytes:, starts:) = msf.write(heap, &streams)?
     Ok(DebugFile(bytes: bytes.move(), id_at: starts[1] + ID_AT))
 }
 

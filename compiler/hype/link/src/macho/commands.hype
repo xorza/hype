@@ -151,7 +151,7 @@ impl Commands {
     fn end(self: &mut Self, start: usize) {
         let end = next_multiple(self.file.len(), 8)
         self.file.pad_to(end)
-        put_u32_at(self.file.bytes.as_mut_slice(), start + 4, u32.from(end - start))
+        put_u32_at(&mut self.file.bytes, start + 4, u32.from(end - start))
         self.count += 1
     }
 
@@ -244,7 +244,7 @@ pub fn put_header(file: &mut File, kind: usize, flags: usize, commands: &Command
     file.put_u32(flags)
     file.put_u32(0)
     assert(file.len() == HEADER_LEN)
-    file.put_bytes(commands.file.bytes.as_slice())
+    file.put_bytes(&commands.file.bytes)
 }
 
 impl Symbols {

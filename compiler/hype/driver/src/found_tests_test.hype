@@ -39,8 +39,8 @@ impl Env for ApartEnv {
 
 fn write{Fs}(heap: Heap, name: &Str, text: &Str) -> Result<(), IoError> {
     let path = join(heap, FOLDER, name)
-    Fs.make_folders(parent(path.as_str()) else "")?
-    whole_file.create{Fs}(path.as_str(), text.as_bytes(), OpenMode.Write)
+    Fs.make_folders(parent(&path) else "")?
+    whole_file.create{Fs}(&path, text.as_bytes(), OpenMode.Write)
 }
 
 fn found{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
@@ -76,19 +76,19 @@ test "an executable that goes while another package is checked is built by the n
     mut first = found(heap, &mut made)
     assert(first.build(heap, &mut made) is Some(_))
     let gone = String.from(heap, first.packages[1].executable.as_str())
-    assert(Fs.info(gone.as_str()) is Ok(_))
+    assert(Fs.info(&gone) is Ok(_))
 
     // The tests of `b` are known by now, and are not checked beside those of `a`.
     write(heap, "a/src/main.hype", "test \"two\" { }\n")?
     mut second = found(heap, &mut made)
-    Fs.remove(first.packages[0].executable.as_str())?
-    Fs.remove(gone.as_str())?
+    Fs.remove(&first.packages[0].executable)?
+    Fs.remove(&gone)?
     assert(second.build(heap, &mut made) is Some(_))
-    assert(Fs.info(first.packages[0].executable.as_str()) is Ok(_))
-    assert(Fs.info(gone.as_str()) is Err(_))
+    assert(Fs.info(&first.packages[0].executable) is Ok(_))
+    assert(Fs.info(&gone) is Err(_))
 
     mut third = found(heap, &mut made)
     assert(third.build(heap, &mut made) is Some(_))
-    assert(Fs.info(gone.as_str()) is Ok(_))
+    assert(Fs.info(&gone) is Ok(_))
     Fs.remove_all(heap, FOLDER)
 }

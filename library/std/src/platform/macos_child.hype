@@ -155,7 +155,7 @@ local unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<Ready,
             },
             None => -1_i64,
         }
-        if unsafe { macos.poll(asked.as_mut_slice(), i32.from(ms)) }? {
+        if unsafe { macos.poll(&mut asked, i32.from(ms)) }? {
             return Ok(posix.ready(&asked))
         }
     }
@@ -163,7 +163,7 @@ local unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<Ready,
 
 local unsafe fn is_ready(file: i32) -> Result<bool, IoError> {
     mut asked = [posix.pollfd(file, posix.POLLIN)]
-    while !unsafe { macos.poll(asked.as_mut_slice(), 0) }? { }
+    while !unsafe { macos.poll(&mut asked, 0) }? { }
     Ok(posix.is_said(asked[0]))
 }
 

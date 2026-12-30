@@ -69,7 +69,7 @@ fn is_part_constant(program: &mut Program, hir: &Hir, env: Run, expr: ExprId) ->
 }
 
 fn are_constant(program: &mut Program, hir: &Hir, env: Run, inits: Run) -> bool {
-    for init in items_of(hir.tables.inits.as_slice(), inits) {
+    for init in items_of(&hir.tables.inits, inits) {
         if !is_part_constant(program, hir, env, init.value) {
             return false
         }

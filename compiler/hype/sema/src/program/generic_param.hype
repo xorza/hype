@@ -123,5 +123,5 @@ pub fn own_args(program: &mut Program, owner: DefId) -> Option<ArgsId> {
     for nth in 0..generics.len() {
         args.push(param_arg(program, generics, nth) catch _ { return None })
     }
-    Some(program.types.args.intern(args.as_slice()))
+    Some(program.types.args.intern(&args))
 }

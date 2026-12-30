@@ -127,10 +127,9 @@ impl CompleteClientHelloHandling {
         mut transcript = transcript.move()
         transcript.add(encoded)
 
-        let (pub_key:, secret:) = group.start_and_complete(
-            heap,
-            share.payload.bytes.as_slice(),
-        ) catch error { fail common.send_fatal_alert(illegal, error) }
+        let (pub_key:, secret:) = group.start_and_complete(heap, &share.payload.bytes) catch error {
+            fail common.send_fatal_alert(illegal, error)
+        }
         let key_share = KeyShareEntry(group: group.name(), payload: PayloadU16.new(pub_key.move()))
         let key_schedule = emit_server_hello(
             &mut transcript,
@@ -173,7 +172,7 @@ impl CompleteClientHelloHandling {
                 &mut transcript,
                 common,
                 certified,
-                signature_schemes.as_slice(),
+                &signature_schemes,
             )?
         }
 
@@ -235,7 +234,7 @@ impl CompleteClientHelloHandling {
             ),
         )
         let m = PlainMessage.build_handshake(common.heap, ProtocolVersion.Tls12, &request)
-        transcript.add(m.payload.as_slice())
+        transcript.add(&m.payload)
         common.send_msg(&m)
         common.handshake_kind = Some(HandshakeKind.FullWithHelloRetryRequest)
         emit_fake_ccs(common)
@@ -346,7 +345,7 @@ fn emit_server_hello{Random}(
     )
     let sh = PlainMessage.build_handshake(common.heap, ProtocolVersion.Tls12, &hello)
     common.check_aligned_handshake()?
-    transcript.add(sh.payload.as_slice())
+    transcript.add(&sh.payload)
     common.send_msg(&sh)
 
     // Start key schedule
@@ -413,7 +412,7 @@ fn emit_certificate_and_verify{Random}(
             Error.PeerIncompatible(PeerIncompatible.NoSignatureSchemesInCommon),
         )
     }
-    emit_certificate(common.heap, flight, transcript, certified.cert.as_slice())
+    emit_certificate(common.heap, flight, transcript, &certified.cert)
     let message = construct_server_verify_message(&transcript.current_hash())
     emit_certificate_verify(
         common.heap,
@@ -532,11 +531,9 @@ impl ExpectCertificateVerify {
             _ => fail inappropriate_message(m),
         }
         let message = construct_client_verify_message(&hs.transcript.current_hash())
-        verify_tls13_signature(
-            message.as_slice(),
-            client_cert[0].bytes.as_slice(),
-            sig,
-        ) catch error { fail common.send_cert_verify_error_alert(error) }
+        verify_tls13_signature(message.as_slice(), &client_cert[0].bytes, sig) catch error {
+            fail common.send_cert_verify_error_alert(error)
+        }
         common.peer_certificates = Some(client_cert.move())
         hs.transcript.add(encoded)
         Ok(ServerState.ExpectFinished(ExpectFinished(hs: hs.move())))
@@ -562,7 +559,7 @@ impl ExpectFinished {
         let handshake_hash = transcript.current_hash()
         let before_finished = key_schedule
             .move()
-            .verify_client_finish(&handshake_hash, finished.bytes.as_slice(), common) else {
+            .verify_client_finish(&handshake_hash, &finished.bytes, common) else {
             fail common.send_fatal_alert(AlertDescription.DecryptError, Error.DecryptError)
         }
 
@@ -609,7 +606,7 @@ fn emit_tickets{Clock, Random}(
     for i in 0..TICKETS {
         // Another for each ticket of a connection, which is all that it has to be.
         let nonce = Vec.from(heap, [u8.from(i)])
-        session.master_secret = resumption.derive_ticket_psk(nonce.as_slice())
+        session.master_secret = resumption.derive_ticket_psk(&nonce)
         let ticket = config.seal_session(heap, &session) else { break }
 
         let payload = NewSessionTicketPayloadTls13(

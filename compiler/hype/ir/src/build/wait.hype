@@ -218,7 +218,7 @@ local fn wait(b: &mut Building, frame: &Frame, block: mir.BlockId, of: WaitOf) {
         b.by.classes.push(Class.Word)
     }
     let first = b.out.insts.len()
-    b.out.start_block(b.by.classes.as_slice(), b.origin).drop()
+    b.out.start_block(&b.by.classes, b.origin).drop()
     let target = Target(
         frame: (target.frame is Some(_)).then(|| ValueId.new(first)),
         table: (target.table is Some(_)).then(|| ValueId.new(first + b.by.classes.len() - 1)),

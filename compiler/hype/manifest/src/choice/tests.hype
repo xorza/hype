@@ -78,11 +78,11 @@ fn manifest(heap: Heap, name: &Str, version: &Str, needs: &Str) -> Manifest {
         text.append(", hash: \"h2:${digits(heap, one.hash, 64)}\"), ")
     }
     text.append("))")
-    let ast = Ast.parse_hon(heap, text.as_str())
+    let ast = Ast.parse_hon(heap, &text)
     mut symbols = StrInterner.new(heap)
     mut errors = Vec<ManifestError>.new(heap)
     let standing = Standing.Alone
-    let read = Manifest.read(heap, &ast, text.as_str(), standing, &mut symbols, &mut errors)
+    let read = Manifest.read(heap, &ast, &text, standing, &mut symbols, &mut errors)
     read.move() else { panic("`${text}` is a manifest") }
 }
 
@@ -134,7 +134,7 @@ fn settle(heap: Heap, root: Root, packages: &[Stated]) -> Result<Settled, Confli
         let one = written(folder)
         let stated = manifest(heap, one.name, one.version, "")
         let path = String.from(heap, "../${one.name}")
-        roots.add_folder(&stated, path.as_str(), node, Naming.Dependency)?
+        roots.add_folder(&stated, &path, node, Naming.Dependency)?
         node += 1
     }
     node = 200
@@ -513,7 +513,7 @@ test "a build has so many packages and no more" fn(heap: Heap) {
             let nth = usize.parse(&origin.folder.as_str()[1..]) catch _ { panic("it is a number") }
             let next = String.from(heap, "../p${nth + 1}")
             let needs = if nth + 1 < *count { next.as_str() } else { "" }
-            let stated = manifest(heap, origin.folder.as_str(), "1.0.0", needs)
+            let stated = manifest(heap, &origin.folder, "1.0.0", needs)
             given = choice.give(&fetched(heap, origin, stated.move()))
         }
         assert(given == (if *is_read { Ok(()) } else { Err(Conflict.TooMany) }))

@@ -22,8 +22,8 @@ impl TarWriter {
         let (kind:, link:) = match &entry.kind {
             .File => (kind: Kind.File, link: ""),
             .Folder => (kind: Kind.Folder, link: ""),
-            .Link(to) => (kind: Kind.Link, link: to.as_str()),
-            .SameAs(name) => (kind: Kind.SameAs, link: name.as_str()),
+            .Link(to) => (kind: Kind.Link, link: to),
+            .SameAs(name) => (kind: Kind.SameAs, link: name),
         }
         mut name = String.from(self.heap, entry.name.as_str())
         assert(!name.is_empty())
@@ -38,7 +38,7 @@ impl TarWriter {
             assert(kind is .Folder)
         }
         let size = u64.from(bytes.len())
-        let lines = lines_of(self.heap, name.as_str(), link, size, entry.modified)
+        let lines = lines_of(self.heap, &name, link, size, entry.modified)
         if !lines.is_empty() {
             self.put(
                 Head(
@@ -49,13 +49,13 @@ impl TarWriter {
                     modified_s: 0,
                     is_program: false,
                 ),
-                lines.as_slice(),
+                &lines,
             )
         }
         self.put(
             Head(
                 kind:,
-                name: cut(self.heap, name.as_str()),
+                name: cut(self.heap, &name),
                 link: cut(self.heap, link),
                 size: if size > NUMBER_MAX { 0 } else { size },
                 modified_s: if has_room(entry.modified) { entry.modified.unix_s() } else { 0 },
@@ -91,10 +91,10 @@ pub fn lines_of(heap: Heap, name: &Str, link: &Str, size: u64, modified: Time) -
         write_line(&mut lines, heap, "linkpath", link)
     }
     if size > NUMBER_MAX {
-        write_line(&mut lines, heap, "size", String.from(heap, size).as_str())
+        write_line(&mut lines, heap, "size", &String.from(heap, size))
     }
     if !has_room(modified) || modified.ns() > 0 {
-        write_line(&mut lines, heap, "mtime", seconds(heap, modified).as_str())
+        write_line(&mut lines, heap, "mtime", &seconds(heap, modified))
     }
     lines.move()
 }

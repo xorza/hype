@@ -101,7 +101,7 @@ test "a question that is taken out leaves the others in their order" fn(heap: He
     let two = Json.Text(String.from(heap, "2"))
     assert(queue.cancel(&two) is Some(_))
     assert(queue.cancel(&two) is None)
-    assert(ids(heap, queue.end_of("a").as_slice()).as_str() == "1 4 ")
+    assert(ids(heap, &queue.end_of("a")).as_str() == "1 4 ")
     assert(queue.end_of("a").is_empty())
-    assert(ids(heap, queue.take().as_slice()).as_str() == "3 5 ")
+    assert(ids(heap, &queue.take()).as_str() == "3 5 ")
 }

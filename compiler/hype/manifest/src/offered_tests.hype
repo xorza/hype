@@ -16,9 +16,9 @@ fn names_at(heap: Heap, file: ManifestFile, marked: &Str) -> String {
     }
     let word = Span.new(start, bytes.len())
     mut errors = Vec<SyntaxError>.new(heap)
-    let tokens = Tokens.lex(heap, text.as_str(), &mut errors)
+    let tokens = Tokens.lex(heap, &text, &mut errors)
     mut names = String.new(heap)
-    for one in offered(heap, file, &tokens, text.as_str(), word) {
+    for one in offered(heap, file, &tokens, &text, word) {
         if !names.is_empty() {
             names.append(" ")
         }

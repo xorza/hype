@@ -53,7 +53,7 @@ impl Bench {
         let copy: Buffer<T> = self.buffer(len, Memory.Readback)?
         self.run(|commands| commands.copy_buffer(buffer, 0, &copy, 0, len))?
         mut values = Vec.filled(self.heap, len, empty)
-        copy.read(0, values.as_mut_slice())
+        copy.read(0, &mut values)
         Ok(values.move())
     }
 
@@ -68,7 +68,7 @@ impl Bench {
         let copy: Buffer<T> = self.buffer(len, Memory.Readback)?
         self.run(|commands| commands.read_texture(texture, region, &copy))?
         mut values = Vec.filled(self.heap, len, empty)
-        copy.read(0, values.as_mut_slice())
+        copy.read(0, &mut values)
         Ok(values.move())
     }
 }

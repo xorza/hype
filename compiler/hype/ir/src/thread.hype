@@ -509,17 +509,17 @@ impl Threader {
                 continue
             }
             let copies = &self.copies
-            inst.op = inst.op.by(|value| copy_of(copies.as_slice(), first, value))
+            inst.op = inst.op.by(|value| copy_of(copies, first, value))
             self.copies.push(function.insts.push(inst))
         }
         self.copy_marks(function, first, Run.new(mark, block.marks.end()), block.insts.end()).drop()
         let end = function.insts.len()
         self.values.clear()
         for nth in of {
-            let value = copy_of(self.copies.as_slice(), first, self.read[nth])
+            let value = copy_of(&self.copies, first, self.read[nth])
             self.values.push(value)
         }
-        let args = function.push_list(self.values.as_slice())
+        let args = function.push_list(&self.values)
         function.blocks.push(
             Block(
                 params: NO_RUN,
@@ -547,7 +547,7 @@ impl Threader {
             }
             mark.before = function.insts.len()
             if mark.shown is .Value(value) {
-                mark.shown = Shown.Value(copy_of(self.copies.as_slice(), first, value))
+                mark.shown = Shown.Value(copy_of(&self.copies, first, value))
             }
             function.marks.push(mark)
         }

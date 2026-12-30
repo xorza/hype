@@ -109,7 +109,7 @@ impl ImplIndex {
 
     /// Every impl, by its trait.
     pub fn rows(self: &Self) -> &[(def: DefId, block: ImplId)] {
-        self.rows.as_slice()
+        &self.rows
     }
 
     /// Whether `block` is listed: one with an error is not.

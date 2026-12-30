@@ -292,7 +292,7 @@ fn emit_client_hello_for_retry{Clock}(
             tls13.prepare_resumption(heap, session, Clock.time().unix_s()),
         ),
         Some(.Tls12(session)) if !session.common.ticket.is_empty() => {
-            let ticket = Vec.from_slice(heap, session.common.ticket.as_slice())
+            let ticket = Vec.from_slice(heap, &session.common.ticket)
             exts.session_ticket = Some(ClientSessionTicket.Offer(Payload(bytes: ticket.move())))
         },
         // If we have no ticket, include a request for one.
@@ -339,7 +339,7 @@ fn emit_client_hello_for_retry{Clock}(
         // send dummy CCS immediately prior to second flight
         tls13.emit_fake_ccs(&mut input.sent_tls13_fake_ccs, common)
     }
-    transcript_buffer.add(ch.payload.as_slice())
+    transcript_buffer.add(&ch.payload)
     common.send_msg(&ch)
 
     let next = ExpectServerHello(

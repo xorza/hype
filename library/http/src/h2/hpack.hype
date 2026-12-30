@@ -94,10 +94,10 @@ impl Decoder {
                 }
                 self.value.clear()
                 take_text(&mut bytes, &mut self.value)?
-                count(&mut left, self.name.as_slice(), self.value.as_slice())?
-                take(self.name.as_slice(), self.value.as_slice())
+                count(&mut left, &self.name, &self.value)?
+                take(&self.name, &self.value)
                 if is_kept {
-                    self.table.add(self.name.as_slice(), self.value.as_slice())
+                    self.table.add(&self.name, &self.value)
                 }
             }
             is_first = false
@@ -270,7 +270,7 @@ fn bytes_of(heap: Heap, digits: &Str) -> Vec<u8> {
 @when(test)
 fn decoded(heap: Heap, decoder: &mut Decoder, digits: &Str) -> Option<String> {
     mut lines = Vec<u8>.new(heap)
-    let result = decoder.decode(bytes_of(heap, digits).as_slice(), SIZE_MAX, |name, value| {
+    let result = decoder.decode(&bytes_of(heap, digits), SIZE_MAX, |name, value| {
         lines.push_all(name)
         lines.push_all("=".as_bytes())
         lines.push_all(value)
@@ -279,7 +279,7 @@ fn decoded(heap: Heap, decoder: &mut Decoder, digits: &Str) -> Option<String> {
     if result is .Err(_) {
         return None
     }
-    let text = Str.from_bytes(lines.as_slice()) else { panic("a text") }
+    let text = Str.from_bytes(&lines) else { panic("a text") }
     Some(String.from(heap, text))
 }
 
@@ -428,14 +428,14 @@ test "headers that are longer than they may be are refused, a table's by what th
         (size_max: 35, result: Err(BadHeaders.TooLong), given: 0),
     ] {
         count = 0
-        assert(decoder.decode(twice.as_slice(), *size_max, |_, _| count += 1) == *result)
+        assert(decoder.decode(&twice, *size_max, |_, _| count += 1) == *result)
         assert(count == *given)
     }
     // So does one that names a table's name, and one that names none.
     for digits in &["7e027979", "40027878027979"] {
         let once = bytes_of(heap, *digits)
-        assert(decoder.decode(once.as_slice(), 36, |_, _| ()) == Ok(()))
-        assert(decoder.decode(once.as_slice(), 35, |_, _| ()) == Err(BadHeaders.TooLong))
+        assert(decoder.decode(&once, 36, |_, _| ()) == Ok(()))
+        assert(decoder.decode(&once, 35, |_, _| ()) == Err(BadHeaders.TooLong))
     }
 }
 
@@ -467,7 +467,7 @@ test "the other end is told the least size of the table and the last" fn(heap: H
 test "bytes made by chance are headers or refused" fn(heap: Heap, bytes: Vec<u8>) {
     mut decoder = Decoder.new(heap)
     mut count = 0_usize
-    let _ = decoder.decode(bytes.as_slice(), SIZE_MAX, |_, _| count += 1)
+    let _ = decoder.decode(&bytes, SIZE_MAX, |_, _| count += 1)
     assert(count <= bytes.len())
 }
 
@@ -484,10 +484,10 @@ test "headers come back as they went out" fn(heap: Heap, values: Vec<u32>, sizes
         let value = String.from(heap, "${values[nth] % 7:200}")
         let name = names[usize.wrapping_from(u64.from(values[nth])) % 5]
         let line = String.from(heap, "${name}=${value}")
-        let out = encoded(heap, &mut encoder, line.as_str())
+        let out = encoded(heap, &mut encoder, &line)
         mut count = 0_usize
         assert(
-            decoder.decode(out.as_slice(), SIZE_MAX, |read_name, read_value| {
+            decoder.decode(&out, SIZE_MAX, |read_name, read_value| {
                 assert(read_name == name.as_bytes())
                 assert(read_value == value.as_str().as_bytes())
                 count += 1

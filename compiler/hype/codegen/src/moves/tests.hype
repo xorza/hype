@@ -101,7 +101,7 @@ fn steps_of(heap: Heap, class: Class, moves: &[(to: Goal, from: From)]) -> usize
     for (to:, from:) in moves {
         of_class.push((to: *to, from: *from, class:))
     }
-    steps_of_each(heap, of_class.as_slice())
+    steps_of_each(heap, &of_class)
 }
 
 /// The same of values each of its own class.
@@ -241,7 +241,7 @@ test "a vector goes through no general register" fn(heap: Heap) {
     // While the register of floats keeps the place of a ring, memory goes to memory a word at a time.
     assert(steps_of(heap, Class.V256, &of_memory) == 5)
     assert(steps_of(heap, Class.V256, &made) == 4)
-    for moves in &[ring.as_slice(), of_memory.as_slice(), made.as_slice()] {
+    for moves in &[ring.as_slice(), &of_memory, &made] {
         for action in &steps(*moves) {
             let reg = match *action {
                 .Move(to:, ..) | .Load(to:, ..) | .Remake(to:, ..) => to,
@@ -280,7 +280,7 @@ test "a ring of vectors and one of words leave each other's place alone" fn(heap
             moves.push_all(*part)
         }
         // 3 for the vectors, 4 for the words and 2 for the one word.
-        assert(steps_of_each(heap, moves.as_slice()) == 9)
+        assert(steps_of_each(heap, &moves) == 9)
     }
 }
 

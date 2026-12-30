@@ -110,8 +110,8 @@ impl Head {
         let from = out.len()
         out.resize(from + BLOCK, 0)
         let block = &mut out.as_mut_slice()[from..]
-        put(block, NAME, self.name.as_slice())
-        put(block, LINK, self.link.as_slice())
+        put(block, NAME, &self.name)
+        put(block, LINK, &self.link)
         let mode = match self.kind {
             .More(_) => 0_u64,
             _ => if self.is_program { 0o755 } else { 0o644 },

@@ -42,7 +42,7 @@ comptime TOLD_MAX: usize = 8
 
 impl Search {
     fn unmet(self: &Self, heap: Heap, goal: TraitRef, why: UnmetWhy) -> Unmet {
-        mut chain = Vec.from_slice(heap, self.chain.as_slice())
+        mut chain = Vec.from_slice(heap, &self.chain)
         if why == UnmetWhy.TooDeep || why == UnmetWhy.TooLarge {
             chain.truncate(TOLD_MAX)
         }
@@ -83,7 +83,7 @@ fn kept(heap: Heap, found: &Result<Source, Unmet>) -> Result<Source, Unmet> {
     match found {
         Ok(source) => Ok(*source),
         Err(unmet) => {
-            let chain = Vec.from_slice(heap, unmet.chain.as_slice())
+            let chain = Vec.from_slice(heap, &unmet.chain)
             fail Unmet(goal: unmet.goal, chain: chain.move(), why: unmet.why)
         },
     }
@@ -206,7 +206,7 @@ fn solve_iterator(
     }
     // One of its own, as `search` goes on where this one fails.
     let heap = program.heap
-    let chain = Vec.from_slice(heap, search.chain.as_slice())
+    let chain = Vec.from_slice(heap, &search.chain)
     mut own = Search(env: search.env, chain: chain.move(), held: Set.new(heap))
     match solve_at(program, goal, depth + 1, &mut own) {
         Ok(_) => Some(Ok(Source.Builtin)),
@@ -439,7 +439,7 @@ pub fn overlaps_builtin(program: &mut Program, header: TraitRef, count: usize) -
     // `isize` has every operator an integer has.
     let ty = stated else program.types.intern(TyKind.Int(IntType.Isize))
     let args = Vec.filled(program.heap, program.types.args[header.args].len(), Arg.Ty(ty))
-    let args = program.types.args.intern(args.as_slice())
+    let args = program.types.args.intern(&args)
     let goal = TraitRef(def: header.def, args:)
     has_builtin(program, item, goal) && overlaps(program, header.args, count, args, 0)
 }

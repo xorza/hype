@@ -74,7 +74,7 @@ impl Steps {
         let len = to - from
         let at = self.literal_count
         if to + 16 <= bytes.len() {
-            put(self.literals.as_mut_slice(), at, bytes, from, len)
+            put(&mut self.literals, at, bytes, from, len)
         } else {
             (&mut self.literals.as_mut_slice()[at..at + len]).copy_from(&bytes[from..to])
         }

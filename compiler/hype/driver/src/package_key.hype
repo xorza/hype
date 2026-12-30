@@ -102,7 +102,7 @@ impl Keying {
                 }
             }
         }
-        hash(heap, files.as_slice())
+        hash(heap, &files)
         mut keying = Keying(
             heap:,
             graph:,
@@ -148,7 +148,7 @@ fn hash{Threads}(heap: Heap, files: &[&SourceFile]) {
         parts.push(&waiting[start..end])
         start = end
     }
-    Threads.each(parts.as_mut_slice(), |part| {
+    Threads.each(&mut parts, |part| {
         for file in *part {
             file.digest().drop()
         }
@@ -253,7 +253,7 @@ impl Keying {
             for module in &self.texts.modules[start..start + package.module_count] {
                 writer.put_count(module.path.len())
                 for name in &module.path {
-                    writer.put_text(name.as_str())
+                    writer.put_text(name)
                 }
                 writer.put(module.file.digest())
             }
@@ -262,7 +262,7 @@ impl Keying {
             // A panic names it, in the bodies that are kept and in what is built.
             let release = node.origin.as_ref().map(|origin| origin.at.shown(self.heap))
             writer.put_text(match &release {
-                Some(release) => release.as_str(),
+                Some(release) => release,
                 None => "",
             })
             writer.put_count(node.needs.len())
@@ -283,7 +283,7 @@ impl Keying {
             .collect(self.heap)
         writer.put_count(set.len())
         for option in &set {
-            writer.put_text(option.written.as_str())
+            writer.put_text(&option.written)
         }
     }
 
@@ -339,7 +339,7 @@ impl Keying {
         mut writer = KeyWriter.new(self.heap)
         writer.put_text(of)
         writer.put(&self.build.compiler)
-        writer.put_text(String.from(self.heap, self.build.target).as_str())
+        writer.put_text(&String.from(self.heap, self.build.target))
         writer.put_text(match self.build.tests {
             Some(kind) => kind.word(),
             None => "",
@@ -405,14 +405,14 @@ fn keyed{Clock, Env, Out, Processes, Threads}(
         .collect(heap)
     mut listed = Vec<(path: &Str, text: &Str)>.new(heap)
     for (path:, text:) in &texts {
-        listed.push((path: path.as_str(), text: text.as_str()))
+        listed.push((path:, text:))
     }
-    let files = ListedFs.new(heap, "/", listed.as_slice())
+    let files = ListedFs.new(heap, "/", &listed)
     mut found = Map<String, Key>.new(heap)
     with Fs = &files {
         mut graph = PackageGraph.asked{Fs}(
             heap,
-            join(heap, folder, asked).as_str(),
+            &join(heap, folder, asked),
             Reader.Command,
         ) catch _ { panic("each is read") }
         let texts = PackageTexts.read{Clock, Env, Fs, Out, Processes}(heap, &mut graph) catch _ {

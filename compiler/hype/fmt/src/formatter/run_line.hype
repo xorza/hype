@@ -33,11 +33,11 @@ impl RunLine {
     /// it.
     local fn write(self: &Self, f: &mut Formatter, mut write: &mut fn(&mut Formatter)) {
         if self.is_commented() {
-            push_all(f, self.ops.as_slice())
+            push_all(f, &self.ops)
         } else {
             write(f)
         }
-        push_all(f, self.trailing.as_slice())
+        push_all(f, &self.trailing)
     }
 }
 

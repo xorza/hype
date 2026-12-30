@@ -302,7 +302,7 @@ test "a body that another handler holds up is waited for" fn{Random, Tasks}(heap
             let long = Vec.filled(heap, LONG, 0x78_u8)
             Tasks.join(
                 async || {
-                    let sent = client.send(Method.Post, url, &headers, long.as_slice()).await()
+                    let sent = client.send(Method.Post, url, &headers, &long).await()
                     let answer = sent.move() catch why { panic("${why}") }
                     answer.move().close()
                 },

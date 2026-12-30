@@ -5,13 +5,14 @@ use check.captures.{out_of_capture, push_move}
 use check.closure.{closure_as, closure_given, is_fn_taken}
 use check.expect.{Change, Expect, Reach, Use}
 use check.fallible.unwrapped
-use check.generic_args.{forget_args, forget_ty}
+use check.generic_args.{declared, forget_args, forget_ty}
 use check.infer.InferTable
+use check.overload.{lang_call, lang_function}
 use check.pattern.not_bound
 use check.pending.{Hiding, Pending, PutOff, crosses, discarded, is_known_there}
 use check.place.{Boxed, boxed, changeable, reach, taken_in_guard}
 use check.resolved.resolved
-use check.traits.{hides_other, is_bounded_by}
+use check.traits.{hides_other, impls_that_may_be, is_bounded_by}
 use check.walk.Literal
 use hir.{Borrow, Env, Expr, ExprId}
 use program.def.DefId
@@ -20,17 +21,19 @@ use program.error.check_error.CheckError
 use program.error.place_error.PlaceError
 use program.lang.LangItem
 use program.ty.{
-    ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, TysId,
-    VarKind,
+    Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind,
+    TysId, VarKind,
 }
 use program.types.Types
 use program.used_effect.is_effect
+use resolve.signatures.signature
 use resolve.traits
 use resolve.types.reference
 use source.location.Location
 use syntax.node.{Mutability, NodeId}
 use types.closure.{given_params_through, given_through}
 use types.ownership.{is_copy, is_must_close, is_unsized}
+use types.solve.solve
 use types.vtable.dyn_traits
 use value.ValueId
 
@@ -51,7 +54,13 @@ local fn given(checker: &mut Checker, expr: ExprId, expect: Expect, lend: Borrow
 /// whose place takes what it is given.
 local fn given_to(checker: &mut Checker, expr: ExprId, expect: Expect, lend: Borrow) -> ExprId {
     let (given:, refused:) = offered(checker, expr, expect, lend)
-    let refused = refused else { return held_to(checker, given, expect) }
+    let refused = refused else {
+        let viewed = match expect.ty() {
+            Some(expected) => viewed(checker, given, expected),
+            None => None,
+        }
+        return held_to(checker, viewed else given, expect)
+    }
     let ty = checker.ty(given)
     let is_lent = is_unsized(checker.names.program, ty) ||
         (checker.kind(ty) is .Closure(..) && is_fn_taken(checker, expect))
@@ -416,6 +425,47 @@ local fn adapted(checker: &mut Checker, expr: ExprId, expected: TyId) -> Option<
         return Some(checker.push(Expr.Pointer(expr), expected, at))
     }
     None
+}
+
+/// `expr`, a reference that is given to a place of the type `expected`, as what the `View` of what it refers to
+/// gives, where that is of the type and it is not itself: the call of the trait's function. What that gives is viewed
+/// no further.
+local fn viewed(checker: &mut Checker, expr: ExprId, expected: TyId) -> Option<ExprId> {
+    let found = checker.ty(expr)
+    let expected = resolved(checker, expected)
+    let (mutability:, of:, stated:) = match checker.kind(found), checker.kind(expected) {
+        .Ref(mutability:, pointee: of), .Ref(mutability: taken, pointee: stated) if mutability ==
+                taken => (mutability:, of: resolved(checker, of), stated:),
+        _, _ => return None,
+    }
+    if checker.kind(of) is .Infer(..) || could_be(checker, of, stated) {
+        return None
+    }
+    let (item:, name:) = match mutability {
+        .Shared => (item: LangItem.View, name: "view"),
+        .Mutable => (item: LangItem.ViewMut, name: "view_mut"),
+    }
+    let def = checker.names.program.lang.get(item)?
+    let args = checker.names.program.types.args.intern(&[Arg.Ty(of)])
+    let is_viewed = if checker.names.program.types.facts(of).holds_infer {
+        !impls_that_may_be(checker, def, of).is_empty()
+    } else {
+        let goal = checker.names.program.trait_ref(def, args)
+        let env = checker.names.scope.env
+        solve(checker.names.program, goal, env) is Ok(_)
+    }
+    if !is_viewed {
+        return None
+    }
+    let function = lang_function(checker, item, name)?
+    let given = signature(&mut checker.names, function) catch _ { return None }
+    let given = declared(checker, given.ret, args)
+    // What could never fit states nothing of either.
+    if !could_be(checker, given, expected) {
+        return None
+    }
+    let node = checker.node(expr)
+    Some(lang_call(checker, function, &[Arg.Ty(of)], &[expr], node))
 }
 
 /// What two types hold that are both a `Box`.
@@ -842,7 +892,7 @@ local fn settled_given_params(
         known.push(resolved(checker, param))
     }
     let program = &mut *checker.names.program
-    let params = program.types.lists.intern(known.as_slice())
+    let params = program.types.lists.intern(&known)
     given_params_through(program, params_of, given, params)
 }
 

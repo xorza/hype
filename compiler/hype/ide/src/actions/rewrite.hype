@@ -56,7 +56,7 @@ impl Rewrite {
     }
 
     pub fn text_of(self: &Self, name: NewName) -> &Str {
-        self.names[name.index].as_str()
+        &self.names[name.index]
     }
 
     pub fn put(self: &mut Self, at: Span, text: String) {
@@ -130,7 +130,7 @@ impl Rewrite {
                 "`${name}` is of a package that this one does not depend on",
             )
         }
-        self.bring_in(path.as_str())
+        self.bring_in(&path)
         Ok(())
     }
 
@@ -150,12 +150,12 @@ impl Rewrite {
             let lines = UsedLines.new(heap, name, ast, text, text.len()) else {
                 fail String.from(heap, "the `use` lines are not whole")
             }
-            let TextEdit(at:, text:) = lines.adding(heap, self.used.as_slice())
+            let TextEdit(at:, text:) = lines.adding(heap, &self.used)
             changes.push(Change(file:, at:, text: text.move()))
         }
         // Stable, so what is put at one place stays in the order it was.
         self.edits.as_mut_slice().sort_by(|a, b| a.at.start().cmp(&b.at.start()))
-        let standing = Standing.new(self.program, file, self.edits.as_slice())
+        let standing = Standing.new(self.program, file, &self.edits)
         mut next = 0_usize
         for item in ast.items() {
             let at = ast.span(text, *item)
@@ -185,12 +185,12 @@ impl Rewrite {
             }
             written.append(&text[done..at.end()])
             let written = bared(heap, written.move())
-            let tree = Ast.parse(heap, written.as_str())
+            let tree = Ast.parse(heap, &written)
             if !tree.errors().is_empty() {
                 fail String.from(heap, "what is written would not be read as it is meant")
             }
-            let laid_out = format_tree.format(heap, name, &tree, written.as_str())
-            let laid_out = laid_out.as_str().strip_suffix('\n') else laid_out.as_str()
+            let laid_out = format_tree.format(heap, name, &tree, &written)
+            let laid_out = laid_out.as_str().strip_suffix('\n') else &laid_out
             if difference(heap, &text[at.start()..at.end()], laid_out) is Some(edit) {
                 let edit = edit.move()
                 let at = Span.new(at.start() + edit.at.start(), at.start() + edit.at.end())
@@ -206,8 +206,8 @@ impl Rewrite {
 
 /// `text` with no braces around what is all that an arm does, as an action may leave one expression of several.
 fn bared(heap: Heap, text: String) -> String {
-    let tree = Ast.parse(heap, text.as_str())
-    let span_of = |token: TokenId| tree.tokens().span(text.as_str(), token)
+    let tree = Ast.parse(heap, &text)
+    let span_of = |token: TokenId| tree.tokens().span(&text, token)
     let written = text.as_str()
     // What goes, and what stands there then.
     mut cuts = Vec<(at: Span, by: &Str, kept: Span)>.new(heap)

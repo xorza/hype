@@ -40,7 +40,7 @@ pub fn bounds(resolver: &mut Resolver) {
     for block in resolver.program.defs.impls.ids() {
         mut bounds = Vec<Bound>.new(resolver.program.heap)
         block_bounds(resolver, block, &mut bounds)
-        let run = resolver.program.defs.keep_bounds(bounds.as_slice())
+        let run = resolver.program.defs.keep_bounds(&bounds)
         resolver.program.defs.impl_bounds[block] = run
     }
     for def in resolver.program.defs.ids() {
@@ -116,7 +116,7 @@ fn assume_copied(resolver: &mut Resolver, of: BoundsOf) {
         let trait_ref = resolver.program.trait_ref(copy, args)
         bounds.push(Bound(trait_ref:, stated: NO_STATED, node:))
     }
-    let run = resolver.program.defs.keep_bounds(bounds.as_slice())
+    let run = resolver.program.defs.keep_bounds(&bounds)
     resolver.program.traits.assumed_bounds.insert(of, run).drop()
 }
 
@@ -165,7 +165,7 @@ fn def_bounds(resolver: &mut Resolver, def: DefId) {
     mut bounds = Vec<Bound>.new(resolver.program.heap)
     let scope = Scope.of_def(resolver.program, def)
     resolver.away(scope.move(), |resolver| { read_bounds(resolver, def, &mut bounds) })
-    let run = resolver.program.defs.keep_bounds(bounds.as_slice())
+    let run = resolver.program.defs.keep_bounds(&bounds)
     resolver.program.defs.bounds[def] = run
 }
 
@@ -288,7 +288,7 @@ fn asked_in_bound(
     if items == NO_ITEMS {
         return Ok(StatedBound(trait_ref:, stated: NO_STATED))
     }
-    let tys = resolver.program.types.lists.intern(tys.as_slice())
+    let tys = resolver.program.types.lists.intern(&tys)
     let asked = StatedBound(trait_ref:, stated: Stated(items:, tys:))
     resolver.program.traits.has_stated = true
     resolver.program.traits.stated_written.push(StatedWritten(of:, asked:, at: at.move()))
@@ -325,7 +325,7 @@ fn settle_supertraits(resolver: &mut Resolver) {
     for (def:, bounds:) in in_circle.move() {
         let at = resolver.program.def_location(def)
         resolver.error(SemaError.Trait(TraitError.TraitCycle(at))).drop()
-        cut_supertraits(resolver, def, bounds.as_slice())
+        cut_supertraits(resolver, def, &bounds)
     }
     resolver.program.progress = Progress.Reading(Read.Supertraits)
     // One that builds on a trait with too many has them too: it is told of the innermost, and what is
@@ -351,7 +351,7 @@ fn settle_supertraits(resolver: &mut Resolver) {
                 resolver
                     .error(SemaError.Trait(TraitError.SupertraitsTooMany(def: *def, at:)))
                     .drop()
-                cut_supertraits(resolver, *def, bounds.as_slice())
+                cut_supertraits(resolver, *def, &bounds)
             }
         }
         asked = over.move()
@@ -405,7 +405,7 @@ fn cut_supertraits(resolver: &mut Resolver, def: DefId, cut: &[usize]) {
             left.push(resolver.program.defs.predicates[nth])
         }
     }
-    let run = resolver.program.defs.keep_bounds(left.as_slice())
+    let run = resolver.program.defs.keep_bounds(&left)
     resolver.program.defs.bounds[def] = run
     match param_arg(resolver.program, resolver.program.defs.generics[def], 0) {
         Ok(.Ty(ty)) =>

@@ -18,10 +18,7 @@ export struct Folder {
 impl Folder {
     /// The path of `name` in it, as its file is read, and as that is named.
     export fn file(self: &Self, heap: Heap, name: &Str) -> (at: String, shown: String) {
-        (
-            at: path.join(heap, self.at.as_str(), name),
-            shown: path.join(heap, self.shown.as_str(), name),
-        )
+        (at: path.join(heap, &self.at, name), shown: path.join(heap, &self.shown, name))
     }
 
     export fn copy(self: &Self, heap: Heap) -> Folder {
@@ -53,9 +50,9 @@ impl Folder {
     ) -> Result<Folder, LoadError> {
         let to = path.slashed(heap, to)
         let to = to.as_str()
-        let written = path.join(heap, self.shown.as_str(), to)
-        let real = real_path(heap, self.real.as_str(), to)
-        let real = of_path(heap, written.as_str(), real.move())?
+        let written = path.join(heap, &self.shown, to)
+        let real = real_path(heap, &self.real, to)
+        let real = of_path(heap, &written, real.move())?
         Ok(Folder.shown_as(heap, written.move(), real.move(), reader))
     }
 
@@ -69,7 +66,7 @@ impl Folder {
     ) -> Folder {
         mut written = String.from(heap, self.shown.as_str())
         for _ in 0..up_count {
-            written = path.join(heap, written.as_str(), "..")
+            written = path.join(heap, &written, "..")
         }
         Folder.shown_as(heap, written.move(), String.from(heap, real), reader)
     }
@@ -78,16 +75,16 @@ impl Folder {
     /// is shown can be opened, so by its real path where a link has the others lead elsewhere.
     fn shown_as{Fs}(heap: Heap, written: String, real: String, reader: Reader) -> Folder {
         if !(reader is .Editor(..)) {
-            let short = folded(heap, written.as_str())
-            for shown in &[short.as_str(), written.as_str()] {
+            let short = folded(heap, &written)
+            for shown in &[short.as_str(), &written] {
                 // The current folder is the empty path.
-                let found = Fs.real_path(heap, path.join(heap, ".", *shown).as_str())
+                let found = Fs.real_path(heap, &path.join(heap, ".", *shown))
                 if found == Ok(String.from(heap, real.as_str())) {
                     return Folder.local(heap, *shown, real.move())
                 }
             }
-            let shown = path.slashed(heap, real.as_str())
-            return Folder.local(heap, shown.as_str(), real.move())
+            let shown = path.slashed(heap, &real)
+            return Folder.local(heap, &shown, real.move())
         }
         Folder.of_real(heap, real.move())
     }
@@ -99,7 +96,7 @@ impl Folder {
 
     /// The folder of a real path, which is shown by it too.
     export fn of_real(heap: Heap, real: String) -> Folder {
-        Folder.local(heap, String.from(heap, real.as_str()).as_str(), real.move())
+        Folder.local(heap, &String.from(heap, real.as_str()), real.move())
     }
 
     fn local(heap: Heap, shown: &Str, real: String) -> Folder {
@@ -135,18 +132,18 @@ fn real_path{Fs}(heap: Heap, folder: &Str, written: &Str) -> Result<String, IoEr
     mut is_real = root.is_empty()
     for name in &names {
         if *name != ".." {
-            at = path.join(heap, at.as_str(), *name)
+            at = path.join(heap, &at, *name)
             is_real = false
             continue
         }
         if !is_real {
-            at = Fs.real_path(heap, at.as_str())?
+            at = Fs.real_path(heap, &at)?
         }
         // Above the root is the root.
-        at = String.from(heap, path.parent(at.as_str()) else at.as_str())
+        at = String.from(heap, path.parent(&at) else &at)
         is_real = true
     }
-    if is_real { Ok(at.move()) } else { Fs.real_path(heap, at.as_str()) }
+    if is_real { Ok(at.move()) } else { Fs.real_path(heap, &at) }
 }
 
 /// A path without its `.` parts, nor a name and the `..` after it.
@@ -162,7 +159,7 @@ pub fn folded(heap: Heap, whole: &Str) -> String {
     }
     mut short = String.from(heap, root)
     for name in &kept {
-        short = path.join(heap, short.as_str(), *name)
+        short = path.join(heap, &short, *name)
     }
     short
 }

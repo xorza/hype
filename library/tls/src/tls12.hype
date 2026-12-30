@@ -304,7 +304,7 @@ test "what one side seals the other opens, and not that side itself" fn(heap: He
             secrets.encrypter(*side).encrypt(data, version, &[1, 2], 0, &mut record)
             let opens = |opener: Side| {
                 mut copy = Vec.from_slice(heap, &record[HEADER_SIZE..])
-                secrets.decrypter(opener).decrypt(data, version, copy.as_mut_slice(), 0) is Ok(_)
+                secrets.decrypter(opener).decrypt(data, version, &mut copy, 0) is Ok(_)
             }
             assert(opens(side.peer()))
             assert(!opens(*side))

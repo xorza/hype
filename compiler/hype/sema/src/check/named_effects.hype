@@ -89,7 +89,7 @@ local fn hold_to_named(
         }
     }
     if !unnamed.is_empty() {
-        let effects = checker.names.program.types.effects.intern(unnamed.as_slice())
+        let effects = checker.names.program.types.effects.intern(&unnamed)
         let at = checker.names.at(node)
         // A call has one callee.
         let error = EffectError.EffectUnnamed(effects:, callee: asked[0].callee, at:)

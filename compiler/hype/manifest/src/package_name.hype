@@ -69,7 +69,7 @@ test "a name is an owner and a package" fn(heap: Heap) {
         (text: "a.b", package: "b"),
         (text: "console.com10", package: "com10"),
         (text: "m0_na.game_2d", package: "game_2d"),
-        (text: whole.as_str(), package: longest),
+        (text: &whole, package: longest),
     ]
     for (text:, package:) in &names {
         let name = PackageName.new(heap, *text) else { panic("${*text} is a name") }
@@ -79,7 +79,7 @@ test "a name is an owner and a package" fn(heap: Heap) {
     let long_package = String.from(heap, "mona.${longest}a")
     let wrong = [
         long_owner.as_str(),
-        long_package.as_str(),
+        &long_package,
         // Nothing, one part, three, and a part that is empty.
         "",
         "game",

@@ -57,10 +57,10 @@ impl Unwind {
             let code = &object.code[function.code.start()..]
             assert(function.caller == Caller.OfRecord)
             assert(code.starts_with(&PROLOGUE))
-            let saved = items_of(object.saved.as_slice(), function.saved)
+            let saved = items_of(&object.saved, function.saved)
             let new = record(heap, saved)
             let bytes = new.bytes.as_slice()
-            let same = runs.iter().find(|run| items_of(records.bytes.as_slice(), **run) == bytes)
+            let same = runs.iter().find(|run| items_of(&records.bytes, **run) == bytes)
             if same is Some(run) {
                 places.push(run.start())
                 continue
@@ -118,7 +118,7 @@ fn record(heap: Heap, saved: &[SavedReg]) -> File {
     file.put_u8(prologue)
     file.put_u8(u8.from(codes.len() / 2))
     file.put_u8(RBP | u8.from(base / 16) << 4)
-    file.put_bytes(codes.bytes.as_slice())
+    file.put_bytes(&codes.bytes)
     let end = next_multiple(file.len(), 4)
     file.pad_to(end)
     file
@@ -142,7 +142,7 @@ test "a record says where each register is from the frame pointer" fn(heap: Heap
     // `rbx` and `r12`, one word and two below `rbp`: 8 and 0 above what is 16 below it.
     let two = [general(5, 3, 8), general(7, 12, 16)]
     let expected = [1_u8, 7, 7, 0x15, 7, 0xc4, 0, 0, 5, 0x34, 1, 0, 4, 3, 4, 0x12, 1, 0x50, 0, 0]
-    assert(record(heap, two.as_slice()).bytes.as_slice() == expected.as_slice())
+    assert(record(heap, &two).bytes.as_slice() == expected.as_slice())
 
     // All that a function which Windows calls may save: 7 words, and 10 floats, the first the
     // lowest, from 224 below up to 80.
@@ -154,7 +154,7 @@ test "a record says where each register is from the frame pointer" fn(heap: Heap
         let number = 6 + u8.from(nth)
         all.push(SavedReg(at: 20 + nth, kind: RegKind.Float, number:, below: 224 - 16 * nth))
     }
-    let all = record(heap, all.as_slice())
+    let all = record(heap, &all)
     let bytes = all.bytes.as_slice()
     // 2 for each register, and 1, 2 and 1: 38 codes. 224 is 14 times 16.
     assert(&bytes[..4] == &[1, 29, 38, 0xe5])

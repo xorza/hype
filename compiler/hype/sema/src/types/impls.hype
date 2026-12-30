@@ -43,7 +43,7 @@ pub fn header_of(program: &Program, block: ImplId) -> TraitRef {
 /// as no two impls overlap. Whether its bounds hold is not asked.
 local fn impl_of(program: &mut Program, goal: TraitRef) -> Option<(block: ImplId, args: ArgsId)> {
     let (block:, args:) = match_impl(program, goal.def, &program.types.args[goal.args])?
-    Some((block:, args: program.types.args.intern(args.as_slice())))
+    Some((block:, args: program.types.args.intern(&args)))
 }
 
 /// The impl of the trait `trait_def` whose header is `target`, as
@@ -61,7 +61,7 @@ pub fn match_impl(
     for block in impls_for(program, trait_def, ty) {
         let header = header_of(program, block)
         bindings.refill(program.defs.impl_generics[block].len(), None)
-        if match_args(program, &program.types.args[header.args], target, bindings.as_mut_slice()) {
+        if match_args(program, &program.types.args[header.args], target, &mut bindings) {
             mut args = Vec<Arg>.new(program.heap)
             for arg in bindings.move() {
                 args.push(arg else { panic("an impl's every parameter is in its header") })
@@ -83,7 +83,7 @@ pub fn may_have_function(program: &Program, def: DefId, args: ArgsId) -> bool {
     let pattern = &program.types.args[target.args]
     let count = program.defs.generics[def].len()
     mut bindings = Vec<Option<Arg>>.filled(program.heap, count, None)
-    match_args(program, pattern, of, bindings.as_mut_slice())
+    match_args(program, pattern, of, &mut bindings)
 }
 
 /// The arguments of the impl `block`'s parameters by which the `Self` of its header is `ty`, `None` for one
@@ -95,9 +95,7 @@ pub fn self_bindings(program: &Program, block: ImplId, ty: TyId) -> Option<Vec<O
         program.defs.impl_generics[block].len(),
         None,
     )
-    match_ty(program, self_arg(program, header), ty, bindings.as_mut_slice()).then(
-        move || bindings.move(),
-    )
+    match_ty(program, self_arg(program, header), ty, &mut bindings).then(move || bindings.move())
 }
 
 /// Whether the arguments `pattern`, of an impl's header, are `target` with an argument

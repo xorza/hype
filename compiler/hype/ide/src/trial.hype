@@ -28,7 +28,7 @@ impl Trial {
     pub fn written(program: &Program, standing: Standing, message: &Str) -> Trial {
         let heap = program.heap
         let file = String.from(heap, program.sources.files()[standing.file].name())
-        let count = told_count(program, file.as_str(), message)
+        let count = told_count(program, &file, message)
         Trial.Written(
             standing: standing.move(),
             file: file.move(),
@@ -53,16 +53,16 @@ impl Trial {
                     .find(|one| after.sources.files()[*one].name() == name.as_str())
                 let file = file else { return None }
                 check_file(after, file, || false).drop()
-                if told_count(after, name.as_str(), message.as_str()) >= *count {
+                if told_count(after, name, message) >= *count {
                     return Some(String.from(after.heap, "it would still be wrong: ${message}"))
                 }
                 // What is wrong elsewhere may be so by an error that was hidden, and be nothing of what is written.
                 let wrong = standing.error_in_written(after, file)?
-                Some(would_be_wrong(after.heap, wrong.as_str()))
+                Some(would_be_wrong(after.heap, &wrong))
             },
             .Refactored(standing:, errors:) => {
                 check(after)
-                let wrong = new_error(errors.as_slice(), after, None)
+                let wrong = new_error(errors, after, None)
                 if wrong is Some(_) {
                     return wrong.move()
                 }

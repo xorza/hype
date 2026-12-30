@@ -275,7 +275,7 @@ test "a part of a color is a color between" {
 fn painted(heap: Heap, look: Look, width: u32, scale: u32) -> Vec<u32> {
     let size = Pixels(width:, height: 36 * scale)
     mut pixels = Vec.filled(heap, usize.from(width * size.height), 0_u32)
-    look.paint(pixels.as_mut_slice(), size, f64.from(scale))
+    look.paint(&mut pixels, size, f64.from(scale))
     pixels.move()
 }
 

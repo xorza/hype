@@ -146,7 +146,7 @@ impl NamedValues {
     /// The places that name `value`.
     pub fn places(self: &Self, value: ValueId) -> &[NamedAt] {
         let places = self.places.get(&value) else { panic("a name has its places") }
-        places.as_slice()
+        places
     }
 
     /// Says that `value` is refused at the place `nth` of those that name it, and gives whether that

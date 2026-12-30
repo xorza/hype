@@ -121,8 +121,8 @@ impl Stream {
             return Ok(file.move())
         }
         let start = mem.replace(&mut self.start, Vec.new(self.heap))
-        self.packing = Some(Packing.of(self.heap, start.as_slice(), self.window_max))
-        let file = self.unpack(file.move(), start.as_slice())?
+        self.packing = Some(Packing.of(self.heap, &start, self.window_max))
+        let file = self.unpack(file.move(), &start)?
         self.unpack(file.move(), &bytes[len..])
     }
 

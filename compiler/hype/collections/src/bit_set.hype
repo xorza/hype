@@ -37,7 +37,7 @@ impl<T> BitSet<T> {
     /// Makes the set hold what `other` does.
     export fn set(self: &mut Self, other: &Self) {
         assert(self.row_count == other.row_count)
-        self.words.as_mut_slice().copy_from(other.words.as_slice())
+        self.words.as_mut_slice().copy_from(&other.words)
     }
 
     /// Adds every row of `other`, and says whether that added any.

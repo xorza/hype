@@ -265,7 +265,7 @@ pub fn add_names(sections: &mut Vec<Section>, names: &mut File, offset: usize) -
 
 /// Ends a file with the names of its sections and their headers.
 pub fn put_sections(file: &mut File, sections: &[Section], names: &File, offset: usize) {
-    file.put_bytes(names.bytes.as_slice())
+    file.put_bytes(&names.bytes)
     file.pad_to(offset)
     for section in sections {
         section.write(file)

@@ -169,7 +169,7 @@ fn passed_params(program: &mut Program, signature: Signature) -> TysId {
             params[nth] = program.types.intern(TyKind.Unit)
         }
     }
-    program.types.lists.intern(params.as_slice())
+    program.types.lists.intern(&params)
 }
 
 /// Checks each default that reflects for the type of each impl of `part` that takes it, called or not:

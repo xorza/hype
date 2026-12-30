@@ -18,11 +18,11 @@ pub struct ReadSchema {
 
 impl ReadSchema {
     pub fn schema(self: &Self) -> Schema {
-        Schema(nodes: self.nodes.as_slice(), members: self.members.as_slice(), root: self.root)
+        Schema(nodes: &self.nodes, members: &self.members, root: self.root)
     }
 
     pub fn places(self: &Self) -> &[usize] {
-        self.places.as_slice()
+        &self.places
     }
 
     /// The schema that is all of `from`. What it says of itself is true: each type that it names is there, and none is made of itself but

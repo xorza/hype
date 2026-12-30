@@ -111,7 +111,7 @@ pub fn drawn_hints(
         drawn.push(
             InlayHint(
                 position: position(source, hint.at, encoding),
-                label: hint.text.as_str(),
+                label: &hint.text,
                 // `InlayHintKind.Type`
                 kind: 1,
                 tooltip: text_of(&hint.ty),

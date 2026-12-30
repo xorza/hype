@@ -142,7 +142,7 @@ impl ExpectClientHello {
             Some(name) => Some(name.as_str()),
             None => None,
         }
-        let certified = config.certified_for(name, signature_schemes.as_slice())
+        let certified = config.certified_for(name, &signature_schemes)
         let (suite:, group:) = choose_suite_and_kx_group(
             client_hello,
             version,
@@ -340,10 +340,7 @@ pub fn process_extensions(
     mut extensions = ServerExtensions.empty(common.heap)
     if hello.extensions.protocols.as_ref() is Some(their_protocols) &&
             !common.offered_protocols.is_empty() {
-        let selected = select_protocol(
-            common.offered_protocols.as_slice(),
-            their_protocols.as_slice(),
-        ) else {
+        let selected = select_protocol(&common.offered_protocols, their_protocols) else {
             fail common.send_fatal_alert(
                 AlertDescription.NoApplicationProtocol,
                 Error.NoApplicationProtocol,
@@ -377,7 +374,7 @@ fn select_protocol(
 /// Whether two hellos ask for the same host, or both for none.
 pub fn is_same_host(a: &Option<String>, b: &Option<String>) -> bool {
     if a.as_ref() is Some(a) && b.as_ref() is Some(b) {
-        a.as_str().eq_ignoring_ascii_case(b.as_str())
+        a.as_str().eq_ignoring_ascii_case(b)
     } else {
         a.as_ref() is None && b.as_ref() is None
     }

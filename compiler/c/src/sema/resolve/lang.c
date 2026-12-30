@@ -43,6 +43,8 @@ static const Spec specs[LI_COUNT] = {
     [LI_ORDERING] = {.marker = "ordering", .name = "Ordering", .kind = N_ENUM},
     [LI_INDEX] = {.marker = "index", .name = "Index", .kind = N_TRAIT},
     [LI_INDEX_MUT] = {.marker = "index_mut", .name = "IndexMut", .kind = N_TRAIT},
+    [LI_VIEW] = {.marker = "view", .name = "View", .kind = N_TRAIT},
+    [LI_VIEW_MUT] = {.marker = "view_mut", .name = "ViewMut", .kind = N_TRAIT},
     [LI_FROM] = {.marker = "from", .name = "From", .kind = N_TRAIT},
     [LI_RANGE] = {.marker = "range", .name = "Range", .kind = N_STRUCT},
     [LI_RANGE_INCLUSIVE] = {.marker = "range_inclusive",

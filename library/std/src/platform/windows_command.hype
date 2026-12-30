@@ -243,10 +243,10 @@ test "a line is quoted by the rules of C" {
 test "a batch file is told by the end of its name" fn(heap: Heap) {
     let units = |name: &Str| Units.new(name.as_bytes()).collect(heap)
     for name in &[".bat", "a.bat", "a\\b.CmD", "a.BAT. ."] {
-        assert(is_batch(units(*name).as_slice()))
+        assert(is_batch(&units(*name)))
     }
     for name in &["", "bat", "a.bat.exe", "a.bats", "a.com", "a.batx ", ". .", "é.ba", "😀a"] {
-        assert(!is_batch(units(*name).as_slice()))
+        assert(!is_batch(&units(*name)))
     }
 }
 

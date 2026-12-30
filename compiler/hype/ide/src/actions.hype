@@ -89,14 +89,13 @@ impl Fix {
         rewrite: &mut Rewrite,
     ) -> Result<(), String> {
         match self {
-            .BringIn(path) => rewrite.bring_in(path.as_str()),
+            .BringIn(path) => rewrite.bring_in(path),
             .Arms(at) => write_arms(program, file, *at, rewrite)?,
-            .Functions(at:, functions:) =>
-                write_functions(program, file, *at, functions.as_slice(), rewrite)?,
-            .Fields(at:, fields:) => write_fields(program, file, *at, fields.as_slice(), rewrite)?,
+            .Functions(at:, functions:) => write_functions(program, file, *at, functions, rewrite)?,
+            .Fields(at:, fields:) => write_fields(program, file, *at, fields, rewrite)?,
             .Effect(used:, user:) => write_effect(program, *used, *user, rewrite)?,
             .CallEffects(at:, effects:) =>
-                write_call_effects(program, file, *at, effects.as_slice(), rewrite)?,
+                write_call_effects(program, file, *at, effects, rewrite)?,
             .Put(at:, text:) => rewrite.put(*at, String.from(program.heap, text.as_str())),
         }
         Ok(())
@@ -229,7 +228,7 @@ impl Offers {
                         panic("the package names it")
                     }
                     let title = String.from(heap, "Add `use ${path}`")
-                    self.fix(module, title.move(), Fix.BringIn(path.move()), message.as_str())
+                    self.fix(module, title.move(), Fix.BringIn(path.move()), &message)
                 }
                 return
             },
@@ -283,7 +282,7 @@ impl Offers {
                 )
             },
         }
-        self.fix(module, title.move(), fix.move(), message.as_str())
+        self.fix(module, title.move(), fix.move(), &message)
     }
 
     fn refactor(self: &mut Self, module: ModuleId, refactoring: Refactoring, selection: Span) {
@@ -325,7 +324,7 @@ impl Action {
             .Fix(fix:, message:) => {
                 fix.write(program, self.file, &mut rewrite)?
                 Finished(let changes:, let standing:) = rewrite.move().finish()?
-                let trial = Trial.written(program, standing.move(), message.as_str())
+                let trial = Trial.written(program, standing.move(), message)
                 Ok(Tried(changes: changes.move(), trial: trial.move()))
             },
             .Refactor(refactoring:, selection:) =>

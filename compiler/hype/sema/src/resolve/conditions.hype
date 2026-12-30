@@ -246,7 +246,7 @@ fn expression_asked(resolver: &mut Resolver, node: NodeId) -> Option<Fact> {
         }
         written.append(word)
     }
-    Some(resolver.program.conditions.ask(key.as_str(), written.move()))
+    Some(resolver.program.conditions.ask(&key, written.move()))
 }
 
 /// Appends the tokens of `node` to `key`, each item as its definition, or stops at a name that

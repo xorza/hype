@@ -122,9 +122,7 @@ test "what the suite takes is read, and comes back as it was" fn(heap: Heap) {
             let again = json.write(heap, &value, *layout) catch _ {
                 panic("a number that is read is finite")
             }
-            let back: Json = json.read(heap, again.as_str()) catch error {
-                panic("${again}: ${error}")
-            }
+            let back: Json = json.read(heap, &again) catch error { panic("${again}: ${error}") }
             assert(back == value)
         }
     }
@@ -334,7 +332,7 @@ test "what the suite refuses is refused" fn(heap: Heap) {
         for _ in 0..50_000_usize {
             text.append(*part)
         }
-        let read: Result<Json, ReadError> = json.read(heap, text.as_str())
+        let read: Result<Json, ReadError> = json.read(heap, &text)
         match read.move() {
             Ok(_) => panic("it is taken"),
             Err(error) => {

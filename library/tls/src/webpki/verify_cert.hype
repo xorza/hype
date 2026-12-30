@@ -486,7 +486,7 @@ fn found(
     distrusted_spkis: &[&[u8]],
     mut budget: Budget,
 ) -> Result<Vec<usize>, Error> {
-    let anchor = anchor_from_trusted_cert(trust_anchor.as_slice())?
+    let anchor = anchor_from_trusted_cert(trust_anchor)?
     let trust_anchors = [anchor]
     let options = ChainOptions(
         eku: KeyUsage.ServerAuth,
@@ -496,10 +496,10 @@ fn found(
     )
     mut read = Vec<Result<Cert, Error>>.new(heap)
     for cert in intermediates {
-        read.push(Cert.from_der(cert.as_slice()))
+        read.push(Cert.from_der(cert))
     }
-    let end_entity = Cert.from_der(end_entity.as_slice())?
-    mut path = PartialPath.new(&end_entity, read.as_slice())
+    let end_entity = Cert.from_der(end_entity)?
+    mut path = PartialPath.new(&end_entity, &read)
     options.build_chain_inner(&mut path, NOW, 0, &mut budget)?
     Ok(Vec.from_slice(heap, &path.places[..path.used]))
 }
@@ -535,7 +535,7 @@ fn chain(
     }
     let server = Party.new(heap, "server", 2)
     let san = dns_name(heap, "example.com")
-    let server = certificate(heap, &server, &issuer, Params.new(&[san.as_slice()]))
+    let server = certificate(heap, &server, &issuer, Params.new(&[&san]))
     (authorities: authorities.move(), server: server.move())
 }
 
@@ -549,7 +549,7 @@ test "a certificate is valid from the start of its first second through the end 
         not_after: "20260101000000Z",
     )
     let der = certificate(heap, &party, &party, params.move())
-    let cert = Cert.from_der(der.as_slice()) catch _ { panic("it is one") }
+    let cert = Cert.from_der(&der) catch _ { panic("it is one") }
     let start_s = 1_735_689_600_i64
     let end_s = 1_767_225_600_i64
     let at = |unix_s: i64, ns: u32| check_validity(cert.validity, Time.from_unix(unix_s, ns))
@@ -568,9 +568,7 @@ test "work without end is refused" fn(heap: Heap) {
     let (authorities:, server:) = chain(heap, &root, 5, true)
     let other = Party.new(heap, "Bogus Subject", 9)
     let untrusted = authority(heap, &other, &other)
-    let error = error_of(
-        found(heap, &server, authorities.as_slice(), &untrusted, &[], Budget.new()),
-    )
+    let error = error_of(found(heap, &server, &authorities, &untrusted, &[], Budget.new()))
     assert(error == Error.MaximumSignatureChecksExceeded)
 
     // Where no authority has the name, no signature is asked for, and the calls are what ends it.
@@ -579,9 +577,7 @@ test "work without end is refused" fn(heap: Heap) {
     let other = Party.new(heap, "Bogus Trust Anchor", 9)
     let untrusted = authority(heap, &other, &other)
     let budget = Budget(signatures: 100, build_chain_calls: 2000, name_constraint_comparisons: 0)
-    let error = error_of(
-        found(heap, &server, authorities.as_slice(), &untrusted, &[], budget.move()),
-    )
+    let error = error_of(found(heap, &server, &authorities, &untrusted, &[], budget.move()))
     assert(error == Error.MaximumPathBuildCallsExceeded)
 }
 
@@ -590,30 +586,25 @@ test "a path has six authorities at most between the one trusted and a server" f
     let trusted = authority(heap, &root, &root)
     for count in 0..=6_u8 {
         let (authorities:, server:) = chain(heap, &root, count, false)
-        let path = found(
-            heap,
-            &server,
-            authorities.as_slice(),
-            &trusted,
-            &[],
-            Budget.new(),
-        ) catch _ { panic("a path of ${count} is refused") }
+        let path = found(heap, &server, &authorities, &trusted, &[], Budget.new()) catch _ {
+            panic("a path of ${count} is refused")
+        }
         assert(path.len() == usize.from(count))
         for i in 0..path.len() {
             assert(path[i] == path.len() - 1 - i)
         }
     }
     let (authorities:, server:) = chain(heap, &root, 7, false)
-    let error = error_of(found(heap, &server, authorities.as_slice(), &trusted, &[], Budget.new()))
+    let error = error_of(found(heap, &server, &authorities, &trusted, &[], Budget.new()))
     assert(error == Error.MaximumPathDepthExceeded)
 }
 
 test "a comparison of names counts for the certificates of the path alone" fn(heap: Heap) {
     let root = Party.new(heap, "Constrained Root", 1)
-    let com = tagged(heap, der.SEQUENCE, &[tagged(heap, 0x82, &[".com".as_bytes()]).as_slice()])
-    let permitted = tagged(heap, der.CONTEXT_SPECIFIC_CONSTRUCTED_0, &[com.as_slice()])
-    let constraints = extension(heap, 30, &[permitted.as_slice()])
-    let trusted = certificate(heap, &root, &root, Params.new(&[&IS_CA, constraints.as_slice()]))
+    let com = tagged(heap, der.SEQUENCE, &[&tagged(heap, 0x82, &[".com".as_bytes()])])
+    let permitted = tagged(heap, der.CONTEXT_SPECIFIC_CONSTRUCTED_0, &[&com])
+    let constraints = extension(heap, 30, &[&permitted])
+    let trusted = certificate(heap, &root, &root, Params.new(&[&IS_CA, &constraints]))
     mut authorities = Vec<Vec<u8>>.new(heap)
     for i in 0..5_u8 {
         authorities.push(authority(heap, &Party.new(heap, "Intermediate ${i}", 10 + i), &root))
@@ -621,7 +612,7 @@ test "a comparison of names counts for the certificates of the path alone" fn(he
     let issuer = Party.new(heap, "Intermediate 4", 14)
     let san = dns_name(heap, "example.com")
     let server = Party.new(heap, "server", 2)
-    let server = certificate(heap, &server, &issuer, Params.new(&[san.as_slice()]))
+    let server = certificate(heap, &server, &issuer, Params.new(&[&san]))
 
     // The names of the authority and of the server, and the server's subjectAltName.
     let budget = |count: usize| Budget(
@@ -629,11 +620,11 @@ test "a comparison of names counts for the certificates of the path alone" fn(he
         build_chain_calls: 200_000,
         name_constraint_comparisons: count,
     )
-    let path = found(heap, &server, authorities.as_slice(), &trusted, &[], budget(3)) catch _ {
+    let path = found(heap, &server, &authorities, &trusted, &[], budget(3)) catch _ {
         panic("three are enough")
     }
     assert(path.as_slice() == &[4])
-    let error = error_of(found(heap, &server, authorities.as_slice(), &trusted, &[], budget(2)))
+    let error = error_of(found(heap, &server, &authorities, &trusted, &[], budget(2)))
     assert(error == Error.MaximumNameConstraintComparisonsExceeded)
 }
 
@@ -645,7 +636,7 @@ test "a key that is distrusted ends each path through it" fn(heap: Heap) {
     let server = Party.new(heap, "server", 5)
     let trusted = authority(heap, &root, &root)
     let san = dns_name(heap, "example.com")
-    let leaf = certificate(heap, &server, &intermediate, Params.new(&[san.as_slice()]))
+    let leaf = certificate(heap, &server, &intermediate, Params.new(&[&san]))
     let authorities = Vec.from(
         heap,
         [
@@ -655,15 +646,13 @@ test "a key that is distrusted ends each path through it" fn(heap: Heap) {
         ],
     )
     let path_without = |key: &Party, authorities: &[Vec<u8>]| {
-        found(heap, &leaf, authorities, &trusted, &[key.spki(heap).as_slice()], Budget.new())
+        found(heap, &leaf, authorities, &trusted, &[&key.spki(heap)], Budget.new())
     }
 
     // One that is in no path, though it has the name of one that is.
-    assert(
-        path_without(&unrelated, authorities.as_slice()) is Ok(path) && path.as_slice() == &[1, 2],
-    )
+    assert(path_without(&unrelated, &authorities) is Ok(path) && path.as_slice() == &[1, 2])
     for key in &[&root, &issuing, &intermediate, &server] {
-        assert(error_of(path_without(*key, authorities.as_slice())) == Error.CertDistrusted)
+        assert(error_of(path_without(*key, &authorities)) == Error.CertDistrusted)
     }
 
     // Another certificate of the same key leads around its issuer, and not around the key.
@@ -675,6 +664,6 @@ test "a key that is distrusted ends each path through it" fn(heap: Heap) {
             authority(heap, &intermediate, &root),
         ],
     )
-    assert(path_without(&issuing, crossed.as_slice()) is Ok(path) && path.as_slice() == &[2])
-    assert(error_of(path_without(&intermediate, crossed.as_slice())) == Error.CertDistrusted)
+    assert(path_without(&issuing, &crossed) is Ok(path) && path.as_slice() == &[2])
+    assert(error_of(path_without(&intermediate, &crossed)) == Error.CertDistrusted)
 }

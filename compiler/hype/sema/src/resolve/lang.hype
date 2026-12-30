@@ -47,7 +47,7 @@ fn is_lang_struct(resolver: &Resolver, item: LangItem, def: DefId) -> bool {
     let stated = shapes.fields(item)
     // The parts a `Simd` has are the one number among the parameters.
     let has_params = if item == LangItem.Simd {
-        let params = items_of(program.defs.generic_params.as_slice(), program.defs.generics[def])
+        let params = items_of(&program.defs.generic_params, program.defs.generics[def])
         params.len() == 2 && params[0].kind is .Ty(..) && params[1].kind is .Value(..)
     } else {
         has_ty_params(program, def, shapes.params(item).len())
@@ -66,7 +66,7 @@ fn is_lang_struct(resolver: &Resolver, item: LangItem, def: DefId) -> bool {
 
 /// Whether the generic parameters of `def` are `count` types.
 fn has_ty_params(program: &Program, def: DefId, count: usize) -> bool {
-    let params = items_of(program.defs.generic_params.as_slice(), program.defs.generics[def])
+    let params = items_of(&program.defs.generic_params, program.defs.generics[def])
     params.len() == count &&
         params.iter().all(|param| match param.kind {
             .Ty(..) => true,
@@ -161,7 +161,7 @@ local fn is_declared(
         .Trait(trait_def) => program.defs.generics[trait_def].len(),
         _ => 0,
     }
-    let generics = items_of(program.defs.generic_params.as_slice(), program.defs.generics[def])
+    let generics = items_of(&program.defs.generic_params, program.defs.generics[def])
     if generics.len() != of_parent + shape.own ||
             !generics[of_parent..].iter().all(|param| param.kind is .Ty(default: None, ..)) {
         return false

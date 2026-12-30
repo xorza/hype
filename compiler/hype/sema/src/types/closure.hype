@@ -65,7 +65,7 @@ pub fn subst_tys(program: &mut Program, tys: TysId, args: ArgsId, bounds: Bounds
     for nth in 0..count {
         substituted.push(subst(program, program.types.lists[tys][nth], args, bounds))
     }
-    program.types.lists.intern(substituted.as_slice())
+    program.types.lists.intern(&substituted)
 }
 
 /// A `fn` type with the arguments `args` put in, as [`subst`] does.
@@ -103,7 +103,7 @@ pub fn given_through(
         return given
     }
     let found = given_in(program, declared, given, ret)
-    program.types.positions.intern(found.as_slice())
+    program.types.positions.intern(&found)
 }
 
 /// What [`given_through`] finds, before it is kept.
@@ -129,7 +129,7 @@ pub fn given_params_through(
         return given
     }
     let found = given_params_in(program, declared, given, params)
-    program.types.positions.intern(found.as_slice())
+    program.types.positions.intern(&found)
 }
 
 /// What [`given_params_through`] finds, before it is kept.

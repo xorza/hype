@@ -90,7 +90,7 @@ fn write_packed<T: Encode>(heap: Heap, bench: Bench, value: &T, lists: Lists) {
 fn read_packed<T: Encode + Decode>(heap: Heap, bench: Bench, value: &T, lists: Lists) {
     let bytes = packed.write(heap, value, lists)
     bench.move().run(|| {
-        let read: T = packed.read(heap, bytes.as_slice(), lists) catch _ { panic("it is one") }
+        let read: T = packed.read(heap, &bytes, lists) catch _ { panic("it is one") }
         read.move()
     })
 }
@@ -152,7 +152,7 @@ bench "10,000 lines of a log to `saved`" fn(heap: Heap, bench: Bench) {
 fn read_saved<T: Decode>(heap: Heap, bench: Bench) {
     let bytes = saved.write(heap, &lines(heap), Lists.ByRows)
     bench.move().run(|| {
-        let read: Vec<T> = saved.read(heap, bytes.as_slice()) catch _ { panic("it is one") }
+        let read: Vec<T> = saved.read(heap, &bytes) catch _ { panic("it is one") }
         read.move()
     })
 }
@@ -171,7 +171,7 @@ bench "one line of a log to `saved` and back" fn(heap: Heap, bench: Bench) {
     bench.move().run(|| {
         out.clear()
         saved.write_to(heap, &one, Lists.ByRows, &mut out)
-        let read: Line = saved.read(heap, out.as_slice()) catch _ { panic("it is one") }
+        let read: Line = saved.read(heap, &out) catch _ { panic("it is one") }
         read.move()
     })
 }
@@ -184,7 +184,7 @@ bench "10,000 lines of a log to `text`" fn(heap: Heap, bench: Bench) {
 bench "10,000 lines of a log from `text`" fn(heap: Heap, bench: Bench) {
     let written = hon.write(heap, &lines(heap), Layout.OneLine)
     bench.move().run(|| {
-        let read: Vec<Line> = hon.read(heap, written.as_str()) catch _ { panic("it is one") }
+        let read: Vec<Line> = hon.read(heap, &written) catch _ { panic("it is one") }
         read.move()
     })
 }
@@ -197,7 +197,7 @@ bench "10,000 lines of a log to JSON" fn(heap: Heap, bench: Bench) {
 bench "10,000 lines of a log from JSON" fn(heap: Heap, bench: Bench) {
     let text = json.write(heap, &lines(heap), Layout.OneLine) catch _ { panic("it is finite") }
     bench.move().run(|| {
-        let read: Vec<Line> = json.read(heap, text.as_str()) catch _ { panic("it is one") }
+        let read: Vec<Line> = json.read(heap, &text) catch _ { panic("it is one") }
         read.move()
     })
 }

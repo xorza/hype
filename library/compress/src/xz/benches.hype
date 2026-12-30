@@ -21,7 +21,7 @@ fn unpack(heap: Heap, bench: Bench, name: &Str) {
     for packed in WHOLE {
         if packed.name == name {
             let bytes = packed.bytes(heap)
-            bench.move().run(|| xz.unpack(heap, bytes.as_slice(), packed.len) catch _ {
+            bench.move().run(|| xz.unpack(heap, &bytes, packed.len) catch _ {
                 panic("it was packed")
             })
             return

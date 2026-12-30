@@ -29,7 +29,7 @@ test "a product is the sums of the products of rows and columns" fn(heap: Heap) 
     // (1 2 / 3 4) (5 6 / 7 8): 1*5 + 2*7, 1*6 + 2*8, 3*5 + 4*7, 3*6 + 4*8.
     let a = counted(heap, 2, 1)
     let b = counted(heap, 2, 5)
-    let out = product(heap, a.as_slice(), b.as_slice(), 2)
+    let out = product(heap, &a, &b, 2)
     assert(out.as_slice() == &[19.0, 22.0, 43.0, 50.0])
 }
 
@@ -37,5 +37,5 @@ bench "a product of two matrices of 100 by 100" fn(heap: Heap, bench: Bench) {
     let n = hidden(100_usize)
     let a = counted(heap, n, 1)
     let b = counted(heap, n, 2)
-    bench.move().run(|| product(heap, a.as_slice(), b.as_slice(), n).len())
+    bench.move().run(|| product(heap, &a, &b, n).len())
 }

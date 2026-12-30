@@ -521,7 +521,7 @@ impl Network {
         if count > into.len() {
             fail NetError.TooLong
         }
-        into[..count].copy_from(message.bytes.as_slice())
+        into[..count].copy_from(&message.bytes)
         Ok(Answer.Done(Received(count:, from: message.from)))
     }
 
@@ -616,7 +616,7 @@ impl Network {
                         if chance == ONE_IN - 1 {
                             continue
                         }
-                        let bytes = Vec.from_slice(self.heap, message.bytes.as_slice())
+                        let bytes = Vec.from_slice(self.heap, &message.bytes)
                         let again = now + self.delay()
                         self.deliver(
                             to,
@@ -764,6 +764,6 @@ test "a message that cannot be sent is an error" fn(heap: Heap) {
     let wide = Address(ip: Address.any(0).ip, port: 53)
     let bytes = Vec<u8>.filled(heap, MESSAGE_MAX + 1, 1)
     assert(network.send(socket, &bytes[..1], wide) == Err(NetError.Unreachable))
-    assert(network.send(socket, bytes.as_slice(), from) == Err(NetError.TooLong))
+    assert(network.send(socket, &bytes, from) == Err(NetError.TooLong))
     assert(network.send(socket, &bytes[..MESSAGE_MAX], from) == Ok(()))
 }

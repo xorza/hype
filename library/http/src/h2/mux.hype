@@ -510,7 +510,7 @@ impl Mux {
             }
             // Where there is nothing, what one that was stopped has left goes out all the same.
             self.transport.write_all(
-                outgoing.bytes.as_slice(),
+                &outgoing.bytes,
                 &mut outgoing.done,
                 &self.writing_pace,
             ).await()?

@@ -82,7 +82,7 @@ export fn missing(program: &Program, file: FileId, within: Span) -> Vec<Missing>
             },
             .Check(.MissingField(at:, ..)) => {
                 let fields = record.missing_fields.get(at) else { continue }
-                (at:, what: What.Fields(fields.as_slice()))
+                (at:, what: What.Fields(fields))
             },
             .Effect(.EffectUndeclared(effect_def: used, user: .Function(user), at:, ..)) => {
                 let user = declaring(program, user, used) else { continue }

@@ -89,7 +89,7 @@ fn nested(
         let symbol = &symbols[at]
         all.push(
             DocumentSymbol(
-                name: symbol.name.as_str(),
+                name: &symbol.name,
                 kind: symbol_kind(symbol.kind),
                 range: range(file, symbol.at, encoding),
                 selection_range: range(file, symbol.name_at, encoding),

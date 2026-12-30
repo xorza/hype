@@ -36,7 +36,7 @@ pub fn verify_server_cert(
     let _ = cert.verify_for_usage(
         heap,
         &SUPPORTED_SIG_ALGS,
-        anchors.as_slice(),
+        &anchors,
         intermediates,
         now,
         KeyUsage.ServerAuth,
@@ -54,19 +54,19 @@ pub fn verify_client_cert(
     chain: &CertificateChain,
     now: Time,
 ) -> Result<(), CertificateError> {
-    let cert = EndEntityCert.from_der(chain[0].bytes.as_slice()) catch error {
+    let cert = EndEntityCert.from_der(&chain[0].bytes) catch error {
         fail CertificateError.of(error)
     }
     mut intermediates = Vec<&[u8]>.new(heap)
     for certificate in &chain[1..] {
-        intermediates.push(certificate.bytes.as_slice())
+        intermediates.push(&certificate.bytes)
     }
     let anchors = roots.anchors(heap)
     cert.verify_for_usage(
         heap,
         &SUPPORTED_SIG_ALGS,
-        anchors.as_slice(),
-        intermediates.as_slice(),
+        &anchors,
+        &intermediates,
         now,
         KeyUsage.ClientAuth,
     ) catch error { fail CertificateError.of(error) }

@@ -130,7 +130,7 @@ fn draw{Out}(
     for nth in list.top..last {
         let end = if nth + 1 < last { "\n" } else { "" }
         // The mark takes two cells.
-        let choice = start_of(heap, choices[nth].as_str(), size.columns - min(size.columns, 2))
+        let choice = start_of(heap, &choices[nth], size.columns - min(size.columns, 2))
         if nth == list.at {
             let style = Style(color: Color.Green, is_bold: true)
             text.append("${paint.of(&"> ", style)}${paint.of(&choice, style)}${end}")

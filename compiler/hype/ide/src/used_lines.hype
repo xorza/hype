@@ -75,13 +75,13 @@ impl UsedLines {
     pub fn adding(self: &Self, heap: Heap, paths: &[String]) -> TextEdit {
         assert(!paths.is_empty())
         let lines = match &self.run {
-            Some(run) if paths.len() == 1 => run.with_name(heap, self.name, paths[0].as_str()),
+            Some(run) if paths.len() == 1 => run.with_name(heap, self.name, &paths[0]),
             _ => self.written_with(heap, paths),
         }
         if self.text.is_empty() {
             return TextEdit(at: self.at, text: String.from(heap, "${lines}\n"))
         }
-        let edit = difference(heap, self.text.as_str(), lines.as_str()) else {
+        let edit = difference(heap, &self.text, &lines) else {
             panic("a name that is brought in is not offered")
         }
         let at = Span.new(self.at.start() + edit.at.start(), self.at.start() + edit.at.end())
@@ -96,7 +96,7 @@ impl UsedLines {
         for path in paths {
             more.append("use ${path}\n")
         }
-        format_tree.format(heap, self.name, &Ast.parse(heap, more.as_str()), more.as_str())
+        format_tree.format(heap, self.name, &Ast.parse(heap, &more), &more)
     }
 }
 

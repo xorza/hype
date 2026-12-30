@@ -67,11 +67,11 @@ local fn put_abbreviations(file: &mut File) {
         (name: DW_AT_CALL_COLUMN, form: DW_FORM_UDATA),
     ]
     abbreviation(file, FUNCTION, DW_TAG_SUBPROGRAM, 0, &function[..6])
-    abbreviation(file, OPEN_FUNCTION, DW_TAG_SUBPROGRAM, 1, function.as_slice())
+    abbreviation(file, OPEN_FUNCTION, DW_TAG_SUBPROGRAM, 1, &function)
     // No file declares it.
     abbreviation(file, RUNTIME_FUNCTION, DW_TAG_SUBPROGRAM, 0, &function[..4])
-    abbreviation(file, CALL, DW_TAG_INLINED_SUBROUTINE, 0, call.as_slice())
-    abbreviation(file, OPEN_CALL, DW_TAG_INLINED_SUBROUTINE, 1, call.as_slice())
+    abbreviation(file, CALL, DW_TAG_INLINED_SUBROUTINE, 0, &call)
+    abbreviation(file, OPEN_CALL, DW_TAG_INLINED_SUBROUTINE, 1, &call)
     let block = [(name: DW_AT_RANGES, form: DW_FORM_SEC_OFFSET)]
     abbreviation(file, BLOCK, DW_TAG_LEXICAL_BLOCK, 1, &block)
 }
@@ -97,7 +97,7 @@ local fn put{Threads}(
         parts.push(Part(functions: Run.new(start, end), written: Written.new(heap)))
         start = end
     }
-    Threads.each(parts.as_mut_slice(), |part| {
+    Threads.each(&mut parts, |part| {
         mut writer = Writer(
             placed:,
             named:,
@@ -115,7 +115,7 @@ local fn put{Threads}(
         joined_len(&[unit.ranges.len(), written.ranges.len()])?.drop()
         joined_len(&[unit.places.len(), written.places.len()])?.drop()
         let entries = unit.entries.len()
-        unit.entries.put_bytes(written.entries.bytes.as_slice())
+        unit.entries.put_bytes(&written.entries.bytes)
         for link in &written.links {
             let first = match link.to {
                 .Ranges => unit.ranges.len(),
@@ -125,8 +125,8 @@ local fn put{Threads}(
             let offset = u32_at(bytes, entries + link.at)
             put_u32_at(bytes, entries + link.at, offset + u32.wrapping_from(first))
         }
-        unit.ranges.put_bytes(written.ranges.bytes.as_slice())
-        unit.places.put_bytes(written.places.bytes.as_slice())
+        unit.ranges.put_bytes(&written.ranges.bytes)
+        unit.places.put_bytes(&written.places.bytes)
     }
     Ok(())
 }

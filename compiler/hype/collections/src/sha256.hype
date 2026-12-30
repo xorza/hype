@@ -155,6 +155,6 @@ test "a message hashes to its published digest" fn(heap: Heap) {
     ]
     for (count:, hash:) in &runs {
         let message = Vec.filled(heap, *count, 0x61_u8)
-        assert(digits(heap, message.as_slice()).as_str() == *hash)
+        assert(digits(heap, &message).as_str() == *hash)
     }
 }

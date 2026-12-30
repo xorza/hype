@@ -52,7 +52,7 @@ test "a version is three numbers in one order" fn(heap: Heap) {
     for nth in 0..ordered.len() {
         let version = Version.new(ordered[nth]) else { panic("a version") }
         assert(String.from(heap, version).as_str() == ordered[nth])
-        assert(Version.of_tag(String.from(heap, "v${ordered[nth]}").as_str()) == Some(version))
+        assert(Version.of_tag(&String.from(heap, "v${ordered[nth]}")) == Some(version))
         for other in 0..ordered.len() {
             let other_version = Version.new(ordered[other]) else { panic("a version") }
             assert((version < other_version) == (nth < other))

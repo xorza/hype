@@ -151,7 +151,7 @@ impl Watches for OnDisk {
     fn add(self: &Self, number: usize, folder: &Str) -> Result<usize, WatchError> {
         assert(number == 7)
         let below = join(self.disk.heap, "top", folder)
-        let path = if folder.is_empty() { "top" } else { below.as_str() }
+        let path = if folder.is_empty() { "top" } else { &below }
         self.disk.state.lock(|state| {
             let seen = state.files.get(path) else { fail WatchError.NotFound }
             if state.troubles.get(path) is Some(.Unlisted) {
@@ -182,7 +182,7 @@ impl Watches for OnDisk {
         assert(number == 7)
         self.disk.state.lock(|state| {
             for told in &state.told {
-                give(told.path.as_str(), told.place)
+                give(&told.path, told.place)
             }
             state.told.clear()
         })
@@ -208,7 +208,7 @@ impl Watches for OnDisk {
         let above = join(self.disk.heap, path, "")
         self.disk.state.lock(|state| {
             // The names are given by then, but not what is there.
-            state.trouble_of(above.as_str())?
+            state.trouble_of(&above)?
             mut files = Vec<(name: &Str, seen: Seen)>.new(self.disk.heap)
             for (key: file, value: seen) in &state.files {
                 if file.as_str().strip_prefix(above.as_str()) is Some(name) &&
@@ -360,7 +360,7 @@ test "each path is told once, by what the disk has" fn{Random, Tasks}(heap: Heap
         Step(ms: 400, act: Act.Tell("a")),
     ]
     let wanted = ["150 +top/a -top/b ~top/c ", "450 ~top/a "]
-    run(heap, &disk, "top", &[], steps.as_slice(), wanted.as_slice())
+    run(heap, &disk, "top", &[], &steps, &wanted)
 }
 
 test "a change waits for 50 ms of quiet, and for 500 at most" fn{Random, Tasks}(heap: Heap) {
@@ -381,7 +381,7 @@ test "a change waits for 50 ms of quiet, and for 500 at most" fn{Random, Tasks}(
         steps.push(Step(ms: 1000 + 40 * nth, act: Act.Tell("d")))
     }
     let wanted = ["109 +top/a +top/b ", "159 +top/c ", "1500 +top/d ", "1810 ~top/d "]
-    run(heap, &disk, "top", &[], steps.as_slice(), wanted.as_slice())
+    run(heap, &disk, "top", &[], &steps, &wanted)
 }
 
 test "a folder is told with all in it, as it comes and as it goes" fn{Random, Tasks}(heap: Heap) {
@@ -413,7 +413,7 @@ test "a folder is told with all in it, as it comes and as it goes" fn{Random, Ta
         "350 ~top/new -top/new/b ",
         "450 -top/new ",
     ]
-    run(heap, &disk, "top", &[], steps.as_slice(), wanted.as_slice())
+    run(heap, &disk, "top", &[], &steps, &wanted)
     // The root alone.
     assert(disk.watched().as_str() == " ")
 }
@@ -436,7 +436,7 @@ test "where the system lost what it had to tell, all is looked at" fn{Random, Ta
         Step(ms: 400, act: Act.TellBelow("")),
     ]
     let wanted = ["250 ~top/a/b +top/a/c ", "450 ~top/a/c "]
-    run(heap, &disk, "top", &[], steps.as_slice(), wanted.as_slice())
+    run(heap, &disk, "top", &[], &steps, &wanted)
 }
 
 test "what is skipped is not looked into, and nobody waits for its quiet" fn{Random, Tasks}(
@@ -457,7 +457,7 @@ test "what is skipped is not looked into, and nobody waits for its quiet" fn{Ran
         Step(ms: 200, act: Act.TellBelow("b")),
     ]
     let wanted = ["150 +top/build ", "250 +top/b +top/b/build "]
-    run(heap, &disk, "top", &["build"], steps.as_slice(), wanted.as_slice())
+    run(heap, &disk, "top", &["build"], &steps, &wanted)
     assert(disk.watched().as_str() == " a b ")
 }
 
@@ -501,7 +501,7 @@ test "a file is watched by its folder" fn{Random, Tasks}(heap: Heap) {
         "750 !top/a (permission denied) ",
         "850 -top/a ",
     ]
-    run(heap, &disk, "top/a", &[], steps.as_slice(), wanted.as_slice())
+    run(heap, &disk, "top/a", &[], &steps, &wanted)
 }
 
 test "a folder that is gone is told with all in it, and then only that" fn{Random, Tasks}(
@@ -521,7 +521,7 @@ test "a folder that is gone is told with all in it, and then only that" fn{Rando
     for steps in &ways {
         let disk = Disk.new(heap)
         disk.act(&Act.File(path: "top/a", size: 0))
-        run(heap, &disk, "top", &[], steps.as_slice(), after.as_slice())
+        run(heap, &disk, "top", &[], steps, &after)
     }
 }
 
@@ -582,7 +582,7 @@ test "what cannot be read is told once, and the rest goes on" fn{Random, Tasks}(
         "850 -top/b -top/b/z ",
         "950 !top/c (permission denied) -top/c/u -top/c/w ",
     ]
-    run(heap, &disk, "top", &[], steps.as_slice(), wanted.as_slice())
+    run(heap, &disk, "top", &[], &steps, &wanted)
     assert(disk.watched().as_str() == " a a/in ")
 }
 
@@ -596,7 +596,7 @@ test "after an error the same is looked at again" fn{Random, Tasks}(heap: Heap) 
     ]
     let shortage = String.from(heap, "150 system error ${SHORTAGE}")
     let wanted = [shortage.as_str(), "200 +top/a "]
-    run(heap, &disk, "top", &[], steps.as_slice(), wanted.as_slice())
+    run(heap, &disk, "top", &[], &steps, &wanted)
 }
 
 test "a call that is stopped loses nothing" fn{Random, Tasks}(heap: Heap) {
@@ -703,7 +703,7 @@ test "where more places are told than are kept, all is looked at" fn{Watches}(he
         ].iter() {
             let before = disk.looks()
             for nth in 0..*count {
-                tree.ask(String.from(heap, "none${nth}").as_str(), Where.Itself).drop()
+                tree.ask(&String.from(heap, "none${nth}"), Where.Itself).drop()
             }
             assert(tree.compare(Watches, 7) == Ok(()))
             assert(disk.looks() - before == *looks)

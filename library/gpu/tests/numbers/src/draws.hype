@@ -152,7 +152,7 @@ fn places_and_clips{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         })
     })?
     let drawn = bench.pixels(&texture, &Region(), 4, 0_u32)?
-    same("up is up, and a clip", drawn.as_slice(), &[RED, BLACK, BLACK, BLUE])
+    same("up is up, and a clip", &drawn, &[RED, BLACK, BLACK, BLUE])
     bench.run(|commands| {
         let target = ColorTarget(picture: texture.picture(0, 0), load: Load.Keep)
         commands.draw_pass(&Targets(colors: &[target]), |pass| {
@@ -162,7 +162,7 @@ fn places_and_clips{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         })
     })?
     let drawn = bench.pixels(&texture, &Region(), 4, 0_u32)?
-    same("what is kept", drawn.as_slice(), &[RED, GREEN, BLACK, BLUE])
+    same("what is kept", &drawn, &[RED, GREEN, BLACK, BLUE])
     Ok(())
 }
 
@@ -193,7 +193,7 @@ fn draws_by_indices{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     })?
     same(
         "draws by indices",
-        bench.pixels(&texture, &Region(), 8, 0_u32)?.as_slice(),
+        &bench.pixels(&texture, &Region(), 8, 0_u32)?,
         &[RED, RED, BLACK, BLUE, BLACK, BLACK, GREEN, GREEN],
     )
     Ok(())
@@ -239,7 +239,7 @@ fn draws_by_lists{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         })
     })?
     let drawn = bench.pixels(&texture, &Region(), 4, 0_u32)?
-    same("as many as the first count", drawn.as_slice(), &[RED, BLACK, BLACK, BLACK])
+    same("as many as the first count", &drawn, &[RED, BLACK, BLACK, BLACK])
     bench.run(|commands| {
         let target = on_black(&texture)
         commands.draw_pass(&Targets(colors: &[target]), |pass| {
@@ -258,7 +258,7 @@ fn draws_by_lists{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     })?
     // The second count says 3, of which 2 are the most.
     let drawn = bench.pixels(&texture, &Region(), 4, 0_u32)?
-    same("as many as the most", drawn.as_slice(), &[RED, BLACK, GREEN, BLACK])
+    same("as many as the most", &drawn, &[RED, BLACK, GREEN, BLACK])
     Ok(())
 }
 
@@ -292,18 +292,18 @@ fn draws_the_longest_list{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     let draws: Buffer<DrawArguments> = bench.buffer(count, Memory.Gpu)?
     let counts: Buffer<u32> = bench.buffer(1, Memory.Gpu)?
     bench.run(|commands| {
-        commands.write_buffer(&draws, 0, given.as_slice())
+        commands.write_buffer(&draws, 0, &given)
         commands.write_buffer(&counts, 0, &[DRAWS_MAX])
         let target = on_black(&texture)
         commands.draw_pass(&Targets(colors: &[target]), |pass| {
             pass.set_pipeline(&points)
-            let rects = pass.give(rects.as_slice())
+            let rects = pass.give(&rects)
             let list = DrawList(draws: &draws, count: &counts, count_max: DRAWS_MAX)
             pass.draw_list(&Root(rects:), &list)
         })
     })?
     let drawn = bench.pixels(&texture, &Region(), count + 1, 0_u32)?
-    same("the longest list", drawn.as_slice(), want.as_slice())
+    same("the longest list", &drawn, &want)
     Ok(())
 }
 
@@ -354,11 +354,11 @@ fn keeps_the_nearest{Gpu}(bench: &Bench) -> Result<(), GpuError> {
                 pass.draw(&Root(rects: rects.at(1)), Draw(vertices: 1))
             })
         })?
-        same(name, bench.pixels(&texture, &Region(), 1, 0_u32)?.as_slice(), &[want])
+        same(name, &bench.pixels(&texture, &Region(), 1, 0_u32)?, &[want])
     }
     // What the last round left.
     let left = bench.pixels(&depths, &Region(), 1, 0_u32)?
-    same("0.25 of the far one", left.as_slice(), &[0x3e800000])
+    same("0.25 of the far one", &left, &[0x3e800000])
     Ok(())
 }
 
@@ -406,7 +406,7 @@ fn projects{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     mut want = Array<u32, 128>.filled(BLACK)
     want[2 * 16 + 10] = GREEN
     let drawn = bench.pixels(&texture, &Region(), 128, 0_u32)?
-    same("where a corner is seen", drawn.as_slice(), want.as_slice())
+    same("where a corner is seen", &drawn, &want)
     // 0.5 / 8, but for a few roundings.
     let depth = bench.pixels(&depths, &Region(), 128, 0.0_f32)?[2 * 16 + 10]
     if (depth - 0.0625).abs() > 1.0e-7 {
@@ -450,7 +450,7 @@ fn blends{Gpu}(bench: &Bench) -> Result<(), GpuError> {
                 pass.draw(&Root(rects:), Draw(vertices: 1))
             })
         })?
-        same(name, bench.pixels(&texture, &Region(), 4, 0_u16)?.as_slice(), &want)
+        same(name, &bench.pixels(&texture, &Region(), 4, 0_u16)?, &want)
     }
     Ok(())
 }
@@ -475,7 +475,7 @@ fn leaves_out_sides{Gpu}(bench: &Bench) -> Result<(), GpuError> {
                 pass.draw_indexed(&Root(rects:), &indices, IndexedDraw(indices: 6))
             })
         })?
-        same(name, bench.pixels(&texture, &Region(), 1, 0_u32)?.as_slice(), &[want])
+        same(name, &bench.pixels(&texture, &Region(), 1, 0_u32)?, &[want])
     }
     Ok(())
 }
@@ -517,11 +517,7 @@ fn overlaps{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         })
     })?
     for texture in &canvases {
-        same(
-            "a pass at once with others",
-            bench.pixels(texture, &Region(), 1, 0_u32)?.as_slice(),
-            &[RED],
-        )
+        same("a pass at once with others", &bench.pixels(texture, &Region(), 1, 0_u32)?, &[RED])
     }
     Ok(())
 }
@@ -561,7 +557,7 @@ fn takes_means{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     })?
     same(
         "the mean of four samples",
-        bench.pixels(&means, &Region(), 4, 0_u16)?.as_slice(),
+        &bench.pixels(&means, &Region(), 4, 0_u16)?,
         &[0x3800, 0, 0, 0x3c00],
     )
     Ok(())
@@ -594,9 +590,9 @@ fn draws_to_layers{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     })?
     for layer in 0_u32..6 {
         let first = bench.pixels(&texture, &Region(layer:), 4, 0_u32)?
-        same("a side", first.as_slice(), &[layer, layer, layer, layer])
+        same("a side", &first, &[layer, layer, layer, layer])
         let second = bench.pixels(&texture, &Region(level: 1, layer:), 1, 0_u32)?
-        same("a level of a side", second.as_slice(), &[0x100 + layer])
+        same("a level of a side", &second, &[0x100 + layer])
     }
     Ok(())
 }
@@ -617,7 +613,7 @@ fn clears_numbers{Gpu}(bench: &Bench) -> Result<(), GpuError> {
             let target = ColorTarget(picture: texture.picture(0, 0), load:)
             commands.draw_pass(&Targets(colors: &[target]), |_| { })
         })?
-        same("a cleared number", bench.pixels(&texture, &Region(), 1, 0_u32)?.as_slice(), &[want])
+        same("a cleared number", &bench.pixels(&texture, &Region(), 1, 0_u32)?, &[want])
     }
     Ok(())
 }
@@ -657,13 +653,9 @@ fn draws_in_parts{Gpu, Threads}(bench: &Bench, paint: &ComputePipeline) -> Resul
     for at in 0_u32..64 {
         want.push(BLACK + at)
     }
-    same("parts", bench.pixels(&texture, &Region(), 64, 0_u32)?.as_slice(), want.as_slice())
+    same("parts", &bench.pixels(&texture, &Region(), 64, 0_u32)?, &want)
     let corner = Region(left: 7, top: 7)
-    same(
-        "what is painted after them",
-        bench.pixels(&painted, &corner, 1, 0_u32)?.as_slice(),
-        &[0xffff0707],
-    )
+    same("what is painted after them", &bench.pixels(&painted, &corner, 1, 0_u32)?, &[0xffff0707])
     Ok(())
 }
 
@@ -728,7 +720,7 @@ fn draws_meshes{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     })?
     same(
         "draws of meshes",
-        bench.pixels(&texture, &Region(), 12, 0_u32)?.as_slice(),
+        &bench.pixels(&texture, &Region(), 12, 0_u32)?,
         &[BLUE, GREEN, BLACK, BLACK, BLACK, BLACK, RED, GREEN, RED, GREEN, RED, BLUE],
     )
     // More groups than a task may start, of which the last alone is seen.
@@ -739,11 +731,11 @@ fn draws_meshes{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         let target = on_black(&texture)
         commands.draw_pass(&Targets(colors: &[target]), |pass| {
             pass.set_pipeline(&whole)
-            let rects = pass.give(rects.as_slice())
+            let rects = pass.give(&rects)
             pass.draw_meshes(&Root(rects:), [50, 1, 100])
         })
     })?
     let drawn = bench.pixels(&texture, &Region(), 12, 0_u32)?
-    same("a draw of many meshes", drawn.as_slice(), Array<u32, 12>.filled(GREEN).as_slice())
+    same("a draw of many meshes", &drawn, &Array<u32, 12>.filled(GREEN))
     Ok(())
 }

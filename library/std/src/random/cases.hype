@@ -170,7 +170,7 @@ fn handed(heap: Heap) -> (of_values: Numbers, of_test: Numbers) {
     mut word = 0_u64
     mut len = 0_usize
     loop {
-        let count = unsafe { files.read(0, room.as_mut_slice()) } catch cause {
+        let count = unsafe { files.read(0, &mut room) } catch cause {
             panic("the numbers of the case are not read: ${cause}")
         }
         if count == 0 {

@@ -56,17 +56,17 @@ unsafe fn read_all(heap: Heap, waits: bool) -> Result<(), IoError> {
             }
             macos.this_thread()
         }
-        let writer = Writer(to: pipe.to, reader:, bytes: bytes.as_slice())
+        let writer = Writer(to: pipe.to, reader:, bytes: &bytes)
         let start = ThreadStart.new(&writer)
         let argument: *ThreadStart = &start
         mut thread = [0_u64, 0, 0]
         assert(start_thread(&mut thread[0], argument.cast_mut().cast()))
         mut room = Array<u8, 5000>.filled(0)
-        mut len = files.read(pipe.from, room.as_mut_slice())?
+        mut len = files.read(pipe.from, &mut room)?
         // The pipe is full by then.
         pass_20_ms()
         while len < bytes.len() {
-            let count = files.read(pipe.from, room.as_mut_slice())?
+            let count = files.read(pipe.from, &mut room)?
             assert(count > 0)
             assert(room[count - 1] == 7)
             len += count

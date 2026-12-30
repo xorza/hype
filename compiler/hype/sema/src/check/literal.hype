@@ -43,7 +43,7 @@ local fn string(checker: &mut Checker, pieces: NodeList, node: NodeId, expect: E
         let token = checker.names.first_token(piece)
         checker.names.push_text(token, &mut checker.text)
     }
-    let text = checker.names.program.symbols.intern(checker.text.as_str())
+    let text = checker.names.program.symbols.intern(&checker.text)
     constant(checker, Value.Text(text), checker.text_ref, node)
 }
 
@@ -145,7 +145,7 @@ local fn settle(checker: &mut Checker, marks: Marks) {
             },
             .Float(ty) => {
                 let decimal = known(checker, node).decimal(checker.heap)
-                match float_value(ty, decimal.as_str(), is_negative) {
+                match float_value(ty, &decimal, is_negative) {
                     Some(found) => Ok(found),
                     None => Err(NumberType.Float(ty)),
                 }

@@ -76,8 +76,8 @@ impl Line {
                         page,
                         about,
                         shape,
-                        reading.line.commands.as_slice(),
-                        reading.line.command.as_str(),
+                        &reading.line.commands,
+                        &reading.line.command,
                     ),
                 ),
                 Ok(.Version) =>
@@ -114,7 +114,7 @@ impl Reading {
 
     /// What stands below all of them.
     fn shape(self: &Self, root: &Shape) -> &Shape from root {
-        root.below(self.line.commands.as_slice())
+        root.below(&self.line.commands)
     }
 
     fn is_done(self: &Self) -> bool {
@@ -173,13 +173,13 @@ impl Reading {
         for level in (0..=self.level()).rev() {
             for (at: _, part:) in root.below(&self.line.commands[..level]).of_kind(Kind.Named) {
                 if !part.told.is_hidden {
-                    known.push(part.name.as_str())
+                    known.push(&part.name)
                 }
             }
         }
         known.push("help")
         known.push("version")
-        let near = match nearest(name, known.as_slice()) {
+        let near = match nearest(name, &known) {
             Some(near) => Some(self.own("--${near}")),
             None => None,
         }
@@ -300,11 +300,11 @@ impl Reading {
         mut known = Vec<&Str>.new(self.heap)
         for command in shape.commands.iter() {
             if !command.told.is_hidden {
-                known.push(command.name.as_str())
+                known.push(&command.name)
             }
         }
         known.push("help")
-        let near = match nearest(name, known.as_slice()) {
+        let near = match nearest(name, &known) {
             Some(near) => Some(self.own(near)),
             None => None,
         }

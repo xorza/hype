@@ -232,12 +232,12 @@ impl Pieces {
 
     /// The blocks that write a piece.
     pub fn writes(self: &Self, id: Id<Piece>) -> Listed {
-        Listed(blocks: self.blocks.as_slice(), next: self.list[id].writes)
+        Listed(blocks: &self.blocks, next: self.list[id].writes)
     }
 
     /// The blocks that read what is in a piece before they write it.
     pub fn reads(self: &Self, id: Id<Piece>) -> Listed {
-        Listed(blocks: self.blocks.as_slice(), next: self.list[id].reads)
+        Listed(blocks: &self.blocks, next: self.list[id].reads)
     }
 }
 

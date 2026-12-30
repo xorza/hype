@@ -73,14 +73,7 @@ fn settle_match(checker: &mut Checker, expr: ExprId, looped: Option<usize>) {
     if tys.iter().any(|ty| is_never_made(checker, *ty)) {
         return
     }
-    let (errors:, coverage:) = coverage_of(
-        checker,
-        arms.as_slice(),
-        looped,
-        tys.as_slice(),
-        wanted,
-        at,
-    )
+    let (errors:, coverage:) = coverage_of(checker, &arms, looped, &tys, wanted, at)
     report(&mut checker.names, errors.move())
     if coverage.move() is Some(Coverage(missing: Some(Missing(value:, grows:, arms:)), ..)) {
         if &mut checker.names.program.editor is Some(editor) {
@@ -179,7 +172,7 @@ fn missing_of(
     value: &String,
     grows: Option<DefId>,
 ) -> (missing: Symbol, grows: Option<Location>) {
-    let missing = names.program.symbols.intern(value.as_str())
+    let missing = names.program.symbols.intern(value)
     (missing:, grows: grows.map(|def| names.program.def_location(def)))
 }
 

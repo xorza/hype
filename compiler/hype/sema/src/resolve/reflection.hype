@@ -130,7 +130,7 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result<Refl
             let found = match read {
                 "name" => {
                     let text = String.from(resolver.program.heap, ty_name(resolver.program, ty))
-                    Some(Reflected.Text(resolver.program.symbols.intern(text.as_str())))
+                    Some(Reflected.Text(resolver.program.symbols.intern(&text)))
                 },
                 "fields" => if is_enum(resolver.program, ty) {
                     fail resolver.error(SemaError.Comptime(ComptimeError.FieldsOfEnum(ty:, at:)))

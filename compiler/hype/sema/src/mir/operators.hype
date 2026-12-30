@@ -178,7 +178,7 @@ impl Operators {
             dest: written.dest,
             next: written.next,
         )
-        self.mir.push_block(statements.as_slice(), call, written.node)
+        self.mir.push_block(&statements, call, written.node)
     }
 
     /// The first block of `Ord.cmp`: `Less` where `lhs < rhs`, `Equal` where they are equal,
@@ -244,7 +244,7 @@ pub fn of_operator(heap: Heap, called: Instance, params: &[TyId], ret: TyId, nod
     let dest = builder.local(ret)
     let args = params.iter().map(|param| Operand.Move(builder.local(*param))).collect(heap)
     let callee = Callee.Item(def: called.def, args: called.args)
-    builder.call(callee, args.as_slice(), dest, node)
+    builder.call(callee, &args, dest, node)
     builder.end(Terminator.Return, node)
     let (mir:, ..) = builder.move().finish(heap, params.len(), Vec.new(heap), NO_BOUNDS)
     mir.move()

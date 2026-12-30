@@ -101,7 +101,7 @@ impl Members {
     /// The items of the trait or the effect `of`, in the order written.
     pub fn items_of(self: &Self, of: DefId) -> &[DefId] {
         match self.trait_runs.get(&of) {
-            Some(run) => items_of(self.items.as_slice(), *run),
+            Some(run) => items_of(&self.items, *run),
             None => &[],
         }
     }
@@ -114,14 +114,14 @@ impl Members {
     /// The items of the impl `block` of a trait, in the order written.
     pub fn items_of_impl(self: &Self, block: ImplId) -> &[DefId] {
         match self.impl_runs.get(&block) {
-            Some(run) => items_of(self.items.as_slice(), *run),
+            Some(run) => items_of(&self.items, *run),
             None => &[],
         }
     }
 
     /// The items of every trait, effect and impl of a trait.
     pub fn items(self: &Self) -> &[DefId] {
-        self.items.as_slice()
+        &self.items
     }
 
     /// Lists the functions of the traits by their names, once every item is added.

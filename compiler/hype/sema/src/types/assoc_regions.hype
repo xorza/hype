@@ -102,9 +102,9 @@ fn regions_at<R: Copy>(
                             found.push(OfRegion(position: next + nth, region: Some(regions[nth])))
                         }
                     },
-                    .Written(..) => of_each(next..next + count, written.as_slice(), found),
+                    .Written(..) => of_each(next..next + count, &written, found),
                     .Assoc(declared:, ty:) =>
-                        regions_at(declared, program, ty, args.as_slice(), next, depth + 1, found),
+                        regions_at(declared, program, ty, &args, next, depth + 1, found),
                     .Inferred => panic("an impl's type is declared"),
                 }
                 next += count
@@ -124,9 +124,9 @@ fn regions_at<R: Copy>(
             }
             return
         }
-        every.push_all(regions.as_slice())
+        every.push_all(regions)
     }
-    of_each(first..first + count, every.as_slice(), found)
+    of_each(first..first + count, &every, found)
 }
 
 /// Adds to `found` that each of `positions` is of every one of `regions`.
@@ -201,7 +201,7 @@ fn through_impl<R: Copy>(
         given.push(&env[param])
     }
     let target = given.iter().map(|given| given.arg).collect(program.heap)
-    let (block:, args: bindings) = match_impl(program, trait_def, target.as_slice())?
+    let (block:, args: bindings) = match_impl(program, trait_def, &target)?
     let name = program.defs[assocty.item].name
     let item = program.members.impl_item(block, name)?
     let value = match *program.traits.assoc_values.get(&item)? {

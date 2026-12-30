@@ -78,7 +78,7 @@ fn push_names<A: Alloc>(joined: &mut String<A>, path: &Str) {
     for part in path.split('\\') {
         for name in part.split('/') {
             if name == ".." {
-                let len = match parent(joined.as_str()) {
+                let len = match parent(joined) {
                     Some(parent) => parent.len(),
                     None => joined.len(),
                 }

@@ -36,14 +36,14 @@ fn answer(heap: Heap, line: &Str) -> &Str from static {
     mut trust = Trust.of(Authorities.new(heap))
     for authority in authorities.iter() {
         // One that cannot be read is left out, as `RootCertStore.add_parsable_certificates` does.
-        let _ = trust.add_der(authority.as_slice())
+        let _ = trust.add_der(authority)
     }
     mut views = Vec<&[u8]>.new(heap)
     for intermediate in intermediates.iter() {
-        views.push(intermediate.as_slice())
+        views.push(intermediate)
     }
     let now = Time.from_unix(seconds, nanoseconds)
-    match trust.verify_server(heap, end_entity[0].as_slice(), views.as_slice(), name, &[], now) {
+    match trust.verify_server(heap, &end_entity[0], &views, name, &[], now) {
         Ok(_) => "Ok",
         Err(.Other(error)) => name_of(&error),
         Err(error) => name_of(&error),

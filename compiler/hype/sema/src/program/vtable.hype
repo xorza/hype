@@ -108,7 +108,7 @@ impl Tables {
     pub fn upcasts(self: &Self, types: &Types, of: TyId) -> &[TyId] {
         match types[of] {
             .Dyn(dyn_ty) => match self.upcasts.get(&dyn_ty) {
-                Some(upcasts) => upcasts.to.as_slice(),
+                Some(upcasts) => &upcasts.to,
                 None => &[],
             },
             _ => &[],
@@ -135,7 +135,7 @@ impl Tables {
 
     /// The instances a table calls, in the order of its slots.
     export fn slots(self: &Self, table: VTableId) -> &[InstanceId] {
-        items_of(self.slots.as_slice(), self.runs[table])
+        items_of(&self.slots, self.runs[table])
     }
 }
 

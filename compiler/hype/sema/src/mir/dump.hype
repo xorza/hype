@@ -48,7 +48,7 @@ export fn dump_mir(program: &Program, out: &mut String) {
 /// same whatever the order they were checked or made in.
 pub fn append_bodies(bodies: Vec<String>, out: &mut String) {
     mut bodies = bodies.move()
-    bodies.as_mut_slice().sort_by(|a, b| a.as_str().cmp(b.as_str()))
+    bodies.as_mut_slice().sort_by(|a, b| a.as_str().cmp(b))
     for body in &bodies {
         out.append(body.as_str())
     }

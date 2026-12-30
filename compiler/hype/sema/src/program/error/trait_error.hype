@@ -327,7 +327,7 @@ impl TraitError {
                 let what = trait_word(program, trait_def)
                 notes = note(
                     program,
-                    String.from(program.heap, "the ${what} is declared here").as_str(),
+                    &String.from(program.heap, "the ${what} is declared here"),
                     program.def_location(trait_def),
                 )
                 (

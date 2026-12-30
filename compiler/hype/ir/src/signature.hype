@@ -153,7 +153,7 @@ pub fn check_signatures(
     for id in function.blocks.ids() {
         let block = function.blocks[id]
         if block.end is .Return(values) {
-            if !are(function, function.list(values), own.returned.as_slice()) {
+            if !are(function, function.list(values), &own.returned) {
                 fail Fault.WrongReturn(id)
             }
         }
@@ -163,7 +163,7 @@ pub fn check_signatures(
                 .Call(callee:, args:) => {
                     let shape = Shape.of_callee(heap, program, leaves, callee) else { continue }
                     are_passed(function, value, function.list(args), &shape)?
-                    are_given(function, value, shape.results.as_slice())?
+                    are_given(function, value, &shape.results)?
                 },
                 .MulWide(..) => are_given(function, value, &[Class.Word, Class.Word])?,
                 _ => { },
@@ -407,7 +407,7 @@ test "a function takes, returns and passes what the signatures say" fn(heap: Hea
                 let args = call_of(function).args
                 mut values = Vec.from_slice(heap, function.list(args))
                 values.push(values[0])
-                let args = function.push_list(values.as_slice())
+                let args = function.push_list(&values)
                 pass(function, args)
             })
             let past: Result<(), Fault> = Err(Fault.WrongArgument(call:, nth: count))

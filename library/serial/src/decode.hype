@@ -321,7 +321,7 @@ impl Decode for f32 {
         let heap = from.heap()
         let bytes = from.run(Run.Floats32, len)? else { return each_item(from, len) }
         mut list = Vec.filled(heap, len, 0.0_f32)
-        set_floats32(list.as_mut_slice(), bytes)
+        set_floats32(&mut list, bytes)
         Ok(list.move())
     }
 
@@ -331,7 +331,7 @@ impl Decode for f32 {
     ) -> Result<Array<Self, N>, ReadError> {
         mut items = Array<Self, N>.filled(0.0)
         let bytes = from.run(Run.Floats32, N)? else { return each_of_array(from, at) }
-        set_floats32(items.as_mut_slice(), bytes)
+        set_floats32(&mut items, bytes)
         Ok(items)
     }
 
@@ -349,7 +349,7 @@ impl Decode for f64 {
         let heap = from.heap()
         let bytes = from.run(Run.Floats64, len)? else { return each_item(from, len) }
         mut list = Vec.filled(heap, len, 0.0_f64)
-        set_floats64(list.as_mut_slice(), bytes)
+        set_floats64(&mut list, bytes)
         Ok(list.move())
     }
 
@@ -359,7 +359,7 @@ impl Decode for f64 {
     ) -> Result<Array<Self, N>, ReadError> {
         mut items = Array<Self, N>.filled(0.0)
         let bytes = from.run(Run.Floats64, N)? else { return each_of_array(from, at) }
-        set_floats64(items.as_mut_slice(), bytes)
+        set_floats64(&mut items, bytes)
         Ok(items)
     }
 

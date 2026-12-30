@@ -14,7 +14,5 @@ export fn read_file{Fs}(heap: Heap, path: &Str) -> Vec<u8> {
 export fn certified{Fs}(heap: Heap, certificates: &Str, key: &Str) -> CertifiedKey {
     let certificates = read_file(heap, certificates)
     let key = read_file(heap, key)
-    CertifiedKey.from_pem(heap, certificates.as_slice(), key.as_slice()) catch why {
-        panic("${why}")
-    }
+    CertifiedKey.from_pem(heap, &certificates, &key) catch why { panic("${why}") }
 }

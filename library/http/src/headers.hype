@@ -436,10 +436,10 @@ test "a list has a word whatever stands around it" fn(heap: Heap) {
     mut list = String.new(heap)
     headers.put_lists("Connection", &mut list)
     for word in &["keep-alive", "close", "TE"] {
-        assert(is_listed(list.as_str(), *word))
+        assert(is_listed(&list, *word))
     }
     for word in &["upgrade", "keep"] {
-        assert(!is_listed(list.as_str(), *word))
+        assert(!is_listed(&list, *word))
     }
 }
 

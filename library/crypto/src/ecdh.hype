@@ -268,11 +268,11 @@ test "the vectors of NIST and of RFC 7748" fn{Random}(heap: Heap) {
             shared: "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742",
         ),
     ] {
-        let key = some(PrivateKey.from_bytes(*curve, unhex(heap, *private_key).as_slice()))
+        let key = some(PrivateKey.from_bytes(*curve, &unhex(heap, *private_key)))
         assert(hex(heap, key.as_bytes()).as_str() == *private_key)
         assert(hex(heap, key.public_key().as_bytes()).as_str() == *public_key)
         assert(key.public_key().curve() == *curve)
-        let peer = some(PublicKey.from_bytes(*curve, unhex(heap, *peer).as_slice()))
+        let peer = some(PublicKey.from_bytes(*curve, &unhex(heap, *peer)))
         assert(hex(heap, some(key.ecdh(&peer)).as_bytes()).as_str() == *shared)
 
         for other in &[Curve.X25519, Curve.P256, Curve.P384] {
@@ -330,19 +330,19 @@ test "a key that is none is refused" fn{Random}(heap: Heap) {
     ] {
         let curve = *curve
         mut key = unhex(heap, *order)
-        assert(PrivateKey.from_bytes(curve, key.as_slice()) is None)
+        assert(PrivateKey.from_bytes(curve, &key) is None)
         let last = key.len() - 1
         key[last] += 1
-        assert(PrivateKey.from_bytes(curve, key.as_slice()) is None)
+        assert(PrivateKey.from_bytes(curve, &key) is None)
         key[last] -= 2
-        let minus_one = some(PrivateKey.from_bytes(curve, key.as_slice()))
+        let minus_one = some(PrivateKey.from_bytes(curve, &key))
         assert(PrivateKey.from_bytes(curve, &key[1..]) is None)
         for byte in key.as_mut_slice() {
             *byte = 0
         }
-        assert(PrivateKey.from_bytes(curve, key.as_slice()) is None)
+        assert(PrivateKey.from_bytes(curve, &key) is None)
         key[last] = 1
-        let one = some(PrivateKey.from_bytes(curve, key.as_slice()))
+        let one = some(PrivateKey.from_bytes(curve, &key))
 
         // The generator, and minus it, of the same x.
         mut point = KeyBytes.from_slice(one.public_key().as_bytes())

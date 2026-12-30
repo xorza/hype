@@ -48,7 +48,7 @@ comptime SHORT_LEN: usize = 12
 impl CommitId {
     export fn new(text: &Str) -> Option<Self> {
         mut commit = CommitId(digest: Array.filled(0))
-        read_digits(text, commit.digest.as_mut_slice())?
+        read_digits(text, &mut commit.digest)?
         Some(commit)
     }
 }
@@ -74,7 +74,7 @@ impl At {
 
 impl Show for CommitId {
     fn show(self: &Self, out: &mut Writer) {
-        hex.of(self.digest.as_slice()).show(out)
+        hex.of(&self.digest).show(out)
     }
 }
 

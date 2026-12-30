@@ -93,6 +93,13 @@ pub trait Index<Idx> {
 pub trait IndexMut<Idx>: Index<Idx> {
     fn index_mut(self: &mut Self, index: Idx) -> Self.Output
 }
+@lang(view)
+pub trait View {
+    type Of
+    fn view(self: &Self) -> Self.Of
+}
+@lang(view_mut)
+pub trait ViewMut: View { fn view_mut(self: &Self) -> &mut Self.Of }
 @lang(add_assign)
 pub trait AddAssign<Rhs> { fn add_assign(self: Self, rhs: Rhs) }
 @lang(ord)

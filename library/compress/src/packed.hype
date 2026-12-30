@@ -21,7 +21,7 @@ impl Packed {
         for line in self.lines {
             text.append(*line)
         }
-        base64.read(heap, text.as_str(), Alphabet.Standard) catch _ { panic("it is base64") }
+        base64.read(heap, &text, Alphabet.Standard) catch _ { panic("it is base64") }
     }
 }
 
@@ -135,10 +135,10 @@ pub fn hold(
             let whole = whole.as_slice()
             for effort in &[Effort.Fast, Effort.Default] {
                 let packed = Format.Gzip.pack(heap, whole, *effort)
-                let again = Format.Gzip.unpack(heap, packed.as_slice(), whole.len())
+                let again = Format.Gzip.unpack(heap, &packed, whole.len())
                 assert((&again) is .Ok(again) && again.as_slice() == whole)
                 let packed = zstd.pack(heap, whole, *effort)
-                let again = zstd.unpack(heap, packed.as_slice(), whole.len())
+                let again = zstd.unpack(heap, &packed, whole.len())
                 assert((&again) is .Ok(again) && again.as_slice() == whole)
             }
         },

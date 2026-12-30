@@ -30,7 +30,7 @@ impl ContentList {
         mut text = String.new(heap)
         mut listed = Vec<Listed>.new(heap)
         for file in &order {
-            let hash = ContentHash.of_bytes(file.bytes.as_slice())
+            let hash = ContentHash.of_bytes(&file.bytes)
             // No path holds the end of a line, so no two sets of files have one list.
             text.append("${hash.digits(heap)}${GAP}${file.path}\n")
             listed.push(Listed(path: String.from(heap, file.path.as_str()), hash:))
@@ -41,7 +41,7 @@ impl ContentList {
 
     /// The list whose text is `bytes`, or `None` where that is not the one whose hash is `stated`.
     export fn read(heap: Heap, bytes: Vec<u8>, stated: ContentHash) -> Option<Self> {
-        if ContentHash.of_bytes(bytes.as_slice()) != stated {
+        if ContentHash.of_bytes(&bytes) != stated {
             return None
         }
         let text = String.from_bytes(bytes.move())?
@@ -68,7 +68,7 @@ impl ContentList {
     export fn paths(self: &Self, heap: Heap) -> Vec<&Str> {
         mut paths = Vec<&Str>.new(heap)
         for file in &self.files {
-            paths.push(file.path.as_str())
+            paths.push(&file.path)
         }
         paths
     }
@@ -98,7 +98,7 @@ test "the hash of a list is of each path and what the file holds" fn(heap: Heap)
         (files: [file(heap, "a.hype", "A"), file(heap, "src/b.hype", "C")], is_same: false),
     ]
     for (files:, is_same:) in &others {
-        assert((ContentList.of(heap, files.as_slice()).hash == both.hash) == *is_same)
+        assert((ContentList.of(heap, files).hash == both.hash) == *is_same)
     }
 }
 

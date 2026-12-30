@@ -33,9 +33,9 @@ impl Written for PackageList {
         for item in items {
             let name = PackageName.read(reader, *item) else { continue }
             let at = ast.span(text, *item)
-            if Library.named(name.text.as_str()) is Some(_) {
+            if Library.named(&name.text) is Some(_) {
                 reader.error(ManifestError.LibraryGrant(at))
-            } else if list.place_of(name.text.as_str()) is Some(_) {
+            } else if list.place_of(&name.text) is Some(_) {
                 reader.error(ManifestError.DuplicatePackage(at))
             } else {
                 list.names.push(Listed(name: name.move(), at:))

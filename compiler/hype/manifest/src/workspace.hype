@@ -97,8 +97,8 @@ impl Workspace {
             }
             dependencies.push(one.move())
         }
-        each_folder_once(&mut reader, dependencies.as_slice())
-        each_is_named(&mut reader, &set_options, dependencies.as_slice())
+        each_folder_once(&mut reader, &dependencies)
+        each_is_named(&mut reader, &set_options, &dependencies)
         if reader.is_wrong {
             return None
         }
@@ -119,7 +119,7 @@ impl Workspace {
 
     /// Its packages, in the order written.
     export fn members(self: &Self) -> &[Member] {
-        self.members.as_slice()
+        &self.members
     }
 
     /// What it states for the build of any of its members.
@@ -137,7 +137,7 @@ impl Workspace {
 
     /// What its members may take by `Workspace`: these themselves, then the others, each in the order written.
     export fn dependencies(self: &Self) -> &[Dependency] {
-        self.dependencies.as_slice()
+        &self.dependencies
     }
 }
 
@@ -155,9 +155,8 @@ fn each_folder_once(reader: &mut Reader, dependencies: &[Dependency]) {
         }
         let is_new = match within(heap, "", path) {
             // One that is not `is_inward` is no member's.
-            Some(folder) if folder.is_empty() || is_inward(folder.as_str()) => {
-                let is_new = !known.contains(&folder) &&
-                    (folder.is_empty() || inward.add(folder.as_str()))
+            Some(folder) if folder.is_empty() || is_inward(&folder) => {
+                let is_new = !known.contains(&folder) && (folder.is_empty() || inward.add(&folder))
                 known.push(folder.move())
                 is_new
             },

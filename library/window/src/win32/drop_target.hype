@@ -233,9 +233,9 @@ unsafe fn paths_of(heap: Heap, data: *mut IDataObject) -> Vec<String> {
             mut units = Vec.filled(heap, usize.from(len), 0_u16)
             let room = units.as_mut_slice().as_mut_ptr()
             DragQueryFileW(medium.hGlobal, nth, Some(room), len).drop()
-            let path = narrow(heap, units.as_slice())
+            let path = narrow(heap, &units)
             // Half a character became another one.
-            if wide(heap, path.as_str()).as_slice() == units.as_slice() {
+            if wide(heap, &path).as_slice() == units.as_slice() {
                 paths.push(path.move())
             }
         }

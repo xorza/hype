@@ -73,6 +73,6 @@ fn held_to(heap: Heap, new: Shake, start: &Str, sum: &Str) {
             at = end
         }
         assert(hex(heap, &bytes[..32]).as_str() == start)
-        assert(hex(heap, &sum256(bytes.as_slice())).as_str() == sum)
+        assert(hex(heap, &sum256(&bytes)).as_str() == sum)
     }
 }

@@ -107,7 +107,7 @@ impl Wire {
             }
         }
         FrameHeader(length: payload.len(), kind:, flags:, stream: number(stream)).put(out)
-        out.push_all(payload.as_slice())
+        out.push_all(&payload)
     }
 
     /// What frames say, a line for each. They are whole.

@@ -112,14 +112,14 @@ impl Functions {
         let steps = Steps(heap:, program:, verify:)
         mut workers = workers(steps)
         mut reached = Reached.new(heap, program, entry)
-        mut functions = build_all(steps, &mut reached, workers.as_mut_slice(), forms)?
-        let calls = calls_of(heap, &reached, functions.as_slice())
+        mut functions = build_all(steps, &mut reached, &mut workers, forms)?
+        let calls = calls_of(heap, &reached, &functions)
         let layers = Layers.find(heap, &calls)
         let inlining = Inlining(
             steps:,
             calls: calls.move(),
             finished: Finished(
-                going: going_of(heap, &reached, functions.as_slice(), &layers),
+                going: going_of(heap, &reached, &functions, &layers),
                 made: functions.iter().map(|_| Once.new()).collect(heap),
                 first: functions.move(),
                 places: reached.places.move(),
@@ -127,10 +127,10 @@ impl Functions {
             layers: layers.move(),
             instances: reached.list.move(),
         )
-        inlining.run(workers.as_mut_slice())
+        inlining.run(&mut workers)
 
         let (functions:, places:) = inlining.move().into_functions()
-        Ok(finish_reached(steps, workers.as_mut_slice(), entry, functions.move(), &places))
+        Ok(finish_reached(steps, &mut workers, entry, functions.move(), &places))
     }
 
     /// Appends as text what the program starts at and each function [of the program](Program.is_of_program) that one of them
@@ -193,10 +193,10 @@ fn build_all{Threads}(
     let program = steps.program
     if program.target.os == Os.Linux &&
             functions.iter().any(|function| calls_library(program, function)) {
-        link_threads(steps, functions.as_mut_slice(), reached, &mut workers[0].builder.leaves)?
+        link_threads(steps, &mut functions, reached, &mut workers[0].builder.leaves)?
         build_reached(steps, reached, workers, forms, &mut functions)?
         // Those that the threads call are of libraries too.
-        check_imports(steps, functions.as_slice())?
+        check_imports(steps, &functions)?
     }
     Ok(functions.move())
 }

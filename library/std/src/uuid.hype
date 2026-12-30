@@ -62,13 +62,13 @@ impl Uuid {
     }
 
     export fn as_bytes(self: &Self) -> &[u8] {
-        self.bytes.as_slice()
+        &self.bytes
     }
 }
 
 fn by_chance_alone{Random}() -> Array<u8, 16> {
     mut bytes = Array<u8, 16>.filled(0)
-    Random.fill(bytes.as_mut_slice())
+    Random.fill(&mut bytes)
     bytes
 }
 
