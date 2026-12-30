@@ -56,6 +56,8 @@ bool type_property(Text name);
 bool reflects(Checker *c, const Node *node);
 Reflected read_reflected(Checker *c, const Node *n);
 Type reflected_type(Checker *c, const Node *node);
+// The turn of a `comptime for` whose word `name` is here, or null: one bound after it hides it.
+const Turn *turn_of_name(const Checker *c, const char *name);
 const Turn *turn_named(const Checker *c, const Node *node);
 const Turn *variant_call(Checker *c, const Node *call);
 Turns turns(Checker *c, const Node *loop);

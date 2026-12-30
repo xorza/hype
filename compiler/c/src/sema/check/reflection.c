@@ -1,7 +1,6 @@
 #include "reflection.h"
 #include "comptime.h"
 #include "loop_frame.h"
-#include "names.h"
 #include "sema/resolve/traits.h"
 #include "sema/types/instance.h"
 #include <assert.h>
@@ -128,6 +127,19 @@ bool in_turn(const Checker *c) {
         turn = turn->outer;
     }
     return turn != NULL;
+}
+const Turn *turn_of_name(const Checker *c, const char *name) {
+    for (const Turn *turn = c->turn; turn; turn = turn->outer) {
+        if (!strcmp(turn->name, name)) {
+            for (const Binding *b = c->bindings; b && b != turn->bindings; b = b->outer) {
+                if (!strcmp(b->name, name)) {
+                    return NULL;
+                }
+            }
+            return turn;
+        }
+    }
+    return NULL;
 }
 const Turn *turn_named(const Checker *c, const Node *n) {
     return c->turn && n->kind == N_NAME ? turn_of_name(c, token_text(c->syntax, n->first)) : NULL;

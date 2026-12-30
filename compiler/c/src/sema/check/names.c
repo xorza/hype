@@ -112,20 +112,6 @@ static Binding *lookup(const Checker *c, Chain chain, Binding *b, const char *na
     return NULL;
 }
 
-const Turn *turn_of_name(const Checker *c, const char *name) {
-    for (const Turn *turn = c->turn; turn; turn = turn->outer) {
-        if (!strcmp(turn->name, name)) {
-            for (const Binding *b = c->bindings; b && b != turn->bindings; b = b->outer) {
-                if (!strcmp(b->name, name)) {
-                    return NULL;
-                }
-            }
-            return turn;
-        }
-    }
-    return NULL;
-}
-
 Binding *local_binding(const Checker *c, const char *name) {
     return turn_of_name(c, name) ? NULL : lookup(c, VISIBLE, c->bindings, name, NULL);
 }
