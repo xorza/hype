@@ -70,7 +70,7 @@ pub fn run{Gpu}(bench: &Bench, name: &Str) -> Result<(), GpuError> {
         "elsewhere: a compute pipeline" |
         "elsewhere: a picture" => {
             let other = Gpu.open(bench.heap)?
-            defer other.close{Gpu}()
+            defer other.move().close{Gpu}()
             use_elsewhere(bench, &other, name)?
         },
         _ => panic("nothing wrong is `${name}`"),

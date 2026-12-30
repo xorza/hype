@@ -4,8 +4,8 @@ use std.process.{Child, Processes}
 
 /// Kills a child, or waits for one that may not be killed: it is never left behind.
 export fn end{Processes}(child: Child) {
-    match child.stop{Processes}() {
-        Err(.NotKilled(child:, ..)) => child.wait{Processes}().drop(),
+    match child.move().stop{Processes}() {
+        Err(.NotKilled(child:, ..)) => child.move().wait{Processes}().drop(),
         Ok(_) | Err(.Lost(_)) => (),
     }
 }

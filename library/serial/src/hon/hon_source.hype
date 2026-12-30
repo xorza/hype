@@ -492,7 +492,7 @@ impl Source for HonSource {
         }
         let place = place_of(name) else {
             let error = ReadError.new(self.cursor.heap, ReadErrorKind.Unknown, at)
-            fail error.in_field(self.cursor.heap, name)
+            fail error.move().in_field(self.cursor.heap, name)
         }
         self.label(name)?
         Ok(Some(place))

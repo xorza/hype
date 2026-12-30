@@ -44,7 +44,7 @@ test "files are written, moved and taken away" async fn{Clock, Fs, Tasks, Watche
     write_text("build/watch/files/a", "1")?
     write_text("build/watch/files/b", "1")?
     mut watch = start(heap, "build/watch/files", &[]).await()
-    defer watch.close()
+    defer watch.move().close()
     write_text("build/watch/files/a", "12")?
     write_text("build/watch/files/c", "")?
     write_text("build/watch/files/gone", "")?
@@ -75,7 +75,7 @@ test "folders are watched as they come, and no more once they are gone" async fn
     Fs.make_folders("build/watch/folders/in/skipped")?
     Fs.make_folder("build/watch/folders/out")?
     mut watch = start(heap, "build/watch/folders/in", &["skipped"]).await()
-    defer watch.close()
+    defer watch.move().close()
     write_text("build/watch/folders/in/skipped/a", "")?
     Fs.make_folders("build/watch/folders/in/a/b/c")?
     write_text("build/watch/folders/in/a/b/c/d", "")?
@@ -117,7 +117,7 @@ test "a file is told of whatever is in its place" async fn{Clock, Fs, Tasks, Wat
         unsafe { folders.make_folder_link(path, "a") }?
     }
     mut watch = start(heap, path, &[]).await()
-    defer watch.close()
+    defer watch.move().close()
     write_text("build/watch/one/b", "12")?
     expect_nothing(heap, &mut watch).await()
     Fs.rename("build/watch/one/b", "build/watch/one/a")?
@@ -135,7 +135,7 @@ test "more than the system keeps is found by looking at all" async fn{Clock, Fs,
     make_empty(heap, "build/watch/many")?
     write_text("build/watch/many/a", "")?
     mut watch = start(heap, "build/watch/many", &[]).await()
-    defer watch.close()
+    defer watch.move().close()
     write_text("build/watch/many/a", "1")?
     // Four events each. Linux keeps 16,384, and Windows 4,096 of so short a name.
     let rounds = comptime if target.os == Os.Linux { 4500_u32 } else { 1200 }
@@ -154,7 +154,7 @@ test "a folder that is taken away is gone" async fn{Clock, Fs, Tasks, Watches}(
     make_empty(heap, "build/watch/gone")?
     write_text("build/watch/gone/a", "")?
     mut watch = start(heap, "build/watch/gone", &[]).await()
-    defer watch.close()
+    defer watch.move().close()
     Fs.remove_all(heap, "build/watch/gone")?
     expect(heap, &mut watch, "-build/watch/gone/a ").await()
     expect(heap, &mut watch, "the folder that was watched is gone").await()
@@ -170,7 +170,7 @@ fn shut{Processes}(folder: &Str, is_shut: bool) -> Result<(), IoError> {
         let args = if is_shut { deny.as_slice() } else { allow.as_slice() }
         let program = "C:/Windows/System32/icacls.exe"
         let child = Child.start(&Command(program:, args:, streams: Streams.Read(&[])))?
-        assert(child.wait()? == Ended.Exited(0))
+        assert(child.move().wait()? == Ended.Exited(0))
     } else {
         unsafe { files.set_mode_of(folder, if is_shut { 0 } else { 0o700 }) }
     }
@@ -200,13 +200,13 @@ test "a folder that cannot be read is told of, and again once it can" async fn{
     }
     match Watch.start(heap, "build/watch/shut/in", WatchOptions()).await() {
         Ok(watch) => {
-            watch.close()
+            watch.move().close()
             panic("nobody may read it")
         },
         Err(why) => assert(why == WatchError.Io(IoError.NoPermission)),
     }
     mut watch = start(heap, "build/watch/shut", &[]).await()
-    defer watch.close()
+    defer watch.move().close()
     expect(heap, &mut watch, "!build/watch/shut/in (permission denied) ").await()
     write_text("build/watch/shut/b", "")?
     expect(heap, &mut watch, "+build/watch/shut/b ").await()
@@ -232,7 +232,7 @@ test "a name that is no text is told of its folder, and the rest goes on" async 
     write_text("build/watch/odd/a", "")?
     unsafe { files.make_odd_name("build/watch/odd") }?
     mut watch = start(heap, "build/watch/odd", &[]).await()
-    defer watch.close()
+    defer watch.move().close()
     expect(heap, &mut watch, "!build/watch/odd (not UTF-8) ").await()
     write_text("build/watch/odd/a", "1")?
     Fs.make_folder("build/watch/odd/b")?
@@ -244,7 +244,7 @@ test "what is not there or tells nothing is not watched" async fn{Tasks, Watches
     let none = Watch.start(heap, "build/watch/none", WatchOptions()).await()
     match none {
         Ok(watch) => {
-            watch.close()
+            watch.move().close()
             panic("there is nothing to watch")
         },
         Err(why) => assert(why == WatchError.NotFound),
@@ -252,7 +252,7 @@ test "what is not there or tells nothing is not watched" async fn{Tasks, Watches
     comptime if target.os == Os.Linux {
         match Watch.start(heap, "/proc/self", WatchOptions()).await() {
             Ok(watch) => {
-                watch.close()
+                watch.move().close()
                 panic("the kernel tells nothing there")
             },
             Err(why) => assert(why == WatchError.NotTold),

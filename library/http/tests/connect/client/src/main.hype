@@ -139,7 +139,7 @@ async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap)
             }
         },
     ).await()
-    client.close{Net}()
+    client.move().close{Net}()
     if has_failed.load() { 1 } else { 0 }
 }
 
@@ -158,7 +158,7 @@ async fn ask{Clock, Net, Out, Random, Tasks}(
             bytes,
         ).await()?
         let told = tell(heap, answer.status, &answer.body, asked.turn).await()
-        answer.close{Net}()
+        answer.move().close{Net}()
         return told
     }
     let exchange = client.start{Clock, Net, Random, Tasks}(
@@ -167,7 +167,7 @@ async fn ask{Clock, Net, Out, Random, Tasks}(
         &headers,
         length,
     ).await()?
-    defer exchange.close{Net}()
+    defer exchange.move().close{Net}()
     let both = Tasks.join(
         async || write_all(&exchange, bytes).await(),
         async || tell_answer(heap, client, &exchange, asked).await(),
@@ -201,7 +201,7 @@ async fn tell_answer{Clock, Net, Out, Random, Tasks}(
     }
     let answer = client.get{Clock, Net, Random, Tasks}(beside).await()?
     let told = tell(heap, answer.status, &answer.body, asked.turn).await()
-    answer.close{Net}()
+    answer.move().close{Net}()
     told?
     mut room = Vec.filled(heap, LATE_PIECE, 0_u8)
     mut came = Vec<u8>.new(heap)

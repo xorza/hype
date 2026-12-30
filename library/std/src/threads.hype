@@ -102,7 +102,7 @@ test "no change is lost between threads" fn{Threads}() {
     }
     assert(calls.load() == 4000)
     // 1 to 8 are 36.
-    assert(total.into_value() == 18000)
+    assert(total.move().into_value() == 18000)
 }
 
 test "a value is made once, and is one for all" fn{Threads}(heap: Heap) {
@@ -125,10 +125,10 @@ test "a value is made once, and is one for all" fn{Threads}(heap: Heap) {
             assert(*at == seen[0])
         }
         assert(value.get() is Some(_))
-        assert(value.into_value() is Some(_))
+        assert(value.move().into_value() is Some(_))
     }
     let never = Once<Vec<u64>>.new()
-    assert(never.into_value() is None)
+    assert(never.move().into_value() is None)
 }
 
 /// Over 4 KiB a level.

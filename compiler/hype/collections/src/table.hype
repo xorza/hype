@@ -191,7 +191,7 @@ test "a row has the id of its place" fn(heap: Heap) {
     assert(seen == 20)
     assert(rows.len() == 40)
     assert(beside.ids().count() == 20)
-    assert(beside.into_values().len() == 20)
+    assert(beside.move().into_values().len() == 20)
 }
 
 test "a table has a copy of another's rows, whatever it had" fn(heap: Heap) {
@@ -203,11 +203,11 @@ test "a table has a copy of another's rows, whatever it had" fn(heap: Heap) {
     copy.push(9_usize).drop()
     copy.copy_from(&rows)
     copy.push(10).drop()
-    assert(rows.into_rows().as_slice() == &[0, 2, 4, 6, 8])
+    assert(rows.move().into_rows().as_slice() == &[0, 2, 4, 6, 8])
     let none = Table<usize>.new(heap)
     mut other = Table<usize>.new(heap)
     other.copy_from(&copy)
     copy.copy_from(&none)
     assert(copy.len() == 0)
-    assert(other.into_rows().as_slice() == &[0, 2, 4, 6, 8, 10])
+    assert(other.move().into_rows().as_slice() == &[0, 2, 4, 6, 8, 10])
 }

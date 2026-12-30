@@ -73,5 +73,5 @@ test "the counts are those of others" fn(heap: Heap) {
 }
 
 bench "Fannkuch of 7" fn(heap: Heap, bench: Bench) {
-    bench.run(|| flips_of(heap, hidden(7)).checksum)
+    bench.move().run(|| flips_of(heap, hidden(7)).checksum)
 }

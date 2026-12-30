@@ -59,8 +59,10 @@ test "values are sorted" fn(heap: Heap) {
 
 bench "a heap sort of 20,000" fn(heap: Heap, bench: Bench) {
     let values = unsorted(heap, hidden(20_000))
-    bench.run_on(
-        || Vec.from_slice(heap, values.as_slice()),
-        |values| heap_sort(values.as_mut_slice()),
-    )
+    bench
+        .move()
+        .run_on(
+            || Vec.from_slice(heap, values.as_slice()),
+            |values| heap_sort(values.as_mut_slice()),
+        )
 }

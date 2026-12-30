@@ -205,9 +205,9 @@ impl Sources {
     pub fn into_trees(self: Self, heap: Heap) -> Trees {
         let Sources(files:, asts:, of_files:, trees:, ..) = self.move()
         mut trees = Trees.new(heap, trees.unreadable)
-        mut asts = asts.into_values().into_iter()
-        mut of_files = of_files.into_values().into_iter()
-        for file in files.into_rows() {
+        mut asts = asts.move().into_values().into_iter()
+        mut of_files = of_files.move().into_values().into_iter()
+        for file in files.move().into_rows() {
             let ast = asts.next() else { panic("a file has a tree") }
             let module = of_files.next() else { panic("a file is a module's or not") }
             // A manifest's is of another grammar.

@@ -8,16 +8,16 @@ use core.mem.forget
 fn of_arena(heap: Heap) -> &[i64] {
     let arena = Arena.new(heap)
     let list = Vec.from(&arena, [1_i64])
-    list.into_box().leak()
+    list.move().into_box().leak()
 }
 
 fn of_local(heap: Heap) -> &[&i64] {
     let near = 1_i64
     let list = Vec.from(heap, [&near])
-    list.into_box().leak()
+    list.move().into_box().leak()
 }
 
-fn as_static(number: Box<i64, &Arena>) -> &i64 from static { number.leak() }
+fn as_static(number: Box<i64, &Arena>) -> &i64 from static { number.move().leak() }
 
 @must_close
 struct File { fd: i32 }

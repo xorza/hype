@@ -466,11 +466,11 @@ test "the precomputed tables are the multiples of the generator" {
 
 bench "P-256 by the generator" fn(heap: Heap, bench: Bench) {
     let scalar = Array<u8, P256_ELEMENT_LEN>.filled(0x5a)
-    bench.run(|| P256Point.scalar_base_mult(&scalar))
+    bench.move().run(|| P256Point.scalar_base_mult(&scalar))
 }
 
 bench "P-256 by a point" fn(heap: Heap, bench: Bench) {
     let scalar = Array<u8, P256_ELEMENT_LEN>.filled(0x5a)
     let point = P256Point.scalar_base_mult(&scalar)
-    bench.run(|| point.scalar_mult(&scalar))
+    bench.move().run(|| point.scalar_mult(&scalar))
 }

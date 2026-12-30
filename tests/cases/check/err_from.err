@@ -23,8 +23,8 @@ src/main.hype:12:44: error: the result refers to `a`, and a result with a `from`
 fn body(a: &i64, b: &i64) -> &i64 from b { a }
                                            ^
 src/main.hype:13:50: error: the result refers to `T`, and a function's result depends on its one parameter that holds a reference, unless `from` after its type names others
-fn by_rule<T: Named>(view: T, a: &Str) -> &Str { view.into_name() }
-                                                 ^^^^^^^^^^^^^^^^
+fn by_rule<T: Named>(view: T, a: &Str) -> &Str { view.move().into_name() }
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:16:40: error: a result with no `from` borrows from the same, so none is written
     fn known(self: &Self) -> &Str from self { self.text }
                                        ^^^^
@@ -71,8 +71,8 @@ src/main.hype:54:8: note: declared here
     fn name(self: &Self) -> &Str from inner(self)
        ^^^^
 src/main.hype:65:38: error: the result refers to `T`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
-fn unsaid<T: Named>(of: T) -> &Str { of.into_name() }
-                                     ^^^^^^^^^^^^^^
+fn unsaid<T: Named>(of: T) -> &Str { of.move().into_name() }
+                                     ^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:66:60: error: the result refers to `T`, and a result with a `from` depends on what that names alone
 fn other<T: Named>(of: &T, text: &Str) -> &Str from text { of.name() }
                                                            ^^^^^^^^^
@@ -80,8 +80,8 @@ src/main.hype:67:47: error: a reference from `T` is stored in what `out` reaches
 fn stored<T: Named>(of: &T, out: &mut &Str) { *out = of.name() }
                                               ^^^^^^^^^^^^^^^^
 src/main.hype:68:52: error: a reference from `T` is stored in what `out` reaches, which no signature can show: the function returns a new value instead
-fn stored_value<T: Named>(of: T, out: &mut &Str) { *out = of.into_name() }
-                                                   ^^^^^^^^^^^^^^^^^^^^^
+fn stored_value<T: Named>(of: T, out: &mut &Str) { *out = of.move().into_name() }
+                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:78:8: error: `pick` is not of the shape its trait declares, with the impl's arguments put in
     fn pick(self: &Self, a: &i64) -> &i64 { &self.value }
        ^^^^

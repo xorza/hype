@@ -41,7 +41,7 @@ pub fn at_home{Random, Tasks}(
             world.run{Random}(async || {
                 let listener = Net.listen(Address.any(port)) catch why { panic("${why}") }
                 job{Clock, Net, Random, Tasks}(&listener).await()
-                listener.close{Net}()
+                listener.move().close{Net}()
             })
         }
     }

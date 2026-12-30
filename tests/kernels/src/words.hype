@@ -32,5 +32,5 @@ test "a hash is made of each word in turn" {
 
 bench "a hash of 100,000 words" fn(heap: Heap, bench: Bench) {
     let words = words(heap, hidden(100_000))
-    bench.run(|| hash_of(words.as_slice()))
+    bench.move().run(|| hash_of(words.as_slice()))
 }

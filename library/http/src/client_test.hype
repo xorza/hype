@@ -51,13 +51,13 @@ fn met<R: Send>{Random, Tasks}(
                 while done < steps.len() {
                     let tcp = listener.accept{Net}().await() catch why { panic("${why}") }
                     done += follow(heap, &tcp, &steps[done..]).await()
-                    tcp.close{Net}()
+                    tcp.move().close{Net}()
                 }
             },
             async || {
                 let client = Client.new(heap, &config, limits)
                 let result = job{Clock, Net, Random, Tasks}(&client).await()
-                client.close()
+                client.move().close()
                 result
             },
         ).await()
@@ -75,15 +75,15 @@ struct Read { status: u16, headers: Headers, body: Vec<u8>, trailers: Headers }
 
 async fn read{Clock, Net, Random, Tasks}(heap: Heap, answer: Answer) -> Result<Read, HttpError> {
     let body = answer.body.read_all(heap, 1000).await() catch error {
-        answer.close()
+        answer.move().close()
         fail error
     }
     let trailers = answer.body.trailers(heap).await() catch error {
-        answer.close()
+        answer.move().close()
         fail error
     }
     let Answer(status:, headers:, body: left, ..) = answer.move()
-    left.close()
+    left.move().close()
     Ok(
         Read(
             status: status.code(),
@@ -394,7 +394,7 @@ test "a connection of which more could come is not used again" fn{Random, Tasks}
     ]
     met(heap, ClientLimits(), &steps, async |client| {
         let answer = client.get(&url(heap, "http://a/")).await() catch error { panic("${error}") }
-        answer.close()
+        answer.move().close()
         assert(text_at(heap, client, "http://a/").await().as_str() == "two")
     })
 }
@@ -468,7 +468,7 @@ test "what may be asked twice is, where a kept connection ended" fn{Random, Task
             assert(text_at(heap, client, "http://a/").await().as_str() == "one")
             match client.send(*method, &url(heap, "http://a/"), &headers, "x".as_bytes()).await() {
                 Ok(answer) => {
-                    answer.close()
+                    answer.move().close()
                     assert(*method == Method.Put)
                 },
                 Err(error) => {
@@ -591,7 +591,7 @@ test "a redirect is followed with what may go there" fn{Random, Tasks}(heap: Hea
                 "x".as_bytes(),
             ).await() catch error { panic("${error}") }
             assert(answer.status == Status.OK)
-            answer.close()
+            answer.move().close()
         })
     }
 }
@@ -607,7 +607,7 @@ test "a redirect to another port or scheme takes no secrets along" fn{Random, Ta
             let known = ServerConfig.new{Clock, Random}(heap, certificate(heap))
             let over = if *port == 443 { Over.Tls(&known) } else { Over.Tcp }
             let other = Net.listen(Address.any(*port)) catch why { panic("${why}") }
-            defer other.close{Net}()
+            defer other.move().close{Net}()
             served(
                 heap,
                 &other,
@@ -617,7 +617,7 @@ test "a redirect to another port or scheme takes no secrets along" fn{Random, Ta
                     seen.lock(|seen| for header in request.headers.iter() {
                         seen.append("${header.name}: ${header.value}\n")
                     })
-                    request.answer(Status.OK, &[]).await().drop()
+                    request.move().answer(Status.OK, &[]).await().drop()
                 },
                 async |_| served(
                     heap,
@@ -629,7 +629,7 @@ test "a redirect to another port or scheme takes no secrets along" fn{Random, Ta
                         request.answer_headers.add("location", *location) catch why {
                             panic("${why}")
                         }
-                        request.answer(Status.FOUND, &[]).await().drop()
+                        request.move().answer(Status.FOUND, &[]).await().drop()
                     },
                     async |_| {
                         let config = ClientConfig.new(heap, &trust)
@@ -646,8 +646,8 @@ test "a redirect to another port or scheme takes no secrets along" fn{Random, Ta
                         ).await()
                         let answer = sent.move() catch why { panic("${why}") }
                         assert(answer.status == Status.OK)
-                        answer.close()
-                        client.close()
+                        answer.move().close()
+                        client.move().close()
                     },
                 ).await(),
             ).await()
@@ -681,7 +681,7 @@ test "what no redirect leaves out comes back no more" fn{Random, Tasks}(heap: He
             &headers,
             "".as_bytes(),
         ).await() catch error { panic("${error}") }
-        answer.close()
+        answer.move().close()
     })
 }
 
@@ -756,7 +756,7 @@ test "a body is written as it is made, and what is behind it" fn{Random, Tasks}(
             assert(head.status == Status.TEMPORARY_REDIRECT)
             let body = exchange.body().read_all(heap, 2).await() catch error { panic("${error}") }
             assert(body.as_slice() == "ok".as_bytes())
-            exchange.close()
+            exchange.move().close()
         })
     }
 }
@@ -772,7 +772,7 @@ test "a body of another length than was said is not sent" fn{Random, Tasks}(heap
         ).await() catch error { panic("${error}") }
         assert(exchange.write("123456".as_bytes()).await() == Err(HttpError.BodyLength))
         assert(exchange.finish().await() == Err(HttpError.BodyLength))
-        exchange.close()
+        exchange.move().close()
     })
 }
 
@@ -812,7 +812,7 @@ test "an answer comes while the body is still written" fn{Random, Tasks}(heap: H
         }
         assert(exchange.finish().await() is Ok(_))
         assert(exchange.body().read(room.as_mut_slice()).await() == Ok(0))
-        exchange.close()
+        exchange.move().close()
     })
 }
 
@@ -837,7 +837,7 @@ pub async fn slowly_asked{Clock, Net, Random, Tasks}(
         &Headers.new(heap),
         Length.Known(2),
     ).await() catch error { panic("${error}") }
-    defer exchange.close()
+    defer exchange.move().close()
     let head = if is_beside {
         let both = Tasks.join(
             async || write_slowly(&exchange).await(),
@@ -964,9 +964,9 @@ test "a request that is stopped takes no connection from another" fn{Random, Tas
         Tasks.join(
             async || {
                 let one = listener.accept{Net}().await() catch why { panic("${why}") }
-                defer one.close{Net}()
+                defer one.move().close{Net}()
                 let two = listener.accept{Net}().await() catch why { panic("${why}") }
-                defer two.close{Net}()
+                defer two.move().close{Net}()
                 for _ in 0..2_u8 {
                     for step in &[Step.Hear(ASKED), Step.Say(ONE)] {
                         follow(heap, &one, &[*step]).await().drop()
@@ -994,7 +994,7 @@ test "a request that is stopped takes no connection from another" fn{Random, Tas
                         assert(raced.left.as_str() == "stopped")
                     }
                 }
-                client.close()
+                client.move().close()
             },
         ).await()
             .drop()
@@ -1035,7 +1035,7 @@ test "a body longer than was asked for is an error" fn{Random, Tasks}(heap: Heap
                 panic("${error}")
             }
             let result = answer.body.read_all(heap, *length_max).await()
-            answer.close()
+            answer.move().close()
             if *is_read { assert(result is Ok(_)) } else { assert(result is Err(.TooLong(.Body))) }
         })
     }
@@ -1057,7 +1057,7 @@ test "a body that is said to be longer than was asked for is refused before it c
         // With room for it the rest is waited for.
         assert(answer.body.read_all(heap, 100).await() is Err(.Net(.TimedOut)))
         assert(Clock.now() - start == ClientLimits().message.piece_time)
-        answer.close()
+        answer.move().close()
     })
     // The length that a `Head` is told is that of no body.
     let steps = [Step.Hear(ASKED_HEAD), Step.Say(hundred), Step.Wait]
@@ -1067,7 +1067,7 @@ test "a body that is said to be longer than was asked for is refused before it c
         let answer = asked.move() catch error { panic("${error}") }
         assert(answer.length == Some(100))
         assert(answer.body.read_all(heap, 99).await() is Ok(body) && body.is_empty())
-        answer.close()
+        answer.move().close()
     })
 }
 
@@ -1089,7 +1089,7 @@ test "a long body is whole, whatever was announced of it" fn{Random, Tasks}(heap
             }
             let body = answer.body.read_all(heap, *length_max).await()
             assert(&body is .Ok(body) && *body == long)
-            answer.close()
+            answer.move().close()
         })
     }
     // Of one that announces more than there is memory for no more is asked for than for what came.
@@ -1099,7 +1099,7 @@ test "a long body is whole, whatever was announced of it" fn{Random, Tasks}(heap
         let answer = client.get(&url(heap, "http://a/")).await() catch error { panic("${error}") }
         let body = answer.body.read_all(heap, 0xffff_ffff_ffff_ffff).await()
         assert(body is Err(.Net(.TimedOut)))
-        answer.close()
+        answer.move().close()
     })
 }
 
@@ -1170,7 +1170,7 @@ async fn head_of_chunks{Clock, Net, Random, Tasks}(
 ) -> Result<AnswerHead, HttpError> {
     let url = url(heap, "http://a/")
     let exchange = client.start(Method.Post, &url, headers, Length.Unknown).await()?
-    defer exchange.close()
+    defer exchange.move().close()
     exchange.finish().await()?
     let head = exchange.answer().await()?
     assert(exchange.body().read_all(heap, 10).await()?.len() == 1)
@@ -1196,7 +1196,7 @@ async fn pass_on{Clock, Net, Random, Tasks}(heap: Heap, client: &Client) -> Resu
     read(heap, last.move()).await()?.drop()
     let none = client.send(Method.Head, &url, &Headers.new(heap), "".as_bytes()).await()?
     assert(none.length == Some(3))
-    none.close()
+    none.move().close()
     Ok(())
 }
 
@@ -1348,7 +1348,7 @@ async fn in_pieces{Clock, Net, Random, Tasks}(
     into: &mut [u8],
 ) -> Result<Vec<u8>, HttpError> {
     let answer = client.get(&url(heap, "http://a/")).await()?
-    defer answer.close()
+    defer answer.move().close()
     mut all = Vec<u8>.new(heap)
     loop {
         // It is stopped as it waits, which loses nothing.
@@ -1483,14 +1483,14 @@ fn by_port{Random, Tasks}(
                 Tasks.sleep(Duration.from_ms(1)).await().drop()
                 let peer = request.peer() else { panic("it came over TCP") }
                 let from = String.from(heap, peer)
-                request.answer(Status.OK, from.as_str().as_bytes()).await().drop()
+                request.move().answer(Status.OK, from.as_str().as_bytes()).await().drop()
             },
             async |_| {
                 let trust = Trust.of(Authorities.new(heap))
                 let config = ClientConfig.new(heap, &trust)
                 let client = Client.new(heap, &config, limits)
                 job{Clock, Net, Random, Tasks}(&client).await()
-                client.close()
+                client.move().close()
             },
         ).await(),
     )
@@ -1504,7 +1504,7 @@ test "the connection that nobody used for the longest makes room for another" fn
         for address in &["http://a/", "http://b/", "http://a/", "http://192.0.2.1/", "http://a/"] {
             let answer = client.get(&url(heap, *address)).await() catch why { panic("${why}") }
             let text = answer.body.read_all(heap, 100).await() catch why { panic("${why}") }
-            answer.close()
+            answer.move().close()
             ports.push(String.from_bytes(text.move()) else { panic("it is a text") })
             Tasks.sleep(Duration.from_s(1)).await().drop()
         }

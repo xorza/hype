@@ -22,8 +22,16 @@ impl Counter {
     fn get(self: Self) -> i64 {
         self.n
     }
-    fn bump(self: &mut Self, by: i64) {
+    // What it gives is lent, and is left or gone on with.
+    fn bump(self: &mut Self, by: i64) -> &mut Self {
         self.n += by
+        self
+    }
+    fn bump_even(self: &mut Self, by: i64) -> Result<&mut Self, i64> {
+        if by % 2 != 0 {
+            fail by
+        }
+        Ok(self.bump(by))
     }
     fn peek(self: &Counter) -> i64 {
         self.n
@@ -35,7 +43,16 @@ struct Holder { first: Counter, second: Counter }
 // The receiver is what the reference refers to, lent again.
 fn bump_twice(counter: &mut Counter) {
     counter.bump(1)
-    counter.bump(10)
+    if counter.peek() > 0 {
+        counter.bump(4).bump(5)
+    }
+    counter.bump(1)
+}
+
+fn bump_evens(counter: &mut Counter, by: i64) -> Result<(), i64> {
+    counter.bump_even(2)?
+    counter.bump_even(by)?
+    Ok(())
 }
 
 fn main{Out}() {
@@ -51,7 +68,8 @@ fn main{Out}() {
         Out.print(total)
         Out.print(area)
         Out.print(counter.peek())
-        Out.print(holder.first.peek() + holder.second.get())
+        Out.print(holder.first.peek() + holder.second.move().get())
+        Out.print("${bump_evens(&mut counter, 4)} ${bump_evens(&mut counter, 5)} ${counter.peek()}")
     }
 }
 //- src/shapes.hype

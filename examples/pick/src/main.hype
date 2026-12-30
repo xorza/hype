@@ -96,7 +96,7 @@ async fn pick{Out, Screens, Terminal}(
         Out.write_error(String.from(heap, "pick: ${why}\n").as_str().as_bytes())?
         return Ok(Done.Left)
     }
-    defer screen.close{Screens}()
+    defer screen.move().close{Screens}()
     let paint = Terminal.paint(Stream.Error)
     loop {
         let size = match Terminal.size(Stream.Error) {

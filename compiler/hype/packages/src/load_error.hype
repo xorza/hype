@@ -337,7 +337,7 @@ test "each error prints as a line, and below it what it leaves out" fn(heap: Hea
     )
     for (error:, shown:) in cases.move() {
         mut out = String.new(heap)
-        error.report(heap).render(Page(), &mut out)
+        error.move().report(heap).render(Page(), &mut out)
         assert(out.as_str() == shown)
     }
 }

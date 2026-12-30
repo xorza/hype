@@ -59,9 +59,9 @@ async fn main{Clock, Env, Net, Out, Random, Signals, Tasks, Terminal}(
     }
     let address = Address.local(server.port)
     let signals = Signals.listen()
-    defer signals.close{Signals}()
+    defer signals.move().close{Signals}()
     let listener = Net.listen(address) catch error { fail StartError(address:, error:) }
-    defer listener.close{Net}()
+    defer listener.move().close{Net}()
     with Log = LineLog.new{Terminal}(if server.verbose { Level.Debug } else { Level.Info }) {
         Log.info("listening", (at: String.from(heap, listener.address())))
         let count = Atomic.new(0_u64)
@@ -91,7 +91,7 @@ async fn answer{Clock, Log, Net, Random, Tasks}(heap: Heap, request: Request, nu
             Some(text) => (status: Status.OK, text:),
             None => (status: Status.NOT_FOUND, text: "there is no such page\n"),
         }
-        let sent = request.answer{Clock, Net, Random, Tasks}(status, text.as_bytes()).await()
+        let sent = request.move().answer{Clock, Net, Random, Tasks}(status, text.as_bytes()).await()
         if sent is Err(error) {
             Log.warn("nobody had the answer", (why: String.from(heap, error)))
         }

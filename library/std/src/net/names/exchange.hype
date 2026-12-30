@@ -145,7 +145,7 @@ comptime ADDRESS: Array<u8, 16> = [0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 192, 
 async fn answer_each{Net}(heap: Heap, server: &TcpListener) -> Result<(), NetError> {
     loop {
         let stream = server.accept().await()?
-        defer stream.close()
+        defer stream.move().close()
         mut room = Vec<u8>.filled(heap, 512, 0)
         // What is asked is written at once, and is short.
         let len = stream.read(room.as_mut_slice()).await()?
@@ -161,9 +161,9 @@ test "a server is asked over UDP, and over TCP where its answer is cut" async fn
     heap: Heap,
 ) -> Result<(), NetError> {
     let whole = Net.listen(Address.local(0))?
-    defer whole.close()
+    defer whole.move().close()
     let messages = Net.bind(whole.address())?
-    defer messages.close()
+    defer messages.move().close()
     let server = Server(address: whole.address(), scope: 0)
     // The longest name there is, 253 characters: how long what is asked is takes two bytes.
     mut long = String.new(heap)

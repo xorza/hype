@@ -118,7 +118,7 @@ impl<@must_close T> Leases<T> {
         }
         // Each lease borrows from this.
         let Leases(places:, ..) = self.move()
-        assert(places.into_value().list.is_empty())
+        assert(places.move().into_value().list.is_empty())
     }
 
     /// The lease was counted among the holders of `place`, one of these.
@@ -191,7 +191,7 @@ fn ended_is(ended: &Mutex<Vec<u32>>, numbers: &[u32]) -> bool {
 @when(test)
 fn kept(put: Result<Lease<Door>, Door>) -> Lease<Door> {
     put.move() catch door {
-        door.end()
+        door.move().end()
         panic("there is room")
     }
 }
@@ -199,8 +199,8 @@ fn kept(put: Result<Lease<Door>, Door>) -> Lease<Door> {
 /// Ends a lease of a value that is to stay.
 @when(test)
 fn end_kept(lease: Lease<Door>) {
-    if lease.end() is Some(door) {
-        door.end()
+    if lease.move().end() is Some(door) {
+        door.move().end()
         panic("the value is kept")
     }
 }
@@ -213,7 +213,7 @@ test "a value is used by several, and found by what it is" fn(heap: Heap) {
     // There is room for two.
     match doors.put(Door(number: 3, ended: &ended)) {
         Ok(lease) => end_kept(lease.move()),
-        Err(door) => door.end(),
+        Err(door) => door.move().end(),
     }
     assert(ended_is(&ended, &[3]))
     let same = doors.find(|door, _| door.number == 1) else { panic("it is there") }
@@ -226,7 +226,7 @@ test "a value is used by several, and found by what it is" fn(heap: Heap) {
     end_kept(same.move())
     end_kept(first.move())
     end_kept(second.move())
-    doors.close(|door| door.end())
+    doors.move().close(|door| door.move().end())
     assert(ended_is(&ended, &[3, 1, 2]))
 }
 
@@ -242,9 +242,9 @@ test "one that is retired is given to whoever uses it last" fn(heap: Heap) {
         panic("it is retired")
     }
     end_kept(first.move())
-    let door = same.end() else { panic("nobody else has it") }
+    let door = same.move().end() else { panic("nobody else has it") }
     assert(door.number == 1)
-    door.end()
+    door.move().end()
     // Its place is free, and it is not.
     assert(doors.free_count() == 0)
     let next = kept(doors.put(Door(number: 2, ended: &ended)))
@@ -254,7 +254,7 @@ test "one that is retired is given to whoever uses it last" fn(heap: Heap) {
     let next = doors.find(|_, _| true) else { panic("it is there") }
     assert(doors.free_count() == 0)
     end_kept(next.move())
-    doors.close(|door| door.end())
+    doors.move().close(|door| door.move().end())
     assert(ended_is(&ended, &[1, 2]))
 }
 
@@ -266,13 +266,13 @@ test "one that is used is not taken" fn(heap: Heap) {
     end_kept(second.move())
     let taken = doors.take(|door| Some(door.number)) else { panic("the second is free") }
     assert(taken.number == 2)
-    taken.end()
+    taken.move().end()
     if doors.take(|door| Some(door.number)) is Some(door) {
-        door.end()
+        door.move().end()
         panic("the first is used")
     }
     end_kept(first.move())
-    doors.close(|door| door.end())
+    doors.move().close(|door| door.move().end())
     assert(ended_is(&ended, &[2, 1]))
 }
 
@@ -299,11 +299,11 @@ test "who asks for a value is told how many have it" fn(heap: Heap) {
         if count > 2 { Some(count) } else { None }
     })
     if none.move() is Some(door) {
-        door.end()
+        door.move().end()
         panic("none suits")
     }
     assert(count == 2)
-    doors.close(|door| door.end())
+    doors.move().close(|door| door.move().end())
 }
 
 test "of those that are free the least is taken, and the first of several" fn(heap: Heap) {
@@ -314,10 +314,10 @@ test "of those that are free the least is taken, and the first of several" fn(he
     }
     // By the first digit, and 5 not at all.
     while doors.take(|door| (door.number > 9).then(|| door.number / 10)) is Some(door) {
-        door.end()
+        door.move().end()
     }
     assert(ended_is(&ended, &[12, 13, 22, 31]))
     assert(doors.free_count() == 1)
-    doors.close(|door| door.end())
+    doors.move().close(|door| door.move().end())
     assert(ended_is(&ended, &[12, 13, 22, 31, 5]))
 }

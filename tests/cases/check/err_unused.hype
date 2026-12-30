@@ -33,4 +33,24 @@ fn main() {
     number().drop()
 }
 
+struct Size { n: i32 }
+
+impl Size {
+    fn set(self: &mut Self, n: i32) -> &mut Self {
+        self.n = n
+        self
+    }
+    fn seen(self: &Self) -> &Self { self }
+}
+
+// A `&mut` that a call gives is lent, and may be left; one that no call gives, or a `&`, may not.
+fn lent(size: &mut Size) {
+    size.set(1)
+    if true { size.set(2).set(3) }
+    size
+    &mut size.n
+    size.seen()
+    size.move()
+}
+
 fn unsafe_free() -> bool { true }

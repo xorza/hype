@@ -44,11 +44,11 @@ fn numbered(heap: Heap) -> Map<u64, Item> {
 }
 
 bench "100,000 come into a map" fn(heap: Heap, bench: Bench) {
-    bench.run(|| numbered(heap).len())
+    bench.move().run(|| numbered(heap).len())
 }
 
 bench "100,000 come into a slot map" fn(heap: Heap, bench: Bench) {
-    bench.run(|| {
+    bench.move().run(|| {
         mut map = SlotMap<Item>.new(heap)
         for nth in 0..COUNT {
             map.add(item(nth)).drop()
@@ -59,7 +59,7 @@ bench "100,000 come into a slot map" fn(heap: Heap, bench: Bench) {
 
 bench "100,000 searches of a map" fn(heap: Heap, bench: Bench) {
     let map = numbered(heap)
-    bench.run(|| {
+    bench.move().run(|| {
         mut sum = 0_u64
         for nth in 0..COUNT {
             if map.get(&mixed(nth)) is Some(value) {
@@ -75,7 +75,7 @@ bench "100,000 searches of an ordered map" fn(heap: Heap, bench: Bench) {
     for nth in 0..COUNT {
         map.insert(nth, item(nth)).drop()
     }
-    bench.run(|| {
+    bench.move().run(|| {
         mut sum = 0_u64
         for nth in 0..COUNT {
             if map.get(&mixed(nth)) is Some(value) {
@@ -93,7 +93,7 @@ bench "100,000 searches of a map by a text" fn(heap: Heap, bench: Bench) {
         names.push(String.from(heap, mixed(nth)))
         map.insert(String.from(heap, nth), nth).drop()
     }
-    bench.run(|| {
+    bench.move().run(|| {
         mut sum = 0_u64
         for name in &names {
             if map.get(name.as_str()) is Some(value) {
@@ -110,7 +110,7 @@ bench "100,000 searches of a slot map" fn(heap: Heap, bench: Bench) {
     for nth in 0..COUNT {
         order.push(ids[usize.from(mixed(nth))])
     }
-    bench.run(|| {
+    bench.move().run(|| {
         mut sum = 0_u64
         for id in &order {
             sum += map[*id].words[0]
@@ -130,7 +130,7 @@ bench "100,000 searches of a side table that has one in ten" fn(heap: Heap, benc
             table.insert(id, nth).drop()
         }
     }
-    bench.run(|| {
+    bench.move().run(|| {
         mut sum = 0_u64
         for id in &order {
             if table.get(*id) is Some(value) {
@@ -144,7 +144,7 @@ bench "100,000 searches of a side table that has one in ten" fn(heap: Heap, benc
 bench "a side table has its first value, for the last of 100,000 ids" fn(heap: Heap, bench: Bench) {
     let Slots(ids:, ..) = slots(heap, 1)
     let last = ids[ids.len() - 1]
-    bench.run(|| {
+    bench.move().run(|| {
         mut table = SideTable<Item, u64>.new(heap)
         table.insert(last, 1).drop()
         table.len()
@@ -153,7 +153,7 @@ bench "a side table has its first value, for the last of 100,000 ids" fn(heap: H
 
 bench "a walk of a map of 100,000" fn(heap: Heap, bench: Bench) {
     let map = numbered(heap)
-    bench.run(|| {
+    bench.move().run(|| {
         mut sum = 0_u64
         for (value:, ..) in &map {
             sum += value.words[0]
@@ -164,12 +164,12 @@ bench "a walk of a map of 100,000" fn(heap: Heap, bench: Bench) {
 
 bench "a walk of a slot map of 100,000" fn(heap: Heap, bench: Bench) {
     let Slots(map:, ..) = slots(heap, 1)
-    bench.run(|| walked(&map))
+    bench.move().run(|| walked(&map))
 }
 
 bench "a walk of a slot map that has one in ten of 100,000 left" fn(heap: Heap, bench: Bench) {
     let Slots(map:, ..) = slots(heap, 10)
-    bench.run(|| walked(&map))
+    bench.move().run(|| walked(&map))
 }
 
 fn walked(map: &SlotMap<Item>) -> u64 {

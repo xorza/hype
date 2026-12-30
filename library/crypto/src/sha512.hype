@@ -246,5 +246,5 @@ test "SHA-512/256 gives the sums of the standard and of Go" fn(heap: Heap) {
 
 bench "SHA-512 of 16 KiB" fn(heap: Heap, bench: Bench) {
     let text = Vec.filled(heap, 16_384, 1_u8)
-    bench.run(|| sum512(text.as_slice()))
+    bench.move().run(|| sum512(text.as_slice()))
 }

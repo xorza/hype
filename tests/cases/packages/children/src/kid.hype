@@ -54,7 +54,7 @@ pub fn kid{Clock, Env, Fs, In, Log, Out, Processes, Terminal}(
                 names[at + 1] = args[at]
             }
             let child = Child.start{Processes}(&Command(program: this, args: &names, vars: &vars))?
-            assert(child.wait{Processes}()? == Ended.Exited(0))
+            assert(child.move().wait{Processes}()? == Ended.Exited(0))
         },
         "log" => {
             Log.info("asked", (path: "/a b", took_ms: 1.5_f32))
@@ -86,7 +86,7 @@ pub fn kid{Clock, Env, Fs, In, Log, Out, Processes, Terminal}(
             // The files a process has open are in a folder, but on Windows.
             let seven = match File.open{Fs}("/dev/fd/7", OpenMode.Read) {
                 Ok(file) => {
-                    file.close{Fs}()
+                    file.move().close{Fs}()
                     "there"
                 },
                 Err(_) => "none",
@@ -96,7 +96,7 @@ pub fn kid{Clock, Env, Fs, In, Log, Out, Processes, Terminal}(
         "bare" => {
             // With no streams it reads and writes nothing, and no file it opens is one of them.
             let file = File.open{Fs}("bare", OpenMode.Write)?
-            defer file.close{Fs}()
+            defer file.move().close{Fs}()
             Out.print("out")
             Out.write_error("error".as_bytes())?
             mut room = [0_u8, 0, 0, 0]
@@ -121,7 +121,7 @@ pub fn kid{Clock, Env, Fs, In, Log, Out, Processes, Terminal}(
             let child = Child.start{Processes}(&Command(program: this, args: &args))?
             // What follows is not reached, and the check wants it.
             panic("the other is left")
-            child.wait{Processes}()?.drop()
+            child.move().wait{Processes}()?.drop()
         },
         "chatter" => {
             // Until nobody reads it.

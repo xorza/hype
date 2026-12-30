@@ -79,7 +79,7 @@ fn tag_of(mac: Mac, ciphertext: &[u8], additional_data: &[u8]) -> Array<u8, TAG_
     write_with_padding(&mut p, ciphertext)
     write_u64(&mut p, additional_data.len())
     write_u64(&mut p, ciphertext.len())
-    p.sum()
+    p.move().sum()
 }
 
 fn write_with_padding(p: &mut Mac, b: &[u8]) {
@@ -142,5 +142,5 @@ test "a text is sealed as in RFC 8439 and opened by its own tag alone" fn(heap: 
 bench "ChaCha20-Poly1305 seals 16 KiB" fn(heap: Heap, bench: Bench) {
     mut text = Vec.filled(heap, 16_384, 1_u8)
     let cipher = ChaCha20Poly1305.new(&Array<u8, 32>.filled(1))
-    bench.run(|| cipher.seal(&Array<u8, 12>.filled(2), text.as_mut_slice(), &[]))
+    bench.move().run(|| cipher.seal(&Array<u8, 12>.filled(2), text.as_mut_slice(), &[]))
 }

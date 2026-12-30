@@ -485,6 +485,24 @@ static bool called_on_owner(Checker *c, const Node *n, const Function *f, const 
     infer(g, f->owner, site.owner);
     return fits_owner(c, callee->kind == N_GENERIC ? required(callee, R_BASE) : callee, f, site, g);
 }
+// What `method`, which takes the value it is called on as a `self`, is given: that of a place is
+// copied, or stands there with `.move()`.
+static Expr *given_receiver(Checker *c, Expr *place, const char *method, Type self) {
+    const Type type = resolve_type(c->arena, place->type);
+    if (reach_of(c, place).kind != OWNED || copyable(type) || (type.open && !never_copied(type)) ||
+        unsized(type)) {
+        return given(c, place, self, GIVEN);
+    }
+    const char *written = node_text(c->arena, c->syntax, place->node);
+    const char *start = combine(c->arena, "`", method, "` takes ");
+    start = combine(c->arena, start, type_phrase(c->arena, type), ", which is not copyable: `");
+    check_error(
+        c, place->node,
+        combine(c->arena, start, strchr(written, '\n') ? "" : written, ".move()` gives it away"));
+    abandon_inference(type);
+    place->type = unknown_type();
+    return place;
+}
 static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at, CallSite site) {
     Expr *base = site.receiver;
     signature(c->checked, f);
@@ -546,7 +564,7 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
                 base = borrow(c, receiver_node(n, base), base, self.kind);
                 base->value.reserved = self.kind == MUT_REF;
             } else {
-                base = given(c, base, self, RETURNED);
+                base = given_receiver(c, base, token_text(c->syntax, at), self);
             }
         }
     }

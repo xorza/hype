@@ -15,7 +15,7 @@ fn by_method(file: &File) -> i64 {
 }
 
 fn by_value(file: File) {
-    with Fs = Disk(base: 1) { file.close() }
+    with Fs = Disk(base: 1) { file.move().close() }
 }
 
 struct Kept { name: &Str, file: File }
@@ -67,7 +67,7 @@ fn in_closures<T: Reads>(file: &File, x: T) -> i64 {
 }
 
 fn in_moved_closure(file: File) {
-    with Fs = Disk(base: 1) { run_mut(move || file.close()) }
+    with Fs = Disk(base: 1) { run_mut(move || file.move().close()) }
 }
 
 fn in_let_closure(file: &File) -> i64 {

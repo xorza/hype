@@ -146,7 +146,7 @@ impl End {
 
     fn close{Net}(self: Self) {
         let End(tls:, ..) = self.move()
-        tls.close{Net}()
+        tls.move().close{Net}()
     }
 }
 
@@ -169,7 +169,7 @@ async fn got_of{Clock, Net, Random, Tasks}(
     let answer = client.send(method, &url(heap, address), &headers, &[]).await() catch why {
         return String.from(heap, why)
     }
-    defer answer.close()
+    defer answer.move().close()
     let body = answer.body.read_all(heap, 1000).await() catch why { return String.from(heap, why) }
     String.from_bytes(body.move()) else { panic("an answer is a text") }
 }
@@ -193,7 +193,7 @@ fn met{Random, Tasks}(
             async |_| {
                 let client = Client.new(heap, &config, limits)
                 job{Clock, Net, Random, Tasks}(&client).await()
-                client.close()
+                client.move().close()
             },
         ).await()
     })
@@ -249,7 +249,7 @@ test "requests share a connection, and wait where there are no more" fn{Random, 
                 there.wait(|there| if *there >= *at_once { Some(()) } else { None }).await().drop()
                 let peer = request.peer() else { panic("it came over TCP") }
                 let from = String.from(heap, peer)
-                request.answer(Status.OK, from.as_str().as_bytes()).await().drop()
+                request.move().answer(Status.OK, from.as_str().as_bytes()).await().drop()
             },
             async |client| assert(ports_of(heap, client, *count).await() == *ports),
         )
@@ -281,7 +281,7 @@ test "a server that takes ten at once is asked ten, by those too that came befor
                 },
                 async |tcp| {
                     mut end = End.over(heap, tcp.move(), &config).await()
-                    defer end.close()
+                    defer end.move().close()
                     end.say("SETTINGS 0 3=10").await()
                     end.wait_for_requests(10).await()
                     there.lock(|there| *there += 10)
@@ -316,7 +316,7 @@ test "a server that takes ten at once is asked ten, by those too that came befor
                         &Headers.new(heap),
                         Length.Known(0),
                     ).await() catch why { panic("${why}") }
-                    defer exchange.close()
+                    defer exchange.move().close()
                     let head = exchange.answer().await() catch why { panic("${why}") }
                     assert(head.status == Status.OK)
                 },
@@ -337,7 +337,7 @@ test "the headers of a message go on with another, and say nothing of the first"
             let headers = Headers.new(heap)
             let first = client.send(Method.Post, &url, &headers, "hello".as_bytes()).await()
             let first = first.move() catch why { panic("${why}") }
-            defer first.close()
+            defer first.move().close()
             assert(first.length == Some(5))
             assert(first.headers.get("was") == Some("5"))
             assert(first.headers.get("content-length") is None)
@@ -346,7 +346,7 @@ test "the headers of a message go on with another, and say nothing of the first"
             headers.remove("was")
             let started = client.start(Method.Post, &url, &headers, Length.Unknown).await()
             let exchange = started.move() catch why { panic("${why}") }
-            defer exchange.close()
+            defer exchange.move().close()
             assert(exchange.finish().await() == Ok(()))
             let head = exchange.answer().await()
             let head = head.move() catch why { panic("${why}") }
@@ -360,8 +360,8 @@ test "the headers of a message go on with another, and say nothing of the first"
 
 /// Answers with the body of the request as it comes.
 async fn echo{Clock, Net, Random, Tasks}(request: Request) {
-    let reply = request.start(Status.OK, Length.Unknown).await() catch _ { return }
-    defer reply.close()
+    let reply = request.move().start(Status.OK, Length.Unknown).await() catch _ { return }
+    defer reply.move().close()
     mut room = Array<u8, 5000>.filled(0)
     loop {
         let count = reply.body().read(&mut room).await() catch _ { return }
@@ -385,7 +385,7 @@ async fn send_and_read{Clock, Net, Random, Tasks}(
         &Headers.new(heap),
         Length.Unknown,
     ).await()?
-    defer exchange.close()
+    defer exchange.move().close()
     let both = Tasks.join(
         async || write_counted(&exchange, length).await(),
         async || read_counted(&exchange, length).await(),
@@ -472,10 +472,10 @@ test "a server ends a connection of which it waits too long for a request" fn{Ra
                 listener,
                 Over.Tls(&ServerConfig.new{Clock, Random}(heap, certificate(heap))),
                 ServerLimits(),
-                async |request| request.close(),
+                async |request| request.move().close(),
                 async |_| {
                     mut end = End.connected(heap, &known).await()
-                    defer end.close()
+                    defer end.move().close()
                     end.say(CLIENT).await()
                     end.hear(SERVER).await()
                     end.say(*says).await()
@@ -508,11 +508,11 @@ test "a server that is to stop answers the requests it has, and takes no more" f
             async |request| {
                 let _ = count.add(1)
                 Tasks.sleep(Duration.from_s(1)).await().drop()
-                request.answer(Status.NO_CONTENT, &[]).await().drop()
+                request.move().answer(Status.NO_CONTENT, &[]).await().drop()
             },
             async |stop| {
                 mut end = End.connected(heap, &known).await()
-                defer end.close()
+                defer end.move().close()
                 end.say(CLIENT).await()
                 end.hear(SERVER).await()
                 end.say(ASK.replace(heap, "ID", "1").as_str()).await()
@@ -546,10 +546,10 @@ test "a client that wastes what a server does is left alone" fn{Random, Tasks}(h
                 listener,
                 Over.Tls(&config),
                 ServerLimits(),
-                async |request| request.close(),
+                async |request| request.move().close(),
                 async |_| {
                     mut end = End.connected(heap, &known).await()
-                    defer end.close()
+                    defer end.move().close()
                     end.say(CLIENT).await()
                     end.hear(SERVER).await()
                     if asks.starts_with("CONTINUATION") {
@@ -588,7 +588,7 @@ fn alone{Random, Tasks}(
         Tasks.join(async || other{Clock, Net, Random, Tasks}(listener).await(), async || {
             let client = Client.new(heap, &config, ClientLimits())
             job{Clock, Net, Random, Tasks}(&client).await()
-            client.close()
+            client.move().close()
         }).await()
             .drop()
     })
@@ -604,7 +604,7 @@ test "a request that a server has not looked at is sent again, three times" fn{R
             async |listener| {
                 let config = ServerConfig.new{Clock, Random}(heap, certificate(heap))
                 mut end = End.accepted(heap, listener, &config).await()
-                defer end.close()
+                defer end.move().close()
                 end.say("SETTINGS 0").await()
                 for nth in 0..*refused {
                     end.wait_for_requests(1).await()
@@ -636,7 +636,7 @@ test "a client asks no server that has said it goes away" fn{Random, Tasks}(heap
             let config = ServerConfig.new{Clock, Random}(heap, certificate(heap))
             for _ in 0..2_u8 {
                 mut end = End.accepted(heap, listener, &config).await()
-                defer end.close()
+                defer end.move().close()
                 end.say("SETTINGS 0").await()
                 end.hear(ASKS).await()
                 end.wait_for_requests(1).await()
@@ -672,7 +672,7 @@ test "a server that says nothing is waited for as long as was said" fn{Random, T
             async |listener| {
                 let config = ServerConfig.new{Clock, Random}(heap, certificate(heap))
                 mut end = End.accepted(heap, listener, &config).await()
-                defer end.close()
+                defer end.move().close()
                 end.say(*says).await()
                 while end.next().await() is Some(_) { }
             },
@@ -693,7 +693,7 @@ test "a server that says nothing is waited for as long as was said" fn{Random, T
                     assert(waited < Duration.from_s(61))
                     return
                 }
-                answer.close()
+                answer.move().close()
                 panic("nobody answered")
             },
         )
@@ -709,7 +709,7 @@ test "a body whose write was stopped is over, and not taken for a whole one" fn{
         async |listener| {
             let config = ServerConfig.new{Clock, Random}(heap, certificate(heap))
             mut end = End.accepted(heap, listener, &config).await()
-            defer end.close()
+            defer end.move().close()
             end.say("SETTINGS 0 4=3").await()
             end.wait_for_requests(1).await()
             end.say(ANSWER.replace(heap, "ID", "1").as_str()).await()
@@ -739,7 +739,7 @@ test "a body whose write was stopped is over, and not taken for a whole one" fn{
             ).await()
             assert(written is Err(_))
             assert(exchange.finish().await() is Err(_))
-            exchange.close()
+            exchange.move().close()
             // The next that is written has the server know.
             assert(got(heap, client, Method.Get).await().as_str() == "hello")
         },
@@ -752,7 +752,7 @@ test "what a server answers a body that it refuses is read" fn{Random, Tasks}(he
         async |listener| {
             let config = ServerConfig.new{Clock, Random}(heap, certificate(heap))
             mut end = End.accepted(heap, listener, &config).await()
-            defer end.close()
+            defer end.move().close()
             end.say("SETTINGS 0").await()
             end.wait_for_requests(1).await()
             // All that it gives room for is on its way by then.
@@ -775,7 +775,7 @@ test "what a server answers a body that it refuses is read" fn{Random, Tasks}(he
             assert(answer.status == Status.CONTENT_TOO_LARGE)
             let text = answer.body.read_all(heap, 100).await() catch why { panic("${why}") }
             assert(text.as_slice() == "too long".as_bytes())
-            answer.close()
+            answer.move().close()
         },
     )
 }
@@ -788,7 +788,7 @@ test "a request that ends before its headers went out fails, however it ends" fn
         async |listener| {
             let config = ServerConfig.new{Clock, Random}(heap, certificate(heap))
             mut end = End.accepted(heap, listener, &config).await()
-            defer end.close()
+            defer end.move().close()
             end.say("SETTINGS 0 4=1000000\nWINDOW 0 1000000").await()
             end.wait_for_requests(1).await()
             // It reads no more, so the first request holds the turn to write until the connection is gone.
@@ -801,7 +801,7 @@ test "a request that ends before its headers went out fails, however it ends" fn
                 &Headers.new(heap),
                 Length.Unknown,
             ).await() catch why { panic("${why}") }
-            defer long.close()
+            defer long.move().close()
             let is_stopped = Atomic.new(false)
             Tasks.join(
                 async || {
@@ -875,8 +875,8 @@ test "room in a connection goes to who waits for that server, whoever waits for 
                 other.wait_for_requests(1).await()
                 other.say(ANSWER.replace(heap, "ID", "1").as_str()).await()
                 while other.next().await() is Some(_) { }
-                other.close()
-                end.close()
+                other.move().close()
+                end.move().close()
             },
             async || {
                 let limits = ClientLimits(connection_count_max: 1)
@@ -904,7 +904,7 @@ test "room in a connection goes to who waits for that server, whoever waits for 
                         assert(got.as_str() == "hello")
                     },
                 ).await()
-                client.close()
+                client.move().close()
             },
         ).await()
             .drop()
@@ -917,12 +917,12 @@ test "a connection of which nothing is heard is not asked again" fn{Random, Task
         async |listener| {
             let config = ServerConfig.new{Clock, Random}(heap, certificate(heap))
             mut first = End.accepted(heap, listener, &config).await()
-            defer first.close()
+            defer first.move().close()
             first.say("SETTINGS 0").await()
             first.wait_for_requests(1).await()
             first.say(ANSWER.replace(heap, "ID", "1").as_str()).await()
             mut second = End.accepted(heap, listener, &config).await()
-            defer second.close()
+            defer second.move().close()
             second.say("SETTINGS 0").await()
             second.wait_for_requests(1).await()
             second.say(ANSWER.replace(heap, "ID", "1").as_str()).await()
@@ -952,7 +952,7 @@ test "an answer that is still to come is waited for anew behind the request" fn{
                 async |listener| {
                     let config = ServerConfig.new{Clock, Random}(heap, certificate(heap))
                     mut end = End.accepted(heap, listener, &config).await()
-                    defer end.close()
+                    defer end.move().close()
                     end.say("SETTINGS 0").await()
                     end.wait_for_requests(1).await()
                     end.say("HEADERS 1 :status=100").await()
@@ -986,7 +986,7 @@ test "what a connection that ended had is asked over one more" fn{Random, Tasks}
             let config = ServerConfig.new{Clock, Random}(heap, certificate(heap))
             for is_last in &[false, true] {
                 mut end = End.accepted(heap, listener, &config).await()
-                defer end.close()
+                defer end.move().close()
                 end.say("SETTINGS 0").await()
                 if !*is_last {
                     end.wait_for_requests(1).await()

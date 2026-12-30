@@ -100,7 +100,7 @@ impl Body {
     export fn close{Net}(self: Self) {
         let Body(of:, ..) = self.move()
         match of.move() {
-            .Held(held) => held.end(),
+            .Held(held) => held.move().end(),
             .Lent(way) => way.leave(),
         }
     }

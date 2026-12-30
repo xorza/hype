@@ -227,16 +227,18 @@ test "what is hidden is itself" fn(heap: Heap) {
 }
 
 bench "a call of nothing" fn(bench: Bench) {
-    bench.run(|| { })
+    bench.move().run(|| { })
 }
 
 bench "a block of the heap" fn(heap: Heap, bench: Bench) {
-    bench.run(|| Vec.filled(heap, 16, 0_u8))
+    bench.move().run(|| Vec.filled(heap, 16, 0_u8))
 }
 
 bench "a list of 1,000 is sorted" fn(heap: Heap, bench: Bench) {
-    bench.run_on(
-        || (0..1_000_u64).map(|nth| nth * 7_919 % 1_000).collect(heap),
-        |list| list.as_mut_slice().sort(),
-    )
+    bench
+        .move()
+        .run_on(
+            || (0..1_000_u64).map(|nth| nth * 7_919 % 1_000).collect(heap),
+            |list| list.as_mut_slice().sort(),
+        )
 }

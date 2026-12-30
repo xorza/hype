@@ -104,12 +104,12 @@ export fn run{Clock, Out, Processes, Threads}(
             }
         }
     })
-    mut report = report.into_value()
-    if failed.into_value() is Some(error) {
+    mut report = report.move().into_value()
+    if failed.move().into_value() is Some(error) {
         fail error.move()
     }
     // One after another, in the order of the report, so each has every processor.
-    mut failures = failures.into_value()
+    mut failures = failures.move().into_value()
     failures.as_mut_slice().sort_by(|a, b| a.at.cmp(&b.at))
     mut left = Duration.from_s(SMALLER_S)
     for (at:, first:) in failures.move() {
@@ -117,7 +117,7 @@ export fn run{Clock, Out, Processes, Threads}(
         print_all{Out}(heap, report.ended(at, end.move()).as_str())?
     }
     print_all{Out}(heap, report.summary().as_str())?
-    Ok(TestsRan(has_failed: report.into_failed()))
+    Ok(TestsRan(has_failed: report.move().into_failed()))
 }
 
 /// A test and where it runs.

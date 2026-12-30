@@ -32,7 +32,7 @@ impl<T> Mutex<T> {
     /// The value, once nobody shares it.
     export fn into_value(self: Self) -> T {
         let Mutex(word:, value:) = self.move()
-        value.into_value()
+        value.move().into_value()
     }
 }
 
@@ -87,7 +87,7 @@ impl<T> Once<T> {
     /// The value, once nobody shares it, where it is made.
     export fn into_value(self: Self) -> Option<T> {
         let Once(word:, is_made:, value:) = self.move()
-        value.into_value()
+        value.move().into_value()
     }
 }
 
@@ -109,7 +109,7 @@ export trait AtomicValue {
 
 impl<T: AtomicValue> Atomic<T> {
     export fn new(value: T) -> Atomic<T> {
-        Atomic(word: Shared.new(value.to_word()))
+        Atomic(word: Shared.new(value.move().to_word()))
     }
 
     export fn load(self: &Self) -> T {
@@ -117,18 +117,18 @@ impl<T: AtomicValue> Atomic<T> {
     }
 
     export fn store(self: &Self, value: T) {
-        unsafe { atomic_store(self.word.at(), value.to_word()) }
+        unsafe { atomic_store(self.word.at(), value.move().to_word()) }
     }
 
     /// The value it held, and `value` in its place.
     export fn swap(self: &Self, value: T) -> T {
-        T.from_word(unsafe { atomic_swap(self.word.at(), value.to_word()) })
+        T.from_word(unsafe { atomic_swap(self.word.at(), value.move().to_word()) })
     }
 
     /// Puts `new` in the place of `expected`, or gives what it holds where that is another value.
     export fn compare_swap(self: &Self, expected: T, new: T) -> Result<(), T> {
-        let expected = expected.to_word()
-        let held = unsafe { atomic_compare_swap(self.word.at(), expected, new.to_word()) }
+        let expected = expected.move().to_word()
+        let held = unsafe { atomic_compare_swap(self.word.at(), expected, new.move().to_word()) }
         if held == expected { Ok(()) } else { fail T.from_word(held) }
     }
 }

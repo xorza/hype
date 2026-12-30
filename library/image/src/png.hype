@@ -49,7 +49,7 @@ fn samples_of<T: Sample>(heap: Heap, parts: &Parts) -> Result<Vec<T>, ImageError
                 return Ok(
                     parts.turn.back(
                         heap,
-                        canvas.into_samples(),
+                        canvas.move().into_samples(),
                         header.width,
                         header.height,
                         count,

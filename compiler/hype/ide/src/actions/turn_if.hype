@@ -24,7 +24,7 @@ pub fn turn_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
     written.kept(otherwise)
     written.text(" else ")
     written.kept(then)
-    written.put(ast.node(form.node), rewrite)
+    written.move().put(ast.node(form.node), rewrite)
     Some(())
 }
 

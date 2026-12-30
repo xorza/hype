@@ -106,7 +106,7 @@ test "what is written is what was read" fn(heap: Heap) {
                 let held = zip.read(heap, nth, 1 << 20) catch _ { panic("it is right") }
                 writer.add(entry, if entry.kind is .File { held.as_slice() } else { "".as_bytes() })
             }
-            let told = told(heap, writer.end().as_slice())
+            let told = told(heap, writer.move().end().as_slice())
             assert(told.as_str() == case.told)
         }
     }
@@ -123,7 +123,7 @@ test "what is written with nothing said of it" fn(heap: Heap) {
     ] {
         mut writer = ZipWriter.new(heap, *method)
         writer.add(&entry, text.as_bytes())
-        let whole = writer.end()
+        let whole = writer.move().end()
         // Two names, two times of 9 bytes, and the three heads.
         lens.push(whole.len() - 2 - 18 - 30 - 46 - 22)
         assert(told(heap, whole.as_slice()).as_str() == "F- a 315532800.000000000 39 2c8a0f09\nend")
@@ -135,7 +135,7 @@ test "what is written with nothing said of it" fn(heap: Heap) {
     // One that is not shorter when it is packed is stored.
     mut writer = ZipWriter.new(heap, ZipMethod.Deflate(Effort.Best))
     writer.add(&entry, "text".as_bytes())
-    assert(writer.end().len() == 4 + 2 + 18 + 30 + 46 + 22)
+    assert(writer.move().end().len() == 4 + 2 + 18 + 30 + 46 + 22)
     // And one with no files is its end alone.
     assert(ZipWriter.new(heap, ZipMethod.Stored).end().len() == 22)
 }
@@ -154,7 +154,7 @@ test "a time is as near as a zip has it" fn(heap: Heap) {
         let modified = Time.from_unix(*s, *ns)
         mut writer = ZipWriter.new(heap, ZipMethod.Stored)
         writer.add(&Entry(name: String.from(heap, "a"), modified:), "".as_bytes())
-        let bytes = writer.end()
+        let bytes = writer.move().end()
         let zip = Zip.open(heap, bytes.as_slice(), 100_000) catch _ { panic("it is right") }
         assert(zip.entries()[0].modified == Time.from_unix(*kept, 0))
     }
@@ -169,7 +169,7 @@ test "more files than two bytes count" fn(heap: Heap) {
         for nth in 0..*count {
             writer.add(&Entry(name: String.from(heap, "${nth:05}")), "".as_bytes())
         }
-        let bytes = writer.end()
+        let bytes = writer.move().end()
         assert(bytes.len() == *count * (30 + 46 + 2 * (5 + 9)) + *end_len)
         let zip = Zip.open(heap, bytes.as_slice(), 100_000) catch _ { panic("it is right") }
         assert(zip.entries().len() == *count)
@@ -231,8 +231,8 @@ test "whatever comes is an error or is written again" fn(heap: Heap, pick: u8, e
         as_tar.add(entry, held)
         as_zip.add(entry, held)
     }
-    assert(tests.told(heap, as_tar.end().as_slice(), 1 << 20).as_str() == whole.as_str())
-    let as_zip = as_zip.end()
+    assert(tests.told(heap, as_tar.move().end().as_slice(), 1 << 20).as_str() == whole.as_str())
+    let as_zip = as_zip.move().end()
     let again = Zip.open(heap, as_zip.as_slice(), zip.entries().len()) catch why { panic("${why}") }
     assert(again.entries().len() == zip.entries().len())
 }
@@ -242,7 +242,7 @@ test "one with more entries than are asked for is too large" fn(heap: Heap) {
     for name in &["a", "b", "c"] {
         writer.add(&Entry(name: String.from(heap, *name)), "".as_bytes())
     }
-    let bytes = writer.end()
+    let bytes = writer.move().end()
     assert(Zip.open(heap, bytes.as_slice(), 3) is Ok(_))
     assert(Zip.open(heap, bytes.as_slice(), 2) is Err(.TooLarge))
 }

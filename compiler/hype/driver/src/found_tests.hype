@@ -131,12 +131,12 @@ impl FoundTests {
         mut graph = match PackageGraph.asked{Fs}(heap, folder, Reader.Command) {
             Ok(graph) => graph.move(),
             Err(error) => {
-                tell_report{Out, Terminal}(heap, &error.report(heap))
+                tell_report{Out, Terminal}(heap, &error.move().report(heap))
                 return None
             },
         }
         let read = ReadPackages.read(heap, &mut graph, host(), Some(kind), made) catch error {
-            tell_report{Out, Terminal}(heap, &error.report(heap))
+            tell_report{Out, Terminal}(heap, &error.move().report(heap))
             return None
         }
         mut proofs = Vec<Option<RootProof>>.new(heap)

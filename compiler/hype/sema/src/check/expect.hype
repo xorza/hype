@@ -105,6 +105,9 @@ pub enum Change {
 pub enum Use {
     /// Given to another with no `.move()`, out of the place reached so: it is copied.
     Given(value: Reach),
+    /// Given with no `.move()` to `method`, which is called on it and takes it, out of the place reached so: it
+    /// is copied.
+    Called(method: Symbol, reach: Reach),
     /// Bound by a pattern as a part of the place reached so: it is copied.
     Bound(value: Reach),
     /// Ended by `.drop()`, as no must-close value is.

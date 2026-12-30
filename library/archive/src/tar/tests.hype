@@ -171,7 +171,7 @@ test "what is written is what was read, and what Python writes" fn(heap: Heap) {
         for (entry:, bytes:) in entries(heap, bytes.as_slice()).iter() {
             writer.add(entry, bytes.as_slice())
         }
-        let written = writer.end()
+        let written = writer.move().end()
         assert(told(heap, written.as_slice(), 1_000).as_str() == case.told)
         if case.name == "Python, pax" {
             // Which has more zeros behind the end.
@@ -211,7 +211,7 @@ test "what is written with nothing said of it" fn(heap: Heap) {
         heap,
         "F- a 315532800.000000000 4 046701c6\nFx run 315532800.000000000 0 00000001\nD- folder 315532800.000000000 0 00000001\nF- ${hundred} 8589934591.000000000 0 00000001\nF- ${hundred}n 8589934592.000000000 0 00000001\nF- n 0.000000001 0 00000001\nF- n -1.999999999 0 00000001\nF- n -7.000000000 0 00000001\nend",
     )
-    assert(told(heap, writer.end().as_slice(), 1_000).as_str() == wanted.as_str())
+    assert(told(heap, writer.move().end().as_slice(), 1_000).as_str() == wanted.as_str())
 }
 
 /// Whether each head has its sum again, of the blocks that are heads in `right`.
@@ -266,8 +266,8 @@ test "whatever comes in whatever pieces, it is as the whole and is written again
             as_zip.add(entry, bytes.as_slice())
         }
     }
-    assert(told(heap, as_tar.end().as_slice(), 1 << 20).as_str() == whole.as_str())
-    let as_zip = as_zip.end()
+    assert(told(heap, as_tar.move().end().as_slice(), 1 << 20).as_str() == whole.as_str())
+    let as_zip = as_zip.move().end()
     let zip = Zip.open(heap, as_zip.as_slice(), names.len()) catch why { panic("${why}") }
     assert(zip.entries().len() == names.len())
 }

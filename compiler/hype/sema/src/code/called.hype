@@ -32,8 +32,6 @@ export enum Meant {
     AsWritten,
     /// As a reference to it.
     Lent(mutability: Mutability),
-    /// As by `.move()`.
-    Moved,
 }
 
 export struct Argument {
@@ -198,7 +196,6 @@ fn meant(code: &Code, node: NodeId, given: ExprId) -> Meant {
         return Meant.AsWritten
     }
     match hir.tables.exprs[given] {
-        .Move(_) => Meant.Moved,
         .Ref(place:, borrow:) if !(code.ast().node(node) is .Unary(op: .Ref | .RefMut, ..)) => {
             // Of a reference it is that again.
             let is_again = hir.tables.exprs[place] is .Deref(value) &&

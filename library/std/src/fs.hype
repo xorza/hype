@@ -225,7 +225,7 @@ fn write_and_move<E: From<IoError>>{Fs}(
 ) -> Result<(), E> {
     let written = write_to_disk(&file, write)
     // Windows moves none that is open.
-    file.close()
+    file.move().close()
     written.move()?
     Ok(Fs.rename(new, path)?)
 }

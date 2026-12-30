@@ -156,7 +156,7 @@ fn linked{Clock, Metrics, Threads}(
 /// Runs an executable to its end with `args` and this program's streams, and gives its status.
 pub fn run{Processes}(heap: Heap, program: &Str, args: &[&Str]) -> Result<u8, RunError> {
     let ended = match Child.start{Processes}(&Command(program:, args:)) {
-        Ok(child) => child.wait{Processes}(),
+        Ok(child) => child.move().wait{Processes}(),
         Err(cause) => Err(cause),
     }
     match ended {
@@ -188,7 +188,7 @@ fn loaded{Clock, Env, Fs, Out, Processes, Threads}(
     }
     let roots = roots.move() catch error {
         mut told = String.new(heap)
-        error.report(heap).render(Page(), &mut told)
+        error.move().report(heap).render(Page(), &mut told)
         panic("${told}")
     }
     let root = roots[0]

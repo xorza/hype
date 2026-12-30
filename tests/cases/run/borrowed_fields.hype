@@ -69,5 +69,5 @@ fn main() -> u8 {
     if stored() != 38 {
         return 3
     }
-    p.sum()
+    p.move().sum()
 }

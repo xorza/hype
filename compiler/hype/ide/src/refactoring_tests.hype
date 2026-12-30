@@ -856,7 +856,7 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
         ),
         (
             text:
-                "pub struct Own { n: u8, m: u8 }\nimpl Own {\n    fn sum(self: Self) -> u8 { self.n + self.m }\n}\nfn f(own: Own) -> u8 { own.‹sum›() }\n",
+                "pub struct Own { n: u8, m: u8 }\nimpl Own {\n    fn sum(self: Self) -> u8 { self.n + self.m }\n}\nfn f(own: Own) -> u8 { own.move().‹sum›() }\n",
             written:
                 "pub struct Own { n: u8, m: u8 }\nimpl Own {\n    fn sum(self: Self) -> u8 { self.n + self.m }\n}\nfn f(own: Own) -> u8 {\n    {\n        let this = own.move()\n        this.n + this.m\n    }\n}\n",
         ),
@@ -1455,7 +1455,7 @@ test "a name that an action wrote stands for the one it wrote" fn(heap: Heap) {
     let word = |text: &Str| Piece.Text(String.from(heap, text))
     let written = [word("let "), Piece.Declares(name), word(" = 1_u8\n"), Piece.Reads(name)]
     rewrite.write(Span.new(20, 21), Vec.from(heap, written.move()))
-    let standing = match rewrite.finish() {
+    let standing = match rewrite.move().finish() {
         Ok(finished) => finished.standing.move(),
         Err(why) => panic("${why}"),
     }

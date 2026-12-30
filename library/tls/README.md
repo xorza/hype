@@ -45,7 +45,7 @@ let stream = TlsStream.connect{Clock, Net, Random, Tasks}(
     &["http/1.1"],
     Duration(ns: 10_000_000_000),
 ).await()?
-defer stream.close{Net}()
+defer stream.move().close{Net}()
 stream.write{Net}(request).await()?
 stream.finish{Net}().await()?
 let count = stream.read{Clock, Net, Random}(&mut room).await()?
@@ -68,7 +68,7 @@ let stream = TlsStream.accept{Clock, Net, Random, Tasks}(
     &["http/1.1"],
     Duration(ns: 10_000_000_000),
 ).await()?
-defer stream.close{Net}()
+defer stream.move().close{Net}()
 ```
 
 - **The settings and who is trusted are made once** and lent to each connection.

@@ -88,7 +88,7 @@ local fn given_to(checker: &mut Checker, expr: ExprId, expect: Expect, lend: Bor
 
 /// Reports that the value of `expr`, of the type `ty`, stays where it is, as it is refused to be used as
 /// `of` says.
-fn stays(checker: &mut Checker, expr: ExprId, ty: TyId, of: Use) -> ExprId {
+local fn stays(checker: &mut Checker, expr: ExprId, ty: TyId, of: Use) -> ExprId {
     // Its place may have stated the rest of the type, or be wrong in that.
     let known = resolved(checker, ty)
     let ty = if known == checker.error { ty } else { known }
@@ -103,7 +103,7 @@ fn stays(checker: &mut Checker, expr: ExprId, ty: TyId, of: Use) -> ExprId {
 
 /// The value of `expr` as [`given`] gives it away, and what it is refused to be used as, by which it stays where
 /// it is.
-fn offered(
+local fn offered(
     checker: &mut Checker,
     expr: ExprId,
     expect: Expect,
@@ -191,7 +191,11 @@ local fn allowed(checker: &mut Checker, ty: TyId, at: Location, of: Use) -> bool
 /// The error of a value of `ty` used so at `at`, where the type does not allow it.
 fn refusal(checker: &mut Checker, ty: TyId, at: Location, of: Use) -> Option<SemaError> {
     let is_allowed = match of {
-        .Given(..) | .Bound(..) => is_copy(checker.names.program, ty, checker.names.scope.env),
+        .Given(..) | .Called(..) | .Bound(..) => is_copy(
+            checker.names.program,
+            ty,
+            checker.names.scope.env,
+        ),
         .Dropped | .ErrorDropped | .Captured => !is_must_close(checker.names.program, ty),
     }
     if is_allowed {
@@ -199,6 +203,12 @@ fn refusal(checker: &mut Checker, ty: TyId, at: Location, of: Use) -> Option<Sem
     }
     Some(match of {
         .Given(reach) => not_copied(checker, ty, reach, at),
+        .Called(method:, reach:) => match not_copied(checker, ty, reach, at) {
+            .Place(.NotCopyable(..)) => SemaError.Place(
+                PlaceError.ReceiverNotGiven(method:, ty:, at:),
+            ),
+            error => error,
+        },
         .Bound(reach) => not_bound(checker, ty, reach, at),
         .Dropped => SemaError.Place(PlaceError.DropMustClose(ty:, at:)),
         .ErrorDropped => SemaError.Check(CheckError.ErrorDropped(ty:, at:)),
@@ -353,12 +363,22 @@ local fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> ExprId 
                 is_known_there(checker, found, checker.names.at(at)).drop()
                 return expr
             },
+            // Lent, so nothing is lost with it.
+            .Ref(mutability: .Mutable, ..) if is_of_call(checker, expr) => {
+                return checker.push(Expr.Drop(expr), checker.unit, at)
+            },
             _ => discarded(checker, found, checker.names.at(at)),
         },
     }
     checker.names.error(error).drop()
     checker.body.hir.tys[expr] = checker.error
     expr
+}
+
+/// Whether a call gives the value of `expr`, or what stands in it for that: a `?` or an `.await()` after one.
+fn is_of_call(checker: &Checker, expr: ExprId) -> bool {
+    checker.names.node(checker.node(expr)) is .Call(..) | .Try(_) | .Await(_) &&
+        !(checker.body.hir.exprs[expr] is .Move(_))
 }
 
 /// `expr` as a value of `expected`: as it is where it is of the type, or as what `DESIGN.md` takes in the

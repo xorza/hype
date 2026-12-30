@@ -113,13 +113,13 @@ impl Pool {
                 .Use(lease:, place:) => {
                     let held = Held(lease: lease.move(), state: &self.state, place:, is_worn: true)
                     let is_open = held.way().is_open().await() catch error {
-                        held.end()
+                        held.move().end()
                         fail error
                     }
                     if is_open {
                         return Ok(held.move())
                     }
-                    held.end_for_good()
+                    held.move().end_for_good()
                 },
                 .Settle(lease) => {
                     let settled = lease.value().http.settle().await()
@@ -128,7 +128,7 @@ impl Pool {
                 },
                 .Connect(idle:, trial:) => {
                     if idle.move() is Some(kept) {
-                        kept.close()
+                        kept.move().close()
                     }
                     let made = self.connect(origin).await()
                     let is_of_two = match &made {
@@ -221,7 +221,7 @@ impl Pool {
 
     pub fn close{Net}(self: Self) {
         let Pool(kept:, ..) = self.move()
-        kept.close(|kept| kept.close())
+        kept.move().close(|kept| kept.move().close())
     }
 
     /// Connects, where a place is taken for it, and takes the place 0 of the connection.
@@ -244,7 +244,7 @@ impl Pool {
         }
         let kept = Kept(origin: origin.copied(self.heap), http: http.move())
         Ok(self.kept.put(kept.move()) catch kept {
-            kept.close()
+            kept.move().close()
             panic("each connection has a place")
         })
     }
@@ -334,7 +334,7 @@ impl Held {
     /// Ends the use of it, and lets no other request have it. Those of HTTP/2 that have it go on.
     fn end_for_good{Net}(self: Self) {
         self.lease.retire()
-        self.end()
+        self.move().end()
     }
 }
 
@@ -343,7 +343,7 @@ fn give_back{Net}(lease: Lease<Kept>, state: &Monitor<PoolState>) {
     if !lease.value().http.is_of_use() {
         lease.retire()
     }
-    match lease.end() {
+    match lease.move().end() {
         Some(kept) => close_kept(kept.move(), state),
         // There is room in it for who waits.
         None => state.lock(|_| ()),
@@ -353,7 +353,7 @@ fn give_back{Net}(lease: Lease<Kept>, state: &Monitor<PoolState>) {
 /// Closes a connection that was taken out of those that are kept, by which there may be another.
 fn close_kept{Net}(kept: Kept, state: &Monitor<PoolState>) {
     let is_of_two = kept.is_of_two()
-    kept.close()
+    kept.move().close()
     state.lock(|state| {
         state.free_count += 1
         if is_of_two {
@@ -369,6 +369,6 @@ impl Kept {
 
     fn close{Net}(self: Self) {
         let Kept(http:, ..) = self.move()
-        http.close()
+        http.move().close()
     }
 }

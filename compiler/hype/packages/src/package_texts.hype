@@ -100,7 +100,7 @@ impl PackageTexts {
             reading.read_with_dependencies(graph, graph.roots[nth])?
         }
         reading.read_library(graph)?
-        Ok(reading.ranked(graph))
+        Ok(reading.move().ranked(graph))
     }
 }
 

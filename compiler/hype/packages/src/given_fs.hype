@@ -267,7 +267,7 @@ test "what is given is all of its folder, and the rest is the disk's" fn{Fs}(hea
             ] {
                 let found = match File.open{Fs}(*path, OpenMode.Read) {
                     Ok(file) => {
-                        defer file.close{Fs}()
+                        defer file.move().close{Fs}()
                         file.read_text{Fs}(heap)
                     },
                     Err(why) => Err(why),

@@ -8,7 +8,7 @@ use files.{Disk, File, Fs}
 // `Disk` ends with its `with`.
 fn past_its_end() -> i64 {
     let file = with Fs = Disk(base: 1) { File.open(1) }
-    with Fs = Disk(base: 2) { file.close() }
+    with Fs = Disk(base: 2) { file.move().close() }
 }
 
 fn no_from{Fs}() -> File { File.open(1) }

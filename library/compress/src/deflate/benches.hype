@@ -8,12 +8,12 @@ use samples.{grain_of, log_of}
 use std.bench.Bench
 
 fn pack(heap: Heap, bench: Bench, bytes: &Vec<u8>, effort: Effort) {
-    bench.run(|| Format.Zlib.pack(heap, bytes.as_slice(), effort))
+    bench.move().run(|| Format.Zlib.pack(heap, bytes.as_slice(), effort))
 }
 
 fn unpack(heap: Heap, bench: Bench, bytes: &Vec<u8>) {
     let packed = Format.Zlib.pack(heap, bytes.as_slice(), Effort.Default)
-    bench.run(|| Format.Zlib.unpack(heap, packed.as_slice(), bytes.len()) catch _ {
+    bench.move().run(|| Format.Zlib.unpack(heap, packed.as_slice(), bytes.len()) catch _ {
         panic("it was packed")
     })
 }
@@ -22,7 +22,7 @@ fn unpack(heap: Heap, bench: Bench, bytes: &Vec<u8>) {
 fn unpack_by_parts(heap: Heap, bench: Bench, bytes: &Vec<u8>) {
     let packed = Format.Zlib.pack(heap, bytes.as_slice(), Effort.Default)
     let packed = packed.as_slice()
-    bench.run(|| {
+    bench.move().run(|| {
         mut unpacker = Unpacker.new(heap, Format.Zlib)
         mut read = 0_usize
         mut count = 0_usize

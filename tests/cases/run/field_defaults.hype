@@ -132,7 +132,7 @@ fn main{Out}(heap: Heap) {
     one.add()
     one.add()
     two.add()
-    Out.print("${one.count.into_value()} ${two.count.into_value()}")
+    Out.print("${one.count.move().into_value()} ${two.count.move().into_value()}")
 
     mut numbers: Lists<u16> = lists(1)
     mut list: Vec<u16> = Vec.new(heap)

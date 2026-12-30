@@ -328,7 +328,7 @@ impl Action {
         match &self.work {
             .Fix(fix:, message:) => {
                 fix.write(program, self.file, &mut rewrite)?
-                Finished(let changes:, let standing:) = rewrite.finish()?
+                Finished(let changes:, let standing:) = rewrite.move().finish()?
                 let trial = Trial.written(program, standing.move(), message.as_str())
                 Ok(Tried(changes: changes.move(), trial: trial.move()))
             },
@@ -348,7 +348,7 @@ impl Action {
         names_known(program)?
         let asked = Asked.new(program, self.file, selection)
         refactoring.write(&asked, &mut rewrite) else panic("it was offered")
-        Finished(let changes:, let standing:) = rewrite.finish()?
+        Finished(let changes:, let standing:) = rewrite.move().finish()?
         let trial = Trial.Refactored(standing: standing.move(), errors: errors_of(program))
         Ok(Tried(changes: changes.move(), trial: trial.move()))
     }

@@ -63,19 +63,19 @@ test "two threads give files that have to be closed" fn{Fs, Threads}(
     let (left:, right:) = match left.move(), right.move() {
         Ok(left), Ok(right) => (left: left.move(), right: right.move()),
         Ok(file), Err(why) => {
-            file.close()
+            file.move().close()
             fail why
         },
         Err(why), Ok(file) => {
-            file.close()
+            file.move().close()
             fail why
         },
         Err(why), Err(_) => fail why,
     }
     // Windows takes no file away that is open.
     let texts = (left: left.read_text(heap), right: right.read_text(heap))
-    left.close()
-    right.close()
+    left.move().close()
+    right.move().close()
     let (left:, right:) = texts.move()
     assert(left.move()?.as_str() == "a")
     assert(right.move()?.as_str() == "bc")
@@ -95,7 +95,7 @@ test "a file and a folder are moved and taken away" fn{Fs}(heap: Heap) -> Result
     assert(read_whole(heap, "build/fs-test/b/one")?.as_str() == "1")
     match File.open("build/fs-test/b", OpenMode.Read) {
         Ok(file) => {
-            file.close()
+            file.move().close()
             panic("a folder is no file")
         },
         Err(why) => assert(why == IoError.IsAFolder),
@@ -210,9 +210,9 @@ test "two that write to the end of one file write over nothing" fn{Fs}(
 ) -> Result<(), IoError> {
     make_empty(heap, "build/fs-append")?
     let one = File.open("build/fs-append/a", OpenMode.Append)?
-    defer one.close()
+    defer one.move().close()
     let other = File.open("build/fs-append/a", OpenMode.Append)?
-    defer other.close()
+    defer other.move().close()
     mut expected = String.new(heap)
     for _ in 0..100_u32 {
         one.write("a".as_bytes())?
@@ -333,7 +333,7 @@ test "a new file takes the place of nothing" fn{Clock, Fs}(heap: Heap) -> Result
     let real = Fs.real_path(heap, folder)?
     let made = File.open("build/fs-new/a", OpenMode.WriteNew)?
     let written = made.write("one".as_bytes())
-    made.close()
+    made.move().close()
     written?
     Fs.make_folder("build/fs-new/b")?
     let nothing = path.join(heap, real.as_str(), "none")
@@ -344,13 +344,13 @@ test "a new file takes the place of nothing" fn{Clock, Fs}(heap: Heap) -> Result
         match File.open(path.join(heap, folder, *name).as_str(), OpenMode.WriteNew) {
             Err(error) => assert(error == IoError.AlreadyExists),
             Ok(file) => {
-                file.close()
+                file.move().close()
                 panic("${*name} was there")
             },
         }
     }
     let file = File.open("build/fs-new/a", OpenMode.Read)?
-    defer file.close()
+    defer file.move().close()
     assert(file.read_text(heap)?.as_str() == "one")
     assert(Fs.info(nothing.as_str()) is Err(.NotFound))
     Fs.remove_all(heap, folder)
@@ -391,12 +391,12 @@ test "a link leads to what its text says from where it is" fn{Fs}(
 test "a file says the time that it is given" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     make_empty(heap, "build/fs-times")?
     let file = File.open("build/fs-times/a", OpenMode.WriteNewProgram)?
-    defer file.close()
+    defer file.move().close()
     assert(Fs.is_program("build/fs-times/a")?)
     let again = File.open("build/fs-times/a", OpenMode.WriteNewProgram)
     match again {
         Ok(file) => {
-            file.close()
+            file.move().close()
             panic("it was there")
         },
         Err(why) => assert(why == IoError.AlreadyExists),
@@ -417,7 +417,7 @@ test "a file says the time that it is given" fn{Fs}(heap: Heap) -> Result<(), Io
         assert(file.set_modified(early) == Err(IoError.InvalidArgument))
     }
     let reader = File.open("build/fs-times/a", OpenMode.Read)?
-    defer reader.close()
+    defer reader.move().close()
     assert(reader.read_text(heap)?.as_str() == "text")
     Ok(())
 }
@@ -580,7 +580,7 @@ test "a path no system has is told so by each" fn{Fs}(heap: Heap) -> Result<(), 
 @when(test)
 pub fn write_text{Fs}(path: &Str, text: &Str) -> Result<(), IoError> {
     let file = File.open(path, OpenMode.Write)?
-    defer file.close()
+    defer file.move().close()
     file.write(text.as_bytes())
 }
 
@@ -597,6 +597,6 @@ pub fn names_in{Fs}(heap: Heap, path: &Str) -> Result<Vec<String>, IoError> {
 @when(test)
 pub fn read_whole{Fs}(heap: Heap, path: &Str) -> Result<String, IoError> {
     let file = File.open(path, OpenMode.Read)?
-    defer file.close()
+    defer file.move().close()
     file.read_text(heap)
 }

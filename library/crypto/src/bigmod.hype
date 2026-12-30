@@ -787,7 +787,7 @@ bench "an RSA-2048 signature is raised to 65537" fn(heap: Heap, bench: Bench) {
     let m = Modulus<128>.new(&n) else { return }
     n[0] = 0x55
     let x = Nat.from_bytes(&n, &m) else { return }
-    bench.run(|| x.exp_short_var_time(65_537, &m))
+    bench.move().run(|| x.exp_short_var_time(65_537, &m))
 }
 
 bench "a number of 1024 bits is raised to one" fn(heap: Heap, bench: Bench) {
@@ -795,5 +795,5 @@ bench "a number of 1024 bits is raised to one" fn(heap: Heap, bench: Bench) {
     let m = Modulus<128>.new(&n) else { return }
     n[0] = 0x55
     let x = Nat.from_bytes(&n, &m) else { return }
-    bench.run(|| x.exp(&n, &m))
+    bench.move().run(|| x.exp(&n, &m))
 }

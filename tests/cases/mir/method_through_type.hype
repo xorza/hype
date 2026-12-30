@@ -20,5 +20,5 @@ fn through_its_type(mut p: Player, w: &mut Player) -> Pack {
 fn through_a_value(mut p: Player, w: &mut Player) -> Pack {
     p.heal(5)
     w.heal(w.hp())
-    p.retire()
+    p.move().retire()
 }

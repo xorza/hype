@@ -40,7 +40,7 @@ fn met{Random, Tasks}(
             while done < steps.len() {
                 let tcp = connected().await()
                 done += follow(heap, &tcp, &steps[done..]).await()
-                tcp.close{Net}()
+                tcp.move().close{Net}()
             }
         }).await()
     })
@@ -66,17 +66,17 @@ async fn by_path{Clock, Net, Random, Tasks}(heap: Heap, request: Request) {
         },
         "/mirror" => mirror(heap, request.move()).await().drop(),
         "/count" => count(heap, request.move()).await().drop(),
-        "/none" => request.answer(Status.NO_CONTENT, "".as_bytes()).await().drop(),
-        "/silent" => request.close(),
+        "/none" => request.move().answer(Status.NO_CONTENT, "".as_bytes()).await().drop(),
+        "/silent" => request.move().close(),
         "/said" => {
             let query = request.query() else { "none" }
             let said = String.from(
                 heap,
                 "${request.method} ${request.target} ${request.host} ${query}",
             )
-            request.answer(Status.OK, said.as_str().as_bytes()).await().drop()
+            request.move().answer(Status.OK, said.as_str().as_bytes()).await().drop()
         },
-        _ => request.answer(Status.OK, "hello".as_bytes()).await().drop(),
+        _ => request.move().answer(Status.OK, "hello".as_bytes()).await().drop(),
     }
 }
 
@@ -89,16 +89,16 @@ async fn echo{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Result
         } else {
             Status.BAD_REQUEST
         }
-        return request.answer(status, "".as_bytes()).await()
+        return request.move().answer(status, "".as_bytes()).await()
     }
     let trailers = request.body.trailers(heap).await() catch error {
-        request.close()
+        request.move().close()
         fail error
     }
     for trailer in trailers.iter() {
         request.answer_headers.add(trailer.name, trailer.value) catch why { panic("${why}") }
     }
-    request.answer(Status.OK, body.as_slice()).await()
+    request.move().answer(Status.OK, body.as_slice()).await()
 }
 
 /// Answers with the headers and the body of the request, ten bytes at most, and with how long that was said to be.
@@ -108,7 +108,7 @@ pub async fn mirror{Clock, Net, Random, Tasks}(
 ) -> Result<(), HttpError> {
     mut request = request.move()
     let body = request.body.read_all(heap, 10).await() catch error {
-        request.close()
+        request.move().close()
         fail error
     }
     for header in request.headers.iter() {
@@ -121,10 +121,10 @@ pub async fn mirror{Clock, Net, Random, Tasks}(
     }
     request.answer_headers.add("was", length.as_str()) catch why { panic("${why}") }
     if request.length is Some(_) {
-        return request.answer(Status.OK, body.as_slice()).await()
+        return request.move().answer(Status.OK, body.as_slice()).await()
     }
-    let reply = request.start(Status.OK, Length.Unknown).await()?
-    defer reply.close()
+    let reply = request.move().start(Status.OK, Length.Unknown).await()?
+    defer reply.move().close()
     reply.write(body.as_slice()).await()?
     reply.finish().await()
 }
@@ -145,7 +145,7 @@ async fn count{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Resul
         count += more
     }
     let end = String.from(heap, "${count}${end}")
-    request.answer(Status.OK, end.as_str().as_bytes()).await()
+    request.move().answer(Status.OK, end.as_str().as_bytes()).await()
 }
 
 /// Answers with `abc` in two pieces, and something behind it where nobody knows its length.
@@ -155,8 +155,8 @@ async fn stream{Clock, Net, Random, Tasks}(
     status: Status,
     length: Length,
 ) -> Result<(), HttpError> {
-    let reply = request.start(status, length).await()?
-    defer reply.close()
+    let reply = request.move().start(status, length).await()?
+    defer reply.move().close()
     reply.write("ab".as_bytes()).await()?
     reply.write("c".as_bytes()).await()?
     if length == Length.Unknown {
@@ -512,7 +512,7 @@ test "a listener that fails is asked again where others go on, and else ends the
             with Clock = world.clock() {
                 world.run{Random}(async || {
                     let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
-                    defer listener.close{Net}()
+                    defer listener.move().close{Net}()
                     let stop = Channel<()>.new(heap, 0)
                     let both = Tasks.join(
                         async || {
@@ -535,7 +535,7 @@ test "a listener that fails is asked again where others go on, and else ends the
                                     &[Step.Say(ASK), Step.Hear(HELLO)],
                                 ).await().drop()
                                 assert(Clock.now().ns / 1_000_000 == *ms)
-                                tcp.close{Net}()
+                                tcp.move().close{Net}()
                                 stop.close()
                             }
                         },
@@ -581,7 +581,7 @@ test "whatever comes, each answer is one and the connection ends" fn{Random, Tas
                 }
                 let asked = asked.load()
                 assert(count == asked || count == asked + 1)
-                tcp.close{Net}()
+                tcp.move().close{Net}()
             },
         ).await()
     })
@@ -681,8 +681,8 @@ test "a server that is to stop answers those there are, and takes no more" fn{Ra
                     ]
                     let start = if *is_answered { 0_usize } else { 1 }
                     follow(heap, &busy, &answered[start..]).await().drop()
-                    quiet.close{Net}()
-                    busy.close{Net}()
+                    quiet.move().close{Net}()
+                    busy.move().close{Net}()
                 },
             ).await()
             assert(Clock.now().ns / Duration.from_s(1).ns == min(*count_s, 30))
@@ -723,7 +723,7 @@ test "no more connections are open at once than was said" fn{Random, Tasks}(heap
                             Step.Hear("HTTP/1.1 200 OK\r\ndate: Sat, 01 Jan 2000 00:00:0"),
                         ]
                         follow(heap, &tcp, &steps).await().drop()
-                        tcp.close{Net}()
+                        tcp.move().close{Net}()
                     },
                 ).await()
             },

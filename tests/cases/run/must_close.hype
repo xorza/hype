@@ -24,20 +24,20 @@ enum Maybe { Open(file: File), Shut }
 
 fn shut{Out}(maybe: Maybe) {
     match maybe.move() {
-        Maybe.Open(file) => file.close(),
+        Maybe.Open(file) => file.move().close(),
         Maybe.Shut => Out.print(0_i64),
     }
 }
 
 fn main{Out}() {
     let first = File.open(1)
-    defer first.close()
+    defer first.move().close()
     let second = File.open(2)
-    second.close()
+    second.move().close()
     shut(Maybe.Open(File.open(3)))
     shut(Maybe.Shut)
     mut held = File.open(4)
     let was = replace(&mut held, File.open(5))
-    was.close()
-    held.close()
+    was.move().close()
+    held.move().close()
 }

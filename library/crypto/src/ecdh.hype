@@ -373,5 +373,5 @@ test "a key that is none is refused" fn{Random}(heap: Heap) {
 
 bench "X25519 shares a secret" fn(heap: Heap, bench: Bench) {
     let scalar = Array<u8, 32>.filled(0x5a)
-    bench.run(|| x25519_scalar_mult(&scalar, &scalar))
+    bench.move().run(|| x25519_scalar_mult(&scalar, &scalar))
 }

@@ -120,7 +120,7 @@ impl LangShapes {
         mut shapes = ShapeBuilder.new(heap)
         shapes.declare()
         declare_intrinsics(&mut shapes)
-        shapes.finish()
+        shapes.move().finish()
     }
 
     /// The lang item at a position in the order declared.

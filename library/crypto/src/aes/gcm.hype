@@ -424,13 +424,15 @@ test "eight blocks at once are what eight are one after another" {
 bench "AES-128-GCM seals 16 KiB" fn(heap: Heap, bench: Bench) {
     mut text = Vec.filled(heap, 16_384, 1_u8)
     let cipher = AesGcm.from_128(&Array<u8, 16>.filled(1))
-    bench.run(|| cipher.seal(&Array<u8, 12>.filled(2), text.as_mut_slice(), &[]))
+    bench.move().run(|| cipher.seal(&Array<u8, 12>.filled(2), text.as_mut_slice(), &[]))
 }
 
 bench "AES-256-GCM seals 64 bytes" fn(heap: Heap, bench: Bench) {
     mut text = Vec.filled(heap, 64, 1_u8)
     let cipher = AesGcm.from_256(&Array<u8, 32>.filled(1))
-    bench.run(
-        || cipher.seal(&Array<u8, 12>.filled(2), text.as_mut_slice(), &Array<u8, 13>.filled(1)),
-    )
+    bench
+        .move()
+        .run(
+            || cipher.seal(&Array<u8, 12>.filled(2), text.as_mut_slice(), &Array<u8, 13>.filled(1)),
+        )
 }

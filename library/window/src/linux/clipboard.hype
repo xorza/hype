@@ -135,7 +135,7 @@ impl Clipboard {
         if &mut self.reading is Some(reading) && unsafe { reading.go_on() } is Some(end) {
             let read = mem.replace(&mut self.reading, None)
             let text = match read.move() {
-                Some(read) if end == End.Whole => read.text(),
+                Some(read) if end == End.Whole => read.move().text(),
                 _ => None,
             }
             events.push_back(Event.ClipboardRead(text.move()))

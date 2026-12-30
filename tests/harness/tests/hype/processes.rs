@@ -301,9 +301,9 @@ use std.out.Out
 
 fn main{Fs, In, Out}() -> Result<(), IoError> {
     let first = File.open{Fs}(\"first\", OpenMode.Write)?
-    defer first.close{Fs}()
+    defer first.move().close{Fs}()
     let second = File.open{Fs}(\"second\", OpenMode.Write)?
-    defer second.close{Fs}()
+    defer second.move().close{Fs}()
     first.write{Fs}(\"1\".as_bytes())?
     second.write{Fs}(\"2\".as_bytes())?
     Out.print(\"out\")

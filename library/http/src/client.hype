@@ -88,11 +88,11 @@ impl Client {
             let answer = self.send_once(method, url, headers, unpacks, body).await()?
             let next = match next_url(self.heap, url, &answer) {
                 Ok(None) => return Ok(
-                    if unpacks { answer.unpacked(self.heap) } else { answer.move() },
+                    if unpacks { answer.move().unpacked(self.heap) } else { answer.move() },
                 ),
                 Ok(Some(next)) => next.move(),
                 Err(error) => {
-                    answer.close()
+                    answer.move().close()
                     fail error
                 },
             }
@@ -115,7 +115,7 @@ impl Client {
                 }
             }
             moved = Some((url: next.move(), headers: headers.move()))
-            answer.leave().await()
+            answer.move().leave().await()
         }
         fail HttpError.TooManyRedirects
     }
@@ -135,7 +135,7 @@ impl Client {
         let stream = Body.new(Source.Held(held.move()))
         let asked = stream.way().ask(&head, "".as_bytes()).await()
         asked catch error {
-            stream.close()
+            stream.move().close()
             fail error
         }
         Ok(Exchange(body: stream.move()))
@@ -144,7 +144,7 @@ impl Client {
     /// Closes the connections it keeps.
     export fn close{Net}(self: Self) {
         let Client(pool:, ..) = self.move()
-        pool.close()
+        pool.move().close()
     }
 
     async fn send_once{Clock, Net, Random, Tasks}(
@@ -174,7 +174,7 @@ impl Client {
                 Err(error) => error,
             }
             let is_of_one = stream.way() is .One(_)
-            stream.close()
+            stream.move().close()
             let is_unseen = is_worn && error.is_gone() && method.is_idempotent()
             if !is_unseen && error != HttpError.NotLookedAt || again_count == AGAIN_COUNT_MAX {
                 fail error
@@ -192,7 +192,7 @@ impl Answer {
     /// Ends it, read or not. It neither waits nor fails. The connection is kept where the body was read to its end.
     export fn close{Net}(self: Self) {
         let Answer(body:, ..) = self.move()
-        body.close()
+        body.move().close()
     }
 
     /// What it was before the server packed it, where it did, and as it is where it is in another coding, or in several.
@@ -201,13 +201,18 @@ impl Answer {
         let Answer(status:, headers:, body:, ..) = self.move()
         mut headers = headers.move()
         headers.remove("content-encoding")
-        Answer(status:, headers: headers.move(), length: None, body: body.unpacked(heap, packing))
+        Answer(
+            status:,
+            headers: headers.move(),
+            length: None,
+            body: body.move().unpacked(heap, packing),
+        )
     }
 
     /// Ends one whose body nobody asked for, and reads a short one that has come, so the connection is kept.
     async fn leave{Clock, Net, Random, Tasks}(self: Self) {
         self.body.way().skip(LEFT_MAX, LEFT_TIME).await()
-        self.close()
+        self.move().close()
     }
 }
 
@@ -257,7 +262,7 @@ impl Exchange {
     /// Ends it, read or not. It neither waits nor fails.
     export fn close{Net}(self: Self) {
         let Exchange(body:) = self.move()
-        body.close()
+        body.move().close()
     }
 }
 

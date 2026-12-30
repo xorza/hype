@@ -117,7 +117,7 @@ fn main{Out}() {
     let matrix = Matrix(rows: [[1_i32, 2], [3, 4]])
     Out.print("${matrix.corner()} ${matrix.size()} ${matrix.paired("x").b}")
     let pair = Pair(a: 1_i32, b: "one")
-    Out.print("${pair.swap().a}")
+    Out.print("${pair.move().swap().a}")
     Out.print("${Pair(a: 5, b: 6_u8).pick(false)}")
     let n = 7_i64
     let lent = {

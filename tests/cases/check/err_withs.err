@@ -5,8 +5,8 @@ src/main.hype:11:31: error: `by_method` does not declare `Fs`, and what `file` h
     with Fs = Disk(base: 1) { file.read() }
                               ^^^^^^^^^^^
 src/main.hype:15:31: error: `by_value` does not declare `Fs`, and what `file` holds may ask its caller's, which no `with` replaces
-    with Fs = Disk(base: 1) { file.close() }
-                              ^^^^^^^^^^^^
+    with Fs = Disk(base: 1) { file.move().close() }
+                              ^^^^^^^^^^^^^^^^^^^
 src/main.hype:21:31: error: `by_field` does not declare `Fs`, and what `kept` holds may ask its caller's, which no `with` replaces
     with Fs = Disk(base: 1) { kept.file.read() }
                               ^^^^^^^^^^^^^^^^
@@ -41,8 +41,8 @@ src/main.hype:63:67: error: `in_closures` does not declare `Fs`, and a value of 
     with Fs = Disk(base: 1) { run(|| run(|| file.read()) + run(|| x.read_all())) }
                                                                   ^^^^^^^^^^^^
 src/main.hype:67:47: error: `in_moved_closure` does not declare `Fs`, and what `file` holds may ask its caller's, which no `with` replaces
-    with Fs = Disk(base: 1) { run_mut(move || file.close()) }
-                                              ^^^^^^^^^^^^
+    with Fs = Disk(base: 1) { run_mut(move || file.move().close()) }
+                                              ^^^^^^^^^^^^^^^^^^^
 src/main.hype:72:20: error: `in_let_closure` does not declare `Fs`, and what `file` holds may ask its caller's, which no `with` replaces
         let f = || file.read()
                    ^^^^^^^^^^^

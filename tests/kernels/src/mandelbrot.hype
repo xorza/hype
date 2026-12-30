@@ -50,5 +50,5 @@ test "a point stays until it is further than 2 from the middle" {
 }
 
 bench "a picture of 100 by 100 points" fn(bench: Bench) {
-    bench.run(|| turns_of(hidden(100)))
+    bench.move().run(|| turns_of(hidden(100)))
 }

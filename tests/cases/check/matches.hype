@@ -52,7 +52,7 @@ fn sized(shape: Shape, least: i32) -> i32 {
 fn found(a: i32, of: &fn(i32) -> Slot) -> i32 {
     match a {
         n if of(n) is .Open(file) => {
-            file.close()
+            file.move().close()
             n
         },
         n => n + 1,
@@ -63,11 +63,11 @@ fn found(a: i32, of: &fn(i32) -> Slot) -> i32 {
 fn taken(slot: Slot, name: Name) -> i32 {
     match slot, name.move() {
         .Open(file), n if n.text > file.fd => {
-            file.close()
+            file.move().close()
             n.text
         },
         .Open(file), _ => {
-            file.close()
+            file.move().close()
             0
         },
         .Shut, n => n.text,

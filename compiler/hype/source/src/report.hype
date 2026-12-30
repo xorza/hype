@@ -148,11 +148,11 @@ test "an error about no file, or about another, is told of the file it is shown 
     mut nowhere = Report.nowhere(heap, text("no `git`"))
     nowhere.remark(heap, "it fetches")
     assert(
-        shown(nowhere.told_of(heap, text("p"))).as_str() ==
+        shown(nowhere.move().told_of(heap, text("p"))).as_str() ==
             "p: error: no `git`\nnote: it fetches\n",
     )
     let of_it = Report.of_path(heap, text("p"), text("gone"))
-    assert(shown(of_it.told_of(heap, text("p"))).as_str() == "p: error: gone\n")
+    assert(shown(of_it.move().told_of(heap, text("p"))).as_str() == "p: error: gone\n")
     let of_other = Report.of_path(heap, text("q"), text("gone"))
-    assert(shown(of_other.told_of(heap, text("p"))).as_str() == "p: error: q: gone\n")
+    assert(shown(of_other.move().told_of(heap, text("p"))).as_str() == "p: error: q: gone\n")
 }

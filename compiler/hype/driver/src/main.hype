@@ -272,7 +272,7 @@ fn ended{Out, Terminal}(heap: Heap, done: Result<(), LoadError>) -> u8 {
 
 /// Prints what was not read or written, and gives the status of that.
 fn not_read{Out, Terminal}(heap: Heap, error: LoadError) -> u8 {
-    tell_report{Out, Terminal}(heap, &error.report(heap))
+    tell_report{Out, Terminal}(heap, &error.move().report(heap))
     FAILURE
 }
 
@@ -407,7 +407,7 @@ fn run{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     match executable.run(heap, output.as_str(), args) {
         Ok(status) => status,
         Err(error) => {
-            tell_report{Out, Terminal}(heap, &error.report(heap))
+            tell_report{Out, Terminal}(heap, &error.move().report(heap))
             FAILURE
         },
     }
@@ -461,7 +461,7 @@ fn bench{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
         Some(executable) => match found.older_build(heap, executable, only else "") {
             Ok(older) => Some(older.move()),
             Err(error) => {
-                tell_report{Out, Terminal}(heap, &error.report(heap))
+                tell_report{Out, Terminal}(heap, &error.move().report(heap))
                 return FAILURE
             },
         },

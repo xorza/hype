@@ -418,7 +418,7 @@ test "each piece of a cookie counts as a header" fn(heap: Heap) {
         for _ in 0..count {
             fields.push("cookie".as_bytes(), "x".as_bytes())
         }
-        fields.request(false)
+        fields.move().request(false)
     }
     // Four stand before them, of 100. 96 bytes, and `; ` between them 95 times.
     let asked = of(96)

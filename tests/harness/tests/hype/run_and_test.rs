@@ -45,7 +45,7 @@ test "fails" fn() -> Result<(), i64> { fail 7 }
 
 test "finds the file of its package" fn{Fs}() -> Result<(), IoError> {
     let mark = File.open{Fs}("mark", OpenMode.Read)?
-    mark.close{Fs}()
+    mark.move().close{Fs}()
     Ok(())
 }
 
@@ -415,7 +415,7 @@ Package(
 //- src/main.hype
 use std.bench.Bench
 
-bench "a block" fn(heap: Heap, bench: Bench) { bench.run(|| Vec.filled(heap, 9, 0_u8)) }
+bench "a block" fn(heap: Heap, bench: Bench) { bench.move().run(|| Vec.filled(heap, 9, 0_u8)) }
 
 bench "fails" fn(bench: Bench) -> Result<(), i64> { fail 7 }
 

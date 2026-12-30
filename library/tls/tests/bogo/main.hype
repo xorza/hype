@@ -433,7 +433,7 @@ fn certified{Fs}(heap: Heap, opts: &Options) -> CertifiedKey {
 
 fn read_file{Fs}(heap: Heap, path: &Str) -> Vec<u8> {
     let file = File.open{Fs}(path, OpenMode.Read) catch _ { panic("no file") }
-    defer file.close{Fs}()
+    defer file.move().close{Fs}()
     file.read_all{Fs}(heap) catch _ { panic("no file") }
 }
 
@@ -477,7 +477,7 @@ async fn exec{Clock, Net, Random}(
     )
     let result = exchange.run(opts, count).await()
     let Exchange(tcp:, ..) = exchange.move()
-    tcp.close{Net}()
+    tcp.move().close{Net}()
     result
 }
 

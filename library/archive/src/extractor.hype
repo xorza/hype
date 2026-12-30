@@ -101,7 +101,7 @@ impl Extractor {
 
 fn close{Fs}(file: Option<NewFile>) {
     if file is Some(file) {
-        file.close()
+        file.move().close()
     }
 }
 
@@ -187,7 +187,7 @@ impl Tar {
                     file = self.tree.add(entry)?
                 },
                 .Bytes(bytes) => file = match file.move() {
-                    Some(file) => file.write(*bytes)?,
+                    Some(file) => file.move().write(*bytes)?,
                     None => None,
                 },
             }

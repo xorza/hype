@@ -46,3 +46,15 @@ src/main.hype:28:15: error: this value is not used: `.drop()` discards it
 src/main.hype:28:33: error: this value is not used: `.drop()` discards it
     if true { number() } else { number() }
                                 ^^^^^^^^
+src/main.hype:47:5: error: this value is not used: `.drop()` discards it
+    size
+    ^^^^
+src/main.hype:48:5: error: this value is not used: `.drop()` discards it
+    &mut size.n
+    ^^^^^^^^^^^
+src/main.hype:49:5: error: this value is not used: `.drop()` discards it
+    size.seen()
+    ^^^^^^^^^^^
+src/main.hype:50:5: error: this value is not used: `.drop()` discards it
+    size.move()
+    ^^^^

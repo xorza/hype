@@ -6,7 +6,7 @@ use tls.certified_key.CertifiedKey
 
 export fn read_file{Fs}(heap: Heap, path: &Str) -> Vec<u8> {
     let file = File.open{Fs}(path, OpenMode.Read) catch why { panic("${path}: ${why}") }
-    defer file.close{Fs}()
+    defer file.move().close{Fs}()
     file.read_all{Fs}(heap) catch why { panic("${path}: ${why}") }
 }
 

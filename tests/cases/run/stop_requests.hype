@@ -76,14 +76,14 @@ async fn kid{Out, Processes, Signals, Tasks}(this: &Str, name: &Str, signal: &St
             // Each wait, whoever asks and however often.
             assert(is_asked(&stop).await())
             assert(is_asked(&stop).await())
-            stop.close{Signals}()
+            stop.move().close{Signals}()
             return 7
         },
         "again" => {
             let stop = Signals.listen()
             ask(signal)
             assert(is_asked(&stop).await())
-            stop.close{Signals}()
+            stop.move().close{Signals}()
             Out.print("asked, and once more")
             ask(signal)
             Tasks.sleep(LONG).await().drop()
@@ -103,15 +103,15 @@ async fn kid{Out, Processes, Signals, Tasks}(this: &Str, name: &Str, signal: &St
                 is_asked(&second).await()
             }).await()
             Out.print("both: ${left} ${right}")
-            first.close{Signals}()
+            first.move().close{Signals}()
             // It was made before this one listened.
             let third = Signals.listen()
             let late = Tasks.timeout(SHORT, async || waited(&third).await()).await()
             Out.print("later: ${late is Err(_)} ${is_asked(&second).await()}")
-            second.close{Signals}()
+            second.move().close{Signals}()
             ask(signal)
             Out.print("the last: ${is_asked(&third).await()}")
-            third.close{Signals}()
+            third.move().close{Signals}()
         },
         "late" => {
             // What was made before the second listens has nothing of its go on, whether anybody was told of it yet or not.
@@ -119,10 +119,10 @@ async fn kid{Out, Processes, Signals, Tasks}(this: &Str, name: &Str, signal: &St
                 let first = Signals.listen()
                 ask(signal)
                 assert(is_asked(&first).await())
-                first.close{Signals}()
+                first.move().close{Signals}()
                 let second = Signals.listen()
                 assert(Tasks.timeout(SHORT, async || waited(&second).await()).await() is Err(_))
-                second.close{Signals}()
+                second.move().close{Signals}()
             }
         },
         "busy" => {
@@ -132,7 +132,7 @@ async fn kid{Out, Processes, Signals, Tasks}(this: &Str, name: &Str, signal: &St
                 ask(signal)
                 while Tasks.sleep(Duration(ns: 0)).await() is Ok(_) { }
             }).await()
-            stop.close{Signals}()
+            stop.move().close{Signals}()
             Out.print("busy: ${left}")
         },
         "parent" => {
@@ -147,12 +147,12 @@ async fn kid{Out, Processes, Signals, Tasks}(this: &Str, name: &Str, signal: &St
                 mut child = Child.start{Processes}(&command) catch _ { panic("not started") }
                 mut room = [0_u8, 0, 0, 0, 0, 0, 0, 0]
                 let read = child.read{Processes}(&mut room, None)
-                let ended = child.wait{Processes}()
+                let ended = child.move().wait{Processes}()
                 assert(read is Ok(.Output(5)))
                 assert(ended == Ok(Ended.Exited(0)))
                 assert(is_asked(&stop).await())
             }
-            stop.close{Signals}()
+            stop.move().close{Signals}()
         },
         "ignores" => {
             let stop = Signals.listen()
@@ -160,7 +160,7 @@ async fn kid{Out, Processes, Signals, Tasks}(this: &Str, name: &Str, signal: &St
             let late = Tasks.timeout(SHORT, async || waited(&stop).await()).await()
             ask("TERM")
             let is_asked = is_asked(&stop).await()
-            stop.close{Signals}()
+            stop.move().close{Signals}()
             ask("HUP")
             Out.print("ignored: ${late is Err(_)} ${is_asked}")
         },
@@ -215,7 +215,7 @@ async fn main{Env, Out, Processes, Signals, Tasks}() -> Result<u8, IoError> {
     with Signals = Asks() {
         let stop = Signals.listen()
         Out.print("another: ${stop.wait{Signals}().await() is Ok(_)}")
-        stop.close{Signals}()
+        stop.move().close{Signals}()
     }
     Ok(0)
 }

@@ -60,7 +60,7 @@ fn parts(p: Player, q: Player, mut m: Player) -> Player {
     m = lighter.move()
     let n = m.move()
     m = build(n.hp)
-    m.pack = n.retire()
+    m.pack = n.move().retire()
     if m.hp == 0 { return p }
     store(p.move())
     m.move().heal(1)

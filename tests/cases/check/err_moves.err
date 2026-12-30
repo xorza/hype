@@ -89,7 +89,7 @@ src/main.hype:76:5: error: `a` was moved, and holds no value here
     a.hp()
     ^
 src/main.hype:75:5: note: moved here
-    a.retire().drop()
+    a.move().retire().drop()
     ^
 src/main.hype:81:5: error: `a.pack` was moved, and holds no value here
     a
@@ -310,3 +310,33 @@ src/main.hype:227:21: error: `name` was moved, and holds no value here
 src/main.hype:228:20: note: moved here, in an earlier turn of the loop
         let next = name.move()
                    ^^^^
+src/main.hype:242:16: error: `retire` takes `Player`, which is not copyable: `a.move()` gives it away
+    let bare = a.retire()
+               ^
+src/main.hype:243:16: error: `retire` takes `Player`, which is not copyable: `team.best.move()` gives it away
+    let part = team.best.retire()
+               ^^^^^^^^^
+src/main.hype:244:20: error: `leave` takes `Player`, which is not copyable: `team.best.move()` gives it away
+    let of_trait = team.best.leave()
+                   ^^^^^^^^^
+src/main.hype:245:19: error: this is a value of an array, and what is not copyable is not moved out of one
+    let element = team.spare[0].retire()
+                  ^^^^^^^^^^^^^
+src/main.hype:246:18: error: this is behind a reference, and what is not copyable is not moved out of one
+    let behind = lent.retire()
+                 ^^^^
+src/main.hype:248:25: error: a guard reads what its arm binds, and `player` is taken here: it is the arm's once the guard holds
+        Some(player) if player.retire() == 1 => 1,
+                        ^^^^^^
+src/main.hype:249:25: error: `retire` takes `Player`, which is not copyable: `player.move()` gives it away
+        Some(player) => player.retire(),
+                        ^^^^^^
+src/main.hype:250:18: error: `leave` takes `Player`, which is not copyable: `a.move()` gives it away
+        None => (a).leave(),
+                 ^
+src/main.hype:259:39: error: `leave` takes `T`, which is not copyable: `one.move()` gives it away
+fn of_any<T: Leaves>(one: T) -> i32 { one.leave() }
+                                      ^^^
+src/main.hype:262:5: error: `retire` takes `Player`, which is not copyable: `.move()` gives it away
+    teams
+    ^^^^^

@@ -57,8 +57,8 @@ impl Http {
 
     pub fn close{Net}(self: Self) {
         match self.move() {
-            .One(http) => http.close(),
-            .Two(http) => http.close(),
+            .One(http) => http.move().close(),
+            .Two(http) => http.move().close(),
         }
     }
 }

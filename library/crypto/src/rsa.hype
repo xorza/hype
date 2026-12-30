@@ -459,11 +459,13 @@ test "two public keys are equal by both of their numbers" fn(heap: Heap) {
 
 bench "RSA-2048 verifies PKCS #1 v1.5" fn(heap: Heap, bench: Bench) {
     let key = PublicKey.from_parts(&Array<u8, 256>.filled(0xa5), &[1, 0, 1]) else { return }
-    bench.run(
-        || key.verify_pkcs1v15(
-            HashName.Sha256,
-            &Array<u8, 32>.filled(1),
-            &Array<u8, 256>.filled(5),
-        ),
-    )
+    bench
+        .move()
+        .run(
+            || key.verify_pkcs1v15(
+                HashName.Sha256,
+                &Array<u8, 32>.filled(1),
+                &Array<u8, 256>.filled(5),
+            ),
+        )
 }

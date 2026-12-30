@@ -80,7 +80,7 @@ fn main{Out}(heap: Heap) {
         v.push(String.from(heap, "two"))
         v.len()
     })
-    let names = names.into_value()
+    let names = names.move().into_value()
     Out.print("${total.lock(|t| *t)} ${count} ${names[1].as_str()}")
 
     // What a `Mutex` holds ends as it is replaced, and with the `Mutex`.
@@ -105,7 +105,7 @@ fn main{Out}(heap: Heap) {
     let never: Once<Loud> = Once.new()
     let made: Once<i64> = Once.new()
     made.get_or_make(|| 7).drop()
-    Out.print("${never.into_value() is None} ${made.into_value() else 0}")
+    Out.print("${never.move().into_value() is None} ${made.move().into_value() else 0}")
 
     // A sum that does not fit leaves the number as it was, and panics.
     n.store(2147483647)

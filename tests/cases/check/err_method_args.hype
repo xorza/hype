@@ -65,7 +65,7 @@ fn of_m(x: u8) -> i32 { i32.from<u8>(x) }
 fn of_n(x: u32) -> u32 { x.wrapping_add<u32>(1) }
 fn of_o() -> E { E.A<i32>(1) }
 fn of_p(t: &T) -> i32 { t.nope<i32>(1) }
-fn of_q<I: Iterator<Item = i32>>(it: I) -> I { it.map<u8>(|n| 3_u8).drop() }
+fn of_q<I: Iterator<Item = i32>>(it: I) -> I { it.move().map<u8>(|n| 3_u8).drop() }
 fn of_r(x: f64) -> f64 { x.sqrt<f64>() }
 fn of_s(xs: &[i32]) -> usize { xs.len<i32>() }
 fn of_t(x: i32) -> i32 { x.pow<i32>(2) }

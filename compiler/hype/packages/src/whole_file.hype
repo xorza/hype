@@ -103,7 +103,7 @@ pub fn replace{Clock, Fs}(
 ) -> Result<bool, IoError> {
     let file = File.open{Fs}(path, OpenMode.Read)?
     let now = file.read_text{Fs}(heap)
-    file.close{Fs}()
+    file.move().close{Fs}()
     let now = now.move()?
     if now.as_str() == text {
         return Ok(true)
@@ -122,7 +122,7 @@ pub fn replace{Clock, Fs}(
 export fn create{Fs}(at: &Str, bytes: &[u8], mode: OpenMode) -> Result<(), IoError> {
     let file = File.open{Fs}(at, mode)?
     let written = file.write{Fs}(bytes)
-    file.close{Fs}()
+    file.move().close{Fs}()
     written.move()
 }
 
@@ -166,7 +166,7 @@ pub fn is_recent{Clock}(time: Time, age_s: i64) -> bool {
 @when(test)
 fn text_of{Fs}(heap: Heap, path: &Str) -> Result<String, IoError> {
     let file = File.open{Fs}(path, OpenMode.Read)?
-    defer file.close{Fs}()
+    defer file.move().close{Fs}()
     file.read_text{Fs}(heap)
 }
 

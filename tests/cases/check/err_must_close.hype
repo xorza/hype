@@ -25,7 +25,7 @@ impl File {
 // Closed on one branch alone.
 fn branch(flag: bool) {
     let file = File.open(1)
-    if flag { file.close() }
+    if flag { file.move().close() }
 }
 
 // Left at a fall off the end, a `break` and a `return`.
@@ -43,7 +43,7 @@ fn breaks() {
 fn returns(flag: bool) -> i32 {
     let file = File.open(1)
     if flag { return 1 }
-    file.close()
+    file.move().close()
     0
 }
 
@@ -180,7 +180,7 @@ impl<T> Option<T> {
         }
     }
 
-    fn unwrap(self: Self) -> T { self.unwrap_or(stop()) }
+    fn unwrap(self: Self) -> T { self.move().unwrap_or(stop()) }
 }
 
 fn stop() -> Never { loop { } }

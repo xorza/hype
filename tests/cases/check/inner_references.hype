@@ -12,7 +12,7 @@ impl<T> Iterator for Refs<T> {
 }
 
 // An iterator is its own `IntoIter`, which is of nothing beside it.
-fn pick<I: IntoIterator, J>(items: I, other: J) -> I.IntoIter { items.into_iter() }
+fn pick<I: IntoIterator, J>(items: I, other: J) -> I.IntoIter { items.move().into_iter() }
 fn picked(far: &i64) {
     let items = {
         let near = 2_i64

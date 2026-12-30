@@ -58,7 +58,7 @@ fn of_if(
         None => written.text("{ }"),
     }
     written.text(",\n}")
-    written.put(Node.Match(scrutinees: NO_NODES, arms: NO_NODES), rewrite)
+    written.move().put(Node.Match(scrutinees: NO_NODES, arms: NO_NODES), rewrite)
     Some(())
 }
 
@@ -124,6 +124,6 @@ fn of_fallible(
     written.text(" => ")
     written.kept(form.ast().unwrapped(last))
     written.text(",\n}")
-    written.put(Node.Match(scrutinees: NO_NODES, arms: NO_NODES), rewrite)
+    written.move().put(Node.Match(scrutinees: NO_NODES, arms: NO_NODES), rewrite)
     Some(())
 }

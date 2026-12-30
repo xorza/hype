@@ -9,7 +9,7 @@ use sema.program.Program
 use sema.program.names.ty_source
 use source.source_file.FileId
 use syntax.ast.Ast
-use syntax.node.{NO_NODES, Node, NodeId, UnaryOp}
+use syntax.node.{Node, NodeId, UnaryOp}
 use syntax.token.TokenKind
 
 pub struct StandIn {
@@ -58,7 +58,6 @@ impl StandIn {
             .AsWritten => self.ast().node(node),
             .Lent(.Shared) => Node.Unary(op: UnaryOp.Ref, operand: node),
             .Lent(.Mutable) => Node.Unary(op: UnaryOp.RefMut, operand: node),
-            .Moved => Node.Call(callee: node, used_effects: NO_NODES, args: NO_NODES),
         }
         let is_apart = Slot.of(ast, parents, place).is_apart(written)
         if is_apart {
@@ -82,14 +81,11 @@ impl StandIn {
         match meant {
             .Lent(.Shared) => out.push(Piece.Text(String.from(heap, "&"))),
             .Lent(.Mutable) => out.push(Piece.Text(String.from(heap, "&mut "))),
-            .AsWritten | .Moved => { },
+            .AsWritten => { },
         }
         let text = self.program.sources.files()[self.file].text()
         let typed = typed(self.program, self.file, self.numbers)
         splice(self.file, self.ast().span(text, node), typed.move(), out)
-        if meant == Meant.Moved {
-            out.push(Piece.Text(String.from(heap, ".move()")))
-        }
     }
 
     /// `*x` of what `&x` stands for is `x`, and `x.y` is of it too.

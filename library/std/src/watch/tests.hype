@@ -332,7 +332,7 @@ fn run{Random, Tasks}(
                     },
                 ).await()
                     .drop()
-                watch.close()
+                watch.move().close()
             })
         }
     }
@@ -620,7 +620,7 @@ test "a call that is stopped loses nothing" fn{Random, Tasks}(heap: Heap) {
                 }
                 let told = watch_it.next(heap).await() catch _ { panic("nothing ended it") }
                 assert(text_of(heap, &told).as_str() == "+top/a ")
-                watch.close()
+                watch.move().close()
             })
         }
     }

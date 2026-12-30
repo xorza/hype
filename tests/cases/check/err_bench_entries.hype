@@ -11,10 +11,10 @@ effect Own { fn own(self: &Self) }
 
 struct Bare { a: u8 }
 
-bench "is right" fn(bench: Bench) { bench.run(|| hidden(7_u8)) }
+bench "is right" fn(bench: Bench) { bench.move().run(|| hidden(7_u8)) }
 
 bench "is right with a heap, and may fail and wait" async fn{Random}(heap: Heap, bench: Bench) -> Result<(), u8> {
-    bench.run_on(|| Random.bits(), |n| *n + 1)
+    bench.move().run_on(|| Random.bits(), |n| *n + 1)
     Ok(())
 }
 
@@ -22,9 +22,9 @@ bench "takes nothing" { }
 
 bench "takes the heap alone" fn(heap: Heap) { }
 
-bench "takes two" fn(a: Bench, b: Bench) { a.run(|| { }) }
+bench "takes two" fn(a: Bench, b: Bench) { a.move().run(|| { }) }
 
-bench "takes a number" fn(bench: Bench, a: u8) { bench.run(|| a) }
+bench "takes a number" fn(bench: Bench, a: u8) { bench.move().run(|| a) }
 
 bench "returns a number" fn(bench: Bench) -> u8 { 1 }
 
@@ -33,8 +33,8 @@ bench "fails by what is not shown" fn(bench: Bench) -> Result<(), Bare> { Ok(())
 bench "has an effect of its own" fn{Own}(bench: Bench) { }
 
 bench "times twice" fn(bench: Bench) {
-    bench.run(|| { })
-    bench.run(|| { })
+    bench.move().run(|| { })
+    bench.move().run(|| { })
 }
 
 test "is no bench" fn(bench: Bench) { }

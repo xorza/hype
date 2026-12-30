@@ -229,7 +229,7 @@ fn put_blocks(file: Vec<u8>, blocks: &Blocks, codes: &[MadeCodes]) -> Vec<u8> {
         let len = u32.from(symbol & 15)
         writer.put((word >> 8) << len | bits, (word & 0xff) + len)
     })
-    writer.end()
+    writer.move().end()
 }
 
 impl Blocks {

@@ -20,9 +20,9 @@ export async fn run{Clock, Net, Random, Signals, Tasks}(
     let certified = CertifiedKey.from_pem(heap, certificates, key)?
     let config = ServerConfig.new{Clock, Random}(heap, certified.move())
     let listener = Net.listen(Address.any(443))?
-    defer listener.close{Net}()
+    defer listener.move().close{Net}()
     let signals = Signals.listen()
-    defer signals.close{Signals}()
+    defer signals.move().close{Signals}()
     serve{Clock, Net, Random, Tasks}(
         heap,
         Listener.Tcp(&listener),
@@ -31,9 +31,11 @@ export async fn run{Clock, Net, Random, Signals, Tasks}(
         async || signals.wait{Signals}().await().drop(),
         async |request| match request.path() {
             "/" => request
+                .move()
                 .answer{Clock, Net, Random, Tasks}(Status.OK, "hello".as_bytes()).await()
                 .drop(),
             _ => request
+                .move()
                 .answer{Clock, Net, Random, Tasks}(Status.NOT_FOUND, "".as_bytes()).await()
                 .drop(),
         },

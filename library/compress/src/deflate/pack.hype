@@ -81,7 +81,7 @@ pub fn pack(heap: Heap, format: Format, bytes: &[u8], effort: Effort) -> Vec<u8>
             writer.put(u64.from(u32.wrapping_from(bytes.len())), 32)
         },
     }
-    writer.into_bytes()
+    writer.move().into_bytes()
 }
 
 fn deflate(heap: Heap, writer: &mut BitWriter, bytes: &[u8], way: Way) {

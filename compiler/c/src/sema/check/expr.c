@@ -622,6 +622,11 @@ static bool given_other(Checker *c, const Node *n, const Expr *e, Type want, Exp
     *tried = *e;
     return !fitted(c, n, n, tried, want);
 }
+// Whether a call gives `e`, or what stands in it for that: a `?` or an `.await()` after one.
+static bool of_call(const Expr *e) {
+    const NodeKind kind = e->node->kind;
+    return (kind == N_CALL || kind == N_TRY || kind == N_AWAIT) && e->kind != TAKE;
+}
 Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
     want = resolve_type(c->arena, want);
     if (gives_inner(e)) {
@@ -649,6 +654,9 @@ Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
     if (expect == DISCARD) {
         if (e->type.kind == INFER_TYPE || unresolved_projection(e->type)) {
             need_known(c, e->type, at);
+        } else if (e->type.kind == MUT_REF && of_call(e)) {
+            // Lent, so nothing is lost with it.
+            return make_expr(c, n, DROP, unit_type(), e);
         } else {
             check_discard(c, at, e->type);
             if (e->type.kind != UNIT && e->type.kind != NEVER && !unbound_number(e->type)) {

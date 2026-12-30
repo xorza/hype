@@ -37,5 +37,5 @@ bench "a product of two matrices of 100 by 100" fn(heap: Heap, bench: Bench) {
     let n = hidden(100_usize)
     let a = counted(heap, n, 1)
     let b = counted(heap, n, 2)
-    bench.run(|| product(heap, a.as_slice(), b.as_slice(), n).len())
+    bench.move().run(|| product(heap, a.as_slice(), b.as_slice(), n).len())
 }

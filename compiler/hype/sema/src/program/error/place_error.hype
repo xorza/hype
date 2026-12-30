@@ -23,6 +23,9 @@ pub enum PlaceError {
     LibraryLet(at: Location, declared: DefId),
     /// A place given away by its bare name, of a type that is not copied.
     NotCopyable(ty: TyId, at: Location),
+    /// A place of the type `ty`, which is not copied, that `method`, which takes it, is called on with no
+    /// `.move()`.
+    ReceiverNotGiven(method: Symbol, ty: TyId, at: Location),
     /// What is reached through a reference or a pointer, given away or taken, of a type
     /// that is not copied.
     MoveOutOfReference(through: Through, at: Location),
@@ -131,6 +134,17 @@ impl PlaceError {
                 ),
                 location: at,
             ),
+            .ReceiverNotGiven(method:, ty:, at:) => {
+                let place = text_at(program, at)
+                let place = if place.contains('\n') { "" } else { place }
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${program.symbols[method]}` takes ${ty_phrase(program, ty)}, which is not copyable: `${place}.move()` gives it away",
+                    ),
+                    location: at,
+                )
+            },
             .MoveOutOfReference(through:, at:) => (
                 message: String.from(
                     program.heap,

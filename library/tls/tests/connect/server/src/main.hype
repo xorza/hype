@@ -60,7 +60,7 @@ async fn main{Clock, Env, Fs, Net, Out, Random, Tasks, Terminal}(heap: Heap) -> 
     let listener = Net.listen(Address(ip: Ip.V4([127, 0, 0, 1]), port: 0)) catch _ {
         panic("cannot listen")
     }
-    defer listener.close{Net}()
+    defer listener.move().close{Net}()
     Out.print("${listener.address().port}")
     for _ in 0..asked.count {
         let tcp = listener.accept{Net}().await() catch _ { panic("nobody came") }
@@ -86,7 +86,7 @@ async fn serve{Clock, Net, Out, Random, Tasks}(
         protocols,
         Duration.from_s(10),
     ).await()?
-    defer stream.close{Net}()
+    defer stream.move().close{Net}()
     let protocol = stream.protocol(heap) else { String.from(heap, "-") }
     let is_known = !stream.peer_certificates(heap).is_empty()
     Out.print("${stream.handshake_kind()} ${protocol} ${is_known}")

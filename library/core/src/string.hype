@@ -42,7 +42,7 @@ impl<A: Alloc> String<A> {
     /// The text in memory that has room for no more.
     export fn into_box(self: Self) -> Box<Str, A> {
         let String(bytes:) = self.move()
-        let (pointer:, alloc:) = bytes.into_box().into_parts()
+        let (pointer:, alloc:) = bytes.move().into_box().into_parts()
         // The bytes are of a `Str`, or were read as one.
         let text: *Str = unsafe { Str.from_bytes_unchecked(&*pointer) }
         unsafe { Box.from_parts(text.cast_mut(), alloc.move()) }

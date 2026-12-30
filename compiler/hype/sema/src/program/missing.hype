@@ -90,7 +90,7 @@ export fn missing(program: &Program, file: FileId, within: Span) -> Vec<Missing>
             },
             .Effect(.EffectUnnamed(effects:, at:, ..)) => {
                 let used = program.types.effects[effects].iter().map(|used| used.def)
-                (at:, what: What.CallEffects(used.collect(program.heap)))
+                (at:, what: What.CallEffects(used.move().collect(program.heap)))
             },
             .Check(.NotAwaited(at:, ..)) => (at:, what: What.Await),
             .Place(.NotMutable(at:, declared:, ..)) => (at:, what: What.Mut(declared.span)),

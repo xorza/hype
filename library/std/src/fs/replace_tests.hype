@@ -53,7 +53,7 @@ test "a file is replaced whole or not at all" fn{Fs}(heap: Heap) -> Result<(), I
         put(heap, at, "old")?
         assert(read_whole(heap, at)?.as_str() == "old")
         let open = File.open(at, OpenMode.Read)?
-        defer open.close()
+        defer open.move().close()
         put(heap, at, "new")?
         assert(read_whole(heap, at)?.as_str() == "new")
         assert(open.read_text(heap)?.as_str() == "old")
@@ -267,7 +267,7 @@ test "a file that is written meanwhile has its real path" fn{Fs, Threads}(
 ) -> Result<(), IoError> {
     make_empty(heap, "build/fs-written")?
     let file = File.open("build/fs-written/a", OpenMode.Append)?
-    defer file.close()
+    defer file.move().close()
     let real = Fs.real_path(heap, "build/fs-written")?
     let is_done = Atomic.new(false)
     let wrong = Errors.new(heap)

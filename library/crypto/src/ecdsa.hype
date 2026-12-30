@@ -510,17 +510,17 @@ test "a signature of a number that is 0 or not below the order is refused" fn{Ra
 
 bench "ECDSA signs by P-256" fn{Random}(heap: Heap, bench: Bench) {
     let key = PrivateKey.generate(Curve.P256)
-    bench.run(|| key.sign(&[1, 2, 3]))
+    bench.move().run(|| key.sign(&[1, 2, 3]))
 }
 
 bench "ECDSA verifies by P-256" fn{Random}(heap: Heap, bench: Bench) {
     let key = PrivateKey.generate(Curve.P256)
     let signature = key.sign(&[1, 2, 3])
-    bench.run(|| key.public_key().verify(&[1, 2, 3], signature.as_slice()))
+    bench.move().run(|| key.public_key().verify(&[1, 2, 3], signature.as_slice()))
 }
 
 bench "ECDSA verifies by P-384" fn{Random}(heap: Heap, bench: Bench) {
     let key = PrivateKey.generate(Curve.P384)
     let signature = key.sign(&[1, 2, 3])
-    bench.run(|| key.public_key().verify(&[1, 2, 3], signature.as_slice()))
+    bench.move().run(|| key.public_key().verify(&[1, 2, 3], signature.as_slice()))
 }

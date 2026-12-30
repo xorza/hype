@@ -183,7 +183,7 @@ trait FromMaker {
 }
 impl FromMaker for Made {
     fn from_maker<M: Makes<Self>>(maker: M) -> Self {
-        maker.make()
+        maker.move().make()
     }
 }
 impl Made {

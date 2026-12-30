@@ -9,19 +9,19 @@ fn direct{Fs}() -> i64 {
     let fs = Fs
     let file = File.open(1)
     let again: &dyn Fs = fs
-    file.close() + again.size()
+    file.move().close() + again.size()
 }
 
 fn as_dyn{dyn Fs}() -> i64 {
     let file = File.open(2)
     let fs = Fs
-    file.close() + fs.size()
+    file.move().close() + fs.size()
 }
 
 // The one that opened it is asked, whichever is in force.
 fn under_another{Fs}() -> i64 {
     let file = File.open(3)
-    with Fs = Disk(base: 100) { file.close() }
+    with Fs = Disk(base: 100) { file.move().close() }
 }
 
 fn lent{Fs}(at: &i64) -> &dyn Fs from Fs { Fs }
@@ -40,12 +40,12 @@ impl Opens for Opener {
 
 fn through{Fs}(opens: &dyn Opens) -> i64 {
     let file = opens.opened()
-    file.close()
+    file.move().close()
 }
 
 fn held{Fs}(open: &fn{dyn Fs}(i64) -> File from Fs) -> i64 {
     let file = open{Fs}(5)
-    file.close()
+    file.move().close()
 }
 
 fn open{Fs}(number: i64) -> File from Fs { File.open(number) }

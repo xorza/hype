@@ -238,14 +238,14 @@ export fn source(heap: Heap, path: String, text: String) -> Result<SourceFile, L
 
 export fn read_text{Fs}(heap: Heap, path: &Str) -> Result<String, IoError> {
     let file = File.open{Fs}(path, OpenMode.Read)?
-    defer file.close{Fs}()
+    defer file.move().close{Fs}()
     file.read_text{Fs}(heap)
 }
 
 /// What the file `path` holds, whether or not that is text.
 pub fn read_bytes{Fs}(heap: Heap, path: &Str) -> Result<Vec<u8>, IoError> {
     let file = File.open{Fs}(path, OpenMode.Read)?
-    defer file.close{Fs}()
+    defer file.move().close{Fs}()
     file.read_all{Fs}(heap)
 }
 
@@ -270,12 +270,12 @@ test "a file that another program wrote is left as it is" fn{Clock, Fs}(
     Fs.make_folders("build")?
     let file = File.open{Fs}(path, OpenMode.Write)?
     let is_written = file.write{Fs}("theirs".as_bytes())
-    file.close{Fs}()
+    file.move().close{Fs}()
     is_written?
     mut told = String.new(heap)
     match replace(heap, path, "ours", "new") {
         Ok(()) => panic("it is theirs"),
-        Err(error) => error.report(heap).render(Page(), &mut told),
+        Err(error) => error.move().report(heap).render(Page(), &mut told),
     }
     let left = read_text(heap, path)?
     Fs.remove(path)?

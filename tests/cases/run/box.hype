@@ -181,14 +181,14 @@ fn leaked{Out}(heap: Heap, say: &fn(i64)) {
         for side in 3_i64..6 {
             list.push(Square(side:, say:))
         }
-        let squares = list.into_box()
+        let squares = list.move().into_box()
         Out.print(i64.from(squares.len()) * 100 + squares[2].area())
         mut text = String.new(&counted)
         text.append("héllo")
-        let text: &Str = text.into_box().leak()
+        let text: &Str = text.move().into_box().leak()
         Out.print(text)
         let none = Vec<i64, &Counted>.new(&counted)
-        Out.print(i64.from(none.into_box().leak().len()))
+        Out.print(i64.from(none.move().into_box().leak().len()))
     }
     Out.print(unsafe { *counted.held })
 }
@@ -202,15 +202,15 @@ fn arrays{Out}(heap: Heap, say: &fn(i64)) {
         for side in 1_i64..4 {
             list.push(Square(side:, say:))
         }
-        let squares: Array<Square, 3> = list.into_array() else { return }
+        let squares: Array<Square, 3> = list.move().into_array() else { return }
         Out.print(unsafe { *counted.held })
         Out.print(squares[0].area() + squares[2].area())
         mut short = Vec<Square, &Counted>.new(&counted)
         short.push(Square(side: 9, say:))
-        let none: Option<Array<Square, 2>> = short.into_array()
+        let none: Option<Array<Square, 2>> = short.move().into_array()
         Out.print(if none is None { 1_i64 } else { 0 })
         let empty = Vec<i64, &Counted>.new(&counted)
-        let nothing: Option<Array<i64, 0>> = empty.into_array()
+        let nothing: Option<Array<i64, 0>> = empty.move().into_array()
         Out.print(if nothing is Some(_) { 1_i64 } else { 0 })
     }
     Out.print(unsafe { *counted.held })
@@ -226,7 +226,7 @@ fn taken_out{Out}(heap: Heap, say: &fn(i64)) {
         Out.print(square.area())
     }
     let next = Box.new(&counted, Box.new(&counted, 5_i64))
-    let inner = next.into_value()
+    let inner = next.move().into_value()
     Out.print(*inner + unsafe { *counted.held })
     Out.print(Box.new(&counted, ()).into_value() == ())
 }

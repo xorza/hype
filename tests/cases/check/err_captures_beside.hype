@@ -9,8 +9,8 @@ impl File { fn close(self: Self) { let File(n:) = self } }
 fn a(file: File) { let k = move || { file() } }
 fn b(file: File) { let k = move || { missing(file) } }
 fn c(file: File) { let k = move || { missing()
-    file.close() } }
-fn d(file: File) { let k = move || { file.close() } }
+    file.move().close() } }
+fn d(file: File) { let k = move || { file.move().close() } }
 fn e(file: File) { missing() }
 struct Kept { at: *u8 }
 fn lend(f: &(fn() + Sync)) { }

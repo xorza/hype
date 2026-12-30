@@ -41,13 +41,13 @@ fn main{Fs, In, Out}(heap: Heap) -> Result<(), IoError> {
 
 fn read{Fs}(heap: Heap, path: &Str) -> Result<Vec<u8>, IoError> {
     let file = File.open{Fs}(path, OpenMode.Read)?
-    defer file.close{Fs}()
+    defer file.move().close{Fs}()
     file.read_all{Fs}(heap)
 }
 
 fn write{Fs}(path: &Str, bytes: &[u8]) -> Result<(), IoError> {
     let file = File.open{Fs}(path, OpenMode.WriteNew)?
-    defer file.close{Fs}()
+    defer file.move().close{Fs}()
     file.write{Fs}(bytes)
 }
 
@@ -86,6 +86,6 @@ fn again{Fs}(heap: Heap, bytes: &[u8], as_tar: &Str, as_zip: &Str) -> Result<(),
             zip.add(entry, value.bytes.as_slice())
         }
     }
-    write(as_tar, tar.end().as_slice())?
-    write(as_zip, zip.end().as_slice())
+    write(as_tar, tar.move().end().as_slice())?
+    write(as_zip, zip.move().end().as_slice())
 }

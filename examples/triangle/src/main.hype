@@ -51,16 +51,16 @@ impl Show for Problem {
 
 fn main{Clock, Desktop, Gpu}(heap: Heap) -> Result<(), Problem> {
     let device = Gpu.open(heap)?
-    defer device.close{Gpu}()
+    defer device.move().close{Gpu}()
     Desktop.run(heap, |session| turn(session, &device))
 }
 
 /// Draws until the window is closed.
 fn turn{Clock, Gpu}(session: &mut Session, device: &Device) -> Result<(), Problem> {
     let window = session.open(&WindowOptions(title: "Triangle"))?
-    defer window.close(session)
+    defer window.move().close(session)
     mut swapchain = Swapchain.new{Gpu}(device, window.surface(session), ColorRange.Standard)?
-    defer swapchain.close{Gpu}()
+    defer swapchain.move().close{Gpu}()
     let colors = [swapchain.format()]
     let options = DrawPipelineOptions(
         label: "triangle",

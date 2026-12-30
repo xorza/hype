@@ -73,7 +73,7 @@ impl KeyScheduleHandshakeStart {
         common: &mut CommonState,
     ) -> KeyScheduleHandshake {
         assert(common.side == Side.Client)
-        let new = self.into_handshake(hs_hash)
+        let new = self.move().into_handshake(hs_hash)
         // Decrypt with the peer's key, encrypt with our own.
         new.ks.set_decrypter(&new.server_handshake_traffic_secret, common)
         new.ks.set_encrypter(&new.client_handshake_traffic_secret, common)
@@ -87,7 +87,7 @@ impl KeyScheduleHandshakeStart {
         common: &mut CommonState,
     ) -> KeyScheduleHandshake {
         assert(common.side == Side.Server)
-        let new = self.into_handshake(hs_hash)
+        let new = self.move().into_handshake(hs_hash)
         new.ks.set_encrypter(&new.server_handshake_traffic_secret, common)
         new
     }
@@ -243,7 +243,7 @@ impl KeyScheduleClientBeforeFinished {
         assert(common.side == Side.Client)
         next.ks.set_decrypter(&next.current_server_traffic_secret, common)
         next.ks.set_encrypter(&next.current_client_traffic_secret, common)
-        next.into_traffic(hs_hash)
+        next.move().into_traffic(hs_hash)
     }
 }
 

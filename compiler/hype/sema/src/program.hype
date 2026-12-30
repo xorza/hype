@@ -158,7 +158,7 @@ impl Program {
     export fn for_editor(heap: Heap, target: Target, before: Option<Program>) -> Program {
         mut program = Program.new(heap, target)
         program.sources.trees = match before.move() {
-            Some(before) => before.sources.into_trees(heap),
+            Some(before) => before.sources.move().into_trees(heap),
             None => Trees.new(heap, Unreadable.LeftOut),
         }
         program.editor = Some(Editor.new(heap))

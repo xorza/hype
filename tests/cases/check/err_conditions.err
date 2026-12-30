@@ -38,7 +38,7 @@ src/main.hype:42:8: error: expected `bool`, found `u32`
     if id && id is 1 { }
        ^^
 src/main.hype:49:41: error: `file` is must-close, and is neither closed nor passed on here
-    if open(id) is Option.Some(file) && id > 0 { file.close() }
+    if open(id) is Option.Some(file) && id > 0 { file.move().close() }
                                         ^^^^^^
 src/main.hype:50:8: error: this value is must-close, and is neither closed nor passed on here
     if open(id) is Option.None { }

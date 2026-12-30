@@ -8,12 +8,12 @@ use std.bench.Bench
 use zstd
 
 fn pack(heap: Heap, bench: Bench, bytes: &Vec<u8>, effort: Effort) {
-    bench.run(|| zstd.pack(heap, bytes.as_slice(), effort))
+    bench.move().run(|| zstd.pack(heap, bytes.as_slice(), effort))
 }
 
 fn unpack(heap: Heap, bench: Bench, bytes: &Vec<u8>) {
     let packed = zstd.pack(heap, bytes.as_slice(), Effort.Default)
-    bench.run(|| zstd.unpack(heap, packed.as_slice(), bytes.len()) catch _ {
+    bench.move().run(|| zstd.unpack(heap, packed.as_slice(), bytes.len()) catch _ {
         panic("it was packed")
     })
 }
@@ -22,7 +22,7 @@ fn unpack(heap: Heap, bench: Bench, bytes: &Vec<u8>) {
 fn unpack_by_parts(heap: Heap, bench: Bench, bytes: &Vec<u8>) {
     let packed = zstd.pack(heap, bytes.as_slice(), Effort.Default)
     let packed = packed.as_slice()
-    bench.run(|| {
+    bench.move().run(|| {
         mut unpacker = zstd.Unpacker.new(heap, 1 << 20)
         mut read = 0_usize
         mut count = 0_usize

@@ -13,13 +13,13 @@ struct Corner { at: Vec3, out_of: Vec3, side: u16, bent: u16, shade: f32 }
 fn time<T: GpuData>(heap: Heap, bench: Bench, item: T) {
     let from = Vec.filled(heap, LEN / T.layout().size, item)
     mut to = Vec.filled(heap, LEN, 0_u8)
-    bench.run(|| T.write_all(from.as_slice(), to.as_mut_slice()))
+    bench.move().run(|| T.write_all(from.as_slice(), to.as_mut_slice()))
 }
 
 bench "a picture by one copy" fn(heap: Heap, bench: Bench) {
     let from = Vec.filled(heap, LEN, 1_u8)
     mut to = Vec.filled(heap, LEN, 0_u8)
-    bench.run(|| to.as_mut_slice().copy_from(from.as_slice()))
+    bench.move().run(|| to.as_mut_slice().copy_from(from.as_slice()))
 }
 
 bench "a picture by bytes" fn(heap: Heap, bench: Bench) {

@@ -33,7 +33,7 @@ impl Player {
         mut names = Vec<&Str>.new(heap)
         names.push("a")
         names.push(Player.NAME)
-        names.into_box().leak()
+        names.move().into_box().leak()
     }
 
     fn full(self: &Self) -> bool {
@@ -96,7 +96,7 @@ impl<T: Copy, comptime N: usize> Grid<T, N> {
         for nth in 0..N {
             steps.push(nth * size_of<T>())
         }
-        steps.into_box().leak()
+        steps.move().into_box().leak()
     }
 
     fn bytes(self: &Self) -> usize {

@@ -208,7 +208,7 @@ impl Tries {
             })
         })
         self.is_cut = self.is_cut || is_cut.load()
-        if first.into_value() is Some(FirstEnd(nth:, ended:)) {
+        if first.move().into_value() is Some(FirstEnd(nth:, ended:)) {
             self.least = ended.move() catch cause { return Tried.Stopped(Stop.NotRun(cause)) }
             return Tried.Fails(nth)
         }

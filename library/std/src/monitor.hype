@@ -260,19 +260,19 @@ test "what must be closed comes out of a wait and of a lock" async fn{Tasks}() {
     ).await()
     let (left:, ..) = both.move()
     if left.move() is Ok(taken) {
-        taken.close()
+        taken.move().close()
         panic("there is none")
     }
     count.lock(|count| *count = 1)
     match count.wait(|left| taken_of(&count, left)).await() {
         Ok(taken) => {
             assert(count.lock(|count| *count) == 0)
-            taken.close()
+            taken.move().close()
         },
         Err(_) => panic("there is one"),
     }
     match count.lock(|left| taken_of(&count, left)) {
-        Some(taken) => taken.close(),
+        Some(taken) => taken.move().close(),
         None => panic("there is one"),
     }
     assert(count.lock(|count| *count) == 1)

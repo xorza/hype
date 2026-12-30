@@ -39,7 +39,7 @@ async fn read_all{Net}(
 
 async fn echo{Net}(listener: &UnixListener, into: &mut [u8]) -> Result<(), NetError> {
     let stream = listener.accept{Net}().await()?
-    defer stream.close{Net}()
+    defer stream.move().close{Net}()
     loop {
         let len = stream.read{Net}(into).await()?
         if len == 0 {
@@ -60,7 +60,7 @@ async fn large{Net, Tasks, Out}(heap: Heap, listener: &UnixListener) -> Result<(
     mut there: Vec<u8> = Vec.filled(heap, 65_536, 0)
     mut back: Vec<u8> = Vec.filled(heap, 65_536, 0)
     let stream = Net.connect_at(PATH).await()?
-    defer stream.close{Net}()
+    defer stream.move().close{Net}()
     let (left:, right:) = Tasks.join(
         async || echo(listener, there.as_mut_slice()).await(),
         async || Tasks.join(
@@ -78,7 +78,7 @@ async fn large{Net, Tasks, Out}(heap: Heap, listener: &UnixListener) -> Result<(
 async fn failure{Net}(path: &Str) -> Option<NetError> {
     match Net.connect_at(path).await() {
         Ok(stream) => {
-            stream.close{Net}()
+            stream.move().close{Net}()
             None
         },
         Err(error) => Some(error),
@@ -99,7 +99,7 @@ async fn until_there{Net}(path: &Str) -> Result<(), NetError> {
 fn listen_failure{Net}(path: &Str) -> Option<NetError> {
     match Net.listen_at(path) {
         Ok(listener) => {
-            listener.close{Net}()
+            listener.move().close{Net}()
             None
         },
         Err(error) => Some(error),
@@ -125,7 +125,7 @@ async fn met{Net, Tasks, Out}(heap: Heap, listener: &UnixListener) -> Result<(),
 
 async fn read_one{Net}(listener: &UnixListener) -> Result<usize, NetError> {
     let stream = listener.accept{Net}().await()?
-    defer stream.close{Net}()
+    defer stream.move().close{Net}()
     stream.read{Net}(&mut [0_u8]).await()
 }
 
@@ -148,7 +148,7 @@ async fn all{Net, Fs, Tasks, Out}(heap: Heap) -> Result<(), NetError> {
     tell("not there: ${failure(PATH).await()}")
     let listener = Net.listen_at(PATH)?
     let met = met(heap, &listener).await()
-    listener.close{Net}()
+    listener.move().close{Net}()
     met?
     // The file is there still, and is the program's to remove.
     tell("gone: ${failure(PATH).await()}")

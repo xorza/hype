@@ -2193,11 +2193,11 @@ use std.bench.{Bench, hidden}
 
 bench "a key is found" fn(heap: Heap, bench: Bench) {
     let map = filled(heap, 1000)
-    bench.run(|| map.get(&hidden(7_u32)))
+    bench.move().run(|| map.get(&hidden(7_u32)))
 }
 
 bench "a list is sorted" fn(heap: Heap, bench: Bench) {
-    bench.run_on(|| shuffled(heap, 1000), |list| list.as_mut_slice().sort())
+    bench.move().run_on(|| shuffled(heap, 1000), |list| list.as_mut_slice().sort())
 }
 ```
 
@@ -2224,10 +2224,10 @@ bench "a list is sorted" fn(heap: Heap, bench: Bench) {
 **Benches**
 
 - **A bench has the rules of a test**: where it stands, its name, its effects, that every command checks it and no program holds it. `hype bench` alone runs it. The tests and the benches of a module share their names, so one name says one thing in a path. It takes no marker but `@when`, and `bench` is a word of the language where `test` is.
-- **The body prepares, and what `bench.run(|| …)` is given is timed.** What the closure returns counts as used, so the work stays. As Rust's [`Bencher::iter`](https://doc.rust-lang.org/nightly/unstable-book/library-features/test.html), and [MoonBit](https://docs.moonbitlang.com/en/latest/language/benchmarks.html), which has a call beside it for what stays.
+- **The body prepares, and what `bench.move().run(|| …)` is given is timed.** What the closure returns counts as used, so the work stays. As Rust's [`Bencher::iter`](https://doc.rust-lang.org/nightly/unstable-book/library-features/test.html), and [MoonBit](https://docs.moonbitlang.com/en/latest/language/benchmarks.html), which has a call beside it for what stays.
   - Refused: a loop, as Go's [`b.Loop()`](https://pkg.go.dev/testing#B.Loop), for which the compiler needs a rule about that loop.
-- **`bench.run_on(make, job)` makes an input for each call, and gives it as a `&mut`.** Neither making nor ending one is timed. As [Divan](https://docs.rs/divan/latest/divan/struct.Bencher.html)'s.
+- **`bench.move().run_on(make, job)` makes an input for each call, and gives it as a `&mut`.** Neither making nor ending one is timed. As [Divan](https://docs.rs/divan/latest/divan/struct.Bencher.html)'s.
   - Refused: a clock that is stopped and started, as Go's, two readings a call.
-- **A bench takes one `Bench`, and `heap: Heap` where it needs it**, and no values made by chance, as one name would have the times of many inputs. `run` and `run_on` take the `Bench` itself, so a second call does not compile.
+- **A bench takes one `Bench`, and `heap: Heap` where it needs it**, and no values made by chance, as one name would have the times of many inputs. `run` and `run_on` take the `Bench` itself, so a second call does not compile, and the bench is given with `.move()`.
 - **What is timed does not wait**, as nothing waits in a plain closure. A bench may be an `async fn`, and wait as it prepares.
 - **`hidden(x)` is `x`, of which the compiler knows nothing**, so a call with a constant is not computed beforehand. It serves benches alone: no safety may rest on it, as with Rust's [`black_box`](https://doc.rust-lang.org/std/hint/fn.black_box.html).

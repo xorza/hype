@@ -33,5 +33,5 @@ test "each byte is in the sum" fn(heap: Heap) {
 
 bench "a sum of 1,000,000 bytes" fn(heap: Heap, bench: Bench) {
     let bytes = bytes(heap, hidden(1_000_000))
-    bench.run(|| sum_of(&bytes))
+    bench.move().run(|| sum_of(&bytes))
 }

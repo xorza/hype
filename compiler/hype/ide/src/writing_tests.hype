@@ -411,8 +411,8 @@ test "what `core` has is offered with its line" fn(heap: Heap) {
     }
     let seen = completed(heap, "// core\nstruct Vec { }\nfn f() { V| }\n") else { panic("a place") }
     let ranks = seen.items.iter().filter(|item| item.name.as_str() == "Vec").map(|item| item.rank)
-    assert(ranks.collect(heap).as_slice() == &[Rank.Module])
+    assert(ranks.move().collect(heap).as_slice() == &[Rank.Module])
     let seen = completed(heap, "// core\nfn f() { V| }\n") else { panic("a place") }
     let ranks = seen.items.iter().filter(|item| item.name.as_str() == "Vec").map(|item| item.rank)
-    assert(ranks.collect(heap).as_slice() == &[Rank.Language])
+    assert(ranks.move().collect(heap).as_slice() == &[Rank.Language])
 }

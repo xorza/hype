@@ -288,7 +288,9 @@ pub fn of_cases(
 
 /// The body of a start, which has no bounds and captures nothing by a name.
 fn finished(program: &Program, builder: BodyBuilder, param_count: usize) -> Mir {
-    let (mir:, ..) = builder.finish(program.heap, param_count, Vec.new(program.heap), NO_BOUNDS)
+    let (mir:, ..) = builder
+        .move()
+        .finish(program.heap, param_count, Vec.new(program.heap), NO_BOUNDS)
     mir.move()
 }
 

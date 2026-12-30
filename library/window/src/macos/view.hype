@@ -38,7 +38,7 @@ pub unsafe fn make_classes() {
             add_text(&view)
             add_window(&view)
             add_files(&view)
-            view.finish()
+            view.move().finish()
         }
         if NewClass.new(DELEGATE, class("NSObject\0")) is Some(delegate) {
             delegate.add("applicationShouldTerminate:\0", "Q@:@\0", should_end)
@@ -46,7 +46,7 @@ pub unsafe fn make_classes() {
             delegate.add(menu_bar.CHOSEN, "v@:@\0", menu_chosen)
             delegate.add(pad_devices.CAME, "v@:@\0", pad_came)
             delegate.add(pad_devices.WENT, "v@:@\0", pad_went)
-            delegate.finish()
+            delegate.move().finish()
         }
     }
 }

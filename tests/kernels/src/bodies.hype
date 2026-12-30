@@ -107,7 +107,7 @@ test "the energy is what others compute" {
 }
 
 bench "10,000 steps of five bodies" fn(bench: Bench) {
-    bench.run(|| {
+    bench.move().run(|| {
         mut bodies = sun_and_planets()
         advance(&mut bodies, 0.01, hidden(10_000))
         energy(&bodies)

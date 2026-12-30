@@ -78,8 +78,8 @@ pub fn write(heap: Heap, object: &Object, sections: &[Section]) -> Result<DebugF
     let rules = rules(heap, object)
     let rules_name = strings.offsets[source_count]
     streams.push(strings.file.bytes.move())
-    streams.push(ids.hash_stream())
-    streams.push(types.records.hash_stream())
+    streams.push(ids.move().hash_stream())
+    streams.push(types.records.move().hash_stream())
     streams.push(added_files(heap, rules.as_str().as_bytes(), rules_name).bytes.move())
     streams.push(Vec.from_slice(heap, rules.as_str().as_bytes()))
     mut size = 0_usize

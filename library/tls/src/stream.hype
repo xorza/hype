@@ -93,7 +93,7 @@ impl TlsStream {
             async || shake_hands(&mut connection, &tcp, since, time).await(),
         ).await()
         result catch error {
-            tcp.close{Net}()
+            tcp.move().close{Net}()
             fail error
         }
         let Connection(core:, deframer_buffer:) = connection.move()
@@ -268,7 +268,7 @@ impl TlsStream {
     /// Ends it. It neither waits nor says so to the other end, to which it is cut off unless `finish` was called.
     export fn close{Net}(self: Self) {
         let TlsStream(tcp:, ..) = self.move()
-        tcp.close{Net}()
+        tcp.move().close{Net}()
     }
 
     /// Seals as many of `bytes` as there is room for, and gives their count. `queue` is empty, and has them then, with what

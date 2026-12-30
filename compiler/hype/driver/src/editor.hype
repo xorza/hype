@@ -124,7 +124,7 @@ pub fn program{Clock, Env, Fs, Out, Processes, Threads}(
             } else {
                 package_files.manifest(heap, folder)
             }
-            fail error.report(heap).told_of(heap, path.move())
+            fail error.move().report(heap).told_of(heap, path.move())
         },
     }
 }
@@ -170,7 +170,7 @@ fn read_program{Clock, Env, Fs, Out, Processes, Threads}(
     }
     let keys = made.keys(&graph, &texts, host(), None)
     session.take(&graph, texts.move()).drop()
-    mut program = session.into_program()
+    mut program = session.move().into_program()
     if &keys is Some(keys) {
         match trusted.move() {
             .Made(known:, ..) => made.prove_again(keys, known, &mut program),

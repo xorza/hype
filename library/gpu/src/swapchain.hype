@@ -140,7 +140,7 @@ impl Swapchain {
             panic("the commands draw to another frame than the one they are presented with")
         }
         let sync = if is_seen { self.presenter.sync() } else { FrameSync() }
-        let submitted = commands.submit(&sync)?
+        let submitted = commands.move().submit(&sync)?
         self.drawn = None
         self.end_frame(submitted)
         if is_seen {

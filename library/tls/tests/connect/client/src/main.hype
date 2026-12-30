@@ -96,7 +96,7 @@ async fn ask{Clock, Net, Out, Random, Tasks}(
         protocols,
         Duration.from_s(10),
     ).await()?
-    defer stream.close{Net}()
+    defer stream.move().close{Net}()
     let protocol = stream.protocol(heap) else { String.from(heap, "-") }
     let output = talk(heap, &stream, input).await()?
     Out.print("${stream.handshake_kind()} ${protocol}\n${output}")

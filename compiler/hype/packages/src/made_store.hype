@@ -222,7 +222,7 @@ impl MadeStore {
             return Ok(())
         }
         let file = File.open{Fs}(place, OpenMode.Append)?
-        defer file.close{Fs}()
+        defer file.move().close{Fs}()
         file.set_modified{Fs}(Clock.time())
     }
 
@@ -339,7 +339,7 @@ fn used_after{Fs}(heap: Heap, store: &MadeStore, s: i64) -> Result<i64, IoError>
 @when(test)
 fn set_modified{Fs}(path: &Str, s: i64) -> Result<(), IoError> {
     let file = File.open{Fs}(path, OpenMode.Append)?
-    defer file.close{Fs}()
+    defer file.move().close{Fs}()
     file.set_modified{Fs}(Time.from_unix(s, 0))
 }
 

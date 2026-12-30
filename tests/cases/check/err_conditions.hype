@@ -50,8 +50,8 @@ fn types(id: u32) {
 // A must-close value is closed where the test holds. What it leaves out holds none, but for a
 // pattern of only some of a variant.
 fn closes(id: u32) {
-    if open(id) is Option.Some(file) { file.close() }
-    if open(id) is Option.Some(file) && id > 0 { file.close() }
+    if open(id) is Option.Some(file) { file.move().close() }
+    if open(id) is Option.Some(file) && id > 0 { file.move().close() }
     if open(id) is Option.None { }
     if open(id) is Option.Some(File(fd: 1)) { }
 }

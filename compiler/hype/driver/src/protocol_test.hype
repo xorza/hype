@@ -40,7 +40,7 @@ comptime PROGRAM = "
     @cases(5)
     test "a list" fn(list: Vec<u64>, after: u8) { }
 
-    bench "a block" fn(heap: Heap, bench: Bench) { bench.run(|| Vec.filled(heap, 9, 0_u8)) }
+    bench "a block" fn(heap: Heap, bench: Bench) { bench.move().run(|| Vec.filled(heap, 9, 0_u8)) }
 
     bench "nothing" fn(bench: Bench) { }
 
@@ -77,7 +77,7 @@ fn built{Clock, Env, Fs, Metrics, Out, Processes, Threads}(
     mut session = Session.new(heap, host(), Some(kind))
     mut told = String.new(heap)
     let roots = session.load(&mut graph) catch error {
-        error.report(heap).render(Page(), &mut told)
+        error.move().report(heap).render(Page(), &mut told)
         panic("${told}")
     }
     drive.check(&mut session.program)

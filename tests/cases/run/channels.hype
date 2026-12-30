@@ -248,7 +248,7 @@ async fn serve{Tasks}(ticket: Ticket, closed: &Mutex<Vec<usize>>, enough: &Chann
     if ticket.nth < 3 {
         Tasks.sleep(LONG).await().drop()
     }
-    let nth = ticket.close()
+    let nth = ticket.move().close()
     let count = closed.lock(|closed| {
         closed.push(nth)
         closed.len()
@@ -280,7 +280,7 @@ async fn tickets{Out, Tasks}(heap: Heap) {
         ).await(),
         async || enough.receive().await() is Err(.Closed),
     ).await()
-    let order = closed.into_value()
+    let order = closed.move().into_value()
     Out.print(
         "tickets: ${both.right}, ${open.load()} open, ${order.len()} closed, ${order[0]} first, ${order[6]} seventh",
     )

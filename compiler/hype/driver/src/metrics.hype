@@ -101,7 +101,7 @@ impl Measured {
         }
         let memory_max = self.usage.memory_max{Usage}()
         let Measured(at:, ..) = self.move()
-        let Taken(ended:, programs:, ..) = at.into_value()
+        let Taken(ended:, programs:, ..) = at.move().into_value()
         mut told = String.new(heap)
         for StageCost(stage:, took:, processor:, heap:) in &ended {
             told.append("stage ${stage.name()}: us=${took.ns / 1000} cpu_us=${processor.ns / 1000}")

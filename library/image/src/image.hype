@@ -165,7 +165,7 @@ test "each kind of picture becomes four bytes a pixel" fn(heap: Heap) {
             wide.push(u16.from(*sample) * 257)
         }
         let wide = Image.new(2, 1, *channels, Samples.Bits16(wide.move()))
-        for image in &[narrow.into_rgba8(heap), wide.into_rgba8(heap)] {
+        for image in &[narrow.move().into_rgba8(heap), wide.move().into_rgba8(heap)] {
             assert(image.channels() == Channels.Rgba)
             assert(image.samples() is Samples.Bits8(bytes) && bytes.as_slice() == wanted.as_slice())
         }

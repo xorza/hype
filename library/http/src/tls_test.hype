@@ -38,7 +38,7 @@ async fn who{Clock, Net, Random, Tasks}(heap: Heap, request: Request) {
     }
     let peer = request.peer() else { panic("it came over TCP") }
     let text = String.from(heap, "${peer} ${certificates.len()}")
-    request.answer(Status.OK, text.as_str().as_bytes()).await().drop()
+    request.move().answer(Status.OK, text.as_str().as_bytes()).await().drop()
 }
 
 /// What the client gets from `address`.
@@ -50,7 +50,7 @@ async fn got{Clock, Net, Random, Tasks}(
     let url = Url.parse(heap, address) catch why { panic("${why}") }
     let answer = client.send(Method.Get, &url, &Headers.new(heap), "".as_bytes()).await()?
     let body = answer.body.read_all(heap, 1000).await()
-    answer.close()
+    answer.move().close()
     Ok(String.from_bytes(body.move()?) else { panic("an answer is a text") })
 }
 
@@ -90,7 +90,7 @@ test "https goes over one connection as http does, and each end knows the other"
                     assert(first.as_str().ends_with(*count))
                     assert(first == second)
                     assert(first != third)
-                    client.close()
+                    client.move().close()
                 },
             ).await()
         }
@@ -120,7 +120,7 @@ test "a server that nobody trusts, or that is no name, is not asked" fn{Random, 
                             HttpError.Tls(Error.InvalidCertificate(CertificateError.UnknownIssuer)),
                         ),
                 )
-                client.close()
+                client.move().close()
 
                 let config = ClientConfig.new(heap, &of_it)
                 let client = Client.new(heap, &config, ClientLimits())
@@ -128,7 +128,7 @@ test "a server that nobody trusts, or that is no name, is not asked" fn{Random, 
                     got(heap, &client, "https://-a/").await() ==
                         Err(HttpError.Net(NetError.NameNotFound)),
                 )
-                client.close()
+                client.move().close()
             },
         ).await()
     })
@@ -150,7 +150,7 @@ test "a client that says nothing holds a place for as long as a handshake may ta
             async |request| who(heap, request.move()).await(),
             async |_| {
                 let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
-                defer tcp.close{Net}()
+                defer tcp.move().close{Net}()
                 let since = Clock.now()
                 assert(tcp.read{Net}(&mut Array<u8, 1>.filled(0)).await() == Ok(0))
                 let waited = Clock.now() - since
@@ -183,7 +183,7 @@ test "a body that goes to the end of the connection has one where the server say
                     if *is_whole {
                         tls.finish{Net}().await() catch why { panic("${why}") }
                     }
-                    tls.close{Net}()
+                    tls.move().close{Net}()
                 },
                 async || {
                     let client = Client.new(heap, &config, ClientLimits())
@@ -193,7 +193,7 @@ test "a body that goes to the end of the connection has one where the server say
                     } else {
                         assert(got is Err(.CutOff))
                     }
-                    client.close()
+                    client.move().close()
                 },
             ).await()
                 .drop()
@@ -227,14 +227,14 @@ test "a server says that an answer has ended only where it has" fn{Random, Tasks
             ServerLimits(),
             async |request| {
                 let is_whole = request.path() == "/whole"
-                let reply = request.start(Status.OK, Length.Unknown).await() catch why {
+                let reply = request.move().start(Status.OK, Length.Unknown).await() catch why {
                     panic("${why}")
                 }
                 reply.write("so far".as_bytes()).await() catch why { panic("${why}") }
                 if is_whole {
                     reply.finish().await() catch why { panic("${why}") }
                 }
-                reply.close()
+                reply.move().close()
             },
             async |_| {
                 for (asks:, end:) in &[
@@ -252,7 +252,7 @@ test "a server says that an answer has ended only where it has" fn{Random, Tasks
                         Duration.from_s(1),
                     ).await()
                     let tls = connected catch why { panic("${why}") }
-                    defer tls.close{Net}()
+                    defer tls.move().close{Net}()
                     tls.write{Net}(asks.as_bytes()).await() catch why { panic("${why}") }
                     mut text = Vec<u8>.new(heap)
                     let last = to_the_end(&tls, &mut text).await()
@@ -290,7 +290,7 @@ test "what a write that was stopped has left goes out by a flush" fn{Random, Tas
             async || {
                 let tcp = listener.accept{Net}().await() catch why { panic("${why}") }
                 let tls = accepted(heap, tcp.move(), &server).await()
-                defer tls.close{Net}()
+                defer tls.move().close{Net}()
                 let count = written.receive().await() catch why { panic("${why}") }
                 mut room = Array<u8, 1000>.filled(0)
                 mut read = 0_usize
@@ -311,7 +311,7 @@ test "what a write that was stopped has left goes out by a flush" fn{Random, Tas
                     name,
                     Duration.from_s(1),
                 ).await() catch why { panic("${why}") }
-                defer transport.close()
+                defer transport.move().close()
                 let piece = Array<u8, 1000>.filled(1)
                 mut count = 0_usize
                 // The other end does not read yet, so one of them waits.
@@ -349,7 +349,7 @@ test "what a slow client had no room for goes out before the answer has ended" f
             ServerLimits(),
             async |request| {
                 let body = Vec.filled(heap, COUNT, 7_u8)
-                assert(request.answer(Status.OK, body.as_slice()).await() == Ok(()))
+                assert(request.move().answer(Status.OK, body.as_slice()).await() == Ok(()))
             },
             async |_| {
                 let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
@@ -362,7 +362,7 @@ test "what a slow client had no room for goes out before the answer has ended" f
                     &[],
                     Duration.from_s(1),
                 ).await() catch why { panic("${why}") }
-                defer tls.close{Net}()
+                defer tls.move().close{Net}()
                 let asks = "GET / HTTP/1.1\r\nhost: a\r\n\r\n"
                 tls.write{Net}(asks.as_bytes()).await() catch why { panic("${why}") }
                 // Longer than the server waits for a piece to go out.

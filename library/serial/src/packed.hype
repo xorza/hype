@@ -36,7 +36,7 @@ export fn write<T: Encode>(heap: Heap, value: &T, lists: Lists) -> Vec<u8> {
 export fn write_to<T: Encode>(heap: Heap, value: &T, lists: Lists, out: &mut Vec<u8>) {
     mut to = ByteSink.new(heap, replace(out, Vec.new(heap)), lists)
     value.encode(&mut to)
-    *out = to.finish()
+    *out = to.move().finish()
 }
 
 /// The value that `bytes` are, all of them, where a `T` was written by the same `lists`.

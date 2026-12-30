@@ -45,7 +45,7 @@ pub fn write_fallback(asked: &Asked, of: Fallible, rewrite: &mut Rewrite) -> Opt
     if of == Fallible.OptionTy {
         written.text(" else ")
         written.value(last, Slot.Fallback)
-        written.put(Node.Else(value:, otherwise: last), rewrite)
+        written.move().put(Node.Else(value:, otherwise: last), rewrite)
         return Some(())
     }
     written.text(" catch ")
@@ -56,7 +56,7 @@ pub fn write_fallback(asked: &Asked, of: Fallible, rewrite: &mut Rewrite) -> Opt
     }
     written.text(" ")
     written.block(last)
-    written.put(Node.Catch(value:, name: None, handler: last), rewrite)
+    written.move().put(Node.Catch(value:, name: None, handler: last), rewrite)
     Some(())
 }
 

@@ -201,7 +201,7 @@ test "a test is printed once those before it are" fn(heap: Heap) {
     )
     assert(report.ended(3, TestEnd.Cached).as_str() == "test d ... ok (cached)\n")
     assert(report.summary().as_str() == "\n1 of 4 tests failed, 1 cached\n")
-    assert(report.into_failed().as_slice() == &[false, false, true, false])
+    assert(report.move().into_failed().as_slice() == &[false, false, true, false])
 }
 
 test "a status no text tells of is told" fn(heap: Heap) {

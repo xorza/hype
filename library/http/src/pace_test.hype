@@ -45,7 +45,7 @@ fn met{Random, Tasks}(
             let address = if is_two { "https://a/" } else { "http://a/" }
             let url = Url.parse(heap, address) catch why { panic("${why}") }
             job{Clock, Net, Random, Tasks}(&client, &url).await()
-            client.close()
+            client.move().close()
         }).await()
     })
 }
@@ -63,7 +63,7 @@ async fn send_slowly{Clock, Net, Random, Tasks}(
     let exchange = client.start(Method.Post, url, &headers, length).await() catch why {
         panic("${why}")
     }
-    defer exchange.close()
+    defer exchange.move().close()
     let piece = Array<u8, 100>.filled(0x78)
     for nth in 0..count {
         if nth > 0 && nth % per_s == 0 {
@@ -140,7 +140,7 @@ test "a body has to come at the least rate, but for the time that its handler ta
                         },
                     }
                     read.lock(|read| read.push(result))
-                    request.answer(Status.OK, &[]).await().drop()
+                    request.move().answer(Status.OK, &[]).await().drop()
                 },
                 async |client, url| {
                     mut left = *at_once
@@ -179,10 +179,10 @@ test "an answer has to be taken at the least rate" fn{Random, Tasks}(heap: Heap)
             *is_two,
             ServerLimits(message:),
             async |request| {
-                let reply = request.start(Status.OK, Length.Unknown).await() catch why {
+                let reply = request.move().start(Status.OK, Length.Unknown).await() catch why {
                     panic("${why}")
                 }
-                defer reply.close()
+                defer reply.move().close()
                 let piece = Array<u8, 1000>.filled(0x78)
                 let start = Clock.now()
                 mut count = 0_usize
@@ -198,7 +198,7 @@ test "an answer has to be taken at the least rate" fn{Random, Tasks}(heap: Heap)
             },
             async |client, url| {
                 let answer = client.get(url).await() catch why { panic("${why}") }
-                defer answer.close()
+                defer answer.move().close()
                 // 20 bytes a second.
                 mut room = Array<u8, 1000>.filled(0)
                 while ended.lock(|ended| *ended is None) {
@@ -230,7 +230,7 @@ test "what one body brought is no time for the next" fn{Random, Tasks}(heap: Hea
                     Err(error) => Err(error),
                 }
                 read.lock(|read| read.push(result))
-                request.answer(Status.OK, &[]).await().drop()
+                request.move().answer(Status.OK, &[]).await().drop()
             },
             async |client, url| {
                 send_slowly(heap, client, url, 1000, 1000).await()
@@ -295,7 +295,7 @@ test "a body that another handler holds up is waited for" fn{Random, Tasks}(heap
             }
             let body = request.body.read_all(heap, LONG).await() catch why { panic("${why}") }
             read.lock(|read| *read += body.len())
-            request.answer(Status.OK, &[]).await().drop()
+            request.move().answer(Status.OK, &[]).await().drop()
         },
         async |client, url| {
             let headers = Headers.new(heap)
@@ -304,7 +304,7 @@ test "a body that another handler holds up is waited for" fn{Random, Tasks}(heap
                 async || {
                     let sent = client.send(Method.Post, url, &headers, long.as_slice()).await()
                     let answer = sent.move() catch why { panic("${why}") }
-                    answer.close()
+                    answer.move().close()
                 },
                 async || {
                     Tasks.sleep(Duration.from_s(1)).await().drop()

@@ -116,40 +116,40 @@ test "each batch covers all sixteen cases" fn(heap: Heap) {
 
 bench "clamp grouped bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, Order.Grouped, 1)
-    bench.run(|| clamped(values.as_slice(), hidden(7)))
+    bench.move().run(|| clamped(values.as_slice(), hidden(7)))
 }
 
 bench "clamp shuffled bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, Order.Shuffled, 1)
-    bench.run(|| clamped(values.as_slice(), hidden(7)))
+    bench.move().run(|| clamped(values.as_slice(), hidden(7)))
 }
 
 bench "range grouped bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, Order.Grouped, 1)
-    bench.run(|| in_range(values.as_slice()))
+    bench.move().run(|| in_range(values.as_slice()))
 }
 
 bench "range shuffled bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, Order.Shuffled, 1)
-    bench.run(|| in_range(values.as_slice()))
+    bench.move().run(|| in_range(values.as_slice()))
 }
 
 bench "dispatch grouped bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, Order.Grouped, 1)
-    bench.run(|| execute(values.as_slice()))
+    bench.move().run(|| execute(values.as_slice()))
 }
 
 bench "dispatch repeating bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, Order.Repeating, 1)
-    bench.run(|| execute(values.as_slice()))
+    bench.move().run(|| execute(values.as_slice()))
 }
 
 bench "dispatch shuffled bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, Order.Shuffled, 1)
-    bench.run(|| execute(values.as_slice()))
+    bench.move().run(|| execute(values.as_slice()))
 }
 
 bench "dispatch sparse bytes" fn(heap: Heap, bench: Bench) {
     let values = input(heap, Order.Shuffled, 13)
-    bench.run(|| sparse(values.as_slice()))
+    bench.move().run(|| sparse(values.as_slice()))
 }

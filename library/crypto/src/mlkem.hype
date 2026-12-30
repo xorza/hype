@@ -371,16 +371,16 @@ test "a key with a number that is not reduced is refused, and each byte of a cip
 }
 
 bench "ML-KEM-768 makes a key" fn(heap: Heap, bench: Bench) {
-    bench.run(|| DecapsulationKey.from_seed(&Array.filled(7)))
+    bench.move().run(|| DecapsulationKey.from_seed(&Array.filled(7)))
 }
 
 bench "ML-KEM-768 encapsulates" fn(heap: Heap, bench: Bench) {
     let dk = DecapsulationKey.from_seed(&Array.filled(7))
-    bench.run(|| dk.encapsulation_key().encapsulate_with(&Array.filled(5)))
+    bench.move().run(|| dk.encapsulation_key().encapsulate_with(&Array.filled(5)))
 }
 
 bench "ML-KEM-768 decapsulates" fn(heap: Heap, bench: Bench) {
     let dk = DecapsulationKey.from_seed(&Array.filled(7))
     let ciphertext = dk.encapsulation_key().encapsulate_with(&Array.filled(5)).ciphertext
-    bench.run(|| dk.decapsulate(&ciphertext))
+    bench.move().run(|| dk.decapsulate(&ciphertext))
 }

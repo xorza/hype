@@ -44,7 +44,7 @@ comptime ATOMIC = fn(heap: Heap) -> &Atomic<i32> { Box.new(heap, Atomic.new(1_i3
 comptime LISTS = fn(heap: Heap) -> &[Vec<i32>] {
     mut lists = Vec<Vec<i32>>.new(heap)
     lists.push(Vec.new(heap))
-    lists.into_box().leak()
+    lists.move().into_box().leak()
 }
 
 // Nor where the fields that refer to one are made, whichever is the first.

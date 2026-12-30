@@ -17,10 +17,10 @@ use tls.trust.Trust
 let trust = Trust.system{Fs}(heap)?
 let config = ClientConfig.new(heap, &trust)
 let client = Client.new{Net}(heap, &config, ClientLimits())
-defer client.close{Net}()
+defer client.move().close{Net}()
 let url = Url.parse(heap, "https://example.com/")?
 let answer = client.get{Clock, Net, Random, Tasks}(&url).await()?
-defer answer.close{Net}()
+defer answer.move().close{Net}()
 let page = answer.body.read_all{Clock, Net, Random, Tasks}(heap, 1_000_000).await()?
 ```
 
@@ -38,7 +38,7 @@ let page = answer.body.read_all{Clock, Net, Random, Tasks}(heap, 1_000_000).awai
       &headers,
       Length.Unknown,
   ).await()?
-  defer exchange.close{Net}()
+  defer exchange.move().close{Net}()
   exchange.write{Clock, Net, Random, Tasks}(piece).await()?
   exchange.finish{Clock, Net, Tasks}().await()?
   let head = exchange.answer{Clock, Net, Random, Tasks}().await()?
@@ -66,9 +66,9 @@ use tls.server_config.ServerConfig
 let certified = CertifiedKey.from_pem(heap, certificates, key)?
 let config = ServerConfig.new{Clock, Random}(heap, certified.move())
 let listener = Net.listen(Address.any(443))?
-defer listener.close{Net}()
+defer listener.move().close{Net}()
 let signals = Signals.listen()
-defer signals.close{Signals}()
+defer signals.move().close{Signals}()
 serve{Clock, Net, Random, Tasks}(
     heap,
     Listener.Tcp(&listener),
@@ -77,9 +77,11 @@ serve{Clock, Net, Random, Tasks}(
     async || signals.wait{Signals}().await().drop(),
     async |request| match request.path() {
         "/" => request
+            .move()
             .answer{Clock, Net, Random, Tasks}(Status.OK, "hello".as_bytes()).await()
             .drop(),
         _ => request
+            .move()
             .answer{Clock, Net, Random, Tasks}(Status.NOT_FOUND, "".as_bytes()).await()
             .drop(),
     },

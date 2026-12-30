@@ -58,7 +58,7 @@ impl<T: Named> Named for Holder<T> {
     fn into_name(self: Self) -> &Str { self.item.name() }
 }
 
-fn named<T: Named>(of: T) -> &Str from of { of.into_name() }
+fn named<T: Named>(of: T) -> &Str from of { of.move().into_name() }
 fn lent<T: Named>(of: &T) -> &Str { of.name() }
 fn all_named<T: Named>(of: Holder<T>, other: &Str) -> &Str from of { of.name() }
 

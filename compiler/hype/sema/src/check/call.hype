@@ -10,7 +10,7 @@ use check.captures.{out_of_capture, push_move}
 use check.construct.{reflected_variant_value, struct_value, variant_value}
 use check.effects.{operation, operation_on_reference, pass_effects}
 use check.expect.{BeforeDot, Change, Expect, MethodName, Reach, StatedArgs, Use, WrittenArgs}
-use check.fit.{allowed, is_open_assoc, known_or_assoc, not_known, taken}
+use check.fit.{allowed, is_open_assoc, known_or_assoc, not_known, offered, stays}
 use check.generic_args.{declared, forget_args, forget_ty, item_args}
 use check.marker.marker_read
 use check.name.{module_before_dot, named_before_dot}
@@ -588,10 +588,23 @@ fn method_call(
         .Error => receiver,
         _ => {
             let value = through_references(checker, receiver)
-            taken(checker, value)
+            given_receiver(checker, value, name)
         },
     }
     call_function(checker, def, Some(receiver), instance, args, node, expect)
+}
+
+/// What a method, named at `name`, that takes the value it is called on is given: that of a place is copied,
+/// or stands there with `.move()`.
+fn given_receiver(checker: &mut Checker, value: ExprId, name: TokenId) -> ExprId {
+    let (given:, refused:) = offered(checker, value, Expect.Anything, Borrow.Mutable)
+    let reach = match refused {
+        Some(.Given(reach)) => reach,
+        _ => return given,
+    }
+    let ty = checker.ty(given)
+    let method = checker.names.symbol(name)
+    stays(checker, given, ty, Use.Called(method:, reach:))
 }
 
 /// The signature of `def`, a function named at `name` that is called on a value.

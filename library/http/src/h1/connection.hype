@@ -364,6 +364,6 @@ impl Connection {
 
     pub fn close{Net}(self: Self) {
         let Connection(transport:, ..) = self.move()
-        transport.close()
+        transport.move().close()
     }
 }

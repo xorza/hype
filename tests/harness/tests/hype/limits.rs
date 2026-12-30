@@ -622,7 +622,7 @@ fn projections(count: usize) -> String {
          impl<T> Of for End<T> {{\n    type Out = T\n    fn given(self: End<T>) -> T {{ self.of }}\n}}\n\
          struct N<T, U> {{ of: T, side: U }}\n\
          impl<T: Of, U> Of for N<T, U> {{\n    type Out = T.Out\n    \
-         fn given(self: N<T, U>) -> T.Out {{ self.of.given() }}\n}}\n\
+         fn given(self: N<T, U>) -> T.Out {{ self.of.move().given() }}\n}}\n\
          fn main() {{\n    mut a = 1_i32\n    mut b = 2_i32\n    let got = {value}.given()\n    b = 3\n    a = *got\n}}\n"
     )
 }

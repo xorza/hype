@@ -223,11 +223,11 @@ test "a key that is no point is refused, and two that are made differ" fn{Random
 
 bench "Ed25519 signs" fn(heap: Heap, bench: Bench) {
     let key = PrivateKey.from_seed(&Array.filled(7))
-    bench.run(|| key.sign(&[1, 2, 3]))
+    bench.move().run(|| key.sign(&[1, 2, 3]))
 }
 
 bench "Ed25519 verifies" fn(heap: Heap, bench: Bench) {
     let key = PrivateKey.from_seed(&Array.filled(7))
     let signature = key.sign(&[1, 2, 3])
-    bench.run(|| key.public_key().verify(&[1, 2, 3], &signature))
+    bench.move().run(|| key.public_key().verify(&[1, 2, 3], &signature))
 }

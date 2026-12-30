@@ -319,7 +319,7 @@ impl BodyBuilder {
             statements: statements.move(),
             nodes: nodes.move(),
             locals: self.locals.move(),
-            projections: self.projections.into_slices(),
+            projections: self.projections.move().into_slices(),
             operands: self.operands.move(),
             cases: cases.move(),
             param_count:,

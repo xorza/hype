@@ -59,7 +59,7 @@ pub fn write_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
             written.block(otherwise)
         }
     }
-    written.put(Node.If(condition: value, then:, otherwise: Some(otherwise)), rewrite)
+    written.move().put(Node.If(condition: value, then:, otherwise: Some(otherwise)), rewrite)
     Some(())
 }
 

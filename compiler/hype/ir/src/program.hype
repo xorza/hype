@@ -129,7 +129,7 @@ impl Functions {
         )
         inlining.run(workers.as_mut_slice())
 
-        let (functions:, places:) = inlining.into_functions()
+        let (functions:, places:) = inlining.move().into_functions()
         Ok(finish_reached(steps, workers.as_mut_slice(), entry, functions.move(), &places))
     }
 
@@ -517,7 +517,7 @@ impl Inlining {
         let Finished(places:, first:, made:, ..) = self.finished.move()
         mut functions = first.move()
         for (at: nth, item: made) in made.move().into_iter().enumerate() {
-            let Made(function:, ..) = made.into_value() else { panic("each is made") }
+            let Made(function:, ..) = made.move().into_value() else { panic("each is made") }
             if function.move() is Some(function) {
                 functions[nth] = function.move()
             }

@@ -35,5 +35,5 @@ test "the primes below a number are counted" fn(heap: Heap) {
 }
 
 bench "the primes below 500,000" fn(heap: Heap, bench: Bench) {
-    bench.run(|| primes_below(heap, hidden(500_000)))
+    bench.move().run(|| primes_below(heap, hidden(500_000)))
 }

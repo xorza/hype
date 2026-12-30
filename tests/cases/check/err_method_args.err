@@ -71,8 +71,8 @@ src/main.hype:57:27: error: `T` has no method `nope`
 fn of_p(t: &T) -> i32 { t.nope<i32>(1) }
                           ^^^^
 src/main.hype:58:48: error: expected `I`, found `()`
-fn of_q<I: Iterator<Item = i32>>(it: I) -> I { it.map<u8>(|n| 3_u8).drop() }
-                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+fn of_q<I: Iterator<Item = i32>>(it: I) -> I { it.move().map<u8>(|n| 3_u8).drop() }
+                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:59:26: error: this takes no generic arguments
 fn of_r(x: f64) -> f64 { x.sqrt<f64>() }
                          ^^^^^^^^^^^

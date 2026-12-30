@@ -93,7 +93,7 @@ fn main{Out}() {
     say(*refs.first + *refs.second)
     let slot = Slot.Full(pass_on(Token(id: 4)))
     match slot.move() {
-        Slot.Full(value) => say(value.close()),
+        Slot.Full(value) => say(value.move().close()),
         Slot.Empty => say(0),
     }
     say(i64.from(ones<7>()))

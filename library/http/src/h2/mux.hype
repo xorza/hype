@@ -530,6 +530,6 @@ impl Mux {
 
     pub fn close{Net}(self: Self) {
         let Mux(transport:, ..) = self.move()
-        transport.close()
+        transport.move().close()
     }
 }

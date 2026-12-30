@@ -287,5 +287,5 @@ test "a text cut in two has the sum of the whole" fn(heap: Heap) {
 
 bench "SHA3-256 of 16 KiB" fn(heap: Heap, bench: Bench) {
     let text = Vec.filled(heap, 16_384, 1_u8)
-    bench.run(|| sum256(text.as_slice()))
+    bench.move().run(|| sum256(text.as_slice()))
 }

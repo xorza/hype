@@ -48,7 +48,7 @@ fn text_of{Fs}(heap: Heap, folder: &Str, name: &Str) -> String {
     let file = File.open{Fs}(path.join(heap, folder, name).as_str(), OpenMode.Read) catch error {
         panic("${name}: ${error}")
     }
-    defer file.close{Fs}()
+    defer file.move().close{Fs}()
     file.read_text{Fs}(heap) catch error { panic("${name}: ${error}") }
 }
 

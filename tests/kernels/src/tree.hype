@@ -93,5 +93,5 @@ test "a key is found where it was put in" fn(heap: Heap) {
 }
 
 bench "a tree of 10,000 keys" fn(heap: Heap, bench: Bench) {
-    bench.run(|| found(heap, hidden(10_000)))
+    bench.move().run(|| found(heap, hidden(10_000)))
 }

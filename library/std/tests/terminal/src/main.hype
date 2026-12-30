@@ -34,7 +34,7 @@ async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Re
         return Ok(stop.tell{Out, Terminal}(heap))
     }
     let file = File.open{Fs}(asked.file.as_str(), OpenMode.Append)?
-    defer file.close{Fs}()
+    defer file.move().close{Fs}()
     for stream in &[Stream.Output, Stream.Error] {
         match Terminal.size(*stream) {
             Some(size) => say(heap, &file, &"${size.columns} columns, ${size.rows} rows"),
@@ -49,11 +49,11 @@ async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Re
     }
     if asked.listens {
         let stop = Signals.listen()
-        defer stop.close{Signals}()
+        defer stop.move().close{Signals}()
         say(heap, &file, &"listens")
         stop.wait{Signals}().await() catch _ { }
         say(heap, &file, &"asked to stop")
-        screen.close{Screens}()
+        screen.move().close{Screens}()
         return Ok(0)
     }
     say(heap, &file, &"open")
@@ -65,11 +65,11 @@ async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Re
             .Pressed(key: .Char('q'), held: _) | .Ended => break,
             .Pressed(key: .Char('p'), held: _) => panic("as it was asked"),
             .Pressed(key: .Char('a'), held: _) => match Screens.open(heap, options) {
-                Ok(second) => second.close{Screens}(),
+                Ok(second) => second.move().close{Screens}(),
                 Err(error) => say(heap, &file, &error),
             },
             .Pressed(key: .Char('r'), held: _) => {
-                screen.close{Screens}()
+                screen.move().close{Screens}()
                 say(heap, &file, &"closed")
                 screen = Screens.open(heap, options) catch error {
                     say(heap, &file, &error)
@@ -86,7 +86,7 @@ async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Re
             _ => { },
         }
     }
-    screen.close{Screens}()
+    screen.move().close{Screens}()
     Ok(0)
 }
 

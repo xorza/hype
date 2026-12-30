@@ -53,7 +53,7 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
                 takes_files: !asked.no_files,
             ),
         )?
-        defer window.close(session)
+        defer window.move().close(session)
         Out.print("Cursors ${session.has(Feature.Cursors)}")
         Out.print("PointerWarp ${session.has(Feature.PointerWarp)}")
         Out.print("Clipboard ${session.has(Feature.Clipboard)}")
@@ -96,7 +96,7 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
             }
             if asked.closes && event is .Redraw(id) && *id != window.id() {
                 if replace(&mut second, None) is Some(second) {
-                    second.close(session)
+                    second.move().close(session)
                 }
                 return Ok(())
             }
@@ -129,7 +129,7 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
                     if state == KeyState.Pressed && code is .Function(number) {
                         if asked.two && number == 2 {
                             if replace(&mut second, None) is Some(second) {
-                                second.close(session)
+                                second.move().close(session)
                             }
                             return Ok(())
                         }
@@ -202,7 +202,7 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
             Ok(())
         })
         if second.move() is Some(second) {
-            second.close(session)
+            second.move().close(session)
         }
         ran
     })

@@ -49,7 +49,7 @@ fn main{Desktop, Env, Gpu, Out, Terminal}(heap: Heap) -> Result<u8, Problem> {
         return Ok(stop.tell{Out, Terminal}(heap))
     }
     let device = Gpu.open(heap)?
-    defer device.close{Gpu}()
+    defer device.move().close{Gpu}()
     Desktop.run(heap, |session| turn(session, &device, asked.crossed))?
     Ok(0)
 }
@@ -57,13 +57,13 @@ fn main{Desktop, Env, Gpu, Out, Terminal}(heap: Heap) -> Result<u8, Problem> {
 /// Draws both until one is closed.
 fn turn{Gpu}(session: &mut Session, device: &Device, is_crossed: bool) -> Result<(), Problem> {
     let first = session.open(&WindowOptions(title: "First"))?
-    defer first.close(session)
+    defer first.move().close(session)
     let second = session.open(&WindowOptions(title: "Second"))?
-    defer second.close(session)
+    defer second.move().close(session)
     mut red = Swapchain.new{Gpu}(device, first.surface(session), ColorRange.Standard)?
-    defer red.close{Gpu}()
+    defer red.move().close{Gpu}()
     mut blue = Swapchain.new{Gpu}(device, second.surface(session), ColorRange.Standard)?
-    defer blue.close{Gpu}()
+    defer blue.move().close{Gpu}()
     session.run(|session, event| {
         match event {
             .Redraw(_) => {

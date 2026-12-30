@@ -1085,7 +1085,7 @@ fn has_mark(path: &Str, mark: u32) -> bool {
 @when(test)
 fn write_text{Fs}(path: &Str, text: &Str) -> Result<(), IoError> {
     let file = File.open(path, OpenMode.Write)?
-    defer file.close()
+    defer file.move().close()
     file.write(text.as_bytes())
 }
 

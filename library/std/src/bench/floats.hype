@@ -13,7 +13,7 @@ fn part(nth: u32) -> f64 {
 }
 
 fn of_f32(bench: Bench, from: f32, to: f32, function: &fn(f32) -> f32) {
-    bench.run(|| {
+    bench.move().run(|| {
         mut sum = 0.0_f32
         for nth in 0..COUNT {
             sum += function(from + (to - from) * f32.from(part(nth)))
@@ -23,7 +23,7 @@ fn of_f32(bench: Bench, from: f32, to: f32, function: &fn(f32) -> f32) {
 }
 
 fn of_f64(bench: Bench, from: f64, to: f64, function: &fn(f64) -> f64) {
-    bench.run(|| {
+    bench.move().run(|| {
         mut sum = 0.0_f64
         for nth in 0..COUNT {
             sum += function(from + (to - from) * part(nth))

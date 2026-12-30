@@ -408,7 +408,7 @@ fn output_of{Processes}(
             },
         }
     }
-    let ended = child.wait{Processes}() catch cause { fail not_run(cause) }
+    let ended = child.move().wait{Processes}() catch cause { fail not_run(cause) }
     Ok(Given(ended:, output: output.move(), error: lossy.shown(heap, error.as_slice())))
 }
 

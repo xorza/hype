@@ -226,7 +226,7 @@ impl Tree {
                 _ => fail ExtractError.of_file(self.heap, path.as_str(), why),
             }
         }
-        defer source.close{Fs}()
+        defer source.move().close{Fs}()
         let size = match Fs.info(path.as_str()) {
             Ok(info) => info.size,
             Err(why) => fail ExtractError.of_file(self.heap, path.as_str(), why),
@@ -236,15 +236,15 @@ impl Tree {
         mut room = Vec.filled(self.heap, 65_536, 0_u8)
         while file is Some(to) {
             let len = source.read{Fs}(room.as_mut_slice()) catch why {
-                to.close()
+                to.move().close()
                 fail ExtractError.of_file(self.heap, path.as_str(), why)
             }
             // It is as long as it was made, unless another program is at it.
             if len == 0 || u64.from(len) > to.left {
-                to.close()
+                to.move().close()
                 fail self.bad_link(entry.name.as_str(), from)
             }
-            file = to.write(&room.as_slice()[..len])?
+            file = to.move().write(&room.as_slice()[..len])?
         }
         Ok(())
     }

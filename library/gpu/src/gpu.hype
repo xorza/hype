@@ -49,14 +49,14 @@ impl Gpu for SystemGpu {
     }
 
     fn close(self: &Self, device: Device) {
-        device.end()
+        device.move().end()
     }
 
     fn submit(self: &Self, commands: Commands) -> Result<(), GpuError> {
         if commands.frame() is Some(_) {
             panic("the commands draw to a frame, whose `present` submits them")
         }
-        commands.submit(&FrameSync())?.drop()
+        commands.move().submit(&FrameSync())?.drop()
         Ok(())
     }
 
@@ -82,6 +82,6 @@ impl Gpu for SystemGpu {
     }
 
     fn close_swapchain(self: &Self, swapchain: Swapchain) {
-        swapchain.end()
+        swapchain.move().end()
     }
 }

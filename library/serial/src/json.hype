@@ -23,7 +23,7 @@ impl Show for NotFinite {
 export fn write<T: Encode>(heap: Heap, value: &T, layout: Layout) -> Result<String, NotFinite> {
     mut to = JsonSink.new(heap, layout)
     value.encode(&mut to)
-    to.finish()
+    to.move().finish()
 }
 
 /// The value that `text` is. A member of an object that no field has the name of is passed.

@@ -310,7 +310,7 @@ test "each error of an older build prints as a line" fn(heap: Heap) {
     )
     for (error:, shown:) in cases.move() {
         mut out = String.new(heap)
-        error.report(heap).render(Page(), &mut out)
+        error.move().report(heap).render(Page(), &mut out)
         assert(out.as_str() == shown)
     }
 }

@@ -88,14 +88,14 @@ async fn main{Out}() -> Result<(), NetError> {
     with Net = Numbered() {
         mut byte = [0_u8]
         let listener = Net.listen(Address.local(7))?
-        defer listener.close{Net}()
+        defer listener.move().close{Net}()
         let stream = listener.accept{Net}().await()?
-        defer stream.close{Net}()
+        defer stream.move().close{Net}()
         stream.read{Net}(&mut byte).await()?.drop()
         Out.print("${listener.address().port} ${stream.peer().port} ${byte[0]}")
 
         let socket = Net.bind(Address.local(8))?
-        defer socket.close{Net}()
+        defer socket.move().close{Net}()
         let message = socket.receive{Net}(&mut byte).await()?
         Out.print("${socket.address().port} ${message.from.port} ${byte[0]}")
     }

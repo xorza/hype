@@ -170,8 +170,8 @@ impl Transport {
 
     pub fn close{Net}(self: Self) {
         match self.move() {
-            .Plain(stream) => stream.close{Net}(),
-            .Tls(stream) => stream.close{Net}(),
+            .Plain(stream) => stream.move().close{Net}(),
+            .Tls(stream) => stream.move().close{Net}(),
         }
     }
 }

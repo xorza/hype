@@ -55,9 +55,9 @@ async fn main{Env, Net, Out, Tasks, Terminal}(heap: Heap) -> Result<u8, StartErr
     Tasks.each(heap, CONNECTIONS_MAX, async || next(&listener).await(), async |stream| {
         // It is over with the connection either way.
         echo(heap, &stream).await() catch _ { }
-        stream.close{Net}()
+        stream.move().close{Net}()
     }).await()
-    listener.close{Net}()
+    listener.move().close{Net}()
     Ok(0)
 }
 

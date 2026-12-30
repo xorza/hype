@@ -37,7 +37,7 @@ fn fresh{Fs}(heap: Heap, name: &Str) -> String {
 
 fn text{Fs}(heap: Heap, folder: &Str, name: &Str) -> Result<String, IoError> {
     let file = File.open{Fs}(path.join(heap, folder, name).as_str(), OpenMode.Read)?
-    defer file.close{Fs}()
+    defer file.move().close{Fs}()
     file.read_text{Fs}(heap)
 }
 
@@ -117,7 +117,7 @@ test "a tar is unpacked in each of its four ways, whole and in pieces" fn{Fs}(
         assert(text(heap, folder, "d/run")?.as_str() == "#!")
         for name in &["e/f/large", "same"] {
             let file = File.open{Fs}(path.join(heap, folder, *name).as_str(), OpenMode.Read)?
-            defer file.close{Fs}()
+            defer file.move().close{Fs}()
             let bytes = file.read_all{Fs}(heap)?
             assert(bytes.len() == 200_000)
             for at in 0..bytes.len() {
@@ -148,10 +148,10 @@ fn in_pieces{Fs}(heap: Heap, bytes: &[u8], len: usize, folder: &Str) -> Result<(
     mut rest = bytes
     while !rest.is_empty() {
         let len = min(len, rest.len())
-        extractor = extractor.add(&rest[..len])?
+        extractor = extractor.move().add(&rest[..len])?
         rest = &rest[len..]
     }
-    extractor.end()
+    extractor.move().end()
 }
 
 fn names{Fs}(heap: Heap, folder: &Str) -> Result<String, IoError> {

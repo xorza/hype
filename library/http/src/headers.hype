@@ -464,5 +464,5 @@ bench "a name that none of 20 headers has" fn(heap: Heap, bench: Bench) {
             headers.push(name.as_bytes(), value.as_bytes())
         }
     }
-    bench.run(|| headers.get(hidden("ETag")) is Some(_))
+    bench.move().run(|| headers.get(hidden("ETag")) is Some(_))
 }

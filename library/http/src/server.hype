@@ -60,7 +60,7 @@ export async fn serve{Clock, Net, Random, Tasks}(
                                 if !stop.is_on() {
                                     return Some(tcp.move())
                                 }
-                                tcp.close{Net}()
+                                tcp.move().close{Net}()
                                 return None
                             },
                             Err(.Stopped) => return None,
@@ -86,13 +86,13 @@ export async fn serve{Clock, Net, Random, Tasks}(
                         let http = Mux.new(heap, transport.move(), end, Clock.now())
                         attend_all(heap, &http, handler).await()
                         http.part().await()
-                        http.close()
+                        http.move().close()
                         return
                     }
                     let http = Connection.new(heap, transport.move(), end)
                     attend(heap, &http, handler).await()
                     http.part().await()
-                    http.close()
+                    http.move().close()
                 },
             ).await()
             result

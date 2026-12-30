@@ -27,7 +27,7 @@ export async fn ask{Clock, Fs, Net, Random, Tasks}(
         &["http/1.1"],
         Duration(ns: 10_000_000_000),
     ).await()?
-    defer stream.close{Net}()
+    defer stream.move().close{Net}()
     stream.write{Net}(request).await()?
     stream.finish{Net}().await()?
     let count = stream.read{Clock, Net, Random}(&mut room).await()?

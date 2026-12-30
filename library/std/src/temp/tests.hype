@@ -59,7 +59,7 @@ test "a folder is there until it is closed, with all in it" fn{Fs}(
         let work = TempFolder.new_in(heap, "build/temp")?
         assert(work.path() == SEVENTH)
         let filled = fill(heap, work.path())
-        work.close()
+        work.move().close()
         filled?
         assert(Fs.info(SEVENTH) == Err(IoError.NotFound))
         assert(Fs.info("build/temp/outside/kept") is Ok(_))
@@ -79,15 +79,15 @@ test "a name that is taken is not taken for its own" fn{Fs}(heap: Heap) -> Resul
     with Random = HandedRandom.new(&[0, 0, 0x20, 0]) {
         let work = TempFolder.new_in(heap, "build/temp-taken")?
         assert(work.path() == "build/temp-taken/tmp-abaaaaaaaaaaaaaa")
-        work.close()
+        work.move().close()
     }
     with Random = HandedRandom.new(&[]) {
         match TempFolder.new_in(heap, "build/temp-taken") {
-            Ok(work) => work.close(),
+            Ok(work) => work.move().close(),
             Err(why) => assert(why == IoError.AlreadyExists),
         }
         match TempFolder.new_in(heap, "build/temp-none") {
-            Ok(work) => work.close(),
+            Ok(work) => work.move().close(),
             Err(why) => assert(why == IoError.NotFound),
         }
     }
@@ -99,7 +99,7 @@ test "a name that is taken is not taken for its own" fn{Fs}(heap: Heap) -> Resul
 fn place{Fs, Random}(heap: Heap, set: Set) -> Result<String, IoError> {
     with Env = set.move() {
         let work = TempFolder.new(heap)?
-        defer work.close()
+        defer work.move().close()
         assert(is_absolute(work.path()))
         let name = name(work.path()) else ""
         assert(name.len() == 20)
@@ -141,7 +141,7 @@ test "nobody else may look into it" fn{Fs}(heap: Heap) -> Result<(), IoError> {
         unsafe { files.set_mask(0) }
         let work = TempFolder.new_in(heap, "build")?
         let mode = unsafe { files.permissions_of(work.path()) }
-        work.close()
+        work.move().close()
         assert(mode? == 0o700)
         Ok(())
     }

@@ -322,7 +322,7 @@ impl JsonSource {
             }
             let name = self.quoted()?
             let place = self.named(at, name, place_of) catch error {
-                fail error.in_field(self.cursor.heap, tag)
+                fail error.move().in_field(self.cursor.heap, tag)
             }
             self.cursor.at = start
             self.cursor.depth = depth
@@ -344,10 +344,10 @@ impl JsonSource {
                     let name = String.from(self.cursor.heap, self.shown(name))
                     if members.contains(&name) {
                         let error = ReadError.new(self.cursor.heap, ReadErrorKind.Twice, at)
-                        fail error.in_field(self.cursor.heap, name.as_str())
+                        fail error.move().in_field(self.cursor.heap, name.as_str())
                     }
                     let value = self.any() catch error {
-                        fail error.in_field(self.cursor.heap, name.as_str())
+                        fail error.move().in_field(self.cursor.heap, name.as_str())
                     }
                     members.insert(name.move(), value.move()).drop()
                 }
@@ -358,7 +358,7 @@ impl JsonSource {
                 mut items = Vec<Json>.new(self.cursor.heap)
                 while self.cursor.has_next(0x5d)? {
                     let value = self.any() catch error {
-                        fail error.in_item(self.cursor.heap, items.len())
+                        fail error.move().in_item(self.cursor.heap, items.len())
                     }
                     items.push(value.move())
                 }

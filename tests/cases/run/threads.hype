@@ -63,7 +63,7 @@ fn order{Threads, Out}(heap: Heap) {
     Threads.each(&mut items, |item| met.lock(|m| m.append("${item} ")))
     let both = Threads.join(|| 4_i64, || 5_i64)
     let of_stack = Threads.with_stack(1, || 6_i64)
-    Out.print("${met.into_value().as_str()}${both.left} ${both.right} ${of_stack}")
+    Out.print("${met.move().into_value().as_str()}${both.left} ${both.right} ${of_stack}")
 }
 
 fn main{Threads, Out}(heap: Heap) {

@@ -79,7 +79,7 @@ impl Run {
         Ok(
             Read.Ended(
                 Outcome(
-                    ended: child.wait{Processes}()?,
+                    ended: child.move().wait{Processes}()?,
                     output: output.move(),
                     error: error.move(),
                 ),

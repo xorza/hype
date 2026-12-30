@@ -77,7 +77,7 @@ src/main.hype:153:27: error: `self` is must-close, and is neither closed nor pas
     fn lose(self: Self) { }
                           ^
 src/main.hype:177:8: error: `unwrap` is already declared
-    fn unwrap(self: Self) -> T { self.unwrap_or(stop()) }
+    fn unwrap(self: Self) -> T { self.move().unwrap_or(stop()) }
        ^^^^^^
 src/main.hype:161:8: note: the first is here
     fn unwrap(self: Self) -> T {

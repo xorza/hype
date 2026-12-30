@@ -357,7 +357,7 @@ test "a test asks a task of a world to stop, and what blocks runs in it" fn{Rand
                 async || {
                     let stop = Signals.listen()
                     let asked = stop.wait().await()
-                    stop.close()
+                    stop.move().close()
                     asked is Ok(_)
                 },
                 async || {

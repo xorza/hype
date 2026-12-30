@@ -32,7 +32,7 @@ src/main.hype:71:5: error: `&Str` does not implement `Look`
     looks(text)
     ^^^^^^^^^^^
 src/main.hype:67:13: note: required by this bound
-fn looks<T: Look>(value: T) { value.look() }
+fn looks<T: Look>(value: T) { value.move().look() }
             ^^^^
 src/main.hype:73:5: error: `File` does not implement `Lose`: a parameter of the impl is given a must-close type, and is not marked `@must_close`
     File(fd: 1).lose()
@@ -50,7 +50,7 @@ src/main.hype:80:14: error: `File` does not implement `Lose`: a parameter of the
 fn asked() { asks(File(fd: 4)) }
              ^^^^^^^^^^^^^^^^^
 src/main.hype:78:24: note: required by this bound
-fn asks<@must_close T: Lose>(value: T) { value.lose() }
+fn asks<@must_close T: Lose>(value: T) { value.move().lose() }
                        ^^^^
 src/main.hype:47:9: note: required by this impl
 impl<T> Lose for T { fn lose(self: Self) { } }

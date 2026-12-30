@@ -74,7 +74,7 @@ fn meet_by{Clock, Random, Tasks}(
     with Net = world.net() {
         world.run{Random}(async || {
             let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
-            defer listener.close{Net}()
+            defer listener.move().close{Net}()
             let both = Tasks.join(
                 async || {
                     let tcp = listener.accept{Net}().await() catch why { panic("${why}") }
@@ -98,7 +98,7 @@ async fn serve{Clock, Net, Random, Tasks}(
     protocols: &[&Str],
 ) -> Result<Seen, TlsError> {
     let tls = TlsStream.accept(heap, tcp.move(), config, protocols, TIME).await()?
-    defer tls.close()
+    defer tls.move().close()
     let text = read_all(heap, &tls).await()?
     tls.write("the answer".as_bytes()).await()?
     tls.finish().await()?
@@ -114,7 +114,7 @@ async fn ask{Clock, Net, Random, Tasks}(
 ) -> Result<Seen, TlsError> {
     let name = some(ServerName.parse(name))
     let tls = TlsStream.connect(heap, tcp.move(), config, name, protocols, TIME).await()?
-    defer tls.close()
+    defer tls.move().close()
     tls.write("the question".as_bytes()).await()?
     tls.finish().await()?
     let text = read_all(heap, &tls).await()?
@@ -402,10 +402,10 @@ test "a handshake takes no longer than it may, whoever says nothing" fn{Random, 
         with Clock = world.clock() {
             world.run{Random}(async || {
                 let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
-                defer listener.close{Net}()
+                defer listener.move().close{Net}()
                 let at = Address(ip: Ip.V4([192, 0, 2, 7]), port: 443)
                 let silent = Net.connect_to(at).await() catch why { panic("${why}") }
-                defer silent.close{Net}()
+                defer silent.move().close{Net}()
                 let tcp = listener.accept{Net}().await() catch why { panic("${why}") }
                 let since = Clock.now()
                 assert(serve(heap, tcp.move(), &server, &[]).await() is Err(.Net(.TimedOut)))
@@ -413,7 +413,7 @@ test "a handshake takes no longer than it may, whoever says nothing" fn{Random, 
 
                 let tcp = Net.connect_to(at).await() catch why { panic("${why}") }
                 let silent = listener.accept{Net}().await() catch why { panic("${why}") }
-                defer silent.close{Net}()
+                defer silent.move().close{Net}()
                 let since = Clock.now()
                 let asked = ask(heap, tcp.move(), &client, "example.com", &[]).await()
                 assert(asked is Err(.Net(.TimedOut)))
@@ -439,7 +439,7 @@ test "what ends with no word of the other end was cut off, in either version" fn
                 with Net = world.net() {
                     world.run{Random}(async || {
                         let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
-                        defer listener.close{Net}()
+                        defer listener.move().close{Net}()
                         Tasks.join(
                             async || {
                                 let tcp = listener.accept{Net}().await() catch why {
@@ -453,7 +453,7 @@ test "what ends with no word of the other end was cut off, in either version" fn
                                     TIME,
                                 ).await()
                                 let tls = accepted catch why { panic("${why}") }
-                                defer tls.close()
+                                defer tls.move().close()
                                 assert(tls.write("so far".as_bytes()).await() == Ok(()))
                                 if *is_said {
                                     assert(tls.finish().await() == Ok(()))
@@ -471,7 +471,7 @@ test "what ends with no word of the other end was cut off, in either version" fn
                                     TIME,
                                 ).await()
                                 let tls = connected catch why { panic("${why}") }
-                                defer tls.close()
+                                defer tls.move().close()
                                 mut room = Array<u8, 6>.filled(0)
                                 mut count = 0_usize
                                 while count < room.len() {
@@ -500,7 +500,7 @@ async fn wear_out{Clock, Net, Random, Tasks}(
 ) -> Result<(), TlsError> {
     let name = some(ServerName.parse("example.com"))
     let tls = TlsStream.connect(heap, tcp.move(), config, name, &[], TIME).await()?
-    defer tls.close()
+    defer tls.move().close()
     // An end that is gone with something unread takes its last word with it.
     mut word = [0_u8]
     assert(tls.read(&mut word).await()? == 1)
@@ -515,7 +515,7 @@ async fn read_whole{Clock, Net, Random, Tasks}(
     config: &ServerConfig,
 ) -> Result<String, TlsError> {
     let tls = TlsStream.accept(heap, tcp.move(), config, &[], TIME).await()?
-    defer tls.close()
+    defer tls.move().close()
     tls.write(&[1]).await()?
     read_all(heap, &tls).await()
 }
@@ -532,7 +532,7 @@ test "the other end is told that a connection closes as its key wore out" fn{Ran
         with Net = world.net() {
             world.run{Random}(async || {
                 let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
-                defer listener.close{Net}()
+                defer listener.move().close{Net}()
                 let both = Tasks.join(
                     async || {
                         let tcp = listener.accept{Net}().await() catch why { panic("${why}") }
@@ -583,7 +583,7 @@ test "a read that fails waits for no room, and whoever has the turn to write say
             with Clock = world.clock() {
                 world.run{Random}(async || {
                     let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
-                    defer listener.close{Net}()
+                    defer listener.move().close{Net}()
                     let has_failed = Atomic.new(false)
                     Tasks.join(
                         async || {
@@ -595,7 +595,7 @@ test "a read that fails waits for no room, and whoever has the turn to write say
                                 &[],
                                 TIME,
                             ).await() catch why { panic("${why}") }
-                            defer tls.close()
+                            defer tls.move().close()
                             let bytes = Vec.filled(heap, 1_000_000, 7_u8)
                             let since = Clock.now()
                             mut word = [0_u8]
@@ -623,7 +623,7 @@ test "a read that fails waits for no room, and whoever has the turn to write say
                                 &[],
                                 TIME,
                             ).await() catch why { panic("${why}") }
-                            defer tls.close()
+                            defer tls.move().close()
                             Tasks.sleep(Duration.from_s(1)).await().drop()
                             // A record that no key opens.
                             mut record = Array<u8, 25>.filled(0)
@@ -682,11 +682,11 @@ test "who writes, and who says that no more comes, waits for its turn" fn{Random
         with Clock = world.clock() {
             world.run{Random}(async || {
                 let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
-                defer listener.close{Net}()
+                defer listener.move().close{Net}()
                 let ends = connected(heap, &listener, &by_client, &by_server).await()
                 let (client:, server:) = ends.move()
-                defer client.close()
-                defer server.close()
+                defer client.move().close()
+                defer server.move().close()
                 let ones = Vec.filled(heap, 300_000, 1_u8)
                 let twos = Vec.filled(heap, 200_000, 2_u8)
                 let both = Tasks.join(
@@ -732,11 +732,11 @@ test "what a stopped write sealed goes out before what is written next" fn{Rando
         with Clock = world.clock() {
             world.run{Random}(async || {
                 let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
-                defer listener.close{Net}()
+                defer listener.move().close{Net}()
                 let ends = connected(heap, &listener, &by_client, &by_server).await()
                 let (client:, server:) = ends.move()
-                defer client.close()
-                defer server.close()
+                defer client.move().close()
+                defer server.move().close()
                 // More than there is room for while nobody reads.
                 let ones = Vec.filled(heap, 4_000_000, 1_u8)
                 let stopped = Tasks.timeout(
@@ -776,11 +776,11 @@ test "who only reads tells that there is no other handshake" fn{Random, Tasks}(h
         with Clock = world.clock() {
             world.run{Random}(async || {
                 let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
-                defer listener.close{Net}()
+                defer listener.move().close{Net}()
                 let ends = connected(heap, &listener, &by_client, &by_server).await()
                 let (client:, server:) = ends.move()
-                defer client.close()
-                defer server.close()
+                defer client.move().close()
+                defer server.move().close()
                 Tasks.join(
                     async || {
                         mut word = [0_u8]

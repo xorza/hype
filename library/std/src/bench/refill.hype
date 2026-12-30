@@ -7,7 +7,7 @@ use bench.{Bench, hidden}
 fn refill<T: Copy>(heap: Heap, bench: Bench, count: usize, value: T) {
     let count = hidden(count)
     mut list = Vec.filled(heap, count, value)
-    bench.run(|| {
+    bench.move().run(|| {
         list.refill(count, value)
         hidden(list.as_slice()).drop()
     })

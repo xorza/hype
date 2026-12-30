@@ -75,7 +75,7 @@ fn lent(a: Player) -> i32 {
 }
 
 fn called(a: Player) -> i32 {
-    a.retire().drop()
+    a.move().retire().drop()
     a.hp()
 }
 
@@ -230,4 +230,40 @@ fn looped(mut name: &Str) {
         let count = name.len()
         let next = name.move()
     }
+}
+
+struct Team { best: Player, spare: Array<Player, 1> }
+trait Leaves { fn leave(self: Self) -> i32 }
+impl Leaves for Player { fn leave(self: Self) -> i32 { self.hp } }
+@derive(Copy)
+struct Mark { n: i32 }
+impl Mark { fn doubled(self: Self) -> i32 { self.n * 2 } }
+
+// A method that takes the value it is called on takes a place's only with `.move()`, and one that is copied, or in
+// no place, as it stands.
+fn receivers(a: Player, team: Team, lent: &Player, last: Option<Player>) -> i32 {
+    let bare = a.retire()
+    let part = team.best.retire()
+    let of_trait = team.best.leave()
+    let element = team.spare[0].retire()
+    let behind = lent.retire()
+    let bound = match last.move() {
+        Some(player) if player.retire() == 1 => 1,
+        Some(player) => player.retire(),
+        None => (a).leave(),
+    }
+    bare + part + of_trait + element + behind + bound
+}
+
+fn given(a: Player, team: Team, mark: Mark) -> i32 {
+    a.move().retire() + team.best.move().leave() + make().retire() + mark.doubled() + mark.doubled()
+}
+
+fn of_any<T: Leaves>(one: T) -> i32 { one.leave() }
+
+fn lines(teams: (first: Team, second: Team)) -> i32 {
+    teams
+        .first
+        .best
+        .retire()
 }

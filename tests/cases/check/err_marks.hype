@@ -58,16 +58,16 @@ struct Marked<@must_close T> { value: T }
 @must_close
 trait End { fn end(self: Self) }
 
-impl End for File { fn end(self: Self) { self.close() } }
+impl End for File { fn end(self: Self) { self.move().close() } }
 
 impl<@must_close T: End> End for Marked<T> {
     fn end(self: Self) {
         let Marked(value:) = self
-        value.end()
+        value.move().end()
     }
 }
 
-fn looks<T: Look>(value: T) { value.look() }
+fn looks<T: Look>(value: T) { value.move().look() }
 
 fn calls(text: &Str, n: &i32) {
     looks(n)
@@ -78,6 +78,6 @@ fn calls(text: &Str, n: &i32) {
     Marked(value: File(fd: 3)).lose()
 }
 
-fn asks<@must_close T: Lose>(value: T) { value.lose() }
+fn asks<@must_close T: Lose>(value: T) { value.move().lose() }
 
 fn asked() { asks(File(fd: 4)) }

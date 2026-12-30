@@ -14,10 +14,10 @@ src/main.hype:8:38: error: `missing` is not declared
 fn c(file: File) { let k = move || { missing()
                                      ^^^^^^^
 src/main.hype:9:5: error: `File` is must-close, and a closure that takes it may never be called: it is lent to the closure, or given as an argument of its call
-    file.close() } }
+    file.move().close() } }
     ^^^^
 src/main.hype:10:38: error: `File` is must-close, and a closure that takes it may never be called: it is lent to the closure, or given as an argument of its call
-fn d(file: File) { let k = move || { file.close() } }
+fn d(file: File) { let k = move || { file.move().close() } }
                                      ^^^^
 src/main.hype:11:20: error: `missing` is not declared
 fn e(file: File) { missing() }

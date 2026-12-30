@@ -30,13 +30,13 @@ impl NewFile {
             written.move()
         }
         let NewFile(heap:, file:, path:, ..) = file.move()
-        file.close{Fs}()
+        file.move().close{Fs}()
         done.move() catch why { fail ExtractError.of_file(heap, path.as_str(), why) }
         Ok(None)
     }
 
     pub fn close{Fs}(self: Self) {
         let NewFile(file:, ..) = self
-        file.close{Fs}()
+        file.move().close{Fs}()
     }
 }

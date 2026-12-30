@@ -31,9 +31,9 @@ async fn next{Net, Out}(title: &Str, socket: &UdpSocket, of: Address) {
 
 async fn all{Net, Tasks, Out}(heap: Heap) -> Result<(), NetError> {
     let one = Net.bind(Address.local(0))?
-    defer one.close{Net}()
+    defer one.move().close{Net}()
     let other = Net.bind(Address.local(0))?
-    defer other.close{Net}()
+    defer other.move().close{Net}()
     one.send{Net}("hello".as_bytes(), other.address()).await()?
     next("first", &other, one.address()).await()
     other.send{Net}("".as_bytes(), one.address()).await()?
@@ -64,14 +64,14 @@ async fn all{Net, Tasks, Out}(heap: Heap) -> Result<(), NetError> {
     // A message nobody is there for is no error of what comes next.
     let gone = Net.bind(Address.local(0))?
     let nobody = gone.address()
-    gone.close{Net}()
+    gone.move().close{Net}()
     one.send{Net}("lost".as_bytes(), nobody).await()?
     other.send{Net}("found".as_bytes(), one.address()).await()?
     next("nobody", &one, other.address()).await()
 
     // A socket at every address tells an IPv4 one from the other, and is reached at its own.
     let any = Net.bind(Address.any(0))?
-    defer any.close{Net}()
+    defer any.move().close{Net}()
     one.send{Net}("to any".as_bytes(), any.address()).await()?
     next("any", &any, one.address()).await()
     any.send{Net}("back".as_bytes(), one.address()).await()?
@@ -85,7 +85,7 @@ async fn all{Net, Tasks, Out}(heap: Heap) -> Result<(), NetError> {
     let again = Net.bind(one.address())
     match again.move() {
         Ok(socket) => {
-            socket.close{Net}()
+            socket.move().close{Net}()
             tell("two at one port")
         },
         Err(error) => tell("again: ${error}"),

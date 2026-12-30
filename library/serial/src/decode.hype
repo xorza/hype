@@ -225,7 +225,7 @@ struct VariantSlots<T, comptime N: usize> { comptime for v in T.variants {
 } }
 
 fn field<T: Decode, S: Source>(from: &mut S, name: &Str) -> Result<T, ReadError> {
-    Ok(T.decode(from) catch error { fail error.in_field(from.heap(), name) })
+    Ok(T.decode(from) catch error { fail error.move().in_field(from.heap(), name) })
 }
 
 fn next_field<T: Decode, S: Source>(from: &mut S, name: &Str) -> Result<T, ReadError> {
@@ -241,7 +241,7 @@ fn fill<T: Decode, S: Source>(
 ) -> Result<(), ReadError> {
     if *slot is Some(_) {
         let error = ReadError.new(from.heap(), ReadErrorKind.Twice, from.at())
-        fail error.in_field(from.heap(), name)
+        fail error.move().in_field(from.heap(), name)
     }
     *slot = Some(field(from, name)?)
     Ok(())
@@ -737,9 +737,11 @@ fn each_of_array<T: Decode, S: Source, comptime N: usize>(
     at: usize,
 ) -> Result<Array<T, N>, ReadError> {
     let items: Vec<T> = each_item(from, N)?
-    Ok(items.into_array() else { fail ReadError.new(from.heap(), ReadErrorKind.OtherLen(N), at) })
+    Ok(items.move().into_array() else {
+        fail ReadError.new(from.heap(), ReadErrorKind.OtherLen(N), at)
+    })
 }
 
 fn item<T: Decode, S: Source>(from: &mut S, nth: usize) -> Result<T, ReadError> {
-    Ok(T.decode(from) catch error { fail error.in_item(from.heap(), nth) })
+    Ok(T.decode(from) catch error { fail error.move().in_item(from.heap(), nth) })
 }

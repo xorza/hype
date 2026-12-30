@@ -78,7 +78,7 @@ fn squares(heap: Heap, count: i64) -> &[i64] {
     // No value past the end is kept.
     list.push(-1)
     list.pop().drop()
-    list.into_box().leak()
+    list.move().into_box().leak()
 }
 
 // A list of texts, of the heap and of the program, and one of lists.
@@ -89,14 +89,14 @@ comptime NAMES = fn(heap: Heap) -> &[&Str] {
     }
     names.push("literal")
     names.push("")
-    names.into_box().leak()
+    names.move().into_box().leak()
 }
 comptime TRIANGLE = fn(heap: Heap) -> &[&[i64]] {
     mut rows = Vec<&[i64]>.new(heap)
     for n in 0_i64..4 {
         rows.push(squares(heap, n))
     }
-    rows.into_box().leak()
+    rows.move().into_box().leak()
 }
 
 // Two references to one block, one to its middle, and a block that only a reference to its middle keeps.

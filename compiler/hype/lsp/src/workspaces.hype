@@ -74,7 +74,7 @@ impl Listener {
         let text = document.source.text()
         mut errors = ErrorList.new(heap, self.client)
         errors.add_syntax(&document.source, &document.kind.parse(heap, text))
-        self.told.tell(name, by, document.version, errors.finish(), self.out)
+        self.told.tell(name, by, document.version, errors.move().finish(), self.out)
     }
 }
 
@@ -387,7 +387,13 @@ fn tell(heap: Heap, folder: &Str, program: &Program, extent: Extent, listener: &
             Some(document) => document.version,
             None => None,
         }
-        listener.told.tell(name.as_str(), Some(folder), version, errors.finish(), listener.out)
+        listener.told.tell(
+            name.as_str(),
+            Some(folder),
+            version,
+            errors.move().finish(),
+            listener.out,
+        )
         still.insert(name.move()).drop()
     }
     if extent is .File(_) {
@@ -437,7 +443,13 @@ fn tell_unread(heap: Heap, folder: &Str, report: &Report, listener: &mut Listene
             },
             None => None,
         }
-        listener.told.tell(name.as_str(), Some(folder), version, errors.finish(), listener.out)
+        listener.told.tell(
+            name.as_str(),
+            Some(folder),
+            version,
+            errors.move().finish(),
+            listener.out,
+        )
         still.insert(name.move()).drop()
     }
     tell_others(heap, folder, &mut still, listener)

@@ -14,13 +14,13 @@ use std.time.Time
 
 fn read{Fs}(heap: Heap, path: &Str) -> Result<String, IoError> {
     let f = File.open{Fs}(path, OpenMode.Read)?
-    defer f.close{Fs}()
+    defer f.move().close{Fs}()
     f.read_text{Fs}(heap)
 }
 
 fn save{Fs}(path: &Str, mode: OpenMode, text: &Str) -> Result<(), IoError> {
     let f = File.open{Fs}(path, mode)?
-    defer f.close{Fs}()
+    defer f.move().close{Fs}()
     f.write{Fs}(text.as_bytes())
 }
 
@@ -179,7 +179,7 @@ fn main{Fs, Out}(heap: Heap) {
     // Not even one opened for reading.
     match File.open{Fs}("files", OpenMode.Read) {
         Ok(folder) => {
-            folder.close{Fs}()
+            folder.move().close{Fs}()
             Out.print("opened")
         },
         Err(e) => Out.print(name(e)),
@@ -189,7 +189,7 @@ fn main{Fs, Out}(heap: Heap) {
 
     let f = File.open{Fs}(path, OpenMode.Write) catch _ { return }
     f.write{Fs}([0x61_u8, 0xff].as_slice()) catch _ { }
-    f.close{Fs}()
+    f.move().close{Fs}()
     show(heap, path)
 
     mut at = 0_usize

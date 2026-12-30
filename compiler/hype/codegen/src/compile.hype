@@ -98,7 +98,7 @@ fn object_of<M: Machine + Send>{Threads}(
         }
         symbols.add(program, writers[writer].function(index)?)
     }
-    Ok(symbols.finish(program))
+    Ok(symbols.move().finish(program))
 }
 
 /// Has several threads write the functions of a program, each those that no other took.

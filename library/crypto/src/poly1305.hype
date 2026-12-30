@@ -395,7 +395,7 @@ test "Poly1305 gives the tags of Go's vectors, however a text is cut" fn(heap: H
             mut mac = Mac.new(&key)
             mac.write(&text[..cut])
             mac.write(&text[cut..])
-            assert(hex(heap, &mac.sum()).as_str() == vector.tag)
+            assert(hex(heap, &mac.move().sum()).as_str() == vector.tag)
         }
     }
 }
