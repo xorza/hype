@@ -27,7 +27,6 @@ use resolve.dyn_types.refuse_dyns
 use syntax.node.NodeId
 use types.fill.fill
 use types.ownership.is_copy
-use types.reflects.reflects
 
 /// Keeps the `Mir` of `def`, a function or a closure of one: of its one instance where
 /// it has no generic parameters, or of the instance whose body it is.
@@ -80,10 +79,7 @@ pub fn lower_body(
             bodies.push(text.move())
         }
     }
-    // What an instance alone has may be a `Result` by its arguments.
-    if !reflects(program, def) {
-        warn_unread_results(checker, &hir)
-    }
+    warn_unread_results(checker, def, &hir)
     // A closure before the body it is written in, which answers for it.
     mut closures = Map<DefId, ClosureFacts>.new(checker.heap)
     for nth in 0..hir.tables.closures.len() {

@@ -231,7 +231,9 @@ static Expr *condition_body(Checker *c, const Node *n) {
     Expr *holds = check_condition(c, n, true);
     Binding *found = c->bindings;
     c->bindings = outer;
-    for (const Binding *b = found; b != outer; b = b->outer) {
+    for (Binding *b = found; b != outer; b = b->outer) {
+        // It is read in the branch, as a constant.
+        b->usage = READ_NAME;
         if (b->payload) {
             // It is no value.
             unread_name(c, b);
@@ -344,6 +346,10 @@ static void check_value(Checker *c) {
         return;
     }
     constant->type = f->result;
+    if (!constant->finds) {
+        // The condition's own body tells of the same.
+        warn_unread_results(c);
+    }
 }
 
 static bool gives_among(Checker *c, const Expr *items, const Record *record);

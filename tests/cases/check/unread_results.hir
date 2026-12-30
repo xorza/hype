@@ -1,5 +1,78 @@
+main.KEPT() -> Option<Result<i32, Failed>>
+  Variant Some: Option<Result<i32, Failed>>
+    value: Call save: Result<i32, Failed>
+      Literal 1: i32
+main.TURN() -> i32
+  Block: i32
+    Let turn: Result<i32, Failed>
+      Call save: Result<i32, Failed>
+        Literal 8: i32
+    value: Literal 3: i32
+main.TURN() -> i32
+  Block: i32
+    Let turn: Result<i32, Failed>
+      Call save: Result<i32, Failed>
+        Literal 8: i32
+    value: Literal 3: i32
+main.Two.OWN() -> u8
+  Block: u8
+    Let own: Result<i32, Failed>
+      Call save: Result<i32, Failed>
+        Literal 7: i32
+    value: Literal 3: u8
+main.Two.b() -> i32
+  Block: i32
+    Let field: Result<i32, Failed>
+      Call save: Result<i32, Failed>
+        Literal 6: i32
+    value: Literal 3: i32
+main.comptime() -> bool
+  Block: bool
+    Let test: Result<i32, Failed>
+      Call save: Result<i32, Failed>
+        Literal 9: i32
+    value: Literal true: bool
+main.comptime() -> bool
+  Is: bool
+    Variant Some: Option<Result<i32, Failed>>
+      value: Binding kept: Result<i32, Failed>
+    Comptime main.KEPT: Option<Result<i32, Failed>>
+main.each<Two>() -> ()
+  Block: ()
+    value: Block: ()
+      Block: ()
+        Literal (): ()
+        Let here: Result<i32, Failed>
+          Call save: Result<i32, Failed>
+            Literal 3: i32
+      Block: ()
+        Literal (): ()
+        Let here#1: Result<i32, Failed>
+          Call save: Result<i32, Failed>
+            Literal 3: i32
+main.found() -> i32
+  Block: i32
+    value: Chosen 0: i32
+      Block: i32
+        value: Literal 1: i32
+      Block: i32
+        value: Literal 0: i32
+main.kept() -> Result<i32, Failed>
+  If: Result<i32, Failed>
+    cond: Is: bool
+      Variant Some: Option<Result<i32, Failed>>
+        value: Binding kept: Result<i32, Failed>
+      Comptime main.KEPT: Option<Result<i32, Failed>>
+    then: Move: Result<i32, Failed>
+      Binding kept: Result<i32, Failed>
+    else: Loop: Never
+      Block: ()
 main.main() -> ()
   Block: ()
+    Call each<Two>: ()
+    Call picked: ()
+    Drop: ()
+      Call found: i32
     Drop: ()
       Call told<i32>: i32
         Literal 1: i32
@@ -17,6 +90,12 @@ main.pair() -> (left: Result<i32, Failed>, right: Result<i32, Failed>)
         Literal 1: i32
       right: Call save: Result<i32, Failed>
         Literal 0: i32
+main.picked() -> ()
+  Block: ()
+    value: Chosen 0: ()
+      Block: ()
+        Block: ()
+      Literal (): ()
 main.read(given: Result<i32, Failed>) -> Result<i32, Failed>
   Block: Result<i32, Failed>
     Let: Result<i32, Failed>

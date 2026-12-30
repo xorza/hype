@@ -49,7 +49,42 @@ fn read(given: Result<i32, Failed>) -> Result<i32, Failed> {
     returned
 }
 
+// What is computed as the program is compiled loses one too, and so does a body that reflects.
+struct Two { a: u8, b: i32 = {
+    let field = save(6)
+    3
+} }
+impl Two {
+    comptime OWN: u8 = {
+        let own = save(7)
+        3
+    }
+}
+fn each<T>() {
+    comptime for f in T.fields {
+        comptime TURN: i32 = {
+            let turn = save(8)
+            3
+        }
+        let here = save(TURN)
+    }
+}
+fn picked() {
+    comptime if {
+        let test = save(9)
+        true
+    } { }
+}
+// What a condition finds is a `comptime` value, whose error is known, and not lost.
+comptime KEPT: Option<Result<i32, Failed>> = Some(save(1))
+fn found() -> i32 {
+    comptime if KEPT is Some(kept) { 1 } else { 0 }
+}
+
 fn main() {
+    each<Two>()
+    picked()
+    found().drop()
     told(1_i32).drop()
     told(1_u8).drop()
     read(Ok(1)).drop()

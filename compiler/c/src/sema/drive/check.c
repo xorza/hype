@@ -362,7 +362,7 @@ void check_body(Checked *checked, Function *f) {
     }
     if (!is_whole || before != c->syntax->error_count || f->calls_misread) {
         f->invalid = true;
-    } else if (!f->reflecting && !f->invalid && f->package->role == ROLE_BUILT) {
+    } else if (!f->invalid && f->package->role == ROLE_BUILT) {
         warn_unread_results(c);
     }
     f->checking = false;

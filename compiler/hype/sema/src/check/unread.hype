@@ -3,11 +3,16 @@
 use check.Checker
 use collections.bit_set.BitSet
 use hir.{Binding, BindingId, Expr, Hir}
+use program.def.DefId
 use program.warning.{Warning, WarningKind, warn}
 
-/// Warns of each. A parameter is none, as its function's caller names what it gives. What is assigned to
-/// is not read by that.
-local fn warn_unread_results(checker: &mut Checker, hir: &Hir) {
+/// Warns of each in the body of `def`. A parameter is none, as its function's caller names what it gives. What is assigned to
+/// is not read by that. What the condition of a `comptime if` finds is read in its branch, as a `comptime` value.
+local fn warn_unread_results(checker: &mut Checker, def: DefId, hir: &Hir) {
+    if checker.names.program.found.name_of(def) is Some(_) {
+        // The condition's own body tells of the same.
+        return
+    }
     let result = checker.names.program.lang.get(.ResultTy)
     mut unread = BitSet<Binding>.new(checker.heap, hir.tables.bindings.len())
     mut is_any = false
@@ -25,6 +30,14 @@ local fn warn_unread_results(checker: &mut Checker, hir: &Hir) {
     }
     if !is_any {
         return
+    }
+    for nth in checker.names.program.found.bound_by(def) {
+        let token = checker.names.program.found.token(nth)
+        for id in hir.tables.bindings.ids() {
+            if hir.tables.binding_tokens[id.index()] == token {
+                unread.remove(id)
+            }
+        }
     }
     for closure in &hir.tables.closures {
         for param in closure.params {
