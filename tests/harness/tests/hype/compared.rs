@@ -147,12 +147,14 @@ impl Batch {
     /// all, so those with none are checked again without the others. One that has an error then had it hidden,
     /// as what is told once a program is, and each is checked alone.
     pub(crate) fn difference(&self) -> String {
+        const NO_UNSAFE: &str = "this package has no `unsafe` code";
+
         let members: Vec<&Given> = self.members.iter().collect();
         let (all, runs) = self.together(&members);
-        // The manifests are the test's own.
-        for file in ["/package.hon:", "workspace.hon:"] {
-            let errors = &runs.expected.stderr;
-            assert!(!errors.contains(file), "{errors}");
+        // The manifests are the test's own, and all that is wrong with one is what a change took out of the code.
+        for line in runs.expected.stderr.lines() {
+            let is_manifest = line.contains("/package.hon:") || line.contains("workspace.hon:");
+            assert!(!is_manifest || line.contains(NO_UNSAFE), "{line}");
         }
         let refused = self.refused(&runs.expected);
         if runs.given != runs.expected {
