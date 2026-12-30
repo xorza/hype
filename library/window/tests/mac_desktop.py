@@ -422,7 +422,7 @@ def play_dialogs(program):
         program.act("key", code, 1, says=[line("Pressed", *of)], but=aside)
         program.act("key", code, 0, but=aside)
         until = time.monotonic() + PATIENCE_S
-        while (told := program.ask("sheet", "state")) == "no sheet" or told.startswith("the keys are of "):
+        while (told := program.ask("sheet", "state")) == "no sheet":
             check(time.monotonic() < until, "no dialog came")
             time.sleep(0.05)
         check(told == state, f"the dialog is {told!r}, not {state!r}")
@@ -430,10 +430,12 @@ def play_dialogs(program):
     def end(how, told):
         program.act("sheet", how, says=[told], but=aside)
         until = time.monotonic() + PATIENCE_S
-        while (told := program.ask("sheet", "state")) != "no sheet":
-            if told.startswith("the keys are of "):
-                print(f"as the dialog is gone {told}")
-            check(time.monotonic() < until, f"the dialog stays: {told}")
+        while program.ask("sheet", "state") != "no sheet":
+            check(time.monotonic() < until, "the dialog stays")
+            time.sleep(0.05)
+        # AppKit gives the keys back some time after that, and the program is told of none until then.
+        while not program.has_keys:
+            check(time.monotonic() < until, "the window does not get the keys back")
             time.sleep(0.05)
 
     # Of filters of which one has every file, none is left.

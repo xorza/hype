@@ -34,12 +34,17 @@ class Spoken:
     def __init__(self, *command, **options):
         self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **options)
         self.lines = queue.Queue()
+        # What it said last of its window, also where nobody has read that yet.
+        self.has_keys = False
         self.reader = threading.Thread(target=self.read, daemon=True)
         self.reader.start()
 
     def read(self):
         for line in self.process.stdout:
-            self.lines.put(line.decode().rstrip("\r\n"))
+            told = line.decode().rstrip("\r\n")
+            if told.startswith("Focused "):
+                self.has_keys = told == "Focused true"
+            self.lines.put(told)
 
     def rest(self):
         said = []
