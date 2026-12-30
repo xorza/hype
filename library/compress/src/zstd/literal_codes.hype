@@ -2,23 +2,24 @@
 
 use bit_writer.BitWriter
 use code_lengths.CodeLengths
+use core.alloc.Alloc
 use core.cmp.max
 use zstd.huffman.BITS_MAX
 use zstd.state_codes.{StateCodes, put_shares, share_out}
 
-pub struct LiteralCodes {
+pub struct LiteralCodes<A: Alloc = Heap> {
     /// A literal's code from bit 4 on, and how long it is, or 0.
     codes: Array<u16, 256>,
-    lengths: CodeLengths,
+    lengths: CodeLengths<A>,
     lens: Array<u8, 256>,
     states: StateCodes,
 }
 
-impl LiteralCodes {
-    pub fn new(heap: Heap) -> LiteralCodes {
+impl<A: Alloc + Copy> LiteralCodes<A> {
+    pub fn new(alloc: A) -> LiteralCodes<A> {
         LiteralCodes(
             codes: Array.filled(0),
-            lengths: CodeLengths.new(heap),
+            lengths: CodeLengths.new(alloc),
             lens: Array.filled(0),
             states: StateCodes.new(),
         )
@@ -61,7 +62,7 @@ impl LiteralCodes {
     }
 
     /// Writes the weights by which a reader makes the same codes, the shorter of the two ways. False where neither can say them.
-    pub fn put(self: &mut Self, writer: &mut BitWriter) -> bool {
+    pub fn put(self: &mut Self, writer: &mut BitWriter<A>) -> bool {
         mut bits_max = 0_u8
         mut count = 0_usize
         for literal in 0..256_usize {
@@ -114,7 +115,7 @@ impl LiteralCodes {
     /// By two states in turns, of which the reader takes the first one's first.
     fn put_packed(
         self: &mut Self,
-        writer: &mut BitWriter,
+        writer: &mut BitWriter<A>,
         weights: &[u8],
         counts: &Array<u32, 12>,
     ) {
@@ -145,7 +146,7 @@ impl LiteralCodes {
     }
 
     /// Writes literals as one stream, from the last to the first, and the bit above it.
-    pub fn put_stream(self: &Self, writer: &mut BitWriter, literals: &[u8]) {
+    pub fn put_stream(self: &Self, writer: &mut BitWriter<A>, literals: &[u8]) {
         writer.reserve(u64.from(BITS_MAX) * u64.from(literals.len()) + 8)
         let codes = &self.codes
         mut left = literals.len()

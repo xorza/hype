@@ -1,13 +1,14 @@
 //! Copies found by one look at each place: where the same bytes were last.
 
 use copy.{same_len, word_at}
+use core.alloc.Alloc
 use core.cmp.{max, min}
 use zstd.steps.Steps
 
 /// Two tables of where bytes stood last, one by 8 of them, which may have nothing, and one by 5, or by 6 where it is alone. A place is its low 32 bits.
-pub struct QuickFinder {
-    eights: Vec<u32>,
-    fives: Vec<u32>,
+pub struct QuickFinder<A: Alloc = Heap> {
+    eights: Vec<u32, A>,
+    fives: Vec<u32, A>,
     eight_bits: u32,
     five_bits: u32,
     window: usize,
@@ -18,16 +19,16 @@ pub comptime AHEAD = 16_usize
 /// After so many bytes with no copy it passes over one place more each time, as what is like this has seldom been there.
 comptime ALONE = 256_usize
 
-impl QuickFinder {
+impl<A: Alloc + Copy> QuickFinder<A> {
     /// Tables of so many places, by a power of two. With 0 there is none of 8 bytes.
-    pub fn new(heap: Heap, eight_bits: u32, five_bits: u32, window: usize) -> QuickFinder {
+    pub fn new(alloc: A, eight_bits: u32, five_bits: u32, window: usize) -> QuickFinder<A> {
         QuickFinder(
             eights: if eight_bits == 0 {
-                Vec.new(heap)
+                Vec.new(alloc)
             } else {
-                Vec.filled(heap, 1 << usize.from(eight_bits), 0)
+                Vec.filled(alloc, 1 << usize.from(eight_bits), 0)
             },
-            fives: Vec.filled(heap, 1 << usize.from(five_bits), 0),
+            fives: Vec.filled(alloc, 1 << usize.from(five_bits), 0),
             eight_bits:,
             five_bits:,
             window:,
@@ -35,7 +36,7 @@ impl QuickFinder {
     }
 
     /// Gives `steps` what `bytes[start..end]` is made of.
-    pub fn find(self: &mut Self, bytes: &[u8], start: usize, end: usize, steps: &mut Steps) {
+    pub fn find(self: &mut Self, bytes: &[u8], start: usize, end: usize, steps: &mut Steps<A>) {
         if self.eights.is_empty() {
             self.look<1>(bytes, start, end, steps)
         } else {
@@ -48,7 +49,7 @@ impl QuickFinder {
         bytes: &[u8],
         start: usize,
         end: usize,
-        steps: &mut Steps,
+        steps: &mut Steps<A>,
     ) {
         let window = self.window
         // Alone it is of six bytes, as a copy of five has to be near to be worth it.

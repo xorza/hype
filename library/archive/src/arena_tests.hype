@@ -1,0 +1,45 @@
+//! Archives on an allocator of the caller's.
+@when(test) module
+
+use core.arena.Arena
+use entry.Entry
+use tar_reader.TarReader
+use tar_writer.TarWriter
+use zip.Zip
+use zip_writer.{ZipMethod, ZipWriter}
+
+test "an archive is written and read on an arena, of entries that lie on the heap" fn(heap: Heap) {
+    let arena = Arena.new(heap)
+    let name = String.from(
+        heap,
+        "notes/a name that is longer than the head of a tar has room for, so that a line of its own is written before it, as it has to be.txt",
+    )
+    let bytes = "what it holds".as_bytes()
+    let entry = Entry(name: name.move(), size: u64.from(bytes.len()))
+
+    mut on_heap = TarWriter.new(heap)
+    on_heap.add(&entry, bytes)
+    mut writer = TarWriter.new(&arena)
+    writer.add(&entry, bytes)
+    let tar: Vec<u8, &Arena> = writer.move().end()
+    assert(tar.as_slice() == on_heap.move().end().as_slice())
+    mut reader = TarReader.new(&arena)
+    let step = reader.step(&tar) catch _ { panic("it was written here") }
+    let found: &Entry<&Arena> = match &step.part {
+        .Entry(found) => found,
+        _ => panic("an entry comes first"),
+    }
+    assert(found.name.as_str() == entry.name.as_str())
+    assert(found.size == 13)
+
+    for method in &[ZipMethod.Stored, .Deflate(.Default), .Zstd(.Fast)] {
+        mut writer = ZipWriter.new(&arena, *method)
+        writer.add(&entry, bytes)
+        let packed: Vec<u8, &Arena> = writer.move().end()
+        let zip = Zip.open(&arena, &packed, 10) catch _ { panic("it was written here") }
+        assert(zip.find(&entry.name) == Some(0))
+        assert(zip.entries()[0].kind is .File)
+        let held = zip.read(&arena, 0, 100) catch _ { panic("it was written here") }
+        assert(held.as_slice() == bytes)
+    }
+}

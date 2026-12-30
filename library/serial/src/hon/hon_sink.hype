@@ -1,5 +1,6 @@
 //! Values that are written as `.hon`.
 
+use core.alloc.Alloc
 use core.mem.replace
 use layout.Layout
 use name.Name
@@ -8,9 +9,9 @@ use sink.{Sink, VariantHead}
 
 comptime STYLE: Style = Style(step: 4, space: " ", has_last_comma: true)
 
-pub struct HonSink {
-    heap: Heap,
-    page: Page,
+pub struct HonSink<A: Alloc = Heap> {
+    alloc: A,
+    page: Page<A>,
     /// Whether the field that is next is the only one of its variant, and stands without its name.
     is_bare: bool,
 }
@@ -39,17 +40,17 @@ impl Show for Digits {
     }
 }
 
-impl HonSink {
-    pub fn new(heap: Heap, layout: Layout) -> HonSink {
-        HonSink(heap:, page: Page.new(heap, layout, STYLE), is_bare: false)
+impl<A: Alloc + Copy> HonSink<A> {
+    pub fn new(alloc: A, layout: Layout) -> HonSink<A> {
+        HonSink(alloc:, page: Page.new(alloc, layout, STYLE), is_bare: false)
     }
 
-    pub fn finish(self: Self) -> String {
+    pub fn finish(self: Self) -> String<A> {
         self.move().page.out.move()
     }
 }
 
-impl Sink for HonSink {
+impl<A: Alloc + Copy> Sink for HonSink<A> {
     fn boolean(self: &mut Self, value: bool) {
         self.page.put(value)
     }
@@ -89,7 +90,7 @@ impl Sink for HonSink {
     fn some(self: &mut Self) { }
 
     fn list(self: &mut Self, _len: usize) {
-        self.page.open_list(self.heap)
+        self.page.open_list(self.alloc)
     }
 
     fn item(self: &mut Self) {
@@ -148,7 +149,7 @@ impl Sink for HonSink {
     }
 }
 
-impl HonSink {
+impl<A: Alloc + Copy> HonSink<A> {
     /// The entry before the next key, or before the end of its map, ends.
     fn entry_end(self: &mut Self) {
         if !self.page.is_first {

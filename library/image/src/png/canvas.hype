@@ -1,3 +1,4 @@
+use core.alloc.Alloc
 use core.cmp.min
 use core.mem.replace
 use core.simd.Simd
@@ -6,17 +7,17 @@ use png.filter.SPARE
 use png.layout.Layout
 
 /// A picture as it comes to be, of numbers of 8 or of 16 bits.
-pub struct Canvas<T> {
-    heap: Heap,
+pub struct Canvas<T, A: Alloc = Heap> {
+    alloc: A,
     layout: &Layout,
     /// Of an interlaced picture all of it from the start, else what is done.
-    samples: Vec<T>,
+    samples: Vec<T, A>,
     /// A row of a pass, before its pixels go where they belong.
-    pass_row: Vec<T>,
+    pass_row: Vec<T, A>,
     /// The row that comes in, its filter first, what it was, and the one above it, each with spare bytes at the end.
-    bytes: Vec<u8>,
-    row: Vec<u8>,
-    above: Vec<u8>,
+    bytes: Vec<u8, A>,
+    row: Vec<u8, A>,
+    above: Vec<u8, A>,
     /// How much of the row is there.
     filled: usize,
     /// The pass that is read, the size of it, and which of its rows.
@@ -30,14 +31,14 @@ pub struct Canvas<T> {
 pub trait Sample: Copy {
     fn zero() -> Self
     /// Puts the samples of a row with these bytes at the end of `into`.
-    fn put_row(layout: &Layout, row: &[u8], width: usize, into: &mut Vec<Self>)
+    fn put_row<A: Alloc>(layout: &Layout, row: &[u8], width: usize, into: &mut Vec<Self, A>)
 }
 
-impl<T: Sample> Canvas<T> {
-    pub fn new(heap: Heap, layout: &Layout) -> Canvas<T> {
+impl<T: Sample, A: Alloc + Copy> Canvas<T, A> {
+    pub fn new(alloc: A, layout: &Layout) -> Canvas<T, A> {
         let header = layout.header
         let count = usize.from(header.width) * usize.from(header.height) * layout.channels().count()
-        mut samples = Vec<T>.new(heap)
+        mut samples = Vec<T>.new(alloc)
         if header.is_interlaced {
             samples.resize(count, T.zero())
         } else {
@@ -45,13 +46,13 @@ impl<T: Sample> Canvas<T> {
         }
         let row_len = header.row_len(header.width) + SPARE
         mut canvas = Canvas(
-            heap:,
+            alloc:,
             layout:,
             samples: samples.move(),
-            pass_row: Vec.new(heap),
-            bytes: Vec.filled(heap, 1 + row_len, 0),
-            row: Vec.filled(heap, row_len, 0),
-            above: Vec.filled(heap, row_len, 0),
+            pass_row: Vec.new(alloc),
+            bytes: Vec.filled(alloc, 1 + row_len, 0),
+            row: Vec.filled(alloc, row_len, 0),
+            above: Vec.filled(alloc, row_len, 0),
             filled: 0,
             pass: 0,
             width: 0,
@@ -62,7 +63,7 @@ impl<T: Sample> Canvas<T> {
         canvas.move()
     }
 
-    pub fn into_samples(self: Self) -> Vec<T> {
+    pub fn into_samples(self: Self) -> Vec<T, A> {
         self.samples.move()
     }
 
@@ -127,7 +128,7 @@ impl<T: Sample> Canvas<T> {
         } else {
             T.put_row(self.layout, row, width, &mut self.samples)
         }
-        let row = replace(&mut self.row, Vec.new(self.heap))
+        let row = replace(&mut self.row, Vec.new(self.alloc))
         self.row = replace(&mut self.above, row.move())
         self.filled = 0
         self.y += 1
@@ -157,7 +158,7 @@ impl Sample for u8 {
         0
     }
 
-    fn put_row(layout: &Layout, row: &[u8], width: usize, into: &mut Vec<u8>) {
+    fn put_row<A: Alloc>(layout: &Layout, row: &[u8], width: usize, into: &mut Vec<u8, A>) {
         let depth = usize.from(layout.header.depth)
         match layout.header.kind {
             .Palette if layout.palette.has_alpha => put_colors<4>(layout, row, width, into),
@@ -186,7 +187,12 @@ impl Sample for u8 {
     }
 }
 
-fn put_colors<COUNT: usize>(layout: &Layout, row: &[u8], width: usize, into: &mut Vec<u8>) {
+fn put_colors<COUNT: usize, A: Alloc>(
+    layout: &Layout,
+    row: &[u8],
+    width: usize,
+    into: &mut Vec<u8, A>,
+) {
     let depth = usize.from(layout.header.depth)
     let start = into.len()
     into.resize(start + width * COUNT, 0)
@@ -212,7 +218,7 @@ impl Sample for u16 {
         0
     }
 
-    fn put_row(layout: &Layout, row: &[u8], width: usize, into: &mut Vec<u16>) {
+    fn put_row<A: Alloc>(layout: &Layout, row: &[u8], width: usize, into: &mut Vec<u16, A>) {
         let clear = layout.clear else {
             put_wide(row, into)
             return
@@ -237,7 +243,7 @@ fn wide(row: &[u8], nth: usize) -> u16 {
 /// Which byte goes where for the lower one of each number to be the first.
 comptime LOW_FIRST: Array<u8, 16> = [1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14]
 
-fn put_wide(row: &[u8], into: &mut Vec<u16>) {
+fn put_wide<A: Alloc>(row: &[u8], into: &mut Vec<u16, A>) {
     let count = row.len() / 2
     let start = into.len()
     into.resize(start + count, 0)

@@ -2,6 +2,7 @@
 
 use channel.Channel
 use clock.{Clock, Duration, Instant}
+use core.alloc.Alloc
 use core.cmp.min
 use core.ordered_map.OrderedMap
 use core.ptr.dangling
@@ -29,11 +30,11 @@ use time.Time
 /// same way, and an hour takes none.
 ///
 /// What a task asks of `Fs`, `Threads` or another effect of the system is still the system's.
-export struct World {
+export struct World<A: Alloc = Heap> {
     /// Since it began.
     now_ns: Atomic<i64>,
     is_running: Atomic<bool>,
-    network: Mutex<Network>,
+    network: Mutex<Network<A>>,
 }
 
 /// The clock of a `World`, which goes on only while every task waits: `with Clock = world.clock()`. A program's would
@@ -78,16 +79,16 @@ impl Weather {
     )
 }
 
-impl World {
-    export fn new(heap: Heap, weather: Weather) -> World {
+impl<A: Alloc + Copy> World<A> {
+    export fn new(alloc: A, weather: Weather) -> World<A> {
         World(
             now_ns: Atomic.new(0),
             is_running: Atomic.new(false),
-            network: Mutex.new(Network.new(heap, weather)),
+            network: Mutex.new(Network.new(alloc, weather)),
         )
     }
 
-    export fn net(self: &Self) -> WorldNet {
+    export fn net(self: &Self) -> WorldNet<A> {
         WorldNet.new(self)
     }
 
@@ -107,7 +108,7 @@ impl World {
         self.network(|network| network.fail_accepts(errors))
     }
 
-    pub fn network<R>(self: &Self, f: fn(&mut Network) -> R) -> R {
+    pub fn network<R>(self: &Self, f: fn(&mut Network<A>) -> R) -> R {
         self.network.lock(f.move())
     }
 

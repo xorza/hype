@@ -3,6 +3,7 @@
 
 @when(target.os == .Windows) module
 
+use core.alloc.Alloc
 use core.target
 use windows.advapi32
 use windows.advapi32.RegGetValueW
@@ -165,9 +166,9 @@ export struct IGameInputDeviceVtbl {
 /// GameInput, where there is one of version 4, by the rules of Microsoft's own
 /// [loader](https://www.nuget.org/packages/Microsoft.GameInput): the newest of what Windows has, what the installer brought, and what lies
 /// beside the program, which wins against one as new. The library stays open.
-export unsafe fn create(heap: Heap) -> Option<*mut IGameInput> {
+export unsafe fn create<A: Alloc + Copy>(alloc: A) -> Option<*mut IGameInput> {
     unsafe {
-        let library = LoadLibraryW(newest(heap)?.as_slice().as_ptr())
+        let library = LoadLibraryW(newest(alloc)?.as_slice().as_ptr())
         if library == 0 {
             return None
         }
@@ -180,40 +181,40 @@ export unsafe fn create(heap: Heap) -> Option<*mut IGameInput> {
     }
 }
 
-unsafe fn newest(heap: Heap) -> Option<Vec<u16>> {
+unsafe fn newest<A: Alloc + Copy>(alloc: A) -> Option<Vec<u16, A>> {
     unsafe {
-        let system = folder_of_system(heap)
-        mut paths = Vec.from(heap, [String.from(heap, "${system}\\GameInput.dll")])
-        let installed = String.from(heap, "${system}\\GameInputRedist.dll")
-        if version_of(heap, &installed) is Some(_) {
+        let system = folder_of_system(alloc)
+        mut paths = Vec.from(alloc, [String.from(alloc, "${system}\\GameInput.dll")])
+        let installed = String.from(alloc, "${system}\\GameInputRedist.dll")
+        if version_of(alloc, &installed) is Some(_) {
             paths.push(installed.move())
-        } else if folder_of_installer(heap) is Some(folder) {
-            paths.push(String.from(heap, "${folder}\\GameInputRedist.dll"))
+        } else if folder_of_installer(alloc) is Some(folder) {
+            paths.push(String.from(alloc, "${folder}\\GameInputRedist.dll"))
         }
-        paths.push(String.from(heap, "${folder_of_program(heap)}\\GameInputRedist.dll"))
-        mut found: Option<String> = None
+        paths.push(String.from(alloc, "${folder_of_program(alloc)}\\GameInputRedist.dll"))
+        mut found: Option<String<A>> = None
         mut version = 0_u64
         for path in paths.move() {
-            if version_of(heap, &path) is Some(own) && own >= version {
+            if version_of(alloc, &path) is Some(own) && own >= version {
                 found = Some(path.move())
                 version = own
             }
         }
         let found = found.move()?
-        Some(wide(heap, &found))
+        Some(wide(alloc, &found))
     }
 }
 
 /// None where there is no such file.
-unsafe fn version_of(heap: Heap, path: &Str) -> Option<u64> {
-    let path = wide(heap, path)
+unsafe fn version_of<A: Alloc + Copy>(alloc: A, path: &Str) -> Option<u64> {
+    let path = wide(alloc, path)
     let path = path.as_slice().as_ptr()
     unsafe {
         let len = GetFileVersionInfoSizeW(path, 0)
         if len == 0 {
             return None
         }
-        mut block = Vec.filled(heap, usize.from(len), 0_u8)
+        mut block = Vec.filled(alloc, usize.from(len), 0_u8)
         if GetFileVersionInfoW(path, 0, len, block.as_mut_slice().as_mut_ptr()) == 0 {
             return None
         }
@@ -230,14 +231,14 @@ unsafe fn version_of(heap: Heap, path: &Str) -> Option<u64> {
 /// The longest path that Windows has.
 comptime PATH_LEN_MAX = 32_768_usize
 
-unsafe fn folder_of_system(heap: Heap) -> String {
-    mut path = Vec.filled(heap, PATH_LEN_MAX, 0_u16)
+unsafe fn folder_of_system<A: Alloc + Copy>(alloc: A) -> String<A> {
+    mut path = Vec.filled(alloc, PATH_LEN_MAX, 0_u16)
     unsafe { GetSystemDirectoryW(path.as_mut_slice().as_mut_ptr(), u32.from(PATH_LEN_MAX)).drop() }
-    narrow(heap, &path)
+    narrow(alloc, &path)
 }
 
-unsafe fn folder_of_program(heap: Heap) -> String {
-    mut path = Vec.filled(heap, PATH_LEN_MAX, 0_u16)
+unsafe fn folder_of_program<A: Alloc + Copy>(alloc: A) -> String<A> {
+    mut path = Vec.filled(alloc, PATH_LEN_MAX, 0_u16)
     let len = unsafe {
         GetModuleFileNameW(0, path.as_mut_slice().as_mut_ptr(), u32.from(PATH_LEN_MAX))
     }
@@ -245,15 +246,15 @@ unsafe fn folder_of_program(heap: Heap) -> String {
     while end > 0 && path[end] != 0x5c {
         end -= 1
     }
-    narrow(heap, &path.as_slice()[..end])
+    narrow(alloc, &path.as_slice()[..end])
 }
 
 /// Where the installer says that it put it. None where it says nothing: a path of an empty folder is one of the drive that the program
 /// stands on, where another may have put a library.
-unsafe fn folder_of_installer(heap: Heap) -> Option<String> {
-    let key = wide(heap, "SOFTWARE\\Microsoft\\GameInput")
-    let name = wide(heap, "RedistDir")
-    mut path = Vec.filled(heap, PATH_LEN_MAX, 0_u16)
+unsafe fn folder_of_installer<A: Alloc + Copy>(alloc: A) -> Option<String<A>> {
+    let key = wide(alloc, "SOFTWARE\\Microsoft\\GameInput")
+    let name = wide(alloc, "RedistDir")
+    mut path = Vec.filled(alloc, PATH_LEN_MAX, 0_u16)
     mut size = u32.from(PATH_LEN_MAX * 2)
     let result = unsafe {
         RegGetValueW(
@@ -269,6 +270,6 @@ unsafe fn folder_of_installer(heap: Heap) -> Option<String> {
     if result != 0 {
         return None
     }
-    let folder = narrow(heap, &path)
+    let folder = narrow(alloc, &path)
     if folder.is_empty() { None } else { Some(folder.move()) }
 }

@@ -1,6 +1,7 @@
 //! The system's Vulkan, opened as the program runs, so a machine without it gives an error where a program
 //! that names the library by `extern` would not start.
 
+use core.alloc.Alloc
 use core.mem.size_of
 use core.{slice, target}
 use linux.dynamic_library
@@ -47,39 +48,42 @@ impl Loader {
 
     /// A table of what `instance` is asked, which was made with the extension of the table, or the
     /// `GlobalCommands`, of no instance.
-    export unsafe fn commands<T: CommandTable>(
+    export unsafe fn commands<T: CommandTable, A: Alloc + Copy>(
         self: &Self,
-        heap: Heap,
+        alloc: A,
         instance: VkInstance,
     ) -> Result<T, LoadError> from static {
         let command = |name: *u8| unsafe { (self.instance_command)(instance, name) }
-        T.load(heap, &command)
+        T.load(alloc, &command)
     }
 }
 
 /// A table of what `device` is asked, one of `instance`, which was made with the extension of the table.
-export unsafe fn device_commands<T: CommandTable>(
-    heap: Heap,
+export unsafe fn device_commands<T: CommandTable, A: Alloc + Copy>(
+    alloc: A,
     instance: &InstanceCommands,
     device: VkDevice,
 ) -> Result<T, LoadError> from static {
     let command = |name: *u8| unsafe { (instance.vkGetDeviceProcAddr)(device, name) }
-    T.load(heap, &command)
+    T.load(alloc, &command)
 }
 
 /// A struct whose fields are functions, each of the type that the function of its name has.
 export trait CommandTable {
-    fn load(heap: Heap, command: &fn(*u8) -> Option<*u8>) -> Result<Self, LoadError> from static {
-        Ok(Self(comptime for f in Self.fields { f.name: function(heap, f.name, command)? }))
+    fn load<A: Alloc + Copy>(
+        alloc: A,
+        command: &fn(*u8) -> Option<*u8>,
+    ) -> Result<Self, LoadError> from static {
+        Ok(Self(comptime for f in Self.fields { f.name: function(alloc, f.name, command)? }))
     }
 }
 
-fn function<F>(
-    heap: Heap,
+fn function<F, A: Alloc + Copy>(
+    alloc: A,
     name: &Str,
     command: &fn(*u8) -> Option<*u8>,
 ) -> Result<F, LoadError> from name {
-    let ended = String.from(heap, "${name}\0")
+    let ended = String.from(alloc, "${name}\0")
     let address = command(ended.as_str().as_bytes().as_ptr()) else { fail .NoCommand(name) }
     // With no `Ok`, the type asked for would be the `Result`.
     Ok(unsafe { as_function(address) })

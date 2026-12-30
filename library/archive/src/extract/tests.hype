@@ -164,7 +164,7 @@ fn names{Fs}(heap: Heap, folder: &Str) -> Result<String, IoError> {
 test "a zip is unpacked by each of its methods" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     for method in &[ZipMethod.Stored, .Deflate(.Default), .Zstd(.Default)] {
         mut writer = ZipWriter.new(heap, *method)
-        let folder = EntryKind.Folder
+        let folder: EntryKind = .Folder
         writer.add(&Entry(name: String.from(heap, "d"), kind: folder.move()), &[])
         writer.add(
             &Entry(name: String.from(heap, "d/a"), modified: Time.from_unix(1_000_000_001, 0)),

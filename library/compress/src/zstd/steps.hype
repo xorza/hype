@@ -1,14 +1,15 @@
 //! What a block becomes: runs of literals, and copies of what was before.
 
 use copy.{PAD, put}
+use core.alloc.Alloc
 use core.cmp.min
 use zstd.block.BLOCK_MAX
 
-pub struct Steps {
+pub struct Steps<A: Alloc = Heap> {
     /// The literals of all runs, of which there are `literal_count`, and room.
-    literals: Vec<u8>,
+    literals: Vec<u8, A>,
     literal_count: usize,
-    pub all: Vec<Step>,
+    pub all: Vec<Step, A>,
     /// The last three distances, as the reader has them there.
     pub last: Array<usize, 3>,
     /// What they were as the block began.
@@ -19,13 +20,13 @@ pub struct Steps {
 @derive(Copy)
 pub struct Step { pub run: u32, pub len: u32, pub number: u32 }
 
-impl Steps {
+impl<A: Alloc + Copy> Steps<A> {
     /// Of `len` bytes in all.
-    pub fn new(heap: Heap, len: usize) -> Steps {
+    pub fn new(alloc: A, len: usize) -> Steps<A> {
         Steps(
-            literals: Vec.filled(heap, min(len, BLOCK_MAX) + PAD, 0),
+            literals: Vec.filled(alloc, min(len, BLOCK_MAX) + PAD, 0),
             literal_count: 0,
-            all: Vec.new(heap),
+            all: Vec.new(alloc),
             last: [1, 4, 8],
             before: [1, 4, 8],
         )

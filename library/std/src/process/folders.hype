@@ -1,11 +1,13 @@
 //! The folders a `PATH` lists.
 
+use core.alloc.Alloc
+
 /// The folders of a list whose parts `part` separates, an empty one passed over. Where that is the `;` of Windows, quotes
 /// around a part keep it from ending one and are none of it.
-pub fn folders_of(heap: Heap, list: &Str, part: u8) -> Vec<String> {
+pub fn folders_of<A: Alloc + Copy>(alloc: A, list: &Str, part: u8) -> Vec<String<A>, A> {
     let bytes = list.as_bytes()
-    mut folders = Vec<String>.new(heap)
-    mut folder = Vec<u8>.new(heap)
+    mut folders = Vec<String<A>>.new(alloc)
+    mut folder = Vec<u8>.new(alloc)
     mut is_quoted = false
     for at in 0..bytes.len() + 1 {
         if at < bytes.len() && (is_quoted || bytes[at] != part) {
@@ -18,7 +20,7 @@ pub fn folders_of(heap: Heap, list: &Str, part: u8) -> Vec<String> {
         }
         if !folder.is_empty() {
             // It is cut at a character of one byte alone.
-            folders.push(String.from(heap, unsafe { Str.from_bytes_unchecked(&folder) }))
+            folders.push(String.from(alloc, unsafe { Str.from_bytes_unchecked(&folder) }))
             folder.clear()
         }
     }

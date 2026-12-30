@@ -1,6 +1,7 @@
 //! Other programs, each started as a child of this one.
 
 use clock.Instant
+use core.alloc.Alloc
 use core.io_error.IoError
 use core.path
 use env.{Env, VarError}
@@ -172,12 +173,15 @@ export enum StopError {
 /// The file of the program `name`, as a shell finds it: in the first of the folders that `PATH` lists
 /// that has one this program may run, with an `.exe` after it on Windows. A folder that is not named from the root is passed
 /// over, or a file of the current one would be taken for a program.
-export fn find_program{Env, Fs}(heap: Heap, name: &Str) -> Result<Option<String>, VarError> {
-    let file = String.from(heap, "${name}${PROGRAM_END}")
+export fn find_program<A: Alloc + Copy>{Env, Fs}(
+    alloc: A,
+    name: &Str,
+) -> Result<Option<String<A>>, VarError> {
+    let file = String.from(alloc, "${name}${PROGRAM_END}")
     let list = Env.var("PATH")? else { return Ok(None) }
-    for folder in &folders_of(heap, list, FOLDERS_PART) {
+    for folder in &folders_of(alloc, list, FOLDERS_PART) {
         if path.is_absolute(folder) {
-            let whole = path.join(heap, folder, &file)
+            let whole = path.join(alloc, folder, &file)
             if Fs.is_program(&whole) == Ok(true) {
                 return Ok(Some(whole.move()))
             }

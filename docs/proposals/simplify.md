@@ -6,13 +6,6 @@ It is carried out together with the reviews of the [C compiler](../reviews/boots
 
 An item leaves this file when it lands. A missing number is of one that was refused or is done. Counts are by search, so near and not exact.
 
-## Large
-
-2. **What allocates takes any allocator, `<A: Alloc>(alloc: A)`**, in each `export fn` of the library, and a type that holds memory has `A: Alloc = Heap` last. Some 1,000 signatures of `library/` change, and the types they fill.
-   - What is shared between threads asks `A: Alloc + Send + Sync`.
-   - An operation of an effect has no type parameters, so it keeps `Heap`, or fills a buffer of its caller's where it can.
-   - The other proposals here were written before and name `Heap`. Each takes the rule when its turn comes.
-
 ## Less in the library
 
 21. **What `hype.crypto` does with a private key runs in `even_timing` by itself.** The two writes of the bit are measured beside an Ed25519 signature on ARM before it lands. The package's README says that a cipher, a MAC and a hash go without.
@@ -32,6 +25,10 @@ An item leaves this file when it lands. A missing number is of one that was refu
 32. **Decisions of `std` whose reason is an older bootstrap are judged again**, as it takes every file now and links any library: the compiler's own temporary folder by `TempFolder`; the reasons of `sleep` and `Screens` rewritten, whose other reasons hold.
 33. **The functions of the library leave `DESIGN.md`** for the notes of `core` and `std`, as each section is next changed.
 
+## Changed
+
+- **What allocates takes any allocator (2), but for three kinds of functions that stay on the `Heap`**, which the notes of the [library](../../library/AGENTS.md) name with their reasons: what hands its heap on to an operation or a `dyn`, what is read into a type of the program's by a derived trait, and what a connection of `tls` or `http` holds.
+
 ## Decisions
 
 - **`x.field<name>()` is the language's before what the type has of the name.** A function that reflects is written for types it does not know, and a derive would break on a struct with a field named `field`. Refused: the type's own first, as `attr` has it, by which `@derive(Eq)` failed for two structs of the compiler.
@@ -49,7 +46,7 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 Two parts are left, 9a and 9b, which share no source file:
 
-- **The library**: 2; L13; 24 and 26 with L14 and L15, whose new functions take an `A: Alloc` from the start; then 21 and the rest of 32.
+- **The library**: L13; 24 and 26 with L14 and L15; then 21 and the rest of 32.
 - **The insides of the C compiler**: C9 to C17, which keep what it does.
 
 ## Looked at, and to stay

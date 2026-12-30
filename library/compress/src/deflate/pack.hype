@@ -1,6 +1,7 @@
 use adler32.Adler32
 use bit_writer.BitWriter
 use code_lengths.CodeLengths
+use core.alloc.Alloc
 use core.cmp.{max, min}
 use crc32.Crc32
 use deflate.Format
@@ -30,8 +31,8 @@ fn way_of(effort: Effort) -> Way {
     }
 }
 
-pub fn pack(heap: Heap, format: Format, bytes: &[u8], effort: Effort) -> Vec<u8> {
-    mut writer = BitWriter.new(heap)
+pub fn pack<A: Alloc + Copy>(alloc: A, format: Format, bytes: &[u8], effort: Effort) -> Vec<u8, A> {
+    mut writer = BitWriter.new(alloc)
     writer.reserve(80)
     match format {
         .Raw => (),
@@ -61,7 +62,7 @@ pub fn pack(heap: Heap, format: Format, bytes: &[u8], effort: Effort) -> Vec<u8>
             ],
         ),
     }
-    deflate(heap, &mut writer, bytes, way_of(effort))
+    deflate(alloc, &mut writer, bytes, way_of(effort))
     writer.end_byte()
     writer.reserve(64)
     match format {
@@ -84,10 +85,10 @@ pub fn pack(heap: Heap, format: Format, bytes: &[u8], effort: Effort) -> Vec<u8>
     writer.move().into_bytes()
 }
 
-fn deflate(heap: Heap, writer: &mut BitWriter, bytes: &[u8], way: Way) {
-    mut matches = Matches.new(heap, bytes.len())
-    mut block = Block.new(heap)
-    mut lengths = CodeLengths.new(heap)
+fn deflate<A: Alloc + Copy>(alloc: A, writer: &mut BitWriter<A>, bytes: &[u8], way: Way) {
+    mut matches = Matches.new(alloc, bytes.len())
+    mut block = Block.new(alloc)
+    mut lengths = CodeLengths.new(alloc)
     mut at = 0_usize
     // How many literals stand in a row.
     mut alone = 0_usize
@@ -137,7 +138,7 @@ fn deflate(heap: Heap, writer: &mut BitWriter, bytes: &[u8], way: Way) {
 }
 
 /// What literals take, if these bytes are all of them. One that is not among them takes what the rarest may.
-fn prices_of(lengths: &mut CodeLengths, bytes: &[u8]) -> Prices {
+fn prices_of<A: Alloc + Copy>(lengths: &mut CodeLengths<A>, bytes: &[u8]) -> Prices {
     mut counts = Array<u32, 256>.filled(0)
     for byte in bytes {
         counts[usize.from(*byte)] += 1

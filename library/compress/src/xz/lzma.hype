@@ -1,14 +1,15 @@
 //! [LZMA](https://www.7-zip.org/sdk.html), as the chunks of LZMA2 have it: bits by how likely each is, which are learned on the way.
 
 use copy.{PAD, repeat}
+use core.alloc.Alloc
 use place.Place
 
 /// The longest copy.
 pub comptime COPY_MAX = 273_usize
 
-pub struct Lzma {
+pub struct Lzma<A: Alloc = Heap> {
     /// How likely the next bit is a 0, of 2048, by what is asked and what was before it.
-    odds: Vec<u16>,
+    odds: Vec<u16, A>,
     bits: Bits,
     /// What the last steps were, of `STATES`: below 7 the last was a literal.
     state: usize,
@@ -192,10 +193,10 @@ impl Bits {
     }
 }
 
-impl Lzma {
-    pub fn new(heap: Heap) -> Lzma {
+impl<A: Alloc + Copy> Lzma<A> {
+    pub fn new(alloc: A) -> Lzma<A> {
         Lzma(
-            odds: Vec.filled(heap, LITERALS + 16 * LITERAL_COUNT, EVEN),
+            odds: Vec.filled(alloc, LITERALS + 16 * LITERAL_COUNT, EVEN),
             bits: Bits(range: 0, code: 0, at: 0),
             state: 0,
             distances: [0, 0, 0, 0],

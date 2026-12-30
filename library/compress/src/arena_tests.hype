@@ -1,0 +1,35 @@
+//! Every format on an allocator of the caller's.
+@when(test) module
+
+use core.arena.Arena
+use deflate
+use deflate.Format
+use effort.Effort
+use samples.log_of
+use xz
+use zstd
+
+test "what is packed and unpacked on an arena is what it is on the heap" fn(heap: Heap) {
+    let arena = Arena.new(heap)
+    let bytes = log_of(heap, 500)
+    let len = bytes.len()
+    for effort in &[Effort.Fast, .Default, .Best] {
+        let packed: Vec<u8, &Arena> = Format.Gzip.pack(&arena, &bytes, *effort)
+        assert(packed.as_slice() == Format.Gzip.pack(heap, &bytes, *effort).as_slice())
+        let whole = Format.Gzip.unpack(&arena, &packed, len) catch _ { panic("it was packed here") }
+        assert(whole.as_slice() == bytes.as_slice())
+        mut unpacker = deflate.Unpacker.new(&arena, .Gzip)
+        let step = unpacker.step(&packed) catch _ { panic("it was packed here") }
+        assert(step.bytes == &bytes.as_slice()[..step.bytes.len()])
+
+        let packed = zstd.pack(&arena, &bytes, *effort)
+        assert(packed.as_slice() == zstd.pack(heap, &bytes, *effort).as_slice())
+        let whole = zstd.unpack(&arena, &packed, len) catch _ { panic("it was packed here") }
+        assert(whole.as_slice() == bytes.as_slice())
+        mut unpacker = zstd.Unpacker.new(&arena, 1 << 23)
+        let step = unpacker.step(&packed) catch _ { panic("it was packed here") }
+        assert(step.bytes == &bytes.as_slice()[..step.bytes.len()])
+    }
+    assert(xz.unpack(&arena, "no file of xz at all".as_bytes(), 1) is Err(.Malformed(_)))
+    assert(xz.Unpacker.new(&arena, 1).step("no file of xz at all".as_bytes()) is Err(.Malformed(_)))
+}

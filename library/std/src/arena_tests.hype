@@ -1,0 +1,96 @@
+//! What allocates, on an allocator of the caller's.
+@when(test) module
+
+use base64
+use core.alloc.Alloc
+use core.arena.Arena
+use core.sync.Atomic
+use hex
+use leases.Leases
+use log.Log
+use log.kept_log.KeptLog
+use lossy
+use net.Net
+use net.address.Ip
+use percent
+use random.{Random, SeededRandom}
+use tasks.world.{Weather, World}
+
+@must_close
+struct Number { value: u32 }
+
+test "what a text stands for is read on an arena" fn(heap: Heap) {
+    let arena = Arena.new(heap)
+    let bytes: Vec<u8, &Arena> = hex.read(&arena, "00fF") catch _ { panic("it is base 16") }
+    assert(bytes.as_slice() == &[0_u8, 0xff])
+    let bytes: Vec<u8, &Arena> = base64.read(&arena, "AP8=", .Standard) catch _ {
+        panic("it is base 64")
+    }
+    assert(bytes.as_slice() == &[0_u8, 0xff])
+    let text: String<&Arena> = percent.read(&arena, "a%20b") catch _ { panic("it is UTF-8") }
+    assert(text.as_str() == "a b")
+    let text: String<&Arena> = lossy.shown(&arena, &[0x61, 0xff])
+    assert(text.as_str() == "a\u{fffd}")
+}
+
+test "leases lie on an arena" fn(heap: Heap) {
+    let arena = Arena.new(heap)
+    let leases = Leases<Number, &Arena>.new(&arena, 1)
+    let lease = leases.put(Number(value: 7)) catch number {
+        let Number(..) = number.move()
+        panic("there is room")
+    }
+    assert(lease.value().value == 7)
+    lease.retire()
+    let number = lease.move().end() else { panic("nobody else has it") }
+    let Number(value:) = number.move()
+    assert(value == 7)
+    leases.move().close(|number| {
+        let Number(..) = number.move()
+    })
+}
+
+/// The heap, which counts what is asked of it and may be shared by threads.
+struct Counted { heap: Heap, count: Atomic<u32> }
+
+unsafe impl Alloc for Counted {
+    fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
+        self.count.add(1).drop()
+        self.heap.alloc(size, align)
+    }
+
+    unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) {
+        self.count.sub(1).drop()
+        unsafe { self.heap.free(pointer, size, align) }
+    }
+}
+
+test "a kept log lies on an allocator that threads share" fn(heap: Heap) {
+    let counted = Counted(heap:, count: Atomic.new(0))
+    {
+        let log = KeptLog.new(&counted)
+        with Log = &log {
+            Log.info("served", ())
+        }
+        // The list, the text and the line.
+        assert(counted.count.load() == 3)
+        let lines: String<&Counted> = log.lines()
+        assert(lines.as_str() == "info served\n")
+    }
+    assert(counted.count.load() == 0)
+}
+
+test "a world lies on the allocator that it was made with" fn(heap: Heap) {
+    let counted = Counted(heap:, count: Atomic.new(0))
+    {
+        let world = World.new(&counted, Weather.USUAL)
+        world.name("name", &[Ip.V4([192, 0, 2, 1])])
+        assert(counted.count.load() > 0)
+        let found = with Random = SeededRandom.new(1) {
+            with Net = world.net() { world.run(async || Net.resolve(heap, "name").await()) }
+        }
+        let found = found.move() catch _ { panic("it has the name") }
+        assert(found.as_slice() == &[Ip.V4([192, 0, 2, 1])])
+    }
+    assert(counted.count.load() == 0)
+}

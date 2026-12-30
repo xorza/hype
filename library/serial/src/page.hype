@@ -1,5 +1,6 @@
 //! Lists and fields between brackets, on one line or one below another.
 
+use core.alloc.Alloc
 use core.cmp.min
 use core.mem.replace
 use layout.Layout
@@ -19,8 +20,8 @@ pub struct Style {
 }
 
 /// A text as it is laid out.
-pub struct Page {
-    pub out: String,
+pub struct Page<A: Alloc = Heap> {
+    pub out: String<A>,
     style: Style,
     pub layout: Layout,
     depth: usize,
@@ -28,16 +29,16 @@ pub struct Page {
     pub is_first: bool,
     line_start: usize,
     /// The list that is open last, while it may still go on one line.
-    held: Option<Held>,
+    held: Option<Held<A>>,
 }
 
 /// The items of a list of numbers alone, with a comma and a space between, and how many characters they may take.
-struct Held { items: String, room: usize }
+struct Held<A: Alloc = Heap> { items: String<A>, room: usize }
 
-impl Page {
-    pub fn new(heap: Heap, layout: Layout, style: Style) -> Page {
+impl<A: Alloc + Copy> Page<A> {
+    pub fn new(alloc: A, layout: Layout, style: Style) -> Page<A> {
         Page(
-            out: String.new(heap),
+            out: String.new(alloc),
             style:,
             layout:,
             depth: 0,
@@ -75,13 +76,13 @@ impl Page {
     }
 
     /// Opens a list, whose items may all be numbers.
-    pub fn open_list(self: &mut Self, heap: Heap) {
+    pub fn open_list(self: &mut Self, alloc: A) {
         self.open("[")
         if self.layout == .Pretty {
             let column = self.out.as_str()[self.line_start..].chars().count()
             // The bracket after them and a comma.
             let room = COLUMNS_MAX - min(column + 2, COLUMNS_MAX)
-            self.held = Some(Held(items: String.new(heap), room:))
+            self.held = Some(Held(items: String.new(alloc), room:))
         }
     }
 

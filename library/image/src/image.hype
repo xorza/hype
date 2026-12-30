@@ -1,13 +1,14 @@
 use color.Color
+use core.alloc.Alloc
 
 /// A picture, upright. By `Image.new`, or as a file of one is read.
-export struct Image {
+export struct Image<A: Alloc = Heap> {
     width: u32,
     height: u32,
     channels: Channels,
-    samples: Samples,
+    samples: Samples<A>,
     /// What the numbers mean. Nothing here converts them by it.
-    export color: Color,
+    export color: Color<A>,
 }
 
 /// The longest side that a PNG has a number for.
@@ -18,7 +19,7 @@ pub comptime SIDE_MAX = 0x7fff_ffff_u32
 export enum Channels { Gray, GrayAlpha, Rgb, Rgba }
 
 /// The numbers, row by row from the top, with nothing between the rows.
-export enum Samples { Bits8(samples: Vec<u8>), Bits16(samples: Vec<u16>) }
+export enum Samples<A: Alloc = Heap> { Bits8(samples: Vec<u8, A>), Bits16(samples: Vec<u16, A>) }
 
 impl Channels {
     export fn count(self: Self) -> usize {
@@ -35,7 +36,7 @@ impl Channels {
     }
 }
 
-impl Samples {
+impl<A: Alloc + Copy> Samples<A> {
     export fn len(self: &Self) -> usize {
         match self {
             .Bits8(samples) => samples.len(),
@@ -44,10 +45,10 @@ impl Samples {
     }
 }
 
-impl Image {
+impl<A: Alloc + Copy> Image<A> {
     /// One with these samples, of which there have to be as many as the size and the channels ask. A side is 1 pixel at the least and 2,147,483,647 at the
     /// most, as PNG has it.
-    export fn new(width: u32, height: u32, channels: Channels, samples: Samples) -> Image {
+    export fn new(width: u32, height: u32, channels: Channels, samples: Samples<A>) -> Image<A> {
         assert(width > 0)
         assert(width <= SIDE_MAX)
         assert(height > 0)
@@ -68,21 +69,21 @@ impl Image {
         self.channels
     }
 
-    export fn samples(self: &Self) -> &Samples {
+    export fn samples(self: &Self) -> &Samples<A> {
         &self.samples
     }
 
-    export fn into_samples(self: Self) -> Samples {
+    export fn into_samples(self: Self) -> Samples<A> {
         self.samples.move()
     }
 
     /// The same picture with four bytes a pixel, as a GPU takes them: 16 bits as the nearest of 8, and gray as three equal numbers.
-    export fn into_rgba8(self: Self, heap: Heap) -> Image {
+    export fn into_rgba8(self: Self, alloc: A) -> Image<A> {
         let Image(width:, height:, channels:, samples:, color:) = self.move()
         let bytes = match samples.move() {
             .Bits8(bytes) => bytes.move(),
             .Bits16(wide) => {
-                mut bytes = Vec.filled(heap, wide.len(), 0_u8)
+                mut bytes = Vec.filled(alloc, wide.len(), 0_u8)
                 for (at:, item: sample) in wide.iter().enumerate() {
                     bytes[at] = of_wide(*sample)
                 }
@@ -94,7 +95,7 @@ impl Image {
         let bytes = if channels == .Rgba {
             bytes.move()
         } else {
-            mut wide = Vec.filled(heap, pixels * 4, 255_u8)
+            mut wide = Vec.filled(alloc, pixels * 4, 255_u8)
             for at in 0..pixels {
                 let from = &bytes.as_slice()[at * count..(at + 1) * count]
                 let to = &mut wide.as_mut_slice()[at * 4..at * 4 + 4]

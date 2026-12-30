@@ -1,6 +1,7 @@
 //! [Frames](https://www.rfc-editor.org/rfc/rfc8878#section-3.1), read piece by piece.
 
 use copy.PAD
+use core.alloc.Alloc
 use core.cmp.min
 use held.Held
 use place.Place
@@ -9,11 +10,11 @@ use unpacking.{MALFORMED, Stages, Stop}
 use zstd.block.{BLOCK_MAX, Memory}
 use zstd.xxh64.Xxh64
 
-pub struct Frames {
+pub struct Frames<A: Alloc = Heap> {
     phase: Phase,
     /// The bytes of a head or of a packed block.
-    held: Held,
-    memory: Memory,
+    held: Held<A>,
+    memory: Memory<A>,
     sum: Xxh64,
     window_max: u64,
     frame: Frame,
@@ -44,13 +45,13 @@ comptime MAGIC = 0xfd2f_b528_u32
 /// The lowest four bits are any.
 comptime MAGIC_SKIPPED = 0x184d_2a50_u32
 
-impl Frames {
+impl<A: Alloc + Copy> Frames<A> {
     /// Ones that need a larger window than `window_max` are an error.
-    pub fn new(heap: Heap, window_max: u64) -> Frames {
+    pub fn new(alloc: A, window_max: u64) -> Frames<A> {
         Frames(
             phase: .Magic,
-            held: Held.new(heap),
-            memory: Memory.new(heap),
+            held: Held.new(alloc),
+            memory: Memory.new(alloc),
             sum: Xxh64.new(),
             window_max:,
             frame: Frame(len: None, has_sum: false, block_max: 0),
@@ -58,7 +59,7 @@ impl Frames {
     }
 }
 
-impl Stages for Frames {
+impl<A: Alloc + Copy> Stages for Frames<A> {
     fn room_min(self: &Self) -> usize {
         self.frame.block_max + PAD
     }
@@ -182,7 +183,7 @@ impl Stages for Frames {
     }
 }
 
-impl Frames {
+impl<A: Alloc + Copy> Frames<A> {
     fn set_frame(self: &mut Self, place: &mut Place) -> Result<(), UnpackError> {
         let first = self.held.byte(0)
         if first & 8 != 0 {

@@ -1,6 +1,7 @@
 use color.Color
 use compress.deflate.Format
 use compress.effort.Effort
+use core.alloc.Alloc
 use core.cmp.min
 use image.Image
 use png.chunk.{put_chunk, put_number}
@@ -11,9 +12,13 @@ use png.parts.SIGNATURE
 /// The filter of every row where it is to be quick.
 comptime FAST = 4_u8
 
-pub fn write_file(heap: Heap, image: &Image, effort: Effort) -> Vec<u8> {
-    mut file = Vec<u8>.from_slice(heap, SIGNATURE)
-    mut header = Vec<u8>.new(heap)
+pub fn write_file<A: Alloc + Copy, B: Alloc + Copy>(
+    alloc: A,
+    image: &Image<B>,
+    effort: Effort,
+) -> Vec<u8, A> {
+    mut file = Vec<u8>.from_slice(alloc, SIGNATURE)
+    mut header = Vec<u8>.new(alloc)
     put_number(&mut header, image.width())
     put_number(&mut header, image.height())
     let depth = match image.samples() {
@@ -28,8 +33,8 @@ pub fn write_file(heap: Heap, image: &Image, effort: Effort) -> Vec<u8> {
     }
     header.push_all(&[depth, kind, 0, 0, 0])
     put_chunk(&mut file, "IHDR", &header)
-    put_color(heap, &mut file, &image.color)
-    let packed = Format.Zlib.pack(heap, &filtered(heap, image, effort), effort)
+    put_color(alloc, &mut file, &image.color)
+    let packed = Format.Zlib.pack(alloc, &filtered(alloc, image, effort), effort)
     // A chunk may not be longer.
     mut at = 0_usize
     while at < packed.len() {
@@ -41,20 +46,20 @@ pub fn write_file(heap: Heap, image: &Image, effort: Effort) -> Vec<u8> {
     file.move()
 }
 
-fn put_color(heap: Heap, file: &mut Vec<u8>, color: &Color) {
+fn put_color<A: Alloc + Copy, B: Alloc>(alloc: A, file: &mut Vec<u8, A>, color: &Color<B>) {
     match color {
         .Unsaid => (),
         // To be shown as a photo is.
         .Srgb => put_chunk(file, "sRGB", &[0]),
         .Gamma(power) => {
-            mut data = Vec<u8>.new(heap)
+            mut data = Vec<u8>.new(alloc)
             put_number(&mut data, u32.from((100_000.0 / *power).round()))
             put_chunk(file, "gAMA", &data)
         },
         .Profile(icc) => {
             // Its name, and that it is packed as the only way there is.
-            mut data = Vec<u8>.from_slice(heap, "icc\0\0".as_bytes())
-            data.push_all(&Format.Zlib.pack(heap, icc, .Default))
+            mut data = Vec<u8>.from_slice(alloc, "icc\0\0".as_bytes())
+            data.push_all(&Format.Zlib.pack(alloc, icc, .Default))
             put_chunk(file, "iCCP", &data)
         },
         .Coded(cicp) => put_chunk(
@@ -66,7 +71,11 @@ fn put_color(heap: Heap, file: &mut Vec<u8>, color: &Color) {
 }
 
 /// The rows as they are packed, each with the filter before it that leaves the least, by the sum of how far each byte is from 0. For `Fast` they all have one.
-fn filtered(heap: Heap, image: &Image, effort: Effort) -> Vec<u8> {
+fn filtered<A: Alloc + Copy, B: Alloc + Copy>(
+    alloc: A,
+    image: &Image<B>,
+    effort: Effort,
+) -> Vec<u8, A> {
     let count = usize.from(image.width()) * image.channels().count()
     let sample_len = match image.samples() {
         .Bits8(_) => 1_usize,
@@ -74,11 +83,11 @@ fn filtered(heap: Heap, image: &Image, effort: Effort) -> Vec<u8> {
     }
     let row_len = count * sample_len
     let pixel_len = image.channels().count() * sample_len
-    mut row = Vec.filled(heap, BEFORE + row_len + SPARE, 0_u8)
-    mut above = Vec.filled(heap, BEFORE + row_len + SPARE, 0_u8)
-    mut trial = Vec.filled(heap, row_len + SPARE, 0_u8)
+    mut row = Vec.filled(alloc, BEFORE + row_len + SPARE, 0_u8)
+    mut above = Vec.filled(alloc, BEFORE + row_len + SPARE, 0_u8)
+    mut trial = Vec.filled(alloc, row_len + SPARE, 0_u8)
     let height = usize.from(image.height())
-    mut raw = Vec.filled(heap, height * (1 + row_len) + SPARE, 0_u8)
+    mut raw = Vec.filled(alloc, height * (1 + row_len) + SPARE, 0_u8)
     for y in 0..height {
         let bytes = &mut row.as_mut_slice()[BEFORE..BEFORE + row_len]
         match image.samples() {

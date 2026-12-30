@@ -1,8 +1,9 @@
+use core.alloc.Alloc
 use core.simd.Simd
 
 /// Bytes, written by bits, the first one the lowest.
-pub struct BitWriter {
-    bytes: Vec<u8>,
+pub struct BitWriter<A: Alloc = Heap> {
+    bytes: Vec<u8, A>,
     /// Up to where they are written: what follows is room.
     at: usize,
     /// Under 8 bits that are no byte yet.
@@ -13,9 +14,9 @@ pub struct BitWriter {
 /// How many bytes a write may touch past the bits it writes.
 comptime PAST = 16_usize
 
-impl BitWriter {
-    pub fn new(heap: Heap) -> BitWriter {
-        BitWriter(bytes: Vec.new(heap), at: 0, word: 0, count: 0)
+impl<A: Alloc + Copy> BitWriter<A> {
+    pub fn new(alloc: A) -> BitWriter<A> {
+        BitWriter(bytes: Vec.new(alloc), at: 0, word: 0, count: 0)
     }
 
     /// Makes room for so many bits more, without which nothing may be written.
@@ -69,7 +70,7 @@ impl BitWriter {
         (&mut self.bytes.as_mut_slice()[at..at + bytes.len()]).copy_from(bytes)
     }
 
-    pub fn into_bytes(self: Self) -> Vec<u8> {
+    pub fn into_bytes(self: Self) -> Vec<u8, A> {
         mut writer = self.move()
         writer.end_byte()
         writer.bytes.truncate(writer.at)

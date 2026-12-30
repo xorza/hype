@@ -1,19 +1,20 @@
+use core.alloc.Alloc
 use core.cmp.max
 use jpeg.transform.Steps
 
 /// The size of a picture and what it is made of, by [B.2.2](https://www.w3.org/Graphics/JPEG/itu-t81.pdf) of the standard.
-pub struct Frame {
+pub struct Frame<A: Alloc = Heap> {
     pub width: u32,
     pub height: u32,
     pub is_progressive: bool,
     /// The most of any component, across and down.
     pub across: u32,
     pub down: u32,
-    pub parts: Vec<Component>,
+    pub parts: Vec<Component<A>, A>,
 }
 
 /// One of the numbers of each pixel, in blocks of 8 by 8.
-pub struct Component {
+pub struct Component<A: Alloc = Heap> {
     pub id: u8,
     /// How many blocks across and down stand in each unit of the picture.
     pub across: u32,
@@ -30,14 +31,14 @@ pub struct Component {
     /// By the order they are coded in, how many low bits of each frequency are still to come. `UNSENT` of one of which there is nothing.
     pub missing: Array<u8, 64>,
     /// The samples, `blocks_across * 8` in a row.
-    pub samples: Vec<u8>,
+    pub samples: Vec<u8, A>,
     /// Of a progressive picture what is known so far, 64 for each block, in the order of the rows.
-    pub known: Vec<i16>,
+    pub known: Vec<i16, A>,
 }
 
 pub comptime UNSENT = 255_u8
 
-impl Frame {
+impl<A: Alloc + Copy> Frame<A> {
     /// How many units stand across and down.
     pub fn units(self: &Self) -> (across: usize, down: usize) {
         (
@@ -87,8 +88,8 @@ impl Frame {
     }
 }
 
-impl Component {
-    pub fn new(heap: Heap, id: u8, across: u32, down: u32, table: u8) -> Component {
+impl<A: Alloc + Copy> Component<A> {
+    pub fn new(alloc: A, id: u8, across: u32, down: u32, table: u8) -> Component<A> {
         Component(
             id:,
             across:,
@@ -100,8 +101,8 @@ impl Component {
             blocks_across: 0,
             blocks_down: 0,
             missing: Array.filled(UNSENT),
-            samples: Vec.new(heap),
-            known: Vec.new(heap),
+            samples: Vec.new(alloc),
+            known: Vec.new(alloc),
         )
     }
 }

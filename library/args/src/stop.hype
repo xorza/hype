@@ -1,3 +1,4 @@
+use core.alloc.Alloc
 use std.out.Out
 use std.terminal.Terminal
 use std.terminal.paint.{Painted, Style}
@@ -23,19 +24,19 @@ fn error_label{Terminal}() -> Painted {
 impl Stop {
     /// Prints it, what is wrong on the standard error, and gives the status that `main` ends with: 0, 2 for a line that is
     /// wrong, or 1 where nothing could be printed.
-    export fn tell{Out, Terminal}(self: &Self, heap: Heap) -> u8 {
+    export fn tell<A: Alloc>{Out, Terminal}(self: &Self, alloc: A) -> u8 {
         match self {
             .Help(text) | .Version(text) => match Out.write(text.as_str().as_bytes()) {
                 Ok(_) => 0,
                 Err(cause) => {
-                    let text = String.from(heap, "<stdout>: ${error_label()}: ${cause}\n")
+                    let text = String.from(alloc.move(), "<stdout>: ${error_label()}: ${cause}\n")
                     Out.write_error(text.as_str().as_bytes()).drop()
                     1
                 },
             },
             .Wrong(error:, command:) => {
                 let text = String.from(
-                    heap,
+                    alloc.move(),
                     "${error_label()}: ${error}\nfor more: ${command} --help\n",
                 )
                 Out.write_error(text.as_str().as_bytes()) catch _ { return 1 }

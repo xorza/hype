@@ -1,34 +1,35 @@
 //! What stands before a file whose head has no room for it: lines of names and values, as POSIX has them, or one text, as GNU does.
 
 use archive_error.ArchiveError
+use core.alloc.Alloc
 use entry.text_of
 use std.time.Time
 
 /// What of a file is said beside its head, and wins over it.
-pub struct Extended {
-    pub name: Option<String>,
-    pub link: Option<String>,
+pub struct Extended<A: Alloc = Heap> {
+    pub name: Option<String<A>>,
+    pub link: Option<String<A>>,
     /// Below 2^63.
     pub size: Option<u64>,
     pub modified: Option<Time>,
 }
 
-impl Extended {
-    pub fn new() -> Extended {
+impl<A: Alloc + Copy> Extended<A> {
+    pub fn new() -> Extended<A> {
         Extended(name: None, link: None, size: None, modified: None)
     }
 
     /// What POSIX's lines say, of which the last wins. Of what is `Malformed` the place is not known here.
-    pub fn read(heap: Heap, lines: &[u8]) -> Result<Extended, ArchiveError> {
-        mut it = Extended.new()
+    pub fn read(alloc: A, lines: &[u8]) -> Result<Extended<A>, ArchiveError> {
+        mut it = Extended<A>.new()
         mut rest = lines
         while !rest.is_empty() {
             let (key:, value:, len:) = (line_of(rest) else { fail .Malformed(0) })
             rest = &rest[len..]
             if key == "path".as_bytes() {
-                it.name = Some(text_of(heap, value, 0)?)
+                it.name = Some(text_of(alloc, value, 0)?)
             } else if key == "linkpath".as_bytes() {
-                it.link = Some(text_of(heap, value, 0)?)
+                it.link = Some(text_of(alloc, value, 0)?)
             } else if key == "size".as_bytes() {
                 it.size = Some(digits_of(value) else { fail .Malformed(0) })
             } else if key == "mtime".as_bytes() {
@@ -41,7 +42,7 @@ impl Extended {
     }
 
     /// Takes what `other` says, whatever was said before.
-    pub fn replace(self: &mut Self, other: Extended) {
+    pub fn replace(self: &mut Self, other: Extended<A>) {
         let Extended(name:, link:, size:, modified:) = other.move()
         if name is Some(_) {
             self.name = name.move()
@@ -58,7 +59,7 @@ impl Extended {
     }
 
     /// Whether both say the same thing of a file, of which one would have to be believed.
-    pub fn is_at_odds(self: &Self, other: &Extended) -> bool {
+    pub fn is_at_odds(self: &Self, other: &Extended<A>) -> bool {
         let names = self.name is Some(_) && other.name is Some(_)
         let links = self.link is Some(_) && other.link is Some(_)
         let sizes = self.size is Some(_) && other.size is Some(_)
@@ -68,14 +69,14 @@ impl Extended {
 }
 
 /// Puts a line behind `out`, which starts with how long it is, these digits too.
-pub fn write_line(out: &mut Vec<u8>, heap: Heap, key: &Str, value: &Str) {
+pub fn write_line<A: Alloc + Copy>(out: &mut Vec<u8, A>, alloc: A, key: &Str, value: &Str) {
     // A space, a `=` and the end of the line.
     let others = key.len() + value.len() + 3
     mut len = others + 1
     while others + digits(len) != len {
         len = others + digits(len)
     }
-    out.push_all(String.from(heap, "${len} ${key}=").as_str().as_bytes())
+    out.push_all(String.from(alloc, "${len} ${key}=").as_str().as_bytes())
     out.push_all(value.as_bytes())
     out.push(0x0a)
 }

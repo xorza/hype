@@ -1,6 +1,7 @@
 //! What Deflate packed, by [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951): read piece by piece, and written behind what came before.
 
 use copy.{repeat, word_at}
+use core.alloc.Alloc
 use core.cmp.min
 use deflate.codes.{
     COUNT_AT, DISTANCES, DISTANCES_ROOM, DISTANCE_BITS, END, LENS, LENS_ORDER, LENS_ROOM, LEN_BITS,
@@ -10,7 +11,12 @@ use place.Place
 use unpack_error.UnpackError
 use unpacking.{MALFORMED, Stop}
 
-pub struct Inflate { bits: Bits, phase: Phase, is_last: bool, tables: Box<Tables> }
+pub struct Inflate<A: Alloc = Heap> {
+    bits: Bits,
+    phase: Phase,
+    is_last: bool,
+    tables: Box<Tables, A>,
+}
 
 struct Tables {
     symbols: Array<u32, SYMBOLS_ROOM>,
@@ -96,14 +102,14 @@ impl Bits {
 comptime INPUT_MIN = 24_usize
 pub comptime ROOM_MIN = 288_usize
 
-impl Inflate {
-    pub fn new(heap: Heap) -> Inflate {
+impl<A: Alloc + Copy> Inflate<A> {
+    pub fn new(alloc: A) -> Inflate<A> {
         Inflate(
             bits: Bits.new(),
             phase: .Block,
             is_last: false,
             tables: Box.new(
-                heap,
+                alloc,
                 Tables(
                     symbols: Array.filled(0),
                     distances: Array.filled(0),

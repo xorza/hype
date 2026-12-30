@@ -1,4 +1,5 @@
 use compress.crc32.Crc32
+use core.alloc.Alloc
 use image_error.ImageError
 
 /// A part of a file, by [5.3](https://www.w3.org/TR/png-3/#5Chunk-layout).
@@ -83,7 +84,7 @@ impl Chunk {
 }
 
 /// Writes a chunk of four letters.
-pub fn put_chunk(file: &mut Vec<u8>, kind: &Str, data: &[u8]) {
+pub fn put_chunk<A: Alloc>(file: &mut Vec<u8, A>, kind: &Str, data: &[u8]) {
     assert(kind.len() == 4)
     put_number(file, u32.from(data.len()))
     mut crc = Crc32.new()
@@ -94,7 +95,7 @@ pub fn put_chunk(file: &mut Vec<u8>, kind: &Str, data: &[u8]) {
     put_number(file, crc.get())
 }
 
-pub fn put_number(file: &mut Vec<u8>, number: u32) {
+pub fn put_number<A: Alloc>(file: &mut Vec<u8, A>, number: u32) {
     for nth in 0_u32..4 {
         file.push(u8.wrapping_from(number >> 24 - nth * 8))
     }

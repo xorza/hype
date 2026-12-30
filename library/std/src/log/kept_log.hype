@@ -1,15 +1,17 @@
+use core.alloc.Alloc
+use core.marker.{Send, Sync}
 use core.sync.Mutex
 use log.{Level, Log, Record}
 use log.log_line.LogLine
 
 /// Keeps each record, for a test to look at.
-export struct KeptLog { heap: Heap, kept: Mutex<Vec<Kept>> }
+export struct KeptLog<A: Alloc = Heap> { alloc: A, kept: Mutex<Vec<Kept<A>, A>> }
 
-struct Kept { level: Level, text: String, line: String }
+struct Kept<A: Alloc = Heap> { level: Level, text: String<A>, line: String<A> }
 
-impl KeptLog {
-    export fn new(heap: Heap) -> KeptLog {
-        KeptLog(heap:, kept: Mutex.new(Vec.new(heap)))
+impl<A: Alloc + Copy> KeptLog<A> {
+    export fn new(alloc: A) -> KeptLog<A> {
+        KeptLog(alloc:, kept: Mutex.new(Vec.new(alloc)))
     }
 
     /// Whether there is a record of `level` with this text, whatever its fields.
@@ -20,9 +22,9 @@ impl KeptLog {
     }
 
     /// Every record in its order, each a line as `LineLog` writes it, with no time: `info served path=/a status=200`.
-    export fn lines(self: &Self) -> String {
+    export fn lines(self: &Self) -> String<A> {
         self.kept.lock(|kept| {
-            mut lines = String.new(self.heap)
+            mut lines = String.new(self.alloc)
             for record in kept.iter() {
                 lines.append("${record.line}\n")
             }
@@ -31,14 +33,14 @@ impl KeptLog {
     }
 }
 
-impl Log for KeptLog {
+impl<A: Alloc + Copy + Send + Sync> Log for KeptLog<A> {
     fn is_on(self: &Self, _level: Level) -> bool {
         true
     }
 
     fn write(self: &Self, record: &Record) {
-        let text = String.from(self.heap, record.text)
-        let line = String.from(self.heap, LogLine(time: None, record:))
+        let text = String.from(self.alloc, record.text)
+        let line = String.from(self.alloc, LogLine(time: None, record:))
         self.kept.lock(move |kept| {
             kept.push(Kept(level: record.level, text: text.move(), line: line.move()))
         })

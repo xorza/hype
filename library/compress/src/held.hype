@@ -1,13 +1,14 @@
 //! What is read whole and comes piece by piece.
 
 use copy.PAD
+use core.alloc.Alloc
 use core.cmp.min
 
-pub struct Held { bytes: Vec<u8>, count: usize }
+pub struct Held<A: Alloc = Heap> { bytes: Vec<u8, A>, count: usize }
 
-impl Held {
-    pub fn new(heap: Heap) -> Held {
-        Held(bytes: Vec.filled(heap, 64 + 2 * PAD, 0), count: 0)
+impl<A: Alloc + Copy> Held<A> {
+    pub fn new(alloc: A) -> Held<A> {
+        Held(bytes: Vec.filled(alloc, 64 + 2 * PAD, 0), count: 0)
     }
 
     /// Whether `len` bytes are there, and then the next call begins with none. It takes no more than those of the input.

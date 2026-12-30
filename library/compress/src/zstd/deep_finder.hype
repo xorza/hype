@@ -2,13 +2,14 @@
 
 use chains.Chains
 use copy.{four_at, same_len, word_at}
+use core.alloc.Alloc
 use core.cmp.{max, min}
 use zstd.quick_finder.{AHEAD, MULTIPLIER, four_of}
 use zstd.steps.Steps
 
 /// The places where each four or five bytes were.
-pub struct DeepFinder {
-    chains: Chains,
+pub struct DeepFinder<A: Alloc = Heap> {
+    chains: Chains<A>,
     /// How many bits of eight bytes are not hashed.
     past: u64,
 }
@@ -28,10 +29,10 @@ comptime ALONE = 16_usize
 /// One of so many bytes is good enough to look no more.
 comptime LEN_ENOUGH = 256_usize
 
-impl DeepFinder {
+impl<A: Alloc + Copy> DeepFinder<A> {
     /// For `len` bytes.
-    pub fn new(heap: Heap, len: usize, window_bits: u32) -> DeepFinder {
-        DeepFinder(chains: Chains.new(heap, len, HASH_BITS, window_bits), past: if len <= FEW {
+    pub fn new(alloc: A, len: usize, window_bits: u32) -> DeepFinder<A> {
+        DeepFinder(chains: Chains.new(alloc, len, HASH_BITS, window_bits), past: if len <= FEW {
             32
         } else {
             24
@@ -39,7 +40,7 @@ impl DeepFinder {
     }
 
     /// Gives `steps` what `bytes[start..end]` is made of.
-    pub fn find(self: &mut Self, bytes: &[u8], start: usize, end: usize, steps: &mut Steps) {
+    pub fn find(self: &mut Self, bytes: &[u8], start: usize, end: usize, steps: &mut Steps<A>) {
         // Behind this no place is looked at.
         let limit = min(end, max(bytes.len(), AHEAD) - AHEAD)
         self.chains.known = max(self.chains.known, start)
@@ -102,7 +103,7 @@ impl DeepFinder {
         bytes: &[u8],
         at: usize,
         end: usize,
-        steps: &Steps,
+        steps: &Steps<A>,
         best: Found,
         depth: u32,
     ) -> Found {

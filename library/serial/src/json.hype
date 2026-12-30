@@ -3,6 +3,7 @@
 //! A struct is an object, and a variant `{"Potion": {"heals": 20}}`, or `"Key"` where it has no field. `None` is `null`. A map is an object
 //! too, whose keys are texts, whole numbers or variants with no field.
 
+use core.alloc.Alloc
 use decode.Decode
 use encode.Encode
 use json.json_sink.JsonSink
@@ -20,8 +21,12 @@ impl Show for NotFinite {
     }
 }
 
-export fn write<T: Encode>(heap: Heap, value: &T, layout: Layout) -> Result<String, NotFinite> {
-    mut to = JsonSink.new(heap, layout)
+export fn write<T: Encode, A: Alloc + Copy>(
+    alloc: A,
+    value: &T,
+    layout: Layout,
+) -> Result<String<A>, NotFinite> {
+    mut to = JsonSink.new(alloc, layout)
     value.encode(&mut to)
     to.move().finish()
 }

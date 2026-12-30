@@ -1,4 +1,5 @@
 use color.Color
+use core.alloc.Alloc
 use core.mem.replace
 use image_error.{ImageError, Unsupported}
 use jpeg.bits.Bits
@@ -10,20 +11,20 @@ use read_limits.ReadLimits
 use turn.{Turn, UPRIGHT}
 
 /// What a file has, all of its scans read.
-pub struct File {
-    pub frame: Frame,
+pub struct File<A: Alloc = Heap> {
+    pub frame: Frame<A>,
     /// Whether its components are red, green and blue as they stand.
     pub is_rgb: bool,
     pub turn: Turn,
-    pub color: Color,
+    pub color: Color<A>,
 }
 
 /// What is known by a place in the file.
-struct Reader {
-    heap: Heap,
+struct Reader<A: Alloc = Heap> {
+    alloc: A,
     bytes: &[u8],
     limits: &ReadLimits,
-    frame: Option<Frame>,
+    frame: Option<Frame<A>>,
     scan_count: u32,
     tables: Tables,
     /// What the frequencies were divided by, row by row.
@@ -33,12 +34,12 @@ struct Reader {
     adobe: Option<u8>,
     turn: Turn,
     /// The parts of an ICC profile, by the number of each and where it lies, and how many it is to have.
-    profile: Vec<(nth: u8, start: usize, end: usize)>,
+    profile: Vec<(nth: u8, start: usize, end: usize), A>,
     profile_count: u8,
 }
 
-impl File {
-    pub fn read(heap: Heap, bytes: &[u8], limits: &ReadLimits) -> Result<File, ImageError> {
+impl<A: Alloc + Copy> File<A> {
+    pub fn read(alloc: A, bytes: &[u8], limits: &ReadLimits) -> Result<File<A>, ImageError> {
         if !bytes.starts_with(&[0xff, 0xd8]) {
             fail if bytes.len() == 1 && bytes[0] == 0xff {
                 ImageError.CutShort
@@ -47,7 +48,7 @@ impl File {
             }
         }
         mut reader = Reader(
-            heap:,
+            alloc:,
             bytes:,
             limits:,
             frame: None,
@@ -57,7 +58,7 @@ impl File {
             is_jfif: false,
             adobe: None,
             turn: UPRIGHT,
-            profile: Vec.new(heap),
+            profile: Vec.new(alloc),
             profile_count: 0,
         )
         mut at = 2_usize
@@ -109,7 +110,7 @@ fn number(bytes: &[u8]) -> u16 {
     u16.from(bytes[0]) << 8 | u16.from(bytes[1])
 }
 
-impl Reader {
+impl<A: Alloc + Copy> Reader<A> {
     fn segment(
         self: &mut Self,
         start: usize,
@@ -247,7 +248,7 @@ impl Reader {
             is_progressive:,
             across: 1,
             down: 1,
-            parts: Vec.new(self.heap),
+            parts: Vec.new(self.alloc),
         )
         for nth in 0..usize.from(data[5]) {
             let part = &data[6 + nth * 3..9 + nth * 3]
@@ -256,7 +257,7 @@ impl Reader {
             if across == 0 || across > 4 || down == 0 || down > 4 || part[2] > 3 {
                 fail .Malformed(start)
             }
-            frame.parts.push(Component.new(self.heap, part[0], across, down, part[2]))
+            frame.parts.push(Component.new(self.alloc, part[0], across, down, part[2]))
         }
         let blocks = frame.measure()
         // A pixel between samples in any other way has no filter.
@@ -276,18 +277,18 @@ impl Reader {
     }
 
     /// Holds what the picture takes against the limit, by what is known of how it is turned.
-    fn hold(self: &Self, frame: &Frame) -> Result<(), ImageError> {
+    fn hold(self: &Self, frame: &Frame<A>) -> Result<(), ImageError> {
         if frame.bytes_held(self.turn != UPRIGHT) > self.limits.bytes_max {
             fail .TooLarge
         }
         Ok(())
     }
 
-    fn color(self: &Self) -> Color {
+    fn color(self: &Self) -> Color<A> {
         if self.profile_count == 0 || self.profile.len() != usize.from(self.profile_count) {
             return .Unsaid
         }
-        mut whole = Vec<u8>.new(self.heap)
+        mut whole = Vec<u8>.new(self.alloc)
         for nth in 0..self.profile_count {
             // One that is there twice stands for one that is not.
             let part = self.profile.iter().position(|part| part.nth == nth + 1) else {
@@ -301,7 +302,7 @@ impl Reader {
     /// Reads a scan, whose bits start at `at`, and gives where they end.
     fn scan(self: &mut Self, start: usize, data: &[u8], at: usize) -> Result<usize, ImageError> {
         let frame = self.frame.as_mut() else { fail .Malformed(start) }
-        let scan = scan_of(self.heap, frame, data) else { fail .Malformed(start) }
+        let scan = scan_of(self.alloc, frame, data) else { fail .Malformed(start) }
         self.scan_count += 1
         if self.scan_count > self.limits.scans_max {
             fail .TooLarge
@@ -335,7 +336,7 @@ impl Reader {
         })
     }
 
-    fn end(self: &mut Self, start: usize) -> Result<File, ImageError> {
+    fn end(self: &mut Self, start: usize) -> Result<File<A>, ImageError> {
         mut frame = replace(&mut self.frame, None) else { fail .Malformed(start) }
         for part in &frame.parts {
             if part.steps is None {
@@ -345,7 +346,7 @@ impl Reader {
         // Exif may stand behind the frame.
         self.hold(&frame)?
         if frame.is_progressive {
-            finish(self.heap, &mut frame) else { fail .Malformed(start) }
+            finish(self.alloc, &mut frame) else { fail .Malformed(start) }
         }
         let is_named_rgb = frame.parts.len() == 3 &&
             frame.parts[0].id == 0x52 &&
@@ -381,14 +382,14 @@ fn is_open(bytes: &[u8], start: usize) -> bool {
 }
 
 /// What stands before the bits of a scan, by B.2.3.
-fn scan_of(heap: Heap, frame: &Frame, data: &[u8]) -> Option<Scan> {
+fn scan_of<A: Alloc + Copy>(alloc: A, frame: &Frame<A>, data: &[u8]) -> Option<Scan<A>> {
     if data.is_empty() || data[0] == 0 || data[0] > 4 || data.len() != 4 + usize.from(data[0]) * 2 {
         return None
     }
     let count = usize.from(data[0])
     let end = &data[1 + count * 2..]
     mut scan = Scan(
-        parts: Vec.new(heap),
+        parts: Vec.new(alloc),
         first: usize.from(end[0]),
         last: usize.from(end[1]),
         before: u32.from(end[2] >> 4),

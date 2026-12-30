@@ -1,6 +1,7 @@
 //! [Files of `xz`](https://tukaani.org/xz/xz-file-format.txt), read piece by piece: streams of blocks, each of the chunks of LZMA2.
 
 use copy.PAD
+use core.alloc.Alloc
 use core.cmp.min
 use crc32.Crc32
 use held.Held
@@ -11,11 +12,11 @@ use xz.crc64.Crc64
 use xz.lzma.{COPY_MAX, Lzma}
 use xz.number.Number
 
-pub struct Streams {
+pub struct Streams<A: Alloc = Heap> {
     phase: Phase,
     /// The bytes of a head or of a packed chunk.
-    held: Held,
-    lzma: Lzma,
+    held: Held<A>,
+    lzma: Lzma<A>,
     /// How many bytes were read of this stream before this call, and where that began in its input.
     read: u64,
     from: usize,
@@ -104,13 +105,13 @@ comptime HEAD_LEN = 12_usize
 comptime PART = 65_536_usize
 comptime LZMA2 = 0x21_u64
 
-impl Streams {
+impl<A: Alloc + Copy> Streams<A> {
     /// Blocks that need a larger window than `window_max` are an error.
-    pub fn new(heap: Heap, window_max: u64) -> Streams {
+    pub fn new(alloc: A, window_max: u64) -> Streams<A> {
         Streams(
             phase: .Head,
-            held: Held.new(heap),
-            lzma: Lzma.new(heap),
+            held: Held.new(alloc),
+            lzma: Lzma.new(alloc),
             read: 0,
             from: 0,
             window_max:,
@@ -515,7 +516,7 @@ impl Streams {
     }
 }
 
-impl Stages for Streams {
+impl<A: Alloc + Copy> Stages for Streams<A> {
     fn room_min(self: &Self) -> usize {
         PART + COPY_MAX + PAD
     }

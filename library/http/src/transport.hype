@@ -1,5 +1,6 @@
 //! What a connection's bytes go over.
 
+use core.alloc.Alloc
 use core.cmp.min
 use error.HttpError
 use pace.Pace
@@ -156,10 +157,10 @@ impl Transport {
     }
 
     /// The certificates that the other end showed, each in DER and its own first.
-    pub fn peer_certificates(self: &Self, heap: Heap) -> Vec<Vec<u8>> {
+    pub fn peer_certificates<A: Alloc + Copy>(self: &Self, alloc: A) -> Vec<Vec<u8, A>, A> {
         match self {
-            .Plain(_) => Vec.new(heap),
-            .Tls(stream) => stream.peer_certificates(heap),
+            .Plain(_) => Vec.new(alloc),
+            .Tls(stream) => stream.peer_certificates(alloc),
         }
     }
 

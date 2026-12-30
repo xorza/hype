@@ -1,5 +1,6 @@
 //! Bytes in base 16, two digits each: `00a9ff`.
 
+use core.alloc.Alloc
 use core.cmp.min
 use text_error.TextError
 
@@ -37,9 +38,9 @@ impl Show for Hex {
 }
 
 /// The bytes that a text writes, in letters of either case, so two texts may write the same: whoever compares does it by the bytes.
-export fn read(heap: Heap, text: &Str) -> Result<Vec<u8>, TextError> {
+export fn read<A: Alloc>(alloc: A, text: &Str) -> Result<Vec<u8, A>, TextError> {
     // Of an odd one the last digit has no byte, and the text is told to end too early.
-    mut bytes = Vec.filled(heap, text.len() / 2 + text.len() % 2, 0_u8)
+    mut bytes = Vec.filled(alloc.move(), text.len() / 2 + text.len() % 2, 0_u8)
     read_into(text, &mut bytes)?
     Ok(bytes.move())
 }

@@ -2,6 +2,7 @@
 
 use chains.bits_of
 use copy.same_len
+use core.alloc.Alloc
 use core.cmp.min
 use effort.Effort
 use zstd.block.BLOCK_MAX
@@ -12,7 +13,7 @@ use zstd.steps.Steps
 use zstd.xxh64.Xxh64
 
 /// What finds copies.
-enum Finder { Quick(finder: QuickFinder), Deep(finder: DeepFinder) }
+enum Finder<A: Alloc = Heap> { Quick(finder: QuickFinder<A>), Deep(finder: DeepFinder<A>) }
 
 /// How far back a copy reaches, by the effort, as a power of two.
 fn window_bits_of(effort: Effort) -> u32 {
@@ -23,20 +24,20 @@ fn window_bits_of(effort: Effort) -> u32 {
     }
 }
 
-pub fn pack_frame(heap: Heap, bytes: &[u8], effort: Effort) -> Vec<u8> {
+pub fn pack_frame<A: Alloc + Copy>(alloc: A, bytes: &[u8], effort: Effort) -> Vec<u8, A> {
     let window_bits = window_bits_of(effort)
     let window = 1_usize << usize.from(window_bits)
-    mut packed = Vec<u8>.new(heap)
+    mut packed = Vec<u8>.new(alloc)
     put_frame_head(&mut packed, bytes.len(), window_bits)
     // Tables no larger than what stands in them.
     let bits = bits_of(bytes.len())
     mut finder = match effort {
-        .Fast => Finder.Quick(QuickFinder.new(heap, 0, min(bits, 15), window)),
-        .Default => .Quick(QuickFinder.new(heap, min(bits, 17), min(bits, 16), window)),
-        .Best => .Deep(DeepFinder.new(heap, bytes.len(), window_bits)),
+        .Fast => Finder.Quick(QuickFinder.new(alloc, 0, min(bits, 15), window)),
+        .Default => .Quick(QuickFinder.new(alloc, min(bits, 17), min(bits, 16), window)),
+        .Best => .Deep(DeepFinder.new(alloc, bytes.len(), window_bits)),
     }
-    mut steps = Steps.new(heap, bytes.len())
-    mut writer = BlockWriter.new(heap)
+    mut steps = Steps.new(alloc, bytes.len())
+    mut writer = BlockWriter.new(alloc)
     mut at = 0_usize
     loop {
         let end = min(at + BLOCK_MAX, bytes.len())
@@ -64,7 +65,7 @@ pub fn pack_frame(heap: Heap, bytes: &[u8], effort: Effort) -> Vec<u8> {
 }
 
 /// With how long it is, and a checksum behind it. One that is no longer than the window is its own.
-fn put_frame_head(packed: &mut Vec<u8>, len: usize, window_bits: u32) {
+fn put_frame_head<A: Alloc>(packed: &mut Vec<u8, A>, len: usize, window_bits: u32) {
     put_number(packed, 0xfd2f_b528, 4)
     let is_single = len <= 1 << usize.from(window_bits)
     let (size:, width:) = if is_single && len < 256 {
@@ -85,7 +86,7 @@ fn put_frame_head(packed: &mut Vec<u8>, len: usize, window_bits: u32) {
 }
 
 /// The lowest `len` bytes of it, the lowest first.
-fn put_number(packed: &mut Vec<u8>, number: u64, len: usize) {
+fn put_number<A: Alloc>(packed: &mut Vec<u8, A>, number: u64, len: usize) {
     for nth in 0..len {
         packed.push(u8.wrapping_from(number >> u64.from(nth) * 8))
     }

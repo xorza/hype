@@ -1,24 +1,29 @@
 //! [`xz`](https://tukaani.org/xz/xz-file-format.txt), as in a file `.xz`, of LZMA2 and no other filter.
 
+use core.alloc.Alloc
 use step.Step
 use unpack_error.UnpackError
 use unpacking.Unpacking
 use xz.streams.Streams
 
 /// What `bytes` were before they were packed. An error where that is more than `bytes_max`: 100 bytes may give 600 KiB. Of several files behind one another it is all they have.
-export fn unpack(heap: Heap, bytes: &[u8], bytes_max: usize) -> Result<Vec<u8>, UnpackError> {
+export fn unpack<A: Alloc + Copy>(
+    alloc: A,
+    bytes: &[u8],
+    bytes_max: usize,
+) -> Result<Vec<u8, A>, UnpackError> {
     // The window is of what it gives, and takes no more room.
-    Unpacking.new(heap, Streams.new(heap, 0xffff_ffff_ffff_ffff)).whole(bytes, 0, bytes_max)
+    Unpacking.new(alloc, Streams.new(alloc, 0xffff_ffff_ffff_ffff)).whole(bytes, 0, bytes_max)
 }
 
 /// Unpacks what comes piece by piece, and keeps as many of the last bytes as what was packed asks for.
-export struct Unpacker { unpacking: Unpacking<Streams> }
+export struct Unpacker<A: Alloc = Heap> { unpacking: Unpacking<Streams<A>, A> }
 
-impl Unpacker {
+impl<A: Alloc + Copy> Unpacker<A> {
     /// One of which no more than `window_max` bytes may be asked. `xz` packs for 8 MiB unless it is told otherwise, and for 64 at its best. It takes the memory
     /// only as it is given what fills it.
-    export fn new(heap: Heap, window_max: usize) -> Unpacker {
-        Unpacker(unpacking: Unpacking.new(heap, Streams.new(heap, u64.from(window_max))))
+    export fn new(alloc: A, window_max: usize) -> Unpacker<A> {
+        Unpacker(unpacking: Unpacking.new(alloc, Streams.new(alloc, u64.from(window_max))))
     }
 
     /// What the next of `input` gives. Where that is nothing and it is not done, it took all of the input and needs more: a program whose input ends there was given

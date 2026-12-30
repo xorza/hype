@@ -1,5 +1,6 @@
 //! Literals by their codes, [Huffman's](https://www.rfc-editor.org/rfc/rfc8878#section-4.2).
 
+use core.alloc.Alloc
 use core.cmp.min
 use zstd.back_bits.BackBits
 use zstd.states.{Shares, State, fill, meaning, read_shares}
@@ -29,9 +30,9 @@ fn weights() -> Array<State, 12> {
 }
 
 impl Codes {
-    pub fn new(heap: Heap) -> Box<Codes> {
+    pub fn new<A: Alloc + Copy>(alloc: A) -> Box<Codes, A> {
         Box.new(
-            heap,
+            alloc,
             Codes(
                 table: Array.filled(0),
                 is_there: false,

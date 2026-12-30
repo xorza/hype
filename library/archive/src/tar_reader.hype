@@ -1,4 +1,5 @@
 use archive_error.ArchiveError
+use core.alloc.Alloc
 use core.cmp.min
 use core.mem
 use entry.{Entry, EntryKind, text_of, without_end}
@@ -7,11 +8,11 @@ use tar.extended.Extended
 use tar.head.{BLOCK, Head, More, filling_of}
 
 /// Reads a tar that comes piece by piece, as it is and not packed. It takes the ways of POSIX, of GNU and what was before both.
-export struct TarReader {
-    heap: Heap,
+export struct TarReader<A: Alloc = Heap> {
+    alloc: A,
     doing: Doing,
     /// What has to be there as a whole, and is not yet.
-    held: Vec<u8>,
+    held: Vec<u8, A>,
     /// How many bytes were read, and how many before the head that is read or was last.
     read: u64,
     at: u64,
@@ -19,8 +20,8 @@ export struct TarReader {
     left: u64,
     filling: u64,
     /// What is said of all files from there on, and of the next one alone.
-    all: Extended,
-    next: Option<Extended>,
+    all: Extended<A>,
+    next: Option<Extended<A>>,
 }
 
 @derive(Copy)
@@ -38,16 +39,16 @@ enum Doing {
 }
 
 /// What a `TarReader` made of the next bytes.
-export struct TarStep {
+export struct TarStep<A: Alloc = Heap> {
     /// How many bytes of the input it took. What is left is for the next call.
     export read: usize,
-    export part: TarPart,
+    export part: TarPart<A>,
 }
 
-export enum TarPart {
+export enum TarPart<A: Alloc = Heap> {
     /// It took all of the input. A program whose input ends there was given something that is cut short.
     MoreInput,
-    Entry(entry: Entry),
+    Entry(entry: Entry<A>),
     /// The next bytes of the last entry, up to as many as it holds.
     Bytes(bytes: &[u8]),
     /// All was read. What may follow are zeros, which it takes.
@@ -57,23 +58,23 @@ export enum TarPart {
 /// How long what stands before a head may be, as Go's reader has it.
 comptime EXTENDED_MAX: u64 = 1 << 20
 
-impl TarReader {
-    export fn new(heap: Heap) -> TarReader {
+impl<A: Alloc + Copy> TarReader<A> {
+    export fn new(alloc: A) -> TarReader<A> {
         TarReader(
-            heap:,
+            alloc:,
             doing: .Head,
-            held: Vec.new(heap),
+            held: Vec.new(alloc),
             read: 0,
             at: 0,
             left: 0,
             filling: 0,
-            all: Extended.new(),
+            all: Extended<A>.new(),
             next: None,
         )
     }
 
     /// What is next in `input`. After an error each call gives that error.
-    export fn step(self: &mut Self, input: &[u8]) -> Result<TarStep, ArchiveError> from input {
+    export fn step(self: &mut Self, input: &[u8]) -> Result<TarStep<A>, ArchiveError> from input {
         mut read = 0_usize
         let part = self.part(input, &mut read) catch why {
             let why = if why is .Malformed(_) { ArchiveError.Malformed(self.at) } else { why }
@@ -87,7 +88,7 @@ impl TarReader {
         self: &mut Self,
         input: &[u8],
         read: &mut usize,
-    ) -> Result<TarPart, ArchiveError> from input {
+    ) -> Result<TarPart<A>, ArchiveError> from input {
         loop {
             match self.doing {
                 .Head => {
@@ -106,7 +107,7 @@ impl TarReader {
                         self.doing = .HalfEnd
                         continue
                     }
-                    let head = Head.read(self.heap, &self.held) else { fail .Malformed(0) }
+                    let head = Head.read(self.alloc, &self.held) else { fail .Malformed(0) }
                     self.held.clear()
                     self.left = head.size
                     self.filling = filling_of(head.size)
@@ -192,19 +193,19 @@ impl TarReader {
             if self.next is Some(_) {
                 fail .Malformed(0)
             }
-            self.all.replace(Extended.read(self.heap, bytes)?)
+            self.all.replace(Extended.read(self.alloc, bytes)?)
             return Ok(())
         }
         let said = if more is .Lines {
-            Extended.read(self.heap, bytes)?
+            Extended.read(self.alloc, bytes)?
         } else {
-            mut said = Extended.new()
+            mut said = Extended<A>.new()
             // Without a zero at its end some go on past it, and some take what is behind one for a part of the name.
             let end = bytes.position(&0) else { fail .Malformed(0) }
             if !is_zeros(&bytes[end..]) {
                 fail .Malformed(0)
             }
-            let text = Some(text_of(self.heap, &bytes[..end], 0)?)
+            let text = Some(text_of(self.alloc, &bytes[..end], 0)?)
             if more is .Name {
                 said.name = text.move()
             } else {
@@ -225,10 +226,10 @@ impl TarReader {
     }
 
     /// The file that a head is of, by all that was said of it. The one place that tells its name and how long it is.
-    fn entry(self: &mut Self, head: Head) -> Result<Entry, ArchiveError> {
-        mut said = Extended.new()
-        said.name = self.all.name.as_ref().map(|name| String.from(self.heap, name.as_str()))
-        said.link = self.all.link.as_ref().map(|link| String.from(self.heap, link.as_str()))
+    fn entry(self: &mut Self, head: Head<A>) -> Result<Entry<A>, ArchiveError> {
+        mut said = Extended<A>.new()
+        said.name = self.all.name.as_ref().map(|name| String.from(self.alloc, name.as_str()))
+        said.link = self.all.link.as_ref().map(|link| String.from(self.alloc, link.as_str()))
         said.size = self.all.size
         said.modified = self.all.modified
         if mem.replace(&mut self.next, None) is Some(next) {
@@ -238,16 +239,16 @@ impl TarReader {
         let size = size else head.size
         mut name = match name.move() {
             Some(name) => name.move(),
-            None => text_of(self.heap, &head.name, 0)?,
+            None => text_of(self.alloc, &head.name, 0)?,
         }
-        let kind: EntryKind = match head.kind {
+        let kind: EntryKind<A> = match head.kind {
             .Folder => .Folder,
             .Old if size == 0 && name.as_str().ends_with("/") => .Folder,
             .File | .Old => .File,
             .Link | .SameAs => {
                 let to = match link.move() {
                     Some(link) => link.move(),
-                    None => text_of(self.heap, &head.link, 0)?,
+                    None => text_of(self.alloc, &head.link, 0)?,
                 }
                 if head.kind is .Link {
                     EntryKind.Link(to.move())
@@ -259,7 +260,7 @@ impl TarReader {
             .Other | .More(_) => fail .Unsupported(.EntryKind),
         }
         if kind is .Folder {
-            name = String.from(self.heap, without_end(&name))
+            name = String.from(self.alloc, without_end(&name))
         }
         // Of a folder or a link that says how long it is, some skip as much and some read a head there.
         let is_wrong = if kind is .File { name.as_str().ends_with("/") } else { size > 0 }

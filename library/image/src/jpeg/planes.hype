@@ -1,5 +1,6 @@
 //! The components of a few rows of a picture, as they are to be transformed.
 
+use core.alloc.Alloc
 use core.cmp.min
 use core.simd.Simd
 use image.{Image, of_wide}
@@ -12,30 +13,30 @@ comptime SPARE = 32_usize
 comptime ROWS = 16_usize
 
 /// Rows of brightness and of the two differences, each widened by its last sample to whole units, and the last row repeated to a whole one.
-pub struct Planes {
-    brightness: Vec<u8>,
-    blue: Difference,
-    red: Difference,
+pub struct Planes<A: Alloc = Heap> {
+    brightness: Vec<u8, A>,
+    blue: Difference<A>,
+    red: Difference<A>,
     pub stride: usize,
     /// How many rows a unit has.
     rows: usize,
     /// A row of the picture as bytes, where it has none.
-    narrow: Vec<u8>,
+    narrow: Vec<u8, A>,
 }
 
-struct Difference {
+struct Difference<A: Alloc = Heap> {
     /// As many samples as the brightness has.
-    full: Vec<u8>,
+    full: Vec<u8, A>,
     /// Half as many each way.
-    halves: Vec<u8>,
+    halves: Vec<u8, A>,
 }
 
-impl Planes {
+impl<A: Alloc + Copy> Planes<A> {
     /// Units of 8 by 8 samples, or where `is_halved` of 16 by 16 of brightness.
-    pub fn new(heap: Heap, image: &Image, is_halved: bool) -> Planes {
+    pub fn new<B: Alloc + Copy>(alloc: A, image: &Image<B>, is_halved: bool) -> Planes<A> {
         let rows = if is_halved { ROWS } else { ROWS / 2 }
         let stride = (usize.from(image.width()) + rows - 1) / rows * rows + SPARE
-        let plane = || Vec.filled(heap, stride * rows, 0_u8)
+        let plane = || Vec.filled(alloc, stride * rows, 0_u8)
         Planes(
             brightness: plane(),
             blue: Difference(full: plane(), halves: plane()),
@@ -43,7 +44,7 @@ impl Planes {
             stride:,
             rows:,
             narrow: Vec.filled(
-                heap,
+                alloc,
                 usize.from(image.width()) * image.channels().count() + SPARE,
                 0,
             ),
@@ -51,7 +52,7 @@ impl Planes {
     }
 
     /// Reads the rows from `first` on.
-    pub fn read(self: &mut Self, image: &Image, first: usize) {
+    pub fn read<B: Alloc + Copy>(self: &mut Self, image: &Image<B>, first: usize) {
         let there = min(self.rows, usize.from(image.height()) - first)
         for y in 0..there {
             self.read_row(image, first + y, y)
@@ -70,7 +71,7 @@ impl Planes {
         }
     }
 
-    fn read_row(self: &mut Self, image: &Image, from: usize, y: usize) {
+    fn read_row<B: Alloc + Copy>(self: &mut Self, image: &Image<B>, from: usize, y: usize) {
         let width = usize.from(image.width())
         let count = image.channels().count()
         let from = from * width * count
@@ -111,7 +112,7 @@ impl Planes {
     }
 }
 
-impl Difference {
+impl<A: Alloc + Copy> Difference<A> {
     /// Makes the rows of a unit whole, of which so many are there. Below them stands the last one of those that go to the file.
     fn settle(self: &mut Self, stride: usize, there: usize, rows: usize) {
         if rows < ROWS {
@@ -186,7 +187,7 @@ fn widen(row: &mut [u8], width: usize) {
 }
 
 /// Repeats a row up to another.
-fn repeat(plane: &mut Vec<u8>, stride: usize, last: usize, end: usize) {
+fn repeat<A: Alloc>(plane: &mut Vec<u8, A>, stride: usize, last: usize, end: usize) {
     for y in last + 1..end {
         plane.as_mut_slice().copy_within(last * stride..(last + 1) * stride, y * stride)
     }

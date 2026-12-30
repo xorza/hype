@@ -1,6 +1,7 @@
 //! A packed [block](https://www.rfc-editor.org/rfc/rfc8878#section-3.1.1.3), read into the room behind what came before.
 
 use copy.{PAD, put, repeat, word_at}
+use core.alloc.Alloc
 use place.Place
 use zstd.back_bits.BackBits
 use zstd.huffman.Codes
@@ -10,12 +11,12 @@ use zstd.states.{Shares, State, fill, meaning, read_shares}
 pub comptime BLOCK_MAX = 131_072_usize
 
 /// What a block leaves for the next one of the same frame.
-pub struct Memory {
-    codes: Box<Codes>,
-    tables: Box<Tables>,
+pub struct Memory<A: Alloc = Heap> {
+    codes: Box<Codes, A>,
+    tables: Box<Tables, A>,
     /// The last three distances.
     distances: Array<usize, 3>,
-    literals: Vec<u8>,
+    literals: Vec<u8, A>,
 }
 
 struct Tables { runs: Table, distances: Table, lens: Table, shares: Shares }
@@ -141,12 +142,12 @@ impl Table {
 @derive(Copy)
 struct Literals { is_own: bool, start: usize, len: usize, past: usize }
 
-impl Memory {
-    pub fn new(heap: Heap) -> Memory {
+impl<A: Alloc + Copy> Memory<A> {
+    pub fn new(alloc: A) -> Memory<A> {
         Memory(
-            codes: Codes.new(heap),
+            codes: Codes.new(alloc),
             tables: Box.new(
-                heap,
+                alloc,
                 Tables(
                     runs: Table.new(),
                     distances: Table.new(),
@@ -155,7 +156,7 @@ impl Memory {
                 ),
             ),
             distances: [1, 4, 8],
-            literals: Vec.new(heap),
+            literals: Vec.new(alloc),
         )
     }
 

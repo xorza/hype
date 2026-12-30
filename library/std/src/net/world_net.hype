@@ -3,7 +3,8 @@
 use bench.allocation_count
 use channel.Channel
 use clock.{Clock, Duration}
-use core.marker.Sync
+use core.alloc.Alloc
+use core.marker.{Send, Sync}
 use core.sync.Atomic
 use net.{Net, TcpListener, TcpStream}
 use net.address.{Address, Ip, LOCAL_V4, LOCAL_V6}
@@ -25,10 +26,10 @@ use tasks.world.{Weather, World}
 ///
 /// What is written comes in the order it was, late and in pieces, by the `Weather` of the world. A message over UDP may
 /// come after a later one.
-export struct WorldNet { world: &World }
+export struct WorldNet<A: Alloc = Heap> { world: &World<A> }
 
-impl WorldNet {
-    pub fn new(world: &World) -> WorldNet {
+impl<A: Alloc + Copy> WorldNet<A> {
+    pub fn new(world: &World<A>) -> WorldNet<A> {
         WorldNet(world:)
     }
 
@@ -104,7 +105,7 @@ async unsafe fn ready(
     Ok(())
 }
 
-impl Net for WorldNet {
+impl<A: Alloc + Copy + Send> Net for WorldNet<A> {
     fn listen_tcp(self: &Self, at: Address) -> Result<Bound, NetError> {
         self.world.network(|network| network.listen(at))
     }

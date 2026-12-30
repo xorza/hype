@@ -2,6 +2,7 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/common_state.rs
 
+use core.alloc.Alloc
 use core.cmp.min
 use core.mem.replace
 use enums.{AlertDescription, HandshakeType, ProtocolVersion}
@@ -134,11 +135,11 @@ impl CommonState {
     }
 
     /// Copies of the certificates that the peer showed.
-    pub fn peer_certificates(self: &Self, heap: Heap) -> Vec<Vec<u8>> {
-        mut copies = Vec<Vec<u8>>.new(heap)
+    pub fn peer_certificates<A: Alloc + Copy>(self: &Self, alloc: A) -> Vec<Vec<u8, A>, A> {
+        mut copies = Vec<Vec<u8, A>>.new(alloc)
         if self.peer_certificates.as_ref() is Some(chain) {
             for certificate in chain {
-                copies.push(Vec.from_slice(heap, &certificate.bytes))
+                copies.push(Vec.from_slice(alloc, &certificate.bytes))
             }
         }
         copies

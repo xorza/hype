@@ -1,6 +1,7 @@
 //! Values that are written as bytes.
 
 use byte_buffer.ByteBuffer
+use core.alloc.Alloc
 use core.cmp.max
 use core.mem.replace
 use lists.Lists
@@ -9,27 +10,27 @@ use number_bytes.zigzag
 use sink.{Sink, VariantHead}
 
 /// Writes the bytes that `packed` tells of.
-pub struct ByteSink {
+pub struct ByteSink<A: Alloc = Heap> {
     /// Where the next value goes: after all others, or in the column of its field.
-    out: ByteBuffer,
+    out: ByteBuffer<A>,
     /// Where lists go by columns.
-    columns: Option<Columns>,
+    columns: Option<Columns<A>>,
 }
 
 /// Where among the values it is, and the list that goes by columns.
-struct Columns {
-    heap: Heap,
+struct Columns<A: Alloc = Heap> {
+    alloc: A,
     /// How many lists, maps, structs and variants are open.
     depth: usize,
     /// Whether an item of a list follows.
     is_item: bool,
     list: Option<OpenList>,
     /// A field each. They keep their room for the lists after.
-    parts: Vec<ByteBuffer>,
+    parts: Vec<ByteBuffer<A>, A>,
     /// Which of them `out` is, and `None` where it is what all else goes to.
     at: Option<usize>,
     /// That, while `out` is a column.
-    main: ByteBuffer,
+    main: ByteBuffer<A>,
 }
 
 /// The outermost list that has structs.
@@ -44,19 +45,19 @@ struct OpenList {
     next: Option<usize>,
 }
 
-impl ByteSink {
+impl<A: Alloc + Copy> ByteSink<A> {
     /// Writes after what is in `out`.
-    pub fn new(heap: Heap, out: Vec<u8>, lists: Lists) -> ByteSink {
+    pub fn new(alloc: A, out: Vec<u8, A>, lists: Lists) -> ByteSink<A> {
         let columns = if lists == .ByColumns {
             Some(
                 Columns(
-                    heap:,
+                    alloc:,
                     depth: 0,
                     is_item: false,
                     list: None,
-                    parts: Vec.new(heap),
+                    parts: Vec.new(alloc),
                     at: None,
-                    main: ByteBuffer.new(heap),
+                    main: ByteBuffer.new(alloc),
                 ),
             )
         } else {
@@ -65,7 +66,7 @@ impl ByteSink {
         ByteSink(out: ByteBuffer.after(out.move()), columns: columns.move())
     }
 
-    pub fn finish(self: Self) -> Vec<u8> {
+    pub fn finish(self: Self) -> Vec<u8, A> {
         let ByteSink(out:, columns: _) = self.move()
         out.move().finish()
     }
@@ -85,20 +86,20 @@ impl ByteSink {
     }
 }
 
-impl Columns {
+impl<A: Alloc + Copy> Columns<A> {
     /// Has `out` be the column `to`, or what all else goes to.
-    fn go(self: &mut Self, out: &mut ByteBuffer, to: Option<usize>) {
+    fn go(self: &mut Self, out: &mut ByteBuffer<A>, to: Option<usize>) {
         let was = replace(&mut self.at, to)
         if was == to {
             return
         }
-        let none = ByteBuffer.new(self.heap)
+        let none = ByteBuffer.new(self.alloc)
         let next = replace(self.slot(to), none.move())
         *self.slot(was) = replace(out, next.move())
     }
 
     /// A struct starts, which is a row where it is an item of the list.
-    fn start_struct(self: &mut Self, out: &ByteBuffer) {
+    fn start_struct(self: &mut Self, out: &ByteBuffer<A>) {
         if replace(&mut self.is_item, false) {
             if self.list is None {
                 self.list = Some(
@@ -113,7 +114,7 @@ impl Columns {
     }
 
     /// The value of a field follows, which goes to its column where the struct is a row.
-    fn start_field(self: &mut Self, out: &mut ByteBuffer) {
+    fn start_field(self: &mut Self, out: &mut ByteBuffer<A>) {
         let list = self.list.as_mut() else { return }
         let nth = list.next else { return }
         if self.depth != list.depth + 1 {
@@ -122,12 +123,12 @@ impl Columns {
         list.next = Some(nth + 1)
         list.count = max(list.count, nth + 1)
         if nth == self.parts.len() {
-            self.parts.push(ByteBuffer.new(self.heap))
+            self.parts.push(ByteBuffer.new(self.alloc))
         }
         self.go(out, Some(nth))
     }
 
-    fn end_struct(self: &mut Self, out: &mut ByteBuffer) {
+    fn end_struct(self: &mut Self, out: &mut ByteBuffer<A>) {
         self.depth -= 1
         self.is_item = false
         if self.list.as_mut() is Some(list) && list.depth == self.depth {
@@ -137,13 +138,13 @@ impl Columns {
     }
 
     /// Puts the columns of the list where they go, before what its items that are no structs have written.
-    fn end_list(self: &mut Self, out: &mut ByteBuffer) {
+    fn end_list(self: &mut Self, out: &mut ByteBuffer<A>) {
         let list = self.list.as_ref() else { return }
         if list.depth != self.depth {
             return
         }
         let (start:, count:) = (start: list.start, count: list.count)
-        let others = Vec.from_slice(self.heap, &out.as_slice()[start..])
+        let others = Vec.from_slice(self.alloc, &out.as_slice()[start..])
         out.truncate(start)
         out.number(u64.from(count))
         for part in &self.parts[..count] {
@@ -157,7 +158,7 @@ impl Columns {
         self.list = None
     }
 
-    fn slot(self: &mut Self, at: Option<usize>) -> &mut ByteBuffer {
+    fn slot(self: &mut Self, at: Option<usize>) -> &mut ByteBuffer<A> {
         match at {
             Some(at) => &mut self.parts[at],
             None => &mut self.main,
@@ -165,7 +166,7 @@ impl Columns {
     }
 }
 
-impl Sink for ByteSink {
+impl<A: Alloc + Copy> Sink for ByteSink<A> {
     fn boolean(self: &mut Self, value: bool) {
         self.out.push(if value { 1 } else { 0 })
     }

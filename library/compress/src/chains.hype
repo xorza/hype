@@ -1,27 +1,28 @@
 //! Where bytes stood before.
 
+use core.alloc.Alloc
 use core.cmp.min
 
 /// The places that have the same hash, the last one first, as far back as a window. A place is its low 32 bits.
-pub struct Chains {
+pub struct Chains<A: Alloc = Heap> {
     /// The last place of each hash.
-    heads: Vec<u32>,
+    heads: Vec<u32, A>,
     pub head_bits: u32,
     /// The place before each with its hash, by as many of its low bits as the window has.
-    before: Vec<u32>,
+    before: Vec<u32, A>,
     /// Up to where the places are known.
     pub known: usize,
 }
 
-impl Chains {
+impl<A: Alloc + Copy> Chains<A> {
     /// For `len` bytes, by up to so many bits of a hash and of a window. It takes no more memory than has something in it.
-    pub fn new(heap: Heap, len: usize, head_bits_max: u32, window_bits: u32) -> Chains {
+    pub fn new(alloc: A, len: usize, head_bits_max: u32, window_bits: u32) -> Chains<A> {
         let bits = bits_of(len)
         let head_bits = min(bits, head_bits_max)
         Chains(
-            heads: Vec.filled(heap, 1 << usize.from(head_bits), 0),
+            heads: Vec.filled(alloc, 1 << usize.from(head_bits), 0),
             head_bits:,
-            before: Vec.filled(heap, 1 << usize.from(min(bits, window_bits)), 0),
+            before: Vec.filled(alloc, 1 << usize.from(min(bits, window_bits)), 0),
             known: 0,
         )
     }

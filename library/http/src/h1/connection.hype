@@ -1,6 +1,7 @@
 //! A connection of HTTP/1.1, of whichever end.
 
 use answer_head.AnswerHead
+use core.alloc.Alloc
 use core.mem.replace
 use core.sync.Atomic
 use end.End
@@ -348,8 +349,8 @@ impl Connection {
         self.transport.peer()
     }
 
-    pub fn peer_certificates(self: &Self, heap: Heap) -> Vec<Vec<u8>> {
-        self.transport.peer_certificates(heap)
+    pub fn peer_certificates<A: Alloc + Copy>(self: &Self, alloc: A) -> Vec<Vec<u8, A>, A> {
+        self.transport.peer_certificates(alloc)
     }
 
     pub fn close{Net}(self: Self) {

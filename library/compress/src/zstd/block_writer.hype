@@ -1,6 +1,7 @@
 //! A [block](https://www.rfc-editor.org/rfc/rfc8878#section-3.1.1.2), written the shortest of the ways that there are.
 
 use bit_writer.BitWriter
+use core.alloc.Alloc
 use core.cmp.min
 use zstd.block.{LEN_MEANINGS, RUN_MEANINGS, USUAL_DISTANCES, USUAL_LENS, USUAL_RUNS}
 use zstd.literal_codes.LiteralCodes
@@ -9,29 +10,29 @@ use zstd.states.{Shares, State}
 use zstd.steps.Steps
 
 /// What a block is written by, and what the next one of the frame may take of it.
-pub struct BlockWriter {
-    writer: BitWriter,
+pub struct BlockWriter<A: Alloc = Heap> {
+    writer: BitWriter<A>,
     /// The codes that the reader has, where it has some, are those of `now`, and this block makes the other ones.
-    codes: Array<Box<LiteralCodes>, 2>,
+    codes: Array<Box<LiteralCodes<A>, A>, 2>,
     now: usize,
     has_codes: bool,
-    runs: Coder,
-    distances: Coder,
-    lens: Coder,
+    runs: Coder<A>,
+    distances: Coder<A>,
+    lens: Coder<A>,
     /// Shares as they are written.
-    shares: BitWriter,
+    shares: BitWriter<A>,
 }
 
 /// What packs one of the three numbers of a step.
-struct Coder {
+struct Coder<A: Alloc = Heap> {
     log_max: u32,
     usual: &Shares,
     /// Those that the reader has, where it has some, are those of `now`, and this block has those of `used`.
-    codes: Array<Box<StateCodes>, 2>,
+    codes: Array<Box<StateCodes, A>, 2>,
     now: usize,
     used: usize,
     has_codes: bool,
-    symbols: Vec<u8>,
+    symbols: Vec<u8, A>,
     counts: Array<u32, 53>,
 }
 
@@ -72,16 +73,16 @@ fn symbol_of_len(len: u32) -> u8 {
     if past < 128 { LEN_SYMBOLS[usize.from(past)] } else { u8.wrapping_from(log_of(past) + 36) }
 }
 
-impl Coder {
-    fn new(heap: Heap, log_max: u32, usual: &Shares) -> Coder {
+impl<A: Alloc + Copy> Coder<A> {
+    fn new(alloc: A, log_max: u32, usual: &Shares) -> Coder<A> {
         Coder(
             log_max:,
             usual:,
-            codes: [Box.new(heap, StateCodes.new()), Box.new(heap, StateCodes.new())],
+            codes: [Box.new(alloc, StateCodes.new()), Box.new(alloc, StateCodes.new())],
             now: 0,
             used: 0,
             has_codes: false,
-            symbols: Vec.new(heap),
+            symbols: Vec.new(alloc),
             counts: Array.filled(0),
         )
     }
@@ -97,7 +98,7 @@ impl Coder {
     }
 
     /// Has the codes `used` be those that take the fewest bits, writes what the reader makes it of, and gives its two bits.
-    fn choose(self: &mut Self, writer: &mut BitWriter, scratch: &mut BitWriter) -> u64 {
+    fn choose(self: &mut Self, writer: &mut BitWriter<A>, scratch: &mut BitWriter<A>) -> u64 {
         let as_before = if self.has_codes {
             cost_of(&self.counts, &self.codes[self.now].shares)
         } else {
@@ -150,26 +151,29 @@ impl Coder {
     }
 }
 
-impl BlockWriter {
-    pub fn new(heap: Heap) -> BlockWriter {
+impl<A: Alloc + Copy> BlockWriter<A> {
+    pub fn new(alloc: A) -> BlockWriter<A> {
         BlockWriter(
-            writer: BitWriter.new(heap),
-            codes: [Box.new(heap, LiteralCodes.new(heap)), Box.new(heap, LiteralCodes.new(heap))],
+            writer: BitWriter.new(alloc),
+            codes: [
+                Box.new(alloc, LiteralCodes.new(alloc)),
+                Box.new(alloc, LiteralCodes.new(alloc)),
+            ],
             now: 0,
             has_codes: false,
-            runs: Coder.new(heap, 9, &USUAL_RUNS),
-            distances: Coder.new(heap, 8, &USUAL_DISTANCES),
-            lens: Coder.new(heap, 9, &USUAL_LENS),
-            shares: BitWriter.new(heap),
+            runs: Coder.new(alloc, 9, &USUAL_RUNS),
+            distances: Coder.new(alloc, 8, &USUAL_DISTANCES),
+            lens: Coder.new(alloc, 9, &USUAL_LENS),
+            shares: BitWriter.new(alloc),
         )
     }
 
     /// Writes a block of these bytes behind `into`, which are what the steps say. They are cleared.
     pub fn write(
         self: &mut Self,
-        into: &mut Vec<u8>,
+        into: &mut Vec<u8, A>,
         bytes: &[u8],
-        steps: &mut Steps,
+        steps: &mut Steps<A>,
         is_last: bool,
     ) {
         self.writer.cut(0)
@@ -293,7 +297,7 @@ impl BlockWriter {
         }
     }
 
-    fn put_steps(self: &mut Self, steps: &Steps) {
+    fn put_steps(self: &mut Self, steps: &Steps<A>) {
         self.runs.clear()
         self.distances.clear()
         self.lens.clear()
@@ -389,7 +393,7 @@ fn low(number: u32, count: u32) -> u64 {
 }
 
 /// The three bytes before a block.
-pub fn put_head(into: &mut Vec<u8>, kind: usize, len: usize, is_last: bool) {
+pub fn put_head<A: Alloc>(into: &mut Vec<u8, A>, kind: usize, len: usize, is_last: bool) {
     let head = len << 3 | kind << 1 | if is_last { 1 } else { 0 }
     into.push_all(
         &[u8.wrapping_from(head), u8.wrapping_from(head >> 8), u8.wrapping_from(head >> 16)],

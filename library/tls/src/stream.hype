@@ -4,6 +4,7 @@ use client.common.Sessions
 use client_config.ClientConfig
 use common_state.{DEFAULT_BUFFER_LIMIT, HandshakeKind}
 use conn.{Connection, ConnectionCore}
+use core.alloc.Alloc
 use core.cmp.min
 use core.mem.replace
 use core.sync.Mutex
@@ -126,13 +127,13 @@ impl TlsStream {
 
     /// The certificates that the other end showed, each in DER and its own first: none where it showed none, as a client may.
     /// Those of a session that went on are what was shown as it began.
-    export fn peer_certificates(self: &Self, heap: Heap) -> Vec<Vec<u8>> {
-        self.core.lock(|core| core.common_state.peer_certificates(heap))
+    export fn peer_certificates<A: Alloc + Copy>(self: &Self, alloc: A) -> Vec<Vec<u8, A>, A> {
+        self.core.lock(|core| core.common_state.peer_certificates(alloc))
     }
 
     /// The protocol that both ends agreed to speak, of those that this one offered.
-    export fn protocol(self: &Self, heap: Heap) -> Option<String> {
-        self.core.lock(|core| { core.common_state.protocol().map(|name| String.from(heap, name)) })
+    export fn protocol<A: Alloc + Copy>(self: &Self, alloc: A) -> Option<String<A>> {
+        self.core.lock(|core| { core.common_state.protocol().map(|name| String.from(alloc, name)) })
     }
 
     /// Fills `into` from its start with what has come, once something has, and gives how many bytes that is: 0 once the other

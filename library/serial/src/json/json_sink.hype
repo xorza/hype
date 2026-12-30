@@ -1,5 +1,6 @@
 //! Values that are written as JSON.
 
+use core.alloc.Alloc
 use json.NotFinite
 use json.value.Json
 use layout.Layout
@@ -9,20 +10,20 @@ use sink.{Sink, VariantHead}
 
 comptime STYLE: Style = Style(step: 2, space: "", has_last_comma: false)
 
-pub struct JsonSink {
-    heap: Heap,
-    page: Page,
+pub struct JsonSink<A: Alloc = Heap> {
+    alloc: A,
+    page: Page<A>,
     /// Whether what is written next is the name of a member.
     is_key: bool,
     is_finite: bool,
 }
 
-impl JsonSink {
-    pub fn new(heap: Heap, layout: Layout) -> JsonSink {
-        JsonSink(heap:, page: Page.new(heap, layout, STYLE), is_key: false, is_finite: true)
+impl<A: Alloc + Copy> JsonSink<A> {
+    pub fn new(alloc: A, layout: Layout) -> JsonSink<A> {
+        JsonSink(alloc:, page: Page.new(alloc, layout, STYLE), is_key: false, is_finite: true)
     }
 
-    pub fn finish(self: Self) -> Result<String, NotFinite> {
+    pub fn finish(self: Self) -> Result<String<A>, NotFinite> {
         if !self.is_finite {
             fail NotFinite()
         }
@@ -69,7 +70,7 @@ impl JsonSink {
     }
 }
 
-impl Sink for JsonSink {
+impl<A: Alloc + Copy> Sink for JsonSink<A> {
     fn has_text_keys() -> bool {
         true
     }
@@ -101,7 +102,7 @@ impl Sink for JsonSink {
     }
 
     fn character(self: &mut Self, value: char) {
-        let text = String.from(self.heap, value)
+        let text = String.from(self.alloc, value)
         self.quoted(&text)
     }
 
@@ -120,7 +121,7 @@ impl Sink for JsonSink {
     fn some(self: &mut Self) { }
 
     fn list(self: &mut Self, _len: usize) {
-        self.page.open_list(self.heap)
+        self.page.open_list(self.alloc)
     }
 
     fn item(self: &mut Self) {

@@ -18,6 +18,7 @@
 //! A name that the type has not is an error, a struct's own among them, as a person wrote it. A field that is left out is its
 //! default, and `None` where it is an `Option`.
 
+use core.alloc.Alloc
 use decode.Decode
 use encode.Encode
 use hon.hon_sink.HonSink
@@ -25,8 +26,8 @@ use hon.hon_source.HonSource
 use layout.Layout
 use read_error.ReadError
 
-export fn write<T: Encode>(heap: Heap, value: &T, layout: Layout) -> String {
-    mut to = HonSink.new(heap, layout)
+export fn write<T: Encode, A: Alloc + Copy>(alloc: A, value: &T, layout: Layout) -> String<A> {
+    mut to = HonSink.new(alloc, layout)
     value.encode(&mut to)
     to.move().finish()
 }

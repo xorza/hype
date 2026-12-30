@@ -1,5 +1,6 @@
 //! How what is unpacked is given, whole or piece by piece, whatever it is packed by.
 
+use core.alloc.Alloc
 use core.cmp.{max, min}
 use place.Place
 use step.Step
@@ -36,9 +37,9 @@ pub enum Stop {
 /// Where it is becomes known as the call ends.
 pub comptime MALFORMED: UnpackError = .Malformed(0)
 
-pub struct Unpacking<S> {
+pub struct Unpacking<S, A: Alloc = Heap> {
     stages: S,
-    room: Vec<u8>,
+    room: Vec<u8, A>,
     place: Place,
     /// How many bytes were read before this call.
     read: u64,
@@ -62,11 +63,11 @@ comptime LIKELY_GROWTH_MAX = 32_usize
 
 comptime LARGEST: usize = !0_usize
 
-impl<S: Stages> Unpacking<S> {
-    pub fn new(heap: Heap, stages: S) -> Unpacking<S> {
+impl<S: Stages, A: Alloc + Copy> Unpacking<S, A> {
+    pub fn new(alloc: A, stages: S) -> Unpacking<S, A> {
         Unpacking(
             stages: stages.move(),
-            room: Vec.new(heap),
+            room: Vec.new(alloc),
             place: Place(at: 0, begin: 0, past: 0, given: 0, window: 0),
             read: 0,
             state: .Reading,
@@ -99,7 +100,7 @@ impl<S: Stages> Unpacking<S> {
         bytes: &[u8],
         len_guessed: usize,
         bytes_max: usize,
-    ) -> Result<Vec<u8>, UnpackError> {
+    ) -> Result<Vec<u8, A>, UnpackError> {
         mut it = self.move()
         mut read = 0_usize
         mut guessed = min(len_guessed, bytes_max)

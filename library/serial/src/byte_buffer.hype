@@ -1,5 +1,6 @@
 //! Bytes that are written one value after another.
 
+use core.alloc.Alloc
 use core.cmp.max
 use core.float.{f32_bits, f64_bits}
 use core.simd.Simd
@@ -11,24 +12,24 @@ comptime WIDTH: usize = 16
 comptime LANES: usize = 8
 
 /// A list of bytes whose room is there before what fills it, so a number is a store and no call.
-pub struct ByteBuffer {
+pub struct ByteBuffer<A: Alloc = Heap> {
     /// Those that are written, and room after them.
-    bytes: Vec<u8>,
+    bytes: Vec<u8, A>,
     len: usize,
 }
 
-impl ByteBuffer {
-    pub fn new(heap: Heap) -> ByteBuffer {
-        ByteBuffer.after(Vec.new(heap))
+impl<A: Alloc + Copy> ByteBuffer<A> {
+    pub fn new(alloc: A) -> ByteBuffer<A> {
+        ByteBuffer.after(Vec.new(alloc))
     }
 
     /// Writes after what is in `bytes`, in the room that has.
-    pub fn after(bytes: Vec<u8>) -> ByteBuffer {
+    pub fn after(bytes: Vec<u8, A>) -> ByteBuffer<A> {
         let len = bytes.len()
         ByteBuffer(bytes: bytes.move(), len:)
     }
 
-    pub fn finish(self: Self) -> Vec<u8> {
+    pub fn finish(self: Self) -> Vec<u8, A> {
         let ByteBuffer(bytes: all, len:) = self.move()
         mut bytes = all.move()
         bytes.truncate(len)

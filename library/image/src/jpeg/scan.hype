@@ -1,13 +1,14 @@
 //! What the bits of a scan say of its blocks.
 
+use core.alloc.Alloc
 use jpeg.bits.Bits
 use jpeg.codes.Codes
 use jpeg.frame.{Component, Frame}
 use jpeg.transform.{put_block, put_flat}
 
 /// What stands before the bits, by B.2.3 of the standard.
-pub struct Scan {
-    pub parts: Vec<ScanPart>,
+pub struct Scan<A: Alloc = Heap> {
+    pub parts: Vec<ScanPart, A>,
     /// The first and the last frequency that it has, in the order that they are coded.
     pub first: usize,
     pub last: usize,
@@ -47,9 +48,9 @@ struct State {
 }
 
 /// Reads the scan whose bits start at `at`, and gives where the next marker is. None where it is malformed.
-pub fn read_scan(
-    frame: &mut Frame,
-    scan: &Scan,
+pub fn read_scan<A: Alloc + Copy>(
+    frame: &mut Frame<A>,
+    scan: &Scan<A>,
     tables: &Tables,
     bytes: &[u8],
     at: usize,
@@ -105,10 +106,10 @@ pub fn read_scan(
 
 impl State {
     /// Reads the block at a place of its component. None where it is malformed.
-    fn block(
+    fn block<A: Alloc + Copy>(
         self: &mut Self,
-        component: &mut Component,
-        scan: &Scan,
+        component: &mut Component<A>,
+        scan: &Scan<A>,
         part: ScanPart,
         tables: &Tables,
         x: usize,
@@ -194,7 +195,12 @@ impl State {
         if at > 63 { None } else { Some(at) }
     }
 
-    fn others(self: &mut Self, block: &mut [i16], scan: &Scan, codes: &Codes) -> Option<()> {
+    fn others<A: Alloc + Copy>(
+        self: &mut Self,
+        block: &mut [i16],
+        scan: &Scan<A>,
+        codes: &Codes,
+    ) -> Option<()> {
         if self.empty > 0 {
             self.empty -= 1
             return Some(())
@@ -240,7 +246,12 @@ impl State {
     }
 
     /// One bit more of each frequency that is known, and those that are 1 or -1 by it.
-    fn finer(self: &mut Self, block: &mut [i16], scan: &Scan, codes: &Codes) -> Option<()> {
+    fn finer<A: Alloc + Copy>(
+        self: &mut Self,
+        block: &mut [i16],
+        scan: &Scan<A>,
+        codes: &Codes,
+    ) -> Option<()> {
         let bit = 1_i16 << i16.from(scan.after)
         mut at = scan.first
         if self.empty == 0 {
@@ -293,7 +304,7 @@ impl State {
 }
 
 /// Makes the samples of a progressive picture, once all of its scans are read, and lets go of what they are made of. None where a component had none.
-pub fn finish(heap: Heap, frame: &mut Frame) -> Option<()> {
+pub fn finish<A: Alloc + Copy>(alloc: A, frame: &mut Frame<A>) -> Option<()> {
     for part in &mut frame.parts {
         let steps = part.steps.as_ref()?
         let stride = part.blocks_across * 8
@@ -310,7 +321,7 @@ pub fn finish(heap: Heap, frame: &mut Frame) -> Option<()> {
                 )
             }
         }
-        part.known = Vec.new(heap)
+        part.known = Vec.new(alloc)
     }
     Some(())
 }

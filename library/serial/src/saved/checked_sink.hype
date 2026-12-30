@@ -1,5 +1,6 @@
 //! Values that are written as bytes, each held to the shape that its type tells.
 
+use core.alloc.Alloc
 use core.mem.replace
 use form.Form
 use lists.Lists
@@ -10,13 +11,13 @@ use sink.{Sink, VariantHead}
 
 /// Writes the bytes that `packed` does. A type that writes itself otherwise than its `shape` says, or fewer parts than it says it has, is a
 /// panic, as nobody could read it.
-pub struct CheckedSink {
-    bytes: ByteSink,
+pub struct CheckedSink<A: Alloc = Heap> {
+    bytes: ByteSink<A>,
     schema: Schema,
     /// The type of the value that has to come now, and `None` where a part or an end does.
     due: Option<usize>,
     /// What is open, the outermost first.
-    open: Vec<Open>,
+    open: Vec<Open, A>,
 }
 
 @derive(Copy)
@@ -28,22 +29,22 @@ struct Open {
     count: usize,
 }
 
-impl CheckedSink {
+impl<A: Alloc + Copy> CheckedSink<A> {
     /// Writes after what is in `out`, `stated` first, which is `schema` as bytes.
     pub fn new(
-        heap: Heap,
-        out: Vec<u8>,
+        alloc: A,
+        out: Vec<u8, A>,
         lists: Lists,
         schema: Schema,
         stated: &[u8],
-    ) -> CheckedSink from schema {
-        mut bytes = ByteSink.new(heap, out.move(), lists)
+    ) -> CheckedSink<A> from schema {
+        mut bytes = ByteSink.new(alloc, out.move(), lists)
         bytes.unsigned(u64.from(stated.len()))
         bytes.bytes(stated)
-        CheckedSink(bytes: bytes.move(), schema:, due: Some(schema.root), open: Vec.new(heap))
+        CheckedSink(bytes: bytes.move(), schema:, due: Some(schema.root), open: Vec.new(alloc))
     }
 
-    pub fn finish(self: Self) -> Vec<u8> {
+    pub fn finish(self: Self) -> Vec<u8, A> {
         self.hold_written()
         if !self.open.is_empty() {
             panic("a type starts a value that it does not end")
@@ -120,7 +121,7 @@ impl CheckedSink {
     }
 }
 
-impl Sink for CheckedSink {
+impl<A: Alloc + Copy> Sink for CheckedSink<A> {
     fn boolean(self: &mut Self, value: bool) {
         self.plain(.Bool)
         self.bytes.boolean(value)

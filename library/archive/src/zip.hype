@@ -2,29 +2,30 @@ use archive_error.ArchiveError
 use compress.crc32.Crc32
 use compress.deflate.Format
 use compress.zstd
+use core.alloc.Alloc
 use entry.{Entry, EntryKind, text_of, without_end}
 use zip.end.End
 use zip.listed.{LINK_MAX, Listed}
 
 /// A zip in memory. Its directory is read as it is opened, and each file as it is asked for.
-export struct Zip {
+export struct Zip<A: Alloc = Heap> {
     bytes: &[u8],
-    entries: Vec<Entry>,
+    entries: Vec<Entry<A>, A>,
     /// Of each entry, what is said of it and where its bytes begin.
-    files: Vec<(listed: Listed, data: usize)>,
+    files: Vec<(listed: Listed, data: usize), A>,
     /// Where each name is among them.
-    names: Map<String, usize>,
+    names: Map<String<A>, usize, A>,
 }
 
-impl Zip {
+impl<A: Alloc + Copy> Zip<A> {
     /// An error also where a program that reads it from the front would see other files than one that reads its directory, as far as that shows before a file
     /// is unpacked. One with more than `files_max` entries is `TooLarge`: each may be a link, whose text of up to 4 KiB is unpacked here.
-    export fn open(heap: Heap, bytes: &[u8], files_max: usize) -> Result<Zip, ArchiveError> {
+    export fn open(alloc: A, bytes: &[u8], files_max: usize) -> Result<Zip<A>, ArchiveError> {
         let end = End.find(bytes)?
         if end.count > u64.from(files_max) {
             fail .TooLarge
         }
-        mut files = Vec<(listed: Listed, data: usize)>.new(heap)
+        mut files = Vec<(listed: Listed, data: usize)>.new(alloc)
         mut at = end.from
         while at < end.to && u64.from(files.len()) < end.count {
             let listed = Listed.read(bytes, at, end.to)?
@@ -36,7 +37,7 @@ impl Zip {
         }
 
         // They stand one behind another, from the first byte to the directory, in whatever order it has.
-        mut order = Vec<usize>.new(heap)
+        mut order = Vec<usize>.new(alloc)
         for nth in 0..files.len() {
             order.push(nth)
         }
@@ -54,13 +55,13 @@ impl Zip {
             file.data = file.listed.data_at(bytes, to)?
         }
 
-        mut it = Zip(bytes:, entries: Vec.new(heap), files: files.move(), names: Map.new(heap))
+        mut it = Zip(bytes:, entries: Vec.new(alloc), files: files.move(), names: Map.new(alloc))
         for nth in 0..it.files.len() {
             let listed = it.files[nth].listed
             let from = u64.from(listed.from)
-            let text = text_of(heap, listed.name, from)?
+            let text = text_of(alloc, listed.name, from)?
             let name = if listed.kind is .Folder { without_end(&text) } else { &text }
-            if it.names.insert(String.from(heap, name), nth) is Some(_) {
+            if it.names.insert(String.from(alloc, name), nth) is Some(_) {
                 fail .Malformed(from)
             }
             let kind = match listed.kind {
@@ -70,13 +71,13 @@ impl Zip {
                     if listed.len > u64.from(LINK_MAX) {
                         fail .Malformed(from)
                     }
-                    let to = it.read(heap, nth, LINK_MAX)?
-                    EntryKind.Link(text_of(heap, &to, from)?)
+                    let to = it.read(alloc, nth, LINK_MAX)?
+                    EntryKind.Link(text_of(alloc, &to, from)?)
                 },
             }
             it.entries.push(
                 Entry(
-                    name: String.from(heap, name),
+                    name: String.from(alloc, name),
                     kind: kind.move(),
                     is_program: listed.is_program,
                     modified: listed.modified,
@@ -88,7 +89,7 @@ impl Zip {
     }
 
     /// In the order of its directory, and no name twice.
-    export fn entries(self: &Self) -> &[Entry] {
+    export fn entries(self: &Self) -> &[Entry<A>] {
         &self.entries
     }
 
@@ -100,10 +101,10 @@ impl Zip {
     /// What the entry `nth` holds, or where it leads if it is a link. An error where that is more than `bytes_max`: 1 KiB may give 1 MiB.
     export fn read(
         self: &Self,
-        heap: Heap,
+        alloc: A,
         nth: usize,
         bytes_max: usize,
-    ) -> Result<Vec<u8>, ArchiveError> {
+    ) -> Result<Vec<u8, A>, ArchiveError> {
         let (listed:, data:) = self.files[nth]
         if listed.len > u64.from(bytes_max) {
             fail .TooLarge
@@ -111,9 +112,9 @@ impl Zip {
         let len = usize.from(listed.len)
         let packed = &self.bytes[data..data + usize.from(listed.packed_len)]
         let unpacked = match listed.packing {
-            .Stored => Ok(Vec.from_slice(heap, packed)),
-            .Deflate => Format.Raw.unpack(heap, packed, len),
-            .Zstd => zstd.unpack(heap, packed, len),
+            .Stored => Ok(Vec.from_slice(alloc, packed)),
+            .Deflate => Format.Raw.unpack(alloc, packed, len),
+            .Zstd => zstd.unpack(alloc, packed, len),
         }
         let unpacked = unpacked.move() catch why {
             match why {

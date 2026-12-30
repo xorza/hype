@@ -97,8 +97,8 @@ so a walk goes into them.
 
 ## 1.9 The target
 
-Only what crosses from one part to another. The inside of a part is designed as its batch starts. A new function of batches 13 to 15 takes `A: Alloc`, by item 2 of
-`simplify.md`. `Fs.list` and `Fs.read_link` are operations of an effect, which have no type parameters, so they keep `Heap`.
+Only what crosses from one part to another. The inside of a part is designed as its batch starts. A new function of batches 13 to 15 takes `A: Alloc`, as the notes of the
+[library](../../library/AGENTS.md) have it. `Fs.list` and `Fs.read_link` are operations of an effect, which have no type parameters, so they keep `Heap`.
 
 ### `core`
 
@@ -256,7 +256,7 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 ## Batch 13: `core`
 
-From here on with batch 9 of `simplify.md`, after its item 2.
+From here on with batch 9 of `simplify.md`.
 
 - [ ] `from_le`, `from_be`, `put_le`, `put_be`; `utf8_error`; the ASCII classes of a `u8`, and `eq_ignoring_ascii_case` of bytes; `keep`, `remove_range` and `sort_by_key` of a list; `rsplit_once`; `reserve` of a map; `min` and `max` of a float by the rule
   of [`Simd`](../DESIGN.md); a list shown with a separator. Each takes the place of the code that the library writes for it now, but for the translated files.

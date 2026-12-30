@@ -1,5 +1,6 @@
 //! What a message carries.
 
+use core.alloc.Alloc
 use core.cmp.{max, min}
 use error.HttpError
 use headers.Headers
@@ -55,11 +56,11 @@ impl Body {
     }
 
     /// All that comes, `TooLong` where that is more than `length_max` bytes: at once where so much was announced.
-    export async fn read_all{Clock, Net, Random, Tasks}(
+    export async fn read_all<A: Alloc>{Clock, Net, Random, Tasks}(
         self: &Self,
-        heap: Heap,
+        alloc: A,
         length_max: usize,
-    ) -> Result<Vec<u8>, HttpError> {
+    ) -> Result<Vec<u8, A>, HttpError> {
         // What it is unpacked to nobody says.
         let left = if self.unpacking is None { self.way().left().await()? } else { None }
         let most = match left {
@@ -67,7 +68,7 @@ impl Body {
             Some(left) => usize.from(left),
             None => length_max,
         }
-        mut bytes = Vec<u8>.new(heap)
+        mut bytes = Vec<u8>.new(alloc.move())
         mut length = 0_usize
         loop {
             // One byte more than there may be, so that its end is seen.

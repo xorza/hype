@@ -1,6 +1,7 @@
 //! What a server is asked, and what it answers.
 
 use body.Body
+use core.alloc.Alloc
 use error.HttpError
 use headers.Headers
 use length.Length
@@ -73,8 +74,8 @@ impl Request {
 
     /// The certificates that the client showed, each in DER and its own first, where the server asks for them by `ask_certificate`
     /// of its settings of TLS.
-    export fn peer_certificates(self: &Self, heap: Heap) -> Vec<Vec<u8>> {
-        self.body.way().peer_certificates(heap)
+    export fn peer_certificates<A: Alloc + Copy>(self: &Self, alloc: A) -> Vec<Vec<u8, A>, A> {
+        self.body.way().peer_certificates(alloc)
     }
 
     /// Answers with the whole of a body, which may be empty, and is that of a `Get` where the request is a `Head`: it is

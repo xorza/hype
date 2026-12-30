@@ -1,5 +1,6 @@
 //! How a camera was held.
 
+use core.alloc.Alloc
 use core.cmp.min
 
 /// What brings a picture upright, as Exif's `Orientation` says it.
@@ -73,37 +74,37 @@ impl Turn {
     }
 
     /// The upright picture of one of this size, with so many numbers a pixel.
-    pub fn back<T: Copy>(
+    pub fn back<T: Copy, A: Alloc + Copy>(
         self: Self,
-        heap: Heap,
-        samples: Vec<T>,
+        alloc: A,
+        samples: Vec<T, A>,
         width: u32,
         height: u32,
         count: usize,
-    ) -> Vec<T> {
+    ) -> Vec<T, A> {
         if self == UPRIGHT {
             return samples.move()
         }
         let samples = samples.as_slice()
         match count {
-            1 => self.turned<1, T>(heap, samples, width, height),
-            2 => self.turned<2, T>(heap, samples, width, height),
-            3 => self.turned<3, T>(heap, samples, width, height),
+            1 => self.turned<1, T>(alloc, samples, width, height),
+            2 => self.turned<2, T>(alloc, samples, width, height),
+            3 => self.turned<3, T>(alloc, samples, width, height),
             _ => {
                 assert(count == 4)
-                self.turned<4, T>(heap, samples, width, height)
+                self.turned<4, T>(alloc, samples, width, height)
             },
         }
     }
 
     /// The same of `COUNT` numbers a pixel, block by block: where the rows are columns, one row takes a pixel of every row there is, more than a cache keeps.
-    fn turned<COUNT: usize, T: Copy>(
+    fn turned<COUNT: usize, T: Copy, A: Alloc + Copy>(
         self: Self,
-        heap: Heap,
+        alloc: A,
         samples: &[T],
         width: u32,
         height: u32,
-    ) -> Vec<T> {
+    ) -> Vec<T, A> {
         let (width: across, height: down) = self.size_of(width, height)
         let across = usize.from(across)
         let down = usize.from(down)
@@ -119,7 +120,7 @@ impl Turn {
         } else {
             (behind: of_x, below: of_y)
         }
-        mut upright = Vec.filled(heap, samples.len(), samples[0])
+        mut upright = Vec.filled(alloc, samples.len(), samples[0])
         let into = upright.as_mut_slice()
         for top in 0..(down + SIDE - 1) / SIDE {
             for left in 0..(across + SIDE - 1) / SIDE {

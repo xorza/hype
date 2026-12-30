@@ -25,6 +25,7 @@
 //! - 17, a struct or the fields of a variant: how many there are, and of each the text of its name and its type. 18, an enum, in the same way: the
 //!   names of its variants, and the type of the fields of each.
 
+use core.alloc.Alloc
 use core.mem.replace
 use decode
 use decode.Decode
@@ -43,14 +44,19 @@ use source.Source
 /// What a file starts with: what it is, and its version.
 comptime HEAD: Array<u8, 5> = [0x93, 0x48, 0x53, 0x56, 1]
 
-export fn write<T: Encode>(heap: Heap, value: &T, lists: Lists) -> Vec<u8> {
-    mut out = Vec<u8>.new(heap)
-    write_to(heap, value, lists, &mut out)
+export fn write<T: Encode, A: Alloc + Copy>(alloc: A, value: &T, lists: Lists) -> Vec<u8, A> {
+    mut out = Vec<u8>.new(alloc)
+    write_to(alloc, value, lists, &mut out)
     out.move()
 }
 
 /// Writes after what is in `out`, whose room is kept from one value to the next.
-export fn write_to<T: Encode>(heap: Heap, value: &T, lists: Lists, out: &mut Vec<u8>) {
+export fn write_to<T: Encode, A: Alloc + Copy>(
+    alloc: A,
+    value: &T,
+    lists: Lists,
+    out: &mut Vec<u8, A>,
+) {
     comptime SIZES = fn(heap: Heap) -> Sizes { Sizes.of(heap, |to| encode.shape_of<T, Heap>(to)) }
     comptime NODES: usize = SIZES.nodes
     comptime MEMBERS: usize = SIZES.members
@@ -64,8 +70,8 @@ export fn write_to<T: Encode>(heap: Heap, value: &T, lists: Lists, out: &mut Vec
         .ByRows => 0,
         .ByColumns => 1,
     })
-    let written = replace(out, Vec.new(heap))
-    mut to = CheckedSink.new(heap, written.move(), lists, stated.schema(), stated.as_slice())
+    let written = replace(out, Vec.new(alloc))
+    mut to = CheckedSink.new(alloc, written.move(), lists, stated.schema(), stated.as_slice())
     value.encode(&mut to)
     *out = to.move().finish()
 }

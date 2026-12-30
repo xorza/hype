@@ -1,6 +1,7 @@
 //! A network in memory, which every address and every path is of: what one socket sends to another is on its way until
 //! `post` has asked chance when it comes. Nothing here waits, which is for `WorldNet` to do.
 
+use core.alloc.Alloc
 use core.cmp.{max, min}
 use core.deque.Deque
 use core.marker.Send
@@ -39,52 +40,52 @@ comptime ONE_IN = 16_u32
 /// [RFC 6335](https://www.rfc-editor.org/rfc/rfc6335#section-6).
 comptime FREE_PORT_MIN = 49152_u16
 
-pub struct Network {
-    heap: Heap,
+pub struct Network<A: Alloc = Heap> {
+    alloc: A,
     weather: Weather,
     /// What it may still do in this run.
     cuts: u32,
     losses: u32,
     /// The number of a socket is its place here.
-    sockets: Vec<Option<Box<Socket>>>,
-    names: Vec<Name>,
+    sockets: Vec<Option<Box<Socket<A>, A>>, A>,
+    names: Vec<Name<A>, A>,
     /// The addresses that answer late, or never.
-    late: Vec<Late>,
+    late: Vec<Late, A>,
     /// What those who take a connection next are given in its place, one each.
-    accept_errors: Deque<NetError>,
+    accept_errors: Deque<NetError, A>,
     port: u16,
     /// The one that runs the tasks of this run.
     worker: *mut Worker,
     /// What was sent since the last `post`, in that order.
-    sent: Vec<Sent>,
+    sent: Vec<Sent<A>, A>,
 }
 
 // Its pointers lead to what lies in it, and to the worker of a `run`, which nothing outside of that asks for.
-unsafe impl Send for Network { }
+unsafe impl<A: Alloc + Send> Send for Network<A> { }
 
 struct Late { ip: Ip, after_ns: i64 }
 
-struct Name { name: String, ips: Addresses }
+struct Name<A: Alloc = Heap> { name: String<A>, ips: Addresses }
 
-struct Socket {
+struct Socket<A: Alloc = Heap> {
     /// What tasks wait at for it.
     source: Source,
-    kind: Kind,
+    kind: Kind<A>,
 }
 
-enum Kind {
+enum Kind<A: Alloc = Heap> {
     /// It takes connections, those that wait first.
-    Listener(place: Place, waiting: Deque<Accepted>),
+    Listener(place: Place<A>, waiting: Deque<Accepted, A>),
     /// One end of a connection, from when it is made for whoever asks for it: `at_ns` is when it is to be there.
-    Asked(to: Place, at_ns: i64),
-    Stream(stream: Stream),
-    Messages(address: Address, inbox: Vec<Message>),
+    Asked(to: Place<A>, at_ns: i64),
+    Stream(stream: Stream<A>),
+    Messages(address: Address, inbox: Vec<Message<A>, A>),
 }
 
 /// Where one listens, or is connected to.
-enum Place { Port(address: Address), Path(path: String) }
+enum Place<A: Alloc = Heap> { Port(address: Address), Path(path: String<A>) }
 
-struct Stream {
+struct Stream<A: Alloc = Heap> {
     /// The other end, until that is closed.
     peer: Option<usize>,
     is_of_path: bool,
@@ -93,8 +94,8 @@ struct Stream {
     is_cut: bool,
     /// The bytes on their way here and those that have come, and the pieces they are, of which each comes after the one
     /// before it. One is there from when it has a time.
-    unread: Deque<u8>,
-    pieces: Deque<Piece>,
+    unread: Deque<u8, A>,
+    pieces: Deque<Piece, A>,
     /// How many bytes were written since the other end is closed.
     lost_count: usize,
 }
@@ -114,13 +115,13 @@ enum Holds {
     Reset,
 }
 
-struct Message { at_ns: i64, from: Address, bytes: Vec<u8> }
+struct Message<A: Alloc = Heap> { at_ns: i64, from: Address, bytes: Vec<u8, A> }
 
-enum Sent {
+enum Sent<A: Alloc = Heap> {
     /// The connection that a socket asked for.
     Asked(socket: usize),
     Piece(to: usize, holds: Holds),
-    Message(to: usize, message: Message),
+    Message(to: usize, message: Message<A>),
 }
 
 /// What became of asking a socket.
@@ -130,21 +131,21 @@ pub enum Answer<T> {
     NotBefore(ns: i64),
 }
 
-impl Network {
-    pub fn new(heap: Heap, weather: Weather) -> Network {
+impl<A: Alloc + Copy> Network<A> {
+    pub fn new(alloc: A, weather: Weather) -> Network<A> {
         assert(weather.delay_max.ns >= 0)
         Network(
-            heap:,
+            alloc:,
             weather:,
             cuts: 0,
             losses: 0,
-            sockets: Vec.new(heap),
-            names: Vec.new(heap),
-            late: Vec.new(heap),
-            accept_errors: Deque.new(heap),
+            sockets: Vec.new(alloc),
+            names: Vec.new(alloc),
+            late: Vec.new(alloc),
+            accept_errors: Deque.new(alloc),
             port: FREE_PORT_MIN,
             worker: dangling(),
-            sent: Vec.new(heap),
+            sent: Vec.new(alloc),
         )
     }
 
@@ -168,7 +169,7 @@ impl Network {
                 return
             }
         }
-        self.names.push(Name(name: String.from(self.heap, plain), ips:))
+        self.names.push(Name(name: String.from(self.alloc, plain), ips:))
     }
 
     pub fn resolve(self: &Self, heap: Heap, name: &Str) -> Result<Vec<Ip>, NetError> {
@@ -192,23 +193,23 @@ impl Network {
         &mut self.socket(socket).source
     }
 
-    fn socket(self: &mut Self, nth: usize) -> &mut Socket {
+    fn socket(self: &mut Self, nth: usize) -> &mut Socket<A> {
         match &mut self.sockets[nth] {
             Some(socket) => &mut **socket,
             None => panic("a socket that is open has its place"),
         }
     }
 
-    fn stream(self: &mut Self, nth: usize) -> &mut Stream {
+    fn stream(self: &mut Self, nth: usize) -> &mut Stream<A> {
         match &mut self.socket(nth).kind {
             .Stream(stream) => stream,
             _ => panic("it is one end of a connection"),
         }
     }
 
-    fn open(self: &mut Self, kind: Kind) -> usize {
+    fn open(self: &mut Self, kind: Kind<A>) -> usize {
         let socket = Socket(source: Source.new(dangling(), 0), kind: kind.move())
-        let socket = Some(Box.new(self.heap, socket.move()))
+        let socket = Some(Box.new(self.alloc, socket.move()))
         for nth in 0..self.sockets.len() {
             if self.sockets[nth] is None {
                 self.sockets[nth] = socket.move()
@@ -221,13 +222,13 @@ impl Network {
 
     pub fn listen(self: &mut Self, at: Address) -> Result<Bound, NetError> {
         let address = self.free(at, false)?
-        let socket = self.open(.Listener(place: .Port(address), waiting: Deque.new(self.heap)))
+        let socket = self.open(.Listener(place: .Port(address), waiting: Deque.new(self.alloc)))
         Ok(Bound(socket:, address:))
     }
 
     pub fn bind(self: &mut Self, at: Address) -> Result<Bound, NetError> {
         let address = self.free(at, true)?
-        let socket = self.open(.Messages(address:, inbox: Vec.new(self.heap)))
+        let socket = self.open(.Messages(address:, inbox: Vec.new(self.alloc)))
         Ok(Bound(socket:, address:))
     }
 
@@ -235,11 +236,11 @@ impl Network {
         if RawAddress.at_path(path) is None {
             fail .BadPath
         }
-        let place = Place.Path(String.from(self.heap, path))
+        let place = Place.Path(String.from(self.alloc, path))
         if self.listener_of(&place) is Some(_) {
             fail .AddressInUse
         }
-        Ok(self.open(.Listener(place: place.move(), waiting: Deque.new(self.heap))))
+        Ok(self.open(.Listener(place: place.move(), waiting: Deque.new(self.alloc))))
     }
 
     /// The address with a port of its own where it names none, unless it is taken.
@@ -279,7 +280,7 @@ impl Network {
         false
     }
 
-    fn listener_of(self: &Self, to: &Place) -> Option<usize> {
+    fn listener_of(self: &Self, to: &Place<A>) -> Option<usize> {
         for nth in 0..self.sockets.len() {
             let is_it = match kind_of(&self.sockets[nth]) {
                 Some(.Listener(place:, ..)) => match (at: place, to:) {
@@ -334,10 +335,10 @@ impl Network {
         if RawAddress.at_path(path) is None {
             fail .BadPath
         }
-        Ok(self.ask(.Path(String.from(self.heap, path))))
+        Ok(self.ask(.Path(String.from(self.alloc, path))))
     }
 
-    fn ask(self: &mut Self, to: Place) -> usize {
+    fn ask(self: &mut Self, to: Place<A>) -> usize {
         let socket = self.open(.Asked(to: to.move(), at_ns: NEVER))
         self.sent.push(.Asked(socket))
         socket
@@ -345,13 +346,13 @@ impl Network {
 
     /// Whether the connection is there that a socket asked for, which it is an end of from then on.
     pub fn connected(self: &mut Self, near: usize, now: i64) -> Result<Answer<()>, NetError> {
-        let heap = self.heap
+        let alloc = self.alloc
         let (is_of_path:, from:, listener:) = match &self.socket(near).kind {
             .Asked(at_ns:, ..) if *at_ns > now => return Ok(.NotBefore(*at_ns)),
             .Asked(to:, ..) => {
                 let to = match to {
                     .Port(to) => Place.Port(*to),
-                    .Path(path) => .Path(String.from(heap, path.as_str())),
+                    .Path(path) => .Path(String.from(alloc, path.as_str())),
                 }
                 let listener = self.listener_of(&to) else { fail .Refused }
                 match to {
@@ -365,7 +366,7 @@ impl Network {
             },
             _ => panic("it asked for a connection"),
         }
-        let far = self.open(.Stream(Stream.new(heap, near, is_of_path)))
+        let far = self.open(.Stream(Stream.new(alloc, near, is_of_path)))
         match &mut self.socket(listener).kind {
             .Listener(waiting:, ..) if waiting.len() < usize.from(WAITING_MAX) =>
                 waiting.push_back(Accepted(socket: far, from:)),
@@ -374,7 +375,7 @@ impl Network {
                 fail .Refused
             },
         }
-        self.socket(near).kind = .Stream(Stream.new(heap, far, is_of_path))
+        self.socket(near).kind = .Stream(Stream.new(alloc, far, is_of_path))
         self.tell(listener)
         Ok(.Done(()))
     }
@@ -489,7 +490,7 @@ impl Network {
         let from = if own.ip.is_any() { Address(ip: to.ip, port: own.port) } else { own }
         for nth in 0..self.sockets.len() {
             if kind_of(&self.sockets[nth]) is Some(.Messages(address:, ..)) && takes(*address, to) {
-                let bytes = Vec.from_slice(self.heap, bytes)
+                let bytes = Vec.from_slice(self.alloc, bytes)
                 let message = Message(at_ns: NEVER, from:, bytes: bytes.move())
                 self.sent.push(.Message(to: nth, message: message.move()))
                 break
@@ -523,11 +524,11 @@ impl Network {
     }
 
     pub fn close(self: &mut Self, socket: usize) {
-        let heap = self.heap
+        let alloc = self.alloc
         match &mut self.socket(socket).kind {
             .Listener(waiting:, ..) => {
                 // Who asked for one of these has it, and nobody took it.
-                let waiting = replace(waiting, Deque.new(heap))
+                let waiting = replace(waiting, Deque.new(alloc))
                 for accepted in &waiting {
                     self.end_stream(accepted.socket, .Reset)
                 }
@@ -578,7 +579,7 @@ impl Network {
     /// Lets chance say when each that was sent comes, and what else becomes of it.
     pub fn post{Random}(self: &mut Self, now: i64) {
         // Nothing more is sent meanwhile.
-        mut sent = replace(&mut self.sent, Vec.new(self.heap))
+        mut sent = replace(&mut self.sent, Vec.new(self.alloc))
         for sent in sent.move() {
             let at_ns = now + self.delay()
             match sent.move() {
@@ -613,7 +614,7 @@ impl Network {
                         if chance == ONE_IN - 1 {
                             continue
                         }
-                        let bytes = Vec.from_slice(self.heap, &message.bytes)
+                        let bytes = Vec.from_slice(self.alloc, &message.bytes)
                         let again = now + self.delay()
                         self.deliver(
                             to,
@@ -632,7 +633,7 @@ impl Network {
         if max == least { max } else { least + i64.from(Random.below(u64.from(max - least) + 1)) }
     }
 
-    fn deliver(self: &mut Self, to: usize, message: Message) {
+    fn deliver(self: &mut Self, to: usize, message: Message<A>) {
         match &mut self.socket(to).kind {
             .Messages(inbox:, ..) => {
                 if inbox.len() == MESSAGES_MAX {
@@ -651,7 +652,7 @@ impl Network {
     }
 }
 
-fn kind_of(socket: &Option<Box<Socket>>) -> Option<&Kind> {
+fn kind_of<A: Alloc + Copy>(socket: &Option<Box<Socket<A>, A>>) -> Option<&Kind<A>> {
     match socket {
         Some(socket) => Some(&socket.kind),
         None => None,
@@ -663,15 +664,15 @@ fn takes(at: Address, to: Address) -> bool {
     at.port == to.port && (at.ip == to.ip || at.ip.is_any() && (at.ip is .V6(_) || to.ip is .V4(_)))
 }
 
-impl Stream {
-    fn new(heap: Heap, peer: usize, is_of_path: bool) -> Stream {
+impl<A: Alloc + Copy> Stream<A> {
+    fn new(alloc: A, peer: usize, is_of_path: bool) -> Stream<A> {
         Stream(
             peer: Some(peer),
             is_of_path:,
             is_finished: false,
             is_cut: false,
-            unread: Deque.new(heap),
-            pieces: Deque.new(heap),
+            unread: Deque.new(alloc),
+            pieces: Deque.new(alloc),
             lost_count: 0,
         )
     }

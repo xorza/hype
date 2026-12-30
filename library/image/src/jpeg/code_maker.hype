@@ -1,9 +1,11 @@
+use core.alloc.Alloc
+
 /// Codes that fit how often each symbol comes, by [K.2](https://www.w3.org/Graphics/JPEG/itu-t81.pdf) of the standard, as `cjpeg -optimize` makes them.
-pub struct MadeCodes {
+pub struct MadeCodes<A: Alloc = Heap> {
     /// How many there are of each length, from 1 on.
     pub counts: Array<u8, 16>,
     /// In the order of their codes.
-    pub symbols: Vec<u8>,
+    pub symbols: Vec<u8, A>,
     /// By the symbol, the code above 8 bits that say its length.
     pub words: Array<u32, 256>,
 }
@@ -13,9 +15,9 @@ comptime NOBODY = 256_usize
 /// As long as a code may be before it is made to fit: of 257 symbols each is beside all that are rarer.
 comptime LONGEST = 256_usize
 
-impl MadeCodes {
+impl<A: Alloc + Copy> MadeCodes<A> {
     /// By how often each of the 256 symbols comes.
-    pub fn new(heap: Heap, times: &Array<u64, 256>) -> MadeCodes {
+    pub fn new(alloc: A, times: &Array<u64, 256>) -> MadeCodes<A> {
         let lens = lens_of(times)
         mut counts = Array<usize, 257>.filled(0)
         for len in &lens {
@@ -33,7 +35,7 @@ impl MadeCodes {
 
         mut made = MadeCodes(
             counts: Array.filled(0),
-            symbols: Vec.new(heap),
+            symbols: Vec.new(alloc),
             words: Array.filled(0),
         )
         mut len = 1_u16

@@ -2,11 +2,12 @@
 
 use chains.Chains
 use copy.{four_at, same_len}
+use core.alloc.Alloc
 use core.cmp.min
 use deflate.HISTORY
 
 /// The places where each four bytes were.
-pub struct Matches { chains: Chains }
+pub struct Matches<A: Alloc = Heap> { chains: Chains<A> }
 
 /// Bytes ahead that stood before.
 @derive(Copy)
@@ -36,10 +37,10 @@ pub struct Search {
     pub len_enough: usize,
 }
 
-impl Matches {
+impl<A: Alloc + Copy> Matches<A> {
     /// For `len` bytes.
-    pub fn new(heap: Heap, len: usize) -> Matches {
-        Matches(chains: Chains.new(heap, len, HASH_BITS, HISTORY_BITS))
+    pub fn new(alloc: A, len: usize) -> Matches<A> {
+        Matches(chains: Chains.new(alloc, len, HASH_BITS, HISTORY_BITS))
     }
 
     /// Knows each place before `at`.

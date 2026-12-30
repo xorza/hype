@@ -8,6 +8,7 @@ use client.common.Sessions
 use client.hs.ClientHelloInput
 use client_config.ClientConfig
 use common_state.{CommonState, HandshakeKind}
+use core.alloc.Alloc
 use enums.{AlertDescription, ContentType, ProtocolVersion}
 use error.{Error, alert_of_message}
 use msgs.deframer.buffers.{BufferProgress, DeframerVecBuffer, MAX_HANDSHAKE_SIZE}
@@ -580,8 +581,8 @@ impl Connection {
 
     /// The certificates that the other side showed, each in DER and its own first: none where it showed none, as a client may.
     /// Those of a session that went on are what was shown as it began.
-    export fn peer_certificates(self: &Self, heap: Heap) -> Vec<Vec<u8>> {
-        self.core.common_state.peer_certificates(heap)
+    export fn peer_certificates<A: Alloc + Copy>(self: &Self, alloc: A) -> Vec<Vec<u8, A>, A> {
+        self.core.common_state.peer_certificates(alloc)
     }
 
     /// The protocol that both sides agreed to speak, of those that this one offered.

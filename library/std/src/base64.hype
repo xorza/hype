@@ -1,5 +1,6 @@
 //! Bytes in base 64, four letters for each three, by [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648). It is not for secrets: how long it takes may tell of them.
 
+use core.alloc.Alloc
 use core.cmp.min
 use text_error.TextError
 
@@ -83,15 +84,19 @@ impl Show for Base64 {
 
 /// The bytes that a text writes. Each value has one text alone, which `of` gives: any other is an error, as one broken into lines
 /// is, one with bits that no byte has, and one whose `=` are missing or not to be there.
-export fn read(heap: Heap, text: &Str, alphabet: Alphabet) -> Result<Vec<u8>, TextError> {
+export fn read<A: Alloc>(
+    alloc: A,
+    text: &Str,
+    alphabet: Alphabet,
+) -> Result<Vec<u8, A>, TextError> {
     let all = text.as_bytes()
-    let bytes = read_letters(heap, all, alphabet) else {
+    let bytes = read_letters(alloc.move(), all, alphabet) else {
         fail TextError(at: first_wrong(all, alphabet))
     }
     Ok(bytes.move())
 }
 
-fn read_letters(heap: Heap, all: &[u8], alphabet: Alphabet) -> Option<Vec<u8>> {
+fn read_letters<A: Alloc>(alloc: A, all: &[u8], alphabet: Alphabet) -> Option<Vec<u8, A>> {
     let letters = match alphabet {
         .Url => all,
         .Standard => if all.len() % 4 != 0 {
@@ -114,7 +119,7 @@ fn read_letters(heap: Heap, all: &[u8], alphabet: Alphabet) -> Option<Vec<u8>> {
     if left == 1 {
         return None
     }
-    mut bytes = Vec.filled(heap, letters.len() * 3 / 4, 0_u8)
+    mut bytes = Vec.filled(alloc.move(), letters.len() * 3 / 4, 0_u8)
     let into = bytes.as_mut_slice()
     for nth in 0..whole {
         let (a:, b:, c:, d:) = (

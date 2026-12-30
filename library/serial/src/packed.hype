@@ -18,6 +18,7 @@
 //! - By columns, the first struct that is an item of an outermost list has before it how many columns the list has, how long
 //!   each is, and the columns: the first field of each struct, then the second.
 
+use core.alloc.Alloc
 use core.mem.replace
 use decode.Decode
 use encode.Encode
@@ -26,15 +27,20 @@ use packed.byte_sink.ByteSink
 use packed.byte_source.ByteSource
 use read_error.ReadError
 
-export fn write<T: Encode>(heap: Heap, value: &T, lists: Lists) -> Vec<u8> {
-    mut out = Vec<u8>.new(heap)
-    write_to(heap, value, lists, &mut out)
+export fn write<T: Encode, A: Alloc + Copy>(alloc: A, value: &T, lists: Lists) -> Vec<u8, A> {
+    mut out = Vec<u8>.new(alloc)
+    write_to(alloc, value, lists, &mut out)
     out.move()
 }
 
-/// Writes after what is in `out`, whose room is kept from one value to the next. `heap` is for columns alone.
-export fn write_to<T: Encode>(heap: Heap, value: &T, lists: Lists, out: &mut Vec<u8>) {
-    mut to = ByteSink.new(heap, replace(out, Vec.new(heap)), lists)
+/// Writes after what is in `out`, whose room is kept from one value to the next. `alloc` is for columns alone.
+export fn write_to<T: Encode, A: Alloc + Copy>(
+    alloc: A,
+    value: &T,
+    lists: Lists,
+    out: &mut Vec<u8, A>,
+) {
+    mut to = ByteSink.new(alloc, replace(out, Vec.new(alloc)), lists)
     value.encode(&mut to)
     *out = to.move().finish()
 }

@@ -2,6 +2,7 @@
 
 use compress.deflate.Unpacker
 use compress.effort.Effort
+use core.alloc.Alloc
 use image.{Image, Samples}
 use image_error.ImageError
 use png.canvas.{Canvas, Sample}
@@ -11,13 +12,17 @@ use read_limits.ReadLimits
 
 /// The picture of a file. A palette is given as its colors, and fewer than 8 bits as 8. Where a file has an animation this is its still picture. One that Exif says was turned
 /// is turned back.
-export fn read(heap: Heap, bytes: &[u8], limits: &ReadLimits) -> Result<Image, ImageError> {
-    let parts = Parts.of(heap, bytes, limits)?
+export fn read<A: Alloc + Copy>(
+    alloc: A,
+    bytes: &[u8],
+    limits: &ReadLimits,
+) -> Result<Image<A>, ImageError> {
+    let parts = Parts.of(alloc, bytes, limits)?
     let header = parts.layout.header
     let samples = if header.depth == 16 {
-        Samples.Bits16(samples_of(heap, &parts)?)
+        Samples.Bits16(samples_of(alloc, &parts)?)
     } else {
-        Samples.Bits8(samples_of(heap, &parts)?)
+        Samples.Bits8(samples_of(alloc, &parts)?)
     }
     let (width:, height:) = parts.turn.size_of(header.width, header.height)
     mut image = Image.new(width, height, parts.layout.channels(), samples.move())
@@ -26,15 +31,22 @@ export fn read(heap: Heap, bytes: &[u8], limits: &ReadLimits) -> Result<Image, I
 }
 
 /// The file of a picture, with all of its bits. A `Color.Gamma` that is not over 0, or is so far from 1 that PNG has no number for it, is a panic. The same picture gives the same bytes everywhere, and may give others by another version of this package.
-export fn write(heap: Heap, image: &Image, effort: Effort) -> Vec<u8> {
-    write_file(heap, image, effort)
+export fn write<A: Alloc + Copy, B: Alloc + Copy>(
+    alloc: A,
+    image: &Image<B>,
+    effort: Effort,
+) -> Vec<u8, A> {
+    write_file(alloc, image, effort)
 }
 
-fn samples_of<T: Sample>(heap: Heap, parts: &Parts) -> Result<Vec<T>, ImageError> {
+fn samples_of<T: Sample, A: Alloc + Copy>(
+    alloc: A,
+    parts: &Parts<A>,
+) -> Result<Vec<T, A>, ImageError> {
     let header = parts.layout.header
     let count = parts.layout.channels().count()
-    mut canvas = Canvas<T>.new(heap, &parts.layout)
-    mut unpacker = Unpacker.new(heap, .Zlib)
+    mut canvas = Canvas<T>.new(alloc, &parts.layout)
+    mut unpacker = Unpacker.new(alloc, .Zlib)
     for chunk in &parts.data {
         mut read = 0_usize
         loop {
@@ -46,7 +58,7 @@ fn samples_of<T: Sample>(heap: Heap, parts: &Parts) -> Result<Vec<T>, ImageError
             if step.is_done {
                 return Ok(
                     parts.turn.back(
-                        heap,
+                        alloc,
                         canvas.move().into_samples(),
                         header.width,
                         header.height,

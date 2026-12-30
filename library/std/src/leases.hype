@@ -8,11 +8,15 @@ use core.sync.Mutex
 /// Values that must be closed, as the connections of a client, kept behind a `&` for whoever needs one. A `Lease` is the use
 /// of a value, by one or by several, and it stays where it is until none has one.
 @must_close
-export struct Leases<@must_close T> { heap: Heap, count_max: usize, places: Mutex<Places> }
+export struct Leases<@must_close T, A: Alloc = Heap> {
+    alloc: A,
+    count_max: usize,
+    places: Mutex<Places<A>>,
+}
 
-struct Places {
+struct Places<A: Alloc = Heap> {
     /// Each a `Place<T>` in memory of its own, so none moves as the list changes.
-    list: Vec<*mut u8>,
+    list: Vec<*mut u8, A>,
     /// How many of them nobody has a lease of.
     free_count: usize,
 }
@@ -20,7 +24,11 @@ struct Places {
 /// The use of a value of a `Leases`, which stays until this ends. It only reads and gives a `T`, so it may be taken for one of a
 /// value that lives shorter, and its fields say so.
 @must_close
-export struct Lease<@must_close T> { heap: Heap, places: &Mutex<Places>, place: *Place<T> }
+export struct Lease<@must_close T, A: Alloc = Heap> {
+    alloc: A,
+    places: &Mutex<Places<A>>,
+    place: *Place<T>,
+}
 
 struct Place<@must_close T> {
     value: T,
@@ -29,22 +37,25 @@ struct Place<@must_close T> {
     is_retired: bool,
 }
 
+// Whoever has a `&` asks the allocator.
 // The list, and what a place counts, are reached under the lock. The value is shared by those who have a lease of it, each
 // of which may be the one that ends it.
-unsafe impl<@must_close T: Send + Sync> Send for Leases<T> { }
-unsafe impl<@must_close T: Send + Sync> Sync for Leases<T> { }
-unsafe impl<@must_close T: Send + Sync> Send for Lease<T> { }
-unsafe impl<@must_close T: Send + Sync> Sync for Lease<T> { }
+unsafe impl<@must_close T: Send + Sync, A: Alloc + Send + Sync> Send for Leases<T, A> { }
+unsafe impl<@must_close T: Send + Sync, A: Alloc + Send + Sync> Sync for Leases<T, A> { }
+unsafe impl<@must_close T: Send + Sync, A: Alloc + Send + Sync> Send for Lease<T, A> { }
+unsafe impl<@must_close T: Send + Sync, A: Alloc + Send + Sync> Sync for Lease<T, A> { }
 
-impl<@must_close T> Leases<T> {
+impl<@must_close T, A: Alloc + Copy> Leases<T, A> {
     /// None yet, and `count_max` at the most.
-    export fn new(heap: Heap, count_max: usize) -> Leases<T> {
-        Leases(heap:, count_max:, places: Mutex.new(Places(list: Vec.new(heap), free_count: 0)))
+    export fn new(alloc: A, count_max: usize) -> Leases<T, A> {
+        Leases(alloc:, count_max:, places: Mutex.new(Places(list: Vec.new(alloc), free_count: 0)))
     }
 
     /// Keeps `value`, and gives the first lease of it, or `value` back where there are as many as there may be.
-    export fn put(self: &Self, value: T) -> Result<Lease<T>, T> {
-        let place: *mut Place<T> = self.heap.alloc(size_of<Place<T>>(), align_of<Place<T>>()).cast()
+    export fn put(self: &Self, value: T) -> Result<Lease<T, A>, T> {
+        let place: *mut Place<T> = self.alloc
+            .alloc(size_of<Place<T>>(), align_of<Place<T>>())
+            .cast()
         unsafe { place.write(Place(value: value.move(), holders: 1, is_retired: false)) }
         let has_room = self.places.lock(|places| {
             let has_room = places.list.len() < self.count_max
@@ -56,14 +67,14 @@ impl<@must_close T> Leases<T> {
         if has_room {
             Ok(unsafe { self.lease(place) })
         } else {
-            fail unsafe { ended(self.heap, place) }
+            fail unsafe { ended(self.alloc, place) }
         }
     }
 
     /// A lease of the first value that `suits`, which others may have one of too, but not of one that is retired. `suits` is
     /// told how many leases there are of the value, and is asked by one task at a time, so a value of which it takes the first lease no
     /// other sees free. It uses none of these values otherwise.
-    export fn find(self: &Self, suits: &mut fn(&T, usize) -> bool) -> Option<Lease<T>> {
+    export fn find(self: &Self, suits: &mut fn(&T, usize) -> bool) -> Option<Lease<T, A>> {
         let found: Option<*mut Place<T>> = self.places.lock(|places| unsafe {
             for place in &places.list {
                 let place: *mut Place<T> = (*place).cast()
@@ -103,7 +114,7 @@ impl<@must_close T> Leases<T> {
             places.free_count -= 1
             Some(place)
         })
-        found.map(|place| unsafe { ended(self.heap, place) })
+        found.map(|place| unsafe { ended(self.alloc, place) })
     }
 
     /// How many values nobody has a lease of, of which `take` takes one where its `key` is some.
@@ -122,12 +133,12 @@ impl<@must_close T> Leases<T> {
     }
 
     /// The lease was counted among the holders of `place`, one of these.
-    unsafe fn lease(self: &Self, place: *mut Place<T>) -> Lease<T> {
-        Lease(heap: self.heap, places: &self.places, place:)
+    unsafe fn lease(self: &Self, place: *mut Place<T>) -> Lease<T, A> {
+        Lease(alloc: self.alloc, places: &self.places, place:)
     }
 }
 
-impl<@must_close T> Lease<T> {
+impl<@must_close T, A: Alloc + Copy> Lease<T, A> {
     export fn value(self: &Self) -> &T {
         unsafe { &(*self.place).value }
     }
@@ -140,7 +151,7 @@ impl<@must_close T> Lease<T> {
 
     /// Ends the use. It gives the value where that is retired and no other uses it, to be ended.
     export fn end(self: Self) -> Option<T> {
-        let Lease(heap:, places:, place:) = self.move()
+        let Lease(alloc:, places:, place:) = self.move()
         let place = place.cast_mut()
         let is_over = places.lock(|places| unsafe {
             (*place).holders -= 1
@@ -158,15 +169,15 @@ impl<@must_close T> Lease<T> {
             }
             (*place).is_retired
         })
-        if is_over { Some(unsafe { ended(heap, place) }) } else { None }
+        if is_over { Some(unsafe { ended(alloc, place) }) } else { None }
     }
 }
 
 /// The value of a place that is in the list no more, whose memory is given back.
-unsafe fn ended<@must_close T>(heap: Heap, place: *mut Place<T>) -> T {
+unsafe fn ended<@must_close T, A: Alloc + Copy>(alloc: A, place: *mut Place<T>) -> T {
     unsafe {
         let Place(value:, ..) = place.read()
-        heap.free(place.cast(), size_of<Place<T>>(), align_of<Place<T>>())
+        alloc.free(place.cast(), size_of<Place<T>>(), align_of<Place<T>>())
         value.move()
     }
 }

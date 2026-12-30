@@ -2,6 +2,7 @@
 //! [`jdsample.c`](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/src/jdsample.c), to the bit: a pixel is three parts of the nearest sample and one of the next nearest, each way
 //! that has half as many.
 
+use core.alloc.Alloc
 use core.cmp.min
 use core.simd.Simd
 use jpeg.colors.SPARE
@@ -23,12 +24,12 @@ pub enum Widening {
 }
 
 /// Reads the rows of a component as wide as the picture.
-pub struct Widener {
+pub struct Widener<A: Alloc = Heap> {
     widening: Widening,
     /// The samples that a row is made of, one more on both sides and room behind them.
-    numbers: Vec<u16>,
+    numbers: Vec<u16, A>,
     /// The last row that was read, and spare bytes after it.
-    pub row: Vec<u8>,
+    pub row: Vec<u8, A>,
 }
 
 comptime Sixteen = Simd<u16, 16>
@@ -40,7 +41,7 @@ comptime LOWER: Array<u8, 32> = [
 ]
 
 impl Widening {
-    fn of(frame: &Frame, part: &Component) -> Widening {
+    fn of<A: Alloc + Copy>(frame: &Frame<A>, part: &Component<A>) -> Widening {
         let across = usize.from(frame.across / part.across)
         let down = usize.from(frame.down / part.down)
         // As narrow as this there is no sample between two others.
@@ -59,17 +60,17 @@ impl Widening {
     }
 }
 
-impl Widener {
-    pub fn new(heap: Heap, frame: &Frame, part: &Component) -> Widener {
+impl<A: Alloc + Copy> Widener<A> {
+    pub fn new(alloc: A, frame: &Frame<A>, part: &Component<A>) -> Widener<A> {
         Widener(
             widening: Widening.of(frame, part),
-            numbers: Vec.filled(heap, 1 + part.width + SPARE, 0),
-            row: Vec.filled(heap, usize.from(frame.width) + 2 * SPARE, 0),
+            numbers: Vec.filled(alloc, 1 + part.width + SPARE, 0),
+            row: Vec.filled(alloc, usize.from(frame.width) + 2 * SPARE, 0),
         )
     }
 
     /// Reads the row `y` of the picture.
-    pub fn read(self: &mut Self, part: &Component, y: usize) {
+    pub fn read(self: &mut Self, part: &Component<A>, y: usize) {
         match self.widening {
             .Same => {
                 let from = line(part, y)
@@ -101,7 +102,7 @@ impl Widener {
     }
 
     /// Three times the row that is nearest to the row `y` of the picture and once the next nearest, which past an edge is the same one.
-    fn add_near(self: &mut Self, part: &Component, y: usize) {
+    fn add_near(self: &mut Self, part: &Component<A>, y: usize) {
         let near = y / 2
         let next = if y % 2 == 0 { near - min(near, 1) } else { min(near + 1, part.height - 1) }
         self.add(line(part, near), line(part, next), 3, 1)
@@ -153,7 +154,7 @@ fn sixteen(bytes: &[u8]) -> Sixteen {
 }
 
 /// The samples of a row, without those that fill its last block.
-fn line(part: &Component, y: usize) -> &[u8] {
+fn line<A: Alloc + Copy>(part: &Component<A>, y: usize) -> &[u8] {
     let start = y * part.blocks_across * 8
     &part.samples.as_slice()[start..start + part.width]
 }

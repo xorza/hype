@@ -2,6 +2,7 @@ use compress.crc32.Crc32
 use compress.deflate.Format
 use compress.effort.Effort
 use compress.zstd
+use core.alloc.Alloc
 use entry.{Entry, without_end}
 use zip.listed.LINK_MAX
 use zip.written.{Written, write_end}
@@ -17,23 +18,23 @@ export enum ZipMethod {
 }
 
 /// Writes a zip. The same entries give the same bytes, as nothing is said of who made it, where or when.
-export struct ZipWriter {
-    heap: Heap,
+export struct ZipWriter<A: Alloc = Heap> {
+    alloc: A,
     method: ZipMethod,
-    out: Vec<u8>,
+    out: Vec<u8, A>,
     /// What will stand behind all files, of each of them.
-    directory: Vec<u8>,
-    names: Set<String>,
+    directory: Vec<u8, A>,
+    names: Set<String<A>, A>,
 }
 
-impl ZipWriter {
-    export fn new(heap: Heap, method: ZipMethod) -> ZipWriter {
+impl<A: Alloc + Copy> ZipWriter<A> {
+    export fn new(alloc: A, method: ZipMethod) -> ZipWriter<A> {
         ZipWriter(
-            heap:,
+            alloc:,
             method:,
-            out: Vec.new(heap),
-            directory: Vec.new(heap),
-            names: Set.new(heap),
+            out: Vec.new(alloc),
+            directory: Vec.new(alloc),
+            names: Set.new(alloc),
         )
     }
 
@@ -41,14 +42,14 @@ impl ZipWriter {
     /// byte or more, up to 65,534, with no zero, stands in it once, and only a folder's may end with a `/`. Where a link leads is of one byte or more, up to
     /// 4,096, with no zero. A time is kept to the second from 1901 to 2038, and
     /// to two of them from 1980 to 2107.
-    export fn add(self: &mut Self, entry: &Entry, bytes: &[u8]) {
+    export fn add<B: Alloc>(self: &mut Self, entry: &Entry<B>, bytes: &[u8]) {
         assert(entry.kind is .File || bytes.is_empty())
         let name = entry.name.as_str()
         assert(!name.contains('\0'))
         let stem = without_end(name)
         assert(!stem.is_empty())
         assert(entry.kind is .Folder || stem.len() == name.len())
-        let is_new = self.names.insert(String.from(self.heap, stem))
+        let is_new = self.names.insert(String.from(self.alloc, stem))
         assert(is_new)
         // What it is, and what who owns it may do and all others.
         let (held:, mode:) = match &entry.kind {
@@ -65,15 +66,15 @@ impl ZipWriter {
         let packed = match self.method {
             .Stored => None,
             .Deflate(effort) =>
-                Some((method: 8_u64, bytes: Format.Raw.pack(self.heap, held, effort))),
-            .Zstd(effort) => Some((method: 93_u64, bytes: zstd.pack(self.heap, held, effort))),
+                Some((method: 8_u64, bytes: Format.Raw.pack(self.alloc, held, effort))),
+            .Zstd(effort) => Some((method: 93_u64, bytes: zstd.pack(self.alloc, held, effort))),
         }
         mut (method:, data:) = (method: 0_u64, data: held)
         if packed.as_ref() is Some(packed) && packed.bytes.len() < held.len() {
             method = packed.method
             data = &packed.bytes
         }
-        mut whole_name = String.from(self.heap, stem)
+        mut whole_name = String.from(self.alloc, stem)
         if entry.kind is .Folder && stem != "/" {
             whole_name.append("/")
         }
@@ -96,7 +97,7 @@ impl ZipWriter {
     }
 
     /// The whole, with its directory.
-    export fn end(self: Self) -> Vec<u8> {
+    export fn end(self: Self) -> Vec<u8, A> {
         mut out = self.out.move()
         let from = u64.from(out.len())
         out.push_all(&self.directory)

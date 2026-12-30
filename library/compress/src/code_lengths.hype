@@ -1,29 +1,31 @@
 //! How long the code of each symbol is, so that all of them together are the shortest.
 
+use core.alloc.Alloc
+
 /// What finds them, over and over.
-pub struct CodeLengths {
+pub struct CodeLengths<A: Alloc = Heap> {
     /// The symbols that are used, the rarest first.
-    used: Vec<Used>,
+    used: Vec<Used, A>,
     /// How often what a level holds comes, each a symbol or two of the level before, the rarest first.
-    counts: Vec<u32>,
-    last: Vec<u32>,
+    counts: Vec<u32, A>,
+    last: Vec<u32, A>,
     /// Of every level, whether each is a symbol.
-    is_symbol: Vec<bool>,
+    is_symbol: Vec<bool, A>,
     /// Where each level starts there.
-    starts: Vec<usize>,
+    starts: Vec<usize, A>,
 }
 
 @derive(Copy)
 struct Used { symbol: u32, count: u32 }
 
-impl CodeLengths {
-    pub fn new(heap: Heap) -> CodeLengths {
+impl<A: Alloc + Copy> CodeLengths<A> {
+    pub fn new(alloc: A) -> CodeLengths<A> {
         CodeLengths(
-            used: Vec.new(heap),
-            counts: Vec.new(heap),
-            last: Vec.new(heap),
-            is_symbol: Vec.new(heap),
-            starts: Vec.new(heap),
+            used: Vec.new(alloc),
+            counts: Vec.new(alloc),
+            last: Vec.new(alloc),
+            is_symbol: Vec.new(alloc),
+            starts: Vec.new(alloc),
         )
     }
 

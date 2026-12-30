@@ -1,6 +1,7 @@
 //! One request and its answer, over a connection of either version.
 
 use answer_head.AnswerHead
+use core.alloc.Alloc
 use error.HttpError
 use h1.connection.Connection
 use h2.mux.Mux
@@ -161,10 +162,10 @@ impl Way {
         }
     }
 
-    pub fn peer_certificates(self: Self, heap: Heap) -> Vec<Vec<u8>> {
+    pub fn peer_certificates<A: Alloc + Copy>(self: Self, alloc: A) -> Vec<Vec<u8, A>, A> {
         match self {
-            .One(http) => http.peer_certificates(heap),
-            .Two(http:, ..) => http.peer_certificates(heap),
+            .One(http) => http.peer_certificates(alloc),
+            .Two(http:, ..) => http.peer_certificates(alloc),
         }
     }
 

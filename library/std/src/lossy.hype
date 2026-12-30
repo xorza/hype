@@ -1,5 +1,7 @@
 //! Bytes that are to be a text and may be none, as a person is shown them: U+FFFD stands for what is no UTF-8.
 
+use core.alloc.Alloc
+
 /// What bytes hold from one place on: a character, or U+FFFD for bytes that are none, and where it ends.
 pub struct Shown { pub text: &Str, pub end: usize }
 
@@ -11,8 +13,8 @@ pub fn shown_at(bytes: &[u8], at: usize) -> Shown {
 }
 
 /// The text of `bytes`, where they are one, and else what a person is shown of them.
-export fn shown(heap: Heap, bytes: &[u8]) -> String {
-    mut all = String.new(heap)
+export fn shown<A: Alloc>(alloc: A, bytes: &[u8]) -> String<A> {
+    mut all = String.new(alloc.move())
     mut at = 0_usize
     while at < bytes.len() {
         let Shown(text:, end:) = shown_at(bytes, at)
