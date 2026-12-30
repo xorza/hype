@@ -1,0 +1,36 @@
+//! The functions of `ntdll.dll`, which are for what no other library of the system has.
+
+@when(target.os == Os.Windows) module
+
+use core.target
+use core.target.Os
+
+pub unsafe extern "ntdll.dll" fn NtDeviceIoControlFile(
+    file: usize,
+    event: usize,
+    called: usize,
+    told: *mut u8,
+    status: *mut u8,
+    what: u32,
+    asked: *mut u8,
+    asked_size: u32,
+    into: *mut u8,
+    into_size: u32,
+) -> i32
+pub unsafe extern "ntdll.dll" fn RtlNtStatusToDosError(status: i32) -> i32
+pub unsafe extern "ntdll.dll" fn NtCreateWaitCompletionPacket(
+    into: *mut isize,
+    rights: u32,
+    attributes: usize,
+) -> i32
+pub unsafe extern "ntdll.dll" fn NtAssociateWaitCompletionPacket(
+    packet: isize,
+    port: isize,
+    of: isize,
+    key: usize,
+    operation: usize,
+    status: i32,
+    information: usize,
+    is_signaled: *mut u8,
+) -> i32
+pub unsafe extern "ntdll.dll" fn NtCancelWaitCompletionPacket(packet: isize, is_removed: u8) -> i32

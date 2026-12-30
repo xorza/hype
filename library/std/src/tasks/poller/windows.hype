@@ -6,7 +6,7 @@ use core.panic.assert
 use core.ptr.from_address
 use core.target
 use core.target.Os
-use platform.kernel32
+use platform.{kernel32, ntdll}
 use tasks.operation.Operation
 use tasks.poller.System
 use tasks.source.Source
@@ -27,30 +27,14 @@ comptime GENERIC_ALL = 0x1000_0000_u32
 
 comptime STATUS_CANCELLED = -0x3fff_fee0_i32
 
-unsafe extern "ntdll.dll" fn NtCreateWaitCompletionPacket(
-    into: *mut isize,
-    rights: u32,
-    attributes: usize,
-) -> i32
-unsafe extern "ntdll.dll" fn NtAssociateWaitCompletionPacket(
-    packet: isize,
-    port: isize,
-    of: isize,
-    key: usize,
-    operation: usize,
-    status: i32,
-    information: usize,
-    is_signaled: *mut u8,
-) -> i32
-unsafe extern "ntdll.dll" fn NtCancelWaitCompletionPacket(packet: isize, is_removed: u8) -> i32
-
 pub unsafe fn new() -> System {
     let port = unsafe { kernel32.CreateIoCompletionPort(INVALID_HANDLE, 0, 0, 0) }
     assert(port != 0)
     let queue = usize.wrapping_from(port)
     let timer = unsafe { kernel32.CreateWaitableTimerExW(0, 0, HIGH_RESOLUTION, TIMER_RIGHTS) }
     mut packet = 0_isize
-    if timer == 0 || unsafe { NtCreateWaitCompletionPacket(&mut packet, GENERIC_ALL, 0) } != 0 {
+    if timer == 0 ||
+            unsafe { ntdll.NtCreateWaitCompletionPacket(&mut packet, GENERIC_ALL, 0) } != 0 {
         return System(queue:, alarm: 0, packet: 0)
     }
     System(queue:, alarm: usize.wrapping_from(timer), packet: usize.wrapping_from(packet))
@@ -96,7 +80,7 @@ unsafe fn set_alarm(system: System, ns: i64) -> bool {
     let packet = isize.wrapping_from(system.packet)
     unsafe {
         // The one of the last wait, which another event may have ended. Where it is on its way just now the wait goes by the tick.
-        let status = NtCancelWaitCompletionPacket(packet, 1)
+        let status = ntdll.NtCancelWaitCompletionPacket(packet, 1)
         if status != 0 && status != STATUS_CANCELLED {
             return false
         }
@@ -105,7 +89,7 @@ unsafe fn set_alarm(system: System, ns: i64) -> bool {
         assert(kernel32.SetWaitableTimer(timer, &at, 0, 0, 0, 0) != 0)
         mut is_signaled = 0_u8
         let port = isize.wrapping_from(system.queue)
-        let status = NtAssociateWaitCompletionPacket(
+        let status = ntdll.NtAssociateWaitCompletionPacket(
             packet,
             port,
             timer,

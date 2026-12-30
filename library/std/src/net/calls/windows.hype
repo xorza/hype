@@ -7,12 +7,13 @@ use core.cmp.min
 use core.panic.{assert, panic}
 use core.target
 use core.target.Os
-use net.calls.{Kind, ntdll, ws2_32}
+use net.calls.{Kind, ws2_32}
 use net.failure.Failure
 use net.family.Family
 use net.net_error.NetError
 use net.raw_address.RawAddress
 use platform.contract.PIECE_MAX
+use platform.ntdll
 
 comptime SOCK_STREAM = 1_i32
 comptime SOCK_DGRAM = 2_i32
