@@ -80,11 +80,9 @@ pub fn constant(
 /// the name's place.
 pub fn put_constants(program: &mut Program, mir: &mut Mir, def: DefId) -> Result<(), Reported> {
     for nth in 0..mir.statements.len() {
-        let (place:, constant_def:, args:) = match mir.statements[nth] {
-            .Assign(place:, value: .LendConstant(def: constant_def, args:)) =>
-                (place:, constant_def:, args:),
-            _ => continue,
-        }
+        let .Assign(place:, value: .LendConstant(def: constant_def, args:)) = mir.statements[
+            nth
+        ] else { continue }
         let at = program.node_location(program.def_file(def), mir.nodes[nth])
         let instance = program.instances.name(Instance(def: constant_def, args:))
         let Comptime(ty:, value:) = constant(program, instance, at)?

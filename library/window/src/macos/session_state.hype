@@ -247,10 +247,7 @@ impl State {
     unsafe fn minimize(state: *mut State, id: WindowId) {
         unsafe {
             let frame = (*state).window_mut(id)
-            let ask_count = match frame.wish.minimized {
-                .Asked(ask_count) => ask_count,
-                _ => return,
-            }
+            let .Asked(ask_count) = frame.wish.minimized else { return }
             frame.wish.minimized = .No
             let window = frame.window
             let methods = &(*state).methods.window

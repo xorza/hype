@@ -302,7 +302,7 @@ fn program(
             continue
         }
         let package = packages.last() else { panic("a manifest is the first") }
-        let (before: _, after: name) = inside.split_once("src/") else { panic("a module's") }
+        let (before: _, after: name) = (inside.split_once("src/") else { panic("a module's") })
         let name = name.strip_suffix(".hype") else { panic("a module's") }
         program.add_module(*package, &[name], source.move()).drop()
     }

@@ -242,14 +242,17 @@ static Expr *early_return(Checker *c, const Node *n, Type result, Expr *error) {
     }
     return make_expr(c, n, RETURN, primitive("Never"), make_variant(c, n, result, 1, held));
 }
+void bare_exit(Checker *c, const Node *n) {
+    check_error(c, n,
+                "what gives no value stands in braces after an `else`, as `x else { "
+                "return None }`");
+}
 // Tells of an `else` whose value stands in braces, and of one with no value that stands in none.
 static void refuse_fallback(Checker *c, const Node *n, Type type) {
     const Node *held = only_expression(n);
     if (type.kind == NEVER) {
         if (n->kind != N_BLOCK) {
-            check_error(c, n,
-                        "what gives no value stands in braces after an `else`, as `x else { "
-                        "return None }`");
+            bare_exit(c, n);
         }
     } else if (held && type.kind != UNKNOWN &&
                !(held->kind == N_BINARY && tag_of(held, R_OP) >= V_ASSIGN)) {

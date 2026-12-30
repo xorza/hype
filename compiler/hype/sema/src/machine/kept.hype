@@ -180,10 +180,7 @@ impl Kept {
                     Err(.PointerRead) => fail .Address,
                     Err(what) => fail .Undefined(what),
                 }
-                let scalar = match repr(program, ty) {
-                    .Scalar(scalar) => scalar,
-                    _ => panic("a number fits a register"),
-                }
+                let .Scalar(scalar) = repr(program, ty) else { panic("a number fits a register") }
                 if !scalar.takes_all() {
                     for nth in 0..count {
                         let raw = memory.read(at.along(nth, size)?, size)?

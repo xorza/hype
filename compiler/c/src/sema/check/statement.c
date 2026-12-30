@@ -64,38 +64,33 @@ Binding *bind_local(Checker *c, const Node *pat, Type type) {
     note_open(c, b);
     return b;
 }
-static bool variant_pattern(Checker *c, const Node *pat) {
-    while (pat->kind == N_BINARY && tag_of(pat, R_OP) == V_BIT_OR) {
-        pat = required(pat, R_LHS);
-    }
-    if (pat->kind == N_CALL) {
-        pat = required(pat, R_CALLEE);
-    }
-    if (pat->kind == N_FIELD) {
-        return read_path(c, required(pat, R_BASE)).kind != PATH_MODULE;
-    }
-    return pat->kind == N_VARIANT_NAME ||
-           (pat->kind == N_NAME && implicit_variant(spelling(c->syntax, pat->first)) != LI_NONE);
-}
 static bool unpack(Checker *c, const Node *pat) {
     return (pat->kind != N_NAME && pat->kind != N_MUT_BIND) ||
            (pat->kind == N_NAME && implicit_variant(spelling(c->syntax, pat->first)) != LI_NONE);
 }
+// The statement that takes `value` apart by a pattern. `otherwise` is NULL where that matches all.
+static Expr *unpack_statement(Checker *c, const Node *n, const Node *pat, Expr *value, Type type,
+                              Expr *otherwise) {
+    if (destructures(c, pat)) {
+        value = pattern_subject(c, value);
+    }
+    // A value of another type than the stated one is reported, and the pattern is of that one.
+    Expr stated = *value;
+    stated.type = type;
+    const size_t variants = c->variant_patterns;
+    Expr *shape = check_pattern(c, pat, type, c->bindings);
+    shape->next = value;
+    value->next = otherwise;
+    Expr *stmt = make_expr(c, n, UNPACK, type, shape);
+    stmt->value.arm->looped = c->variant_patterns != variants;
+    record_match(c, stmt);
+    check_parts(c, shape, &stated);
+    (void)lends_part(c, shape, value);
+    return stmt;
+}
 Expr *let_pattern(Checker *c, const Node *n, const Node *pat, Expr *value, Type type) {
     if (unpack(c, pat)) {
-        if (destructures(c, pat)) {
-            value = pattern_subject(c, value);
-        }
-        // A value of another type than the stated one is reported, and the pattern is of that one.
-        Expr stated = *value;
-        stated.type = type;
-        Expr *shape = check_pattern(c, pat, type, c->bindings);
-        shape->next = value;
-        Expr *stmt = make_expr(c, n, UNPACK, type, shape);
-        record_match(c, stmt);
-        check_parts(c, shape, &stated);
-        (void)lends_part(c, shape, value);
-        return stmt;
+        return unpack_statement(c, n, pat, value, type, NULL);
     }
     Binding *b = NULL;
     if (n->kind == N_FOR) {
@@ -121,6 +116,54 @@ Expr *no_value(Checker *c, const Node *n) {
     }
     return make_expr(c, n, LITERAL, unknown_type(), NULL);
 }
+// The `Some` or the `Ok` that is a side of the pattern, or LI_NONE.
+static Lang opened_by(const Expr *pattern) {
+    if (pattern->kind == DEREF) {
+        return opened_by(pattern->first);
+    }
+    if (pattern->kind == ALTERNATIVE) {
+        Lang found = LI_NONE;
+        for (const Expr *side = pattern->first; side && found == LI_NONE; side = side->next) {
+            found = opened_by(side);
+        }
+        return found;
+    }
+    if (pattern->kind != VARIANT || pattern->value.variant->index) {
+        return LI_NONE;
+    }
+    return is_lang(pattern->type, LI_OPTION)   ? LI_OPTION
+           : is_lang(pattern->type, LI_RESULT) ? LI_RESULT
+                                               : LI_NONE;
+}
+// `let pat = value else { … }`, of a pattern that leaves some value out, for which the `else`
+// leaves. That is checked before the pattern, as it reads none of the names that this binds.
+static Expr *let_else(Checker *c, const Node *n, const Node *pat, Expr *value, Type type,
+                      const Node *otherwise) {
+    Binding *outer = c->bindings;
+    Expr *leaves = check_as(c, otherwise, unknown_type(), GIVEN);
+    c->bindings = outer;
+    const Type left = resolve_type(c->arena, leaves->type);
+    if (left.kind == NEVER) {
+        if (otherwise->kind != N_BLOCK) {
+            bare_exit(c, otherwise);
+        }
+    } else if (left.kind != UNKNOWN) {
+        abandon_inference(left);
+        check_error(c, otherwise,
+                    "the `else` of a `let` leaves, as by `return` or `break`, since what the "
+                    "pattern binds has no value after it");
+    }
+    Expr *stmt = unpack_statement(c, n, pat, value, type, leaves);
+    const Lang opened = opened_by(stmt->first);
+    if (opened != LI_NONE) {
+        check_error(c, pat,
+                    opened == LI_OPTION ? "an `else` opens an `Option` with no pattern, as `let x "
+                                          "= value else { return }`"
+                                        : "a `catch` opens a `Result` with no pattern, as `let x "
+                                          "= value catch _ { return }`");
+    }
+    return stmt;
+}
 Expr *let_statement(Checker *c, const Node *n) {
     const Node *pat = required(n, R_PATTERN);
     const Node *annotation = child(n, R_TY);
@@ -131,27 +174,30 @@ Expr *let_statement(Checker *c, const Node *n) {
     const Expect usage =
         unpack(c, pat) ? (misread ? INVALID_HINT : PLACE) : (misread ? INVALID_GIVEN : GIVEN);
     const Node *init = required(n, R_VALUE);
-    if (init->kind == N_ELSE && variant_pattern(c, pat)) {
+    const Node *otherwise = NULL;
+    if (init->kind == N_ELSE && pat->kind != N_WILDCARD && unpack(c, pat)) {
         const Node *taken = required(init, R_VALUE);
-        const Token *at = taken->last + 1;
-        while (at < init->last && at->kind != T_ELSE) {
-            ++at;
+        if (partial_pattern(c, pat)) {
+            otherwise = required(init, R_OTHERWISE);
+            init = taken;
+        } else {
+            const Token *at = taken->last + 1;
+            while (at < init->last && at->kind != T_ELSE) {
+                ++at;
+            }
+            diagnose(c->syntax,
+                     (Problem){.span = at->span,
+                               .text = "this pattern takes every value, so the `else` is of an "
+                                       "`Option`, and stands in parentheses with it: `let (a:, "
+                                       "b:) = (x else { return })`"});
         }
-        diagnose(c->syntax,
-                 (Problem){.span = at->span,
-                           .text = "this `else` is for the `None` of an `Option`, as `(x else "
-                                   "y)`, and not for what the pattern does not match, which an "
-                                   "`if … is` or a `match` tests for"});
-        check_aside(c, taken, unknown_type(), PLACE);
-        check_aside(c, required(init, R_OTHERWISE), unknown_type(), INVALID_HINT);
-        return let_pattern(c, n, pat, make_expr(c, init, LITERAL, unknown_type(), NULL),
-                           unknown_type());
     }
     const Marks marks = marks_of(c);
     Expr *value = check_as(c, init, ty, usage);
     settle_statement(c, marks);
     const Type type = annotation ? ty : resolve_type(c->arena, value->type);
-    return let_pattern(c, n, pat, value, type);
+    return otherwise ? let_else(c, n, pat, value, type, otherwise)
+                     : let_pattern(c, n, pat, value, type);
 }
 Expr *if_expr(Checker *c, const Node *n, Type want, Expect expect) {
     Binding *outer = c->bindings;

@@ -70,6 +70,11 @@ static void collect_matched(Captures *captures, const Expr *e) {
         value = value->next;
     }
     for (size_t nth = 0; value; value = value->next, ++nth) {
+        if (e->kind == UNPACK && nth == 1) {
+            // What the `else` of a `let` runs is matched by nothing.
+            collect(captures, value, READ_CAPTURE, value);
+            break;
+        }
         const Expr *name = NULL;
         for (const Expr *part = e->first; !name && holds_patterns(e, part); part = part->next) {
             const Expr *pattern = pattern_at(part, nth);

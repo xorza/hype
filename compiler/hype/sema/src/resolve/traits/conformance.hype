@@ -135,12 +135,9 @@ pub fn impl_types(resolver: &mut Resolver) {
 fn destroy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     let self_ty = self_arg(resolver.program, header)
     let at = resolver.program.header_location(block)
-    let (def:, args:) = match resolver.program.types[self_ty] {
-        .Adt(def:, args:) => (def:, args:),
-        _ => {
-            resolver.error(.Trait(.DestroyOfBuiltin(ty: self_ty, at:))).drop()
-            return
-        },
+    let .Adt(def:, args:) = resolver.program.types[self_ty] else {
+        resolver.error(.Trait(.DestroyOfBuiltin(ty: self_ty, at:))).drop()
+        return
     }
     if is_must_close(resolver.program, self_ty) {
         resolver.error(.Trait(.DestroyOfMustClose(ty: self_ty, at:))).drop()
@@ -468,10 +465,7 @@ fn say_all(program: &mut Program, bounds: &[StatedBound], asked: &[StatedBound])
 
 /// The trait an item is declared in.
 fn trait_of(resolver: &Resolver, item: DefId) -> DefId {
-    let owner = match resolver.program.defs[item].parent {
-        .Trait(owner) => owner,
-        _ => panic("the item is a trait's"),
-    }
+    let .Trait(owner) = resolver.program.defs[item].parent else { panic("the item is a trait's") }
     owner
 }
 
@@ -487,9 +481,8 @@ fn bounds_past(resolver: &Resolver, def: DefId, inherited: usize) -> Vec<Bound> 
 /// What a trait's markers say of its `Self`.
 fn self_marks(resolver: &Resolver, def: DefId) -> Marks {
     let first = resolver.program.defs.generics[def].start()
-    let marks = match resolver.program.defs.generic_params[first].kind {
-        .Ty(marks:, ..) => marks,
-        _ => panic("a trait's first parameter is its type, `Self`"),
+    let .Ty(marks:, ..) = resolver.program.defs.generic_params[first].kind else {
+        panic("a trait's first parameter is its type, `Self`")
     }
     marks
 }
@@ -540,10 +533,7 @@ fn dyn_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
 /// `is_thread`, is of a struct or an enum.
 fn impl_safety(resolver: &mut Resolver, block: ImplId, header: TraitRef, is_thread: bool) {
     let ImplBlock(module:, of:, ..) = resolver.program.defs.impls[block]
-    let safety = match of {
-        .Trait(safety:, ..) => safety,
-        _ => panic("the block is an impl of a trait"),
-    }
+    let .Trait(safety:, ..) = of else { panic("the block is an impl of a trait") }
     let at = resolver.program.header_location(block)
     let ty = self_arg(resolver.program, header)
     let error = match trait_safety(resolver.program, header.def), safety {
@@ -608,12 +598,9 @@ fn must_close_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
 fn copy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     let self_ty = self_arg(resolver.program, header)
     let at = resolver.program.header_location(block)
-    let (def:, args:) = match resolver.program.types[self_ty] {
-        .Adt(def:, args:) => (def:, args:),
-        _ => {
-            resolver.error(.Trait(.CopyOfBuiltin(ty: self_ty, at:))).drop()
-            return
-        },
+    let .Adt(def:, args:) = resolver.program.types[self_ty] else {
+        resolver.error(.Trait(.CopyOfBuiltin(ty: self_ty, at:))).drop()
+        return
     }
     if is_must_close(resolver.program, self_ty) {
         resolver.error(.Trait(.CopyOfMustClose(ty: self_ty, at:))).drop()

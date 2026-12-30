@@ -117,10 +117,7 @@ impl ExpectClientHello {
             .Handshake(parsed:, encoded:) => (parsed:, encoded: *encoded),
             _ => fail inappropriate_message(m),
         }
-        let client_hello = match parsed {
-            .ClientHello(hello) => hello,
-            _ => fail inappropriate_message(m),
-        }
+        let .ClientHello(client_hello) = parsed else { fail inappropriate_message(m) }
         let sni = self.process_client_hello(common, client_hello)?
         let is_retry = self.previous_hello is Some(_)
         let version = choose_version(

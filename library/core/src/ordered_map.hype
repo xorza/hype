@@ -90,7 +90,7 @@ impl<K: Ord, V, A: Alloc> OrderedMap<K, V, A> {
 
     /// Puts `value` under `key` and gives the one that was there. A key already there is kept.
     export fn insert(self: &mut Self, key: K, value: V) -> Option<V> {
-        let (place:, is_there:) = self.search(|there| key.cmp(there)) else {
+        let (place:, is_there:) = (self.search(|there| key.cmp(there)) else {
             unsafe {
                 let root = self.new_node(true)
                 put(root, 0, key.move(), value.move())
@@ -98,7 +98,7 @@ impl<K: Ord, V, A: Alloc> OrderedMap<K, V, A> {
             }
             self.len = 1
             return None
-        }
+        })
         if is_there {
             return Some(replace(unsafe { &mut *value_at(place) }, value.move()))
         }
@@ -130,9 +130,9 @@ impl<K: Ord, V, A: Alloc> OrderedMap<K, V, A> {
 
     /// The keys from `key` on, itself first where it is there, each with its value.
     export fn iter_from<@unsized Q: OrderOf<K>>(self: &Self, key: &Q) -> IterFrom<K, V, A> {
-        let (place:, ..) = self.search(|there| key.cmp_key(there)) else {
+        let (place:, ..) = (self.search(|there| key.cmp_key(there)) else {
             return IterFrom(map: self, next: None)
-        }
+        })
         // The place after the last key of a leaf is none: the one that follows is further up.
         let next = if place.nth < unsafe { (*place.node).len } {
             Some(place)

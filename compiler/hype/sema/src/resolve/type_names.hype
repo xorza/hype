@@ -198,9 +198,8 @@ local fn named_ty(resolver: &mut Resolver, def: DefId) -> Result<TyId, TooEarly>
     mut scope = Scope.of_def(resolver.program, def)
     scope.in_header = resolver.scope.in_header
     let ty = resolver.kept_ty(scope.move(), |resolver| {
-        let value = match resolver.node(node) {
-            .ComptimeLet(value:, ..) => value,
-            _ => panic("a name for a type is a `comptime` binding"),
+        let .ComptimeLet(value:, ..) = resolver.node(node) else {
+            panic("a name for a type is a `comptime` binding")
         }
         // One of no size its type states is held to where the name is written.
         ty_behind(resolver, value, audience, .Mark)

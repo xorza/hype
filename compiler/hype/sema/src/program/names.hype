@@ -649,10 +649,8 @@ fn stated_count(program: &Program, def: DefId, args: &[Arg]) -> usize {
     let start = program.defs.generics[def].start()
     mut count = args.len()
     while count > 0 {
-        let default = match program.defs.generic_params[start + count - 1].kind {
-            .Ty(default: Some(TyDefault(ty: .Done(Ok(ty)), ..)), ..) => ty,
-            _ => break,
-        }
+        let .Ty(default: Some(TyDefault(ty: .Done(Ok(default)), ..)), ..) =
+            program.defs.generic_params[start + count - 1].kind else { break }
         if args[count - 1] != .Ty(default) {
             break
         }

@@ -156,15 +156,9 @@ fn is_bound_function(program: &Program, def: DefId, name: &Str) -> bool {
 /// trait's default, checked for the type of an impl, sees those of `Self` as the impl does.
 pub fn sees_as_impl(program: &Program, def: DefId) -> Option<(ty: TyId, module: ModuleId)> {
     let Instance(def:, args:) = specialized(program, def)?
-    let trait_def = match program.defs[def].parent {
-        .Trait(trait_def) => trait_def,
-        _ => return None,
-    }
+    let .Trait(trait_def) = program.defs[def].parent else { return None }
     let header = &program.types.args[args][..program.defs.generics[trait_def].len()]
-    let ty = match header[0] {
-        .Ty(ty) => ty,
-        _ => panic("a trait's first parameter is its type, `Self`"),
-    }
+    let .Ty(ty) = header[0] else { panic("a trait's first parameter is its type, `Self`") }
     let (block:, ..) = match_impl(program, trait_def, header)?
     Some((ty:, module: program.defs.impls[block].module))
 }

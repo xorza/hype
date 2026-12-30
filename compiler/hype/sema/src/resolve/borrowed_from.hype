@@ -167,10 +167,10 @@ local fn held_sources(
     types: DeclaredTypes,
 ) -> Result<Id<[ResultSource]>, Reported> {
     let program = &mut *resolver.program
-    let NamedSources(sources:, nodes:) = named.move() else {
+    let NamedSources(sources:, nodes:) = (named.move() else {
         let meant = sources_meant(program, types.params, types.ret, types.of)
         return Ok(program.types.result_sources.intern(&meant))
-    }
+    })
     let fault = fault_of(program, &program.types.result_sources[sources], types) else {
         return Ok(sources)
     }

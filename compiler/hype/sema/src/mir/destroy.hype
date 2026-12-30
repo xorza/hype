@@ -53,10 +53,9 @@ impl Destroyer {
         let block_count = destroyer.mir.blocks.len()
         for each in 0..block_count {
             let block = BlockId.new(each)
-            let (place:, next:, node:) = match destroyer.mir.blocks[block] {
-                Block(terminator: .Drop(place:, next:), node:, ..) => (place:, next:, node:),
-                _ => continue,
-            }
+            let Block(terminator: .Drop(place:, next:), node:, ..) = destroyer.mir.blocks[
+                block
+            ] else { continue }
             let ty = destroyer.mir.place_ty(destroyer.program, place)
             if may_destroy(destroyer.program, ty) {
                 let first = destroyer.end(heap, place, ty, next, node)
@@ -97,9 +96,8 @@ impl Destroyer {
                 }
             },
             .ArrayTy(elem:, len:) => {
-                let len = match self.program.types.values[len] {
-                    .Int(bits: len, ..) => len,
-                    _ => panic("an array of a body that runs has a number of values"),
+                let .Int(bits: len, ..) = self.program.types.values[len] else {
+                    panic("an array of a body that runs has a number of values")
                 }
                 if len > 0 {
                     let len = self.usize_ty(len)
@@ -129,10 +127,7 @@ impl Destroyer {
             },
             _ => panic("a type that may run a destructor holds values"),
         }
-        let def = match self.program.types[ty] {
-            .Adt(def:, ..) => def,
-            _ => return next,
-        }
+        let .Adt(def:, ..) = self.program.types[ty] else { return next }
         if !has_destructor(self.program, def) {
             return next
         }

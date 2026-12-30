@@ -73,10 +73,10 @@ pub trait Fields {
     /// Reads the struct that `value` is. Everything wrong is reported.
     fn read_fields(reader: &mut Reader, value: NodeId) -> Option<Self> {
         let ast = reader.ast
-        let (at:, args:) = Self.written(reader, value) else {
+        let (at:, args:) = (Self.written(reader, value) else {
             reader.expected(Self.form(), value)
             return None
-        }
+        })
         mut slots = Slots<Self>(comptime for f in Self.fields { f.name: .Missing })
         for arg in ast.list(args) {
             let field = reader.field(*arg, .Field) else { continue }
@@ -126,7 +126,7 @@ pub trait Fields {
         if cursor.is_here() {
             offers.add(Self.name, .Fields, Self.attr<About>().text)
         }
-        let (field:, rest:) = cursor.within(Self.name) else { return }
+        let (field:, rest:) = (cursor.within(Self.name) else { return })
         comptime for f in Self.fields {
             if field is Some(name) {
                 if name == f.name {
@@ -141,13 +141,10 @@ pub trait Fields {
     /// Reports each field of the root's that `value` has: a member has none.
     fn leave_to_root(reader: &mut Reader, value: NodeId) {
         let ast = reader.ast
-        let (args:, ..) = Self.written(reader, value) else { return }
+        let (args:, ..) = (Self.written(reader, value) else { return })
         for arg in ast.list(args) {
             // One with no name is told of as the fields are read.
-            let name = match ast.node(*arg) {
-                .Labeled(name:, ..) => name,
-                _ => continue,
-            }
+            let .Labeled(name:, ..) = ast.node(*arg) else { continue }
             let at = ast.tokens().span(reader.text, name)
             comptime for f in Self.fields {
                 comptime if f.has<OfRoot>() {

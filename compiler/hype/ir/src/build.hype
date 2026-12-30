@@ -330,9 +330,8 @@ impl Building {
                     self.by.homes.push(Where.at(home))
                     for leaf in leaves {
                         let leaf = self.by.leaves.list[leaf]
-                        let slot = match self.out.insts[home].op {
-                            .Slot(slot) => slot,
-                            _ => panic("it is given a slot"),
+                        let .Slot(slot) = self.out.insts[home].op else {
+                            panic("it is given a slot")
                         }
                         let bytes = Bytes(offset: leaf.offset, size: leaf.access.bytes())
                         mut value = ValueId.new(next)
@@ -954,10 +953,7 @@ impl Building {
                 let a = self.scalar(floats[0])
                 let b = self.scalar(floats[1])
                 let c = self.scalar(floats[2])
-                let ty = match a.scalar {
-                    .Float(ty) => ty,
-                    _ => panic("it takes floats"),
-                }
+                let .Float(ty) = a.scalar else { panic("it takes floats") }
                 let value = float.mul_add(self, ty, [a.value, b.value, c.value])
                 self.write_scalar(place, a.scalar, value)
             },

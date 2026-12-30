@@ -91,7 +91,7 @@ pub fn is_portable(name: &Str) -> bool {
             return false
         }
     }
-    let (before: stem, ..) = name.split_once('.') else (before: name, after: "")
+    let (before: stem, ..) = (name.split_once('.') else (before: name, after: ""))
     !is_device(stem.trim_end())
 }
 

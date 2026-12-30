@@ -233,10 +233,7 @@ impl Inliner {
             next += 1
             for nth in function.blocks[id].insts {
                 let value = ValueId.new(nth)
-                let callee = match function.insts[value].op {
-                    .Call(callee:, ..) => callee,
-                    _ => continue,
-                }
+                let .Call(callee:, ..) = function.insts[value].op else { continue }
                 let known = known_callee(program, function, callee)
                 if known != callee {
                     is_changed = true

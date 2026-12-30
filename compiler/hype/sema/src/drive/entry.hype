@@ -81,9 +81,9 @@ local fn entries(program: &mut Program, part: Part) {
             program.report(.Resolve(.WhenOfLanguage(at))).drop()
             continue
         }
-        let Started(instance:, result: ends, ..) = entry_instance(program, .Main, def) else {
+        let Started(instance:, result: ends, ..) = (entry_instance(program, .Main, def) else {
             continue
-        }
+        })
         program.sources.packages[package].entry = Some(instance)
         let error = match ends {
             Some(.Fallible(error)) => Some(error),
@@ -311,10 +311,7 @@ fn entry_result(program: &mut Program, entry: Entry, ret: TyId) -> Option<EntryR
     if is_status(program, entry, ret) {
         return Some(.Status)
     }
-    let (def:, args:) = match program.types[ret] {
-        .Adt(def:, args:) => (def:, args:),
-        _ => return None,
-    }
+    let .Adt(def:, args:) = program.types[ret] else { return None }
     if program.lang.get(.ResultTy) != Some(def) {
         return None
     }

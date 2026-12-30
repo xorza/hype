@@ -191,7 +191,7 @@ test "a value ends where its map is cleared or replaced as it is lent" fn(heap: 
     assert(ends.load() == 15)
     assert(map.len() == 2)
     // One put back in its place has its value again.
-    let (id: fifth, ..) = map.iter().next() else { panic("two are there") }
+    let (id: fifth, ..) = (map.iter().next() else { panic("two are there") })
     map
         .update(fifth, |_, others| {
             let kept = replace(others, SlotMap.new(heap))

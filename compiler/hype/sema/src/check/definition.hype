@@ -116,10 +116,7 @@ fn assoc_type(checker: &mut Checker, def: DefId) {
 fn assoc_bounds(checker: &mut Checker, def: DefId) {
     let program = &mut *checker.names.program
     let Def(name:, parent:, ..) = program.defs[def]
-    let block = match parent {
-        .Impl(block) => block,
-        _ => return,
-    }
+    let .Impl(block) = parent else { return }
     let header = program.defs.impls[block].header() else { return }
     let ty = match program.traits.assoc_values.get(&def) {
         Some(.Done(Ok(ty))) => *ty,

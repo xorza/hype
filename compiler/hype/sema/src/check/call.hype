@@ -61,10 +61,7 @@ use types.ownership.is_destructor
 /// pointer or an `Option` of one.
 local fn check_variadic(checker: &mut Checker) {
     for expr in checker.body.hir.exprs.ids() {
-        let (callee:, args:) = match checker.body.hir.exprs[expr] {
-            .Call(callee:, args:, ..) => (callee:, args:),
-            _ => continue,
-        }
+        let .Call(callee:, args:, ..) = checker.body.hir.exprs[expr] else { continue }
         let signature = signature(&mut checker.names, callee) catch _ { continue }
         if signature.arity == .Fixed {
             continue
@@ -530,10 +527,10 @@ fn method_call(
         no_method(checker, ty, of, name).drop()
         break
     }
-    let (def:, args: instance) = found else {
+    let (def:, args: instance) = (found else {
         arguments_alone(checker, args)
         return checker.error_expr(node)
-    }
+    })
     let seen = match operation_of(checker.names.program, def) {
         Some(effect_def) => operation_on_reference(checker, def, effect_def, name, node),
         None => Ok(()),
@@ -613,9 +610,9 @@ fn method_of(
 ) -> Option<Result<(def: DefId, args: ArgsId), Reported>> {
     let name = method.at
     let ty = resolved(checker, ty)
-    let OwnerRef(owner:, args:) = OwnerRef.of(ty, &mut checker.names.program.types) else {
+    let OwnerRef(owner:, args:) = (OwnerRef.of(ty, &mut checker.names.program.types) else {
         return trait_method(checker, ty, method, node)
-    }
+    })
     let of = FieldsOwner.of_ty(checker.names.program, ty)
     let symbol = checker.names.symbol(name)
     if has_bound_method(checker, ty, symbol) || !has_own_method(checker, owner, ty, symbol) {
@@ -799,10 +796,7 @@ fn boxed_fn(
     // The result is a `Box`, or this says nothing.
     let expected = expect.ty()?
     let expected = resolved(checker, expected)
-    let fn_ty = match checker.kind(boxed(checker, expected)?.value) {
-        .Fn(fn_ty) => fn_ty,
-        _ => return None,
-    }
+    let .Fn(fn_ty) = checker.kind(boxed(checker, expected)?.value) else { return None }
     let ret = declared(checker, ret, instance)
     let ret = resolved(checker, ret)
     let of = boxed(checker, ret)?.value

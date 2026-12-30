@@ -41,7 +41,7 @@ impl KnownBounds {
     /// Takes away what was learned since there were `len`.
     pub fn truncate(self: &mut Self, len: usize) {
         while self.before.len() > len {
-            let (value:, bounds:) = self.before.pop() else { return }
+            let (value:, bounds:) = (self.before.pop() else { return })
             self.list[value.index()] = bounds
         }
     }
@@ -108,10 +108,7 @@ impl KnownBounds {
 
     /// Learns what an operator says of what it gives, and of what it is given, where it did not panic.
     pub fn learn_int(self: &mut Self, function: &Function, value: ValueId) {
-        let (op:, ty:, lhs:, rhs:) = match function.insts[value].op {
-            .Int(op:, ty:, lhs:, rhs:) => (op:, ty:, lhs:, rhs:),
-            _ => return,
-        }
+        let .Int(op:, ty:, lhs:, rhs:) = function.insts[value].op else { return }
         if ty.is_signed() {
             return
         }

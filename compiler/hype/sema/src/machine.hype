@@ -409,10 +409,7 @@ impl Machine {
         })
         let caller_mir = program.mir(caller.instance)
         let call = &caller_mir.blocks[caller.block]
-        let (dest:, next:) = match call.terminator {
-            .Call(dest:, next:, ..) => (dest:, next:),
-            _ => panic("a caller waits at a call"),
-        }
+        let .Call(dest:, next:, ..) = call.terminator else { panic("a caller waits at a call") }
         // The result goes to its place as the caller has it when the call ends.
         let waiting = Body(mir: caller_mir, locals: caller.locals)
         let copied = match self.place(waiting, dest) {
@@ -563,9 +560,8 @@ impl Machine {
             },
         }
         let Located(at:, ty:, ..) = self.place(body, place)?
-        let scalar = match repr(program, ty) {
-            .Scalar(scalar) => scalar,
-            _ => panic("an operand that is computed with fits a register"),
+        let .Scalar(scalar) = repr(program, ty) else {
+            panic("an operand that is computed with fits a register")
         }
         let raw = self.memory.read(at, scalar.size())?
         let bits = scalar.read(raw) else { fail .Invalid }
@@ -605,9 +601,8 @@ impl Machine {
         let program = self.program
         let (pointer: bytes, len:) = match operand {
             .Const(value) => {
-                let text = match program.types.values[value] {
-                    .Text(text) => text,
-                    _ => panic("a `&Str` constant is a text"),
+                let .Text(text) = program.types.values[value] else {
+                    panic("a `&Str` constant is a text")
                 }
                 self.literal(text)
             },
@@ -708,10 +703,7 @@ impl Machine {
                 let (scalar:, bits: a) = self.scalar(body, floats[0])?
                 let (bits: b, ..) = self.scalar(body, floats[1])?
                 let (bits: c, ..) = self.scalar(body, floats[2])?
-                let ty = match scalar {
-                    .Float(ty) => ty,
-                    _ => panic("it takes floats"),
-                }
+                let .Float(ty) = scalar else { panic("it takes floats") }
                 self.memory.write(to, scalar.size(), mul_add(ty, a, b, c))?
             },
             .Convert(conversion:, operand:, to: target) => {

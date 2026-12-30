@@ -6,7 +6,7 @@ use mir.lower.bindings.{closure_params, declare, span_of}
 use mir.lower.calls.{lower_call, lower_call_fn}
 use mir.lower.conditions.{condition, lower_condition, lower_logic, tests_pattern}
 use mir.lower.late_places.LentLate
-use mir.lower.matches.{lower_chosen, lower_let, lower_match}
+use mir.lower.matches.{lower_chosen, lower_let, lower_let_else, lower_match}
 use mir.lower.operands.{named_data, read_named}
 use mir.lower.scopes.{
     Loop, Scopes, close_scope, end_params, exit_to, leave_scopes, lower_drop, temp,
@@ -244,7 +244,8 @@ impl Lowerer {
                 let dest = self.place_of(dest, expr)
                 self.builder.push(dest, .Use(value), node)
             },
-            .Let(..) | .Defer(..) => panic("a `let` and a `defer` are statements of a block"),
+            .Let(..) | .LetElse(..) | .Defer(..) =>
+                panic("a `let` and a `defer` are statements of a block"),
             .Match(scrutinees:, arms:) => {
                 let scrutinees = hir.tables.lists.get(scrutinees)
                 let arms = items_of(&hir.tables.arms, arms)
@@ -342,6 +343,8 @@ impl Lowerer {
             // to the statement's.
             match hir.tables.exprs[*statement] {
                 .Let(pat:, value:) => lower_let(self, heap, pat, value, node),
+                .LetElse(pat:, value:, otherwise:, rest:) =>
+                    lower_let_else(self, heap, pat, value, otherwise, rest, node),
                 .Defer(call) => self.scopes.put_off(call),
                 _ => {
                     let mark = self.scopes.start_statement()

@@ -806,10 +806,9 @@ fn value_arg_error(resolver: &mut Resolver, node: NodeId, ty: ValueTy) -> Report
 /// [`kept_ty`](Resolver.kept_ty).
 local fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Result<TyId, TooEarly> {
     let slot = resolver.program.defs.generics[def].start() + nth
-    let (node:, ty:) = match resolver.program.defs.generic_params[slot].kind {
-        .Ty(default: Some(TyDefault(node:, ty:)), ..) => (node:, ty:),
-        _ => panic("a parameter with a default is read"),
-    }
+    let .Ty(default: Some(TyDefault(node:, ty:)), ..) = resolver.program.defs.generic_params[
+        slot
+    ].kind else { panic("a parameter with a default is read") }
     match ty {
         .Done(Ok(ty)) => {
             let within = resolver.program.node_location(resolver.program.def_file(def), node)
@@ -838,10 +837,9 @@ local fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Result<T
 }
 
 fn keep_default(resolver: &mut Resolver, slot: usize, ty: Lazy<TyId>) {
-    let default = match &mut resolver.program.defs.generic_params[slot].kind {
-        .Ty(default: Some(default), ..) => default,
-        _ => panic("a parameter with a default is read"),
-    }
+    let .Ty(default: Some(default), ..) = &mut resolver.program.defs.generic_params[
+        slot
+    ].kind else { panic("a parameter with a default is read") }
     default.ty = ty
 }
 
@@ -959,13 +957,10 @@ fn tuple_ty(resolver: &mut Resolver, fields: NodeList, audience: Audience) -> Ty
     mut result: Result<(), Reported> = Ok(())
     for nth in 0..fields.len() {
         let field = resolver.nth(fields, nth)
-        let (name:, value:) = match resolver.node(field) {
-            .Labeled(name:, value:) => (name:, value:),
-            _ => {
-                let at = resolver.at(field)
-                result = Err(resolver.error(.Check(.UnlabeledField(at))))
-                continue
-            },
+        let .Labeled(name:, value:) = resolver.node(field) else {
+            let at = resolver.at(field)
+            result = Err(resolver.error(.Check(.UnlabeledField(at))))
+            continue
         }
         resolver.note_undeclared(name)
         let ty = ty(resolver, value, audience)

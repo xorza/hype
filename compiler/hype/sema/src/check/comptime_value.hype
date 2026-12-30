@@ -353,9 +353,8 @@ fn comptime_fn(
     }
     let param = checker.names.nth(params, 0)
     let at = checker.names.at(param)
-    let (mutability:, name:, ty:) = match checker.names.node(param) {
-        .Param(mutability:, name:, ty:) => (mutability:, name:, ty:),
-        _ => fail checker.names.error(.Comptime(.ComptimeFnShape(at))),
+    let .Param(mutability:, name:, ty:) = checker.names.node(param) else {
+        fail checker.names.error(.Comptime(.ComptimeFnShape(at)))
     }
     let heap_ty = types.ty(&mut checker.names, ty, audience)
     let is_heap = match checker.kind(heap_ty) {
@@ -382,9 +381,8 @@ fn set_value(checker: &mut Checker, set: SetOption, default: ExprId, node: NodeI
     settle(checker, all)
     let ty = checker.ty(default)
     let own = replace(&mut checker.names.scope.file, set.file)
-    let value = match checker.names.node(set.field) {
-        .Labeled(value:, ..) => value,
-        _ => panic("an option is set by a field"),
+    let .Labeled(value:, ..) = checker.names.node(set.field) else {
+        panic("an option is set by a field")
     }
     let root = checker.expr(value, .Ty(ty))
     settle(checker, all)
@@ -480,9 +478,8 @@ local fn settle_constant(checker: &mut Checker, expr: ExprId, def: DefId, generi
 /// `comptime NAME = value` in a body, at `node`: computed where it stands, whether or not
 /// it is named, and visible from the next statement on, as a binding is.
 local fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
-    let (name:, ty:, value:) = match checker.names.node(node) {
-        .ComptimeLet(name:, ty:, value:, ..) => (name:, ty:, value:),
-        _ => panic("a `comptime` binding's node"),
+    let .ComptimeLet(name:, ty:, value:, ..) = checker.names.node(node) else {
+        panic("a `comptime` binding's node")
     }
     let symbol = checker.names.symbol(name)
     // A type, or a field of one, is no value: the name stands for it.
@@ -664,9 +661,8 @@ local struct Picked {
 /// program is compiled, or the `if` after its `else`: none where nothing holds and there is
 /// no `else`.
 local fn picked(checker: &mut Checker, branches: NodeId, node: NodeId) -> Result<Picked, Reported> {
-    let (condition:, then:, otherwise:) = match checker.names.node(branches) {
-        .If(condition:, then:, otherwise:) => (condition:, then:, otherwise:),
-        _ => panic("a `comptime` here is before an `if`"),
+    let .If(condition:, then:, otherwise:) = checker.names.node(branches) else {
+        panic("a `comptime` here is before an `if`")
     }
     let holds = picks(checker, condition, node)?
     let then = Some((node: then, known: known_where(&mut checker.names, condition, true)))

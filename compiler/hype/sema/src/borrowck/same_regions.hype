@@ -569,10 +569,7 @@ impl Classes {
     ) -> bool {
         let heap = program.heap
         let own = &goal.args[0]
-        let ty = match own.arg {
-            .Ty(ty) => ty,
-            _ => panic("a trait's `Self` is a type"),
-        }
+        let .Ty(ty) = own.arg else { panic("a trait's `Self` is a type") }
         let trait_ref = dyn_trait_ref(program, ty, dyn_ty)
         let trait_args = trait_arg_count(program, dyn_ty)
         mut args = Vec<ArgRegions<Option<RegionId>>>.new(heap)
@@ -684,9 +681,9 @@ impl Classes {
             let target = args.iter().map(|given| given.arg).collect(program.heap)
             // A bound of the body's own function has no impl, and a body is told of no region of
             // its parameters.
-            let (block:, args: bindings) = match_impl(program, trait_ref.def, &target) else {
+            let (block:, args: bindings) = (match_impl(program, trait_ref.def, &target) else {
                 continue
-            }
+            })
             // What the trait asks of its `Self` and of its arguments, those it builds on among them.
             let bounds = program.defs.bounds[trait_ref.def]
             self.goals(program, bounds, told, trait_ref.args, &args, goals)

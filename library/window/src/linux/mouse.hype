@@ -121,7 +121,7 @@ impl Mouse {
     }
 
     fn move_to(self: &mut Self, place: Place, windows: &mut [Toplevel], inbox: &mut Inbox) {
-        let Over(window: id, zone:, serial:, ..) = self.over else { return }
+        let Over(window: id, zone:, serial:, ..) = (self.over else { return })
         self.over = Some(Over(window: id, zone:, place:, serial:))
         if zone == .Content {
             inbox.mouse.move_to(id, place, &mut inbox.events).drop()

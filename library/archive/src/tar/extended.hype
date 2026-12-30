@@ -23,7 +23,7 @@ impl Extended {
         mut it = Extended.new()
         mut rest = lines
         while !rest.is_empty() {
-            let (key:, value:, len:) = line_of(rest) else { fail .Malformed(0) }
+            let (key:, value:, len:) = (line_of(rest) else { fail .Malformed(0) })
             rest = &rest[len..]
             if key == "path".as_bytes() {
                 it.name = Some(text_of(heap, value, 0)?)

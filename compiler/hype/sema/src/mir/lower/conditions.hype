@@ -4,7 +4,7 @@ use hir.{ExprId, LogicOp}
 use mir.{BlockId, Case, LocalId, Place, Terminator}
 use mir.lower.{Dest, Lowerer}
 use mir.lower.bindings.{declare_bindings, span_of}
-use mir.lower.matches.{Binds, lower_cases, lower_scrutinee}
+use mir.lower.matches.{lower_cases_or_end, lower_scrutinee}
 use mir.lower.operands.lower_operand
 use mir.lower.scopes.{end_above, exit_to}
 use syntax.node.NodeId
@@ -33,17 +33,7 @@ local fn condition(
             mut locals = Vec<LocalId>.new(heap)
             declare_bindings(lowerer, pat, scrutinee, end, &mut locals)
             let matched = lowerer.builder.block()
-            let binds = Binds.PerCase
-            let untested = lowerer.builder.block()
-            lower_cases(lowerer, &[pat], &[subject], binds, matched, Some(untested))
-            lowerer.builder.enter(untested)
-            if subject.taking == .Apart {
-                let ended = lowerer.builder.block()
-                lower_cases(lowerer, &[rest], &[subject], binds, ended, None)
-                lowerer.builder.enter(ended)
-            }
-            end_above(lowerer, mark, node)
-            lowerer.builder.end(.Goto(fail_), node)
+            lower_cases_or_end(lowerer, pat, rest, &subject, .PerCase, matched, mark, fail_, node)
             lowerer.builder.enter(matched)
             lowerer.scopes.hold(&locals)
         },

@@ -47,14 +47,12 @@ local struct LendingCall {
 
 local fn lending_call(lowerer: &Lowerer, expr: ExprId) -> Option<LendingCall> {
     let shared = *lowerer.hir.tables.lending.get(&expr)?
-    let (callee:, generics:, args:) = match lowerer.hir.tables.exprs[expr] {
-        .Call(callee:, generics:, args:) => (callee:, generics:, args:),
-        _ => panic("the compiler wrote a call"),
+    let .Call(callee:, generics:, args:) = lowerer.hir.tables.exprs[expr] else {
+        panic("the compiler wrote a call")
     }
     let args = lowerer.hir.tables.lists.get(args)
-    let from = match lowerer.hir.tables.exprs[args[0]] {
-        .Ref(place:, ..) => place,
-        _ => panic("what is indexed, or the `Box`, is lent to the call"),
+    let .Ref(place: from, ..) = lowerer.hir.tables.exprs[args[0]] else {
+        panic("what is indexed, or the `Box`, is lent to the call")
     }
     Some(
         LendingCall(
@@ -240,9 +238,8 @@ fn lend(
     let node = lowerer.hir.tables.nodes[expr]
     let from_node = lowerer.hir.tables.nodes[call.from]
     let from_ty = lowerer.ty(call.from)
-    let pointee = match lowerer.program.types[lowerer.ty(expr)] {
-        .Ref(pointee:, ..) => pointee,
-        _ => panic("the call gives a reference"),
+    let .Ref(pointee:, ..) = lowerer.program.types[lowerer.ty(expr)] else {
+        panic("the call gives a reference")
     }
     let (def:, borrow:) = match mutability {
         .Mutable => (def: call.callee, borrow: Borrow.TwoPhase),

@@ -664,6 +664,53 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
     }
     return value;
 }
+static bool reads_as_variant(Checker *c, const Node *pat) {
+    if (pat->kind == N_FIELD) {
+        return read_path(c, required(pat, R_BASE)).kind != PATH_MODULE;
+    }
+    return pat->kind == N_VARIANT_NAME ||
+           (pat->kind == N_NAME && implicit_variant(spelling(c->syntax, pat->first)) != LI_NONE);
+}
+// Whether a pattern leaves some value out by how it is written: a variant or a literal is in it.
+bool partial_pattern(Checker *c, const Node *pat) {
+    const Node *parts = NULL;
+    switch (pat->kind) {
+    case N_INT:
+    case N_FLOAT:
+    case N_CHAR:
+    case N_TRUE:
+    case N_FALSE:
+    case N_STR:
+    case N_UNARY:
+        return true;
+    case N_NAME:
+    case N_VARIANT_NAME:
+    case N_FIELD:
+        return reads_as_variant(c, pat);
+    case N_BINARY:
+        return tag_of(pat, R_OP) == V_BIT_OR && (partial_pattern(c, required(pat, R_LHS)) ||
+                                                 partial_pattern(c, required(pat, R_RHS)));
+    case N_LABELED:
+        return partial_pattern(c, required(pat, R_VALUE));
+    case N_TUPLE:
+        parts = child(pat, R_FIELDS);
+        break;
+    case N_CALL:
+        if (reads_as_variant(c, required(pat, R_CALLEE)) || variant_call(c, pat)) {
+            return true;
+        }
+        parts = child(pat, R_ARGS);
+        break;
+    default:
+        break;
+    }
+    for (; parts; parts = parts->next) {
+        if (partial_pattern(c, parts)) {
+            return true;
+        }
+    }
+    return false;
+}
 bool destructures(Checker *c, const Node *pattern) {
     while (pattern->kind == N_PAREN || either(pattern)) {
         if (either(pattern)) {

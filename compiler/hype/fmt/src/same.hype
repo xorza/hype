@@ -11,7 +11,7 @@ use used_names.used_names
 
 /// Holds `formatted` to say what `text` does, which is the file `name` and whose tree is `ast`.
 pub fn assert_same(heap: Heap, name: &Str, ast: &Ast, text: &Str, formatted: &Str) {
-    let Difference(kind:, at:) = difference(heap, ast, text, formatted) else { return }
+    let Difference(kind:, at:) = (difference(heap, ast, text, formatted) else { return })
     let line = text[..at.start()].as_bytes().iter().filter(|byte| **byte == LINE_END).count() + 1
     panic("${Untrusted(text: name)}:${line}: the formatted text has ${kind}")
 }

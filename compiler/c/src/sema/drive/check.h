@@ -104,6 +104,9 @@ Binding *bind_name(Checker *c, const Token *at, Type type);
 void warn_unread_results(Checker *c);
 Binding *bind_local(Checker *c, const Node *pat, Type type);
 bool destructures(Checker *c, const Node *pattern);
+bool partial_pattern(Checker *c, const Node *pat);
+// Tells of what gives no value and stands in no braces after an `else`.
+void bare_exit(Checker *c, const Node *n);
 Expr *pattern_subject(Checker *c, Expr *value);
 // `NULL` for the name of a constant, which is told and binds nothing.
 Binding *pattern_binding(Checker *c, const Node *n, Type type);

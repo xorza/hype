@@ -329,9 +329,9 @@ fn forbids(borrowck: &Borrowck, loan: LoanId, used: Use, state: &LoanState) -> b
         return false
     }
     let Loan(place:, borrow:, ..) = borrowck.solved.loans[loan]
-    let Meeting(past_used:, past_lent:) = meeting_of(borrowck, loan, used.place) else {
+    let Meeting(past_used:, past_lent:) = (meeting_of(borrowck, loan, used.place) else {
         return false
-    }
+    })
     // What a pointer leads to is none of what is matched.
     if borrow == .Matched &&
             borrowck.of.mir.before_pointer(borrowck.of.program, used.place) is Some(steps) &&

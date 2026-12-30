@@ -69,9 +69,9 @@ test "an entry names a release of a repository" fn(heap: Heap) {
     assert(dependencies[1].source == release(heap, "library/json", .Commit(commit)))
     let folder = Source.Folder(String.from(heap, "../c"))
     assert(dependencies[2].source == folder)
-    let RootRules(allow_unsafe:, allow_effects:, pins:, set_options:) = manifest.rules() else {
+    let RootRules(allow_unsafe:, allow_effects:, pins:, set_options:) = (manifest.rules() else {
         panic("it is alone")
-    }
+    })
     assert(set_options.len() == 2)
     assert(set_options[0].name == dependencies[2].name)
     assert(set_options[1].name == dependencies[0].name)

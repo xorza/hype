@@ -1196,9 +1196,9 @@ impl X64Assembler {
                 .Const(0) => self.push(.Test(rd: lhs, rn: lhs)),
                 .Const(bits) => {
                     if held(function, test.rhs) is None {
-                        let HighBits(from:, is_none:) = HighBits.of(function, test) else {
+                        let HighBits(from:, is_none:) = (HighBits.of(function, test) else {
                             panic("no other number is left to the instruction")
-                        }
+                        })
                         self.mov(TEMP, lhs)
                         self.push(.ShiftImm(op: .Shr, rd: TEMP, by: from))
                         return .When(if is_none { Cond.E } else { Cond.Ne })

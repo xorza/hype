@@ -450,11 +450,16 @@ static void check_cases(Checker *c, Expr *expr) {
         }
         start = end;
     }
-    if (expr->kind == IS) {
+    // The value of a `let` follows its pattern, and what its `else` runs that.
+    const bool let_else = expr->kind == UNPACK && expr->first->next && expr->first->next->next;
+    if (expr->kind == IS || let_else) {
         if (missing == COVERED && !expr->value.arm->looped) {
-            diagnose(c->syntax,
-                     (Problem){.span = span,
-                               .text = "every value matches this pattern, so `is` tests nothing"});
+            diagnose(
+                c->syntax,
+                (Problem){.span = span,
+                          .text = let_else
+                                      ? "every value matches this pattern, so its `else` never runs"
+                                      : "every value matches this pattern, so `is` tests nothing"});
         }
     } else if (missing == REACHED) {
         Buffer text = {.arena = c->arena};

@@ -23,9 +23,9 @@ local fn convert(b: &mut Building, conversion: Conversion, operand: Read, to: Co
     }
     match conversion {
         .Fits => {
-            let (first:, second:) = fit(b, operand.value, from, to) else {
+            let (first:, second:) = (fit(b, operand.value, from, to) else {
                 return Read(value: b.word(1), scalar: .Bool)
-            }
+            })
             mut value = b.push(.Compare(first), .Word)
             if second is Some(second) {
                 let also = b.push(.Compare(second), .Word)

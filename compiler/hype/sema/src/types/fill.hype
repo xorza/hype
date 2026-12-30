@@ -41,10 +41,7 @@ fn fill_in(program: &mut Program, ty: TyId, env: &Run, open: &mut Vec<TyId>) -> 
     match program.layouts.get_in(&program.types, ty, env) {
         .Not => { },
         .Held(fields:, lies:) => {
-            let depth = match lies {
-                .Filling(depth:, ..) => depth,
-                _ => return .Filled,
-            }
+            let .Filling(depth:, ..) = lies else { return .Filled }
             // A value that a field of it needs, or of what it holds, needs it.
             let is_needed = program.comptimes.has_begun_after(depth)
             if is_needed {

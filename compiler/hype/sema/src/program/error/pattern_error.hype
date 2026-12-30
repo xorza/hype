@@ -8,6 +8,10 @@ use source.diagnostic.{Diagnostic, Note}
 use source.location.Location
 use value.symbol.Symbol
 
+/// What tests a pattern that is to leave some value out.
+@derive(Copy, Eq)
+pub enum PatternTest { Is, LetElse }
+
 /// What is wrong with a pattern, or with the patterns of a `match`.
 @derive(Copy, Eq)
 pub enum PatternError {
@@ -48,7 +52,7 @@ pub enum PatternError {
     /// `grows` the enum it is of, where that is one whose variants may grow.
     Refutable(missing: Symbol, grows: Option<Location>, at: Location),
     /// The pattern of an `is` that every value matches.
-    AlwaysMatches(at: Location),
+    AlwaysMatches(test: PatternTest, at: Location),
     /// A name an `is` binds where nothing stands that could read it.
     BoundUnread(at: Location),
     /// An arm, or a side of `|`, that no value reaches: `covered` is where every value it
@@ -191,11 +195,11 @@ impl PatternError {
                 )
                 (message: message.move(), location: at)
             },
-            .AlwaysMatches(at) => (
-                message: String.from(
-                    program.heap,
-                    "every value matches this pattern, so `is` tests nothing",
-                ),
+            .AlwaysMatches(test:, at:) => (
+                message: String.from(program.heap, match test {
+                    .Is => "every value matches this pattern, so `is` tests nothing",
+                    .LetElse => "every value matches this pattern, so its `else` never runs",
+                }),
                 location: at,
             ),
             .BoundUnread(at) => (

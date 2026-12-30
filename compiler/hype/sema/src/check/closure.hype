@@ -117,9 +117,8 @@ local fn closure(
     // closure leaves unsaid.
     let is_untaken = stated is None && (is_other_taken(checker, expect) || is_called_wrong(checker))
     for nth in 0..params.len() {
-        let (pattern:, ty:) = match checker.names.node(checker.names.nth(params, nth)) {
-            .ClosureParam(pattern:, ty:) => (pattern:, ty:),
-            _ => panic("a closure's parameters are its own"),
+        let .ClosureParam(pattern:, ty:) = checker.names.node(checker.names.nth(params, nth)) else {
+            panic("a closure's parameters are its own")
         }
         let declared = match stated {
             Some(taken) => Some(checker.names.program.types.lists[taken.fn_ty.params][nth]),
@@ -670,7 +669,7 @@ fn stated_result(checker: &mut Checker, ret: TyId, body: NodeId) -> TyId {
     if !checker.names.program.types.facts(ret).holds_infer {
         return ret
     }
-    let Called(ty:, expected:) = checker.walk.called else { return ret }
+    let Called(ty:, expected:) = (checker.walk.called else { return ret })
     if has_exit(checker, body) && could_be(checker, ty, expected) {
         // The call's result is held to its place itself, once its arguments are read.
         let mark = checker.body.pending.put_off.len()

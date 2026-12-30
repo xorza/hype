@@ -83,7 +83,7 @@ impl Keyboard {
     /// Tells of the key what the system says of it, if that is news.
     pub unsafe fn tell(self: &Self, message: KeyMessage, state: KeyState, inbox: &mut Inbox) {
         let KeyMessage(number:, flags:) = message
-        let ToldKey(window:, state:) = inbox.take_key(number, state) else { return }
+        let ToldKey(window:, state:) = (inbox.take_key(number, state) else { return })
         let layout = unsafe { Layout.current() }
         let press = KeyPress(
             state:,

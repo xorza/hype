@@ -10,7 +10,7 @@ use mir.lower.conditions.condition
 use mir.lower.operands.{is_of_data, is_path, is_read}
 use mir.lower.patterns.{bind, bindings_of, cases_of_all, choose_all, end_taken, lend, test_pattern}
 use mir.lower.places.lower_place
-use mir.lower.scopes.{begin, close_scope, exit_to, temp}
+use mir.lower.scopes.{begin, close_scope, end_above, exit_to, temp}
 use program.ty.TyId
 use syntax.node.NodeId
 
@@ -52,9 +52,9 @@ local struct Held { lent: Place, subject: Subject }
 /// `let pattern = value` in the block being lowered: what the pattern binds lives to the
 /// block's end, and what the value is made with to the statement's.
 local fn lower_let(lowerer: &mut Lowerer, heap: Heap, pat: PatId, value: ExprId, node: NodeId) {
-    let end = span_of(lowerer, lowerer.scopes.innermost().node).end()
     match lowerer.hir.tables.pats[pat] {
         .Binding(binding) => {
+            let end = span_of(lowerer, lowerer.scopes.innermost().node).end()
             let known = known_after_let(lowerer, &[binding], node, end)
             let local = declare(lowerer, binding, known)
             begin(lowerer, local, node)
@@ -65,6 +65,18 @@ local fn lower_let(lowerer: &mut Lowerer, heap: Heap, pat: PatId, value: ExprId,
         },
         _ => { },
     }
+    begin_bindings(lowerer, pat, node)
+    let mark = lowerer.scopes.start_statement()
+    let subject = lower_scrutinee(lowerer, heap, value)
+    let next = lowerer.builder.block()
+    lower_cases(lowerer, &[pat], &[subject], .Begun, next, None)
+    lowerer.builder.enter(next)
+    exit_to(lowerer, mark, node)
+}
+
+/// The storage of what the pattern of a `let`, at `node`, binds, which lives to the end of the block being lowered.
+fn begin_bindings(lowerer: &mut Lowerer, pat: PatId, node: NodeId) {
+    let end = span_of(lowerer, lowerer.scopes.innermost().node).end()
     bindings_of(lowerer, pat)
     let known = known_after_let(lowerer, &lowerer.pat_bindings, node, end)
     for nth in 0..lowerer.pat_bindings.len() {
@@ -72,12 +84,59 @@ local fn lower_let(lowerer: &mut Lowerer, heap: Heap, pat: PatId, value: ExprId,
         begin(lowerer, local, node)
     }
     lowerer.pat_bindings.clear()
+}
+
+/// `let pattern = value else { … }`, as [`lower_let`]. What the value is made with, and what the
+/// pattern leaves of it, ends before `otherwise` runs, which leaves.
+local fn lower_let_else(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    pat: PatId,
+    value: ExprId,
+    otherwise: ExprId,
+    rest: PatId,
+    node: NodeId,
+) {
+    begin_bindings(lowerer, pat, node)
     let mark = lowerer.scopes.start_statement()
     let subject = lower_scrutinee(lowerer, heap, value)
-    let next = lowerer.builder.block()
-    lower_cases(lowerer, &[pat], &[subject], .Begun, next, None)
-    lowerer.builder.enter(next)
+    let matched = lowerer.builder.block()
+    let fail_ = lowerer.builder.block()
+    lower_cases_or_end(lowerer, pat, rest, &subject, .Begun, matched, mark, fail_, node)
+    lowerer.builder.enter(matched)
     exit_to(lowerer, mark, node)
+    let join = lowerer.builder.block()
+    lowerer.builder.end(.Goto(join), node)
+    lowerer.builder.enter(fail_)
+    lowerer.lower(heap, otherwise, .Discard)
+    exit_to(lowerer, mark, node)
+    lowerer.builder.end(.Goto(join), node)
+    lowerer.builder.enter(join)
+}
+
+/// Goes to `matched` where `pat` matches `subject`, and else to `fail_`, once what `rest` matches of it
+/// and the locals from the first `mark` on have ended.
+local fn lower_cases_or_end(
+    lowerer: &mut Lowerer,
+    pat: PatId,
+    rest: PatId,
+    subject: &Subject,
+    binds: Binds,
+    matched: BlockId,
+    mark: usize,
+    fail_: BlockId,
+    node: NodeId,
+) {
+    let untested = lowerer.builder.block()
+    lower_cases(lowerer, &[pat], &[*subject], binds, matched, Some(untested))
+    lowerer.builder.enter(untested)
+    if subject.taking == .Apart {
+        let ended = lowerer.builder.block()
+        lower_cases(lowerer, &[rest], &[*subject], binds, ended, None)
+        lowerer.builder.enter(ended)
+    }
+    end_above(lowerer, mark, node)
+    lowerer.builder.end(.Goto(fail_), node)
 }
 
 /// Lends the places among `subjects` that are read where they are, until what holds them,
@@ -280,7 +339,7 @@ local fn is_lent(lowerer: &Lowerer, pat: PatId, binding: BindingId) -> bool {
 /// the first that matches doing what `binds` says, ending what it leaves where it takes a
 /// place apart, and going to `matched`. `untested` is where it goes where no case matches: `None` of the
 /// last arm, whose last case matches untested, as the patterns cover every value.
-local fn lower_cases(
+fn lower_cases(
     lowerer: &mut Lowerer,
     pats: &[PatId],
     subjects: &[Subject],

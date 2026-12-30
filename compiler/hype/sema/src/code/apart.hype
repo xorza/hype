@@ -168,7 +168,7 @@ impl Cut {
         let hir = self.hir()
         for root in &self.roots {
             let pat = match hir.tables.exprs[*root] {
-                .Let(pat:, ..) => pat,
+                .Let(pat:, ..) | .LetElse(pat:, ..) => pat,
                 _ => continue,
             }
             mut bound = Vec<BindingId>.new(self.code.program.heap)

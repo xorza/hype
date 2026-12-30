@@ -77,12 +77,12 @@ pub fn of_start(program: &mut Program, started: &StartOf, env: Option<TyId>, nod
     let args = start_args(program, &mut builder, started, env, &tys, node)
     builder.call(.Instance(called), &args, result, node)
     let zero = status_of(program, 0)
-    let StartError(error:, shown:) = started.error else {
+    let StartError(error:, shown:) = (started.error else {
         let value = if result_ty == u8_ty { Operand.Move(result) } else { zero }
         builder.push(status, .Use(value), node)
         builder.end(.Return, node)
         return finished(program, builder.move(), param_count)
-    }
+    })
 
     let tag = builder.local(program.types.intern(.Int(position(program, result_ty))))
     let shown_ty = program.pointee(shown)

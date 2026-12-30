@@ -1,0 +1,33 @@
+//- package.hon
+Package(
+    name: "corpus.let_else_waits",
+    version: "0.1.0",
+)
+//- src/main.hype
+use std.out.Out
+
+enum Message { Word(text: String), Pair(a: String, b: String), Number(n: i32), Lost }
+
+async fn message(heap: Heap, n: i32) -> Message {
+    match n {
+        0 => .Word(String.from(heap, "w")),
+        1 => .Pair(a: String.from(heap, "a"), b: String.from(heap, "b")),
+        2 => .Number(2),
+        _ => .Lost,
+    }
+}
+
+async fn told(heap: Heap, n: i32) -> String {
+    mut .Word(text) | .Pair(a: text, b: _) = message(heap, n).await() else {
+        let .Number(n) = message(heap, n).await() else { return String.from(heap, "lost") }
+        return String.from(heap, "number ${n}")
+    }
+    text.append("!")
+    text.move()
+}
+
+async fn main{Out}(heap: Heap) {
+    for n in 0..4_i32 {
+        Out.print(told(heap, n).await())
+    }
+}

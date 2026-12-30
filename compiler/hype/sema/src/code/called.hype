@@ -79,10 +79,9 @@ export fn called(code: &Code, node: NodeId) -> Option<Called> {
         .Impl(block) if program.defs.impls[block].of is .Ty(..) => { },
         _ => return None,
     }
-    let body = match program.sources.ast(program.def_file(def)).node(program.defs[def].node) {
-        .Fn(asyncness: .Plain, safety: .Safe, linkage: .Own, body: Some(body), ..) => body,
-        _ => return None,
-    }
+    let .Fn(asyncness: .Plain, safety: .Safe, linkage: .Own, body: Some(body), ..) = program.sources
+        .ast(program.def_file(def))
+        .node(program.defs[def].node) else { return None }
     let of = Code.of(program, def)?
     if !of.is_whole() {
         return None

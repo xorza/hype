@@ -41,7 +41,7 @@ fn text{Fs}(heap: Heap, folder: &Str, name: &Str) -> Result<String, IoError> {
 fn tar(heap: Heap, lines: &Str) -> Vec<u8> {
     mut writer = TarWriter.new(heap)
     for line in lines.lines() {
-        let (before:, after:) = (&line[2..]).split_once('>') else (before: &line[2..], after: "")
+        let (before:, after:) = ((&line[2..]).split_once('>') else (before: &line[2..], after: ""))
         let to = String.from(heap, after)
         let (kind:, bytes:) = match line.as_bytes()[0] {
             0x64 => (kind: EntryKind.Folder, bytes: ""),

@@ -145,19 +145,13 @@ fn ends_alike(code: &Code, scrutinee: ExprId) -> bool {
 
 /// The variant that a value of an enum with two is of where `matched` does not match it.
 fn other_variant(code: &Code, scrutinee: ExprId, matched: Matched) -> Option<Variant> {
-    let nth = match matched {
-        .Variant(nth:, is_whole: true) => nth,
-        _ => return None,
-    }
+    let .Variant(nth:, is_whole: true) = matched else { return None }
     let program = code.program
     mut ty = code.body.hir.tables.tys[scrutinee]
     while program.types[ty] is .Ref(pointee:, ..) {
         ty = pointee
     }
-    let def = match program.types[ty] {
-        .Adt(def:, ..) => def,
-        _ => return None,
-    }
+    let .Adt(def:, ..) = program.types[ty] else { return None }
     let is_open = program.adts.non_exhaustive.contains(&def) && !code.is_of_package(def)
     let variants = variants_of(program, ty)
     (variants.len() == 2 && !is_open).then(|| variants[1 - nth])

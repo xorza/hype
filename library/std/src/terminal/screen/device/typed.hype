@@ -46,7 +46,7 @@ impl Typed {
 
     /// Takes what `event` types, and leaves out how often it was repeated where there is no room for it.
     pub fn take(self: &mut Self, event: &ConsoleEvent) {
-        let (unit:, count:) = event.unit() else { return }
+        let (unit:, count:) = (event.unit() else { return })
         for _ in 0..count {
             if self.len < ROOM {
                 self.units[self.len] = unit

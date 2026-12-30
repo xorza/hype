@@ -106,17 +106,14 @@ comptime VALUES: Array<&Str, 41> = [
 
 /// The body of a function that has `value` at a place.
 fn body_of(heap: Heap, place: &Str, value: &Str) -> (ast: Ast, text: String) {
-    let (before:, after:) = place.split_once(HOLE) else { panic("a place has a hole") }
+    let (before:, after:) = (place.split_once(HOLE) else { panic("a place has a hole") })
     let text = String.from(heap, "fn f() {\n    ${before}${value}${after}\n}\n")
     (ast: Ast.parse(heap, &text), text: text.move())
 }
 
 /// The one statement of such a body.
 fn statement(ast: &Ast) -> Node {
-    let body = match ast.node(ast.items()[0]) {
-        .Fn(body: Some(body), ..) => body,
-        _ => panic("it is a function"),
-    }
+    let .Fn(body: Some(body), ..) = ast.node(ast.items()[0]) else { panic("it is a function") }
     match ast.node(body) {
         .Block(statements) => ast.node(ast.list(statements)[0]),
         _ => panic("a body is a block"),

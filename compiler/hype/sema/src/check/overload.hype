@@ -226,13 +226,11 @@ local fn lent_mut(checker: &mut Checker, call: ExprId) -> Option<(place: ExprId,
     if checker.kind(ty) is .Ref(mutability: .Mutable, ..) {
         return None
     }
-    let (callee: shared, generics:, args:) = match checker.body.hir.exprs[call] {
-        .Call(callee:, generics:, args:) => (callee:, generics:, args:),
-        _ => panic("the compiler wrote a call"),
+    let .Call(callee: shared, generics:, args:) = checker.body.hir.exprs[call] else {
+        panic("the compiler wrote a call")
     }
-    let base = match checker.body.hir.exprs[checker.body.hir.lists.get(args)[0]] {
-        .Ref(place: base, ..) => base,
-        _ => panic("what is indexed, or the `Box`, is lent to the call"),
+    let .Ref(place: base, ..) = checker.body.hir.exprs[checker.body.hir.lists.get(args)[0]] else {
+        panic("what is indexed, or the `Box`, is lent to the call")
     }
     let lent = checker.body.hir.lists.get(args)[0]
     let node = checker.node(call)
@@ -311,9 +309,8 @@ fn settle_operand(checker: &mut Checker, method: DefId, ty: TyId, operand: ExprI
 /// The type of the parameter after `Self` in each impl for `ty` of the trait of `method`: `None` where
 /// `Self` leaves an argument of the impl to it. None at all for a type parameter's `ty`.
 fn stated_operands(checker: &mut Checker, method: DefId, ty: TyId) -> Vec<Option<TyId>> {
-    let trait_def = match checker.names.program.defs[method].parent {
-        .Trait(trait_def) => trait_def,
-        _ => panic("an operator calls a trait's function"),
+    let .Trait(trait_def) = checker.names.program.defs[method].parent else {
+        panic("an operator calls a trait's function")
     }
     mut found = Vec<Option<TyId>>.new(checker.heap)
     if checker.kind(ty) is .Param(..) | .Assoc(..) {
@@ -372,9 +369,9 @@ fn operator_method(
     operator: LangOperator,
     node: NodeId,
 ) -> Result<DefId, Reported> {
-    let OperatorMethod(item:, name: method) = operator.method() else {
+    let OperatorMethod(item:, name: method) = (operator.method() else {
         panic("each operator that is written has a trait")
-    }
+    })
     lang_method(checker, item, method, .Operator, node)
 }
 

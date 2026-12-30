@@ -151,7 +151,7 @@ fn find_assoc(program: &mut Program, assoc: AssocTy, bounds: Bounds) -> TyId {
     } else {
         impl_of(program, goal)
     }
-    let (block:, args:) = named else {
+    let (block:, args:) = (named else {
         let env = match bounds {
             .InForce(env) => env,
             .Open => return itself,
@@ -164,7 +164,7 @@ fn find_assoc(program: &mut Program, assoc: AssocTy, bounds: Bounds) -> TyId {
                 return program.types.intern(.Error),
             _ => return itself,
         }
-    }
+    })
     match assoc_value(program, assoc.item, block) {
         Some(Ok(value)) => subst(program, value, args, bounds),
         Some(Err(_)) => program.types.intern(.Error),

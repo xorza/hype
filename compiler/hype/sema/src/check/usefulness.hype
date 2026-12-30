@@ -606,9 +606,8 @@ impl Check {
                 Ok(all.move())
             },
             .Literal(literal) => {
-                let value = match of.exprs[literal] {
-                    .Literal(value) => value,
-                    _ => panic("a literal pattern's expression is a literal"),
+                let .Literal(value) = of.exprs[literal] else {
+                    panic("a literal pattern's expression is a literal")
                 }
                 let ctor = match of.program.types.values[value] {
                     .Int(bits:, ..) => Ctor.Int(bits),

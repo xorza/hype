@@ -176,10 +176,7 @@ local fn library_variable(checker: &mut Checker, def: DefId, node: NodeId) -> Ex
 local fn through_references(checker: &mut Checker, mut expr: ExprId) -> ExprId {
     loop {
         let ty = checker.ty(expr)
-        let pointee = match checker.kind(ty) {
-            .Ref(pointee:, ..) => pointee,
-            _ => return expr,
-        }
+        let .Ref(pointee:, ..) = checker.kind(ty) else { return expr }
         expr = checker.push(.Deref(expr), pointee, checker.node(expr))
     }
 }
@@ -190,10 +187,7 @@ local struct Boxed { pub value: TyId, pub alloc: TyId }
 
 /// What `ty` holds and by which allocator, where it is the library's `Box`.
 local fn boxed(checker: &Checker, ty: TyId) -> Option<Boxed> {
-    let (def:, args:) = match checker.kind(ty) {
-        .Adt(def:, args:) => (def:, args:),
-        _ => return None,
-    }
+    let .Adt(def:, args:) = checker.kind(ty) else { return None }
     let args = &checker.names.program.types.args[args]
     if args.len() != 2 || checker.names.program.lang.get(.Box) != Some(def) {
         return None
@@ -212,10 +206,7 @@ local fn box_get(checker: &mut Checker, expr: ExprId) -> Option<ExprId> {
     let ty = checker.ty(expr)
     let ty = behind_references(checker, ty)
     boxed(checker, ty)?.drop()
-    let args = match checker.kind(ty) {
-        .Adt(args:, ..) => args,
-        _ => panic("a `Box` is a struct"),
-    }
+    let .Adt(args:, ..) = checker.kind(ty) else { panic("a `Box` is a struct") }
     let args = Vec.from_slice(checker.heap, &checker.names.program.types.args[args])
     let place = through_references(checker, expr)
     let lent = borrowed(checker, place)
@@ -250,20 +241,14 @@ local fn has_field(checker: &mut Checker, ty: TyId, name: TokenId) -> bool {
 local fn fn_field(checker: &mut Checker, base: ExprId, name: TokenId) -> Option<ExprId> {
     let ty = checker.ty(base)
     let ty = behind_references(checker, ty)
-    let (def:, args:) = match checker.kind(ty) {
-        .Adt(def:, args:) => (def:, args:),
-        _ => return None,
-    }
+    let .Adt(def:, args:) = checker.kind(ty) else { return None }
     let is_struct = checker.names.program.defs[def].kind == .Struct
     if !is_struct ||
             is_derived(checker.names.program, def) && !is_concrete(checker.names.program, ty) {
         return None
     }
     let of = struct_fields(checker, def, args, checker.node(base)) catch _ { return None }
-    let (def:, args:) = match of {
-        .Struct(def:, args:) => (def:, args:),
-        _ => panic("a struct's fields are a struct's"),
-    }
+    let .Struct(def:, args:) = of else { panic("a struct's fields are a struct's") }
     let name = checker.field_name(name)
     let field = *checker.names.program.adts.field_indices.get(&MemberKey(def:, name: name.symbol))?
     let fields = adt_fields(checker.names.program, def)?

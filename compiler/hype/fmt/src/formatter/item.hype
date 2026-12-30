@@ -455,9 +455,8 @@ local fn member(f: &mut Formatter, member: NodeId) -> Option<Mark> {
 }
 
 local fn variant(f: &mut Formatter, variant: NodeId) -> Option<Mark> {
-    let (docs:, attributes:, fields:) = match f.node(variant) {
-        .Variant(docs:, attributes:, fields:, ..) => (docs:, attributes:, fields:),
-        _ => panic("a list of variants holds nothing else"),
+    let .Variant(docs:, attributes:, fields:, ..) = f.node(variant) else {
+        panic("a list of variants holds nothing else")
     }
     write_docs(f, docs)
     inline_attributes(f, attributes)

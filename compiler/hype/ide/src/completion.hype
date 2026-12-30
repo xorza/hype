@@ -279,9 +279,8 @@ impl Offers {
             return
         }
         // It is called once its trait is brought in.
-        let trait_def = match self.program.defs[function.def].parent {
-            .Trait(def) => def,
-            _ => panic("a function of a type is in the scope of each module"),
+        let .Trait(trait_def) = self.program.defs[function.def].parent else {
+            panic("a function of a type is in the scope of each module")
         }
         // One whose name the module has for another thing cannot be.
         let module = &self.program.sources.modules[self.module]

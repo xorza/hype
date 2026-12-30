@@ -61,10 +61,9 @@ pub fn put_body(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
         return None
     }
     let of = program.def_file(called.def)
-    let body = match program.sources.ast(of).node(program.defs[called.def].node) {
-        .Fn(body: Some(body), ..) => body,
-        _ => return None,
-    }
+    let .Fn(body: Some(body), ..) = program.sources
+        .ast(of)
+        .node(program.defs[called.def].node) else { return None }
     let among = [
         Location(file:, span: rewrite.item_around(ast.span(text, call))),
         Location(
@@ -99,10 +98,7 @@ pub fn put_body(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
 /// The call whose function's name starts at `start`.
 fn call_of(ast: &Ast, start: usize) -> Option<NodeId> {
     for node in ast.ids() {
-        let callee = match ast.node(node) {
-            .Call(callee:, ..) => callee,
-            _ => continue,
-        }
+        let .Call(callee:, ..) = ast.node(node) else { continue }
         if ast.tokens().get(ast.last_token(callee)).start == start {
             return Some(node)
         }

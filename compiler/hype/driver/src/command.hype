@@ -376,8 +376,8 @@ pub fn about() -> About {
 
 /// The version that `manifest` states.
 fn version(manifest: &Str) -> &Str {
-    let (after:, ..) = manifest.split_once("version: \"") else { panic("`core` has a version") }
-    let (before:, ..) = after.split_once('"') else { panic("`core` has a version") }
+    let (after:, ..) = (manifest.split_once("version: \"") else { panic("`core` has a version") })
+    let (before:, ..) = (after.split_once('"') else { panic("`core` has a version") })
     before
 }
 

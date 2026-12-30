@@ -317,9 +317,8 @@ impl Ast {
 
     /// The marker `attribute` as it is written: `text` is the text this tree was parsed from.
     export fn marker(self: &Self, text: &Str, attribute: NodeId) -> Marker from (self, text) {
-        let value = match self.node(attribute) {
-            .Attribute(value) => value,
-            _ => panic("a marker's node is its attribute"),
+        let .Attribute(value) = self.node(attribute) else {
+            panic("a marker's node is its attribute")
         }
         let (callee:, args:) = match self.node(value) {
             .Call(callee:, args:, ..) => (callee:, args: Some(args)),
@@ -526,10 +525,7 @@ test "a list leaves out what cannot be read" fn(heap: Heap) {
         }
         assert(found.len() == *items)
         let last = found[found.len() - 1]
-        let (params: written, body:) = match ast.node(last) {
-            .Fn(params:, body:, ..) => (params:, body:),
-            _ => panic("it is a function"),
-        }
+        let .Fn(params: written, body:, ..) = ast.node(last) else { panic("it is a function") }
         assert(written.len() == *params)
         assert(ast.is_head_broken(text, last, body))
         let first = found[0]
@@ -552,10 +548,7 @@ test "a head ends at the body" fn(heap: Heap) {
             .File(items:, ..) => ast.list(items)[0],
             _ => panic("the root is a file"),
         }
-        let body = match ast.node(item) {
-            .Fn(body:, ..) => body,
-            _ => panic("it is a function"),
-        }
+        let .Fn(body:, ..) = ast.node(item) else { panic("it is a function") }
         assert(ast.is_head_broken(*text, item, body) == *is_broken)
     }
 }

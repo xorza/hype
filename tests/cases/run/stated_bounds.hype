@@ -147,14 +147,14 @@ impl<I: Iterator<Item = u8>> Copy for Peek<I> { }
 
 // What an impl states of two others is of what the bounds state of both, however deep.
 fn pairs<I: Iterator<Item = (first: u8, second: u8)>>(it: &mut I) -> u8 {
-    let (first:, second:) = it.next() else (first: 0, second: 0)
+    let (first:, second:) = (it.next() else (first: 0, second: 0))
     first + second
 }
 fn zipped<A: Iterator<Item = u8>, B: Iterator<Item = u8>>(it: &mut Zipped<A, B>) -> u8 {
     pairs(it)
 }
 fn deeper<I: Iterator<Item = (first: (first: u8, second: u8), second: u8)>>(it: &mut I) -> u8 {
-    let (first:, second:) = it.next() else { return 0 }
+    let (first:, second:) = (it.next() else { return 0 })
     first.first + first.second + second
 }
 fn twice<A: Iterator<Item = u8>, B: Iterator<Item = u8>>(it: &mut Zipped<Zipped<A, B>, B>) -> u8 {

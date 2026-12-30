@@ -164,9 +164,6 @@ local fn marker_read(
 
 /// Whether the struct or the enum `ty` has a function `name` of its own.
 fn has_own_function(checker: &Checker, ty: TyId, name: Symbol) -> bool {
-    let def = match checker.kind(ty) {
-        .Adt(def:, ..) => def,
-        _ => return false,
-    }
+    let .Adt(def:, ..) = checker.kind(ty) else { return false }
     checker.names.program.members.method(&checker.names.program.defs, .Adt(def), name) is Some(_)
 }

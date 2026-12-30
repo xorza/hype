@@ -291,7 +291,7 @@ impl Allocating {
                 from = Some((block: *pred, count:))
             }
         }
-        let (block: from, ..) = from else { panic("a block is after one that leads to it") }
+        let (block: from, ..) = (from else { panic("a block is after one that leads to it") })
         for nth in self.by.at_ends[from.index()] {
             let Held(reg:, value:) = self.plan.held[nth]
             if self.by.entering_at[value.index()] == Some(id) {

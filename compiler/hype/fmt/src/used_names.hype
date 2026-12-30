@@ -10,10 +10,7 @@ pub struct UsedNames { pub module: Vec<TokenId>, pub names: Vec<TokenId> }
 
 /// What `item` names, where it is a `use`.
 pub fn used_names(heap: Heap, ast: &Ast, item: NodeId) -> Option<UsedNames> {
-    let (path:, list:) = match ast.node(item) {
-        .Use(path:, names:) => (path:, list: names),
-        _ => return None,
-    }
+    let .Use(path:, names: list) = ast.node(item) else { return None }
     let tokens = ast.tokens()
     mut module = Vec<TokenId>.new(heap)
     for at in ast.first_token(path).index()..=ast.last_token(path).index() {

@@ -94,13 +94,10 @@ local fn fmt(checker: &mut Checker, pieces: NodeList, node: NodeId) -> ExprId {
     mut is_whole = true
     for nth in 0..pieces.len() {
         let piece = checker.names.nth(pieces, nth)
-        let (value:, spec:) = match checker.names.node(piece) {
-            .Subst(value:, spec:) => (value:, spec:),
-            _ => {
-                let token = checker.names.first_token(piece)
-                checker.names.push_text(token, &mut text)
-                continue
-            },
+        let .Subst(value:, spec:) = checker.names.node(piece) else {
+            let token = checker.names.first_token(piece)
+            checker.names.push_text(token, &mut text)
+            continue
         }
         text_piece(checker, &mut text, node)
         match substitution(checker, value, spec) {
@@ -232,7 +229,7 @@ fn substitution(
     if of == shown && kind == .Text {
         value = borrowed(checker, value)
     }
-    let Width(least:, fill:) = format.width else Width(least: 0, fill: .Spaces)
+    let Width(least:, fill:) = (format.width else Width(least: 0, fill: .Spaces))
     let width = usize_constant(checker, usize.from(least), node)
     if format.style is .Fixed(digits) {
         let value = convert(checker, .Exact, value, .Float(.F64), node)

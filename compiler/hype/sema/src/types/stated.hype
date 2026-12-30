@@ -109,9 +109,8 @@ pub fn stated_of(
     if !program.traits.has_stated {
         return None
     }
-    let trait_def = match program.defs[assoc.item].parent {
-        .Trait(def) => def,
-        _ => panic("an associated type is a trait's"),
+    let .Trait(trait_def) = program.defs[assoc.item].parent else {
+        panic("an associated type is a trait's")
     }
     let goal = TraitRef(def: trait_def, args: assoc.args)
     mut nth = 0_usize

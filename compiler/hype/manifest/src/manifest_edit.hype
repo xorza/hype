@@ -106,19 +106,13 @@ export fn with_releases(heap: Heap, text: &Str, moved: &[Moved]) -> String {
             break
         }
         let one = &moved[next]
-        let (name:, value:) = match ast.node(*dependency) {
-            .Labeled(name:, value:) => (name:, value:),
-            _ => panic("the file has no error"),
-        }
+        let .Labeled(name:, value:) = ast.node(*dependency) else { panic("the file has no error") }
         if ast.tokens().span(text, name) != one.at {
             continue
         }
         next += 1
         for field in args(&ast, value) {
-            let (name:, value:) = match ast.node(*field) {
-                .Labeled(name:, value:) => (name:, value:),
-                _ => panic("the file has no error"),
-            }
+            let .Labeled(name:, value:) = ast.node(*field) else { panic("the file has no error") }
             let written = match token_text(ast.tokens(), text, name) {
                 "at" => String.from(heap, "Tag(\"v${one.version}\")"),
                 "hash" => String.from(heap, "\"${one.hash}\""),

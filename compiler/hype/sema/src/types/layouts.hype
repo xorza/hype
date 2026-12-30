@@ -179,9 +179,8 @@ export fn stride(program: &Program, ty: TyId) -> u64 {
 export fn array_len(program: &Program, ty: TyId) -> Option<u64> {
     match program.types[ty] {
         .ArrayTy(len:, ..) => {
-            let bits = match program.types.values[len] {
-                .Int(bits:, ..) => bits,
-                _ => panic("an array of a body that runs has a number of values"),
+            let .Int(bits:, ..) = program.types.values[len] else {
+                panic("an array of a body that runs has a number of values")
             }
             Some(bits)
         },
@@ -434,10 +433,7 @@ pub fn has_c_layout(program: &Program, def: DefId) -> bool {
     let file = program.def_file(def)
     let ast = program.sources.ast(file)
     let text = program.sources.files()[file].text()
-    let attributes = match ast.node(program.defs[def].node) {
-        .Struct(attributes:, ..) => attributes,
-        _ => return false,
-    }
+    let .Struct(attributes:, ..) = ast.node(program.defs[def].node) else { return false }
     let attributes = ast.list(attributes)
     attributes.iter().any(|attribute| is_c_layout(ast, text, *attribute))
 }
@@ -448,10 +444,7 @@ struct Parts { layout: Layout, spare: Option<Spare>, tag: Option<Tag> = None }
 
 /// The fields of the variant `nth` of the enum `ty`, by their positions among all of its fields.
 fn own_fields(program: &Program, ty: TyId, nth: usize) -> Run {
-    let def = match program.types[ty] {
-        .Adt(def:, ..) => def,
-        _ => panic("an enum is laid out"),
-    }
+    let .Adt(def:, ..) = program.types[ty] else { panic("an enum is laid out") }
     let all = adt_fields(program, def) else { panic("an enum whose variants are read") }
     let own = variants_of(program, ty)[nth].fields
     Run.new(own.start() - all.start(), own.end() - all.start())

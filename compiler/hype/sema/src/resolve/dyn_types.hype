@@ -19,7 +19,7 @@ pub fn refuse_dyns(resolver: &mut Resolver, start: usize) {
         if written.len() <= start {
             return
         }
-        let DynWritten(ty:, of:, at:, stated_at:) = written.pop() else { return }
+        let DynWritten(ty:, of:, at:, stated_at:) = (written.pop() else { return })
         if dyn_refusal(resolver.program, ty) is Some(why) {
             resolver.error(.Trait(.NoDyn(dyn_def: ty.def, why:, at:))).drop()
             continue

@@ -149,9 +149,9 @@ fn parse_decimal(text: &Str) -> Option<u64> {
 
 fn parse_v6(text: &Str) -> Option<Ip> {
     mut bytes = Array<u8, 16>.filled(0)
-    let (before: start, after: end) = text.split_once("::") else {
+    let (before: start, after: end) = (text.split_once("::") else {
         return if parse_groups(text, &mut bytes)? == 16 { Some(.V6(bytes)) } else { None }
-    }
+    })
     // An IPv4 address stands at the very end alone.
     if start.contains(".") {
         return None

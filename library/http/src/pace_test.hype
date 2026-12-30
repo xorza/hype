@@ -205,7 +205,7 @@ test "an answer has to be taken at the least rate" fn{Random, Tasks}(heap: Heap)
                 }
             },
         )
-        let (count:, time:) = ended.lock(|ended| *ended) else { panic("it was written") }
+        let (count:, time:) = (ended.lock(|ended| *ended) else { panic("it was written") })
         // Those that are on their way count, and so does what frames them, which is less than two of a hundred.
         let least = i64.wrapping_from(count + 1000) * 1_000_000_000 / 240
         assert(time.ns >= least)

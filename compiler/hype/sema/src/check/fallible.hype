@@ -65,10 +65,7 @@ enum Absent {
 /// compiler knows, as one of another shape is reported.
 local fn fallible(checker: &mut Checker, ty: TyId) -> Option<Fallible> {
     let ty = resolved(checker, ty)
-    let def = match checker.kind(ty) {
-        .Adt(def:, ..) => def,
-        _ => return None,
-    }
+    let .Adt(def:, ..) = checker.kind(ty) else { return None }
     let kind = match checker.names.program.lang.item_of(def)? {
         .OptionTy => FallibleKind.OptionTy,
         .ResultTy => .ResultTy,
@@ -178,9 +175,9 @@ local fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
 /// error, an error of another type converted through `From`, as `DESIGN.md` says.
 local fn try_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
     let token = checker.names.last_token(node)
-    let (expr: scrutinee, fallible: held) = taken_apart(checker, value, .Try) else {
+    let (expr: scrutinee, fallible: held) = (taken_apart(checker, value, .Try) else {
         return checker.error_expr(node)
-    }
+    })
     let at = checker.names.at_token(token)
     let other = SemaError.Check(.TryReturn(of: held.kind, at:))
     let ret = exit_result(checker, held.kind, other, at) else { return checker.error_expr(node) }
@@ -232,10 +229,10 @@ fn exit_result(
 /// `value else otherwise`: what `Some` holds, or `otherwise`.
 local fn else_(checker: &mut Checker, value: NodeId, otherwise: NodeId, node: NodeId) -> ExprId {
     let token = checker.names.token_after(value, .KwElse)
-    let (expr: scrutinee, fallible:) = taken_apart(checker, value, .Else) else {
+    let (expr: scrutinee, fallible:) = (taken_apart(checker, value, .Else) else {
         checker.expr(otherwise, .Ty(checker.error)).drop()
         return checker.error_expr(node)
-    }
+    })
     split(checker, scrutinee, fallible, token, .Otherwise(otherwise), node)
 }
 
@@ -249,10 +246,10 @@ local fn catch_(
     node: NodeId,
 ) -> ExprId {
     let token = checker.names.token_after(value, .KwCatch)
-    let (expr: scrutinee, fallible:) = taken_apart(checker, value, .Catch) else {
+    let (expr: scrutinee, fallible:) = (taken_apart(checker, value, .Catch) else {
         checker.expr(handler, .Ty(checker.error)).drop()
         return checker.error_expr(node)
-    }
+    })
     if name is None {
         let ty = fallible.error else { panic("`catch` takes a `Result`") }
         let at = checker.names.at(node)

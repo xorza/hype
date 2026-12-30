@@ -221,9 +221,9 @@ fn solve_impl(
     depth: usize,
     search: &mut Search,
 ) -> Result<Source, Unmet> {
-    let (block:, args:) = impl_of(program, goal) else {
+    let (block:, args:) = (impl_of(program, goal) else {
         fail search.unmet(program.heap, goal, .Absent)
-    }
+    })
     let bounds = program.defs.impl_bounds[block]
     search.chain.push(.Impl(block))
     let params = program.defs.impl_generics[block]
@@ -384,10 +384,7 @@ pub fn is_builtin(program: &Program, item: LangItem, ty: TyId) -> bool {
 
 /// The operator that `def`, a function of a trait, is of.
 pub fn operator_of(program: &Program, def: DefId) -> Option<LangOperator> {
-    let trait_def = match program.defs[def].parent {
-        .Trait(trait_def) => trait_def,
-        _ => return None,
-    }
+    let .Trait(trait_def) = program.defs[def].parent else { return None }
     let item = program.lang.item_of(trait_def)?
     LangOperator.find(item, &program.symbols[program.defs[def].name])
 }
@@ -397,9 +394,8 @@ pub fn operator_of(program: &Program, def: DefId) -> Option<LangOperator> {
 pub fn builtin_operator(program: &Program, called: Instance) -> Option<LangOperator> {
     let Instance(def:, args:) = called
     let operator = operator_of(program, def)?
-    let trait_def = match program.defs[def].parent {
-        .Trait(trait_def) => trait_def,
-        _ => panic("an operator's function is of a trait"),
+    let .Trait(trait_def) = program.defs[def].parent else {
+        panic("an operator's function is of a trait")
     }
     let item = program.lang.item_of(trait_def)?
     has_builtin(program, item, TraitRef(def: trait_def, args:)).then(|| operator)

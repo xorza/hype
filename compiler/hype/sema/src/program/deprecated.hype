@@ -40,10 +40,7 @@ fn deprecated_text(program: &Program, file: FileId, attribute: NodeId) -> Option
         return None
     }
     let arg = items[0]
-    let pieces = match ast.node(arg) {
-        .StrLiteral(pieces) => pieces,
-        _ => return None,
-    }
+    let .StrLiteral(pieces) = ast.node(arg) else { return None }
     mut text = String.new(program.heap)
     for piece in ast.list(pieces) {
         match ast.node(*piece) {

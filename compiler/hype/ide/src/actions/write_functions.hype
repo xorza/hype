@@ -40,15 +40,12 @@ pub fn write_functions(
     let heap = program.heap
     let ast = program.sources.ast(file)
     let text = program.sources.files()[file].text()
-    let (node:, header:, items:) = impl_at(program, file, at) else { panic("it was offered") }
+    let (node:, header:, items:) = (impl_at(program, file, at) else { panic("it was offered") })
     let args = match ast.node(header) {
         .Generic(args:, ..) => ast.list(args),
         _ => &[],
     }
-    let of = match program.defs[functions[0]].parent {
-        .Trait(of) => of,
-        _ => panic("a trait declares it"),
-    }
+    let .Trait(of) = program.defs[functions[0]].parent else { panic("a trait declares it") }
     let declared = program.sources.ast(program.def_file(of))
     let params = match declared.node(program.defs[of].node) {
         .Trait(generics:, ..) => declared.list(generics),
@@ -101,10 +98,7 @@ impl Signature {
         let file = self.program.def_file(def)
         let ast = self.program.sources.ast(file)
         let node = self.program.defs[def].node
-        let name = match ast.node(node) {
-            .Fn(name:, ..) => name,
-            _ => panic("a function is declared by one"),
-        }
+        let .Fn(name:, ..) = ast.node(node) else { panic("a function is declared by one") }
         // Its documentation, its markers and its `pub` are the trait's.
         mut start = name.index() - 1
         while ast.tokens().kind_at(start - 1) is .KwAsync | .KwUnsafe {

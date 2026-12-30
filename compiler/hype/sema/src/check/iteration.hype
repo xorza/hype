@@ -107,10 +107,7 @@ local fn range_item(end: Option<RangeLimits>) -> LangItem {
 
 /// Which of the library's ranges the type `ty` is.
 local fn range_of(checker: &Checker, ty: TyId) -> Option<LangItem> {
-    let def = match checker.kind(ty) {
-        .Adt(def:, ..) => def,
-        _ => return None,
-    }
+    let .Adt(def:, ..) = checker.kind(ty) else { return None }
     let item = checker.names.program.lang.item_of(def)?
     (item is .Range | .RangeInclusive | .RangeFrom).then(|| item)
 }
@@ -360,9 +357,8 @@ fn positions(
     let position = loop_binding(checker, zero, .Mutable, node)
     let pat = push_pat(checker, .Binding(position), usize_ty, node)
     let start = checker.push(.Let(pat:, value: zero), checker.unit, node)
-    let pointee = match checker.kind(reference_ty) {
-        .Ref(pointee:, ..) => pointee,
-        _ => panic("a `for` takes a reference to an array or a slice by position"),
+    let .Ref(pointee:, ..) = checker.kind(reference_ty) else {
+        panic("a `for` takes a reference to an array or a slice by position")
     }
     let at = checker.push(.Binding(position), usize_ty, node)
     let of = checker.push(.Binding(items), reference_ty, node)

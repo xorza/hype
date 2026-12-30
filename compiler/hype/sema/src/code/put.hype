@@ -29,19 +29,13 @@ export fn put(code: &Code, token: TokenId) -> Option<Put> {
         .Let(pat:, ..) => hir.tables.pats[pat] == .Binding(binding),
         _ => false,
     })?
-    let of = match hir.tables.exprs[declared] {
-        .Let(value:, ..) => value,
-        _ => return None,
-    }
+    let .Let(value: of, ..) = hir.tables.exprs[declared] else { return None }
     // What it lends ends with the `let`, and would end with the statement that reads it.
     if is_taken_for_another(hir.tables.exprs[of]) || !code.may_leave(of) {
         return None
     }
     let statement = hir.tables.nodes[declared]
-    let value = match code.ast().node(statement) {
-        .Let(value:, ..) => value,
-        _ => return None,
-    }
+    let .Let(value:, ..) = code.ast().node(statement) else { return None }
     let Unstated(numbers:, is_placed:) = unstated(code, value)
     if is_placed {
         return None

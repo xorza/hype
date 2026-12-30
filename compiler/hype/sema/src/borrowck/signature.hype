@@ -300,10 +300,10 @@ fn check_params(
 fn handed_over(borrowck: &Borrowck, heap: Heap) -> Vec<usize> {
     let program = borrowck.of.program
     mut handed = Vec<usize>.new(heap)
-    let Instance(def:, args:) = declared(borrowck.of.body, program) else {
+    let Instance(def:, args:) = (declared(borrowck.of.body, program) else {
         handed_params(program, program.signature(borrowck.of.body.def).params, &mut handed)
         return handed
-    }
+    })
     mut declared = Vec<usize>.new(heap)
     handed_params(program, program.signature(def).params, &mut declared)
     for param in &declared {

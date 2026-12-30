@@ -219,10 +219,7 @@ impl Memory {
     /// [`heap_alloc`]: Memory.heap_alloc
     local fn heap_free(self: &mut Self, at: Pointer, layout: Layout) -> Result<(), Undefined> {
         self.range(at, 0)?.drop()
-        let id = match at.base {
-            .Heap(id) => id,
-            _ => fail .FreeMismatch,
-        }
+        let .Heap(id) = at.base else { fail .FreeMismatch }
         let block = &self.heap[id.index()].slot
         if at.offset != 0 || block.size != layout.size || block.align != layout.align {
             fail .FreeMismatch

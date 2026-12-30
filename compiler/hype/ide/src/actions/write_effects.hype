@@ -63,11 +63,8 @@ pub fn write_call_effects(
 ) -> Result<(), String> {
     let ast = program.sources.ast(file)
     let text = program.sources.files()[file].text()
-    let (node:, ..) = value_at(program, file, at) else { panic("it was offered") }
-    let (callee:, used_effects:) = match ast.node(node) {
-        .Call(callee:, used_effects:, ..) => (callee:, used_effects:),
-        _ => panic("a call names effects"),
-    }
+    let (node:, ..) = (value_at(program, file, at) else { panic("it was offered") })
+    let .Call(callee:, used_effects:, ..) = ast.node(node) else { panic("a call names effects") }
     let last = ast.list(used_effects).last()
     mut put = String.new(program.heap)
     for used in effects {

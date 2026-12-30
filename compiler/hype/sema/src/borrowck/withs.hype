@@ -167,10 +167,7 @@ fn calls_asking(borrowck: &Borrowck, heap: Heap) -> Vec<Ask> {
     mut asks = Vec<Ask>.new(heap)
     mut asked = Vec<DefId>.new(heap)
     for block in mir.blocks.ids() {
-        let (callee:, args:) = match mir.blocks[block].terminator {
-            .Call(callee:, args:, ..) => (callee:, args:),
-            _ => continue,
-        }
+        let .Call(callee:, args:, ..) = mir.blocks[block].terminator else { continue }
         asked.clear()
         // What a function is passed for its effects, after the arguments written, is in force.
         let given = match callee {
@@ -209,7 +206,7 @@ fn calls_asking(borrowck: &Borrowck, heap: Heap) -> Vec<Ask> {
             let node = mir.blocks[block].node
             mut ask = Ask(effect_def: *effect_def, node:, regions: Vec.new(heap), of_param: false)
             for arg in &mir.operands(args)[given.start()..given.end()] {
-                let TypedPlace(ty:, regions:) = borrowck.operand(*arg) else { continue }
+                let TypedPlace(ty:, regions:) = (borrowck.operand(*arg) else { continue })
                 ask.add(borrowck, ty, regions)
             }
             if !ask.is_none() {
@@ -361,10 +358,7 @@ fn given_to_closure(
     mut given = Vec<RegionId>.new(heap)
     mut is_called = false
     for block in mir.blocks.ids() {
-        let (fn_ty:, args:) = match mir.blocks[block].terminator {
-            .Call(callee: .Fn(fn_ty), args:, ..) => (fn_ty:, args:),
-            _ => continue,
-        }
+        let .Call(callee: .Fn(fn_ty), args:, ..) = mir.blocks[block].terminator else { continue }
         let args = mir.operands(args)
         if args[0] != .Copy(place) && args[0] != .Move(place) {
             continue
@@ -379,9 +373,9 @@ fn given_to_closure(
     if is_called {
         return Some(given.move())
     }
-    let (start:, fn_ty:) = fn_regions(program, mir.place_ty(program, place)) else {
+    let (start:, fn_ty:) = (fn_regions(program, mir.place_ty(program, place)) else {
         panic("a closure is taken as a `fn`")
-    }
+    })
     let params = &program.types.positions[fn_ty.given_params]
     let nth = params.iter().position(|given| *given == position)?
     let before = program.types.positions[fn_ty.given].len() + nth

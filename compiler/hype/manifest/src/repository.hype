@@ -12,7 +12,7 @@ impl Repository {
     /// is written so that it is not seen.
     export fn new(heap: Heap, text: &Str) -> Option<Repository> {
         let rest = text.strip_prefix("https://") else text.strip_prefix("ssh://")?
-        let (before: authority, after: _) = rest.split_once('/') else (before: rest, after: "")
+        let (before: authority, after: _) = (rest.split_once('/') else (before: rest, after: ""))
         let host = match authority.rfind('@') {
             Some(at) => &authority[at + 1..],
             None => authority,

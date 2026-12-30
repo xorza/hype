@@ -96,7 +96,7 @@ test "what is left by a shift says what a comparison with the number does" fn(he
         ] {
             let found = HighBits.of(&function, Test(cond: *cond, lhs:, rhs:))
             assert((found is Some(_)) == *is_known)
-            let HighBits(from:, is_none:) = found.move() else { continue }
+            let HighBits(from:, is_none:) = (found.move() else { continue })
             for word in &numbers {
                 let is_past = *word > numbers[nth] ||
                     *cond is .Below | .AboveEq && *word == numbers[nth]

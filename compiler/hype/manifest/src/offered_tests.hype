@@ -7,7 +7,7 @@ use syntax.tokens.Tokens
 
 /// What is offered at the `|` of `marked`, in the place of the letters before it.
 fn names_at(heap: Heap, file: ManifestFile, marked: &Str) -> String {
-    let (before:, after:) = marked.split_once("|") else { panic("${marked} has no mark") }
+    let (before:, after:) = (marked.split_once("|") else { panic("${marked} has no mark") })
     let text = String.from(heap, "${before}${after}")
     let bytes = before.as_bytes()
     mut start = bytes.len()

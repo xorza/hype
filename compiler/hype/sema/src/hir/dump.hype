@@ -110,6 +110,12 @@ fn dump_expr(
                 },
             }
         },
+        .LetElse(pat:, value:, otherwise:, ..) => {
+            pat_line = Some(pat)
+            children[0] = (label: "", child: Some(value))
+            children[1] = (label: "else: ", child: Some(otherwise))
+            out.append("Let")
+        },
         .Call(callee:, generics:, args:) => {
             list = args
             let generics = args_text(program, generics)
@@ -289,7 +295,7 @@ fn dump_expr(
     }
     // A `let` shows the type its binding has; the statement's own is always `()`.
     let ty = match hir.tables.exprs[expr] {
-        .Let(pat:, ..) => hir.tables.pat_tys[pat],
+        .Let(pat:, ..) | .LetElse(pat:, ..) => hir.tables.pat_tys[pat],
         _ => hir.tables.tys[expr],
     }
     out.append(": ${ty_name(program, ty)}\n")
@@ -368,9 +374,8 @@ fn dump_pat(hir: &Hir, program: &Program, pat: PatId, label: &Str, depth: usize,
             out.append("Deref")
         },
         .Literal(literal) => {
-            let value = match hir.tables.exprs[literal] {
-                .Literal(value) => value,
-                _ => panic("a literal pattern's expression is a literal"),
+            let .Literal(value) = hir.tables.exprs[literal] else {
+                panic("a literal pattern's expression is a literal")
             }
             out.append("Literal ${value_text(program, value)}")
         },

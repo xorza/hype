@@ -235,7 +235,7 @@ impl Scope {
     /// Ends the blocks opened since the names declared were `mark` many.
     pub fn leave(self: &mut Self, mark: usize) {
         while self.hidden.len() > mark {
-            let (name:, local: before) = self.hidden.pop() else { panic("longer than the mark") }
+            let (name:, local: before) = (self.hidden.pop() else { panic("longer than the mark") })
             self.visible.insert(name, before).drop()
         }
     }

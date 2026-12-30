@@ -203,6 +203,9 @@ pub enum Expr {
     /// `let` and `mut`: what the pattern binds starts with the value. The pattern matches
     /// every value.
     Let(pat: PatId, value: ExprId),
+    /// `let pat = value else { … }`, of a pattern that leaves some value out: `otherwise` runs for
+    /// it, and leaves. `rest` is as that of an `Is`.
+    LetElse(pat: PatId, value: ExprId, otherwise: ExprId, rest: PatId),
     /// A call of `callee` with the arguments of its generic parameters, `generics`.
     Call(callee: DefId, generics: ArgsId, args: IdList<Expr>),
     /// A call of the closure a `fn`, `callee`, holds or a `&fn` or a `&mut fn` refers to, or of the

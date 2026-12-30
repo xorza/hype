@@ -120,10 +120,7 @@ fn always(resolver: &mut Resolver, def: DefId) {
 
 /// The condition that `@when` states at `node`, whose expression is computed later.
 fn stated(resolver: &mut Resolver, node: NodeId, of: Under) -> ConditionId {
-    let condition = match resolver.node(node) {
-        .When(condition) => condition,
-        _ => panic("a condition's node is its marker"),
-    }
+    let .When(condition) = resolver.node(node) else { panic("a condition's node is its marker") }
     let module = resolver.scope.module
     let known = resolver.scope.known
     resolver.program.conditions.stated.push(StatedCondition(module:, node:, known:, of:))
@@ -309,9 +306,8 @@ pub fn known_in_arms(
     mut before = resolver.scope.known
     mut known = Vec<ConditionId>.new(resolver.program.heap)
     for nth in 0..arms.len() {
-        let (patterns:, guard:) = match resolver.node(resolver.nth(arms, nth)) {
-            .Arm(patterns:, guard:, ..) => (patterns:, guard:),
-            _ => panic("a `comptime match` has arms alone"),
+        let .Arm(patterns:, guard:, ..) = resolver.node(resolver.nth(arms, nth)) else {
+            panic("a `comptime match` has arms alone")
         }
         mut taken = before
         mut passed: Option<ConditionId> = None

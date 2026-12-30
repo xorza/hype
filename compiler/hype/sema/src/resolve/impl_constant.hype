@@ -42,9 +42,8 @@ fn read_stated(resolver: &mut Resolver, def: DefId) -> Option<Result<Signature, 
             Err(reported) => Err(reported),
         })
     }
-    let (stated:, value:) = match resolver.node(node) {
-        .ComptimeLet(ty: stated, value:, ..) => (stated:, value:),
-        _ => panic("a constant is a `comptime` binding"),
+    let .ComptimeLet(ty: stated, value:, ..) = resolver.node(node) else {
+        panic("a constant is a `comptime` binding")
     }
     let ty_written = match resolver.node(value) {
         .ComptimeFn(signature:, ..) => match resolver.node(signature) {

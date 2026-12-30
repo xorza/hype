@@ -14,10 +14,6 @@ An item leaves this file when it lands. A missing number is of one that was refu
    - The other proposals here were written before and name `Heap`. Each takes the rule when its turn comes.
 3. **A module names a set of effects, `effect Web = {Clock, Net, Random, Tasks}`.** 246 of 1,123 signatures and 76 of 561 calls name three effects or more.
 
-## The language says one thing in one way
-
-11. **`let .Trait(at) = parent else { return None }`.** 353 `match`es have one arm that only leaves.
-
 ## Less in the language
 
 15. **Every operation of an effect takes `self: &Self`.** One of 19 effects has another, `Desktop`. Some 430 lines of checks go from both compilers, and 32 of 84 of their cases are written again.
@@ -54,7 +50,7 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 **A rule that refuses what was right before lands in one batch by three steps**, as the bootstrap has to build the compiler at each: the compilers take the new form, the code is written again, and the old form becomes an error.
 
-6. **What a line may leave out**: 11 and 3.
+6. **Effects have a name for several**: 3.
 7. **Compile time**: 20, then 19.
 8. **Effects**: 15.
 9. Two parts that share no source file:
@@ -64,9 +60,11 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 ## Found
 
+- **The bootstrap does not tell of a must-close value that an assignment ends while it is lent.** `*way = .Lost` under a `match way { .Shut(n) => … *n }` is two errors in Hype and one in C.
+
 ## Looked at, and to stay
 
 - **`.await()`**: no rule needs it, but it alone shows where a task may stop.
 - **Two commits of one package are compared by history.** That is one question to git, in `hype` alone, and without it each program whose packages name two commits of a third needs a pin.
 - **The seven channels of one that serve as turns to read or write get no type**, as no path was found that keeps a turn, and a stopped task gives it back without a wait today.
-- **Not taken, as each changes much for little**: `&self`, `Circle(f32)`, `==` refused for variants, patterns after `let` beyond item 11, a separate program for the hidden options.
+- **Not taken, as each changes much for little**: `&self`, `Circle(f32)`, `==` refused for variants, a separate program for the hidden options.

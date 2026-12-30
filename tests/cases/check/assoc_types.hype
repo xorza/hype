@@ -176,7 +176,7 @@ impl Stored for Row {
 }
 
 fn key_of(row: &Row) -> i32 {
-    let (key:, value: _) = row.slot() else { return 0 }
+    let (key:, value: _) = (row.slot() else { return 0 })
     key
 }
 

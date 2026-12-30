@@ -6,9 +6,11 @@ use check.comptime_value.comptime_let
 use check.expect.{Expect, Names}
 use check.fallible.fallible
 use check.fit.fits
+use check.generic_args.forget_ty
 use check.literal.{Marks, marks, settle, usize_constant}
 use check.pattern.{
-    Bound, Part, bound_by, names_variant, pattern_beside, pattern_top, push_pat, rest_of, scrutinee,
+    Bound, Part, bound_by, is_partial, opened_by, pattern_beside, pattern_top, push_pat, rest_of,
+    scrutinee,
 }
 use check.pending.note_open
 use check.place.place
@@ -80,7 +82,7 @@ impl ListWork for Arms {
     }
 
     fn left_ends(self: &mut Self, checker: &mut Checker) {
-        let (arms:, looped:) = self.left.pop() else { panic("it began") }
+        let (arms:, looped:) = (self.left.pop() else { panic("it began") })
         checker.walk.arms.truncate(arms)
         self.looped = looped
     }
@@ -147,13 +149,12 @@ fn let_(
         .MutBind(name) => (name:, mutability: .Mutable),
         _ => {
             if checker.names.node(value) is .Else(value: taken, otherwise:) &&
-                    names_variant(checker, pattern) {
+                    !(checker.names.node(pattern) is .Wildcard) {
+                if is_partial(checker, pattern) {
+                    return let_else(checker, pattern, stated, taken, otherwise, marks, node)
+                }
                 let at = checker.names.at_token(checker.names.token_after(taken, .KwElse))
-                checker.names.error(.Check(.ElseOfLet(at))).drop()
-                place(checker, taken, .Anything).drop()
-                checker.expr(otherwise, .Ty(checker.error)).drop()
-                let value = checker.error_expr(value)
-                return let_apart(checker, pattern, value, checker.error, node)
+                checker.names.error(.Check(.ElseOfOption(at))).drop()
             }
             let value = place(checker, value, expect)
             settle(checker, marks)
@@ -168,6 +169,54 @@ fn let_(
     note_open(checker, binding)
     let pat = push_pat(checker, .Binding(binding), ty, pattern)
     checker.push(.Let(pat:, value:), checker.unit, node)
+}
+
+/// `let pattern = value else { … }`, of a pattern that leaves some value out, for which the `else` leaves.
+fn let_else(
+    checker: &mut Checker,
+    pattern: NodeId,
+    stated: Option<TyId>,
+    value: NodeId,
+    otherwise: NodeId,
+    marks: Marks,
+    node: NodeId,
+) -> ExprId {
+    let expect = match stated {
+        Some(each) => Expect.Ty(each),
+        None => .Anything,
+    }
+    let value = place(checker, value, expect)
+    settle(checker, marks)
+    let ty = stated else checker.body.hir.tys[value]
+    // Before the pattern, as it reads none of the names that this binds.
+    let leaves = checker.expr(otherwise, .Anything)
+    let left = checker.ty(leaves)
+    refuse_staying(checker, otherwise, left)
+    let variants = checker.body.loop_variants
+    let pat = pattern_top(checker, pattern, Part.given(ty))
+    let is_of_loop = checker.body.loop_variants > variants
+    if opened_by(checker, pat) is Some(of) {
+        let at = checker.names.at(pattern)
+        checker.names.error(.Check(.OpenedByLet(of:, at:))).drop()
+    }
+    let value = scrutinee(checker, value, &[pat])
+    let rest = rest_of(checker, pat, node)
+    checker.body.pending.matched.push(.LetElse(pat:, is_of_loop:))
+    checker.push(.LetElse(pat:, value:, otherwise: leaves, rest:), checker.unit, node)
+}
+
+/// Tells of what stands after the `else` of a `let`, of the type `ty`, where it goes on or stands in no braces.
+fn refuse_staying(checker: &mut Checker, node: NodeId, ty: TyId) {
+    let at = checker.names.at(node)
+    let error = match checker.kind(ty) {
+        .NeverTy if !(checker.names.node(node) is .Block(_)) => CheckError.BareExit(at),
+        .NeverTy | .Error => return,
+        _ => {
+            forget_ty(checker, ty)
+            CheckError.ElseStays(at)
+        },
+    }
+    checker.names.error(.Check(error)).drop()
 }
 
 /// The statement, written at `node`, that takes `value`, of the type `ty`, apart by `pattern`, which

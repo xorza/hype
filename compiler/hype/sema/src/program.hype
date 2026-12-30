@@ -942,9 +942,8 @@ impl Program {
 
     /// What a function of a program with nothing wrong declares of its types.
     pub fn signature(self: &Self, def: DefId) -> Signature {
-        let signature = match self.defs.signatures[def] {
-            .Done(Ok(signature)) => signature,
-            _ => panic("a function of a program with no error has its signature"),
+        let .Done(Ok(signature)) = self.defs.signatures[def] else {
+            panic("a function of a program with no error has its signature")
         }
         signature
     }
@@ -1032,9 +1031,8 @@ impl Program {
     /// Where a field's name is written. `owner` is its struct.
     pub fn field_location(self: &Self, owner: DefId, field: &Field) -> Location {
         let file = self.sources.modules[self.defs[owner].module].file
-        let name = match self.sources.ast(file).node(field.node) {
-            .FieldDecl(name:, ..) => name,
-            _ => panic("a field's node is its declaration"),
+        let .FieldDecl(name:, ..) = self.sources.ast(file).node(field.node) else {
+            panic("a field's node is its declaration")
         }
         self.node_location(file, name)
     }

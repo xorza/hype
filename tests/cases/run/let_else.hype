@@ -1,0 +1,194 @@
+//- package.hon
+Package(
+    name: "corpus.let_else",
+    version: "0.1.0",
+)
+//- src/main.hype
+use std.out.Out
+
+enum Shape { Circle(r: i32), Rect(w: i32, h: i32), Empty }
+
+@derive(Copy)
+enum Mode { On(level: i32), Off, Auto(level: i32) }
+
+struct Named { name: String, shape: Shape }
+
+fn area(shape: &Shape) -> Option<i32> {
+    let .Rect(w:, h:) = shape else { return None }
+    Some(*w * *h)
+}
+
+fn level(mode: Mode) -> i32 {
+    let .On(level) | .Auto(level) = mode else { return -1 }
+    level
+}
+
+fn sum(modes: &[Mode]) -> i32 {
+    mut total = 0_i32
+    for mode in modes {
+        let .On(level) = *mode else { continue }
+        total += level
+    }
+    total
+}
+
+fn owned(heap: Heap, given: Result<String, String>) -> String {
+    let Err(why) = given.move() else { return String.from(heap, "none") }
+    why.move()
+}
+
+fn grown(shape: &mut Shape) {
+    let .Circle(r) = shape else { return }
+    *r += 1
+}
+
+fn nested(pair: (a: Mode, b: i32)) -> i32 {
+    let (a: .On(x), b: 3) = pair else { return 0 }
+    x
+}
+
+fn made(heap: Heap, n: i32) -> Named {
+    Named(name: String.from(heap, "n${n}"), shape: if n > 0 {
+        Shape.Circle(n)
+    } else {
+        Shape.Empty
+    })
+}
+
+fn parts(heap: Heap, n: i32) -> String {
+    let Named(name:, shape: .Circle(_)) = made(heap, n) else { return String.from(heap, "no") }
+    name.move()
+}
+
+@must_close
+struct Door { nth: i32 }
+
+impl Door {
+    fn close(self: Self) -> i32 {
+        let Door(nth:) = self
+        nth
+    }
+}
+
+enum Way { Open(door: Door), Shut(why: i32), Lost }
+
+enum Level { Shut(why: i32), Lost, Else }
+
+fn doors(way: Way) -> i32 {
+    let .Open(door) = way.move() else { return -1 }
+    door.move().close()
+}
+
+fn way(nth: i32) -> Way {
+    if nth > 0 { Way.Open(Door(nth:)) } else { Way.Shut(nth) }
+}
+
+fn closed(nth: i32) -> i32 {
+    defer noted(nth).drop()
+    let .Open(door) = way(nth) else { return -2 }
+    door.move().close()
+}
+
+fn noted(nth: i32) -> i32 {
+    nth
+}
+
+fn capture(way: &mut Level) -> i32 {
+    mut done = 0_i32
+    mut run = || {
+        let .Shut(why) = &mut *way else { return }
+        *why += 1
+        done += *why
+    }
+    run()
+    done
+}
+
+fn turns() -> i32 {
+    mut n = 0_i32
+    loop {
+        n += 1
+        let 5 = n else { continue }
+        let (a: true, b:) = (a: n == 5, b: n) else { panic("five") }
+        return b
+    }
+}
+
+fn text(name: &Str) -> bool {
+    let "yes" = name else { return false }
+    true
+}
+
+fn either(way: &Level) -> i32 {
+    let .Shut(0) | .Lost = way else {
+        if way is .Shut(why) {
+            return *why
+        }
+        return 100
+    }
+    0
+}
+
+enum Message { Word(text: String), Pair(a: String, b: String), Lost }
+
+fn half(n: i32) -> i32 {
+    let (rest: 0, half:) = (rest: n % 2, half: n / 2) else { return -1 }
+    half
+}
+
+comptime HALVES: Array<i32, 2> = [half(8), half(9)]
+
+fn first<T: Copy>(of: &[Option<T>], other: T) -> T {
+    for one in of {
+        let None = one else { return (*one) else other }
+    }
+    other
+}
+
+fn longest(messages: &[Message]) -> &Str {
+    mut found: &Str = ""
+    for message in messages {
+        let .Word(text) | .Pair(a: _, b: text) = message else { continue }
+        if text.len() > found.len() {
+            found = text.as_str()
+        }
+    }
+    found
+}
+
+fn main{Out}(heap: Heap) {
+    Out.print(area(&Shape.Rect(w: 2, h: 3)))
+    Out.print(area(&Shape.Empty))
+    Out.print(level(.On(4)) + level(.Off))
+    Out.print(sum(&[.On(1), .Off, .On(5), .Auto(9)]))
+    Out.print(owned(heap, Err(String.from(heap, "bad"))))
+    Out.print(owned(heap, Ok(String.from(heap, "fine"))))
+    mut shape = Shape.Circle(1)
+    grown(&mut shape)
+    let .Circle(r) = &shape else { panic("a circle") }
+    Out.print(*r)
+    Out.print(nested((a: .On(7), b: 3)))
+    Out.print(nested((a: .On(7), b: 4)))
+    Out.print(parts(heap, 1))
+    Out.print(parts(heap, 0))
+    Out.print(doors(.Open(Door(nth: 3))))
+    Out.print(doors(.Lost))
+    Out.print(closed(4))
+    Out.print(closed(0))
+    mut shut = Level.Shut(7)
+    Out.print(capture(&mut shut))
+    Out.print(turns())
+    Out.print(text("yes"))
+    Out.print(text("no"))
+    Out.print(either(&.Lost))
+    Out.print(either(&.Shut(8)))
+    Out.print(HALVES[0])
+    Out.print(HALVES[1])
+    Out.print(first(&[None, Some(4_i32), Some(5)], 0))
+    let messages = [
+        Message.Lost,
+        .Word(String.from(heap, "abc")),
+        .Pair(a: String.from(heap, "abcd"), b: String.from(heap, "ab")),
+    ]
+    Out.print(longest(&messages))
+}

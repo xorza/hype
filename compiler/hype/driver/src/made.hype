@@ -224,7 +224,7 @@ impl Made {
         }
         *known = KnownProofs.new(self.heap)
         for Entry(package:, key:, proof:) in entries.move() {
-            let KeptProof(effects:, ..) = proof.move() else { continue }
+            let KeptProof(effects:, ..) = (proof.move() else { continue })
             self.give(program, package, &effects, Vec.new(self.heap))
             let bodies = Vec<u8>.new(self.heap)
             known.of.insert(key, KeptProof(effects: effects.move(), bodies: bodies.move())).drop()

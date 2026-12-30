@@ -95,10 +95,7 @@ pub fn variant_field_ty_in(
 
 /// The position of a variant's field among the fields of every variant of its enum.
 pub fn variant_field_index(program: &Program, ty: TyId, variant: usize, field: usize) -> usize {
-    let def = match program.types[ty] {
-        .Adt(def:, ..) => def,
-        _ => panic("a variant is an enum's"),
-    }
+    let .Adt(def:, ..) = program.types[ty] else { panic("a variant is an enum's") }
     let all = adt_fields(program, def) else { panic("an enum whose variants are read") }
     variants_of(program, ty)[variant].fields.start() + field - all.start()
 }
@@ -115,9 +112,8 @@ pub fn adt_field_ty(program: &Program, ty: TyId, field: usize, env: &Run) -> TyI
 /// The type of the field at a position of the run of the fields of a struct that is not
 /// derived or of an enum, `ty`'s, as declared.
 pub fn declared_field_ty(program: &Program, ty: TyId, field: usize) -> TyId {
-    let def = match program.types[ty] {
-        .Adt(def:, ..) => def,
-        _ => panic("a field is a struct's, an enum's or a tuple's"),
+    let .Adt(def:, ..) = program.types[ty] else {
+        panic("a field is a struct's, an enum's or a tuple's")
     }
     let fields = adt_fields(program, def) else { panic("a field of a type whose fields are read") }
     program.adts.fields[fields.start() + field].ty
@@ -125,10 +121,7 @@ pub fn declared_field_ty(program: &Program, ty: TyId, field: usize) -> TyId {
 
 /// The run of `fields` of a struct, `ty`, whose fields are read.
 fn struct_run(program: &Program, ty: TyId) -> Run {
-    let def = match program.types[ty] {
-        .Adt(def:, ..) => def,
-        _ => panic("a field is a struct's or a tuple's"),
-    }
+    let .Adt(def:, ..) = program.types[ty] else { panic("a field is a struct's or a tuple's") }
     let def = match program.adts.shapes.get(&ty) {
         Some(shape) => shape.def,
         None => def,
@@ -141,18 +134,14 @@ fn struct_run(program: &Program, ty: TyId) -> Run {
 
 /// The variants of an enum, `ty`, whose variants are read.
 export fn variants_of(program: &Program, ty: TyId) -> &[Variant] {
-    let def = match program.types[ty] {
-        .Adt(def:, ..) => def,
-        _ => panic("a variant is an enum's"),
-    }
+    let .Adt(def:, ..) = program.types[ty] else { panic("a variant is an enum's") }
     variants(program, def)
 }
 
 /// The variants of the enum `def`, whose variants are read.
 export fn variants(program: &Program, def: DefId) -> &[Variant] {
-    let run = match program.defs.enum_variants[def] {
-        .Done(Ok(variants)) => variants,
-        _ => panic("a variant is of an enum whose variants are read"),
+    let .Done(Ok(run)) = program.defs.enum_variants[def] else {
+        panic("a variant is of an enum whose variants are read")
     }
     items_of(&program.adts.variants, run)
 }

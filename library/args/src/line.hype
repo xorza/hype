@@ -197,13 +197,13 @@ impl Reading {
             if letter == "h" {
                 return Ok(.Help)
             }
-            let (level:, part: nth) = self.short(root, letter) else {
+            let (level:, part: nth) = (self.short(root, letter) else {
                 // What follows may be its value, and says nothing.
                 if wrong is None {
                     wrong = Some(.UnknownOption(option: self.own("-${letter}"), nearest: None))
                 }
                 break
-            }
+            })
             let part = &root.below(&self.line.commands[..level]).parts[nth]
             let start = if arg[at..].starts_with('=') {
                 Some(at + 1)

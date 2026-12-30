@@ -63,6 +63,10 @@ pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec<Part>) {
                 }
             }
         },
+        .LetElse(value:, otherwise:, ..) => {
+            push(out, value, .Once)
+            push(out, otherwise, .Maybe)
+        },
         .MulAdd(floats) => for float in &floats {
             push(out, *float, .Once)
         },

@@ -298,10 +298,7 @@ impl Threader {
                 break
             }
             let holds = self.decided(function, way, test) else { break }
-            let (yes:, no:) = match function.blocks[to].end {
-                .Branch(yes:, no:, ..) => (yes:, no:),
-                _ => break,
-            }
+            let .Branch(yes:, no:, ..) = function.blocks[to].end else { break }
             self.passed.push(to)
             to = if holds { yes } else { no }
         }
@@ -652,10 +649,7 @@ fn idle(function: &Function, id: BlockId) -> Option<Idle> {
         return None
     }
     let count = ValueId.new(block.params.start())
-    let (test:, yes:, no:) = match block.end {
-        .Branch(test:, yes:, no:) => (test:, yes:, no:),
-        _ => return None,
-    }
+    let .Branch(test:, yes:, no:) = block.end else { return None }
     let test = if test.lhs == count {
         test
     } else {
@@ -694,10 +688,7 @@ fn idle(function: &Function, id: BlockId) -> Option<Idle> {
 
 /// The test of a block that does nothing else and takes nothing: of a word and a constant.
 fn tested(function: &Function, block: &Block) -> Option<Test> {
-    let test = match block.end {
-        .Branch(test:, ..) => test,
-        _ => return None,
-    }
+    let .Branch(test:, ..) = block.end else { return None }
     let is_plain = block.params.is_empty() &&
         function.insts[test.lhs].class == .Word &&
         simplify.constant(function, test.rhs) is Some(_)

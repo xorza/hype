@@ -187,7 +187,7 @@ unsafe fn open_on(
                 best = Some((physical: *physical, family:, rank:))
             }
         }
-        let (physical:, family:, ..) = best else { fail .NoDevice }
+        let (physical:, family:, ..) = (best else { fail .NoDevice })
         let extensions = listed(heap, VkExtensionProperties(), |count, to| {
             (commands.vkEnumerateDeviceExtensionProperties)(physical, None, count, to)
         })?

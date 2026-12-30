@@ -77,7 +77,7 @@ test "an address names a socket" fn(heap: Heap) {
         (one: "unix:guid=01,path=/r", start: "/r", len: 5),
         (one: "unix:abstract=/tmp/x", start: "\0/tmp/x", len: 9),
     ] {
-        let (address:, len: found) = socket_of(heap, *one) else { return assert(false) }
+        let (address:, len: found) = (socket_of(heap, *one) else { return assert(false) })
         assert(address.sun_family == 1)
         assert(address.sun_path.as_slice().starts_with(start.as_bytes()))
         assert(address.sun_path[start.len()] == 0)

@@ -29,11 +29,8 @@ impl Operators {
         for each in 0..block_count {
             let block = BlockId.new(each)
             let written = &operators.mir.blocks[block]
-            let (def:, generics:, args:, dest:, next:) = match written.terminator {
-                .Call(callee: .Item(def:, args: generics), args:, dest:, next:) =>
-                    (def:, generics:, args:, dest:, next:),
-                _ => continue,
-            }
+            let .Call(callee: .Item(def:, args: generics), args:, dest:, next:) =
+                written.terminator else { continue }
             let node = written.node
             let called = Instance(def:, args: generics)
             let operator = builtin_operator(operators.program, called) else { continue }

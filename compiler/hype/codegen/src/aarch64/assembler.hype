@@ -1176,9 +1176,9 @@ impl A64Assembler {
     /// the test holds where there is none.
     fn high_bits(self: &mut Self, function: &Function, test: Test, places: Places) -> Option<bool> {
         if places[1] is .Const(number) && !is_imm_either(number) {
-            let HighBits(from:, is_none:) = HighBits.of(function, test) else {
+            let HighBits(from:, is_none:) = (HighBits.of(function, test) else {
                 panic("no other number is left to the instruction")
-            }
+            })
             let by = Place.Const(from)
             self.shift(.Shr, .Usize, TEMP, word(places[0]), by)
             return Some(is_none)

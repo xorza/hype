@@ -78,7 +78,7 @@ fn main{Out}() {
 comptime COMPUTED = u16.parse("8080") catch _ { 0 }
 
 fn port(line: &Str) -> Result<u16, Wrong> {
-    let (before:, after:) = line.split_once('=') else { fail Wrong.NoValue }
+    let (before:, after:) = (line.split_once('=') else { fail Wrong.NoValue })
     assert(before == "port")
     Ok(u16.parse(after)?)
 }

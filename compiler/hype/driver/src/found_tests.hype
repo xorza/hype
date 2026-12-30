@@ -176,9 +176,9 @@ impl FoundTests {
         mut kept = kept.move().into_iter()
         for (at: root, item: declared) in declared.move().into_iter().enumerate() {
             let kept = kept.next() else { panic("there is one of each") }
-            let Kept(output:, passed:, built:) = kept.move() else {
+            let Kept(output:, passed:, built:) = (kept.move() else {
                 panic("a manifest with an error does not pass the check")
-            }
+            })
             let DeclaredTests(package: name, tests:, ..) = declared.move()
             mut listed = Vec<PackageTest>.new(heap)
             for DeclaredTest(name: test_name, runs:, has_effects:, ..) in tests.move() {
@@ -290,10 +290,7 @@ impl FoundTests {
                     packages.move().check(heap, &self.graph, .Taken, &roots, None, made)?,
                 )
             }
-            let checked = match &mut self.stage {
-                .Checked(checked) => checked,
-                _ => panic("it is checked"),
-            }
+            let .Checked(checked) = &mut self.stage else { panic("it is checked") }
             let root = self.of[nth].root
             let tests = checked.session.program.tests(checked.roots[root]) else {
                 panic("it has some")

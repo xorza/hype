@@ -285,9 +285,8 @@ local fn test_pattern(
         },
         .Or(..) => return test_pattern(lowerer, chosen(lowerer, pat), place, read_node, fail_),
         .Literal(literal) => {
-            let value = match hir.tables.exprs[literal] {
-                .Literal(value) => value,
-                _ => panic("a literal pattern's expression is a literal"),
+            let .Literal(value) = hir.tables.exprs[literal] else {
+                panic("a literal pattern's expression is a literal")
             }
             let bits = match lowerer.program.types.values[value] {
                 .Unit => return,

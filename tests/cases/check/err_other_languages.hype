@@ -4,24 +4,14 @@ Package(name: "corpus.err_other_languages")
 // What another language would take, told by what is written here.
 
 enum Mode { Off, On(n: i32) }
-enum Single { Only(n: i32) }
 
 fn find(n: i32) -> Option<i32> { Some(n) }
 
-// A reader takes the `else` of a `let` for the way out where the pattern does not match.
-fn lets(mode: Mode) -> i32 {
+// A name alone takes what an `Option` holds, or what an `Ok` does.
+fn lets() -> i32 {
     let Some(a) = find(1) else { return 0 }
     Some(mut also) = find(1) else { return 0 }
-    let .On(b) = mode else { return 0 }
-    let Mode.On(c) | Mode.On(c) = mode else { return 0 }
-    a + b + c
-}
-
-// A name, a struct's or a tuple's pattern is not read so, nor what is in parentheses.
-fn takes(single: Option<Single>, pair: Option<(x: i32, y: i32)>) -> i32 {
-    let (x:, y:) = pair else { return 0 }
-    let .Only(n) = (single.move() else { return 0 })
-    n + x + y
+    a + also
 }
 
 fn save(n: i32) -> Result<(), Mode> {

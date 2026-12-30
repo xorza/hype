@@ -68,7 +68,7 @@ local fn parse(
                 }
             },
             "options" => for word in words.move() {
-                let (before: name, after: value) = word.split_once(":") else { continue }
+                let (before: name, after: value) = (word.split_once(":") else { continue })
                 let value = u32.parse(value) catch _ { continue }
                 match name {
                     "ndots" => servers.dots = usize.from(min(value, 15)),
@@ -91,10 +91,10 @@ fn server_of(
     text: &Str,
     link_of: &mut fn(&Str) -> Result<Option<u32>, NetError>,
 ) -> Result<Option<Server>, NetError> {
-    let (before: address, after: link) = text.split_once("%") else {
+    let (before: address, after: link) = (text.split_once("%") else {
         let ip = Ip.parse(text) catch _ { return Ok(None) }
         return Ok(Some(Server(address: Address(ip:, port: PORT), scope: 0)))
-    }
+    })
     let ip = Ip.parse(address) catch _ { return Ok(None) }
     if ip is .V4(_) {
         return Ok(None)

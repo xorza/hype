@@ -59,7 +59,7 @@ fn header_end(bytes: &[u8]) -> Option<usize> {
 fn length(header: &[u8]) -> Result<usize, FrameError> {
     let text = Str.from_bytes(header) else { fail .NotUtf8 }
     for line in text.split("\r\n") {
-        let (before: name, after: value) = line.split_once(':') else { continue }
+        let (before: name, after: value) = (line.split_once(':') else { continue })
         if !is_length(name) {
             continue
         }

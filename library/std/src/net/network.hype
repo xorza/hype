@@ -504,9 +504,8 @@ impl Network {
         into: &mut [u8],
         now: i64,
     ) -> Result<Answer<Received>, NetError> {
-        let inbox = match &mut self.socket(socket).kind {
-            .Messages(inbox:, ..) => inbox,
-            _ => panic("it receives messages"),
+        let .Messages(inbox:, ..) = &mut self.socket(socket).kind else {
+            panic("it receives messages")
         }
         if inbox.is_empty() {
             return Ok(.NotBefore(NEVER))

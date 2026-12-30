@@ -171,7 +171,7 @@ fn estimate(mantissa: u64, exponent: i64) -> i64 {
 /// Writes the fewest digits that read back as `of`, at the right of `width`: with a point, or
 /// with an exponent where it is below `1e-5` or from `1e16` on.
 pub fn show_shortest(parts: Parts, width: usize, fill: Fill, out: &mut Writer) {
-    let (is_negative:, of:) = parts.move().or_name(width, out) else { return }
+    let (is_negative:, of:) = (parts.move().or_name(width, out) else { return })
     if of.mantissa == 0 {
         show_sign(is_negative, width, 3, fill, out)
         out.put("0.0")
@@ -225,7 +225,7 @@ pub fn show_shortest(parts: Parts, width: usize, fill: Fill, out: &mut Writer) {
 /// Writes `of` with `precision` digits after its point, at the right of `width`: the nearest
 /// such number to exactly what it is, and of two as near the one whose last digit is even.
 pub fn show_fixed(parts: Parts, precision: usize, width: usize, fill: Fill, out: &mut Writer) {
-    let (is_negative:, of:) = parts.move().or_name(width, out) else { return }
+    let (is_negative:, of:) = (parts.move().or_name(width, out) else { return })
     mut split = Split.new(&of)
     let rounding = split.rounding(precision)
     match rounding {

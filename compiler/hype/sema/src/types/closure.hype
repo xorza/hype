@@ -21,9 +21,8 @@ pub fn fill_closure(program: &mut Program, closure: TyId) -> Result<(), TooLarge
         }
         return Ok(())
     }
-    let (def:, args:) = match program.types[closure] {
-        .Closure(ClosureTy(def:, args:)) => (def:, args:),
-        _ => panic("a closure's captures are a closure type's"),
+    let .Closure(ClosureTy(def:, args:)) = program.types[closure] else {
+        panic("a closure's captures are a closure type's")
     }
     let captures = subst(program, program.closures.captures(def), args, .Open)
     if !program.types.facts(captures).is_too_large() {

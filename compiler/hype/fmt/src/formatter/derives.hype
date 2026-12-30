@@ -62,10 +62,7 @@ fn write_when(f: &mut Formatter, marker: NodeId) {
 
 /// `@when(condition)`.
 local fn when(f: &mut Formatter, marker: NodeId) {
-    let condition = match f.node(marker) {
-        .When(condition) => condition,
-        _ => panic("a condition's node is its marker"),
-    }
+    let .When(condition) = f.node(marker) else { panic("a condition's node is its marker") }
     f.take(.At)
     f.take(.Ident)
     f.take(.LParen)

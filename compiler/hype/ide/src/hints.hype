@@ -34,10 +34,7 @@ export fn hints(program: &Program, file: FileId, within: Span) -> Vec<Hint> {
     let text = program.sources.files()[file].text()
     let typed = typed_names(program, file)
     for name in names {
-        let binding = match name.meaning {
-            .Binding(binding) => binding,
-            _ => continue,
-        }
+        let .Binding(binding) = name.meaning else { continue }
         let token = tokens.at(name.start)
         // What the compiler holds for a `for` or an `else` stands at the word.
         if tokens.get(token).kind != .Ident ||

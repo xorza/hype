@@ -90,7 +90,7 @@ pub fn write_fields(
 ) -> Result<(), String> {
     let heap = program.heap
     let ast = program.sources.ast(file)
-    let (node:, fields: written) = value_at(program, file, at) else { panic("it was offered") }
+    let (node:, fields: written) = (value_at(program, file, at) else { panic("it was offered") })
     end_list(program, file, written, rewrite)
     mut more = String.new(heap)
     for MissingField(name:, given:, ..) in fields {

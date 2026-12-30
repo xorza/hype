@@ -54,9 +54,8 @@ pub fn used_effects(
     mut result: Result<(), Reported> = Ok(())
     for nth in 0..used_effects.len() {
         let node = resolver.nth(used_effects, nth)
-        let (form:, effect_def:) = match resolver.node(node) {
-            .UsedEffect(form:, effect_path: effect_def) => (form:, effect_def:),
-            _ => panic("a list of effects holds effects"),
+        let .UsedEffect(form:, effect_path: effect_def) = resolver.node(node) else {
+            panic("a list of effects holds effects")
         }
         let at = resolver.at(node)
         let passing = match of, form {
@@ -285,9 +284,8 @@ local fn effect_default(resolver: &mut Resolver, block: ImplId, header: TraitRef
         .Trait(derived: None, ..) => { },
         _ => return,
     }
-    let attributes = match resolver.node(node) {
-        .Impl(attributes:, ..) => attributes,
-        _ => panic("a written block's node is its `impl`"),
+    let .Impl(attributes:, ..) = resolver.node(node) else {
+        panic("a written block's node is its `impl`")
     }
     let file = resolver.scope.file
     let marker = resolver.program.sources

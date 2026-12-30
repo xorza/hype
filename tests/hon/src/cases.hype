@@ -96,8 +96,8 @@ test "each valid file is the value beside it" fn{Fs}(heap: Heap) {
 
 /// `text` is refused, at the line that its first comment names.
 fn is_refused<T: Decode>(heap: Heap, name: &Str, text: &Str) {
-    let (after: head, ..) = text.split_once("// wrong at ") else { panic("${name} says no line") }
-    let (before: line, ..) = head.split_once(":") else { panic("${name} says no line") }
+    let (after: head, ..) = (text.split_once("// wrong at ") else { panic("${name} says no line") })
+    let (before: line, ..) = (head.split_once(":") else { panic("${name} says no line") })
     let line = usize.parse(line) catch _ { panic("${name} says no line") }
     let read: Result<T, ReadError> = hon.read(heap, text)
     let error = match read.move() {

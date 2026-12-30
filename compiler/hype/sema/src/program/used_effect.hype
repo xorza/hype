@@ -51,10 +51,7 @@ pub fn effect_of_block(program: &Program, def: DefId) -> Option<DefId> {
 /// The effects that the implementation whose operation `def` is may ask through what it keeps, as its `impl`
 /// names them: none of any other function.
 pub fn effects_of_impl(program: &Program, def: DefId) -> &[UsedEffect] {
-    let block = match program.defs[def].parent {
-        .Impl(block) => block,
-        _ => return &[],
-    }
+    let .Impl(block) = program.defs[def].parent else { return &[] }
     match program.traits.impl_effects.get(&block) {
         Some(effects) => &program.types.effects[*effects],
         None => &[],
@@ -101,10 +98,7 @@ fn effect_dyn(program: &mut Program, effect_def: DefId, threads: ThreadMarks) ->
 
 /// The effect a parameter of the type `ty` is passed the pair of, where it is one for it.
 pub fn effect_of_pair(program: &Program, ty: TyId) -> Option<DefId> {
-    let pointee = match program.types[ty] {
-        .Ref(pointee:, ..) => pointee,
-        _ => return None,
-    }
+    let .Ref(pointee:, ..) = program.types[ty] else { return None }
     match program.types[pointee] {
         .Dyn(DynTy(def:, threads:, ..)) if threads == NO_THREADS =>
             is_effect(program, def).then(|| def),

@@ -201,7 +201,7 @@ impl Rewriter {
             self.scopes.pop().drop()
             self.writer.forget(scope.known)
             while self.before.len() > scope.before {
-                let (piece:, held:) = self.before.pop() else { return }
+                let (piece:, held:) = (self.before.pop() else { return })
                 self.held[piece.index()] = held
             }
         }
@@ -621,7 +621,7 @@ impl Rewriter {
 
     /// Ends the block that is open for another than `id`: one that is early comes between the two.
     fn close(self: &mut Self, id: BlockId) {
-        let Open(to:, args:, way:, origin:) = replace(&mut self.open, None) else { return }
+        let Open(to:, args:, way:, origin:) = (replace(&mut self.open, None) else { return })
         if to != id {
             self.ways[way].is_open = false
             let now = replace(&mut self.writer.origin, origin)

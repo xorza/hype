@@ -400,10 +400,7 @@ impl Writer {
         if class.is_vector() || from.index is Some(_) {
             return None
         }
-        let global = match self.out.insts[from.base].op {
-            .Name(.Global(global)) => global,
-            _ => return None,
-        }
+        let .Name(.Global(global)) = self.out.insts[from.base].op else { return None }
         let start = u64.checked_from(from.offset)?
         let end = start + access.bytes()
         let (bytes:, links:, ..) = self.data.get(global)
@@ -552,10 +549,9 @@ impl Writer {
     fn address(self: &Self, address: Address) -> Address {
         mut address = address
         for _ in 0..STEPS_MAX {
-            let (lhs:, rhs:) = match self.out.insts[address.base].op {
-                .Int(op: .AddWrapping, ty: .Usize, lhs:, rhs:) => (lhs:, rhs:),
-                _ => break,
-            }
+            let .Int(op: .AddWrapping, ty: .Usize, lhs:, rhs:) = self.out.insts[
+                address.base
+            ].op else { break }
             let bits = simplify.constant(&self.out, rhs) else { break }
             let offset = i64.wrapping_from(bits).wrapping_add(i64.from(address.offset))
             let offset = i32.checked_from(offset) else { break }

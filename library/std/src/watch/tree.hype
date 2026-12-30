@@ -131,7 +131,7 @@ impl Tree {
         }
         mut names = path
         loop {
-            let (before: name, after: rest) = names.split_once('/') else { return true }
+            let (before: name, after: rest) = (names.split_once('/') else { return true })
             if self.is_skipped(name) {
                 return false
             }

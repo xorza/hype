@@ -49,10 +49,7 @@ pub fn stated_cases(program: &mut Program, def: DefId) -> Result<Option<u32>, Re
 fn marker_of(program: &Program, def: DefId) -> Option<NodeId> {
     let file = program.def_file(def)
     let ast = program.sources.ast(file)
-    let attributes = match ast.node(program.defs[def].node) {
-        .Test(attributes:, ..) => attributes,
-        _ => return None,
-    }
+    let .Test(attributes:, ..) = ast.node(program.defs[def].node) else { return None }
     for attribute in ast.list(attributes) {
         if MarkerKind.of(program, file, *attribute) == .Cases {
             return Some(*attribute)
@@ -101,9 +98,8 @@ pub fn value_names(program: &mut Program, def: DefId, count: usize) -> Vec<Value
     let file = program.def_file(def)
     mut names = Vec<ValueId>.new(program.heap)
     for nth in 0..count {
-        let name = match program.sources.ast(file).node(param(program, def, nth)) {
-            .Param(name:, ..) => name,
-            _ => panic("a tree with no error holds whole parameters"),
+        let .Param(name:, ..) = program.sources.ast(file).node(param(program, def, nth)) else {
+            panic("a tree with no error holds whole parameters")
         }
         let text = token_text(
             program.sources.ast(file).tokens(),

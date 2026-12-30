@@ -29,10 +29,7 @@ impl Vectors {
 /// struct as any other.
 pub fn vectors(program: &Program, ty: TyId) -> Option<Vectors> {
     let part = program.simd_part(ty)?
-    let part = match repr(program, part) {
-        .Scalar(part) => part,
-        _ => panic("a part is a number"),
-    }
+    let .Scalar(part) = repr(program, part) else { panic("a part is a number") }
     let size = known_layout(program, ty).size
     if size < 2 || size.count_ones() != 1 {
         return None

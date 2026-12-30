@@ -155,7 +155,7 @@ impl Keyboard {
         if state == .Repeated && is_modifier(key) {
             return
         }
-        let ToldKey(window:, state:) = inbox.take_key(scan, state) else { return }
+        let ToldKey(window:, state:) = (inbox.take_key(scan, state) else { return })
         let modifiers = self.modifiers(message)
         let caps_lock = unsafe { GetKeyState(i32.from(VK_CAPITAL)) } & 1 != 0
         let level = Level(shift: modifiers.shift, alt_graph: self.has_alt_graph, caps_lock:)

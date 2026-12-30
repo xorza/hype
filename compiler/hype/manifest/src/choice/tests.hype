@@ -35,10 +35,13 @@ struct Written {
 fn written(package: &Str) -> Written {
     let hash = if package.ends_with('*') { "1" } else { "0" }
     let package = package.strip_suffix('*') else package
-    let (before: at, after: version) = package.split_once('@') else (before: package, after: "")
-    let (before: at, after: commit) = at.split_once('#') else (before: at, after: "")
-    let (before: name, after: place) = at.split_once('!') else (before: at, after: at)
-    let (before: repository, after: folder) = place.split_once('/') else (before: place, after: "")
+    let (before: at, after: version) = (package.split_once('@') else (before: package, after: ""))
+    let (before: at, after: commit) = (at.split_once('#') else (before: at, after: ""))
+    let (before: name, after: place) = (at.split_once('!') else (before: at, after: at))
+    let (before: repository, after: folder) = (place.split_once('/') else (
+        before: place,
+        after: "",
+    ))
     Written(name:, repository:, folder:, version:, commit:, hash:)
 }
 
@@ -533,7 +536,7 @@ test "a package is held to its name and its tag" fn(heap: Heap) {
     ]
     for one in &wrong {
         mut choice = asking(heap, &root)
-        let Wanted(origin:, ..) = choice.wanted() else { panic("it is asked for") }
+        let Wanted(origin:, ..) = (choice.wanted() else { panic("it is asked for") })
         let given = fetched(heap, origin, manifest(heap, one.name, one.version, ""))
         let conflict = match choice.give(&given) {
             Err(conflict) => conflict.move(),

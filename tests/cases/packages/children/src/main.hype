@@ -78,9 +78,9 @@ fn main{Clock, Env, Fs, In, Log, Out, Processes, Terminal, Threads}(
 fn log{Clock, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     let given = run(heap, this, &["log"], None)?
     let expected = [" info asked path=\"/a b\" took_ms=1.5", " debug lines bytes=5", " error last"]
-    let (before: lines, after: short) = given.error.as_str().split_once("info: ") else {
+    let (before: lines, after: short) = (given.error.as_str().split_once("info: ") else {
         panic("it is there")
-    }
+    })
     assert(short == "in a form\n")
     mut count = 0_usize
     for line in lines.lines() {

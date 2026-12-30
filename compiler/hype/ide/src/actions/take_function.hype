@@ -136,10 +136,7 @@ impl House {
             },
             .Impl(generics: outer, implemented:, items:, ..) => {
                 let member = ast.around(text, ast.list(items), at)?
-                let (own:, own_when:) = match ast.node(member) {
-                    .Fn(generics: own, when: own_when, ..) => (own:, own_when:),
-                    _ => return None,
-                }
+                let .Fn(generics: own, when: own_when, ..) = ast.node(member) else { return None }
                 let is_member = implemented is None
                 // In its block, that says what it is of and when it is there. That of a trait takes no condition.
                 if !is_member {

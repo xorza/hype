@@ -324,10 +324,7 @@ pub fn member_regions(
     given: &[Vec<OfRegion<usize>>],
     found: &mut Vec<OfRegion<usize>>,
 ) {
-    let args = match program.types[ty] {
-        .Adt(args:, ..) => args,
-        _ => panic("a struct or an enum has fields"),
-    }
+    let .Adt(args:, ..) = program.types[ty] else { panic("a struct or an enum has fields") }
     let own = program.types.args[args].len()
     mut env = Vec<ArgRegions<usize>>.new(program.heap)
     mut next = 0_usize
@@ -403,9 +400,8 @@ pub fn arg_region_count(program: &Program, arg: Arg) -> usize {
 /// Where the regions of the argument at a position of a struct or an enum, `ty`, start among
 /// its own.
 pub fn arg_regions(program: &Program, ty: TyId, param: usize) -> usize {
-    let (def:, args:) = match program.types[ty] {
-        .Adt(def:, args:) => (def:, args:),
-        _ => panic("only a struct or an enum has arguments"),
+    let .Adt(def:, args:) = program.types[ty] else {
+        panic("only a struct or an enum has arguments")
     }
     let before = &program.types.args[args][..param]
     let before: usize = {
@@ -446,10 +442,7 @@ pub fn nested_regions(
             mut next = first + (if has_own { 1 } else { 0 })
             for nth in 0..program.types.args[args].len() {
                 let arg = program.types.args[args][nth]
-                let arg = match arg {
-                    .Ty(arg) => arg,
-                    _ => continue,
-                }
+                let .Ty(arg) = arg else { continue }
                 let end = nested_regions(program, arg, next, each)
                 if has_own && program.defs.generic_params[start + nth].held.lent {
                     for inner in Run.new(next, end) {

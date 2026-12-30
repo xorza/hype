@@ -106,15 +106,13 @@ pub fn shape(
     ty: TyId,
     shape: DefId,
 ) -> Result<(fields: Run, regions: ShapeRegions), Reported> {
-    let (def:, args:) = match resolver.program.types[ty] {
-        .Adt(def:, args:) => (def:, args:),
-        _ => panic("a derived struct is a struct"),
+    let .Adt(def:, args:) = resolver.program.types[ty] else {
+        panic("a derived struct is a struct")
     }
     resolver.scope = Scope.of_def(resolver.program, def)
     resolver.scope.instance_args = Some(args)
-    let members = match resolver.node(resolver.program.defs[def].node) {
-        .Struct(members:, ..) => members,
-        _ => panic("a struct's node is its declaration"),
+    let .Struct(members:, ..) = resolver.node(resolver.program.defs[def].node) else {
+        panic("a struct's node is its declaration")
     }
     mut reading = Reading(
         ty:,
@@ -197,9 +195,8 @@ fn member_if(
     branches: NodeId,
     node: NodeId,
 ) -> Result<(), Reported> {
-    let (condition:, then:, otherwise:) = match resolver.node(branches) {
-        .If(condition:, then:, otherwise:) => (condition:, then:, otherwise:),
-        _ => panic("matched by both callers"),
+    let .If(condition:, then:, otherwise:) = resolver.node(branches) else {
+        panic("matched by both callers")
     }
     let keyword = resolver.symbol(resolver.first_token(node))
     let def = resolver.program.push_comptime(reading.shape, keyword, node, resolver.scope.known)
@@ -222,9 +219,8 @@ fn derived_field(
     reading: &mut Reading,
     member: NodeId,
 ) -> Result<(), Reported> {
-    let (visibility:, name:, written:) = match resolver.node(member) {
-        .FieldDecl(visibility:, name:, ty: written, ..) => (visibility:, name:, written:),
-        _ => panic("matched by the caller"),
+    let .FieldDecl(visibility:, name:, ty: written, ..) = resolver.node(member) else {
+        panic("matched by the caller")
     }
     let at = resolver.at(name)
     let symbol = written_name(resolver, name)?
@@ -302,12 +298,11 @@ fn regions_of(resolver: &mut Resolver, reading: &Reading, node: NodeId) -> Vec<O
             return Vec.from_slice(resolver.program.heap, &around.regions)
         }
     }
-    let (nth:, ..) = resolver.generic_named(name) else {
+    let (nth:, ..) = (resolver.generic_named(name) else {
         panic("what is reflected starts at a parameter or a loop's name")
-    }
-    let args = match resolver.program.types[reading.ty] {
-        .Adt(args:, ..) => args,
-        _ => panic("a derived struct is a struct"),
+    })
+    let .Adt(args:, ..) = resolver.program.types[reading.ty] else {
+        panic("a derived struct is a struct")
     }
     let count = match resolver.program.types.args[args][nth] {
         .Ty(arg) => region_count(resolver.program, arg),

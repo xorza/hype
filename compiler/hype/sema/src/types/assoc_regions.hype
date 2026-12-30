@@ -182,9 +182,8 @@ fn through_impl<R: Copy>(
     program: &Program,
     env: &[ArgRegions<R>],
 ) -> Option<(ty: TyId, args: Vec<ArgRegions<R>>, regions: Vec<R>)> {
-    let trait_def = match program.defs[assocty.item].parent {
-        .Trait(trait_def) => trait_def,
-        _ => panic("an associated type is a trait's"),
+    let .Trait(trait_def) = program.defs[assocty.item].parent else {
+        panic("an associated type is a trait's")
     }
     mut given = Vec<&ArgRegions<R>>.new(program.heap)
     for arg in &program.types.args[assocty.args] {
@@ -204,10 +203,7 @@ fn through_impl<R: Copy>(
     let (block:, args: bindings) = match_impl(program, trait_def, &target)?
     let name = program.defs[assocty.item].name
     let item = program.members.impl_item(block, name)?
-    let value = match *program.traits.assoc_values.get(&item)? {
-        .Done(Ok(value)) => value,
-        _ => return None,
-    }
+    let .Done(Ok(value)) = *program.traits.assoc_values.get(&item)? else { return None }
     mut args = Vec<ArgRegions<R>>.new(program.heap)
     for arg in bindings.move() {
         args.push(ArgRegions.new(program.heap, arg, Vec.new(program.heap)))

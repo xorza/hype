@@ -313,10 +313,7 @@ test "a call through a `dyn` finds the function of the type in the slot it count
     assert(program.tables.len() == 1)
     let table = VTableId.new(0)
     let VTable(ty:, of:) = program.tables[table]
-    let dyn_ty = match program.types[of] {
-        .Dyn(dyn_ty) => dyn_ty,
-        _ => panic("the table is of a `dyn`"),
-    }
+    let .Dyn(dyn_ty) = program.types[of] else { panic("the table is of a `dyn`") }
     mut found = Vec<usize>.new(heap)
     for held in dyn_traits(&mut program, dyn_ty) {
         let own = program.types.args.intern(&[.Ty(ty)])

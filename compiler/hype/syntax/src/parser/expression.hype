@@ -256,10 +256,7 @@ local fn ty(parser: &mut Parser) -> NodeId {
 /// Reports parentheses around the whole of `node`, which ends where what it stands in goes on. A
 /// block before the block of a head is easier to read in them.
 fn refuse_parens(parser: &mut Parser, node: NodeId) {
-    let inner = match parser.node(node) {
-        .Paren(inner) => inner,
-        _ => return,
-    }
+    let .Paren(inner) = parser.node(node) else { return }
     if !(parser.node(inner) is .Else(..) | .Catch(..) | .Paren(..)) &&
             !is_block(parser, inner) &&
             parser.last_comma() is None {

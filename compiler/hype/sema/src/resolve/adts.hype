@@ -42,10 +42,10 @@ pub fn structs(resolver: &mut Resolver) -> Vec<DefId> {
             _ => { },
         }
     }
-    let Declarations(marked_args:, exact_params:, fn_types:) = replace(
+    let Declarations(marked_args:, exact_params:, fn_types:) = (replace(
         &mut resolver.declarations,
         None,
-    ) else { panic("the structs are read once") }
+    ) else { panic("the structs are read once") })
     let (heap:, count:) = (heap: resolver.program.heap, count: resolver.program.defs.len())
     resolver.program.adts.start_facts(heap, count)
     find_held_params(resolver.program, &exact_params)
@@ -152,9 +152,8 @@ fn markers(resolver: &mut Resolver, def: DefId, attributes: NodeList) -> Result<
 }
 
 fn read_fields(resolver: &mut Resolver, def: DefId) -> Result<Run, Reported> {
-    let (attributes:, members:) = match resolver.node(resolver.program.defs[def].node) {
-        .Struct(attributes:, members:, ..) => (attributes:, members:),
-        _ => panic("a struct's node is its declaration"),
+    let .Struct(attributes:, members:, ..) = resolver.node(resolver.program.defs[def].node) else {
+        panic("a struct's node is its declaration")
     }
     // What the fields mean is not known under another marker.
     markers(resolver, def, attributes)?
@@ -185,9 +184,8 @@ fn read_fields(resolver: &mut Resolver, def: DefId) -> Result<Run, Reported> {
         for nth in 0..resolver.fields.len() {
             let field = resolver.fields[nth]
             if !is_c_field(resolver, field.ty) {
-                let ty = match resolver.node(field.node) {
-                    .FieldDecl(ty:, ..) => ty,
-                    _ => panic("a field's node is its declaration"),
+                let .FieldDecl(ty:, ..) = resolver.node(field.node) else {
+                    panic("a field's node is its declaration")
                 }
                 let at = resolver.at(ty)
                 resolver.error(.Resolve(.LayoutField(at))).drop()
@@ -230,9 +228,8 @@ local fn is_c_field(resolver: &Resolver, ty: TyId) -> bool {
 
 /// Reads an enum's variants and their fields, which are seen wherever the enum is.
 fn read_variants(resolver: &mut Resolver, def: DefId) -> Result<Run, Reported> {
-    let (attributes:, variants:) = match resolver.node(resolver.program.defs[def].node) {
-        .Enum(attributes:, variants:, ..) => (attributes:, variants:),
-        _ => panic("an enum's node is its declaration"),
+    let .Enum(attributes:, variants:, ..) = resolver.node(resolver.program.defs[def].node) else {
+        panic("an enum's node is its declaration")
     }
     let markers = markers(resolver, def, attributes)
     if variants.is_empty() {
@@ -274,9 +271,8 @@ fn variant(
     node: NodeId,
     audience: Audience,
 ) -> Result<Variant, Reported> {
-    let (attributes:, name:, fields:) = match resolver.node(node) {
-        .Variant(attributes:, name:, fields:, ..) => (attributes:, name:, fields:),
-        _ => panic("an enum's variants are variants"),
+    let .Variant(attributes:, name:, fields:, ..) = resolver.node(node) else {
+        panic("an enum's variants are variants")
     }
     member_markers(resolver, owner, node, attributes)?
     // A lang item declares the names of its variants, as `Some`.
@@ -296,9 +292,8 @@ fn variant(
     if resolver.program.adts.variant_indices.get(&MemberKey(def: owner, name: symbol)) is
             Some(first) {
         let first = resolver.variants[*first].node
-        let first = match resolver.node(first) {
-            .Variant(name: first, ..) => first,
-            _ => panic("a variant's node is its declaration"),
+        let .Variant(name: first, ..) = resolver.node(first) else {
+            panic("a variant's node is its declaration")
         }
         let at = resolver.at_token(name)
         let first = resolver.at_token(first)
@@ -314,15 +309,12 @@ fn variant(
     mut result: Result<(), Reported> = Ok(())
     for nth in 0..fields.len() {
         let member = resolver.nth(fields, nth)
-        let (attributes:, written:, field_name:, ty:, default:) = match resolver.node(member) {
-            .FieldDecl(attributes:, visibility: written, name: field_name, ty:, default:, ..) =>
-                (attributes:, written:, field_name:, ty:, default:),
-            _ => {
+        let .FieldDecl(attributes:, visibility: written, name: field_name, ty:, default:, ..) =
+            resolver.node(member) else {
                 let at = resolver.at(member)
                 result = Err(resolver.error(.Resolve(.ItemPlace(holder: .Variant, at:))))
                 continue
-            },
-        }
+            }
         match member_markers(resolver, owner, member, attributes) {
             Err(reported) => {
                 result = Err(reported)
@@ -351,9 +343,8 @@ fn variant(
             .find(|field| field.name == field_symbol)
             .map(|field| field.node)
         if first is Some(first) {
-            let first = match resolver.node(first) {
-                .FieldDecl(name: first, ..) => first,
-                _ => panic("a field's node is its declaration"),
+            let .FieldDecl(name: first, ..) = resolver.node(first) else {
+                panic("a field's node is its declaration")
             }
             let at = resolver.at_token(token)
             let first = resolver.at(first)
@@ -389,10 +380,8 @@ fn variant(
 
 /// Reads one member of a struct, the next of `self.fields`.
 local fn field(resolver: &mut Resolver, owner: DefId, member: NodeId) -> Result<Field, Reported> {
-    let (attributes:, visibility:, name:, ty:) = match resolver.node(member) {
-        .FieldDecl(attributes:, visibility:, name:, ty:, ..) =>
-            (attributes:, visibility:, name:, ty:),
-        _ => panic("a struct with a member that is no field is derived"),
+    let .FieldDecl(attributes:, visibility:, name:, ty:, ..) = resolver.node(member) else {
+        panic("a struct with a member that is no field is derived")
     }
     member_markers(resolver, owner, member, attributes)?
     match resolver.node(name) {
@@ -407,9 +396,8 @@ local fn field(resolver: &mut Resolver, owner: DefId, member: NodeId) -> Result<
     // field is looked up in a struct whose fields were read.
     if resolver.program.adts.field_indices.get(&MemberKey(def: owner, name: symbol)) is
             Some(first) {
-        let first = match resolver.node(resolver.fields[*first].node) {
-            .FieldDecl(name: first, ..) => first,
-            _ => panic("a field's node is its declaration"),
+        let .FieldDecl(name: first, ..) = resolver.node(resolver.fields[*first].node) else {
+            panic("a field's node is its declaration")
         }
         let at = resolver.at_token(token)
         let first = resolver.at(first)
@@ -525,10 +513,9 @@ fn nest(resolver: &mut Resolver) -> Vec<DefId> {
                 .Open =>
                     if resolver.program.types[resolver.program.adts.fields[field].ty] != .Error {
                         resolver.scope = Scope.of_def(resolver.program, def)
-                        let ty = match resolver.node(resolver.program.adts.fields[field].node) {
-                            .FieldDecl(ty:, ..) => ty,
-                            _ => panic("a field's node is its declaration"),
-                        }
+                        let .FieldDecl(ty:, ..) = resolver.node(
+                            resolver.program.adts.fields[field].node,
+                        ) else { panic("a field's node is its declaration") }
                         let at = resolver.at(ty)
                         resolver.error(.Resolve(.Cycle(def: inner, at:))).drop()
                         let error = resolver.intern(.Error)

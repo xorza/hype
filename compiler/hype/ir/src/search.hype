@@ -295,10 +295,7 @@ fn is_alike(function: &Function, preds: &Preds, a: Case, b: Case) -> bool {
     }
     let own = own_test(function, preds, a) else { return false }
     let other = own_test(function, preds, b) else { return false }
-    let (yes:, no:) = match function.blocks[a.to].end {
-        .Branch(yes:, no:, ..) => (yes:, no:),
-        _ => return false,
-    }
+    let .Branch(yes:, no:, ..) = function.blocks[a.to].end else { return false }
     let is_same_way = match function.blocks[b.to].end {
         .Branch(yes: other_yes, no: other_no, ..) =>
             goes_alike(function, yes, other_yes) && goes_alike(function, no, other_no),
@@ -402,10 +399,7 @@ fn add(parts: &mut Vec<Part>, part: Part) {
 
 /// The test a block ends with, where it is of a word and a constant alone.
 fn link(function: &Function, id: BlockId) -> Option<Link> {
-    let (test:, yes:, no:) = match function.blocks[id].end {
-        .Branch(test:, yes:, no:) => (test:, yes:, no:),
-        _ => return None,
-    }
+    let .Branch(test:, yes:, no:) = function.blocks[id].end else { return None }
     if function.insts[test.lhs].class != .Word {
         return None
     }

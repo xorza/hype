@@ -40,7 +40,7 @@ pub fn audience_of(program: &Program, def: DefId) -> Audience {
 /// trait's items where it is.
 pub fn audience_of_member(program: &Program, def: DefId) -> Audience {
     let declared = audience_of(program, def)
-    let OwnerRef(owner:, args:) = owner_ref(program, def) else { return declared }
+    let OwnerRef(owner:, args:) = (owner_ref(program, def) else { return declared })
     let package = program.package_of(def)
     let audience = match owner {
         .Adt(owner) | .Effect(owner) => with_def(program, declared, owner, package),

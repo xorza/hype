@@ -87,7 +87,7 @@ impl Collector {
         for root in &roots {
             open.push(Open(package: *root, is_ready: false))
             loop {
-                let Open(package:, is_ready:) = open.pop() else { break }
+                let Open(package:, is_ready:) = (open.pop() else { break })
                 if is_ready {
                     for id in modules.ids() {
                         if modules[id].package == package {
@@ -558,15 +558,11 @@ fn lang_mark(ast: &Ast, text: &Str, attribute: NodeId) -> Option<ImplMark> {
 fn is_shared(program: &Program, effect_def: DefId) -> bool {
     for def in program.members.items_of(effect_def) {
         let ast = program.sources.ast(program.sources.modules[program.defs[*def].module].file())
-        let params = match ast.node(program.defs[*def].node) {
-            .Fn(params:, ..) => params,
-            _ => continue,
-        }
+        let .Fn(params:, ..) = ast.node(program.defs[*def].node) else { continue }
         // One with no `self` is reported.
         let this = ast.list(params).first() else { continue }
-        let ty = match ast.node(*this) {
-            .Param(ty:, ..) => ty,
-            _ => panic("a tree with no error holds whole parameters"),
+        let .Param(ty:, ..) = ast.node(*this) else {
+            panic("a tree with no error holds whole parameters")
         }
         match ast.node(ast.unwrapped(ty)) {
             .Unary(op: .Ref, ..) => { },

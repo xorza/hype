@@ -23,18 +23,14 @@ use types.named_values.names_value
 pub fn impl_targets(resolver: &mut Resolver) {
     for block in resolver.program.defs.impls.ids() {
         let ImplBlock(module:, node:, of:) = resolver.program.defs.impls[block]
-        let mark = match of {
-            .Ty(mark:, ..) => mark,
-            _ => {
-                trait_header(resolver, block)
-                continue
-            },
+        let .Ty(mark:, ..) = of else {
+            trait_header(resolver, block)
+            continue
         }
         let scope = resolver.program.defs.impl_generics[block]
         resolver.scope = Scope.of_impl(resolver.program, block)
-        let written = match resolver.node(node) {
-            .Impl(ty: written, ..) => written,
-            _ => panic("a block's node is its `impl`"),
+        let .Impl(ty: written, ..) = resolver.node(node) else {
+            panic("a block's node is its `impl`")
         }
         if resolver.is_effect_named(written) {
             let target = resolver.gathering(

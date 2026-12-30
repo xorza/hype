@@ -25,9 +25,8 @@ use value.symbol.Symbol
 /// Reads the type each associated type of an impl of a trait states.
 pub fn assoc_values(resolver: &mut Resolver) {
     for def in resolver.program.defs.ids() {
-        let block = match resolver.program.defs[def] {
-            Def(kind: .AssocType, parent: .Impl(block), ..) => block,
-            _ => continue,
+        let Def(kind: .AssocType, parent: .Impl(block), ..) = resolver.program.defs[def] else {
+            continue
         }
         let header = resolver.program.defs.impls[block].header() else { continue }
         assoc_value(resolver, def, block, header).drop()
@@ -51,9 +50,8 @@ fn assoc_value(resolver: &mut Resolver, def: DefId, block: ImplId, header: Trait
             let audience = audience_of_impl(resolver.program, block, header)
             let value = resolver.read_of(def, |resolver| {
                 let node = resolver.program.defs[def].node
-                let (attributes:, bounds:, ty:) = match resolver.node(node) {
-                    .AssocType(attributes:, bounds:, ty:, ..) => (attributes:, bounds:, ty:),
-                    _ => panic("an associated type's node is its declaration"),
+                let .AssocType(attributes:, bounds:, ty:, ..) = resolver.node(node) else {
+                    panic("an associated type's node is its declaration")
                 }
                 // What it may be, the trait says.
                 if !attributes.is_empty() || bounds is Some(_) {
@@ -230,7 +228,7 @@ fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node: NodeId) ->
         }
         found = Some((assoc: AssocTy(item:, args: of.args), of:))
     }
-    let (assoc:, ..) = found else { return no_assoc_ty(resolver, base, name) }
+    let (assoc:, ..) = (found else { return no_assoc_ty(resolver, base, name) })
     resolver.note_def(name, assoc.item)
     let env = resolver.scope.env
     stated_in(resolver.program, assoc, &env) else normalize(resolver.program, assoc, .Open)

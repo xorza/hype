@@ -1,0 +1,33 @@
+//- package.hon
+Package(name: "corpus.let_else", version: "0.1.0")
+//- src/main.hype
+enum Shape { Circle(r: i32), Named(name: String), Empty }
+
+fn made(heap: Heap) -> Shape {
+    Shape.Named(String.from(heap, "a"))
+}
+
+fn after(heap: &Heap) { }
+
+// What the value is made with, and what the pattern leaves of it, ends before the `else` runs.
+fn taken(heap: Heap) -> String {
+    let .Named(name) = made(heap) else {
+        after(&heap)
+        return String.new(heap)
+    }
+    after(&heap)
+    name.move()
+}
+
+// A place is read, and each side of an `|` tried.
+fn read(shape: &Shape) -> i32 {
+    mut n = 0_i32
+    loop {
+        let .Circle(1) | .Empty = shape else {
+            n += 1
+            break
+        }
+        n += 2
+    }
+    n
+}

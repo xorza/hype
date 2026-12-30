@@ -212,10 +212,7 @@ fn bared(heap: Heap, text: String) -> String {
     // What goes, and what stands there then.
     mut cuts = Vec<(at: Span, by: &Str, kept: Span)>.new(heap)
     for node in tree.ids() {
-        let value = match tree.node(node) {
-            .Arm(value:, ..) => value,
-            _ => continue,
-        }
+        let .Arm(value:, ..) = tree.node(node) else { continue }
         let held = tree.only_expression(value) else { continue }
         let open = span_of(tree.first_token(value))
         cuts.push((at: open, by: "", kept: Span.new(open.end(), open.end())))

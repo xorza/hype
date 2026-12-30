@@ -327,9 +327,8 @@ local fn field_value(f: &mut Formatter, field: NodeId) -> Option<Mark> {
 
 /// `pattern, pattern if guard => value`, or a `comptime` block of more arms.
 local fn arm(f: &mut Formatter, arm: NodeId) -> Option<Mark> {
-    let (patterns:, guard:, given:) = match f.node(arm) {
-        .Arm(patterns:, guard:, value: given) => (patterns:, guard:, given:),
-        _ => return expression(f, arm, .Value),
+    let .Arm(patterns:, guard:, value: given) = f.node(arm) else {
+        return expression(f, arm, .Value)
     }
     beside(f, patterns, .Same, |f, pattern| {
         if f.node(pattern) is .Binary(op: .BitOr, ..) {
@@ -382,10 +381,7 @@ fn head(f: &mut Formatter, id: NodeId) {
 fn conditional(f: &mut Formatter, id: NodeId, place: Place) {
     mut id = id
     loop {
-        let (condition:, then:, otherwise:) = match f.node(id) {
-            .If(condition:, then:, otherwise:) => (condition:, then:, otherwise:),
-            _ => break,
-        }
+        let .If(condition:, then:, otherwise:) = f.node(id) else { break }
         f.word(.KwIf)
         head(f, condition)
         f.space()
@@ -419,10 +415,7 @@ fn write_body(f: &mut Formatter, body: NodeId, place: Place) {
 
 /// A block as a group of its own.
 local fn block(f: &mut Formatter, block: NodeId, place: Place) -> Mark {
-    let statements = match f.node(block) {
-        .Block(statements) => statements,
-        _ => panic("the grammar has a block here"),
-    }
+    let .Block(statements) = f.node(block) else { panic("the grammar has a block here") }
     let mark = f.open()
     write_statements(f, statements, place)
     f.close(mark, None)

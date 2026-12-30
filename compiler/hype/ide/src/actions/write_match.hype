@@ -32,10 +32,7 @@ fn of_if(
 ) -> Option<()> {
     let ast = form.ast()
     let test = form.ast().unwrapped(condition)
-    let (value:, pattern:) = match ast.node(test) {
-        .Is(value:, pattern:) => (value:, pattern:),
-        _ => return None,
-    }
+    let .Is(value:, pattern:) = ast.node(test) else { return None }
     let tested = tested(form.code, test)?
     if form.is_chained() {
         return None

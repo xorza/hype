@@ -24,9 +24,8 @@ pub enum Called {
 /// where the impl writes none, and for one of a `dyn`, the slot of its table. An error
 /// where the impl or its function is one reported.
 pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Called, Reported> {
-    let trait_def = match program.defs[def].parent {
-        .Trait(trait_def) => trait_def,
-        _ => return Ok(.Instance(Instance(def:, args:))),
+    let .Trait(trait_def) = program.defs[def].parent else {
+        return Ok(.Instance(Instance(def:, args:)))
     }
     let count = program.defs.generics[trait_def].len()
     // Most items have no parameter of their own.

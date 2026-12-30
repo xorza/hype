@@ -185,22 +185,16 @@ local fn tuple_value(
     mut is_whole = true
     for nth in 0..fields.len() {
         let field = checker.names.nth(fields, nth)
-        let (name:, value:) = match checker.names.node(field) {
-            .Labeled(name:, value:) => (name:, value:),
-            _ => {
-                unlabeled(checker, field).drop()
-                is_whole = false
-                continue
-            },
+        let .Labeled(name:, value:) = checker.names.node(field) else {
+            unlabeled(checker, field).drop()
+            is_whole = false
+            continue
         }
         checker.names.note_undeclared(name)
         let symbol = checker.names.symbol(name)
         let hint = match stated {
             Some(stated) => {
-                let fields = match checker.kind(stated) {
-                    .Tuple(fields) => fields,
-                    _ => unreachable(),
-                }
+                let .Tuple(fields) = checker.kind(stated) else { unreachable() }
                 let fields = &checker.names.program.types.tuples[fields]
                 fields.iter().find(|field| field.name == symbol).map(|field| field.ty)
             },
@@ -298,14 +292,8 @@ local fn fields_len(checker: &mut Checker, of: FieldsOf) -> Option<usize> {
 /// The type of the one field of `of`, where it is a variant of one, whose value and pattern have no
 /// name for it: `Circle(r)`. `None` for any other.
 local fn positional_field(checker: &mut Checker, of: FieldsOf) -> Option<TyId> {
-    let (ty:, variant:) = match of {
-        .Variant(ty:, variant:) => (ty:, variant:),
-        _ => return None,
-    }
-    let args = match checker.kind(ty) {
-        .Adt(args:, ..) => args,
-        _ => panic("a variant is an enum's"),
-    }
+    let .Variant(ty:, variant:) = of else { return None }
+    let .Adt(args:, ..) = checker.kind(ty) else { panic("a variant is an enum's") }
     let items = variant_fields(checker.names.program, ty, variant)
     if items.len() != 1 {
         return None
@@ -375,10 +363,7 @@ local fn field_position(
             (owner: def, node: adt.fields(program, fields)[nth].node)
         },
         .Variant(ty:, variant:) => {
-            let def = match program.types[ty] {
-                .Adt(def:, ..) => def,
-                _ => panic("a variant is an enum's"),
-            }
+            let .Adt(def:, ..) = program.types[ty] else { panic("a variant is an enum's") }
             (owner: def, node: variant_fields(program, ty, variant)[nth].node)
         },
         .Tuple(..) => {
@@ -397,10 +382,7 @@ fn field_found(checker: &mut Checker, of: FieldsOf, name: FieldName) -> Result<u
     let (found:, owner:) = match of {
         .Struct(def:, ..) => return field_index(checker, def, name),
         .Variant(ty:, variant:) => {
-            let def = match checker.kind(ty) {
-                .Adt(def:, ..) => def,
-                _ => panic("a variant is an enum's"),
-            }
+            let .Adt(def:, ..) = checker.kind(ty) else { panic("a variant is an enum's") }
             (
                 found: variant_fields(checker.names.program, ty, variant)
                     .iter()
@@ -409,10 +391,7 @@ fn field_found(checker: &mut Checker, of: FieldsOf, name: FieldName) -> Result<u
             )
         },
         .Tuple(ty) => {
-            let fields = match checker.kind(ty) {
-                .Tuple(fields) => fields,
-                _ => panic("a tuple's fields are a tuple's"),
-            }
+            let .Tuple(fields) = checker.kind(ty) else { panic("a tuple's fields are a tuple's") }
             let fields = &checker.names.program.types.tuples[fields]
             let found = fields.iter().position(|field| field.name == symbol)
             (found:, owner: .Ty(ty))
@@ -436,10 +415,7 @@ local fn field_visible_ty(
     match of {
         .Struct(def:, args:) => field_ty(checker, def, args, field, name),
         .Variant(ty:, variant:) => {
-            let args = match checker.kind(ty) {
-                .Adt(args:, ..) => args,
-                _ => panic("a variant is an enum's"),
-            }
+            let .Adt(args:, ..) = checker.kind(ty) else { panic("a variant is an enum's") }
             let declared = variant_fields(checker.names.program, ty, variant)[field].ty
             Ok(generic_args.declared(checker, declared, args))
         },
@@ -756,10 +732,10 @@ fn takes_default(checker: &mut Checker, of: FieldsOf, field: usize, node: NodeId
             .map(|default| (def: *default, args:)),
         .Variant(..) | .Tuple(..) => None,
     }
-    let (def:, args:) = default else {
+    let (def:, args:) = (default else {
         checker.names.error(.Check(.MissingField(name: symbol, at:))).drop()
         return false
-    }
+    })
     let name = FieldName(symbol:, at:, is_written: false)
     if field_visible_ty(checker, of, field, name) is Err(_) {
         return true
@@ -795,7 +771,7 @@ impl ListWork for FieldInits {
     }
 
     fn left_ends(self: &mut Self, checker: &mut Checker) {
-        let (inits:, set:) = self.left.pop() else { panic("it began") }
+        let (inits:, set:) = (self.left.pop() else { panic("it began") })
         checker.walk.inits.truncate(inits)
         checker.walk.set_fields.truncate(self.set_mark)
         checker.walk.set_fields.push_all(&set)

@@ -258,10 +258,7 @@ impl Open {
                 .Call(callee:, args:, ..) => (callee:, given: hir.tables.lists.get(args)),
                 _ => return .Type,
             }
-            let signature = match program.defs.signatures[callee] {
-                .Done(Ok(signature)) => signature,
-                _ => return .Type,
-            }
+            let .Done(Ok(signature)) = program.defs.signatures[callee] else { return .Type }
             let params = &program.types.lists[signature.params]
             mut pairs = Vec<Given>.new(program.heap)
             for nth in 0..given.len() {

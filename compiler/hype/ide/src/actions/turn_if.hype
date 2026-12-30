@@ -9,9 +9,8 @@ use syntax.node.NodeId
 pub fn turn_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
     let form = TestForm.new(asked, |node| node is .If(otherwise: Some(_), ..))?
     let ast = form.ast()
-    let (condition:, then:, otherwise:) = match ast.node(form.node) {
-        .If(condition:, then:, otherwise: Some(otherwise)) => (condition:, then:, otherwise:),
-        _ => return None,
+    let .If(condition:, then:, otherwise: Some(otherwise)) = ast.node(form.node) else {
+        return None
     }
     if !(ast.node(otherwise) is .Block(_)) || !guards_alike(form.code, condition, .Lost) {
         return None

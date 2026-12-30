@@ -260,13 +260,6 @@ static void activate(Builder *b, const Name *names, BasicBlock *body) {
     }
 }
 
-void unpack(Builder *b, const Expr *stmt) {
-    const Expr *source = stmt->first->next;
-    Subject s = {.value = subject(b, source), .source = source};
-    BasicBlock *body = fresh(b);
-    choose(b, stmt, (Subjects){.items = &s, .count = 1}, NULL, FINAL, NULL, body);
-    place(b, body);
-}
 static bool total_fields(const Expr *pattern) {
     for (const Expr *field = pattern->first; field; field = field->next) {
         if (field->kind == WILD || field->kind == BOUND) {
@@ -337,24 +330,23 @@ static const Expr *rest_of(Arena *arena, const Expr *test) {
     rest->value.arm->count = count;
     return rest;
 }
-void lower_is(Builder *b, const Expr *expr, BasicBlock *no, Cleanup *outer) {
-    const Expr *source = expr->first->next;
-    Subject s = {.value = subject(b, source), .source = source};
-    Name *names = NULL;
-    allocate_names(b, &names, expr->value.arm->rows[0], 1);
-    BasicBlock *fail = fresh(b), *body = fresh(b);
-    choose(b, expr, (Subjects){.items = &s, .count = 1}, names, FINAL, fail, body);
+// Goes to `body` where the first pattern of `test` matches, and else to `no`, once what it leaves
+// of the value and the locals down to `outer` have ended.
+static void choose_or_end(Builder *b, const Expr *test, Subjects of, const Name *names,
+                          BasicBlock *body, BasicBlock *no, Cleanup *outer) {
+    BasicBlock *fail = fresh(b);
+    choose(b, test, of, names, FINAL, fail, body);
     place(b, fail);
     Cleanup *temps = b->cleanup;
-    const Operand value = s.value;
+    const Operand value = of.items->value;
     if (value.moving) {
-        const Expr *rest = rest_of(b->arena, expr);
+        const Expr *rest = rest_of(b->arena, test);
         BasicBlock *after = fresh(b);
         if (rest) {
-            choose(b, rest, (Subjects){.items = &s, .count = 1}, NULL, FINAL, NULL, after);
+            choose(b, rest, of, NULL, FINAL, NULL, after);
         } else {
             if (needs_drop(value.type)) {
-                destroy(b, value, must_close(value.type) ? expr : NULL);
+                destroy(b, value, must_close(value.type) ? test : NULL);
             } else {
                 emit(b, (Instruction){.kind = DEINIT,
                                       .dest = value.slot,
@@ -365,10 +357,41 @@ void lower_is(Builder *b, const Expr *expr, BasicBlock *no, Cleanup *outer) {
         }
         place(b, after);
     }
-    unwind(b, outer, expr);
+    unwind(b, outer, test);
     jump(b, no);
     b->cleanup = temps;
+}
+void lower_is(Builder *b, const Expr *expr, BasicBlock *no, Cleanup *outer) {
+    const Expr *source = expr->first->next;
+    Subject s = {.value = subject(b, source), .source = source};
+    Name *names = NULL;
+    allocate_names(b, &names, expr->value.arm->rows[0], 1);
+    BasicBlock *body = fresh(b);
+    choose_or_end(b, expr, (Subjects){.items = &s, .count = 1}, names, body, no, outer);
     activate(b, names, body);
+}
+void unpack(Builder *b, const Expr *stmt) {
+    const Expr *source = stmt->first->next, *otherwise = source->next;
+    Cleanup *mark = b->cleanup;
+    Subject s = {.value = subject(b, source), .source = source};
+    const Subjects of = {.items = &s, .count = 1};
+    BasicBlock *body = fresh(b);
+    if (!otherwise) {
+        choose(b, stmt, of, NULL, FINAL, NULL, body);
+        place(b, body);
+        return;
+    }
+    BasicBlock *no = fresh(b);
+    choose_or_end(b, stmt, of, NULL, body, no, mark);
+    place(b, body);
+    unwind(b, mark, stmt);
+    BasicBlock *join = fresh(b);
+    jump(b, join);
+    place(b, no);
+    into(b, otherwise, SIZE_MAX);
+    unwind(b, mark, stmt);
+    jump(b, join);
+    place(b, join);
 }
 static bool lends_binding(const Shape *row, size_t count, const Binding *name) {
     for (size_t j = 0; j < count; j++) {

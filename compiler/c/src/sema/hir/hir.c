@@ -322,6 +322,10 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
                      : item == expr->first->next ? "then: "
                                                  : "else: ";
         }
+        if (expr->kind == UNPACK && item != expr->first && !item->next &&
+            item != expr->first->next) {
+            prefix = "else: ";
+        }
         if (item != expr->first && expr->kind == INDEX) {
             prefix = "index: ";
         }

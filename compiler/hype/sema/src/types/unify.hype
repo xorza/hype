@@ -307,10 +307,7 @@ fn holds_hole(
             None => return false,
         }
     }
-    let ty = match arg.arg {
-        .Ty(ty) => ty,
-        _ => return false,
-    }
+    let .Ty(ty) = arg.arg else { return false }
     program.types.any_part(
         ty,
         |part| holds_hole(program, Sided(arg: part, side: arg.side), wanted, holes, depth + 1),

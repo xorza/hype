@@ -279,10 +279,7 @@ impl Framer {
             .ArrayTy(elem:, ..) => return self.run_in(elem, seen),
             _ => { },
         }
-        let fields = match self.program.layouts.get(ty) {
-            .Held(fields:, ..) => fields,
-            _ => return None,
-        }
+        let .Held(fields:, ..) = self.program.layouts.get(ty) else { return None }
         for nth in fields {
             if self.run_in(self.program.layouts.field_ty(nth), seen) is Some(def) {
                 return Some(def)
@@ -341,7 +338,7 @@ impl Framer {
             rooms.push(*room)
         }
 
-        mut (layout: whole, ..) = STATE.extend(result) else { fail self.too_large() }
+        mut (layout: whole, ..) = (STATE.extend(result) else { fail self.too_large() })
         let apart = held.together(self.program, self.body(instance), &stays)
         mut placing = Placing.new(heap, &held, &apart, &stays)
         placing.give(.Given, result_offset(self.program, signature.ret), result.size)
@@ -484,9 +481,9 @@ impl Framer {
                 .Dyn(..) => POINTER,
                 .Fn => Layout(size: 2 * POINTER.size, align: POINTER.align),
             }
-            (layout: mut room, offset: let words) = callee.extend(words) else {
+            (layout: mut room, offset: let words) = (callee.extend(words) else {
                 fail self.too_large()
-            }
+            })
             let lent_start = lent.len()
             for arg in 0..each.args {
                 let params = &self.program.types.lists[each.params]
@@ -498,7 +495,7 @@ impl Framer {
                     continue
                 }
                 let layout = self.layout_of(ty)?
-                let (layout: larger, offset:) = room.extend(layout) else { fail self.too_large() }
+                let (layout: larger, offset:) = (room.extend(layout) else { fail self.too_large() })
                 room = larger
                 lent.push(LentCopy(arg:, offset:))
             }

@@ -133,7 +133,7 @@ impl Lexer {
             if is_seen && !(byte is 0x7f | 0xc2 | 0xe2 | 0xef) {
                 continue
             }
-            let Hidden(c:, end:) = hidden_at(self.text, at) else { continue }
+            let Hidden(c:, end:) = (hidden_at(self.text, at) else { continue })
             let kind = if at == 0 && c == BYTE_ORDER_MARK {
                 SyntaxErrorKind.ByteOrderMark
             } else {

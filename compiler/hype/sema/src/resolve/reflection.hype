@@ -278,9 +278,8 @@ pub fn holds(
     scope: &[(name: Symbol, local: Local)],
 ) -> Result<bool, Reported> {
     let at = resolver.at(condition)
-    let value = match comptime_of(resolver.program, def, at, scope)?.value {
-        .Value(value) => value,
-        _ => panic("a `bool` is a value"),
+    let .Value(value) = comptime_of(resolver.program, def, at, scope)?.value else {
+        panic("a `bool` is a value")
     }
     match resolver.program.types.values[value] {
         .Bool(holds) => Ok(holds),

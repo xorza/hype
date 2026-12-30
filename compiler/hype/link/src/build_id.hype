@@ -131,10 +131,7 @@ test "the id of an executable is read from its start" fn{Threads}(heap: Heap) {
                 }
             }
             assert(build_id(file) == found[nth])
-            let id = match found[nth] {
-                .Known(id) => id,
-                _ => panic("`${*name}` has one"),
-            }
+            let .Known(id) = found[nth] else { panic("`${*name}` has one") }
             // A debugger finds the other file by it.
             let debug = linked.debug.as_slice()
             assert((0..debug.len() - ID_LEN).any(|at| &debug[at..at + ID_LEN] == &id))

@@ -175,7 +175,7 @@ test "every word and mark is one token" fn(heap: Heap) {
         "ShlEq <<=",
     ]
     for case in &cases {
-        let (after: text, ..) = case.split_once(' ') else { panic("no space in a case") }
+        let (after: text, ..) = (case.split_once(' ') else { panic("no space in a case") })
         lexes(heap, text, &[*case])
         // The same between blanks, and against a neighbour that is no part of it.
         lexes(heap, &String.from(heap, " ${text}\t"), &[*case])

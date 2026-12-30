@@ -404,7 +404,7 @@ impl Walking {
         loop {
             for variable in self.by_scope.of(key_of(scope)) {
                 for cell in self.cells.of(*variable) {
-                    let Open(place:, start:) = self.by.now[cell].open else { continue }
+                    let Open(place:, start:) = (self.by.now[cell].open else { continue })
                     let is_there = match place.reg() {
                         Some(reg) => kept.has(reg),
                         None => true,

@@ -98,7 +98,7 @@ impl Selected {
     /// Those that an instruction or a block's end reads by itself, of the `operands` it has: a load that it does
     /// itself is read as its address, after the others.
     fn own(self: &Self, operands: Operands, needs: Needs) -> Operands {
-        let Loaded(load:, is_first:) = needs.loaded else { return operands }
+        let Loaded(load:, is_first:) = (needs.loaded else { return operands })
         mut own = Operands.one(operands.own()[if is_first { 1_usize } else { 0 }])
         for value in self.insts[load.index()].inputs.own() {
             own.push(*value)
@@ -326,10 +326,7 @@ impl Selected {
         }
         for is_first in &[false, true] {
             let load = if *is_first { lhs } else { rhs }
-            let (access:, from:) = match function.insts[load].op {
-                .Load(access:, from:) => (access:, from:),
-                _ => continue,
-            }
+            let .Load(access:, from:) = function.insts[load].op else { continue }
             if self.counts_before[load.index()] != 1 ||
                     load.index() < start ||
                     at - load.index() > LOAD_REACH ||
@@ -510,10 +507,7 @@ fn offset_from(offset: i32, more: u64) -> Option<i32> {
 
 /// What a word is by a scale of an address: 2, 4 or 8.
 pub fn scaled(function: &Function, value: ValueId) -> Option<Scaled> {
-    let (ty:, lhs:, rhs:) = match function.insts[value].op {
-        .Int(op: .Shl, ty:, lhs:, rhs:) => (ty:, lhs:, rhs:),
-        _ => return None,
-    }
+    let .Int(op: .Shl, ty:, lhs:, rhs:) = function.insts[value].op else { return None }
     let by: u8 = match constant(function, rhs) {
         Some(1) => 2,
         Some(2) => 4,

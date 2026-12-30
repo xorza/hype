@@ -109,10 +109,7 @@ fn settle_open(checker: &mut Checker, marks: Marks) {
     for nth in marks.literals..checker.walk.literals.len() {
         let Literal(expr:, ty:, ..) = checker.walk.literals[nth]
         let ty = resolved(checker, ty)
-        let var = match checker.kind(ty) {
-            .Infer(var) => var,
-            _ => continue,
-        }
+        let .Infer(var) = checker.kind(ty) else { continue }
         if !waits_for_other(checker, var) {
             let at = checker.names.at(checker.node(expr))
             checker.names.error(.Check(.LiteralWithoutType(at))).drop()

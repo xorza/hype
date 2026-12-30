@@ -143,9 +143,13 @@ pub enum CheckError {
     /// A value read by what its type is, a method called on it or a field named, before
     /// anything in the body states that type.
     TypeNotKnown(at: Location),
-    /// `let Some(n) = value else other`, at the `else`: a reader takes it for the way out where the
-    /// pattern does not match.
-    ElseOfLet(at: Location),
+    /// `let Shape(size:) = value else other`, at the `else`: a reader takes it for the way out where the
+    /// pattern does not match, and that takes every value.
+    ElseOfOption(at: Location),
+    /// A pattern of `Some` or `Ok` in a `let` with an `else`.
+    OpenedByLet(of: FallibleKind, at: Location),
+    /// What stands after the `else` of a `let` whose pattern may not match, and leaves nothing.
+    ElseStays(at: Location),
     /// A value in braces after an `else`.
     FallbackInBraces(at: Location),
     /// What gives no value in no braces after an `else`.
@@ -644,10 +648,26 @@ impl CheckError {
                 ),
                 location: at,
             ),
-            .ElseOfLet(at) => (
+            .ElseOfOption(at) => (
                 message: String.from(
                     program.heap,
-                    "this `else` is for the `None` of an `Option`, as `(x else y)`, and not for what the pattern does not match, which an `if … is` or a `match` tests for",
+                    "this pattern takes every value, so the `else` is of an `Option`, and stands in parentheses with it: `let (a:, b:) = (x else { return })`",
+                ),
+                location: at,
+            ),
+            .OpenedByLet(of:, at:) => (
+                message: String.from(program.heap, match of {
+                    .OptionTy =>
+                        "an `else` opens an `Option` with no pattern, as `let x = value else { return }`",
+                    .ResultTy =>
+                        "a `catch` opens a `Result` with no pattern, as `let x = value catch _ { return }`",
+                }),
+                location: at,
+            ),
+            .ElseStays(at) => (
+                message: String.from(
+                    program.heap,
+                    "the `else` of a `let` leaves, as by `return` or `break`, since what the pattern binds has no value after it",
                 ),
                 location: at,
             ),

@@ -36,14 +36,14 @@ local fn lower_assert(lowerer: &mut Lowerer, heap: Heap, cond: ExprId, call: Exp
     let hir = lowerer.hir
     let node = hir.tables.nodes[call]
     let cond_node = hir.tables.nodes[cond]
-    let Comparison(op:, sides:, by:) = comparison_of(lowerer, cond) else {
+    let Comparison(op:, sides:, by:) = (comparison_of(lowerer, cond) else {
         let cond = lower_operand(lowerer, heap, cond)
         let next = lowerer.builder.block()
         let kind = PanicKind.Assertion
         lowerer.builder.end(.Assert(cond:, kind:, next:), node)
         lowerer.builder.enter(next)
         return
-    }
+    })
     let bool_ty = lowerer.program.types.intern(.Bool)
     let holds = temp(lowerer, bool_ty, cond_node)
     let mark = lowerer.operand_stack.len()

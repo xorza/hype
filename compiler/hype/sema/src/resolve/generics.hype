@@ -26,9 +26,8 @@ pub fn generics(resolver: &mut Resolver) {
         let start = resolver.program.defs.generic_params.len()
         // A derived impl's are its type's, which are read below.
         if !(of is .Trait(derived: Some(_), ..)) {
-            let generics = match resolver.node(node) {
-                .Impl(generics:, ..) => generics,
-                _ => panic("a written block's node is its `impl`"),
+            let .Impl(generics:, ..) = resolver.node(node) else {
+                panic("a written block's node is its `impl`")
             }
             generic_list(resolver, generics, start, .Other, .Impl(block))
         }
@@ -203,9 +202,8 @@ fn generic_list(
 fn effect_params(resolver: &mut Resolver, used_effects: NodeList) {
     for nth in 0..used_effects.len() {
         let node = resolver.nth(used_effects, nth)
-        let effect_def = match resolver.node(node) {
-            .UsedEffect(form: .Plain, effect_path: effect_def) => effect_def,
-            _ => continue,
+        let .UsedEffect(form: .Plain, effect_path: effect_def) = resolver.node(node) else {
+            continue
         }
         // As a type prints, and no name a program writes.
         let name = String.from(

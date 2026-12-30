@@ -223,10 +223,7 @@ test "types may lie in each other as deep as they like" fn(heap: Heap) {
     let plan = Plan.new(heap, &read, now.schema(new)) catch error { panic("${error}") }
     mut at = 0_usize
     for _ in 0..1_000_u32 {
-        let list = match plan.step(at) {
-            .Always(of) => of,
-            _ => panic("it may be left out now"),
-        }
+        let .Always(list) = plan.step(at) else { panic("it may be left out now") }
         at = match plan.step(list) {
             .List(of) => of,
             _ => panic("it is a list"),

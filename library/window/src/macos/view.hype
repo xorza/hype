@@ -665,7 +665,7 @@ extern fn files_came(view: Id, _name: Selector, info: Id) -> usize {
 extern fn files_moved(view: Id, _name: Selector, info: Id) -> usize {
     unsafe {
         let state = state_of(view) else { return NSDragOperationNone }
-        let Over(window:, place: before) = (*state).dragged else { return NSDragOperationNone }
+        let Over(window:, place: before) = ((*state).dragged else { return NSDragOperationNone })
         let place = State.place_of(state, view, drag.location(&(*state).methods, info))
         if place != before {
             (*state).dragged = Some(Over(window:, place:))
@@ -687,7 +687,7 @@ extern fn files_left(view: Id, _name: Selector, _info: Id) {
 extern fn files_dropped(view: Id, _name: Selector, info: Id) -> bool {
     unsafe {
         let state = state_of(view) else { return false }
-        let Over(window:, ..) = replace(&mut (*state).dragged, None) else { return false }
+        let Over(window:, ..) = (replace(&mut (*state).dragged, None) else { return false })
         let paths = drag.paths((*state).heap, &(*state).methods, info)
         if paths.is_empty() {
             (*state).inbox.events.push_back(.FilesLeft(window))

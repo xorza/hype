@@ -81,10 +81,7 @@ local fn call(
     match number {
         Some(number) => {
             b.by.values.truncate(start)
-            let scalar = match repr(program, types.ret) {
-                .Scalar(scalar) => scalar,
-                _ => panic("it gives a number"),
-            }
+            let .Scalar(scalar) = repr(program, types.ret) else { panic("it gives a number") }
             b.write_scalar(dest, scalar, number)
         },
         None => {

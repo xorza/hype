@@ -1347,7 +1347,7 @@ open(path, .Read)                                         // the parameter says 
 - **Matched against a reference it binds references**: against a `&T` each name is a `&` to its part, against a `&mut T` a `&mut`, and past a `&` on the way every name is a `&`. `match *m` copies and `match m.move()` takes, so what is matched says what is bound. As Rust's [binding modes](https://rust-lang.github.io/rfcs/2005-match-ergonomics.html).
   - It holds wherever a pattern stands, inside another one too. A name alone is the reference itself, and a literal is compared with what the reference refers to. `mut` on a name there is an error, as in Rust's [2024 edition](https://doc.rust-lang.org/edition-guide/rust-2024/match-ergonomics.html).
   - Refused: parts copied where they can be and lent where not, by which a `Copy` added to a type changes what a name elsewhere is.
-- **A pattern in a `let` that may not match has an `else`, which leaves**, and what it binds holds from there on. A pattern that matches every value has none. `Some` and `Ok` stand in no such `let`, as [`else` and `catch`](#errors) open them. As Rust's [`let` with `else`](https://doc.rust-lang.org/reference/statements.html#let-statements).
+- **A pattern in a `let` that may not match has an `else`, which leaves**, and what it binds holds from there on. The `else` reads none of those names, and what the value is made with ends before it runs. A pattern that matches every value has none. `Some` and `Ok` stand in no such `let`, as [`else` and `catch`](#errors) open them. As Rust's [`let` with `else`](https://doc.rust-lang.org/reference/statements.html#let-statements).
   - Refused: a `match` whose other arm only leaves, by which the rest of a function stands in the first.
 
 **`is`**

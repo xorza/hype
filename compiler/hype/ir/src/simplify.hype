@@ -381,10 +381,8 @@ fn operator(function: &Function, op: BinOp, ty: IntType, lhs: ValueId, rhs: Valu
         _ => { },
     }
     // Two of one operator, each with a constant, are one.
-    let (inner:, inner_ty:, first:, second:) = match function.insts[lhs].op {
-        .Int(op: inner, ty: inner_ty, lhs: first, rhs: second) =>
-            (inner:, inner_ty:, first:, second:),
-        _ => return same,
+    let .Int(op: inner, ty: inner_ty, lhs: first, rhs: second) = function.insts[lhs].op else {
+        return same
     }
     let second = constant(function, second) else { return same }
     if inner_ty == ty && second == number {

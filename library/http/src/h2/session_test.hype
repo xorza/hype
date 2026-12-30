@@ -100,7 +100,7 @@ impl Talk {
     /// Hands the next request to a handler, and gives its place and its path.
     fn take_request(self: &mut Self) -> (nth: usize, target: String) {
         let next = self.session.next_request() else { panic("no request yet") }
-        let (nth:, asked:) = next.move() else { panic("no more requests") }
+        let (nth:, asked:) = (next.move() else { panic("no more requests") })
         (nth:, target: asked.target.move())
     }
 

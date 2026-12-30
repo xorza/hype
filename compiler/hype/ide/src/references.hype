@@ -16,10 +16,7 @@ use syntax.token.TokenId
 pub fn with_its_kin(program: &Program, meaning: Meaning) -> Set<Meaning> {
     mut kin = Set<Meaning>.new(program.heap)
     kin.insert(meaning).drop()
-    let node = match meaning {
-        .Declared(node) => node,
-        _ => return kin,
-    }
+    let .Declared(node) = meaning else { return kin }
     let item = trait_item(program, node) else { return kin }
     push_node(program, item, &mut kin)
     for def in program.defs.ids() {

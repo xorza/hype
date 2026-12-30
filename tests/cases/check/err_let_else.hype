@@ -1,0 +1,78 @@
+//- package.hon
+Package(name: "corpus.err_let_else", version: "0.1.0")
+//- src/main.hype
+enum Mode { On(level: i32), Off }
+
+enum Only { One(level: i32) }
+
+struct Pair { a: i32, b: i32 }
+
+fn find(n: i32) -> Option<i32> {
+    if n > 0 { Some(n) } else { None }
+}
+
+fn opened() -> i32 {
+    let Some(a) = find(1) else { return 0 }
+    let Some(1) | Some(2) = find(1) else { return 0 }
+    let result: Result<i32, Mode> = Ok(1)
+    let Ok(b) = &result else { return 0 }
+    a + *b
+}
+
+fn stays(mode: Mode) -> i32 {
+    let .On(a) = mode else { 0 }
+    let .On(b) = mode else 0
+    let .On(c) = mode else return 0
+    let .On(d) = mode else { find(1).drop() }
+    a + b + c + d
+}
+
+fn always(only: Only, pair: Pair) -> i32 {
+    let .One(level) = only else { return 0 }
+    let Pair(a: 1 | 2, b:) = pair else { return 0 }
+    level + b
+}
+
+fn unbound(pair: Pair) -> i32 {
+    let Pair(a: 1 | 2, b:) = pair else { return b }
+    b
+}
+
+fn wrong(mode: Mode) -> i32 {
+    let .On(level) = 5_i32 else { return 0 }
+    let .Missing(other) = mode else { return 0 }
+    let i32.On(third) = mode else { return 0 }
+    level + other + third
+}
+
+// The `else` is of an `Option` where the pattern takes every value, and stands in parentheses.
+fn takes(pair: Option<Pair>, only: Option<Only>, n: Option<i32>) -> i32 {
+    let Pair(a:, b:) = pair else { return 0 }
+    let .One(level) = (only else { return 0 })
+    let _ = n else { return 0 }
+    a + b + level
+}
+
+fn moved(mode: Mode, name: String) -> String {
+    let .On(_) = mode else {
+        name.drop()
+        return name
+    }
+    name
+}
+
+@must_close
+struct Door { nth: i32 }
+
+enum Way { Open(door: Door), Both(a: Door, n: i32), Shut(why: i32) }
+
+// What the pattern leaves out may hold a door.
+fn left(way: Way) -> i32 {
+    let .Shut(n) = way.move() else { return 0 }
+    n
+}
+
+fn names(way: &Way) -> i32 {
+    let .Shut(n) = way else { return *n }
+    *n
+}

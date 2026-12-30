@@ -109,10 +109,7 @@ fn constrain(gatherer: &mut Gatherer, heap: Heap, closures: &Map<DefId, ClosureF
         for statement in 0..mir.statements(block).len() {
             let each = mir.statements(block)[statement]
             let at = Point(block:, statement:)
-            let (place:, value:) = match each {
-                .Assign(place:, value:) => (place:, value:),
-                _ => continue,
-            }
+            let .Assign(place:, value:) = each else { continue }
             let TypedPlace(regions: dest, ..) = gatherer.place(place, at)
             match value {
                 .Use(operand) => relate_use(gatherer, operand, place, dest, at),
@@ -189,9 +186,8 @@ fn constrain(gatherer: &mut Gatherer, heap: Heap, closures: &Map<DefId, ClosureF
                 // which bounds no loan of its own.
                 .Parts(pointer:, ..) =>
                     if gatherer.operand(pointer, at) is Some(TypedPlace(ty:, regions: value)) {
-                        let (mutability:, pointee:) = match program.types[ty] {
-                            .Ptr(mutability:, pointee:) => (mutability:, pointee:),
-                            _ => panic("a slice is made of a pointer"),
+                        let .Ptr(mutability:, pointee:) = program.types[ty] else {
+                            panic("a slice is made of a pointer")
                         }
                         let variance = match mutability {
                             .Shared => Variance.Covariant,
@@ -236,7 +232,7 @@ fn relate_use(
     at: Point,
 ) {
     let program = gatherer.of.program
-    let TypedPlace(ty:, regions: value) = gatherer.operand(operand, at) else { return }
+    let TypedPlace(ty:, regions: value) = (gatherer.operand(operand, at) else { return })
     let to = gatherer.of.mir.place_ty(program, place)
     if asked_regions(program, ty).len() == asked_regions(program, to).len() {
         gatherer.to.relate(gatherer.of, ty, value, dest, .Covariant, at)
@@ -263,7 +259,7 @@ fn relate_erased(
     at: Point,
 ) {
     let program = gatherer.of.program
-    let TypedPlace(ty:, regions: value) = gatherer.operand(operand, at) else { return }
+    let TypedPlace(ty:, regions: value) = (gatherer.operand(operand, at) else { return })
     let taken = asked_regions(program, gatherer.of.mir.place_ty(program, place))
     hide(gatherer, heap, ty, dest, taken, at)
     let from = program.pointee(ty)
@@ -327,9 +323,9 @@ fn relate_fields(
     let mir = gatherer.of.mir
     for nth in 0..mir.operands(fields).len() {
         let operand = mir.operands(fields)[nth]
-        let TypedPlace(ty: of_field, regions: given) = gatherer.operand(operand, at) else {
+        let TypedPlace(ty: of_field, regions: given) = (gatherer.operand(operand, at) else {
             continue
-        }
+        })
         let step = match variant {
             Some(variant) => Projection.VariantField(variant:, field: nth),
             None => .Field(nth),
@@ -359,7 +355,7 @@ fn relate_pointer(
     at: Point,
 ) {
     let program = gatherer.of.program
-    let TypedPlace(ty:, regions: value) = gatherer.operand(operand, at) else { return }
+    let TypedPlace(ty:, regions: value) = (gatherer.operand(operand, at) else { return })
     let (pointee:, value:) = match program.types[ty] {
         .Ref(pointee:, ..) => (pointee:, value: value.inner()),
         .Ptr(pointee:, ..) => (pointee:, value:),
@@ -496,8 +492,8 @@ fn relate_narrowed(
     at: Point,
 ) {
     let program = gatherer.of.program
-    let (start:, fn_ty:) = fn_regions(program, ty) else { panic("a `fn` takes more alone") }
-    let (fn_ty: narrow, ..) = fn_regions(program, to) else { panic("it is taken as a `fn`") }
+    let (start:, fn_ty:) = (fn_regions(program, ty) else { panic("a `fn` takes more alone") })
+    let (fn_ty: narrow, ..) = (fn_regions(program, to) else { panic("it is taken as a `fn`") })
     let before = &program.types.positions[fn_ty.given_params]
     let after = &program.types.positions[narrow.given_params]
     let taken = asked_regions(program, to)
@@ -641,10 +637,10 @@ fn relate_given(
     at: Point,
 ) {
     let program = gatherer.of.program
-    let TypedPlace(ty:, regions: called) = gatherer.operand(
+    let TypedPlace(ty:, regions: called) = (gatherer.operand(
         gatherer.of.mir.operands(args)[0],
         at,
-    ) else { return }
+    ) else { return })
     let first = match program.types[ty] {
         .Ref(..) => 2_usize,
         _ => 1,
@@ -672,7 +668,7 @@ fn relate_given(
         next += region_count(program, params[nth])
         // What is called stands before what it is given.
         let arg = gatherer.operand(gatherer.of.mir.operands(args)[nth + 1], at)
-        let TypedPlace(regions: arg, ..) = arg else { continue }
+        let TypedPlace(regions: arg, ..) = (arg else { continue })
         mut variances = Vec<Variance>.new(program.heap)
         regions_of_type(program, params[nth], .Covariant, |each| variances.push(each.variance))
         for at_given in 0..given.len() {

@@ -103,12 +103,9 @@ impl Reader {
 
     /// The field that `node` is. One with no name is reported, as not of `form`.
     pub fn field(self: &mut Self, node: NodeId, form: Form) -> Option<NamedField> {
-        let (name:, value:) = match self.ast.node(node) {
-            .Labeled(name:, value:) => (name:, value:),
-            _ => {
-                self.expected(form, node)
-                return None
-            },
+        let .Labeled(name:, value:) = self.ast.node(node) else {
+            self.expected(form, node)
+            return None
         }
         let name_at = self.ast.tokens().span(self.text, name)
         Some(NamedField(name_at:, value:, field: node))

@@ -124,10 +124,7 @@ fn said_by(checker: &Checker, effect_def: DefId, callee: EffectCallee) -> SaidBy
 /// the impl gives.
 local fn function_called(checker: &mut Checker, def: DefId, args: ArgsId) -> EffectCallee {
     let called = EffectCallee.Function(def)
-    let trait_def = match checker.names.program.defs[def].parent {
-        .Trait(trait_def) => trait_def,
-        _ => return called,
-    }
+    let .Trait(trait_def) = checker.names.program.defs[def].parent else { return called }
     let args = resolved_args(checker, args) catch _ { return called }
     let program = &*checker.names.program
     let of = &program.types.args[args][..program.defs.generics[trait_def].len()]
@@ -138,7 +135,7 @@ local fn function_called(checker: &mut Checker, def: DefId, args: ArgsId) -> Eff
     if !is_known || of.iter().any(|arg| program.types.arg_facts(*arg).holds_infer) {
         return called
     }
-    let (block:, ..) = match_impl(program, trait_def, of) else { return called }
+    let (block:, ..) = (match_impl(program, trait_def, of) else { return called })
     match program.members.impl_item(block, program.defs[def].name) {
         Some(by) => .Given(def:, by:),
         None => called,

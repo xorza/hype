@@ -483,7 +483,7 @@ fn is_unsized_to(checker: &mut Checker, found: TyId, expected: TyId, at: NodeId)
         .Ref(mutability: found, pointee: array), .Ref(mutability: expected, pointee: slice) =>
             if found == expected { (array:, slice:) } else { return false },
         .Adt(..), .Adt(..) => {
-            let (from:, to:) = boxes(checker, found, expected) else { return false }
+            let (from:, to:) = (boxes(checker, found, expected) else { return false })
             // One already so is no coercion, and what differs is told of the types whole.
             if !is_unsized(checker.names.program, to.value) ||
                     !is_same(checker, from.alloc, to.alloc, checker.names.at(at)) {
@@ -544,7 +544,7 @@ fn is_unmarked_to(checker: &mut Checker, found: TyId, expected: TyId, at: Locati
             if from == to { (from: found, to: expected) } else { return false },
         .Fn(..), .Fn(..) => (from: found, to: expected),
         .Adt(..), .Adt(..) => {
-            let (from:, to:) = boxes(checker, found, expected) else { return false }
+            let (from:, to:) = (boxes(checker, found, expected) else { return false })
             if !is_same(checker, from.alloc, to.alloc, at) {
                 return false
             }
@@ -591,10 +591,7 @@ fn is_unmarked_to(checker: &mut Checker, found: TyId, expected: TyId, at: Locati
 /// coerces them
 /// ([reference: coercion types](https://doc.rust-lang.org/reference/type-coercions.html#coercion-types)).
 fn is_pointer_to(checker: &mut Checker, found: TyId, expected: TyId, at: Location) -> bool {
-    let (to:, expected:) = match checker.kind(expected) {
-        .Ptr(mutability: to, pointee: expected) => (to:, expected:),
-        _ => return false,
-    }
+    let .Ptr(mutability: to, pointee: expected) = checker.kind(expected) else { return false }
     let (from:, found:) = match checker.kind(found) {
         .Ref(mutability: from, pointee: found) | .Ptr(mutability: from, pointee: found) =>
             (from:, found:),
@@ -926,10 +923,7 @@ fn bind_any(checker: &mut Checker, index: usize, var: TyId, ty: TyId, mode: Unif
     if holds_var(checker, ty, |var| var.index == index) {
         return if is_open_assoc(checker, ty) { Unified.Open } else { Unified.Other }
     }
-    let var = match checker.kind(var) {
-        .Infer(var) => var,
-        _ => panic("a variable is bound"),
-    }
+    let .Infer(var) = checker.kind(var) else { panic("a variable is bound") }
     checker.body.infer.bind(var, ty)
     Unified.Same
 }

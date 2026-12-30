@@ -300,10 +300,7 @@ local fn payload_field(
     if asked.stands_right(checker, name, node) is Err(_) {
         return Some(checker.error_expr(node))
     }
-    let (ty:, nth:) = match of {
-        .Variant(of: ty, nth:) => (ty:, nth:),
-        _ => panic("a pattern binds all that a variant holds"),
-    }
+    let .Variant(of: ty, nth:) = of else { panic("a pattern binds all that a variant holds") }
     let fields = FieldsOf.Variant(ty:, variant: nth)
     let found = match known_field_name(checker, asked.of) {
         Ok(name) => field_position(checker, fields, name),

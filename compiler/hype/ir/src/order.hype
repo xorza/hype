@@ -37,7 +37,7 @@ impl Order {
         self.is_met[ENTRY.index()] = true
         // A block is met once.
         loop {
-            let (block:, left:) = self.waiting.pop() else { break }
+            let (block:, left:) = (self.waiting.pop() else { break })
             if left == 0 {
                 self.done.push(block)
                 continue

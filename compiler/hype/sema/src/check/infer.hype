@@ -79,10 +79,7 @@ impl InferTable {
         }
         mut at = ty
         while at != end {
-            let var = match types[at] {
-                .Infer(var) => var,
-                _ => panic("only a variable is bound"),
-            }
+            let .Infer(var) = types[at] else { panic("only a variable is bound") }
             at = replace(&mut self.vars[var.index], Some(end)) else {
                 panic("a variable on the way is bound")
             }

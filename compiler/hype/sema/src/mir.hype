@@ -590,9 +590,8 @@ impl Mir {
     /// are laid out.
     pub fn keep_erased(self: &mut Self, program: &Program) {
         for nth in 0..self.statements.len() {
-            let (to:, operand:, ty:) = match self.statements[nth] {
-                .Assign(place: to, value: .Erase(operand:, ty:)) => (to:, operand:, ty:),
-                _ => continue,
+            let .Assign(place: to, value: .Erase(operand:, ty:)) = self.statements[nth] else {
+                continue
             }
             let from = operand.place() else { panic("a reference erased is no constant") }
             if program.pointee(self.place_ty(program, from)) == ty {
@@ -614,10 +613,7 @@ impl Mir {
             *operand = constant(program, *operand, args)
         }
         for nth in 0..self.statements.len() {
-            let (to:, rvalue:) = match self.statements[nth] {
-                .Assign(place: to, value: rvalue) => (to:, rvalue:),
-                _ => continue,
-            }
+            let .Assign(place: to, value: rvalue) = self.statements[nth] else { continue }
             let rvalue = match rvalue {
                 .Use(value) => Rvalue.Use(constant(program, value, args)),
                 .Binary(op:, lhs:, rhs:) => .Binary(

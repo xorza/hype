@@ -1,0 +1,121 @@
+main.after
+    _0: ()
+    _1: &Heap heap
+bb0:
+    return
+main.made
+    _0: Shape
+    _1: Heap heap
+    _2: String<Heap>
+bb0:
+    StorageLive(_2)
+    _2 = call hype.core/string.String.from<hype.core/alloc.Heap, &Str>(_1, "a") -> bb1
+bb1:
+    _0 = Shape.Named(name: move _2)
+    StorageDead(_2)
+    drop _1 -> bb2
+bb2:
+    return
+main.read
+    _0: i32
+    _1: &Shape shape
+    _2: i32 n
+    _3: u8
+    _4: u8
+bb0:
+    StorageLive(_2)
+    _2 = 0_i32
+    goto bb1
+bb1:
+    _3 = discriminant(*_1)
+    switch _3 [0: bb2, else: bb4]
+bb2:
+    switch ((*_1) as Circle).r [1: bb3, else: bb4]
+bb3:
+    goto bb7
+bb4:
+    _4 = discriminant(*_1)
+    switch _4 [2: bb5, else: bb6]
+bb5:
+    goto bb7
+bb6:
+    goto bb8
+bb7:
+    goto bb9
+bb8:
+    _2 = Add(_2, 1_i32)
+    goto bb10
+bb9:
+    _2 = Add(_2, 2_i32)
+    goto bb1
+bb10:
+    _0 = _2
+    StorageDead(_2)
+    return
+main.taken
+    _0: String<Heap>
+    _1: Heap heap
+    _2: String<Heap> name
+    _3: Shape
+    _4: u8
+    _5: &Heap
+    _6: ()
+    _7: &Heap
+    _8: ()
+    _9: &mut Vec<u8, Heap>
+    _10: ()
+    _11: u8
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    _3 = call main.made(_1) -> bb1
+bb1:
+    _4 = discriminant(_3)
+    switch _4 [1: bb2, else: bb3]
+bb2:
+    _2 = move (_3 as Named).name
+    Deinit(_3)
+    goto bb6
+bb3:
+    goto bb15
+bb4:
+    goto bb5
+bb5:
+    StorageDead(_3)
+    goto bb7
+bb6:
+    StorageDead(_3)
+    goto bb11
+bb7:
+    StorageLive(_5)
+    _5 = &_1
+    StorageLive(_6)
+    _6 = call main.after(_5) -> bb8
+bb8:
+    StorageDead(_6)
+    StorageDead(_5)
+    _0 = call hype.core/string.String.new<hype.core/alloc.Heap>(_1) -> bb9
+bb9:
+    StorageDead(_2)
+    drop _1 -> bb10
+bb10:
+    return
+bb11:
+    StorageLive(_7)
+    _7 = &_1
+    StorageLive(_8)
+    _8 = call main.after(_7) -> bb12
+bb12:
+    StorageDead(_8)
+    StorageDead(_7)
+    _0 = move _2
+    StorageDead(_2)
+    drop _1 -> bb13
+bb13:
+    return
+bb14:
+    _9 = &mut (_3 as Named).name.bytes
+    _10 = call hype.core/vec.<hype.core/vec.Vec<T, A> as hype.core/ops.Destroy>.destroy<u8, hype.core/alloc.Heap>(move _9) -> bb4
+bb15:
+    _11 = discriminant(_3)
+    switch _11 [1: bb14, else: bb4]

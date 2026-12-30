@@ -140,10 +140,7 @@ local fn stated_types(
             .Generic(args:, ..) => resolver.nth(args, nth),
             _ => node,
         }
-        let (name:, value:) = match resolver.node(arg) {
-            .StatedType(name:, value:) => (name:, value:),
-            _ => continue,
-        }
+        let .StatedType(name:, value:) = resolver.node(arg) else { continue }
         let ty = ty_behind(resolver, value, audience, .Mark)
         let item = item_named(resolver, def, name) catch reported {
             result = Err(reported)
@@ -213,9 +210,8 @@ fn built_on(resolver: &mut Resolver, def: DefId) -> Vec<DefId> {
     }
     let scope = Scope.of_def(resolver.program, def)
     resolver.away(scope.move(), |resolver| {
-        let bounds = match resolver.node(resolver.program.defs[def].node) {
-            .Trait(bounds: Some(bounds), ..) => bounds,
-            _ => return,
+        let .Trait(bounds: Some(bounds), ..) = resolver.node(resolver.program.defs[def].node) else {
+            return
         }
         mut written = Vec<NodeId>.new(resolver.program.heap)
         bound_list(resolver, bounds, &mut written)

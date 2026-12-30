@@ -1,0 +1,57 @@
+src/main.hype:12:9: error: an `else` opens an `Option` with no pattern, as `let x = value else { return }`
+    let Some(a) = find(1) else { return 0 }
+        ^^^^^^^
+src/main.hype:13:9: error: an `else` opens an `Option` with no pattern, as `let x = value else { return }`
+    let Some(1) | Some(2) = find(1) else { return 0 }
+        ^^^^^^^^^^^^^^^^^
+src/main.hype:15:9: error: a `catch` opens a `Result` with no pattern, as `let x = value catch _ { return }`
+    let Ok(b) = &result else { return 0 }
+        ^^^^^
+src/main.hype:20:28: error: the `else` of a `let` leaves, as by `return` or `break`, since what the pattern binds has no value after it
+    let .On(a) = mode else { 0 }
+                           ^^^^^
+src/main.hype:21:28: error: the `else` of a `let` leaves, as by `return` or `break`, since what the pattern binds has no value after it
+    let .On(b) = mode else 0
+                           ^
+src/main.hype:22:28: error: what gives no value stands in braces after an `else`, as `x else { return None }`
+    let .On(c) = mode else return 0
+                           ^^^^^^^^
+src/main.hype:23:28: error: the `else` of a `let` leaves, as by `return` or `break`, since what the pattern binds has no value after it
+    let .On(d) = mode else { find(1).drop() }
+                           ^^^^^^^^^^^^^^^^^^
+src/main.hype:28:9: error: every value matches this pattern, so its `else` never runs
+    let .One(level) = only else { return 0 }
+        ^^^^^^^^^^^
+src/main.hype:34:49: error: `b` is not declared
+    let Pair(a: 1 | 2, b:) = pair else { return b }
+                                                ^
+src/main.hype:39:9: error: this names a variant of what is matched, which is `i32`, and no enum
+    let .On(level) = 5_i32 else { return 0 }
+        ^^^
+src/main.hype:40:10: error: `Mode` has no variant `Missing`
+    let .Missing(other) = mode else { return 0 }
+         ^^^^^^^
+src/main.hype:41:9: error: expected a type
+    let i32.On(third) = mode else { return 0 }
+        ^^^
+src/main.hype:47:29: error: `Pair` is not copyable, and is taken out only of a value given with `.move()`
+    let Pair(a:, b:) = pair else { return 0 }
+                            ^^^^
+src/main.hype:47:29: error: this pattern takes every value, so the `else` is of an `Option`, and stands in parentheses with it: `let (a:, b:) = (x else { return })`
+    let Pair(a:, b:) = pair else { return 0 }
+                            ^^^^
+src/main.hype:48:29: error: `Only` is not copyable, and is taken out only of a value given with `.move()`
+    let .One(level) = (only else { return 0 })
+                            ^^^^
+src/main.hype:56:16: error: `name` was moved, and holds no value here
+        return name
+               ^^^^
+src/main.hype:55:9: note: moved here
+        name.drop()
+        ^^^^
+src/main.hype:68:5: error: `way` is must-close, and is neither closed nor passed on here
+    let .Shut(n) = way.move() else { return 0 }
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:73:39: error: `n` is not declared
+    let .Shut(n) = way else { return *n }
+                                      ^

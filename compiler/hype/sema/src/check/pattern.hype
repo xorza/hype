@@ -8,6 +8,7 @@ use check.construct.{
     positional_arg, positional_field, struct_fields,
 }
 use check.expect.{FieldName, FieldsOf, Reach, StatedArgs, WrittenArgs}
+use check.fallible.{PRESENT, fallible}
 use check.fit.{allowed, fits, is_open_assoc, is_same, known, not_known}
 use check.generic_args.{forget_args, forget_ty, item_args}
 use check.literal.{character, constant, literal, string}
@@ -28,6 +29,7 @@ use program.adt.{variant_fields, variants, variants_of}
 use program.def
 use program.def.DefId
 use program.error.SemaError
+use program.error.check_error.FallibleKind
 use program.member_key.MemberKey
 use program.reflected.FieldsIn
 use program.reported.Reported
@@ -146,9 +148,8 @@ fn part_behind(checker: &mut Checker, mut part: Part) -> (part: Part, passed: Ve
     mut layers = Vec<TyId>.new(checker.heap)
     loop {
         part.ty = resolved(checker, part.ty)
-        let (mutability:, pointee:) = match checker.kind(part.ty) {
-            .Ref(mutability:, pointee:) => (mutability:, pointee:),
-            _ => return (part:, passed: layers.move()),
+        let .Ref(mutability:, pointee:) = checker.kind(part.ty) else {
+            return (part:, passed: layers.move())
         }
         layers.push(part.ty)
         part = Part(
@@ -273,9 +274,8 @@ fn call_pattern(
     let (of:, ty:) = match pattern_constructor(checker, callee, ty)? {
         .Struct(def:, written:) => {
             let (named:, matched:) = pattern_adt(checker, def, written, ty, node)?
-            let adt_args = match checker.kind(named) {
-                .Adt(args: adt_args, ..) => adt_args,
-                _ => panic("a struct pattern names a struct"),
+            let .Adt(args: adt_args, ..) = checker.kind(named) else {
+                panic("a struct pattern names a struct")
             }
             (of: struct_fields(checker, def, adt_args, node)?, ty: matched)
         },
@@ -394,10 +394,7 @@ fn pattern_constructor(
     callee: NodeId,
     ty: TyId,
 ) -> Result<Constructor, Reported> {
-    let name = match checker.names.node(callee) {
-        .VariantName(name) => name,
-        _ => return constructor(checker, callee),
-    }
+    let .VariantName(name) = checker.names.node(callee) else { return constructor(checker, callee) }
     let ty = known(checker, ty, callee)
     match checker.kind(ty) {
         .Error => fail checker.names.assert_reported(),
@@ -411,14 +408,57 @@ fn pattern_constructor(
     fail checker.names.error(.Pattern(.VariantOfNoEnum(ty:, at:)))
 }
 
-/// Whether the pattern at `node` names a variant, whatever it matches.
-local fn names_variant(checker: &mut Checker, node: NodeId) -> bool {
+/// Whether the pattern at `node` leaves some value out by how it is written: a variant or a literal is in it.
+local fn is_partial(checker: &mut Checker, node: NodeId) -> bool {
+    match checker.names.node(node) {
+        .Int | .Float | .Char | .True | .False | .StrLiteral(_) | .Unary(..) => true,
+        .Name | .VariantName(_) | .Field(..) => names_variant(checker, node),
+        .Binary(op: .BitOr, lhs:, rhs:) => is_partial(checker, lhs) || is_partial(checker, rhs),
+        .Labeled(value:, ..) => is_partial(checker, value),
+        .Tuple(fields) => is_any_partial(checker, fields),
+        .Call(callee:, args:, ..) => names_variant(checker, callee) ||
+            variant_of_name(checker, callee) is Some(_) ||
+            is_any_partial(checker, args),
+        _ => false,
+    }
+}
+
+fn is_any_partial(checker: &mut Checker, nodes: NodeList) -> bool {
+    for nth in 0..nodes.len() {
+        if is_partial(checker, checker.names.nth(nodes, nth)) {
+            return true
+        }
+    }
+    false
+}
+
+/// Whether a side of a pattern is the `Some` or the `Ok` of what it matches.
+local fn opened_by(checker: &mut Checker, pat: PatId) -> Option<FallibleKind> {
+    match checker.body.hir.pats[pat] {
+        .Deref(inner) => opened_by(checker, inner),
+        .Variant(variant:, ..) if variant == PRESENT => {
+            let ty = checker.body.hir.pat_tys[pat]
+            fallible(checker, ty).map(|opened| opened.kind)
+        },
+        .Or(sides) => {
+            for nth in 0..checker.body.hir.pat_lists.get(sides).len() {
+                let side = checker.body.hir.pat_lists.get(sides)[nth]
+                if opened_by(checker, side) is Some(kind) {
+                    return Some(kind)
+                }
+            }
+            None
+        },
+        _ => None,
+    }
+}
+
+/// Whether a name in a pattern, at `node`, is of a variant.
+fn names_variant(checker: &mut Checker, node: NodeId) -> bool {
     match checker.names.node(node) {
         .VariantName(..) => true,
         .Name => is_lang_variant(&checker.names, checker.names.first_token(node)),
-        .Call(callee:, ..) => names_variant(checker, callee),
         .Field(base:, ..) => module_before_dot(checker, base) is None,
-        .Binary(op: .BitOr, lhs:, ..) => names_variant(checker, lhs),
         _ => false,
     }
 }
@@ -456,9 +496,9 @@ local fn constructor(checker: &mut Checker, callee: NodeId) -> Result<Constructo
         .Field(base:, name:) => if module_before_dot(checker, base) is Some(module) {
             member_with_args(&mut checker.names, module, name, callee)?
         } else {
-            let (named: owner, stated: owner_written) = named_before_dot(checker, base) else {
+            let (named: owner, stated: owner_written) = (named_before_dot(checker, base) else {
                 fail checker.names.expected(.Ty, base)
-            }
+            })
             let def = match owner? {
                 .Def(def) if checker.names.program.defs[def].kind == .Enum => def,
                 _ => fail checker.names.expected(.Ty, base),
@@ -570,9 +610,8 @@ fn text_pattern(checker: &mut Checker, pieces: NodeList, ty: TyId, node: NodeId)
         return wrong_pat(checker, node)
     }
     // A literal with a substitution is a `Fmt`, which is no type a value is matched as.
-    let text = match checker.body.hir.exprs[literal] {
-        .Literal(text) => text,
-        _ => panic("a `&Str` is a literal's here"),
+    let .Literal(text) = checker.body.hir.exprs[literal] else {
+        panic("a `&Str` is a literal's here")
     }
     let str_ty = checker.names.intern(.StrTy)
     let generics = checker.names.program.types.args.intern(&[.Ty(str_ty)])
@@ -640,10 +679,7 @@ fn fields_pattern(
     let Part(ty:, lent:) = part
     let is_never = ty == checker.never
     if positional_field(checker, of) is Some(field_ty) {
-        let variant = match of {
-            .Variant(variant:, ..) => variant,
-            _ => panic("a value with no name is a variant's"),
-        }
+        let .Variant(variant:, ..) = of else { panic("a value with no name is a variant's") }
         let field = positional_arg(checker, fields, node) else {
             patterns_alone(checker, fields)
             return wrong_pat(checker, node)

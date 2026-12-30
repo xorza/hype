@@ -259,7 +259,7 @@ impl IndirectDraws {
     }
 
     pub unsafe fn close(self: &mut Self, driver: &MetalDriver) {
-        let Open(buffer:, encoder:) = mem.replace(&mut self.open, None) else { return }
+        let Open(buffer:, encoder:) = (mem.replace(&mut self.open, None) else { return })
         let commands = &driver.methods.commands
         unsafe {
             let show = commands.barrierAfterStages_beforeQueueStages_visibilityOptions_

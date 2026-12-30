@@ -266,7 +266,7 @@ impl Offers {
                 )
             },
             .Mut(name) => {
-                let (at:, text: put) = mut_of(program, self.file, name) else { return }
+                let (at:, text: put) = (mut_of(program, self.file, name) else { return })
                 (
                     title: String.from(
                         heap,

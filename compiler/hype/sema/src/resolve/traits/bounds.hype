@@ -121,10 +121,7 @@ fn block_bounds(resolver: &mut Resolver, block: ImplId, bounds: &mut Vec<Bound>)
         // A derived impl has the bounds of its type, whose parameters it has, and bounds each
         // type parameter by its trait.
         .Trait(derived: Some(def), header:, ..) => {
-            let header = match header {
-                .Done(Ok(header)) => header,
-                _ => return,
-            }
+            let .Done(Ok(header)) = header else { return }
             bounds.push_all(resolver.program.defs.bounds_of(def))
             for nth in 0..resolver.scope.generic_scope.len() {
                 match resolver.param_arg(nth) {
@@ -137,9 +134,8 @@ fn block_bounds(resolver: &mut Resolver, block: ImplId, bounds: &mut Vec<Bound>)
             }
         },
         .Trait(derived: None, ..) | .Ty(..) => {
-            let generics = match resolver.node(node) {
-                .Impl(generics:, ..) => generics,
-                _ => panic("a written block's node is its `impl`"),
+            let .Impl(generics:, ..) = resolver.node(node) else {
+                panic("a written block's node is its `impl`")
             }
             param_bounds(resolver, generics, 0, .Module, bounds)
         },
@@ -226,9 +222,8 @@ fn param_bounds(
     bounds: &mut Vec<Bound>,
 ) {
     for nth in 0..list.len() {
-        let bound = match resolver.node(resolver.nth(list, nth)) {
-            .TypeParam(bound: Some(bound), ..) => bound,
-            _ => continue,
+        let .TypeParam(bound: Some(bound), ..) = resolver.node(resolver.nth(list, nth)) else {
+            continue
         }
         let ty = match resolver.param_arg(first + nth) {
             Ok(.Ty(ty)) => ty,

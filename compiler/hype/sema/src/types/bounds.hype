@@ -76,10 +76,7 @@ pub fn assoc_bounds(program: &mut Program, assoc: AssocTy, out: &mut Vec<TraitRe
 /// What a trait bounds its associated type `item` by, after `Self`'s bound by the trait and the
 /// trait's own.
 pub fn own_assoc_bounds(program: &Program, item: DefId) -> Run {
-    let owner = match program.defs[item].parent {
-        .Trait(owner) => owner,
-        _ => panic("an associated type is a trait's"),
-    }
+    let .Trait(owner) = program.defs[item].parent else { panic("an associated type is a trait's") }
     assert(program.has_read(.Bounds))
     let run = program.defs.bounds[item]
     // A trait with an error in its parameters is no bound of `Self`.

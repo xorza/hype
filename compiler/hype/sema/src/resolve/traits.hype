@@ -156,10 +156,7 @@ local fn bound_list(resolver: &Resolver, node: NodeId, out: &mut Vec<NodeId>) {
 /// for, `Eq<Pair<T>>` for `@derive(Eq) struct Pair<T>`.
 local fn trait_header(resolver: &mut Resolver, block: ImplId) {
     let ImplBlock(module:, node:, of:) = resolver.program.defs.impls[block]
-    let (derived:, safety:) = match of {
-        .Trait(derived:, safety:, ..) => (derived:, safety:),
-        _ => panic("the block is an impl of a trait"),
-    }
+    let .Trait(derived:, safety:, ..) = of else { panic("the block is an impl of a trait") }
     resolver.scope = Scope.of_impl(resolver.program, block)
     let stated = match derived {
         Some(def) => condition_of(resolver.program, def),
@@ -172,9 +169,8 @@ local fn trait_header(resolver: &mut Resolver, block: ImplId) {
             let self_ty = self_ty(resolver, def)
             return trait_ref(resolver, node, self_ty, .Module, .Trait)
         }
-        let (implemented:, ty:) = match resolver.node(node) {
-            .Impl(implemented: Some(implemented), ty:, ..) => (implemented:, ty:),
-            _ => panic("a written block's node is its `impl`, which names a trait"),
+        let .Impl(implemented: Some(implemented), ty:, ..) = resolver.node(node) else {
+            panic("a written block's node is its `impl`, which names a trait")
         }
         let self_ty = ty_behind(resolver, ty, .Module, .Mark)
         // What is wrong with the trait is told beside what is wrong with the type.

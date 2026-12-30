@@ -4,7 +4,7 @@ use check.Checker
 use check.usefulness.{Arm, Coverage, Missing, Side, Unreachable, Usefulness, Wanted}
 use hir.{ExprId, PatId}
 use program.def.DefId
-use program.error.pattern_error.PatternError
+use program.error.pattern_error.{PatternError, PatternTest}
 use program.ty.TyId
 use resolve.Resolver
 use source.location.Location
@@ -21,6 +21,8 @@ pub enum Matched {
     /// An `is`, whose pattern leaves some value out, but for one of a loop's variant, which may
     /// be the only one of its type.
     Is(pat: PatId, is_of_loop: bool),
+    /// The pattern of a `let` with an `else`, as that of an `is`.
+    LetElse(pat: PatId, is_of_loop: bool),
 }
 
 /// Holds the patterns of each `let` and `match` of the body to the values they match:
@@ -37,7 +39,8 @@ local fn settle_matched(checker: &mut Checker) {
     for nth in 0..checker.body.pending.matched.len() {
         match checker.body.pending.matched[nth] {
             .Match(expr:, looped:) => settle_match(checker, expr, looped),
-            .Is(pat:, is_of_loop:) => settle_is(checker, pat, is_of_loop),
+            .Is(pat:, is_of_loop:) => settle_partial(checker, pat, is_of_loop, .Is),
+            .LetElse(pat:, is_of_loop:) => settle_partial(checker, pat, is_of_loop, .LetElse),
             .Total(pat) => settle_total(checker, pat),
         }
     }
@@ -46,10 +49,7 @@ local fn settle_matched(checker: &mut Checker) {
 /// The arms of a `match`, `expr`, cover every value, and each is reached.
 fn settle_match(checker: &mut Checker, expr: ExprId, looped: Option<usize>) {
     let hir = &checker.body.hir
-    let (scrutinees:, arms: list) = match hir.exprs[expr] {
-        .Match(scrutinees:, arms:) => (scrutinees:, arms:),
-        _ => panic("pushed as a `match`"),
-    }
+    let .Match(scrutinees:, arms: list) = hir.exprs[expr] else { panic("pushed as a `match`") }
     let scrutinees = hir.lists.get(scrutinees)
     mut tys = Vec<TyId>.new(checker.heap)
     for scrutinee in scrutinees {
@@ -104,8 +104,8 @@ fn settle_total(checker: &mut Checker, pat: PatId) {
     }
 }
 
-/// The pattern `pat` of an `is` leaves some value out, but where it is `is_of_loop`.
-fn settle_is(checker: &mut Checker, pat: PatId, is_of_loop: bool) {
+/// The pattern `pat` of a `test` leaves some value out, but where it is `is_of_loop`.
+fn settle_partial(checker: &mut Checker, pat: PatId, is_of_loop: bool, test: PatternTest) {
     let ty = checker.body.hir.pat_tys[pat]
     if is_never_made(checker, ty) {
         return
@@ -116,7 +116,7 @@ fn settle_is(checker: &mut Checker, pat: PatId, is_of_loop: bool) {
     let (errors:, coverage:) = coverage_of(checker, &arms, None, &[ty], .Errors, at)
     report(&mut checker.names, errors.move())
     if coverage is Some(Coverage(missing: None, ..)) && !is_of_loop {
-        checker.names.error(.Pattern(.AlwaysMatches(at))).drop()
+        checker.names.error(.Pattern(.AlwaysMatches(test:, at:))).drop()
     }
 }
 

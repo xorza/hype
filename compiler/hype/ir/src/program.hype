@@ -256,10 +256,7 @@ fn link_threads(
         let function = &mut functions[nth]
         mut is_changed = false
         for value in function.insts.ids() {
-            let (callee:, args:) = match function.insts[value].op {
-                .Call(callee: .Function(callee), args:) => (callee:, args:),
-                _ => continue,
-            }
+            let .Call(callee: .Function(callee), args:) = function.insts[value].op else { continue }
             for (alone:, linked:) in &threads {
                 if *alone == Some(callee) {
                     let linked = *linked else { fail .NoRuntime(program.instances[callee].def) }
@@ -373,7 +370,7 @@ fn gather(heap: Heap, workers: &mut [Worker], count: usize) -> Vec<Option<Functi
     mut functions: Vec<Option<Function>> = (0..count).map(|_| None).collect(heap)
     for worker in &mut *workers {
         loop {
-            let (nth:, function:) = worker.made.pop() else { break }
+            let (nth:, function:) = (worker.made.pop() else { break })
             functions[nth] = Some(function.move())
         }
     }
@@ -513,7 +510,7 @@ impl Inlining {
         let Finished(places:, first:, made:, ..) = self.finished.move()
         mut functions = first.move()
         for (at: nth, item: made) in made.move().into_iter().enumerate() {
-            let Made(function:, ..) = made.move().into_value() else { panic("each is made") }
+            let Made(function:, ..) = (made.move().into_value() else { panic("each is made") })
             if function.move() is Some(function) {
                 functions[nth] = function.move()
             }

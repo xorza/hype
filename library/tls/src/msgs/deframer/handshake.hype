@@ -220,7 +220,7 @@ test "parts of a message are moved together" fn(heap: Heap) {
     assert(hs.coalesce(&mut input) is Ok(_))
     assert(hs.has_message_ready())
     assert(!hs.is_aligned())
-    let (message:, discard:) = hs.take_message() else { panic("no message") }
+    let (message:, discard:) = (hs.take_message() else { panic("no message") })
     assert(message.version == .Tls13)
     assert(&input[message.start..message.end] == &[0x21, 0x00, 0x00, 0x01, 0xff])
     assert(discard == 10)
@@ -239,7 +239,7 @@ test "a body is moved to the end of its header" fn(heap: Heap) {
     assert(hs.coalesce(&mut input) is Ok(_))
     assert(hs.spans.len() == 1)
 
-    let (message:, discard:) = hs.take_message() else { panic("no message") }
+    let (message:, discard:) = (hs.take_message() else { panic("no message") })
     assert(&input[message.start..message.end] == &[0x21, 0x00, 0x00, 0x05, 1, 2, 3, 4, 5])
     assert(discard == 14)
 }
@@ -261,10 +261,10 @@ test "a record of several messages gives those that are whole" fn(heap: Heap) {
     mut hs = HandshakeDeframer.new(heap)
     add_bytes(&mut hs, &input, 3, 17)
 
-    let (message: first, discard:) = hs.take_message() else { panic("no message") }
+    let (message: first, discard:) = (hs.take_message() else { panic("no message") })
     assert(&input[first.start..first.end] == &[0x21, 0x00, 0x00, 0x01, 0xab])
     assert(discard == 0)
-    let (message: second, discard:) = hs.take_message() else { panic("no message") }
+    let (message: second, discard:) = (hs.take_message() else { panic("no message") })
     assert(&input[second.start..second.end] == &[0x22, 0, 0, 0])
     assert(discard == 0)
     assert(hs.take_message() is None)

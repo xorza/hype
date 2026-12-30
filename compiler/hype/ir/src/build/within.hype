@@ -469,7 +469,7 @@ impl Within {
     /// Has each member that goes into another be made there, where nothing keeps those that are made in either apart.
     fn settle(self: &mut Self) {
         for member in 0..self.members.len() {
-            let Goes(into:, offset:) = self.goes[member] else { continue }
+            let Goes(into:, offset:) = (self.goes[member] else { continue })
             let Member(root:, offset: of_into, ..) = self.members[into]
             // Nothing that is made in another is a root, so this one still is.
             if root == member || !self.may_lie(member, root, of_into + offset, into) {

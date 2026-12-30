@@ -252,9 +252,9 @@ impl Reading {
         }
         mut ranked = PackageTexts(packages: Vec.new(heap), modules: Vec.new(heap))
         for rank in &ranks {
-            let (package:, modules:) = replace(&mut read[rank.place], None) else {
+            let (package:, modules:) = (replace(&mut read[rank.place], None) else {
                 panic("each is ranked once")
-            }
+            })
             ranked.packages.push(package.move())
             for module in modules.move() {
                 ranked.modules.push(module.move())
