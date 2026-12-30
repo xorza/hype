@@ -2,6 +2,8 @@ use core.fmt.{Show, Writer}
 use core.marker.{Copy, Sync}
 use log.Record
 use log.log_line.LogLine
+use terminal.{Stream, Terminal}
+use terminal.colors.Colors
 use terminal.paint.Paint
 use time.Time
 
@@ -19,6 +21,16 @@ export struct TextForm { export paint: Paint = Paint() }
 impl LogForm for TextForm {
     fn write(self: &Self, time: Time, record: &Record, out: &mut Writer) {
         LogLine(time: Some(time), record:, paint: self.paint).show(out)
+    }
+}
+
+/// The form that people read, with colors where the standard error shows some.
+pub fn text_form{Terminal}() -> &dyn LogForm {
+    if Terminal.colors(Stream.Error) == Colors.Plain {
+        &TextForm()
+    } else {
+        // Those of the person's own theme alone.
+        &TextForm(paint: Paint(colors: Colors.Sixteen))
     }
 }
 

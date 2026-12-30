@@ -1,6 +1,6 @@
 # The log
 
-`log.hype` has the effect `Log` and those of its implementations that need nothing beside it, `log/logged.hype` what a field is, and `log/log_line.hype` a record as a line for people, which `LineLog`, `FileLog` and `KeptLog` write.
+`log.hype` has the effect `Log`, what a program starts with and what logs nothing, `log/logged.hype` what a field is, and `log/log_line.hype` a record as a line for people, which `LineLog`, `FileLog` and `KeptLog` write.
 
 - **`std` has a log from the start**, so that all agree on one: Go had [several](https://go.dev/blog/slog) before its library had one.
 - **It is an effect, and a function that logs has `{Log}`.** Swapping it is `with`, for a part of a program or all of it, and a test needs no more.

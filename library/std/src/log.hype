@@ -2,17 +2,13 @@
 
 use core.cmp.{Eq, Ord, Ordering}
 use core.fmt.{Show, Writer}
-use core.marker.{Copy, Sync}
+use core.marker.Copy
 use core.panic.assert
-use core.sync.Mutex
-use core.text_buffer.show_whole
-use log.log_form.{FormedLine, LogForm, TextForm}
-use log.log_line.LINE_LEN
-use log.logged.{Fields, LogValue, Named}
-use platform.{clock, terminal}
-use terminal.{Stream, Terminal}
-use terminal.colors.Colors
-use terminal.paint.Paint
+use log.line_log.print_line
+use log.log_form.text_form
+use log.logged.{Fields, Named}
+use log.under.Under
+use terminal.Terminal
 use terminal.system.SystemTerminal
 
 /// How much a record matters, the most first, so that `level <= Level.Info` is all that `Info` lets through.
@@ -121,48 +117,6 @@ impl Log for SystemLog {
     }
 }
 
-fn print_line(record: &Record, form: &dyn LogForm) {
-    let line = FormedLine(form:, time: unsafe { clock.time() }, record:)
-    show_whole<LINE_LEN>("${line}", |text| {
-        // There is nobody to tell.
-        unsafe { terminal.print(2, text.as_bytes()) }.drop()
-    })
-}
-
-/// The form that people read, with colors where the standard error shows some.
-fn text_form{Terminal}() -> &dyn LogForm {
-    if Terminal.colors(Stream.Error) == Colors.Plain {
-        &TextForm()
-    } else {
-        // Those of the person's own theme alone.
-        &TextForm(paint: Paint(colors: Colors.Sixteen))
-    }
-}
-
-/// Lines as those a program starts with, up to a level of its own, each whole also where threads log at once.
-export struct LineLog { most: Level, form: &dyn LogForm, turn: Mutex<()> }
-
-impl LineLog {
-    export fn new{Terminal}(most: Level) -> LineLog {
-        LineLog.in_form(most, text_form())
-    }
-
-    /// Lines of another form, as `hype.serial` has one of JSON.
-    export fn in_form(most: Level, form: &dyn LogForm) -> LineLog {
-        LineLog(most:, form:, turn: Mutex.new(()))
-    }
-}
-
-impl Log for LineLog {
-    fn is_on(self: &Self, level: Level) -> bool {
-        level <= self.most
-    }
-
-    fn write(self: &Self, record: &Record) {
-        self.turn.lock(|_| print_line(record, self.form))
-    }
-}
-
 /// Logs nothing.
 export struct NoLog { }
 
@@ -172,32 +126,6 @@ impl Log for NoLog {
     }
 
     fn write(self: &Self, _record: &Record) { }
-}
-
-/// Another log, with fields before those of each record. By `Log.under`.
-export struct Under<T> { log: &dyn Log, fields: T }
-
-impl<T: Sync>{Log} Log for Under<T> {
-    fn is_on(self: &Self, level: Level) -> bool {
-        with Log = self.log { Log.is_on(level) }
-    }
-
-    fn write(self: &Self, record: &Record) {
-        let own = Named(of: &self.fields)
-        let fields = Both(first: &own, then: record.fields)
-        with Log = self.log {
-            Log.write(&Record(level: record.level, text: record.text, fields: &fields))
-        }
-    }
-}
-
-struct Both { first: &dyn Fields, then: &dyn Fields }
-
-impl Fields for Both {
-    fn each(self: &Self, give: &mut fn(&Str, &LogValue)) {
-        self.first.each(give)
-        self.then.each(give)
-    }
 }
 
 test "what matters more is the less" {

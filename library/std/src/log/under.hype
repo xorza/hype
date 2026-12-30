@@ -1,0 +1,29 @@
+use core.marker.Sync
+use log.{Level, Log, Record}
+use log.logged.{Fields, LogValue, Named}
+
+/// Another log, with fields before those of each record. By `Log.under`.
+export struct Under<T> { pub log: &dyn Log, pub fields: T }
+
+impl<T: Sync>{Log} Log for Under<T> {
+    fn is_on(self: &Self, level: Level) -> bool {
+        with Log = self.log { Log.is_on(level) }
+    }
+
+    fn write(self: &Self, record: &Record) {
+        let own = Named(of: &self.fields)
+        let fields = Both(first: &own, then: record.fields)
+        with Log = self.log {
+            Log.write(&Record(level: record.level, text: record.text, fields: &fields))
+        }
+    }
+}
+
+struct Both { first: &dyn Fields, then: &dyn Fields }
+
+impl Fields for Both {
+    fn each(self: &Self, give: &mut fn(&Str, &LogValue)) {
+        self.first.each(give)
+        self.then.each(give)
+    }
+}

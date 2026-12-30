@@ -22,7 +22,8 @@ use http.status.Status
 use http.transport.Over
 use std.clock.Clock
 use std.env.Env
-use std.log.{Level, LineLog, Log}
+use std.log.{Level, Log}
+use std.log.line_log.LineLog
 use std.net.Net
 use std.net.address.Address
 use std.net.net_error.NetError
