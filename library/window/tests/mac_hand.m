@@ -270,7 +270,10 @@ static void accept_sheet(NSWindow *of, NSSavePanel *panel, int tries) {
 // The dialog for files that is before the window.
 static void sheet(NSWindow *of, NSString *does) {
     NSSavePanel *panel = (NSSavePanel *)of.attachedSheet;
-    if (![panel isKindOfClass:NSSavePanel.class]) printf("= no sheet\n");
+    // A panel that ends may have the keys for a while after it has left the window, and then takes one that is pressed.
+    NSWindow *takes = NSApp.keyWindow;
+    if (!panel && takes && takes != of) printf("= the keys are of %s\n", class_getName(takes.class));
+    else if (![panel isKindOfClass:NSSavePanel.class]) printf("= no sheet\n");
     else if ([does isEqual:@"ok"]) accept_sheet(of, panel, 200);
     else if ([does isEqual:@"cancel"]) [panel cancel:nil];
     else {

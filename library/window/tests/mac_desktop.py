@@ -422,7 +422,7 @@ def play_dialogs(program):
         program.act("key", code, 1, says=[line("Pressed", *of)], but=aside)
         program.act("key", code, 0, but=aside)
         until = time.monotonic() + PATIENCE_S
-        while (told := program.ask("sheet", "state")) == "no sheet":
+        while (told := program.ask("sheet", "state")) == "no sheet" or told.startswith("the keys are of "):
             check(time.monotonic() < until, "no dialog came")
             time.sleep(0.05)
         check(told == state, f"the dialog is {told!r}, not {state!r}")
@@ -430,8 +430,10 @@ def play_dialogs(program):
     def end(how, told):
         program.act("sheet", how, says=[told], but=aside)
         until = time.monotonic() + PATIENCE_S
-        while program.ask("sheet", "state") != "no sheet":
-            check(time.monotonic() < until, "the dialog stays")
+        while (told := program.ask("sheet", "state")) != "no sheet":
+            if told.startswith("the keys are of "):
+                print(f"as the dialog is gone {told}")
+            check(time.monotonic() < until, f"the dialog stays: {told}")
             time.sleep(0.05)
 
     # Of filters of which one has every file, none is left.
