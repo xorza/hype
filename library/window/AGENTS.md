@@ -6,16 +6,19 @@ Windows and what a person does to them. `Desktop.run` calls the program with a `
   - Refused: X11 and Windows 10.
 - **The library runs the loop and calls the program**, so a window is drawn while it is resized.
   - Refused: the program asks for events, by which it stands still on Windows and macOS until the button is up.
+- **What a program is told next is decided in one place, `Inbox`**, for every system: each says what came, and `Inbox` what of it is news and for which window.
+- **What happened comes first, in its order, and a draw last.** The windows draw in turn, so one that draws without a pause leaves the others theirs.
 - **Two calls, `Desktop.run` for what is there and `Session.run` for the loop**: windows and what is drawn to them are opened between the two and closed after the loop, by `defer`.
 - **`Desktop`'s operation is `&mut Self`**, so no thread and no task but the first uses it, as AppKit asks. All else goes through the `&mut Session`.
 - **What is presented carries the answer to a size.** At a `Redraw` the compositor was sent `ack_configure`, the size in points and the wish for the next frame, none of which holds before the next `commit`, and that is the driver's, with the picture. So a picture and the size it is for are never seen apart. As xdg-shell [asks](https://wayland.app/protocols/xdg-shell#xdg_surface:request:ack_configure).
-- **A redraw waits for `wl_surface.frame`, but not after a new size.** The compositor says when it wants a picture, and says nothing to a window that nobody sees, so such a window draws nothing. After a new size it waits for the program, and is given a picture at once. Nor does it say anything of a window that never had a picture, which is therefore told to draw whenever it asks.
+- **A redraw waits for `wl_surface.frame`, but not after a new size.** The compositor says when it wants a picture, and says nothing to a window that nobody sees, so such a window draws nothing. After a new size it waits for the program, and is given a picture at once. Nor does it say anything of a window that never had a picture. Such a one that asks is told to draw once the compositor answers `wl_display.sync`, so what is sent never outgrows what is read.
 - **Who presents says so, by `Surface.presented`**, as the driver commits the surface itself. A `Redraw` that brought no picture is committed here, so the answer to a size goes out all the same.
 - **A `Window` is the number of one**, and the session has the rest: a program holds a window while an event has the session.
 - **A `Surface` outlives the window that gave it**, by a count of who holds it. A swapchain that ends after its window would else call libwayland with an object that is gone. The count is no `Atomic`, as neither leaves the first thread.
 - **A key and what it types are two events**, `Key` and `Text`. A character may take several keys, or a method of input and none, so a program that takes text from keys is wrong for much of the world.
 - **A key is told in three ways**: `key` by the layout, `shortcut` by the layout with nothing held, or where that has no Latin letter by the person's first that has, and `code` by its place. So Ctrl+C is one key on a Cyrillic layout, and WASD is one place on a French one.
 - **What is held repeats by the program's own clock**, as Wayland has it, once at a time however late: a program that was busy does not type a row of them. A dead key does not repeat, nor go into a character twice.
+- **A key, a mouse button or a finger that went down elsewhere is no news**, as the Alt of the Alt+Tab by which a person came: the window is told of it once it is pressed anew. One that went down in a window is told of there until it is up, and the pointer leaves with its buttons up.
 - **Keys that are down as a window loses them are not told to go up**, as no system says it. A program forgets them at `Focused`.
 - **A wheel says notches and a touchpad says points**, and neither is turned into the other: how far a notch goes is the program's to say.
 - **The clipboard is asked and answers by an event.** Its text comes from another program, which may take its time or never answer.

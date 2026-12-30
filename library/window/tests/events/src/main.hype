@@ -4,6 +4,7 @@ use args.about.About
 use args.arg.Arg
 use args.args.Args
 use core.alloc.Heap
+use core.mem.replace
 use core.string.String
 use core.target
 use core.target.Os
@@ -35,6 +36,7 @@ struct Asked {
     @Arg(help: "On Windows compose text by the function keys") composes: bool,
     @Arg(help: "Show menus in the bar of a Mac") menus: bool,
     @Arg(help: "Ask for files of this folder by the function keys") dialogs: Option<String>,
+    @Arg(help: "Open a second window, which F2 closes") two: bool,
 }
 
 comptime ABOUT: About = About(name: "events", version: "0.1.0", says: "Tells what a window is told")
@@ -73,16 +75,23 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
         mut hand: Option<*mut u8> = None
         // Draws without a pause and says nothing of it, from one F4 to the next.
         mut is_busy = false
-        session.run(|session, event| {
+        let options = WindowOptions(title: "Second", app: "org.example.Events")
+        mut second = if asked.two { Some(session.open(&options)?) } else { None }
+        let ran = session.run(|session, event| {
+            if event is .Redraw(id) && *id == window.id() {
+                if asked.shown {
+                    window.surface(session).presented()
+                }
+                if is_busy {
+                    window.ask_redraw(session)
+                    return Ok(())
+                }
+            }
+            if second.as_ref() is Some(second) && event.window() == Some(second.id()) {
+                Out.write("Second ".as_bytes()) catch _ { }
+            }
             match event {
                 .Redraw(_) => {
-                    if asked.shown {
-                        window.surface(session).presented()
-                    }
-                    if is_busy {
-                        window.ask_redraw(session)
-                        return Ok(())
-                    }
                     Out.print("Redraw")
                     if !is_woken {
                         is_woken = true
@@ -105,6 +114,12 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
                     let KeyPress(state:, key:, shortcut:, code:, modifiers:, ..) = *press
                     Out.print("Key ${state} ${key} ${shortcut} ${code} ${modifiers}")
                     if state == KeyState.Pressed && code is .Function(number) {
+                        if asked.two && number == 2 {
+                            if replace(&mut second, None) is Some(second) {
+                                second.close(session)
+                            }
+                            return Ok(())
+                        }
                         if &asked.dialogs is Some(folder) {
                             ask_files(number, folder.as_str(), &window, session)
                             return Ok(())
@@ -169,6 +184,10 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
             }
             Ok(())
         })
+        if second.move() is Some(second) {
+            second.close(session)
+        }
+        ran
     })
     ran?
     0

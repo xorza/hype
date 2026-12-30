@@ -3,7 +3,6 @@
 @when(target.os == Os.Macos) module
 
 use core.alloc.Heap
-use core.deque.Deque
 use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
@@ -12,6 +11,7 @@ use core.target
 use core.target.Os
 use core.vec.Vec
 use event.Event
+use inbox.{FOREIGN, Inbox}
 use macos.drag.Over
 use macos.frame.{Frame, Minimizing}
 use macos.keyboard.Keyboard
@@ -19,8 +19,6 @@ use macos.mac_windows.MacWindows
 use macos.monitors
 use macos.pad_devices.PadDevices
 use macos.text_input.Composition
-use mouse.Mouse
-use pads.Pads
 use platform.macos.app_kit
 use platform.macos.app_kit.AppKitMethods
 use platform.macos.core_foundation.{CFRunLoopGetMain, CFRunLoopWakeUp}
@@ -31,8 +29,6 @@ use pointer.Place
 use waker.Waker
 use window.WindowId
 use windows.Windows
-
-pub comptime FOREIGN = "the window is not of this session, or it was closed"
 
 /// It is behind a pointer, as AppKit calls the methods of a window in the middle of one that was called here: no reference to it is
 /// held where one is called that may do so.
@@ -46,12 +42,10 @@ pub struct State {
     pub observer: Id,
     pub waker: Waker,
     pub windows: Vec<Frame>,
-    pub events: Deque<Event>,
+    pub inbox: Inbox,
     pub keyboard: Keyboard,
-    pub mouse: Mouse,
     pub dragged: Option<Over>,
     pub composition: Composition,
-    pub pads: Pads,
     /// Once the program asked for them.
     pub pad_devices: Option<PadDevices>,
     /// The pointer that is not seen, an `NSCursor`.
@@ -83,26 +77,31 @@ impl State {
                 return
             }
             while !(*state).is_stopped {
-                let next = (*state).next_event() else { break }
+                let event = (*state).inbox.next() else { break }
                 (*state).is_told = true
                 let turn: *mut &mut fn(&mut dyn Windows, &Event) = listener.turn.cast()
-                if next.demanded is Some(layer) {
-                    // The system shows the picture together with the size that it is for.
-                    State.set_together(state, layer, true)
-                }
-                (*turn)(&mut *listener.windows, &next.event)
-                if next.demanded is Some(layer) {
-                    State.set_together(state, layer, false)
-                }
-                (*state).is_told = false
-                if next.event is .Redraw(id) {
+                if event is .Redraw(id) {
+                    let frame = (*state).window(id)
+                    let layer = frame.layer
+                    let is_answer = (*state).inbox.news(id).pace.is_answer()
+                    if is_answer {
+                        // The system shows the picture together with the size that it is for.
+                        State.set_together(state, layer, true)
+                    }
+                    (*turn)(&mut *listener.windows, &event)
+                    if is_answer {
+                        State.set_together(state, layer, false)
+                    }
+                    (*state).is_told = false
                     State.end_draw(state, id)
                     break
                 }
+                (*turn)(&mut *listener.windows, &event)
+                (*state).is_told = false
             }
             if (*state).is_stopped {
                 State.end_wait(state)
-            } else if (*state).has_event() {
+            } else if (*state).inbox.has_event() {
                 CFRunLoopWakeUp(CFRunLoopGetMain())
             }
         }
@@ -115,11 +114,17 @@ impl State {
         }
     }
 
+    /// The program was told to draw.
     unsafe fn end_draw(state: *mut State, id: WindowId) {
         unsafe {
+            // The program may have closed it.
             let window = (*state).find(id) else { return }
-            window.news.pace.end_draw((*window.shared).pictures).drop()
-            if window.news.pace.is_waiting() && !window.is_linked {
+            let pace = &mut (*state).inbox.news_mut(id).pace
+            // With no picture yet there is none to wait for.
+            if (*window.shared).pictures == 0 {
+                pace.show()
+            }
+            if pace.is_waiting() && !window.is_linked {
                 window.is_linked = true
                 let link = window.link
                 State.set_link(state, link, true)
@@ -186,15 +191,14 @@ impl State {
             } else {
                 is_zoomed
             }
-            let is_scaled = scale != frame.news.scale
-            if pixels == frame.news.pixels &&
-                    !is_scaled &&
-                    is_maximized == frame.state.is_maximized {
+            let news = (*state).inbox.news_mut(frame.id)
+            let is_scaled = scale != news.scale
+            if pixels == news.pixels && !is_scaled && is_maximized == frame.state.is_maximized {
                 return
             }
             frame.state.is_maximized = is_maximized
-            frame.news.scale = scale
-            frame.news.resize(pixels)
+            news.scale = scale
+            news.resize(pixels)
             if is_scaled {
                 let set = methods.layer.setContentsScale_
                 (set.call)(frame.layer, set.name, scale)
@@ -298,46 +302,16 @@ impl State {
         }
     }
 
-    /// What is to be told next.
-    fn next_event(self: &mut Self) -> Option<Next> {
-        while self.events.pop_front() is Some(event) {
-            // Not of a window that was closed since.
-            let is_told = match event.window() {
-                Some(id) => self.windows.iter().any(|it| it.news.id == id),
-                None => true,
-            }
-            if is_told && self.pads.hear(&event, &mut self.events) {
-                return Some(Next(event: event.move(), demanded: None))
-            }
-        }
-        for window in &mut *self.windows.as_mut_slice() {
-            let is_demanded = window.news.pace.is_demanded()
-            if window.news.next_event() is Some(event) {
-                let demanded = if is_demanded && event is .Redraw(_) {
-                    Some(window.layer)
-                } else {
-                    None
-                }
-                return Some(Next(event: event.move(), demanded:))
-            }
-        }
-        None
-    }
-
-    pub fn has_event(self: &Self) -> bool {
-        !self.events.is_empty() || self.windows.iter().any(|it| it.news.has_event())
-    }
-
     pub fn position(self: &Self, view: Id) -> Option<usize> {
         self.windows.iter().position(|it| it.view.number == view.number)
     }
 
     pub fn find(self: &mut Self, id: WindowId) -> Option<&mut Frame> {
-        self.windows.iter_mut().find(|it| it.news.id == id)
+        self.windows.iter_mut().find(|it| it.id == id)
     }
 
     pub fn window(self: &Self, id: WindowId) -> &Frame {
-        self.windows.iter().find(|it| it.news.id == id) else { panic("${FOREIGN}") }
+        self.windows.iter().find(|it| it.id == id) else { panic("${FOREIGN}") }
     }
 
     pub fn window_mut(self: &mut Self, id: WindowId) -> &mut Frame {
@@ -348,9 +322,3 @@ impl State {
 /// How long to wait before a window is asked again to be minimized, and how often to ask: for 3 s, after which it stays as it is.
 comptime ASK_S = 0.05_f64
 comptime ASK_COUNT_MAX = 60_u32
-
-struct Next {
-    event: Event,
-    /// The layer of a window whose picture the system waits for.
-    demanded: Option<Id>,
-}

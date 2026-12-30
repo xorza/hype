@@ -85,7 +85,6 @@ This is the cause of the most bugs. In each row the copies were alike once.
 
 | Written twice | What has parted | One owner |
 |---|---|---|
-| what a program is still to be told of its windows, once for each system | Linux tells no release of a button as the pointer leaves, and tells one of a key that was never pressed; macOS forgets the keys of the wrong window; in all three the first window can starve the others | [`Inbox`](#window-inbox) |
 | a swapchain's frames, by Vulkan and by Metal | with two windows, the commands of one pass the check of the other | `Swapchain` |
 | the shape of a type in `serial`, by `Encode` and by `Decode` | nothing yet; a type of a program's own that parts cannot read its files back | `Shaped` |
 | `LineLog` and `FileLog` | the lines of a file may stand out of the order of their times | `Lines` |
@@ -138,25 +137,7 @@ Fs.read_link(heap, path)  -> Result<String, IoError>
 File.flush()              -> Result<(), IoError>
 ```
 
-### `window` `Inbox`
-
-```
-/// What the program is still to be told, and what it knows. It knows no system.
-pub struct Inbox {
-    events: Deque<Event>,
-    news: Vec<News>,
-    focus: Option<Focus>,         // the window with the keys, those held, and what is being composed
-    mouse: Mouse,
-    fingers: Fingers,
-    pads: Pads,
-    last_drawn: Option<WindowId>, // the next look starts behind it
-}
-pub fn next(self: &mut Self) -> Option<Event>
-pub fn has_event(self: &Self) -> bool
-pub fn open(self: &mut Self, news: News)
-pub fn close(self: &mut Self, window: WindowId)              // forgets it in each field
-pub fn focus(self: &mut Self, window: WindowId, pads: …)     // reads the pads first, so none held is told as pressed
-```
+### `window`
 
 ```
 // event.hype
@@ -266,29 +247,21 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 - **What a watch knows of a folder is two options, the system's name for its watch and why it cannot be read**, and no enum of three states: a folder that was read once and is shut since has both.
 - **`-qh` of `args`, where nobody has a `-q`, is an error and no help**: what follows such a letter may be its value, as in `-chello`, and a program that prints its help tells a script that all went well. `-vvh` gives the help.
 - **`Secret<T>` is of `core.mem` and not of `crypto`**, as it wipes the bytes of any type, which takes `unsafe` code, and `tls` and every program have the same need. `wipe` takes bytes alone.
+- **What is being composed stays with each system's method of input**, and is not of `Inbox`: each says it in its own words and at its own time, and nothing of it is the same.
 - **ECDSA by a fixed number takes the name of a hash too**, as both paddings of RSA, so a signature names its hash in one way.
 
 ## Batch 11: `window`, `gpu` and `linear`
 
-- [ ] Design `Inbox` (1.9) and fit the three systems to it. `tests/events` opens two windows.
-- [ ] **read**, mended by `Inbox`:
-  - `linux/mouse.hype:79`: no release is told where the pointer leaves with a button held.
-  - `linux/keyboard.hype:51`: a release is told of a key that never went down in the window, as Alt after Alt+Tab.
-  - `linux/touch.hype:44`: a finger that is down as its window closes spoils the next touches.
-  - `macos/mac_windows.hype:432`: closing any window forgets the keys and the text being composed of the one in use.
-  - `win32_windows.hype:514`, `macos/view.hype:575`: a pad's button that is held as a window gets the keys is told as pressed.
-  - `linux/desktop.hype:347` and both others: a window that draws at each turn starves those behind it.
 - [ ] **read** `linux/text_input.hype:150`, `win32_windows.hype:1050`: from a text to a password field, the input method is not told, and may learn the password. Tell it anew where the purpose changes.
 - [ ] **read** `platform` `windows/game_input.hype:192`: with no installer's entry, `\GameInputRedist.dll` of the current drive is loaded, which others may have put there. No entry, no candidate.
 - [ ] **read** `linux/repeat.hype:27`: a rate of 0 while a key is held types without end. **read** `linux/portal.hype:115`: a dialog service that says nothing stops the program for 2 s at each question.
-- [ ] **read** `pace.hype:50`: a window may stop drawing after a picture outside of a `Redraw`. **read** `win32_windows.hype:824`: `has(Gamepads)` loads a library at each call. `macos/mac_windows.hype:554`: the text around the caret is copied at each frame.
-- [ ] **read** Linux, small: no `FilesLeft` where the seat goes; a `Resized` to a size already read; a second global of one name leaks; `NameOwnerChanged` is taken from any program.
+- [ ] **read** `win32_windows.hype:824`: `has(Gamepads)` loads a library at each call. `macos/mac_windows.hype:554`: the text around the caret is copied at each frame.
+- [ ] **read** Linux, small: no `FilesLeft` where the seat goes; a second global of one name leaks; `NameOwnerChanged` is taken from any program.
 - [ ] **open** Linux: a picture before the first `Redraw` breaks the protocol (`examples/triangle` with one draw before `run`); a title of 5,000 bytes ends the connection. winit cuts one at 1,024.
 - [ ] **open** macOS: a layer is used after its window closed in its own first `Redraw` (`NSZombieEnabled`); the block of `gpu` `metal/commit_watch.hype:62` may be freed while the system holds it, which a block of the stack mends, as `file_panel.hype:25` has.
 - [ ] **open** Windows: fullscreen on a monitor of another scale gets the wrong size. Two monitors, at 100% and 200%.
 - [ ] **run**, on a Mac of CI: the picker of folders in the [log](../ISSUES.md). The panel selects each parent of the folder in turn, some 40 to 70 ms after it opened, and the test accepts it before the last. The hand of the test waits until `URLs`
   holds the folder. This is a fault of the test and not of the library.
-- [ ] **read** `macos/keyboard.hype:58`: a key that is held as a window gets the keys is told as `Repeated`, and on Windows, `win32/keyboard.hype:171`, as `Pressed`. One answer, in `Inbox`.
 - [ ] Windows' logging out is told as `CloseAsked` and refused, as on macOS.
 - [ ] `Pressed` and `Scrolled` tell the modifiers (1.9), from what the system says with the event and not from the keys that the window was told of. A test holds Ctrl from before the window has the keys.
 - [ ] `linux/bus/connection.hype:70`: `read` and `next` for a closure that changes six fields. `linux/desktop.hype:140`: each report of a pad clears 64 KiB, as what `poll` said is not kept.

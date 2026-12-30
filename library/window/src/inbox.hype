@@ -1,0 +1,275 @@
+//! What a program is still to be told of its windows and of what a person does to them, in the order it is told.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.deque.Deque
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use event.Event
+use fingers.Fingers
+use held_keys.HeldKeys
+use keyboard.KeyState
+use mouse.Mouse
+use news.News
+use pad.PadId
+use pads.{PadReading, Pads}
+use platform.surface.Pixels
+use pointer.{Button, Place, TouchPhase}
+use window.WindowId
+
+pub comptime FOREIGN = "the window is not of this session, or it was closed"
+
+/// It knows no system: each says what came, and this what of it is news, for which window, and which comes first.
+pub struct Inbox {
+    /// What is told in the order that it came, before anything of `news`.
+    pub events: Deque<Event>,
+    /// One for each window that is open.
+    news: Vec<News>,
+    /// The place in `news` of the window that is asked first for something to tell: the one behind that which last drew, so that one
+    /// which draws without a pause leaves the others their turn.
+    asked_first: usize,
+    focus: Option<Focus>,
+    pub mouse: Mouse,
+    pub fingers: Fingers,
+    pub pads: Pads,
+}
+
+/// The window that has the keys.
+struct Focus { window: WindowId, keys: HeldKeys }
+
+@derive(Copy, Eq)
+pub struct ToldKey { pub window: WindowId, pub state: KeyState }
+
+impl Inbox {
+    pub fn new(heap: Heap) -> Inbox {
+        Inbox(
+            events: Deque.new(heap),
+            news: Vec.new(heap),
+            asked_first: 0,
+            focus: None,
+            mouse: Mouse.new(heap),
+            fingers: Fingers.new(heap),
+            pads: Pads.new(heap),
+        )
+    }
+
+    pub fn open(self: &mut Self, news: News) {
+        self.news.push(news.move())
+    }
+
+    /// Nothing is told of the window any more, nor kept for it.
+    pub fn close(self: &mut Self, window: WindowId) {
+        let at = self.news.iter().position(|it| it.id == window) else { panic("${FOREIGN}") }
+        self.news.remove(at).drop()
+        if at < self.asked_first {
+            self.asked_first -= 1
+        }
+        if self.has_keys(window) {
+            self.focus = None
+        }
+        self.mouse.forget(window)
+        self.fingers.forget(window)
+        self.pads.forget(window)
+    }
+
+    pub fn news(self: &Self, window: WindowId) -> &News {
+        self.news.iter().find(|it| it.id == window) else { panic("${FOREIGN}") }
+    }
+
+    pub fn news_mut(self: &mut Self, window: WindowId) -> &mut News {
+        self.news.iter_mut().find(|it| it.id == window) else { panic("${FOREIGN}") }
+    }
+
+    pub fn all_news(self: &mut Self) -> &mut [News] {
+        self.news.as_mut_slice()
+    }
+
+    /// The keys go to `window` from now on. `pads` is where each gamepad stands of which the system said nothing meanwhile: with it no button
+    /// that is held by now is told as pressed.
+    pub fn focus(self: &mut Self, window: WindowId, pads: &[(pad: PadId, reading: PadReading)]) {
+        if self.focus.as_ref() is Some(focus) {
+            let last = focus.window
+            if last == window {
+                return
+            }
+            self.blur(last)
+        }
+        for (pad:, reading:) in pads {
+            self.pads.read(*pad, reading, &mut self.events)
+        }
+        self.focus = Some(Focus(window:, keys: HeldKeys.none()))
+        self.events.push_back(Event.Focused(window:, is_focused: true))
+    }
+
+    /// The keys go to `window` no longer.
+    pub fn blur(self: &mut Self, window: WindowId) {
+        if self.has_keys(window) {
+            self.focus = None
+            self.events.push_back(Event.Focused(window:, is_focused: false))
+        }
+    }
+
+    pub fn focused(self: &Self) -> Option<WindowId> {
+        self.focus.as_ref().map(|focus| focus.window)
+    }
+
+    pub fn has_keys(self: &Self, window: WindowId) -> bool {
+        self.focused() == Some(window)
+    }
+
+    /// The keys that went down in the window that has them.
+    pub fn keys(self: &mut Self) -> Option<&mut HeldKeys> {
+        self.focus.as_mut().map(|focus| &mut focus.keys)
+    }
+
+    /// Which window is told what of a key, by the system's number of it, or None where what the system says is no news.
+    pub fn take_key(self: &mut Self, key: u32, state: KeyState) -> Option<ToldKey> {
+        let focus = self.focus.as_mut()?
+        let state = focus.keys.take(key, state)?
+        Some(ToldKey(window: focus.window, state:))
+    }
+
+    /// What is to be told next.
+    pub fn next(self: &mut Self) -> Option<Event> {
+        while self.events.pop_front() is Some(event) {
+            // Not of a window that was closed since.
+            let is_told = match event.window() {
+                Some(id) => self.news.iter().any(|it| it.id == id),
+                None => true,
+            }
+            if is_told && self.pads.hear(&event, &mut self.events) {
+                return Some(event.move())
+            }
+        }
+        for step in 0..self.news.len() {
+            let at = (self.asked_first + step) % self.news.len()
+            if self.news[at].next_event() is Some(event) {
+                if event is .Redraw(_) {
+                    self.asked_first = at + 1
+                }
+                return Some(event.move())
+            }
+        }
+        None
+    }
+
+    pub fn has_event(self: &Self) -> bool {
+        !self.events.is_empty() || self.news.iter().any(|it| it.has_event())
+    }
+}
+
+/// An inbox with windows of these numbers, each of which has drawn.
+@when(test)
+fn with_windows(heap: Heap, numbers: &[u64]) -> Inbox {
+    mut inbox = Inbox.new(heap)
+    for number in numbers {
+        mut news = News.new(WindowId(number: *number), 1.0)
+        news.open(Pixels(width: 4, height: 3), 1.0)
+        news.next_event().drop()
+        news.pace.show()
+        inbox.open(news.move())
+    }
+    assert(!inbox.has_event())
+    inbox.move()
+}
+
+@when(test)
+fn holds(inbox: &mut Inbox, expected: &[Event]) {
+    for event in expected {
+        assert(inbox.next().as_ref() == Some(event))
+    }
+    assert(inbox.next() is None)
+}
+
+test "a window that draws without a pause leaves the others their turn" fn(heap: Heap) {
+    let id = |number: u64| { WindowId(number:) }
+    mut inbox = with_windows(heap, &[1, 2, 3])
+    for number in 1..4_u64 {
+        inbox.news_mut(id(number)).pace.ask()
+    }
+    // Each asks again as it has drawn.
+    for number in &[1_u64, 2, 3, 1, 2] {
+        assert(inbox.next() == Some(Event.Redraw(id(*number))))
+        let news = inbox.news_mut(id(*number))
+        news.pace.show()
+        news.pace.ask()
+    }
+    // The third is next, also where one before it is closed, and what it is told besides comes before the draws of the others.
+    inbox.close(id(1))
+    inbox.news_mut(id(3)).is_close_asked = true
+    assert(inbox.next() == Some(Event.CloseAsked(id(3))))
+    assert(inbox.next() == Some(Event.Redraw(id(3))))
+    assert(inbox.next() == Some(Event.Redraw(id(2))))
+    assert(inbox.next() is None)
+}
+
+test "a window that is closed is told nothing more, and the one with the keys keeps them" fn(
+    heap: Heap,
+) {
+    let first = WindowId(number: 1)
+    let second = WindowId(number: 2)
+    let place = Place(x: 1.0, y: 2.0)
+    mut inbox = with_windows(heap, &[1, 2])
+    inbox.focus(second, &[])
+    let pressed = ToldKey(window: second, state: KeyState.Pressed)
+    assert(inbox.take_key(30, KeyState.Pressed) == Some(pressed))
+    let Inbox(mouse:, fingers:, events:, ..) = &mut inbox
+    mouse.move_to(first, place, events).drop()
+    mouse.press(first, Button.Left, true, events)
+    fingers.put_down(0, first, place, events)
+    inbox.close(first)
+    holds(&mut inbox, &[Event.Focused(window: second, is_focused: true)])
+    // What was held in it is held no longer, and its finger's number is another's.
+    let Inbox(mouse:, fingers:, events:, ..) = &mut inbox
+    assert(!mouse.has_buttons())
+    fingers.lift(0, None, events)
+    fingers.put_down(0, second, place, events)
+    holds(&mut inbox, &[Event.Touched(window: second, finger: 0, phase: TouchPhase.Down, place:)])
+    assert(inbox.has_keys(second))
+    let released = ToldKey(window: second, state: KeyState.Released)
+    assert(inbox.take_key(30, KeyState.Released) == Some(released))
+    inbox.close(second)
+    assert(inbox.focused() is None)
+    assert(inbox.take_key(30, KeyState.Pressed) is None)
+}
+
+test "keys and buttons that are held as a window gets the keys are no news" fn(heap: Heap) {
+    let first = WindowId(number: 1)
+    let second = WindowId(number: 2)
+    mut inbox = with_windows(heap, &[1, 2])
+    mut reading = PadReading()
+    let Inbox(pads:, events:, ..) = &mut inbox
+    let pad = pads.plug(String.from(heap, "a pad"), &reading, events)
+    inbox.next().drop()
+    // The first button went down while no window here had the keys, of which the system said nothing.
+    reading.are_down[0] = true
+    inbox.focus(first, &[(pad:, reading:)])
+    // Alt, of the keys by which the person came here.
+    assert(inbox.take_key(56, KeyState.Repeated) is None)
+    assert(inbox.take_key(56, KeyState.Released) is None)
+    let pressed = ToldKey(window: first, state: KeyState.Pressed)
+    assert(inbox.take_key(57, KeyState.Pressed) == Some(pressed))
+    holds(&mut inbox, &[Event.Focused(window: first, is_focused: true)])
+    reading.are_down[0] = false
+    let Inbox(pads:, events:, ..) = &mut inbox
+    pads.read(pad, &reading, events)
+    holds(&mut inbox, &[])
+    // The system may say of one that it gets them and not of the other that it loses them, and say it twice.
+    inbox.focus(second, &[])
+    inbox.focus(second, &[])
+    inbox.blur(first)
+    assert(inbox.take_key(57, KeyState.Released) is None)
+    holds(
+        &mut inbox,
+        &[
+            Event.Focused(window: first, is_focused: false),
+            Event.Focused(window: second, is_focused: true),
+        ],
+    )
+    inbox.blur(second)
+    inbox.blur(second)
+    holds(&mut inbox, &[Event.Focused(window: second, is_focused: false)])
+}

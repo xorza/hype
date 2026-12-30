@@ -183,7 +183,24 @@ class Surface:
         self.is_below = False
 
 
+class Window:
+    """A window of the program: its objects, what it was asked, and what it said."""
+
+    def __init__(self):
+        self.surface = self.xdg = self.top = self.fraction = self.decoration = None
+        self.title = self.app = self.size_min = None
+        # Each configure that was sent: its serial, and the size and scale the window has by it.
+        self.sent = {}
+        self.points = (800, 600)
+        self.scale = 120
+        self.answered = None
+        # The size and scale that what is shown was drawn for.
+        self.shown_as = None
+
+
 class Compositor:
+    """Every attribute of `Window` is one of its own, by which it has that of the window that `window` says."""
+
     def __init__(self, connection, lacks):
         self.connection = connection
         self.lacks = lacks
@@ -194,25 +211,21 @@ class Compositor:
         self.fds = []
         self.objects = {1: "wl_display"}
         self.serial = 0
-        # Each configure that was sent: its serial, and the size and scale the window has by it.
-        self.sent = {}
-        self.points = (800, 600)
-        self.scale = 120
-        self.answered = None
+        # In the order that they were opened, and the one that is spoken of.
+        self.windows = []
+        # What `wl_display.sync` waits for, while none is answered.
+        self.unanswered = None
+        self.window = Window()
         self.surfaces = {}
         self.viewports = {}
         # What is kept of what nobody sees any more, where that is None at once given back.
         self.kept = None
         self.subsurfaces = {}
-        # The size and scale that what is shown was drawn for.
-        self.shown_as = None
         self.pictures = 0
         self.commits = 0
         self.pools = {}
         self.buffers = {}
         self.params = {}
-        self.title = None
-        self.surface = None
         self.device = render_node()
         # The devices of the seat by interface, and what was asked of the pointer.
         self.seat = {}
@@ -233,6 +246,17 @@ class Compositor:
         self.exported = 0
         # What was done with something that is dragged.
         self.dragged = []
+
+    @contextlib.contextmanager
+    def of(self, window):
+        """Has what is done meanwhile be of `window`."""
+        before, self.window = self.window, window
+        yield
+        self.window = before
+
+    def window_with(self, name, target):
+        (window,) = [it for it in self.windows if getattr(it, name) == target]
+        return window
 
     # What the wire carries.
 
@@ -281,8 +305,10 @@ class Compositor:
         (new,) = struct.unpack("=I", body)
         if opcode == 0:
             self.objects[new] = "wl_callback"
-            self.send(new, 0, struct.pack("=I", 0))
-            self.deleted(new)
+            if self.unanswered is None:
+                self.answer_sync(new)
+            else:
+                self.unanswered.append(new)
         else:
             self.objects[new] = "wl_registry"
             names = [it for it in (GLOBALS | MORE).items() if it[0] not in self.lacks]
@@ -290,6 +316,10 @@ class Compositor:
             self.registry = new
             for name, (interface, version) in enumerate(names):
                 self.send(new, 0, struct.pack("=I", name) + text(interface) + struct.pack("=I", version))
+
+    def answer_sync(self, callback):
+        self.send(callback, 0, struct.pack("=I", 0))
+        self.deleted(callback)
 
     def wl_registry(self, _, opcode, body):
         interface, at = read_text(body, 4)
@@ -361,36 +391,42 @@ class Compositor:
         if opcode == 0:
             self.deleted(target)
         elif opcode == 2:
-            new, self.surface = struct.unpack("=II", body)
-            self.objects[new] = "xdg_surface"
-            self.xdg = new
+            window = Window()
+            window.xdg, window.surface = struct.unpack("=II", body)
+            self.objects[window.xdg] = "xdg_surface"
+            self.windows.append(window)
+            # The scripts speak of the first unless they say another.
+            if len(self.windows) == 1:
+                self.window = window
 
     def xdg_surface(self, target, opcode, body):
+        window = self.window_with("xdg", target)
         numbers = struct.unpack(f"={len(body) // 4}I", body)
         if opcode == 0:
             self.deleted(target)
         elif opcode == 1:
             self.objects[numbers[0]] = "xdg_toplevel"
-            self.top = numbers[0]
+            window.top = numbers[0]
         elif opcode == 3:
             geometry = struct.unpack("=iiii", body)
             expect(min(geometry[2:]) > 0, f"a window's geometry is {geometry}")
-            self.surfaces[self.surface].pending["geometry"] = geometry
+            self.surfaces[window.surface].pending["geometry"] = geometry
         elif opcode == 4:
-            expect(numbers[0] in self.sent, f"an answer to {numbers[0]}, which was not asked or was answered")
-            self.answered = self.sent[numbers[0]]
+            expect(numbers[0] in window.sent, f"an answer to {numbers[0]}, which was not asked or was answered")
+            window.answered = window.sent[numbers[0]]
             # An answer is one to all that was asked before, too.
-            self.sent = {serial: asked for serial, asked in self.sent.items() if serial > numbers[0]}
+            window.sent = {serial: asked for serial, asked in window.sent.items() if serial > numbers[0]}
 
     def xdg_toplevel(self, target, opcode, body):
+        window = self.window_with("top", target)
         if opcode == 0:
             self.deleted(target)
         elif opcode == 2:
-            self.title, _ = read_text(body, 0)
+            window.title, _ = read_text(body, 0)
         elif opcode == 3:
-            self.app, _ = read_text(body, 0)
+            window.app, _ = read_text(body, 0)
         elif opcode == 8:
-            self.size_min = struct.unpack("=ii", body)
+            window.size_min = struct.unpack("=ii", body)
         else:
             names = {4: "menu", 5: "move", 6: "resize", 9: "maximize", 10: "unmaximize", 11: "fullscreen", 12: "window", 13: "minimize"}
             self.wanted.append((names[opcode], *struct.unpack(f"={len(body) // 4}i", body)))
@@ -413,8 +449,9 @@ class Compositor:
         if opcode == 0:
             self.deleted(target)
         elif opcode == 1:
-            self.fraction, _ = struct.unpack("=II", body)
-            self.objects[self.fraction] = "wp_fractional_scale_v1"
+            new, surface = struct.unpack("=II", body)
+            self.window_with("surface", surface).fraction = new
+            self.objects[new] = "wp_fractional_scale_v1"
 
     def wp_fractional_scale_v1(self, target, opcode, _):
         self.deleted(target)
@@ -423,8 +460,9 @@ class Compositor:
         if opcode == 0:
             self.deleted(target)
         elif opcode == 1:
-            self.decoration, _ = struct.unpack("=II", body)
-            self.objects[self.decoration] = "zxdg_toplevel_decoration_v1"
+            new, top = struct.unpack("=II", body)
+            self.window_with("top", top).decoration = new
+            self.objects[new] = "zxdg_toplevel_decoration_v1"
 
     def zxdg_toplevel_decoration_v1(self, target, opcode, body):
         if opcode == 0:
@@ -648,6 +686,10 @@ class Compositor:
                 self.send(surface.cached["buffer"], 0)
             surface.cached |= now
             return
+        with self.of(self.window_with("surface", target)):
+            self.commit_window(surface, now)
+
+    def commit_window(self, surface, now):
         self.commits += 1
         self.apply(surface, now)
         for child in self.children():
@@ -658,12 +700,15 @@ class Compositor:
             self.shown_as = self.answered
             self.pictures += 1
             self.check_size()
-        elif surface.buffer is None and self.serial == 0:
+        elif surface.buffer is None and self.answered is None and not self.sent:
             # The first commit, with which the program asks for a size: it is to have its own.
-            self.serial = 1
-            self.sent[1] = (self.points, self.scale)
+            self.serial += 1
+            self.sent[self.serial] = (self.points, self.scale)
             self.send(self.top, 0, struct.pack("=iiI", 0, 0, 0))
-            self.send(self.xdg, 0, struct.pack("=I", 1))
+            self.send(self.xdg, 0, struct.pack("=I", self.serial))
+        if surface.buffer is None:
+            # Nobody sees it.
+            return
         # A picture for each, at once: there is no screen to wait for.
         frames, surface.frames = surface.frames, []
         for callback in frames:
@@ -737,6 +782,14 @@ class Compositor:
         wrong = picture.wrong_with(rows, shown.width, shown.height)
         if wrong is not None:
             raise Failure(f"{wrong}, in {picture.kept(rows, shown.width, shown.height)}")
+
+
+def of_window(name):
+    return property(lambda self: getattr(self.window, name), lambda self, value: setattr(self.window, name, value))
+
+
+for name in vars(Window()):
+    setattr(Compositor, name, of_window(name))
 
 
 def render_node():
@@ -1699,6 +1752,68 @@ def play_touch(compositor, said):
     )
 
 
+def play_two(compositor, program, said):
+    """Two windows of one program."""
+    pointer, keyboard, touch = (compositor.seat[name] for name in ("wl_pointer", "wl_keyboard", "wl_touch"))
+    for _ in range(5):
+        said.line()
+    # The second has its size from the compositor at any time beside the wakes.
+    drawn = sorted(said.line() for _ in range(4))
+    expect(drawn == ["Redraw", "Redraw", "Second Redraw", "Woken"], f"it says {drawn} at first")
+    first, second = compositor.windows
+    expect((first.title, second.title) == ("Events", "Second"), f"the windows are {first.title} and {second.title}")
+    start_keyboard(compositor, said)
+
+    def enter(serial, window):
+        compositor.send_all(event(pointer, 0, struct.pack("=IIii", serial, window.surface, 0, 0)) + event(pointer, 5))
+
+    def key(number, is_down):
+        compositor.send(keyboard, 3, struct.pack("=IIII", 7, 0, number, is_down))
+
+    def told(state):
+        return f"Key {state} Char('e') Char('e') E {NO_MODIFIERS}"
+
+    # That the key held since before is up is no news, and the next is.
+    key(A, 0)
+    key(E, 1)
+    said.expect(told("Pressed"), "Text e")
+    # The pointer goes with a button held, whose end the other window is not told.
+    enter(41, first)
+    compositor.send_all(event(pointer, 3, struct.pack("=IIII", 42, 0, 0x110, 1)) + event(pointer, 5))
+    compositor.send_all(event(pointer, 1, struct.pack("=II", 43, first.surface)) + event(pointer, 5))
+    enter(44, second)
+    compositor.send_all(event(pointer, 3, struct.pack("=IIII", 45, 0, 0x110, 0)) + event(pointer, 5))
+    said.expect("PointerMoved 0.0 0.0", "Pressed Left true", "Pressed Left false", "PointerLeft", "Second PointerMoved 0.0 0.0")
+    # One draws without a pause, and the other has its turn.
+    press(compositor, said, 4)
+    drawn = compositor.commits
+    run_until(compositor, program, lambda: compositor.commits > drawn + 20, "draws without a pause")
+    # But not before the compositor has done what the last one asked, or what it is still to read would grow without an end.
+    compositor.unanswered = []
+    run_until(compositor, program, lambda: compositor.unanswered, "a draw that waits")
+    drawn = compositor.commits
+    expect(not select.select([compositor.connection], [], [], 0.05)[0], "it draws all the same")
+    (waiting,), compositor.unanswered = compositor.unanswered, None
+    compositor.answer_sync(waiting)
+    run_until(compositor, program, lambda: compositor.commits > drawn, "the next draw")
+    with compositor.of(second):
+        compositor.configure((500, 400), 150)
+    said.expect("Second Resized 625 500 1.25", "Second Redraw")
+    # It is closed with a finger on it, and with the pointer in it. The other keeps the keys.
+    compositor.send(touch, 0, struct.pack("=IIIiii", 50, 0, second.surface, 3, 256, 512))
+    said.expect("Second Touched 3 Down 1.0 2.0")
+    press(compositor, said, 2)
+    run_until(compositor, program, lambda: second.surface not in compositor.surfaces, "the end of the second window")
+    compositor.send(touch, 1, struct.pack("=IIi", 51, 0, 3))
+    compositor.send(touch, 0, struct.pack("=IIIiii", 52, 0, first.surface, 3, 256, 256))
+    said.expect("Touched 3 Down 1.0 1.0")
+    key(E, 0)
+    said.expect(told("Released"))
+    close(compositor, program)
+    said.expect("CloseAsked")
+    expect(said.rest() == "", f"it says too:\n{said.rest()}")
+
+
 def close(compositor, program):
     compositor.send(compositor.top, 1)
     ended(compositor, program)
@@ -1760,6 +1875,7 @@ def play(events, triangle, folder, without):
             pictures = run(triangle, play_triangle, lacks, is_validated)
             print(f"{name}: {pictures} pictures are as large as the window and hold the triangle")
         run(events, play_events, set(), False)
+        run(events, play_two, set(), False, ["--two"])
         run(events, play_no_files, set(), False, ["--no-files"])
         with tempfile.TemporaryDirectory() as folder:
             for script, version, lacks in (

@@ -155,11 +155,14 @@ impl PadDevices {
         }
     }
 
-    /// Takes where each stands now. While the program was not at the front it was told nothing.
-    pub unsafe fn renew(self: &Self, pads: &mut Pads, events: &mut Deque<Event>) {
+    /// Where each stands now. While the program was not at the front it was told nothing.
+    pub unsafe fn current(self: &Self) -> Vec<(pad: PadId, reading: PadReading)> {
+        mut readings = Vec.new(self.heap)
         for device in &self.open {
-            pads.read(device.id, &unsafe { reading_of(&self.methods, device.gamepad) }, events)
+            let reading = unsafe { reading_of(&self.methods, device.gamepad) }
+            readings.push((pad: device.id, reading:))
         }
+        readings.move()
     }
 
     unsafe fn read(self: &Self, gamepad: Id, pads: &mut Pads, events: &mut Deque<Event>) {
@@ -184,9 +187,9 @@ unsafe fn forget(methods: &PadMethods, device: Device) {
 unsafe extern fn changed(block: *PadHandler, gamepad: Id, _part: Id) {
     unsafe {
         let state: *mut State = (*block).context.cast()
-        let State(pads:, pad_devices:, events:, ..) = &mut *state
+        let State(inbox:, pad_devices:, ..) = &mut *state
         if pad_devices is Some(devices) {
-            devices.read(gamepad, pads, events)
+            devices.read(gamepad, &mut inbox.pads, &mut inbox.events)
         }
     }
 }

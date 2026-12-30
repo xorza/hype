@@ -4,7 +4,6 @@
 
 use core.alloc.Heap
 use core.box.Box
-use core.deque.Deque
 use core.iter.Iterator
 use core.mem.replace
 use core.ops.Destroy
@@ -18,10 +17,9 @@ use desktop_error.DesktopError
 use event.Event
 use feature.Feature
 use file_dialog.{ASKED, FileDialog}
+use inbox.{FOREIGN, Inbox}
 use monitor.{Monitor, MonitorId}
-use mouse.Mouse
 use news.News
-use pads.Pads
 use placed.place
 use platform.surface.{Pixels, Surface}
 use platform.windows.{kernel32, user32}
@@ -47,10 +45,9 @@ use win32.file_chooser.FileChooser
 use win32.frame.{Before, Frame, outer_size, scale_of}
 use win32.keyboard.Keyboard
 use win32.pad_devices.PadDevices
-use win32.session_state.{FOREIGN, Listener, State}
+use win32.session_state.{Listener, State}
 use win32.shared_window.SharedWindow
 use win32.text_input.{Composition, KeptArea}
-use win32.touch.Touch
 use win32.view.{CLASS, move_to, new_window, set_state, take_message}
 use window.{WindowId, WindowOptions, WindowState}
 use windows.Windows
@@ -95,15 +92,12 @@ fn new_session(heap: Heap) -> Result<Win32Windows, DesktopError> {
                 own:,
                 clock: clock.move(),
                 windows: Vec.new(heap),
-                events: Deque.new(heap),
+                inbox: Inbox.new(heap),
                 waker: Waker.new(
                     heap,
                     Alarm(number: message_alarm.open(heap, own, message_alarm.WM_ALARM)),
                 ),
                 keyboard: Keyboard.new(heap),
-                mouse: Mouse.new(),
-                touch: Touch.new(heap),
-                pads: Pads.new(heap),
                 pad_devices: None,
                 composition: Composition.new(heap),
                 clipboard: Clipboard.new(heap),
@@ -129,7 +123,7 @@ fn refused() -> DesktopError {
 /// Waits for a message or for the time of the next picture, but not where there is something to tell, and takes what came.
 unsafe fn wait(state: *mut State) -> Result<(), DesktopError> {
     unsafe {
-        let ms = if (*state).has_event() { 0 } else { kernel32.INFINITE }
+        let ms = if (*state).inbox.has_event() { 0 } else { kernel32.INFINITE }
         let timer = (*state).clock.timer
         let woken = MsgWaitForMultipleObjectsEx(
             1,
@@ -251,7 +245,7 @@ impl Windows for Win32Windows {
             (*state).window_next += 1
             let dpi = GetDpiForWindow(handle)
             let window = Frame(
-                news: News.new(id, scale_of(dpi)),
+                id:,
                 handle:,
                 shared: SharedWindow.new(heap, handle),
                 dpi:,
@@ -262,6 +256,7 @@ impl Windows for Win32Windows {
                 state: WindowState(),
                 before: None,
             )
+            (*state).inbox.open(News.new(id, scale_of(dpi)))
             (*state).windows.push(window.move())
             theme.set_dark(handle, theme.is_dark(heap))
             // Nobody types in it yet.
@@ -274,11 +269,10 @@ impl Windows for Win32Windows {
             mut content = RECT()
             GetClientRect(handle, &mut content).drop()
             let pixels = Pixels(width: u32.from(content.right), height: u32.from(content.bottom))
-            let window = (*state).window_mut(id)
-            window.news.open(pixels, scale_of(window.dpi))
+            (*state).inbox.news_mut(id).open(pixels, scale_of((*state).window(id).dpi))
             if options.takes_files {
-                match DropTarget.new(heap, handle, id, &mut (*state).events) {
-                    Ok(drops) => window.drops = Some(drops),
+                match DropTarget.new(heap, handle, id, &mut (*state).inbox.events) {
+                    Ok(drops) => (*state).window_mut(id).drops = Some(drops),
                     Err(code) => {
                         self.close(id)
                         fail DesktopError.Refused(code)
@@ -295,27 +289,25 @@ impl Windows for Win32Windows {
             (*state).forget_chooser(window)
             // Windows says by it that the keys go elsewhere, which is taken as of any window.
             ShowWindow((*state).window(window).handle, user32.SW_HIDE).drop()
-            let at = (*state).windows.iter().position(|it| it.news.id == window) else {
+            let at = (*state).windows.iter().position(|it| it.id == window) else {
                 panic("${FOREIGN}")
             }
             let Frame(handle:, shared:, drops:, ..) = (*state).windows.remove(at)
             if drops is Some(drops) {
                 DropTarget.end(drops)
             }
-            (*state).mouse.forget(window)
-            (*state).touch.forget(window)
-            (*state).pads.forget(window)
+            (*state).inbox.close(window)
             set_state(handle, None)
             SharedWindow.release(shared)
         }
     }
 
     fn size(self: &Self, window: WindowId) -> Pixels {
-        unsafe { (*self.state).window(window).news.pixels }
+        unsafe { (*self.state).inbox.news(window).pixels }
     }
 
     fn scale(self: &Self, window: WindowId) -> f64 {
-        unsafe { (*self.state).window(window).news.scale }
+        unsafe { (*self.state).inbox.news(window).scale }
     }
 
     fn set_title(self: &mut Self, window: WindowId, title: &Str) {
@@ -328,7 +320,7 @@ impl Windows for Win32Windows {
     fn set_cursor(self: &mut Self, window: WindowId, cursor: Cursor) {
         unsafe {
             (*self.state).window_mut(window).cursor = cursor
-            if (*self.state).mouse.is_over(window) {
+            if (*self.state).inbox.mouse.is_over(window) {
                 cursors.show(cursor)
             }
         }
@@ -336,7 +328,7 @@ impl Windows for Win32Windows {
 
     fn warp_pointer(self: &mut Self, window: WindowId, to: Place) {
         unsafe {
-            if (*self.state).mouse.is_over(window) {
+            if (*self.state).inbox.mouse.is_over(window) {
                 let frame = (*self.state).window(window)
                 mut at = frame.point(to)
                 ClientToScreen(frame.handle, &mut at).drop()
@@ -362,7 +354,7 @@ impl Windows for Win32Windows {
             if &mut frame.before is Some(before) {
                 before.placement.showCmd = how
                 frame.state.is_maximized = is_maximized
-                frame.news.pace.demand()
+                (*self.state).inbox.news_mut(window).pace.demand()
                 return
             }
             if frame.state.is_maximized != is_maximized {
@@ -389,7 +381,7 @@ impl Windows for Win32Windows {
                 frame.before = Some(Before(style:, placement:))
             }
             frame.state.is_fullscreen = true
-            frame.news.pace.demand()
+            (*self.state).inbox.news_mut(window).pace.demand()
             let bare = style & !isize.from(user32.WS_OVERLAPPEDWINDOW) | isize.from(user32.WS_POPUP)
             SetWindowLongPtrW(handle, user32.GWL_STYLE, bare).drop()
             move_to(handle, info.rcMonitor, user32.SWP_FRAMECHANGED)
@@ -402,7 +394,7 @@ impl Windows for Win32Windows {
             let before = replace(&mut frame.before, None) else { return }
             let handle = frame.handle
             frame.state = WindowState(is_maximized: frame.state.is_maximized)
-            frame.news.pace.demand()
+            (*self.state).inbox.news_mut(window).pace.demand()
             SetWindowLongPtrW(handle, user32.GWL_STYLE, before.style).drop()
             SetWindowPlacement(handle, &before.placement).drop()
             let flags = user32.SWP_NOMOVE |
@@ -423,7 +415,7 @@ impl Windows for Win32Windows {
     fn set_text_area(self: &mut Self, window: WindowId, area: Option<&TextArea>) {
         unsafe {
             let frame = (*self.state).window_mut(window)
-            let kept = area.map(|area| KeptArea.new(area, frame.news.scale))
+            let kept = area.map(|area| KeptArea.new(area, scale_of(frame.dpi)))
             // Many programs say it with each picture.
             if frame.text_area == kept {
                 return
@@ -453,13 +445,13 @@ impl Windows for Win32Windows {
                 PostMessageW((*state).own, message_alarm.WM_FILES, 0, 0).drop()
             } else {
                 let paths = Vec.new((*state).heap)
-                (*state).events.push_back(Event.FilesChosen(window:, paths: paths.move()))
+                (*state).inbox.events.push_back(Event.FilesChosen(window:, paths: paths.move()))
             }
         }
     }
 
     fn ask_redraw(self: &mut Self, window: WindowId) {
-        unsafe { (*self.state).window_mut(window).news.pace.ask() }
+        unsafe { (*self.state).inbox.news_mut(window).pace.ask() }
     }
 
     fn surface(self: &mut Self, window: WindowId) -> Surface {

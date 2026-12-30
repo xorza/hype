@@ -8,21 +8,19 @@ use core.target
 use core.target.Os
 use cursor.Cursor
 use geometry.Points
-use news.News
-use platform.surface.Pixels
 use platform.windows.user32
 use platform.windows.user32.{AdjustWindowRectExForDpi, POINT, RECT, WINDOWPLACEMENT}
 use pointer.Place
 use win32.drop_target.DropTarget
 use win32.shared_window.SharedWindow
 use win32.text_input.KeptArea
-use window.WindowState
+use window.{WindowId, WindowState}
 
 /// The dots of an inch where a point is a pixel.
 comptime DPI_OF_ONE = 96.0_f64
 
 pub struct Frame {
-    pub news: News,
+    pub id: WindowId,
     pub handle: isize,
     pub shared: *mut SharedWindow,
     pub dpi: u32,
@@ -45,21 +43,13 @@ pub struct Before { pub style: isize, pub placement: WINDOWPLACEMENT }
 impl Frame {
     /// The place of a pixel, by its number to the right and down.
     pub fn place(self: &Self, at: POINT) -> Place {
-        let scale = self.news.scale
+        let scale = scale_of(self.dpi)
         Place(x: f64.from(at.x) / scale, y: f64.from(at.y) / scale)
     }
 
     pub fn point(self: &Self, place: Place) -> POINT {
-        let scale = self.news.scale
+        let scale = scale_of(self.dpi)
         POINT(x: i32.from((place.x * scale).floor()), y: i32.from((place.y * scale).floor()))
-    }
-
-    /// Another size was given to it, or another way that it is shown.
-    pub fn resize(self: &mut Self, pixels: Pixels, is_maximized: bool) {
-        self.news.resize(pixels)
-        if !self.state.is_fullscreen {
-            self.state.is_maximized = is_maximized
-        }
     }
 }
 

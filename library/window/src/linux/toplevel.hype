@@ -11,7 +11,6 @@ use core.target
 use core.target.Os
 use core.vec.Vec
 use cursor.Cursor
-use event.Event
 use linux.bar_look.{Abilities, BAR_HEIGHT}
 use linux.globals.Globals
 use linux.listener.Listener
@@ -19,16 +18,16 @@ use linux.shape.{Extent, Shape}
 use linux.shared_surface.{SharedDisplay, SharedSurface}
 use linux.text_input.KeptArea
 use linux.title_bar.{BAR_WIDTH_MIN, BarKit, Press, TitleBar, Zone}
-use pace.Pace
+use news.News
 use platform.linux.wayland_protocol
 use platform.linux.wayland_protocol.{
-    Object, WlBuffer, WlCallback, WlOutput, WlSurface, WpFractionalScaleV1, WpViewport,
+    Object, WlBuffer, WlCallback, WlDisplay, WlOutput, WlSurface, WpFractionalScaleV1, WpViewport,
     XDG_TOPLEVEL_STATE_ACTIVATED, XDG_TOPLEVEL_STATE_FULLSCREEN, XDG_TOPLEVEL_STATE_MAXIMIZED,
     XDG_TOPLEVEL_STATE_RESIZING, XDG_TOPLEVEL_STATE_SUSPENDED,
     XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE, XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE, XdgSurface,
     XdgToplevel, ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE, ZxdgToplevelDecorationV1,
 }
-use platform.surface.{Pixels, Surface}
+use platform.surface.Surface
 use pointer.Place
 use window.{WindowId, WindowOptions, WindowState}
 
@@ -57,11 +56,7 @@ pub struct Toplevel {
     least: Extent,
     /// Without it a point is a whole number of pixels.
     fractional: Option<Fractional>,
-    shape: Shape,
-    pace: Pace,
-    /// The size and the scale the program knows of.
-    told: (pixels: Pixels, scale: f64),
-    is_close_asked: bool,
+    pub shape: Shape,
     /// Whether its size is nobody's but its own, by the last that the compositor asked for.
     is_free: bool,
     /// By the last that the compositor asked for.
@@ -75,6 +70,8 @@ pub struct Toplevel {
     pub is_configured: bool,
     /// The compositor says by it that it wants the next picture.
     frame: Option<WlCallback>,
+    /// It says by this one that it has done all that was asked of it before.
+    turn: Option<WlCallback>,
 }
 
 @derive(Copy)
@@ -114,8 +111,6 @@ impl Toplevel {
                 },
                 _, _ => None,
             }
-            let shape = Shape.new(Extent.of(options.size))
-            let told = (pixels: shape.pixels(), scale: shape.scale())
             mut window = Toplevel(
                 id:,
                 heap:,
@@ -134,10 +129,7 @@ impl Toplevel {
                 can: Abilities(maximize: true, minimize: true),
                 least: Extent.of(options.size_min),
                 fractional:,
-                shape: shape.move(),
-                pace: Pace.new(),
-                told:,
-                is_close_asked: false,
+                shape: Shape.new(Extent.of(options.size)),
                 is_free: true,
                 state: WindowState(),
                 is_active: false,
@@ -145,6 +137,7 @@ impl Toplevel {
                 serial: None,
                 is_configured: false,
                 frame: None,
+                turn: None,
             )
             window.set_title(options.title)
             if !options.app.is_empty() {
@@ -164,6 +157,9 @@ impl Toplevel {
             if self.frame is Some(frame) {
                 frame.destroy()
             }
+            if self.turn is Some(turn) {
+                turn.destroy()
+            }
             if &self.bar is Some(bar) {
                 bar.end()
             }
@@ -178,14 +174,6 @@ impl Toplevel {
             self.xdg_surface.destroy()
             SharedSurface.release(self.shared)
         }
-    }
-
-    pub fn pixels(self: &Self) -> Pixels {
-        self.shape.pixels()
-    }
-
-    pub fn scale(self: &Self) -> f64 {
-        self.shape.scale()
     }
 
     pub unsafe fn surface(self: &Self) -> Surface {
@@ -230,14 +218,13 @@ impl Toplevel {
         unsafe { self.toplevel.set_minimized() }
     }
 
-    pub fn ask_redraw(self: &mut Self) {
-        self.pace.ask()
-    }
-
     /// Whether the event is of an object of this window.
     pub fn is_of(self: &Self, event: &wayland_protocol.Event) -> bool {
         match *event {
-            .WlCallback(object:, ..) => self.frame is Some(frame) && frame.is_same(object),
+            .WlCallback(object:, ..) => {
+                self.frame is Some(frame) && frame.is_same(object) ||
+                    self.turn is Some(turn) && turn.is_same(object)
+            },
             .WlSurface(object:, ..) => self.surface.is_same(object),
             .WpFractionalScaleV1(object:, ..) => {
                 self.fractional is Some(fractional) && fractional.scale.is_same(object)
@@ -251,18 +238,22 @@ impl Toplevel {
         }
     }
 
-    pub unsafe fn take(self: &mut Self, event: &wayland_protocol.Event) {
+    pub unsafe fn take(self: &mut Self, event: &wayland_protocol.Event, news: &mut News) {
         unsafe {
             match *event {
                 .WlCallback(object:, event: .Done(_)) => {
                     object.destroy()
-                    self.frame = None
-                    self.pace.show()
+                    if self.turn is Some(turn) && turn.is_same(object) {
+                        self.turn = None
+                    } else {
+                        self.frame = None
+                    }
+                    news.pace.show()
                 },
                 // The scale of a surface with no fraction. It is of the picture after this one.
                 .WlSurface(event: .PreferredBufferScale(factor), ..) => {
                     if self.fractional is None {
-                        self.set_scale(u32.from(factor) * 120)
+                        self.set_scale(u32.from(factor) * 120, news)
                     }
                 },
                 .WlSurface(event: .Enter(output), ..) => {
@@ -275,7 +266,9 @@ impl Toplevel {
                         self.leave_output(output)
                     }
                 },
-                .WpFractionalScaleV1(event: .PreferredScale(scale), ..) => self.set_scale(scale),
+                .WpFractionalScaleV1(event: .PreferredScale(scale), ..) => {
+                    self.set_scale(scale, news)
+                },
                 .XdgToplevel(event: .Configure(width:, height:, states:), ..) => {
                     self.shape.ask(width, height)
                     let states = (*states).numbers()
@@ -300,13 +293,13 @@ impl Toplevel {
                 .ZxdgToplevelDecorationV1(event: .Configure(mode), ..) => {
                     self.is_bar_ours = mode != ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE
                 },
-                .XdgToplevel(event: .Close, ..) => self.is_close_asked = true,
+                .XdgToplevel(event: .Close, ..) => news.is_close_asked = true,
                 .XdgSurface(event: .Configure(serial), ..) => {
                     self.settle_bar()
                     self.shape.settle(self.is_free, self.bar_height())
                     self.serial = Some(serial)
                     self.is_configured = true
-                    self.pace.demand()
+                    self.tell_shape(news)
                 },
                 _ => { },
             }
@@ -357,22 +350,22 @@ impl Toplevel {
     }
 
     /// The compositor reads `buffer` no longer. Whether it is of this window's title bar.
-    pub fn release(self: &mut Self, buffer: WlBuffer) -> bool {
+    pub fn release(self: &mut Self, buffer: WlBuffer, news: &mut News) -> bool {
         let bar = match &mut self.bar {
             Some(bar) => bar,
             None => return false,
         }
         let is_of_bar = bar.release(buffer)
         if is_of_bar && bar.is_due() {
-            self.pace.demand()
+            news.pace.demand()
         }
         is_of_bar
     }
 
     /// The pointer is at `over`, a place that the program does not draw, or None where it is there no longer.
-    pub fn hover(self: &mut Self, over: Option<(zone: Zone, place: Place)>) {
+    pub fn hover(self: &mut Self, over: Option<(zone: Zone, place: Place)>, news: &mut News) {
         if &mut self.bar is Some(bar) && bar.hover(over) {
-            self.pace.demand()
+            news.pace.demand()
         }
     }
 
@@ -385,53 +378,33 @@ impl Toplevel {
     }
 
     /// A button or a finger goes down or up at a place that the program does not draw.
-    pub unsafe fn press(self: &mut Self, press: Press) {
+    pub unsafe fn press(self: &mut Self, press: Press, news: &mut News) {
         let asked = match &mut self.bar {
             Some(bar) => unsafe { bar.press(press) },
             None => None,
         }
         match asked {
-            Some(.Close) => self.is_close_asked = true,
+            Some(.Close) => news.is_close_asked = true,
             Some(.Maximize) => self.set_maximized(!self.state.is_maximized),
             Some(.Minimize) => self.minimize(),
             None => { },
         }
     }
 
-    fn set_scale(self: &mut Self, scale_120ths: u32) {
+    fn set_scale(self: &mut Self, scale_120ths: u32, news: &mut News) {
         if self.shape.set_scale(scale_120ths) {
-            self.pace.demand()
+            self.tell_shape(news)
         }
     }
 
-    /// What the program is to be told next. At a `Redraw` the compositor was told of all that the next picture brings.
-    pub fn next_event(self: &mut Self) -> Option<Event> {
-        if self.is_close_asked {
-            self.is_close_asked = false
-            return Some(Event.CloseAsked(self.id))
-        }
-        let now = (pixels: self.shape.pixels(), scale: self.shape.scale())
-        if now.pixels != self.told.pixels || now.scale != self.told.scale {
-            self.told = now
-            return Some(Event.Resized(window: self.id, size: now.pixels, scale: now.scale))
-        }
-        if !self.pace.is_now() {
-            return None
-        }
-        self.pace.draw()
-        unsafe { self.prepare() }
-        Some(Event.Redraw(self.id))
+    /// The window has another shape, or the compositor waits for a picture of the one it has.
+    fn tell_shape(self: &Self, news: &mut News) {
+        news.scale = self.shape.scale()
+        news.resize(self.shape.pixels())
     }
 
-    pub fn has_event(self: &Self) -> bool {
-        self.is_close_asked ||
-            self.pace.is_now() ||
-            self.shape.pixels() != self.told.pixels ||
-            self.shape.scale() != self.told.scale
-    }
-
-    /// Asks what holds from the next `wl_surface.commit` on, which who presents does.
-    unsafe fn prepare(self: &mut Self) {
+    /// Tells the compositor all that the next picture brings, which holds from the next `wl_surface.commit` on. That is of who presents.
+    pub unsafe fn prepare(self: &mut Self) {
         unsafe {
             if self.serial is Some(serial) {
                 self.xdg_surface.ack_configure(serial)
@@ -456,11 +429,24 @@ impl Toplevel {
         }
     }
 
-    /// The program was told to draw. Where it presented nothing, what `prepare` asked goes out here.
-    pub unsafe fn end_draw(self: &mut Self) {
+    /// How many pictures the program presented.
+    pub fn pictures(self: &Self) -> u64 {
+        unsafe { (*self.shared).pictures }
+    }
+
+    /// The program was told to draw, before which it had presented `before`. Where it presented nothing, what `prepare` asked goes out here.
+    pub unsafe fn end_draw(self: &mut Self, before: u64, display: WlDisplay) {
+        if self.pictures() != before {
+            return
+        }
         unsafe {
-            if !self.pace.end_draw((*self.shared).pictures) {
-                self.surface.commit()
+            self.surface.commit()
+            // The compositor wants no next picture of a window that never had one. So that the program asks no faster than it is
+            // heard, this one draws again once the compositor has done what it was asked.
+            if before == 0 && self.turn is None {
+                let turn = display.sync()
+                self.listener.listen(turn)
+                self.turn = Some(turn)
             }
         }
     }

@@ -3,11 +3,10 @@
 @when(target.os == Os.Linux) module
 
 use core.alloc.Heap
-use core.deque.Deque
 use core.{mem, target}
 use core.target.Os
 use cursor.Cursor
-use event.Event
+use inbox.Inbox
 use linux.data_device.DataDevice
 use linux.globals.Globals
 use linux.keyboard.Keyboard
@@ -58,14 +57,14 @@ impl Seat {
         )
     }
 
-    pub unsafe fn end(self: Self, events: &mut Deque<Event>) {
+    pub unsafe fn end(self: Self, inbox: &mut Inbox) {
         mut seat = self.move()
         unsafe {
-            seat.end_keyboard(events)
-            seat.end_mouse(events)
-            seat.end_touch(events)
+            seat.end_keyboard(inbox)
+            seat.end_mouse(inbox)
+            seat.end_touch(inbox)
             if mem.replace(&mut seat.text_input, None) is Some(input) {
-                input.move().end(events)
+                input.move().end(&mut inbox.events)
             }
             if mem.replace(&mut seat.data, None) is Some(data) {
                 data.move().end()
@@ -74,21 +73,21 @@ impl Seat {
         }
     }
 
-    unsafe fn end_keyboard(self: &mut Self, events: &mut Deque<Event>) {
+    unsafe fn end_keyboard(self: &mut Self, inbox: &mut Inbox) {
         if mem.replace(&mut self.keyboard, None) is Some(keyboard) {
-            unsafe { keyboard.move().end(events) }
+            unsafe { keyboard.move().end(inbox) }
         }
     }
 
-    unsafe fn end_mouse(self: &mut Self, events: &mut Deque<Event>) {
+    unsafe fn end_mouse(self: &mut Self, inbox: &mut Inbox) {
         if mem.replace(&mut self.mouse, None) is Some(mouse) {
-            unsafe { mouse.move().end(events) }
+            unsafe { mouse.move().end(inbox) }
         }
     }
 
-    unsafe fn end_touch(self: &mut Self, events: &mut Deque<Event>) {
+    unsafe fn end_touch(self: &mut Self, inbox: &mut Inbox) {
         if mem.replace(&mut self.touch, None) is Some(touch) {
-            unsafe { touch.move().end(events) }
+            unsafe { touch.move().end(inbox) }
         }
     }
 
@@ -97,19 +96,19 @@ impl Seat {
         event: &wayland_protocol.Event,
         globals: &Globals,
         windows: &mut [Toplevel],
-        events: &mut Deque<Event>,
+        inbox: &mut Inbox,
     ) {
         unsafe {
             match event {
                 .WlSeat(event: .Capabilities(capabilities), ..) => {
-                    self.equip(*capabilities, globals, events)
+                    self.equip(*capabilities, globals, inbox)
                 },
                 .WlKeyboard(event:, ..) => {
                     if *event is .Key(serial:, ..) {
                         self.serial = serial
                     }
                     if &mut self.keyboard is Some(keyboard) {
-                        keyboard.take(event, windows, events)
+                        keyboard.take(event, windows, inbox)
                     }
                 },
                 .WlPointer(event:, ..) => {
@@ -117,23 +116,23 @@ impl Seat {
                         self.serial = serial
                     }
                     if &mut self.mouse is Some(mouse) {
-                        mouse.take(event, self.object, windows, events)
+                        mouse.take(event, self.object, windows, inbox)
                     }
                 },
                 .ZwpTextInputV3(event:, ..) => {
                     if &mut self.text_input is Some(input) {
-                        input.take(event, windows, events)
+                        input.take(event, windows, &mut inbox.events)
                     }
                 },
-                .WlDataDevice(..) => self.tell_data(event, windows, events),
-                .WlDataOffer(..) => self.tell_data(event, windows, events),
-                .WlDataSource(..) => self.tell_data(event, windows, events),
+                .WlDataDevice(..) => self.tell_data(event, windows, inbox),
+                .WlDataOffer(..) => self.tell_data(event, windows, inbox),
+                .WlDataSource(..) => self.tell_data(event, windows, inbox),
                 .WlTouch(event:, ..) => {
                     if *event is .Down(serial:, ..) {
                         self.serial = serial
                     }
                     if &mut self.touch is Some(touch) {
-                        touch.take(event, self.object, windows, events)
+                        touch.take(event, self.object, windows, inbox)
                     }
                 },
                 _ => { },
@@ -145,38 +144,33 @@ impl Seat {
         self: &mut Self,
         event: &wayland_protocol.Event,
         windows: &[Toplevel],
-        events: &mut Deque<Event>,
+        inbox: &mut Inbox,
     ) {
         if &mut self.data is Some(data) {
-            unsafe { data.take(event, windows, events) }
+            unsafe { data.take(event, windows, &mut inbox.events) }
         }
     }
 
     /// Takes what was plugged in and gives up what is gone. What the seat has besides is there from the first call on, as all
     /// globals are known by then.
-    unsafe fn equip(
-        self: &mut Self,
-        capabilities: u32,
-        globals: &Globals,
-        events: &mut Deque<Event>,
-    ) {
+    unsafe fn equip(self: &mut Self, capabilities: u32, globals: &Globals, inbox: &mut Inbox) {
         unsafe {
             if capabilities & WL_SEAT_CAPABILITY_KEYBOARD == 0 {
-                self.end_keyboard(events)
+                self.end_keyboard(inbox)
             } else if self.keyboard is None {
                 let object = self.object.get_keyboard()
                 self.listener.listen(object)
                 self.keyboard = Some(Keyboard.new(self.heap, object))
             }
             if capabilities & WL_SEAT_CAPABILITY_POINTER == 0 {
-                self.end_mouse(events)
+                self.end_mouse(inbox)
             } else if self.mouse is None {
                 let object = self.object.get_pointer()
                 self.listener.listen(object)
                 self.mouse = Some(Mouse.new(object, globals))
             }
             if capabilities & WL_SEAT_CAPABILITY_TOUCH == 0 {
-                self.end_touch(events)
+                self.end_touch(inbox)
             } else if self.touch is None {
                 let object = self.object.get_touch()
                 self.listener.listen(object)
@@ -194,10 +188,23 @@ impl Seat {
         }
     }
 
+    /// The window is closed.
+    pub fn forget(self: &mut Self, window: WindowId) {
+        if &mut self.mouse is Some(mouse) {
+            mouse.forget(window)
+        }
+        if &mut self.touch is Some(touch) {
+            touch.forget(window)
+        }
+        if &mut self.text_input is Some(input) {
+            input.forget(window)
+        }
+    }
+
     /// Tells again of a key that is held.
-    pub fn repeat(self: &mut Self, now_ns: u64, events: &mut Deque<Event>) {
+    pub fn repeat(self: &mut Self, now_ns: u64, inbox: &mut Inbox) {
         if &mut self.keyboard is Some(keyboard) {
-            keyboard.repeat(now_ns, events)
+            keyboard.repeat(now_ns, inbox)
         }
     }
 
@@ -216,9 +223,9 @@ impl Seat {
     }
 
     /// The text area of `window` is another.
-    pub unsafe fn set_text_area(self: &mut Self, window: &Toplevel, events: &mut Deque<Event>) {
+    pub unsafe fn set_text_area(self: &mut Self, window: &Toplevel, inbox: &mut Inbox) {
         if &mut self.text_input is Some(input) {
-            unsafe { input.set_area(window, events) }
+            unsafe { input.set_area(window, &mut inbox.events) }
         }
     }
 

@@ -2,13 +2,13 @@
 
 @when(target.os == Os.Linux) module
 
-use core.deque.Deque
 use core.iter.Iterator
 use core.marker.Copy
 use core.target
 use core.target.Os
 use cursor.Cursor
 use event.Event
+use inbox.Inbox
 use linux.globals.Globals
 use linux.title_bar.{Press, Zone}
 use linux.toplevel.{Toplevel, zone_of}
@@ -28,7 +28,7 @@ pub struct Mouse {
     scrolled: Scrolled,
 }
 
-/// Where the pointer is. By the serial the compositor knows that a request is of it.
+/// Where the pointer is, in what the program draws of a window or in its title bar. By the serial the compositor knows that a request is of it.
 @derive(Copy)
 struct Over { window: WindowId, zone: Zone, place: Place, serial: u32 }
 
@@ -45,9 +45,9 @@ impl Mouse {
         Mouse(object:, shapes:, over: None, scrolled: Scrolled())
     }
 
-    pub unsafe fn end(self: Self, events: &mut Deque<Event>) {
-        if self.over is Some(over) && over.zone == Zone.Content {
-            events.push_back(Event.PointerLeft(over.window))
+    pub unsafe fn end(self: Self, inbox: &mut Inbox) {
+        if self.over is Some(over) {
+            inbox.mouse.leave(over.window, &mut inbox.events)
         }
         unsafe {
             if self.shapes is Some(shapes) {
@@ -62,7 +62,7 @@ impl Mouse {
         event: &WlPointerEvent,
         seat: WlSeat,
         windows: &mut [Toplevel],
-        events: &mut Deque<Event>,
+        inbox: &mut Inbox,
     ) {
         match *event {
             .Enter(serial:, surface:, surface_x:, surface_y:) => {
@@ -73,28 +73,28 @@ impl Mouse {
                     if zone == Zone.Content {
                         unsafe { self.show(windows[at].cursor) }
                     }
-                    self.move_to(place, windows, events)
+                    self.move_to(place, windows, inbox)
                 }
             },
             .Leave(..) => {
                 if self.over is Some(over) {
                     if over.zone == Zone.Content {
-                        events.push_back(Event.PointerLeft(over.window))
+                        inbox.mouse.leave(over.window, &mut inbox.events)
                     } else if with_id(windows, over.window) is Some(window) {
-                        window.hover(None)
+                        window.hover(None, inbox.news_mut(over.window))
                     }
                 }
                 self.over = None
             },
             .Motion(surface_x:, surface_y:, ..) => {
-                self.move_to(Place(x: surface_x, y: surface_y), windows, events)
+                self.move_to(Place(x: surface_x, y: surface_y), windows, inbox)
             },
             .Button(serial:, time:, button:, state:) => {
                 if self.over is Some(over) {
                     let is_down = state == WL_POINTER_BUTTON_STATE_PRESSED
                     let button = button_of(button)
                     if over.zone == Zone.Content {
-                        events.push_back(Event.Pressed(window: over.window, button:, is_down:))
+                        inbox.mouse.press(over.window, button, is_down, &mut inbox.events)
                     } else if with_id(windows, over.window) is Some(window) {
                         let press = Press(
                             seat:,
@@ -105,7 +105,7 @@ impl Mouse {
                             zone: over.zone,
                             place: over.place,
                         )
-                        unsafe { window.press(press) }
+                        unsafe { window.press(press, inbox.news_mut(over.window)) }
                     }
                 }
             },
@@ -123,21 +123,28 @@ impl Mouse {
                 // Over a title bar it scrolls nothing.
                 let by = self.scrolled.take()
                 if self.over is Some(over) && over.zone == Zone.Content && by is Some(by) {
-                    events.push_back(Event.Scrolled(window: over.window, by:))
+                    inbox.events.push_back(Event.Scrolled(window: over.window, by:))
                 }
             },
             _ => { },
         }
     }
 
-    fn move_to(self: &mut Self, place: Place, windows: &mut [Toplevel], events: &mut Deque<Event>) {
+    fn move_to(self: &mut Self, place: Place, windows: &mut [Toplevel], inbox: &mut Inbox) {
         let Over(window: id, zone:, serial:, ..) = self.over else { return }
         self.over = Some(Over(window: id, zone:, place:, serial:))
         if zone == Zone.Content {
-            events.push_back(Event.PointerMoved(window: id, place:))
+            inbox.mouse.move_to(id, place, &mut inbox.events).drop()
         } else if with_id(windows, id) is Some(window) {
-            window.hover(Some((zone:, place:)))
+            window.hover(Some((zone:, place:)), inbox.news_mut(id))
             unsafe { self.show(window.cursor_at(zone, place)) }
+        }
+    }
+
+    /// The window is closed.
+    pub fn forget(self: &mut Self, window: WindowId) {
+        if self.over is Some(over) && over.window == window {
+            self.over = None
         }
     }
 

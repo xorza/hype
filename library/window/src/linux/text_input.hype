@@ -132,6 +132,16 @@ impl TextInput {
         }
     }
 
+    /// The window is closed.
+    pub fn forget(self: &mut Self, window: WindowId) {
+        if self.focus == Some(window) {
+            self.is_composing = false
+            self.focus = None
+            self.is_on = false
+            self.next = Next()
+        }
+    }
+
     fn leave(self: &mut Self, events: &mut Deque<Event>) {
         self.end_composing(events)
         self.focus = None

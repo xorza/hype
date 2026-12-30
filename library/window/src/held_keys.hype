@@ -1,0 +1,124 @@
+//! Which keys went down in the window that has them, and which of those the program was told of.
+
+use core.marker.Copy
+use core.panic.assert
+use keyboard.KeyState
+
+/// As many numbers as Linux has for keys. Windows has 512, by the scan code, and a Mac 128.
+comptime KEYS_MAX = 768_u32
+
+/// The system's numbers of the keys. One that was down as the window got the keys is in neither set before it is pressed anew.
+pub struct HeldKeys {
+    /// Those that went down in the window.
+    here: KeySet,
+    /// Those of `here` that the program was told of: it is not of one that a method of input took.
+    told: KeySet,
+}
+
+impl HeldKeys {
+    pub fn none() -> HeldKeys {
+        HeldKeys(here: KeySet.empty(), told: KeySet.empty())
+    }
+
+    /// As what the program is told of a key of which the system says `state`, or None where it is no news.
+    pub fn take(self: &mut Self, key: u32, state: KeyState) -> Option<KeyState> {
+        // It would never be told to go up.
+        if key >= KEYS_MAX {
+            return None
+        }
+        match state {
+            .Pressed => {
+                self.here.set(key, true)
+                self.told.set(key, true)
+                Some(KeyState.Pressed)
+            },
+            .Repeated => {
+                if !self.here.has(key) {
+                    return None
+                }
+                // One that a method of input is done with, as Backspace once there is nothing left to take back of what it had.
+                let was_told = self.told.has(key)
+                self.told.set(key, true)
+                Some(if was_told { KeyState.Repeated } else { KeyState.Pressed })
+            },
+            .Released => {
+                let was_told = self.told.has(key)
+                self.here.set(key, false)
+                self.told.set(key, false)
+                if was_told { Some(KeyState.Released) } else { None }
+            },
+        }
+    }
+
+    /// The key went down, and a method of input took it.
+    pub fn give_away(self: &mut Self, key: u32) {
+        if key < KEYS_MAX {
+            self.here.set(key, true)
+        }
+    }
+
+    pub fn is_here(self: &Self, key: u32) -> bool {
+        key < KEYS_MAX && self.here.has(key)
+    }
+
+    pub fn is_told(self: &Self, key: u32) -> bool {
+        key < KEYS_MAX && self.told.has(key)
+    }
+}
+
+/// A bit for each key.
+@derive(Copy)
+struct KeySet { words: Array<u64, 12> }
+
+impl KeySet {
+    fn empty() -> KeySet {
+        KeySet(words: Array.filled(0))
+    }
+
+    fn has(self: &Self, key: u32) -> bool {
+        self.words[usize.from(key / 64)] >> u64.from(key % 64) & 1 != 0
+    }
+
+    fn set(self: &mut Self, key: u32, is_in: bool) {
+        let word = &mut self.words[usize.from(key / 64)]
+        let bit = 1_u64 << u64.from(key % 64)
+        *word = if is_in { *word | bit } else { *word & !bit }
+    }
+}
+
+test "a key is news from when it is pressed until it is up" {
+    mut keys = HeldKeys.none()
+    // The last that there is, whose neighbors stay as they are.
+    for key in &[0_u32, 63, 64, 767] {
+        // Held from before.
+        assert(keys.take(*key, KeyState.Repeated) is None)
+        assert(keys.take(*key, KeyState.Released) is None)
+        assert(keys.take(*key, KeyState.Pressed) == Some(KeyState.Pressed))
+        assert(keys.is_told(*key))
+        assert(!keys.is_told(*key ^ 1))
+        assert(keys.take(*key, KeyState.Repeated) == Some(KeyState.Repeated))
+        // A system may keep it to itself that the key went up.
+        assert(keys.take(*key, KeyState.Pressed) == Some(KeyState.Pressed))
+        assert(keys.take(*key, KeyState.Released) == Some(KeyState.Released))
+        assert(keys.take(*key, KeyState.Released) is None)
+        assert(!keys.is_here(*key))
+    }
+    assert(keys.take(KEYS_MAX, KeyState.Pressed) is None)
+    assert(!keys.is_told(KEYS_MAX))
+}
+
+test "a key that a method of input took is pressed once that is done with it" {
+    mut keys = HeldKeys.none()
+    keys.give_away(14)
+    assert(keys.is_here(14))
+    assert(!keys.is_told(14))
+    assert(keys.take(14, KeyState.Repeated) == Some(KeyState.Pressed))
+    assert(keys.take(14, KeyState.Repeated) == Some(KeyState.Repeated))
+    assert(keys.take(14, KeyState.Released) == Some(KeyState.Released))
+    // One that goes up before that is none of the program's.
+    keys.give_away(14)
+    assert(keys.take(14, KeyState.Released) is None)
+    assert(keys.take(14, KeyState.Repeated) is None)
+    keys.give_away(KEYS_MAX)
+    assert(!keys.is_here(KEYS_MAX))
+}

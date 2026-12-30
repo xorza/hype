@@ -7,7 +7,9 @@ use core.mem.replace
 use core.panic.panic
 use core.target
 use core.target.Os
+use core.vec.Vec
 use event.Event
+use keyboard.KeyState
 use macos.cursors.cursor_of
 use macos.{drag, menu, menu_bar, pad_devices}
 use macos.drag.Over
@@ -175,7 +177,7 @@ unsafe fn frame_of(state: *mut State, view: Id) -> Option<&mut Frame> {
 
 unsafe fn id_of(state: *mut State, view: Id) -> Option<WindowId> {
     let frame = unsafe { frame_of(state, view) }?
-    Some(frame.news.id)
+    Some(frame.id)
 }
 
 extern fn yes(_view: Id, _name: Selector) -> bool {
@@ -202,7 +204,7 @@ extern fn update_layer(view: Id, _name: Selector) {
     unsafe {
         let state = state_of(view) else { return }
         State.measure(state, view)
-        if frame_of(state, view) is Some(frame) && frame.news.pace.is_demanded() {
+        if id_of(state, view) is Some(id) && (*state).inbox.news(id).pace.is_demanded() {
             State.tell(state)
         }
     }
@@ -226,13 +228,14 @@ extern fn tick(view: Id, _name: Selector, _link: Id) {
         let state = state_of(view) else { return }
         let frame = frame_of(state, view) else { return }
         // Nobody has drawn since the last time.
-        if !frame.news.pace.is_waiting() {
+        let pace = &mut (*state).inbox.news_mut(frame.id).pace
+        if !pace.is_waiting() {
             frame.is_linked = false
             let link = frame.link
             State.set_link(state, link, false)
             return
         }
-        frame.news.pace.show()
+        pace.show()
     }
 }
 
@@ -248,7 +251,7 @@ extern fn pointer_moved(view: Id, _name: Selector, event: Id) {
         let state = state_of(view) else { return }
         let id = id_of(state, view) else { return }
         let place = place_of(state, view, event)
-        (*state).mouse.move_to(id, place, &mut (*state).events).drop()
+        (*state).inbox.mouse.move_to(id, place, &mut (*state).inbox.events).drop()
     }
 }
 
@@ -257,8 +260,8 @@ extern fn pointer_left(view: Id, _name: Selector, _event: Id) {
         let state = state_of(view) else { return }
         let id = id_of(state, view) else { return }
         // The window hears of moves outside of it too, while a button is down.
-        if !(*state).mouse.has_buttons() {
-            (*state).mouse.leave(id, &mut (*state).events)
+        if !(*state).inbox.mouse.has_buttons() {
+            (*state).inbox.mouse.leave(id, &mut (*state).inbox.events)
         }
     }
 }
@@ -283,8 +286,8 @@ unsafe fn press(view: Id, event: Id, is_down: bool) {
             place.y >= 0.0 &&
             place.x < size.width &&
             place.y < size.height
-        let pointer = &mut (*state).mouse
-        let events = &mut (*state).events
+        let pointer = &mut (*state).inbox.mouse
+        let events = &mut (*state).inbox.events
         pointer.move_to(id, place, events).drop()
         pointer.press(id, button, is_down, events)
         if !is_inside && !pointer.has_buttons() {
@@ -326,7 +329,7 @@ extern fn scrolled(view: Id, _name: Selector, event: Id) {
         } else {
             Scroll.Notches(x:, y:)
         }
-        (*state).events.push_back(Event.Scrolled(window: id, by:))
+        (*state).inbox.events.push_back(Event.Scrolled(window: id, by:))
     }
 }
 
@@ -362,18 +365,26 @@ extern fn key_down(view: Id, _name: Selector, event: Id) {
     unsafe {
         let state = state_of(view) else { return }
         let frame = frame_of(state, view) else { return }
-        let id = frame.news.id
+        let id = frame.id
         let input = if frame.text_area is Some(_) { frame.input } else { Id() }
         let asked = (*state).methods.event.isARepeat
-        let KeyMessage(number:, flags:, ..) = message_of(state, event)
-        let is_repeat = (asked.call)(event, asked.name)
-        let message = KeyMessage(number:, flags:, is_repeat:)
-        let events = &mut (*state).events
+        let message = message_of(state, event)
+        let KeyMessage(number:, flags:) = message
+        let inbox = &mut (*state).inbox
+        let press = if (asked.call)(event, asked.name) {
+            // One that is held from before is nothing to a method of input either.
+            if !(inbox.keys() is Some(keys) && keys.is_here(number)) {
+                return
+            }
+            KeyState.Repeated
+        } else {
+            KeyState.Pressed
+        }
         // A shortcut is no method of input's.
         if input.number == 0 || flags & app_kit.NSEventModifierFlagCommand != 0 {
-            (*state).keyboard.press(message, id, events)
-            if (*state).keyboard.type_key(message) is Some(text) {
-                events.push_back(Event.Text(window: id, text: text.move()))
+            (*state).keyboard.tell(message, press, inbox)
+            if (*state).keyboard.type_key(message, press) is Some(text) {
+                inbox.events.push_back(Event.Text(window: id, text: text.move()))
             }
             return
         }
@@ -386,15 +397,18 @@ extern fn key_down(view: Id, _name: Selector, event: Id) {
             was_shown,
         )
         mut typed = typed.move()
-        let events = &mut (*state).events
+        let inbox = &mut (*state).inbox
+        if is_taken && inbox.keys() is Some(keys) {
+            keys.give_away(number)
+        }
         if !is_taken && !is_after {
-            (*state).keyboard.press(message, id, events)
+            (*state).keyboard.tell(message, press, inbox)
         }
         while typed.pop_front() is Some(event) {
-            events.push_back(event.move())
+            inbox.events.push_back(event.move())
         }
         if !is_taken && is_after {
-            (*state).keyboard.press(message, id, events)
+            (*state).keyboard.tell(message, press, inbox)
         }
     }
 }
@@ -402,16 +416,15 @@ extern fn key_down(view: Id, _name: Selector, event: Id) {
 extern fn key_up(view: Id, _name: Selector, event: Id) {
     unsafe {
         let state = state_of(view) else { return }
-        let id = id_of(state, view) else { return }
-        (*state).keyboard.release(message_of(state, event), id, &mut (*state).events)
+        let message = message_of(state, event)
+        (*state).keyboard.tell(message, KeyState.Released, &mut (*state).inbox)
     }
 }
 
 extern fn flags_changed(view: Id, _name: Selector, event: Id) {
     unsafe {
         let state = state_of(view) else { return }
-        let id = id_of(state, view) else { return }
-        (*state).keyboard.change(message_of(state, event), id, &mut (*state).events)
+        (*state).keyboard.change(message_of(state, event), &mut (*state).inbox)
     }
 }
 
@@ -452,8 +465,8 @@ extern fn insert_text(view: Id, _name: Selector, given: Id, range: NSRange) {
         let frame = frame_of(state, view) else { return }
         with_text(state, given, |text| {
             let area = frame.text_area.as_ref()
-            let events = unsafe { &mut (*state).events }
-            unsafe { &mut (*state).composition }.insert(text, range, area, frame.news.id, events)
+            let events = unsafe { &mut (*state).inbox.events }
+            unsafe { &mut (*state).composition }.insert(text, range, area, frame.id, events)
         })
     }
 }
@@ -462,10 +475,10 @@ extern fn set_marked_text(view: Id, _name: Selector, given: Id, selected: NSRang
     unsafe {
         let state = state_of(view) else { return }
         let frame = frame_of(state, view) else { return }
-        let id = frame.news.id
+        let id = frame.id
         with_text(state, given, |text| {
             let area = frame.text_area.as_ref()
-            let events = unsafe { &mut (*state).events }
+            let events = unsafe { &mut (*state).inbox.events }
             unsafe { &mut (*state).composition }.compose(text, selected, range, area, id, events)
         })
     }
@@ -475,7 +488,7 @@ extern fn unmark_text(view: Id, _name: Selector) {
     unsafe {
         let state = state_of(view) else { return }
         let id = id_of(state, view) else { return }
-        (*state).composition.end(id, &mut (*state).events)
+        (*state).composition.end(id, &mut (*state).inbox.events)
     }
 }
 
@@ -556,8 +569,8 @@ extern fn index_of_point(_view: Id, _name: Selector, _point: CGPoint) -> usize {
 
 extern fn should_close(view: Id, _name: Selector, _window: Id) -> bool {
     unsafe {
-        if state_of(view) is Some(state) && frame_of(state, view) is Some(frame) {
-            frame.news.is_close_asked = true
+        if state_of(view) is Some(state) && id_of(state, view) is Some(id) {
+            (*state).inbox.news_mut(id).is_close_asked = true
         }
     }
     false
@@ -575,11 +588,11 @@ extern fn keys_came(view: Id, _name: Selector, _note: Id) {
     unsafe {
         let state = state_of(view) else { return }
         let id = id_of(state, view) else { return }
-        (*state).events.push_back(Event.Focused(window: id, is_focused: true))
-        let State(pads:, pad_devices:, events:, ..) = &mut *state
-        if pad_devices is Some(devices) {
-            devices.renew(pads, events)
+        let pads = match &(*state).pad_devices {
+            Some(devices) => devices.current(),
+            None => Vec.new((*state).heap),
         }
+        (*state).inbox.focus(id, pads.as_slice())
     }
 }
 
@@ -587,9 +600,9 @@ extern fn keys_went(view: Id, _name: Selector, _note: Id) {
     unsafe {
         let state = state_of(view) else { return }
         let id = id_of(state, view) else { return }
-        (*state).composition.end(id, &mut (*state).events)
+        (*state).composition.end(id, &mut (*state).inbox.events)
         (*state).keyboard.leave()
-        (*state).events.push_back(Event.Focused(window: id, is_focused: false))
+        (*state).inbox.blur(id)
     }
 }
 
@@ -603,8 +616,8 @@ extern fn will_minimize(view: Id, _name: Selector, _note: Id) {
 
 extern fn minimized(view: Id, _name: Selector, _note: Id) {
     unsafe {
-        if state_of(view) is Some(state) && frame_of(state, view) is Some(frame) {
-            frame.news.is_minimized = true
+        if state_of(view) is Some(state) && id_of(state, view) is Some(id) {
+            (*state).inbox.news_mut(id).is_minimized = true
         }
     }
 }
@@ -613,7 +626,7 @@ extern fn minimize_again(view: Id, _name: Selector, _none: Id) {
     unsafe {
         let state = state_of(view) else { return }
         let frame = frame_of(state, view) else { return }
-        let id = frame.news.id
+        let id = frame.id
         if frame.wish.minimized is .Waiting(ask_count) {
             frame.wish.minimized = Minimizing.Asked(ask_count)
             State.grant(state, id)
@@ -623,8 +636,9 @@ extern fn minimize_again(view: Id, _name: Selector, _none: Id) {
 
 extern fn restored(view: Id, _name: Selector, _note: Id) {
     unsafe {
-        if state_of(view) is Some(state) && frame_of(state, view) is Some(frame) {
-            frame.news.resize(frame.news.pixels)
+        if state_of(view) is Some(state) && id_of(state, view) is Some(id) {
+            let news = (*state).inbox.news_mut(id)
+            news.resize(news.pixels)
         }
     }
 }
@@ -639,7 +653,7 @@ extern fn files_came(view: Id, _name: Selector, info: Id) -> usize {
         }
         let place = State.place_of(state, view, drag.location(&(*state).methods, info))
         (*state).dragged = Some(Over(window:, place:))
-        (*state).events.push_back(Event.FilesOver(window:, place:))
+        (*state).inbox.events.push_back(Event.FilesOver(window:, place:))
         NSDragOperationCopy
     }
 }
@@ -652,7 +666,7 @@ extern fn files_moved(view: Id, _name: Selector, info: Id) -> usize {
         let place = State.place_of(state, view, drag.location(&(*state).methods, info))
         if place != before {
             (*state).dragged = Some(Over(window:, place:))
-            (*state).events.push_back(Event.FilesOver(window:, place:))
+            (*state).inbox.events.push_back(Event.FilesOver(window:, place:))
         }
         NSDragOperationCopy
     }
@@ -662,7 +676,7 @@ extern fn files_left(view: Id, _name: Selector, _info: Id) {
     unsafe {
         let state = state_of(view) else { return }
         if replace(&mut (*state).dragged, None) is Some(over) {
-            (*state).events.push_back(Event.FilesLeft(over.window))
+            (*state).inbox.events.push_back(Event.FilesLeft(over.window))
         }
     }
 }
@@ -673,11 +687,11 @@ extern fn files_dropped(view: Id, _name: Selector, info: Id) -> bool {
         let Over(window:, ..) = replace(&mut (*state).dragged, None) else { return false }
         let paths = drag.paths((*state).heap, &(*state).methods, info)
         if paths.is_empty() {
-            (*state).events.push_back(Event.FilesLeft(window))
+            (*state).inbox.events.push_back(Event.FilesLeft(window))
             return false
         }
         let place = State.place_of(state, view, drag.location(&(*state).methods, info))
-        (*state).events.push_back(Event.FilesDropped(window:, place:, paths: paths.move()))
+        (*state).inbox.events.push_back(Event.FilesDropped(window:, place:, paths: paths.move()))
         true
     }
 }
@@ -712,14 +726,15 @@ unsafe fn end_move(view: Id, is_fullscreen: bool) {
     unsafe {
         let state = state_of(view) else { return }
         let frame = frame_of(state, view) else { return }
-        let id = frame.news.id
+        let id = frame.id
         frame.wish.is_moving = false
         // One that the system refused is not asked for again.
         if frame.state.is_fullscreen == is_fullscreen {
             frame.wish.is_fullscreen = is_fullscreen
         }
         frame.state.is_fullscreen = is_fullscreen
-        frame.news.resize(frame.news.pixels)
+        let news = (*state).inbox.news_mut(id)
+        news.resize(news.pixels)
         State.measure(state, view)
         State.grant(state, id)
     }
@@ -730,8 +745,8 @@ unsafe fn end_move(view: Id, is_fullscreen: bool) {
 extern fn should_end(delegate: Id, _name: Selector, _application: Id) -> usize {
     unsafe {
         if state_of(delegate) is Some(state) {
-            for at in 0..(*state).windows.len() {
-                (*state).windows[at].news.is_close_asked = true
+            for news in (*state).inbox.all_news() {
+                news.is_close_asked = true
             }
         }
     }
@@ -743,16 +758,16 @@ extern fn menu_chosen(delegate: Id, _name: Selector, item: Id) {
         let state = state_of(delegate) else { return }
         let tag = (*state).methods.menu.tag
         let id = u32.wrapping_from((tag.call)(item, tag.name))
-        (*state).events.push_back(Event.MenuChosen(id))
+        (*state).inbox.events.push_back(Event.MenuChosen(id))
     }
 }
 
 extern fn pad_came(delegate: Id, _name: Selector, note: Id) {
     unsafe {
         let state = state_of(delegate) else { return }
-        let State(methods:, pads:, pad_devices:, events:, ..) = &mut *state
+        let State(methods:, inbox:, pad_devices:, ..) = &mut *state
         if pad_devices is Some(devices) {
-            devices.come(methods, note, pads, events)
+            devices.come(methods, note, &mut inbox.pads, &mut inbox.events)
         }
     }
 }
@@ -760,9 +775,9 @@ extern fn pad_came(delegate: Id, _name: Selector, note: Id) {
 extern fn pad_went(delegate: Id, _name: Selector, note: Id) {
     unsafe {
         let state = state_of(delegate) else { return }
-        let State(pads:, pad_devices:, events:, ..) = &mut *state
+        let State(inbox:, pad_devices:, ..) = &mut *state
         if pad_devices is Some(devices) {
-            devices.go(note, pads, events)
+            devices.go(note, &mut inbox.pads, &mut inbox.events)
         }
     }
 }
@@ -770,7 +785,7 @@ extern fn pad_went(delegate: Id, _name: Selector, note: Id) {
 extern fn screens_changed(delegate: Id, _name: Selector, _note: Id) {
     unsafe {
         if state_of(delegate) is Some(state) {
-            (*state).events.push_back(Event.MonitorsChanged)
+            (*state).inbox.events.push_back(Event.MonitorsChanged)
         }
     }
 }

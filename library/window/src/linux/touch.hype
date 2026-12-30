@@ -3,34 +3,33 @@
 @when(target.os == Os.Linux) module
 
 use core.alloc.Heap
-use core.deque.Deque
 use core.iter.Iterator
 use core.marker.Copy
 use core.target
 use core.target.Os
 use core.vec.Vec
-use event.Event
+use inbox.Inbox
 use linux.title_bar.{Press, Zone}
 use linux.toplevel.{Toplevel, zone_of}
 use platform.linux.wayland_protocol.{WlSeat, WlTouch, WlTouchEvent}
-use pointer.{Button, Place, TouchPhase}
+use pointer.{Button, Place}
 use window.WindowId
 
-pub struct Touch { object: WlTouch, fingers: Vec<Finger> }
+/// The fingers in what a program draws are the inbox's.
+pub struct Touch { object: WlTouch, on_bars: Vec<Finger> }
 
-/// One that is down, by the compositor's number, with where it last was: only `down` says the window, and `up` says neither.
+/// One that is down on a title bar, by the compositor's number, with where it last was: only `down` says the window, and `up` says neither.
 @derive(Copy)
 struct Finger { number: i32, window: WindowId, zone: Zone, place: Place }
 
 impl Touch {
     pub fn new(heap: Heap, object: WlTouch) -> Touch {
-        Touch(object:, fingers: Vec.new(heap))
+        Touch(object:, on_bars: Vec.new(heap))
     }
 
-    pub unsafe fn end(self: Self, events: &mut Deque<Event>) {
-        mut touch = self.move()
-        touch.cancel(events)
-        unsafe { touch.object.release() }
+    pub unsafe fn end(self: Self, inbox: &mut Inbox) {
+        inbox.fingers.cancel_all(&mut inbox.events)
+        unsafe { self.object.release() }
     }
 
     pub unsafe fn take(
@@ -38,59 +37,59 @@ impl Touch {
         event: &WlTouchEvent,
         seat: WlSeat,
         windows: &mut [Toplevel],
-        events: &mut Deque<Event>,
+        inbox: &mut Inbox,
     ) {
         match *event {
             .Down(serial:, time:, surface:, id:, x:, y:) => {
                 if zone_of(windows, surface) is Some((at:, zone:)) {
                     let place = Place(x:, y:)
-                    let finger = Finger(number: id, window: windows[at].id, zone:, place:)
-                    self.fingers.push(finger)
+                    let window = windows[at].id
                     if zone == Zone.Content {
-                        events.push_back(finger.event(TouchPhase.Down))
-                    } else {
-                        unsafe { windows[at].press(finger.press(seat, serial, time, true)) }
+                        inbox.fingers.put_down(id, window, place, &mut inbox.events)
+                        return
                     }
+                    let finger = Finger(number: id, window:, zone:, place:)
+                    self.on_bars.push(finger)
+                    let press = finger.press(seat, serial, time, true)
+                    unsafe { windows[at].press(press, inbox.news_mut(window)) }
                 }
             },
             .Motion(id:, x:, y:, ..) => {
-                if self.fingers.iter_mut().find(|it| it.number == id) is Some(finger) {
-                    finger.place = Place(x:, y:)
-                    if finger.zone == Zone.Content {
-                        events.push_back(finger.event(TouchPhase.Moved))
-                    }
+                let place = Place(x:, y:)
+                match self.on_bars.iter_mut().find(|it| it.number == id) {
+                    Some(finger) => finger.place = place,
+                    None => inbox.fingers.move_to(id, place, &mut inbox.events),
                 }
             },
             .Up(serial:, time:, id:) => {
-                let at = self.fingers.iter().position(|it| it.number == id) else { return }
-                let finger = self.fingers.remove(at)
-                if finger.zone == Zone.Content {
-                    events.push_back(finger.event(TouchPhase.Up))
-                } else if windows.iter_mut().find(|it| it.id == finger.window) is Some(window) {
-                    unsafe { window.press(finger.press(seat, serial, time, false)) }
+                let at = self.on_bars.iter().position(|it| it.number == id) else {
+                    inbox.fingers.lift(id, None, &mut inbox.events)
+                    return
+                }
+                let finger = self.on_bars.remove(at)
+                if windows.iter_mut().find(|it| it.id == finger.window) is Some(window) {
+                    let press = finger.press(seat, serial, time, false)
+                    unsafe { window.press(press, inbox.news_mut(finger.window)) }
                 }
             },
-            .Cancel => self.cancel(events),
+            .Cancel => {
+                self.on_bars.clear()
+                inbox.fingers.cancel_all(&mut inbox.events)
+            },
             _ => { },
         }
     }
 
-    fn cancel(self: &mut Self, events: &mut Deque<Event>) {
-        for finger in &self.fingers {
-            if finger.zone == Zone.Content {
-                events.push_back(finger.event(TouchPhase.Cancelled))
-            }
+    /// The window is closed, and the compositor says nothing more of a finger that is down in it.
+    pub fn forget(self: &mut Self, window: WindowId) {
+        while self.on_bars.iter().position(|it| it.window == window) is Some(at) {
+            self.on_bars.remove(at).drop()
         }
-        self.fingers.clear()
     }
 }
 
 impl Finger {
-    fn event(self: &Self, phase: TouchPhase) -> Event {
-        Event.Touched(window: self.window, finger: self.number, phase:, place: self.place)
-    }
-
-    /// What it does to a title bar, where it is as the left button is.
+    /// What it does to the title bar, where it is as the left button is.
     fn press(self: &Self, seat: WlSeat, serial: u32, time_ms: u32, is_down: bool) -> Press {
         Press(
             seat:,

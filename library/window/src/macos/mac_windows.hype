@@ -4,7 +4,6 @@
 
 use core.alloc.Heap
 use core.box.Box
-use core.deque.Deque
 use core.iter.Iterator
 use core.mem.replace
 use core.ops.Destroy
@@ -17,17 +16,16 @@ use desktop_error.DesktopError
 use event.Event
 use feature.Feature
 use file_dialog.{ASKED, FileDialog}
+use inbox.{FOREIGN, Inbox}
 use macos.{clipboard, cursors, drag, file_panel, loop_alarm, menu, monitors, view}
 use macos.frame.{Frame, Minimizing, Wish}
 use macos.keyboard.Keyboard
 use macos.pad_devices.PadDevices
-use macos.session_state.{FOREIGN, Listener, State}
+use macos.session_state.{Listener, State}
 use macos.shared_window.SharedWindow
 use macos.text_input.{Composition, KeptArea}
 use monitor.{Monitor, MonitorId}
-use mouse.Mouse
 use news.News
-use pads.Pads
 use placed.{end_placed, room}
 use platform.macos.{app_kit, core_foundation}
 use platform.macos.app_kit.{AppKitMethods, NSDefaultRunLoopMode, NSRunLoopCommonModes}
@@ -89,12 +87,10 @@ unsafe fn new_session(heap: Heap) -> MacWindows {
                 observer: Id(),
                 waker: Waker.new(heap, Alarm(number: loop_alarm.open(info, woken))),
                 windows: Vec.new(heap),
-                events: Deque.new(heap),
+                inbox: Inbox.new(heap),
                 keyboard: Keyboard.new(heap),
-                mouse: Mouse.new(),
                 dragged: None,
                 composition: Composition.new(heap),
-                pads: Pads.new(heap),
                 pad_devices: None,
                 hidden: cursors.new_hidden(&methods),
                 // So no window of an earlier session has the number of one of this.
@@ -143,7 +139,7 @@ unsafe fn start_application(heap: Heap, methods: &AppKitMethods, application: Id
 /// Another thread raised the alarm.
 extern fn woken(info: *mut u8) {
     let state: *mut State = info.cast()
-    unsafe { (*state).events.push_back(Event.Woken) }
+    unsafe { (*state).inbox.events.push_back(Event.Woken) }
 }
 
 /// The thread is about to wait for the person, in this loop or in one of AppKit's.
@@ -182,7 +178,7 @@ unsafe fn wait(state: *mut State) {
     unsafe {
         let ask = &(*state).methods.application
         let application = (*state).application
-        let until = if (*state).has_event() {
+        let until = if (*state).inbox.has_event() {
             // Which is no wait at all.
             Id()
         } else {
@@ -265,7 +261,7 @@ impl MacWindows {
             let init = methods.view.initWithClient_
             let input = (alloc.call)(class("NSTextInputContext\0"), alloc.name)
             let frame = Frame(
-                news: News.new(id, scale),
+                id:,
                 window:,
                 view:,
                 layer:,
@@ -279,14 +275,15 @@ impl MacWindows {
                 state: WindowState(),
                 wish: Wish(),
             )
+            (*state).inbox.open(News.new(id, scale))
             (*state).windows.push(frame.move())
             (of.setDelegate_.call)(window, of.setDelegate_.name, view)
             if options.takes_files {
                 drag.take_files(&methods, view)
             }
             State.measure(state, view)
-            let frame = (*state).window_mut(id)
-            frame.news.open(frame.news.pixels, scale)
+            let news = (*state).inbox.news_mut(id)
+            news.open(news.pixels, scale)
             id
         }
     }
@@ -394,7 +391,7 @@ impl Windows for MacWindows {
         let state = self.state
         in_pool(|| unsafe {
             let text = clipboard.text((*state).heap, &(*state).methods)
-            (*state).events.push_back(Event.ClipboardRead(text.move()))
+            (*state).inbox.events.push_back(Event.ClipboardRead(text.move()))
         })
     }
 
@@ -404,9 +401,9 @@ impl Windows for MacWindows {
             if (*state).pad_devices is None {
                 let devices = PadDevices.new((*state).heap, state, (*state).delegate)
                 (*state).pad_devices = Some(devices.move())
-                let State(methods:, pads:, pad_devices:, events:, ..) = &mut *state
+                let State(methods:, inbox:, pad_devices:, ..) = &mut *state
                 if pad_devices is Some(devices) {
-                    devices.find_all(methods, pads, events)
+                    devices.find_all(methods, &mut inbox.pads, &mut inbox.events)
                 }
             }
         })
@@ -421,16 +418,16 @@ impl Windows for MacWindows {
     fn close(self: &mut Self, window: WindowId) {
         let state = self.state
         in_pool(|| unsafe {
-            let at = (*state).windows.iter().position(|it| it.news.id == window) else {
+            let at = (*state).windows.iter().position(|it| it.id == window) else {
                 panic("${FOREIGN}")
             }
             let frame = (*state).windows.remove(at)
             let Frame(window: handle, view:, link:, input:, panel:, shared:, ..) = frame.move()
-            (*state).mouse.forget(window)
-            (*state).pads.forget(window)
-            // The keys were its own, or go to another that says so.
-            (*state).composition.end(window, &mut (*state).events)
-            (*state).keyboard.leave()
+            if (*state).inbox.has_keys(window) {
+                (*state).composition.end(window, &mut (*state).inbox.events)
+                (*state).keyboard.leave()
+            }
+            (*state).inbox.close(window)
             set_owner(view, None)
             let methods = (*state).methods
             (methods.view.invalidate.call)(link, methods.view.invalidate.name)
@@ -447,11 +444,11 @@ impl Windows for MacWindows {
     }
 
     fn size(self: &Self, window: WindowId) -> Pixels {
-        unsafe { (*self.state).window(window).news.pixels }
+        unsafe { (*self.state).inbox.news(window).pixels }
     }
 
     fn scale(self: &Self, window: WindowId) -> f64 {
-        unsafe { (*self.state).window(window).news.scale }
+        unsafe { (*self.state).inbox.news(window).scale }
     }
 
     fn set_title(self: &mut Self, window: WindowId, title: &Str) {
@@ -478,7 +475,7 @@ impl Windows for MacWindows {
     fn warp_pointer(self: &mut Self, window: WindowId, to: Place) {
         let state = self.state
         in_pool(|| unsafe {
-            if !(*state).mouse.is_over(window) {
+            if !(*state).inbox.mouse.is_over(window) {
                 return
             }
             let methods = &(*state).methods
@@ -500,7 +497,7 @@ impl Windows for MacWindows {
             // Else the pointer stands still for a quarter of a second.
             CGAssociateMouseAndMouseCursorPosition(1).drop()
             // The system says nothing of it.
-            (*state).mouse.move_to(window, to, &mut (*state).events).drop()
+            (*state).inbox.mouse.move_to(window, to, &mut (*state).inbox.events).drop()
         })
     }
 
@@ -569,7 +566,7 @@ impl Windows for MacWindows {
                 (renew.call)(input, renew.name)
             } else if (*state).composition.is_shown() {
                 (of.discardMarkedText.call)(input, of.discardMarkedText.name)
-                (*state).composition.end(window, &mut (*state).events)
+                (*state).composition.end(window, &mut (*state).inbox.events)
             }
         })
     }
@@ -590,7 +587,7 @@ impl Windows for MacWindows {
     }
 
     fn ask_redraw(self: &mut Self, window: WindowId) {
-        unsafe { (*self.state).window_mut(window).news.pace.ask() }
+        unsafe { (*self.state).inbox.news_mut(window).pace.ask() }
     }
 
     fn surface(self: &mut Self, window: WindowId) -> Surface {

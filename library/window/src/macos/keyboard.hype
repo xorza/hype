@@ -3,33 +3,28 @@
 @when(target.os == Os.Macos) module
 
 use core.alloc.Heap
-use core.deque.Deque
 use core.marker.Copy
 use core.panic.assert
 use core.string.String
 use core.target
 use core.target.Os
 use event.Event
+use inbox.{Inbox, ToldKey}
 use keyboard.{Key, KeyPress, KeyState, Modifiers}
 use macos.keys.{CAPS_LOCK, GRAVE, SECTION, code_of}
 use macos.layout.{Layout, Level}
 use platform.macos.app_kit
 use platform.macos.carbon.{KBGetLayoutType, LMGetKbdType, kKeyboardISO}
-use window.WindowId
 
 /// The key with a globe on it, or `fn`.
 comptime GLOBE = 0x3f_u32
-/// As many as a Mac has numbers of keys.
-comptime KEYS_MAX = 128_u32
 
 /// What an `NSEvent` says of a key.
 @derive(Copy)
-pub struct KeyMessage { pub number: u32, pub flags: usize, pub is_repeat: bool = false }
+pub struct KeyMessage { pub number: u32, pub flags: usize }
 
 pub struct Keyboard {
     heap: Heap,
-    /// The keys whose going down was told, a bit for each.
-    down: Array<u64, 2>,
     /// What was held before what the system says next.
     flags: usize,
     /// The accent that was typed and that no character has yet, as the system keeps it.
@@ -38,48 +33,17 @@ pub struct Keyboard {
 
 impl Keyboard {
     pub fn new(heap: Heap) -> Keyboard {
-        Keyboard(heap:, down: Array.filled(0), flags: 0, dead: 0)
+        Keyboard(heap:, flags: 0, dead: 0)
     }
 
     /// The keys go to no window any more.
     pub fn leave(self: &mut Self) {
-        self.down = Array.filled(0)
         self.flags = 0
         self.dead = 0
     }
 
-    /// Tells that the key went down or repeats.
-    pub unsafe fn press(
-        self: &mut Self,
-        message: KeyMessage,
-        window: WindowId,
-        events: &mut Deque<Event>,
-    ) {
-        let state = if message.is_repeat { KeyState.Repeated } else { KeyState.Pressed }
-        self.set_down(message.number, true)
-        unsafe { self.tell(message, state, window, events) }
-    }
-
-    /// Tells that it went up, if it was told that it went down.
-    pub unsafe fn release(
-        self: &mut Self,
-        message: KeyMessage,
-        window: WindowId,
-        events: &mut Deque<Event>,
-    ) {
-        if self.is_down(message.number) {
-            self.set_down(message.number, false)
-            unsafe { self.tell(message, KeyState.Released, window, events) }
-        }
-    }
-
     /// Tells of a key that changes what others do, of which the system says only what is held now.
-    pub unsafe fn change(
-        self: &mut Self,
-        message: KeyMessage,
-        window: WindowId,
-        events: &mut Deque<Event>,
-    ) {
+    pub unsafe fn change(self: &mut Self, message: KeyMessage, inbox: &mut Inbox) {
         let number = message.number
         // It counts itself as it goes up, and not as it goes down.
         let before = KeyMessage(number:, flags: self.flags)
@@ -87,21 +51,26 @@ impl Keyboard {
         unsafe {
             // It says when the lock goes on or off, and not how long the key is held.
             if number == CAPS_LOCK {
-                self.press(before, window, events)
-                self.release(before, window, events)
+                self.tell(before, KeyState.Pressed, inbox)
+                self.tell(before, KeyState.Released, inbox)
                 return
             }
             let is_held = is_held(number, message.flags) else { return }
-            if is_held && !self.is_down(number) {
-                self.press(before, window, events)
-            } else if !is_held {
-                self.release(before, window, events)
+            let was_told = inbox.keys() is Some(keys) && keys.is_told(number)
+            if !is_held {
+                self.tell(before, KeyState.Released, inbox)
+            } else if !was_told {
+                self.tell(before, KeyState.Pressed, inbox)
             }
         }
     }
 
     /// What the key types by the layout alone, with the accent before it.
-    pub unsafe fn type_key(self: &mut Self, message: KeyMessage) -> Option<String> {
+    pub unsafe fn type_key(
+        self: &mut Self,
+        message: KeyMessage,
+        state: KeyState,
+    ) -> Option<String> {
         let modifiers = modifiers_of(message.flags)
         // A shortcut types nothing.
         if modifiers.control || modifiers.logo {
@@ -109,7 +78,7 @@ impl Keyboard {
         }
         let layout = unsafe { Layout.current() }
         let level = level_of(message.flags)
-        if message.is_repeat && layout.key(message.number, &level) == Key.Dead {
+        if state == KeyState.Repeated && layout.key(message.number, &level) == Key.Dead {
             return None
         }
         mut text = String.new(self.heap)
@@ -117,14 +86,10 @@ impl Keyboard {
         if text.is_empty() { None } else { Some(text.move()) }
     }
 
-    unsafe fn tell(
-        self: &Self,
-        message: KeyMessage,
-        state: KeyState,
-        window: WindowId,
-        events: &mut Deque<Event>,
-    ) {
-        let KeyMessage(number:, flags:, ..) = message
+    /// Tells of the key what the system says of it, if that is news.
+    pub unsafe fn tell(self: &Self, message: KeyMessage, state: KeyState, inbox: &mut Inbox) {
+        let KeyMessage(number:, flags:) = message
+        let ToldKey(window:, state:) = inbox.take_key(number, state) else { return }
         let layout = unsafe { Layout.current() }
         let press = KeyPress(
             state:,
@@ -133,20 +98,7 @@ impl Keyboard {
             code: code_of(place_of(number, unsafe { KBGetLayoutType(i16.from(LMGetKbdType())) })),
             modifiers: modifiers_of(flags),
         )
-        events.push_back(Event.Key(window:, press:))
-    }
-
-    fn is_down(self: &Self, number: u32) -> bool {
-        number < KEYS_MAX && self.down[usize.from(number / 64)] >> u64.from(number % 64) & 1 != 0
-    }
-
-    fn set_down(self: &mut Self, number: u32, is_down: bool) {
-        if number >= KEYS_MAX {
-            return
-        }
-        let word = &mut self.down[usize.from(number / 64)]
-        let bit = 1_u64 << u64.from(number % 64)
-        *word = if is_down { *word | bit } else { *word & !bit }
+        inbox.events.push_back(Event.Key(window:, press:))
     }
 }
 

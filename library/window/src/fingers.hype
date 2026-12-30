@@ -1,0 +1,125 @@
+//! The fingers on a screen, as the windows are told of them.
+
+use core.alloc.Heap
+use core.deque.Deque
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+use event.Event
+use pointer.{Place, TouchPhase}
+use window.WindowId
+
+/// Those that are down in what a program draws. No more are than the system says, which counts them.
+pub struct Fingers { list: Vec<Finger> }
+
+/// By the system's number, where it last was.
+@derive(Copy)
+struct Finger { number: i32, window: WindowId, place: Place }
+
+impl Fingers {
+    pub fn new(heap: Heap) -> Fingers {
+        Fingers(list: Vec.new(heap))
+    }
+
+    pub fn put_down(
+        self: &mut Self,
+        number: i32,
+        window: WindowId,
+        place: Place,
+        events: &mut Deque<Event>,
+    ) {
+        // A number is given anew once its finger is gone, of which the system may have said nothing.
+        self.cancel(number, events)
+        let finger = Finger(number:, window:, place:)
+        self.list.push(finger)
+        events.push_back(finger.event(TouchPhase.Down))
+    }
+
+    /// Windows says it of a finger that is held still too.
+    pub fn move_to(self: &mut Self, number: i32, place: Place, events: &mut Deque<Event>) {
+        let finger = self.list.iter_mut().find(|it| it.number == number) else { return }
+        if finger.place != place {
+            finger.place = place
+            events.push_back(finger.event(TouchPhase.Moved))
+        }
+    }
+
+    /// It goes up at `place`, or where it last was, where the system says none.
+    pub fn lift(self: &mut Self, number: i32, place: Option<Place>, events: &mut Deque<Event>) {
+        let at = self.list.iter().position(|it| it.number == number) else { return }
+        mut finger = self.list.remove(at)
+        finger.place = place else finger.place
+        events.push_back(finger.event(TouchPhase.Up))
+    }
+
+    /// The system took it for something of its own.
+    pub fn cancel(self: &mut Self, number: i32, events: &mut Deque<Event>) {
+        let at = self.list.iter().position(|it| it.number == number) else { return }
+        events.push_back(self.list.remove(at).event(TouchPhase.Cancelled))
+    }
+
+    pub fn cancel_all(self: &mut Self, events: &mut Deque<Event>) {
+        for finger in &self.list {
+            events.push_back(finger.event(TouchPhase.Cancelled))
+        }
+        self.list.clear()
+    }
+
+    /// The window is closed.
+    pub fn forget(self: &mut Self, window: WindowId) {
+        while self.list.iter().position(|it| it.window == window) is Some(at) {
+            self.list.remove(at).drop()
+        }
+    }
+}
+
+impl Finger {
+    fn event(self: &Self, phase: TouchPhase) -> Event {
+        Event.Touched(window: self.window, finger: self.number, phase:, place: self.place)
+    }
+}
+
+test "a finger is told from when it is down until it is up, and once of each place" fn(heap: Heap) {
+    mut fingers = Fingers.new(heap)
+    mut events: Deque<Event> = Deque.new(heap)
+    let first = WindowId(number: 1)
+    let second = WindowId(number: 2)
+    let place = |x: f64| { Place(x:, y: 5.0) }
+    // Of one that is not down.
+    fingers.move_to(3, place(1.0), &mut events)
+    fingers.lift(3, None, &mut events)
+    fingers.cancel(3, &mut events)
+    assert(events.is_empty())
+    fingers.put_down(3, first, place(1.0), &mut events)
+    fingers.move_to(3, place(1.0), &mut events)
+    fingers.move_to(3, place(2.0), &mut events)
+    fingers.put_down(4, second, place(7.0), &mut events)
+    fingers.lift(4, Some(place(8.0)), &mut events)
+    // The same number again, though nothing said that it went up.
+    fingers.put_down(3, second, place(3.0), &mut events)
+    fingers.lift(3, None, &mut events)
+    // The window of one is closed as it is down, and its number is given to the next.
+    fingers.put_down(3, first, place(4.0), &mut events)
+    fingers.forget(first)
+    fingers.put_down(3, second, place(5.0), &mut events)
+    fingers.cancel_all(&mut events)
+    fingers.cancel_all(&mut events)
+    let expected = [
+        (window: first, finger: 3_i32, phase: TouchPhase.Down, x: 1.0_f64),
+        (window: first, finger: 3, phase: TouchPhase.Moved, x: 2.0),
+        (window: second, finger: 4, phase: TouchPhase.Down, x: 7.0),
+        (window: second, finger: 4, phase: TouchPhase.Up, x: 8.0),
+        (window: first, finger: 3, phase: TouchPhase.Cancelled, x: 2.0),
+        (window: second, finger: 3, phase: TouchPhase.Down, x: 3.0),
+        (window: second, finger: 3, phase: TouchPhase.Up, x: 3.0),
+        (window: first, finger: 3, phase: TouchPhase.Down, x: 4.0),
+        (window: second, finger: 3, phase: TouchPhase.Down, x: 5.0),
+        (window: second, finger: 3, phase: TouchPhase.Cancelled, x: 5.0),
+    ]
+    for (window:, finger:, phase:, x:) in &expected {
+        let event = Event.Touched(window: *window, finger: *finger, phase: *phase, place: place(*x))
+        assert(events.pop_front() == Some(event.move()))
+    }
+    assert(events.is_empty())
+}

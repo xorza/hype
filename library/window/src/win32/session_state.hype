@@ -3,7 +3,6 @@
 @when(target.os == Os.Windows) module
 
 use core.alloc.Heap
-use core.deque.Deque
 use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
@@ -12,8 +11,7 @@ use core.target
 use core.target.Os
 use core.vec.Vec
 use event.Event
-use mouse.Mouse
-use pads.Pads
+use inbox.{FOREIGN, Inbox}
 use placed.end_placed
 use platform.windows.ole32.{OleInitialize, OleUninitialize}
 use platform.windows.user32
@@ -27,13 +25,10 @@ use win32.frame.Frame
 use win32.keyboard.Keyboard
 use win32.pad_devices.PadDevices
 use win32.text_input.Composition
-use win32.touch.Touch
 use win32.view.{Message, set_state}
 use win32.win32_windows.Win32Windows
 use window.WindowId
 use windows.Windows
-
-pub comptime FOREIGN = "a window is asked for with a session that did not open it"
 
 /// All there is of a session. It is behind a pointer, as Windows calls the function of a window in the middle of one that was called
 /// here: no reference to it is held where one is called that may do so.
@@ -43,12 +38,9 @@ pub struct State {
     pub own: isize,
     pub clock: Clock,
     pub windows: Vec<Frame>,
-    pub events: Deque<Event>,
+    pub inbox: Inbox,
     pub waker: Waker,
     pub keyboard: Keyboard,
-    pub mouse: Mouse,
-    pub touch: Touch,
-    pub pads: Pads,
     /// Once the program asked for them.
     pub pad_devices: Option<PadDevices>,
     pub composition: Composition,
@@ -124,14 +116,14 @@ impl State {
                 if at is Some(at) {
                     (*state).choosers.remove(at).end()
                 }
-                (*state).events.push_back(Event.FilesChosen(window:, paths: paths.move()))
+                (*state).inbox.events.push_back(Event.FilesChosen(window:, paths: paths.move()))
             }
         }
     }
 
     pub unsafe fn tell_clipboard(state: *mut State, event: Option<Event>) {
         if event.move() is Some(event) {
-            unsafe { (*state).events.push_back(event.move()) }
+            unsafe { (*state).inbox.events.push_back(event.move()) }
         }
     }
 
@@ -144,7 +136,7 @@ impl State {
                 return
             }
             while !(*state).is_stopped {
-                let event = (*state).next_event() else { break }
+                let event = (*state).inbox.next() else { break }
                 // It is drawn now, for whatever Windows would ask it to be.
                 if event is .Redraw(id) {
                     ValidateRect((*state).window(id).handle, 0).drop()
@@ -154,13 +146,15 @@ impl State {
                 (*turn)(&mut *listener.windows, &event)
                 (*state).is_told = false
                 if event is .Redraw(id) {
-                    if (*state).windows.iter_mut().find(|it| it.news.id == id) is Some(window) {
-                        window.news.pace.end_draw((*window.shared).pictures).drop()
+                    // The program may have closed it. With no picture yet there is none to wait for.
+                    if (*state).windows.iter().find(|it| it.id == id) is Some(window) &&
+                            (*window.shared).pictures == 0 {
+                        (*state).inbox.news_mut(id).pace.show()
                     }
                     break
                 }
             }
-            if (*state).windows.iter().any(|it| it.news.pace.is_waiting()) {
+            if (*state).inbox.all_news().iter().any(|it| it.pace.is_waiting()) {
                 (*state).clock.set()
             }
         }
@@ -188,7 +182,7 @@ impl State {
                 return
             }
             for window in &(*state).windows {
-                if window.news.wants_draw() {
+                if (*state).inbox.news(window.id).wants_draw() {
                     InvalidateRect(window.handle, 0, 0).drop()
                 }
             }
@@ -208,8 +202,8 @@ impl State {
 
     /// The screen takes the next picture of each window.
     pub fn show(self: &mut Self) {
-        for window in &mut *self.windows.as_mut_slice() {
-            window.news.pace.show()
+        for news in self.inbox.all_news() {
+            news.pace.show()
         }
     }
 
@@ -225,35 +219,11 @@ impl State {
         }
     }
 
-    /// What is to be told next.
-    fn next_event(self: &mut Self) -> Option<Event> {
-        while self.events.pop_front() is Some(event) {
-            // Not of a window that was closed since.
-            let is_told = match event.window() {
-                Some(id) => self.windows.iter().any(|it| it.news.id == id),
-                None => true,
-            }
-            if is_told && self.pads.hear(&event, &mut self.events) {
-                return Some(event.move())
-            }
-        }
-        for window in &mut *self.windows.as_mut_slice() {
-            if window.news.next_event() is Some(event) {
-                return Some(event.move())
-            }
-        }
-        None
-    }
-
-    pub fn has_event(self: &Self) -> bool {
-        !self.events.is_empty() || self.windows.iter().any(|it| it.news.has_event())
-    }
-
     pub fn window(self: &Self, id: WindowId) -> &Frame {
-        self.windows.iter().find(|it| it.news.id == id) else { panic("${FOREIGN}") }
+        self.windows.iter().find(|it| it.id == id) else { panic("${FOREIGN}") }
     }
 
     pub fn window_mut(self: &mut Self, id: WindowId) -> &mut Frame {
-        self.windows.iter_mut().find(|it| it.news.id == id) else { panic("${FOREIGN}") }
+        self.windows.iter_mut().find(|it| it.id == id) else { panic("${FOREIGN}") }
     }
 }

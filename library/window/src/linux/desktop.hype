@@ -5,7 +5,6 @@
 use core.alloc.Heap
 use core.box.Box
 use core.cmp.min
-use core.deque.Deque
 use core.iter.Iterator
 use core.{mem, target}
 use core.ops.Destroy
@@ -18,6 +17,7 @@ use desktop_error.DesktopError
 use event.Event
 use feature.Feature
 use file_dialog.{ASKED, FileDialog}
+use inbox.{FOREIGN, Inbox}
 use linux.alarm
 use linux.globals.Globals
 use linux.listener.Listener
@@ -29,7 +29,7 @@ use linux.shared_surface.SharedDisplay
 use linux.text_input.KeptArea
 use linux.toplevel.Toplevel
 use monitor.{Monitor, MonitorId}
-use pads.Pads
+use news.News
 use placed.{end_placed, room}
 use platform.linux.{system, wayland, wayland_protocol}
 use platform.linux.system.text
@@ -55,7 +55,6 @@ struct State {
     /// The first there is: a second one is for a second person at the same screen.
     seat: Option<Seat>,
     monitors: Monitors,
-    pads: Pads,
     /// Once the program asked for them.
     pad_devices: Option<PadDevices>,
     /// Once the program asked for a dialog or whether there are any.
@@ -63,7 +62,7 @@ struct State {
     /// What the compositor calls the last window that was exported, once it said it.
     exported: Option<String>,
     windows: Vec<Toplevel>,
-    events: Deque<Event>,
+    inbox: Inbox,
     waker: Waker,
     /// What `poll` waits for, refilled at each turn.
     files: Vec<system.pollfd>,
@@ -87,7 +86,7 @@ pub fn connect(heap: Heap) -> Result<Box<dyn Windows>, DesktopError> {
         roundtrip(windows.state)?
         (*windows.state).globals.check()?
         // What is there from the start did not change.
-        (*windows.state).events.clear()
+        (*windows.state).inbox.events.clear()
         let windows: Box<dyn Windows> = Box.new(heap, windows.move())
         windows.move()
     }
@@ -153,23 +152,22 @@ unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result<(), De
         }
         // After what was read: the key may be up.
         if &mut (*state).seat is Some(seat) {
-            seat.repeat(system.monotonic_ns(), &mut (*state).events)
+            seat.repeat(system.monotonic_ns(), &mut (*state).inbox)
             if has_other && &mut seat.data is Some(data) {
-                data.go_on(&mut (*state).events)
+                data.go_on(&mut (*state).inbox.events)
             }
         }
         if has_other {
-            let State(pads:, pad_devices:, events:, ..) = &mut *state
+            let State(inbox:, pad_devices:, portal:, ..) = &mut *state
             if pad_devices is Some(devices) {
-                devices.go_on(pads, events)
+                devices.go_on(&mut inbox.pads, &mut inbox.events)
             }
-            let State(portal:, events:, ..) = &mut *state
-            if portal is Some(there) && !there.go_on(events) {
+            if portal is Some(there) && !there.go_on(&mut inbox.events) {
                 *portal = None
             }
         }
         if alarm.take(alarm_file) {
-            (*state).events.push_back(Event.Woken)
+            (*state).inbox.events.push_back(Event.Woken)
         }
     }
 }
@@ -208,12 +206,11 @@ impl State {
                     globals: Globals.new(),
                     seat: None,
                     monitors: Monitors.new(heap),
-                    pads: Pads.new(heap),
                     pad_devices: None,
                     portal: None,
                     exported: None,
                     windows: Vec.new(heap),
-                    events: Deque.new(heap),
+                    inbox: Inbox.new(heap),
                     waker: Waker.new(heap, raised.move()),
                     files: Vec.new(heap),
                     // So no window of an earlier session has the number of one of this.
@@ -268,12 +265,12 @@ impl State {
                 },
                 .WlOutput(object:, event:) => {
                     if self.monitors.take(object, &event) {
-                        self.events.push_back(Event.MonitorsChanged)
+                        self.inbox.events.push_back(Event.MonitorsChanged)
                     }
                 },
                 .WlBuffer(object:, ..) => {
                     for window in &mut *self.windows.as_mut_slice() {
-                        if window.release(object) {
+                        if window.release(object, self.inbox.news_mut(window.id)) {
                             break
                         }
                     }
@@ -291,7 +288,7 @@ impl State {
                 },
                 .XdgWmBase(object:, event: .Ping(serial)) => object.pong(serial),
                 _ => match self.windows.iter_mut().find(|it| it.is_of(&event)) {
-                    Some(window) => window.take(&event),
+                    Some(window) => window.take(&event, self.inbox.news_mut(window.id)),
                     // Of a window that was closed meanwhile.
                     None => { },
                 },
@@ -301,9 +298,7 @@ impl State {
 
     unsafe fn tell_seat(self: &mut Self, event: &wayland_protocol.Event) {
         if &mut self.seat is Some(seat) {
-            unsafe {
-                seat.take(event, &self.globals, self.windows.as_mut_slice(), &mut self.events)
-            }
+            unsafe { seat.take(event, &self.globals, self.windows.as_mut_slice(), &mut self.inbox) }
         }
     }
 
@@ -314,12 +309,12 @@ impl State {
             window.leave_output(output)
         }
         unsafe { self.monitors.remove(name) }
-        self.events.push_back(Event.MonitorsChanged)
+        self.inbox.events.push_back(Event.MonitorsChanged)
     }
 
     unsafe fn end_seat(self: &mut Self) {
         if mem.replace(&mut self.seat, None) is Some(seat) {
-            unsafe { seat.move().end(&mut self.events) }
+            unsafe { seat.move().end(&mut self.inbox) }
         }
     }
 
@@ -332,36 +327,12 @@ impl State {
         -1
     }
 
-    /// What is to be told next.
-    fn next_event(self: &mut Self) -> Option<Event> {
-        while self.events.pop_front() is Some(event) {
-            // Not of a window that was closed since.
-            let is_told = match event.window() {
-                Some(id) => self.windows.iter().any(|it| it.id == id),
-                None => true,
-            }
-            if is_told && self.pads.hear(&event, &mut self.events) {
-                return Some(event.move())
-            }
-        }
-        for window in &mut *self.windows.as_mut_slice() {
-            if window.next_event() is Some(event) {
-                return Some(event.move())
-            }
-        }
-        None
-    }
-
-    fn has_event(self: &Self) -> bool {
-        !self.events.is_empty() || self.windows.iter().any(|it| it.has_event())
-    }
-
     fn has_files(self: &mut Self) -> bool {
         if self.portal is None {
             self.portal = Portal.open(self.heap)
         }
         match &mut self.portal {
-            Some(portal) => portal.has_files(&mut self.events),
+            Some(portal) => portal.has_files(&mut self.inbox.events),
             None => false,
         }
     }
@@ -377,7 +348,6 @@ impl State {
 
 /// The longest that `poll` is asked to wait where something is due.
 comptime LEFT_MS_MAX = 60_000_u64
-comptime FOREIGN = "a window is asked for with a session that did not open it"
 
 /// Who has the state, and ends it.
 struct LinuxWindows { state: *mut State }
@@ -392,6 +362,22 @@ impl Destroy for LinuxWindows {
     }
 }
 
+impl LinuxWindows {
+    /// Tells the program to draw, once the compositor was told of all that the picture brings.
+    unsafe fn draw(self: &mut Self, id: WindowId, turn: &mut fn(&mut dyn Windows, &Event)) {
+        unsafe {
+            let window = (*self.state).window_mut(id)
+            window.prepare()
+            let before = window.pictures()
+            turn(self, &Event.Redraw(id))
+            // The program may have closed it.
+            if (*self.state).windows.iter_mut().find(|it| it.id == id) is Some(window) {
+                window.end_draw(before, WlDisplay(proxy: (*self.state).display))
+            }
+        }
+    }
+}
+
 impl Windows for LinuxWindows {
     fn run(self: &mut Self, turn: &mut fn(&mut dyn Windows, &Event)) -> Result<(), DesktopError> {
         unsafe {
@@ -401,18 +387,10 @@ impl Windows for LinuxWindows {
                     if (*self.state).is_stopped {
                         return Ok(())
                     }
-                    let event = (*self.state).next_event() else { break }
-                    turn(self, &event)
-                    if event is .Redraw(id) {
-                        match (*self.state).windows.iter_mut().find(|it| it.id == id) {
-                            Some(window) => window.end_draw(),
-                            None => { },
-                        }
-                        // A window with no picture may ask for the next one at once, and the compositor is heard all the same.
-                        break
-                    }
+                    let event = (*self.state).inbox.next() else { break }
+                    if event is .Redraw(id) { self.draw(id, turn) } else { turn(self, &event) }
                 }
-                wait(self.state, |state| state.has_event())?
+                wait(self.state, |state| state.inbox.has_event())?
             }
         }
     }
@@ -454,17 +432,17 @@ impl Windows for LinuxWindows {
         unsafe {
             let state = &mut *self.state
             if &mut state.seat is Some(seat) && &mut seat.data is Some(data) {
-                data.clipboard.ask(&mut state.events)
+                data.clipboard.ask(&mut state.inbox.events)
             } else {
-                state.events.push_back(Event.ClipboardRead(None))
+                state.inbox.events.push_back(Event.ClipboardRead(None))
             }
         }
     }
 
     fn listen_to_pads(self: &mut Self) {
-        let State(heap:, pads:, pad_devices:, events:, ..) = unsafe { &mut *self.state }
+        let State(heap:, inbox:, pad_devices:, ..) = unsafe { &mut *self.state }
         if pad_devices is None {
-            *pad_devices = PadDevices.new(*heap, pads, events)
+            *pad_devices = PadDevices.new(*heap, &mut inbox.pads, &mut inbox.events)
         }
     }
 
@@ -473,6 +451,7 @@ impl Windows for LinuxWindows {
             let state = &mut *self.state
             let id = WindowId(number: state.window_next)
             state.window_next += 1
+            state.inbox.open(News.new(id, 1.0))
             state.windows.push(
                 Toplevel.open(
                     state.heap,
@@ -492,6 +471,11 @@ impl Windows for LinuxWindows {
                     },
                 }
             }
+            let state = &mut *self.state
+            let window = state.window_mut(id)
+            let pixels = window.shape.pixels()
+            let scale = window.shape.scale()
+            state.inbox.news_mut(id).open(pixels, scale)
             id
         }
     }
@@ -503,7 +487,10 @@ impl Windows for LinuxWindows {
                 panic("${FOREIGN}")
             }
             state.windows.remove(at).close()
-            state.pads.forget(window)
+            state.inbox.close(window)
+            if &mut state.seat is Some(seat) {
+                seat.forget(window)
+            }
             if &mut state.portal is Some(portal) {
                 portal.forget(window)
             }
@@ -511,11 +498,11 @@ impl Windows for LinuxWindows {
     }
 
     fn size(self: &Self, window: WindowId) -> Pixels {
-        unsafe { (*self.state).window(window).pixels() }
+        unsafe { (*self.state).inbox.news(window).pixels }
     }
 
     fn scale(self: &Self, window: WindowId) -> f64 {
-        unsafe { (*self.state).window(window).scale() }
+        unsafe { (*self.state).inbox.news(window).scale }
     }
 
     fn set_title(self: &mut Self, window: WindowId, title: &Str) {
@@ -589,7 +576,7 @@ impl Windows for LinuxWindows {
             }
             window.text_area = kept.move()
             if &mut state.seat is Some(seat) {
-                seat.set_text_area(window, &mut state.events)
+                seat.set_text_area(window, &mut state.inbox)
             }
         }
     }
@@ -599,7 +586,8 @@ impl Windows for LinuxWindows {
             let state = &mut *self.state
             let surface = state.window(window).surface
             if !state.has_files() {
-                state.events.push_back(Event.FilesChosen(window:, paths: Vec.new(state.heap)))
+                let paths = Vec.new(state.heap)
+                state.inbox.events.push_back(Event.FilesChosen(window:, paths: paths.move()))
                 return
             }
             if &state.portal is Some(portal) && portal.has_asked(window) {
@@ -620,7 +608,7 @@ impl Windows for LinuxWindows {
                     break
                 }
             }
-            let State(portal:, exported: handle, events:, heap:, ..) = &mut *self.state
+            let State(portal:, exported: handle, inbox:, heap:, ..) = &mut *self.state
             let handle = match handle {
                 Some(handle) => handle.as_str(),
                 None => "",
@@ -632,13 +620,13 @@ impl Windows for LinuxWindows {
                 if exported is Some(exported) {
                     exported.destroy()
                 }
-                events.push_back(Event.FilesChosen(window:, paths: Vec.new(*heap)))
+                inbox.events.push_back(Event.FilesChosen(window:, paths: Vec.new(*heap)))
             }
         }
     }
 
     fn ask_redraw(self: &mut Self, window: WindowId) {
-        unsafe { (*self.state).window_mut(window).ask_redraw() }
+        unsafe { (*self.state).inbox.news_mut(window).pace.ask() }
     }
 
     fn surface(self: &mut Self, window: WindowId) -> Surface {

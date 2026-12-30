@@ -3,10 +3,10 @@
 @when(target.os == Os.Linux) module
 
 use core.alloc.Heap
-use core.deque.Deque
 use core.target
 use core.target.Os
 use event.Event
+use inbox.{Inbox, ToldKey}
 use keyboard.{Key, KeyPress, KeyState, Modifiers}
 use linux.keys.code_of
 use linux.layout.{Layout, Typed}
@@ -16,7 +16,6 @@ use platform.linux.system
 use platform.linux.wayland_protocol.{
     WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, WL_KEYBOARD_KEY_STATE_PRESSED, WlKeyboard, WlKeyboardEvent,
 }
-use window.WindowId
 
 pub struct Keyboard {
     heap: Heap,
@@ -24,18 +23,16 @@ pub struct Keyboard {
     /// None until the compositor said it, and where it cannot be read.
     layout: Option<Layout>,
     repeat: Repeat,
-    /// The window that keys go to.
-    focus: Option<WindowId>,
 }
 
 impl Keyboard {
     pub fn new(heap: Heap, object: WlKeyboard) -> Keyboard {
-        Keyboard(heap:, object:, layout: None, repeat: Repeat.new(), focus: None)
+        Keyboard(heap:, object:, layout: None, repeat: Repeat.new())
     }
 
-    pub unsafe fn end(self: Self, events: &mut Deque<Event>) {
-        if self.focus is Some(window) {
-            events.push_back(Event.Focused(window:, is_focused: false))
+    pub unsafe fn end(self: Self, inbox: &mut Inbox) {
+        if inbox.focused() is Some(window) {
+            inbox.blur(window)
         }
         unsafe { self.object.release() }
     }
@@ -44,21 +41,20 @@ impl Keyboard {
         self: &mut Self,
         event: &WlKeyboardEvent,
         windows: &[Toplevel],
-        events: &mut Deque<Event>,
+        inbox: &mut Inbox,
     ) {
         match *event {
             .Keymap(format:, fd:, size:) => unsafe { self.read_layout(format, fd, size) },
             .Enter(surface:, ..) => {
                 if window_of(windows, surface) is Some(window) {
-                    self.focus = Some(window.id)
-                    events.push_back(Event.Focused(window: window.id, is_focused: true))
+                    // Gamepads are read whether a window has the keys or not.
+                    inbox.focus(window.id, &[])
                 }
             },
             .Leave(..) => {
-                if self.focus is Some(window) {
-                    events.push_back(Event.Focused(window:, is_focused: false))
+                if inbox.focused() is Some(window) {
+                    inbox.blur(window)
                 }
-                self.focus = None
                 self.repeat.stop()
                 if &mut self.layout is Some(layout) {
                     layout.reset()
@@ -71,7 +67,7 @@ impl Keyboard {
                 } else if &self.layout is Some(layout) && layout.repeats(key) {
                     self.repeat.press(key, system.monotonic_ns())
                 }
-                self.tell(key, if is_down { KeyState.Pressed } else { KeyState.Released }, events)
+                self.tell(key, if is_down { KeyState.Pressed } else { KeyState.Released }, inbox)
             },
             .Modifiers(mods_depressed:, mods_latched:, mods_locked:, group:, ..) => {
                 if &mut self.layout is Some(layout) {
@@ -101,9 +97,13 @@ impl Keyboard {
     }
 
     /// Tells again of a key that is held long enough.
-    pub fn repeat(self: &mut Self, now_ns: u64, events: &mut Deque<Event>) {
+    pub fn repeat(self: &mut Self, now_ns: u64, inbox: &mut Inbox) {
+        // The window may have been closed with the key held.
+        if inbox.focused() is None {
+            self.repeat.stop()
+        }
         if self.repeat.take(now_ns) is Some(key) {
-            self.tell(key, KeyState.Repeated, events)
+            self.tell(key, KeyState.Repeated, inbox)
         }
     }
 
@@ -111,8 +111,10 @@ impl Keyboard {
         self.repeat.left_ns(now_ns)
     }
 
-    fn tell(self: &mut Self, number: u32, key_state: KeyState, events: &mut Deque<Event>) {
-        let window = self.focus else { return }
+    fn tell(self: &mut Self, number: u32, key_state: KeyState, inbox: &mut Inbox) {
+        let told = inbox.take_key(number, key_state) else { return }
+        let ToldKey(window:, state: key_state) = told
+        let events = &mut inbox.events
         match &mut self.layout {
             Some(layout) => {
                 let Typed(press:, text:) = layout.key(number, key_state)

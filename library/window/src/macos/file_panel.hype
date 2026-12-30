@@ -146,7 +146,7 @@ unsafe fn tell(state: *mut State, view: Id, panel: Id, is_chosen: bool) {
     unsafe {
         let at = (*state).position(view) else { return }
         let frame = &mut (*state).windows[at]
-        let window = frame.news.id
+        let window = frame.id
         let is_save = replace(&mut frame.panel, None) is Some(shown) && shown.is_save
         let heap = (*state).heap
         let methods = &(*state).methods
@@ -160,6 +160,6 @@ unsafe fn tell(state: *mut State, view: Id, panel: Id, is_chosen: bool) {
         } else {
             paths_of(heap, methods, (ask.URLs.call)(panel, ask.URLs.name))
         }
-        (*state).events.push_back(Event.FilesChosen(window:, paths: paths.move()))
+        (*state).inbox.events.push_back(Event.FilesChosen(window:, paths: paths.move()))
     }
 }

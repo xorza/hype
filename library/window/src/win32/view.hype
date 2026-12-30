@@ -9,6 +9,7 @@ use core.panic.panic
 use core.ptr.from_address
 use core.target
 use core.target.Os
+use core.vec.Vec
 use event.Event
 use platform.surface.Pixels
 use platform.windows.imm32.ISC_SHOWUICOMPOSITIONWINDOW
@@ -121,13 +122,13 @@ unsafe fn take_own(state: *mut State, of: Message) -> isize {
     unsafe {
         if of.says(message_alarm.WM_ALARM) {
             message_alarm.take((*state).waker.alarm().number)
-            (*state).events.push_back(Event.Woken)
+            (*state).inbox.events.push_back(Event.Woken)
             return 0
         }
         if of.says(message_alarm.WM_PADS) {
-            let State(pads:, pad_devices:, events:, ..) = &mut *state
+            let State(inbox:, pad_devices:, ..) = &mut *state
             if pad_devices is Some(devices) {
-                devices.go_on(pads, events)
+                devices.go_on(&mut inbox.pads, &mut inbox.events)
             }
             return 0
         }
@@ -140,7 +141,7 @@ unsafe fn take_own(state: *mut State, of: Message) -> isize {
             return 0
         }
         if of.says(user32.WM_DISPLAYCHANGE) {
-            (*state).events.push_back(Event.MonitorsChanged)
+            (*state).inbox.events.push_back(Event.MonitorsChanged)
         }
         if of.says(user32.WM_SETTINGCHANGE) {
             let is_dark = theme.is_dark((*state).heap)
@@ -158,7 +159,7 @@ unsafe fn take(state: *mut State, of: Message) -> isize {
             return State.by_default(state, of)
         }
         let window = &mut (*state).windows[at]
-        let id = window.news.id
+        let id = window.id
         take_frame(state, window, of) else take_pointer(state, window, of) else take_keys(
             state,
             id,
@@ -171,16 +172,19 @@ unsafe fn take(state: *mut State, of: Message) -> isize {
 unsafe fn take_frame(state: *mut State, window: &mut Frame, of: Message) -> Option<isize> {
     unsafe {
         if of.says(user32.WM_CLOSE) {
-            window.news.is_close_asked = true
+            (*state).inbox.news_mut(window.id).is_close_asked = true
             return Some(0)
         }
         if of.says(user32.WM_SIZE) {
             if of.wparam == user32.SIZE_MINIMIZED {
-                window.news.is_minimized = true
+                (*state).inbox.news_mut(window.id).is_minimized = true
             } else {
                 let width = u32.from(u16.wrapping_from(of.low()))
                 let height = u32.from(u16.wrapping_from(of.high()))
-                window.resize(Pixels(width:, height:), of.wparam == user32.SIZE_MAXIMIZED)
+                (*state).inbox.news_mut(window.id).resize(Pixels(width:, height:))
+                if !window.state.is_fullscreen {
+                    window.state.is_maximized = of.wparam == user32.SIZE_MAXIMIZED
+                }
             }
             return Some(0)
         }
@@ -193,7 +197,7 @@ unsafe fn take_frame(state: *mut State, window: &mut Frame, of: Message) -> Opti
                 (*state).clock.wait()
                 (*state).show()
             } else {
-                window.news.pace.demand()
+                (*state).inbox.news_mut(window.id).pace.demand()
             }
             return Some(0)
         }
@@ -204,8 +208,9 @@ unsafe fn take_frame(state: *mut State, window: &mut Frame, of: Message) -> Opti
         }
         if of.says(user32.WM_DPICHANGED) {
             window.dpi = u32.from(of.wparam & 0xffff)
-            window.news.scale = scale_of(window.dpi)
-            window.news.pace.demand()
+            let news = (*state).inbox.news_mut(window.id)
+            news.scale = scale_of(window.dpi)
+            news.pace.demand()
             let rect: *mut RECT = of.at()
             move_to(of.window, *rect, user32.SWP_NOZORDER | user32.SWP_NOACTIVATE)
             return Some(0)
@@ -225,9 +230,11 @@ unsafe fn take_frame(state: *mut State, window: &mut Frame, of: Message) -> Opti
 }
 
 unsafe fn take_pointer(state: *mut State, window: &mut Frame, of: Message) -> Option<isize> {
-    let id = window.news.id
-    let events = unsafe { &mut (*state).events }
-    let pointer = unsafe { &mut (*state).mouse }
+    let id = window.id
+    let inbox = unsafe { &mut (*state).inbox }
+    let pointer = &mut inbox.mouse
+    let fingers = &mut inbox.fingers
+    let events = &mut inbox.events
     unsafe {
         if of.says(user32.WM_MOUSEMOVE) {
             if pointer.move_to(id, window.place(of.point()), events) {
@@ -273,11 +280,17 @@ unsafe fn take_pointer(state: *mut State, window: &mut Frame, of: Message) -> Op
         if touch_of(of) is Some((number:, phase:, at:)) {
             mut at = at
             ScreenToClient(of.window, &mut at).drop()
-            (*state).touch.tell(number, id, phase, window.place(at), events)
+            let place = window.place(at)
+            match phase {
+                .Down => fingers.put_down(number, id, place, events),
+                .Moved => fingers.move_to(number, place, events),
+                .Up => fingers.lift(number, Some(place), events),
+                .Cancelled => fingers.cancel(number, events),
+            }
             return Some(0)
         }
         if of.says(user32.WM_POINTERCAPTURECHANGED) {
-            (*state).touch.cancel(u32.from(of.wparam & 0xffff), events)
+            fingers.cancel(i32.from(of.wparam & 0xffff), events)
         }
     }
     None
@@ -291,14 +304,14 @@ unsafe fn take_keys(state: *mut State, id: WindowId, of: Message) -> Option<isiz
             if is_of_alt_graph(message, of.window, GetMessageTime()) {
                 (*state).keyboard.take_alt_graph(message)
             } else {
-                (*state).keyboard.take(message, id, &mut (*state).events)
+                (*state).keyboard.take(message, &mut (*state).inbox)
             }
             // Alt+F4 and its like are Windows' to do.
             return if is_system { None } else { Some(0) }
         }
         if of.says(user32.WM_CHAR) {
             let unit = u16.wrapping_from(of.wparam)
-            (*state).keyboard.type_unit(unit, id, &mut (*state).events)
+            (*state).keyboard.type_unit(unit, of.lparam, &mut (*state).inbox)
             return Some(0)
         }
         // It beeps for each with Alt that no menu has.
@@ -311,17 +324,17 @@ unsafe fn take_keys(state: *mut State, id: WindowId, of: Message) -> Option<isiz
         }
         if of.says(user32.WM_SETFOCUS) {
             (*state).keyboard.read_layout()
-            (*state).events.push_back(Event.Focused(window: id, is_focused: true))
-            let State(pads:, pad_devices:, events:, ..) = &mut *state
-            if pad_devices is Some(devices) {
-                devices.renew(pads, events)
+            let pads = match &mut (*state).pad_devices {
+                Some(devices) => devices.current((*state).heap),
+                None => Vec.new((*state).heap),
             }
+            (*state).inbox.focus(id, pads.as_slice())
             return Some(0)
         }
         if of.says(user32.WM_KILLFOCUS) {
-            (*state).composition.end(id, &mut (*state).events)
+            (*state).composition.end(id, &mut (*state).inbox.events)
             (*state).keyboard.leave()
-            (*state).events.push_back(Event.Focused(window: id, is_focused: false))
+            (*state).inbox.blur(id)
             return Some(0)
         }
         if of.says(user32.WM_IME_SETCONTEXT) {
@@ -346,11 +359,11 @@ unsafe fn take_keys(state: *mut State, id: WindowId, of: Message) -> Option<isiz
             return Some(0)
         }
         if of.says(user32.WM_IME_COMPOSITION) {
-            (*state).composition.take(of.lparam, of.window, id, &mut (*state).events)
+            (*state).composition.take(of.lparam, of.window, id, &mut (*state).inbox.events)
             return Some(0)
         }
         if of.says(user32.WM_IME_ENDCOMPOSITION) {
-            (*state).composition.end(id, &mut (*state).events)
+            (*state).composition.end(id, &mut (*state).inbox.events)
             return Some(0)
         }
         None
@@ -377,7 +390,7 @@ fn button_of(of: Message) -> Option<(button: Button, is_down: bool)> {
 }
 
 /// What a finger does by a message, and where on the screen. A pen is a mouse to a program that does not take it.
-unsafe fn touch_of(of: Message) -> Option<(number: u32, phase: TouchPhase, at: POINT)> {
+unsafe fn touch_of(of: Message) -> Option<(number: i32, phase: TouchPhase, at: POINT)> {
     let is_up = of.says(user32.WM_POINTERUP)
     let is_down = of.says(user32.WM_POINTERDOWN)
     if !is_up && !is_down && !of.says(user32.WM_POINTERUPDATE) {
@@ -403,7 +416,7 @@ unsafe fn touch_of(of: Message) -> Option<(number: u32, phase: TouchPhase, at: P
     } else {
         TouchPhase.Moved
     }
-    Some((number:, phase:, at: info.ptPixelLocation))
+    Some((number: i32.from(number), phase:, at: info.ptPixelLocation))
 }
 
 pub unsafe fn move_to(window: isize, rect: RECT, flags: u32) {

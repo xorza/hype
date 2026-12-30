@@ -138,14 +138,14 @@ impl PadDevices {
         }
     }
 
-    /// Takes where each stands now. While the program was not at the front it was told nothing.
-    pub unsafe fn renew(self: &mut Self, pads: &mut Pads, events: &mut Deque<Event>) {
+    /// Where each stands now. While the program was not at the front it was told nothing.
+    pub unsafe fn current(self: &mut Self, heap: Heap) -> Vec<(pad: PadId, reading: PadReading)> {
+        mut readings = Vec.new(heap)
         for device in &mut *self.open.as_mut_slice() {
-            unsafe {
-                device.take_current(self.input).drop()
-                pads.read(device.id, &device.reading, events)
-            }
+            unsafe { device.take_current(self.input).drop() }
+            readings.push((pad: device.id, reading: device.reading))
         }
+        readings.move()
     }
 }
 

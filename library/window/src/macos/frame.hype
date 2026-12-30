@@ -10,12 +10,11 @@ use macos.file_panel.Panel
 use macos.shared_window.SharedWindow
 use macos.text_input.KeptArea
 use monitor.MonitorId
-use news.News
 use platform.macos.objective_c.Id
-use window.WindowState
+use window.{WindowId, WindowState}
 
 pub struct Frame {
-    pub news: News,
+    pub id: WindowId,
     /// An `NSWindow`, and what is all of it but the title bar.
     pub window: Id,
     pub view: Id,
