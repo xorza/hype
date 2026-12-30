@@ -193,6 +193,12 @@ def play_pointer(program):
                                    (OTHER_DOWN, OTHER_UP, 4, "Forward"), (OTHER_DOWN, OTHER_UP, 7, "Other(7)")):
         program.act("point", down, 100.5, 51, number, says=[f"Pressed {name} true"])
         program.act("point", up, 100.5, 51, number, says=[f"Pressed {name} false"])
+    # With a key held.
+    key(program, 0x38, line("Pressed", *SHIFT_KEY))
+    program.act("point", RIGHT_DOWN, 100.5, 51, 1, says=[f"Pressed Right true {SHIFT}"])
+    program.act("scroll", 1, 0, -7, says=[f"Scrolled Points(x: -7.0, y: 0.0) {SHIFT}"])
+    key(program, 0x38, line("Released", *SHIFT_KEY, SHIFT), is_down=False)
+    program.act("point", RIGHT_UP, 100.5, 51, 1, says=["Pressed Right false"])
     # A drag out of the window is told until the button goes up, and only then that the pointer left.
     program.act("point", LEFT_DOWN, 100.5, 51, says=["Pressed Left true"])
     program.act("point", DRAGGED, -20, 700, says=["PointerMoved -20.0 700.0"])

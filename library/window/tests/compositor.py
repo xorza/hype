@@ -1475,7 +1475,24 @@ def play_pointer(compositor, program, said):
         frame((3, struct.pack("=IIII", 42, 0, 0x110 + at, 1)))
         frame((3, struct.pack("=IIII", 43, 0, 0x110 + at, 0)))
         said.expect(f"Pressed {name} true", f"Pressed {name} false")
+    # Keys that are held are told of once the window has the keys no longer, and count until they are told of again or that ends.
+    keyboard = compositor.seat["wl_keyboard"]
+    left = struct.pack("=IIII", 42, 0, 0x110, 1), struct.pack("=IIII", 43, 0, 0x110, 0)
     down, right = 0, 1
+
+    def hold(depressed):
+        compositor.send(keyboard, 4, struct.pack("=IIIII", 7, depressed, 0, 0, 0))
+
+    hold(4)
+    compositor.send(keyboard, 2, struct.pack("=II", 8, compositor.surface))
+    frame((3, left[0]))
+    hold(4)
+    frame((3, left[1]))
+    frame((4, struct.pack("=II", 0, down) + fixed(1)))
+    said.expect("Focused false", "Pressed Left true", f"Pressed Left false {WITH_CONTROL}", f"Scrolled Points(x: 0.0, y: 1.0) {WITH_CONTROL}")
+    compositor.send(keyboard, 1, struct.pack("=IIII", 6, compositor.surface, 4, A))
+    hold(0)
+    said.expect("Focused true")
     # Half a notch of a wheel, and a notch and a half back.
     frame((6, struct.pack("=I", 0)), (4, struct.pack("=II", 0, down) + fixed(7.5)), (9, struct.pack("=Ii", down, 60)))
     frame((4, struct.pack("=II", 0, right) + fixed(-22.5)), (9, struct.pack("=Ii", right, -180)))

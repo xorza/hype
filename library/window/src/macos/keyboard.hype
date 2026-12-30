@@ -123,7 +123,7 @@ fn level_of(flags: usize) -> Level {
     )
 }
 
-fn modifiers_of(flags: usize) -> Modifiers {
+pub fn modifiers_of(flags: usize) -> Modifiers {
     Modifiers(
         shift: flags & app_kit.NSEventModifierFlagShift != 0,
         control: flags & app_kit.NSEventModifierFlagControl != 0,

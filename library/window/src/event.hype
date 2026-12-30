@@ -4,7 +4,7 @@ use core.cmp.Eq
 use core.fmt.Show
 use core.string.String
 use core.vec.Vec
-use keyboard.KeyPress
+use keyboard.{KeyPress, Modifiers}
 use pad.{PadAxis, PadButton, PadId}
 use platform.surface.Pixels
 use pointer.{Button, Place, Scroll, TouchPhase}
@@ -37,8 +37,9 @@ export enum Event {
     PointerMoved(window: WindowId, place: Place),
     PointerLeft(window: WindowId),
     /// A button went down or up, where the pointer last was. Between the two the window is told of moves outside of it too.
-    Pressed(window: WindowId, button: Button, is_down: bool),
-    Scrolled(window: WindowId, by: Scroll),
+    /// The modifiers are those that are held now, also where the keys go to another window.
+    Pressed(window: WindowId, button: Button, is_down: bool, modifiers: Modifiers),
+    Scrolled(window: WindowId, by: Scroll, modifiers: Modifiers),
     /// A finger, by a number it has from `TouchPhase.Down` to `Up` or `Cancelled`.
     Touched(window: WindowId, finger: i32, phase: TouchPhase, place: Place),
     /// Files are held over a window of `WindowOptions.takes_files`, at a place where they may be dropped.

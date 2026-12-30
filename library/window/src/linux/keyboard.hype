@@ -34,6 +34,7 @@ impl Keyboard {
         if inbox.focused() is Some(window) {
             inbox.blur(window)
         }
+        inbox.mouse.modifiers = Modifiers()
         unsafe { self.object.release() }
     }
 
@@ -56,6 +57,7 @@ impl Keyboard {
                     inbox.blur(window)
                 }
                 self.repeat.stop()
+                inbox.mouse.modifiers = Modifiers()
                 if &mut self.layout is Some(layout) {
                     layout.reset()
                 }
@@ -72,6 +74,8 @@ impl Keyboard {
             .Modifiers(mods_depressed:, mods_latched:, mods_locked:, group:, ..) => {
                 if &mut self.layout is Some(layout) {
                     layout.set_modifiers(mods_depressed, mods_latched, mods_locked, group)
+                    // It is told of them as the pointer is in a window that has not the keys, too.
+                    inbox.mouse.modifiers = layout.modifiers()
                 }
             },
             .RepeatInfo(rate:, delay:) => self.repeat.set_pace(rate, delay),

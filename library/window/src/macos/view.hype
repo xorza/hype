@@ -9,12 +9,12 @@ use core.target
 use core.target.Os
 use core.vec.Vec
 use event.Event
-use keyboard.KeyState
+use keyboard.{KeyState, Modifiers}
 use macos.cursors.cursor_of
 use macos.{drag, menu, menu_bar, pad_devices}
 use macos.drag.Over
 use macos.frame.{Frame, Minimizing}
-use macos.keyboard.KeyMessage
+use macos.keyboard.{KeyMessage, modifiers_of}
 use macos.session_state.State
 use macos.text_input.TypedKey
 use platform.macos.app_kit
@@ -288,12 +288,17 @@ unsafe fn press(view: Id, event: Id, is_down: bool) {
             place.y < size.height
         let pointer = &mut (*state).inbox.mouse
         let events = &mut (*state).inbox.events
+        pointer.modifiers = held_with(&methods.event, event)
         pointer.move_to(id, place, events).drop()
         pointer.press(id, button, is_down, events)
         if !is_inside && !pointer.has_buttons() {
             pointer.leave(id, events)
         }
     }
+}
+
+unsafe fn held_with(asked: &EventMethods, event: Id) -> Modifiers {
+    modifiers_of(unsafe { (asked.modifierFlags.call)(event, asked.modifierFlags.name) })
 }
 
 unsafe fn button_of(asked: &EventMethods, event: Id) -> Button {
@@ -329,7 +334,9 @@ extern fn scrolled(view: Id, _name: Selector, event: Id) {
         } else {
             Scroll.Notches(x:, y:)
         }
-        (*state).inbox.events.push_back(Event.Scrolled(window: id, by:))
+        let mouse = &mut (*state).inbox.mouse
+        mouse.modifiers = held_with(asked, event)
+        mouse.scroll(id, by, &mut (*state).inbox.events)
     }
 }
 

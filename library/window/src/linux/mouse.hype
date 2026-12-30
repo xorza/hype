@@ -7,7 +7,6 @@ use core.marker.Copy
 use core.target
 use core.target.Os
 use cursor.Cursor
-use event.Event
 use inbox.Inbox
 use linux.globals.Globals
 use linux.title_bar.{Press, Zone}
@@ -123,7 +122,7 @@ impl Mouse {
                 // Over a title bar it scrolls nothing.
                 let by = self.scrolled.take()
                 if self.over is Some(over) && over.zone == Zone.Content && by is Some(by) {
-                    inbox.events.push_back(Event.Scrolled(window: over.window, by:))
+                    inbox.mouse.scroll(over.window, by, &mut inbox.events)
                 }
             },
             _ => { },

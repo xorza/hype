@@ -112,7 +112,7 @@ static void point(NSWindow *of, int type, double x, double y, int button) {
         type == NSEventTypeMouseEntered ? [of.contentView mouseEntered:event] : [of.contentView mouseExited:event];
         return;
     }
-    NSEvent *event = [NSEvent mouseEventWithType:type location:place modifierFlags:0 timestamp:now windowNumber:of.windowNumber context:nil
+    NSEvent *event = [NSEvent mouseEventWithType:type location:place modifierFlags:held timestamp:now windowNumber:of.windowNumber context:nil
         eventNumber:0 clickCount:1 pressure:1];
     if (button > 1) {
         CGEventRef raw = CGEventCreateCopy(event.CGEvent);
@@ -129,6 +129,7 @@ static void point(NSWindow *of, int type, double x, double y, int button) {
 
 static void scroll(NSWindow *of, int is_fine, int down, int right) {
     CGEventRef raw = CGEventCreateScrollWheelEvent(NULL, is_fine ? kCGScrollEventUnitPixel : kCGScrollEventUnitLine, 2, -down, -right);
+    CGEventSetFlags(raw, held);
     [of.contentView scrollWheel:[NSEvent eventWithCGEvent:raw]];
     CFRelease(raw);
 }

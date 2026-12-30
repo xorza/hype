@@ -7,7 +7,8 @@ use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
 use event.Event
-use pointer.{Button, Place}
+use keyboard.Modifiers
+use pointer.{Button, Place, Scroll}
 use window.WindowId
 
 /// More than a hand holds, and a system says of no more.
@@ -17,6 +18,8 @@ pub struct Mouse {
     over: Option<Over>,
     /// The buttons that are held in the window that the pointer is of.
     held: Vec<Button>,
+    /// The keys that are held beside them, as the system said last.
+    pub modifiers: Modifiers,
 }
 
 @derive(Copy)
@@ -24,7 +27,7 @@ struct Over { window: WindowId, place: Place }
 
 impl Mouse {
     pub fn new(heap: Heap) -> Mouse {
-        Mouse(over: None, held: Vec.new(heap))
+        Mouse(over: None, held: Vec.new(heap), modifiers: Modifiers())
     }
 
     /// Where the pointer is, if it is of `window`.
@@ -88,13 +91,18 @@ impl Mouse {
                 self.held.push(button)
             },
         }
-        events.push_back(Event.Pressed(window:, button:, is_down:))
+        events.push_back(Event.Pressed(window:, button:, is_down:, modifiers: self.modifiers))
+    }
+
+    pub fn scroll(self: &Self, window: WindowId, by: Scroll, events: &mut Deque<Event>) {
+        events.push_back(Event.Scrolled(window:, by:, modifiers: self.modifiers))
     }
 
     /// The system tells the window of its buttons no longer, as when another one comes before it.
     pub fn let_go(self: &mut Self, window: WindowId, events: &mut Deque<Event>) {
+        let modifiers = self.modifiers
         for button in &self.held {
-            events.push_back(Event.Pressed(window:, button: *button, is_down: false))
+            events.push_back(Event.Pressed(window:, button: *button, is_down: false, modifiers:))
         }
         self.held.clear()
     }
@@ -113,6 +121,11 @@ fn id(number: u64) -> WindowId {
     WindowId(number:)
 }
 
+@when(test)
+fn pressed(button: Button, is_down: bool, modifiers: Modifiers) -> Event {
+    Event.Pressed(window: id(1), button:, is_down:, modifiers:)
+}
+
 test "a window is told of each new place, and of the buttons that it was told of" fn(heap: Heap) {
     mut mouse = Mouse.new(heap)
     mut events: Deque<Event> = Deque.new(heap)
@@ -126,16 +139,21 @@ test "a window is told of each new place, and of the buttons that it was told of
     mouse.press(id(1), Button.Forward, true, &mut events)
     assert(mouse.has_buttons())
     mouse.press(id(1), Button.Other(279), true, &mut events)
+    let shift = Modifiers(shift: true)
+    mouse.modifiers = shift
+    mouse.scroll(id(1), Scroll.Notches(x: 0.0, y: 1.0), &mut events)
     mouse.leave(id(2), &mut events)
     mouse.leave(id(1), &mut events)
     assert(!mouse.has_buttons())
     let expected = [
         Event.PointerMoved(window: id(1), place:),
         Event.PointerMoved(window: id(1), place: Place(x: 1.0, y: 3.0)),
-        Event.Pressed(window: id(1), button: Button.Forward, is_down: true),
-        Event.Pressed(window: id(1), button: Button.Other(279), is_down: true),
-        Event.Pressed(window: id(1), button: Button.Forward, is_down: false),
-        Event.Pressed(window: id(1), button: Button.Other(279), is_down: false),
+        pressed(Button.Forward, true, Modifiers()),
+        pressed(Button.Other(279), true, Modifiers()),
+        Event.Scrolled(window: id(1), by: Scroll.Notches(x: 0.0, y: 1.0), modifiers: shift),
+        // By what is held now, and not as they went down.
+        pressed(Button.Forward, false, shift),
+        pressed(Button.Other(279), false, shift),
         Event.PointerLeft(id(1)),
     ]
     for event in &expected {

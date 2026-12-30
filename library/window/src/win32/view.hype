@@ -258,6 +258,7 @@ unsafe fn take_pointer(state: *mut State, window: &mut Frame, of: Message) -> Op
         }
         if button_of(of) is Some((button:, is_down:)) {
             let had_buttons = pointer.has_buttons()
+            pointer.modifiers = (*state).keyboard.held_with(of.wparam)
             pointer.move_to(id, window.place(of.point()), events).drop()
             pointer.press(id, button, is_down, events)
             let has_buttons = pointer.has_buttons()
@@ -278,7 +279,8 @@ unsafe fn take_pointer(state: *mut State, window: &mut Frame, of: Message) -> Op
         let is_sideways = of.says(user32.WM_MOUSEHWHEEL)
         if of.says(user32.WM_MOUSEWHEEL) || is_sideways {
             let by = cursors.scroll_of(of.given_high(), is_sideways)
-            events.push_back(Event.Scrolled(window: id, by:))
+            pointer.modifiers = (*state).keyboard.held_with(of.wparam)
+            pointer.scroll(id, by, events)
             return Some(0)
         }
         if of.says(user32.WM_SETCURSOR) &&

@@ -44,6 +44,9 @@ export comptime WAIT_FAILED: u32 = 0xffff_ffff
 export comptime WM_CANCELMODE: u32 = 0x1f
 export comptime WM_CAPTURECHANGED: u32 = 0x215
 export comptime WM_CHAR: u32 = 0x102
+/// What the message of a button or a wheel says to be held.
+export comptime MK_SHIFT = 4_usize
+export comptime MK_CONTROL = 8_usize
 export comptime WM_CLOSE: u32 = 0x10
 export comptime WM_QUERYENDSESSION: u32 = 0x11
 export comptime WM_DISPLAYCHANGE: u32 = 0x7e
@@ -300,6 +303,7 @@ export unsafe extern "user32.dll" fn GetDpiForWindow(window: isize) -> u32
 export unsafe extern "user32.dll" fn GetKeyboardLayout(thread: u32) -> isize
 export unsafe extern "user32.dll" fn GetKeyboardLayoutList(count: i32, layouts: *mut isize) -> i32
 export unsafe extern "user32.dll" fn GetKeyState(key: i32) -> i16
+export unsafe extern "user32.dll" fn GetAsyncKeyState(key: i32) -> i16
 export unsafe extern "user32.dll" fn GetMessageTime() -> u32
 export unsafe extern "user32.dll" fn GetMonitorInfoW(
     monitor: isize,

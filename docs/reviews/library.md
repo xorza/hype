@@ -252,7 +252,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 ## Batch 11: `window`, `gpu` and `linear`
 
-- [ ] `Pressed` and `Scrolled` tell the modifiers (1.9), from what the system says with the event and not from the keys that the window was told of. A test holds Ctrl from before the window has the keys.
 - [ ] **read** `gpu`, `vulkan_swapchain.hype:168`, `metal_presenter.hype:202`: with two windows, commands of one are presented by the other with no panic. `Swapchain` and `FrameSync` (1.9). A test has two.
 - [ ] **read** `gpu`: nothing refuses what a format cannot do: four samples that are copied or resolved from `R32Uint`, a blend of it, a volume of depths. One table, asked by the four constructors.
 - [ ] **read** `gpu` `vulkan/recording.hype:123`: `Clear` writes the bits of a float to a picture of integers.

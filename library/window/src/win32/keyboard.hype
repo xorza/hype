@@ -11,7 +11,9 @@ use event.Event
 use inbox.{Inbox, ToldKey}
 use keyboard.{Key, KeyPress, KeyState, Modifiers, NamedKey}
 use platform.windows.user32
-use platform.windows.user32.{GetKeyState, GetKeyboardLayout, MSG, MapVirtualKeyExW, PeekMessageW}
+use platform.windows.user32.{
+    GetAsyncKeyState, GetKeyState, GetKeyboardLayout, MSG, MapVirtualKeyExW, PeekMessageW,
+}
 use utf16.character
 use win32.keys.{code_of, named_of}
 use win32.layout.{Layout, Level, forget_start}
@@ -188,6 +190,19 @@ impl Keyboard {
             control: is_plain && held(VK_LCONTROL) || held(VK_RCONTROL),
             alt: held(VK_LMENU) || is_plain && held(VK_RMENU),
             logo: held(VK_LWIN) || held(VK_RWIN),
+        )
+    }
+
+    /// What is held beside the pointer, by `keys` of its message. Of what that says nothing of, the state that goes with the messages of keys
+    /// is an old one while the keys go to another program.
+    pub fn held_with(self: &Self, keys: usize) -> Modifiers {
+        let is_down = |key: u32| unsafe { GetAsyncKeyState(i32.from(key)) < 0 }
+        let is_plain = !self.has_alt_graph
+        Modifiers(
+            shift: keys & user32.MK_SHIFT != 0,
+            control: keys & user32.MK_CONTROL != 0 && (is_plain || is_down(VK_RCONTROL)),
+            alt: is_down(VK_LMENU) || is_plain && is_down(VK_RMENU),
+            logo: is_down(VK_LWIN) || is_down(VK_RWIN),
         )
     }
 

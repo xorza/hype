@@ -21,7 +21,7 @@ use window.desktop_error.DesktopError
 use window.feature.Feature
 use window.file_dialog.{FileDialog, FileDialogKind, FileFilter}
 use window.geometry.Points
-use window.keyboard.{KeyPress, KeyState}
+use window.keyboard.{KeyPress, KeyState, Modifiers}
 use window.macos.menu_bar
 use window.macos.menu_bar.{Menu, MenuChoice, MenuItem, MenuKey}
 use window.pointer.Place
@@ -168,8 +168,12 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
                 .Text(text:, ..) => Out.print("Text ${text}"),
                 .PointerMoved(place:, ..) => Out.print("PointerMoved ${place.x} ${place.y}"),
                 .PointerLeft(_) => Out.print("PointerLeft"),
-                .Pressed(button:, is_down:, ..) => Out.print("Pressed ${button} ${is_down}"),
-                .Scrolled(by:, ..) => Out.print("Scrolled ${by}"),
+                .Pressed(button:, is_down:, modifiers:, ..) => {
+                    tell_with(*modifiers, String.from(heap, "Pressed ${button} ${is_down}"))
+                },
+                .Scrolled(by:, modifiers:, ..) => {
+                    tell_with(*modifiers, String.from(heap, "Scrolled ${by}"))
+                },
                 .Touched(finger:, phase:, place:, ..) => {
                     Out.print("Touched ${finger} ${phase} ${place.x} ${place.y}")
                 },
@@ -206,6 +210,11 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
     })
     ran?
     0
+}
+
+/// Says what the pointer did, with the keys that are held if any is.
+fn tell_with{Out}(modifiers: Modifiers, what: String) {
+    if modifiers == Modifiers() { Out.print("${what}") } else { Out.print("${what} ${modifiers}") }
 }
 
 /// As one does that presents before it is told to draw. No picture comes with it.

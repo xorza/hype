@@ -277,6 +277,18 @@ def play_pointer(program):
     send(mouse(0x1000, 120))
     program.expect("Scrolled Notches(x: 1.0, y: 0.0)")
 
+    # With a key held.
+    shift, control = (0x2A, "Shift", SHIFT), (0x1D, "Control", CONTROL)
+    for (scan, name, held), sent, said in ((shift, (mouse(2), mouse(4)), ("Pressed Left true", "Pressed Left false")),
+                                           (control, (mouse(0x800, 120),), ("Scrolled Notches(x: 0.0, y: -1.0)",))):
+        of = (f"Named({name})", f"Named({name})", f"{name}Left")
+        send(key(scan, True))
+        program.expect(line("Pressed", *of))
+        send(*sent)
+        program.expect(*(f"{it} {held}" for it in said))
+        send(key(scan, False))
+        program.expect(line("Released", *of, held))
+
     # A button that is held has the window hear of the pointer outside of it.
     send(mouse(2))
     program.expect("Pressed Left true")
