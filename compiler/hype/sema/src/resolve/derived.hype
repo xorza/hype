@@ -243,7 +243,7 @@ fn derived_field(
     if resolver.program.types[ty] == .Error {
         fail resolver.assert_reported()
     }
-    resolver.program.adts.field_indices.insert(MemberKey(def: shape, name: symbol), position).drop()
+    resolver.program.adts.field_indices.insert(MemberKey(def: shape, name: symbol), position)
     resolver.fields.push(Field(name: symbol, ty:, visibility:, node: member))
     member_regions(resolver, reading, written, ty)
     let end = reading.regions.positions.len()

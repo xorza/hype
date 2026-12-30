@@ -64,7 +64,7 @@ impl Frames {
     }
 
     pub fn insert(self: &mut Self, instance: InstanceId, frame: Frame) {
-        self.of.insert(instance, frame.move()).drop()
+        self.of.insert(instance, frame.move())
     }
 
     pub fn all(self: &Self) -> &Map<InstanceId, Frame> {
@@ -127,6 +127,6 @@ impl Frames {
     }
 
     pub fn insert_room(self: &mut Self, closure: TyId, room: Layout) {
-        self.rooms.insert(closure, room).drop()
+        self.rooms.insert(closure, room)
     }
 }

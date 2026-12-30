@@ -78,7 +78,7 @@ fn object_of<M: Machine + Send>{Threads}(
     for writer in 0..writers.len() {
         let functions = writers[writer].functions.as_slice()
         for index in 0..functions.len() {
-            places.insert(functions[index].item, (writer:, index:)).drop()
+            places.insert(functions[index].item, (writer:, index:))
         }
     }
     mut symbols = Symbols.new(heap, system)

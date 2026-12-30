@@ -21,7 +21,7 @@ impl<A: Alloc + Copy> Encode for Page<A> { }
 
 fn page_on<A: Alloc + Copy>(alloc: A) -> Page<A> {
     mut by_name = OrderedMap<String<A>, bool>.new(alloc)
-    by_name.insert(String.from(alloc, "a"), true).drop()
+    by_name.insert(String.from(alloc, "a"), true)
     Page(
         title: String.from(alloc, "one"),
         counts: Vec.from(alloc, [1, 300]),

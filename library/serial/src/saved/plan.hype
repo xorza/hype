@@ -119,7 +119,7 @@ impl Planner {
         }
         let at = self.planned.len()
         self.planned.push(Planned(pair:, held:, found:))
-        self.known.insert(pair, at).drop()
+        self.known.insert(pair, at)
         at
     }
 

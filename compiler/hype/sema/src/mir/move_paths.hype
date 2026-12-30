@@ -118,7 +118,7 @@ impl MovePaths {
             match parent {
                 Some(parent) => {
                     let part = Part(of: parent, step: steps[key.steps.end() - 1])
-                    paths.fields.insert(part, path).drop()
+                    paths.fields.insert(part, path)
                 },
                 None => {
                     assert(paths.locals.len() == key.local.index())

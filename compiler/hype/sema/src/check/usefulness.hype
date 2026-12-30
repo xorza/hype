@@ -530,7 +530,7 @@ impl Check {
                 wilds_taken: 0,
             ),
         )
-        self.group_of.insert(key, group).drop()
+        self.group_of.insert(key, group)
         self.nodes[node].groups.push(group)
         group
     }

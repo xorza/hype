@@ -24,7 +24,7 @@ impl Trees {
     /// Adds the tree of the module `file`.
     local fn push(self: &mut Self, heap: Heap, file: SourceFile, ast: Ast) {
         let name = String.from(heap, file.name())
-        self.files.insert(name.move(), (file: file.move(), ast: ast.move())).drop()
+        self.files.insert(name.move(), (file: file.move(), ast: ast.move()))
     }
 
     /// The module `file` as it is here, with its tree, where the text is the same. It is gone from here then.

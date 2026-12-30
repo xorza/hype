@@ -73,9 +73,7 @@ fn state_by_trait(program: &mut Program, trait_def: DefId) {
                 let ty = program.types.lists[tys][at]
                 let is_other = program.traits.stated_by_traits.get(&key) is Some(found) &&
                     *found != Some(ty)
-                program.traits.stated_by_traits
-                    .insert(key, if is_other { None } else { Some(ty) })
-                    .drop()
+                program.traits.stated_by_traits.insert(key, if is_other { None } else { Some(ty) })
             }
         }
     }

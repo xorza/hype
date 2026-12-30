@@ -51,7 +51,7 @@ impl Releases {
         let hash = origin.hash
         if !self.kept.contains(&hash) {
             if self.open_cache()?.files(hash)? is Some(kept) {
-                self.kept.insert(hash, kept.move()).drop()
+                self.kept.insert(hash, kept.move())
             } else {
                 self.may_fetch(origin, by)?
                 self.fetch(&origin.repository, origin.at, Some(hash), by)?.drop()
@@ -128,7 +128,7 @@ impl Releases {
         })?
         let (kept:, commit:) = given.move()
         let hash = kept.list.hash
-        self.kept.insert(hash, kept.move()).drop()
+        self.kept.insert(hash, kept.move())
         Ok((hash:, commit:))
     }
 

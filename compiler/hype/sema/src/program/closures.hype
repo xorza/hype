@@ -46,8 +46,8 @@ impl Closures {
     ) -> Result<(), TooLarge> {
         let kept = self.insert_tuple(types, ty, tuple)
         let tuple = if kept is Ok(_) { tuple } else { types.intern(.Error) }
-        self.captures.insert(def, tuple).drop()
-        self.effects.insert(def, effects.move()).drop()
+        self.captures.insert(def, tuple)
+        self.effects.insert(def, effects.move())
         kept
     }
 
@@ -62,7 +62,7 @@ impl Closures {
         let node_count = self.node_count(types, .Ty(tuple))
         let is_too_large = node_count > NODES_MAX
         let tuple = if is_too_large { types.intern(.Error) } else { tuple }
-        self.tuples.insert(ty, Captures(tuple:, node_count:)).drop()
+        self.tuples.insert(ty, Captures(tuple:, node_count:))
         if is_too_large {
             fail TooLarge()
         }

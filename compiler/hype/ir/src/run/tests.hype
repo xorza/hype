@@ -452,7 +452,7 @@ test "a step that changes a function keeps what it does" fn(heap: Heap) {
             continue
         }
         mut places = Map<InstanceId, usize>.new(heap)
-        places.insert(FORM, 0_usize).drop()
+        places.insert(FORM, 0_usize)
         let made = Once<Made>.new()
         made.get_or_make(|| Made(facts: Facts.of(&form), function: None)).drop()
         let finished = Finished(

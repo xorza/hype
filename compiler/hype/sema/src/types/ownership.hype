@@ -255,7 +255,7 @@ pub fn find_must_close(program: &mut Program) {
             let fields = adt_fields(program, def) else { continue }
             // A field of a parameter makes the type must-close where its argument is.
             if adt.fields(program, fields).iter().any(|field| closes(program, field.ty, .Dropped)) {
-                program.adts.facts_mut().must_close.insert(def, .Holds).drop()
+                program.adts.facts_mut().must_close.insert(def, .Holds)
                 is_changed = true
             }
         }
@@ -281,7 +281,7 @@ pub fn find_destroys(program: &mut Program) {
                 .fields(program, fields)
                 .iter()
                 .any(|field| destroys_with(program, field.ty, .Dropped)) {
-                program.adts.destroys_mut().insert(def, .Holds).drop()
+                program.adts.destroys_mut().insert(def, .Holds)
                 is_changed = true
             }
         }

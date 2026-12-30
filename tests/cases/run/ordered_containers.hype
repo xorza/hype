@@ -119,9 +119,9 @@ fn deques{Out}(heap: Heap) {
 fn ordered{Out}(heap: Heap) {
     mut ages = OrderedMap<String, i32>.new(heap)
     for (at:, item:) in ["mary", "ann", "zoe", "bob", "kim"].iter().enumerate() {
-        assert(ages.insert(String.from(heap, *item), i32.from(at)) is None)
+        assert(ages.replace(String.from(heap, *item), i32.from(at)) is None)
     }
-    assert(ages.insert(String.from(heap, "bob"), 30) == Some(3))
+    assert(ages.replace(String.from(heap, "bob"), 30) == Some(3))
     assert(ages.get("bob") == Some(&30))
     assert(ages.get("bo") is None)
     if ages.get_mut("ann") is Some(age) {
@@ -178,7 +178,7 @@ fn ends{Out}(heap: Heap) {
     {
         mut map = OrderedMap<i64, Counted>.new(heap)
         for key in 0..500_i64 {
-            map.insert(key * 7 % 500, Counted(ended: &ended, by: 10)).drop()
+            map.insert(key * 7 % 500, Counted(ended: &ended, by: 10))
         }
         for key in 0..200_i64 {
             map.remove(&(key * 2)).drop()
@@ -197,11 +197,11 @@ fn given{Out}(heap: Heap) {
         (name: "bo", age: 7),
         (name: "ann", age: 16),
     ] {
-        ages.insert(String.from(heap, *name), *age).drop()
+        ages.insert(String.from(heap, *name), *age)
     }
     // A gap is no pair.
     ages.remove("bo").drop()
-    ages.insert(String.from(heap, "cy"), 9).drop()
+    ages.insert(String.from(heap, "cy"), 9)
     Out.print("${ages}")
     mut pairs = ages.move().into_iter()
     assert(pairs.left_min() == 3)
@@ -218,8 +218,8 @@ fn given{Out}(heap: Heap) {
         mut in_order = OrderedMap<u32, Counted>.new(heap)
         mut deque = Deque<Counted>.new(heap)
         for key in 0..40_u32 {
-            map.insert(key, Counted(ended: &ended, by: 1)).drop()
-            in_order.insert(39 - key, Counted(ended: &ended, by: 100)).drop()
+            map.insert(key, Counted(ended: &ended, by: 1))
+            in_order.insert(39 - key, Counted(ended: &ended, by: 100))
             deque.push_front(Counted(ended: &ended, by: 10_000))
         }
         mut keys = Vec<u32>.new(heap)
@@ -267,7 +267,7 @@ fn given{Out}(heap: Heap) {
 fn map_of(heap: Heap, pairs: &[(key: &Str, value: i32)]) -> Map<&Str, i32> {
     mut map = Map<&Str, i32>.new(heap)
     for (key:, value:) in pairs {
-        map.insert(*key, *value).drop()
+        map.insert(*key, *value)
     }
     map.move()
 }
@@ -275,7 +275,7 @@ fn map_of(heap: Heap, pairs: &[(key: &Str, value: i32)]) -> Map<&Str, i32> {
 fn ordered_of(heap: Heap, pairs: &[(key: &Str, value: i32)]) -> OrderedMap<&Str, i32> {
     mut map = OrderedMap<&Str, i32>.new(heap)
     for (key:, value:) in pairs {
-        map.insert(*key, *value).drop()
+        map.insert(*key, *value)
     }
     map.move()
 }
@@ -306,15 +306,15 @@ fn equal{Out}(heap: Heap) {
     mut down = OrderedMap<i32, &Str>.new(heap)
     Out.print(up == down)
     for key in 0..100_i32 {
-        up.insert(key, "a").drop()
-        down.insert(99 - key, "a").drop()
+        up.insert(key, "a")
+        down.insert(99 - key, "a")
     }
     Out.print(up == down)
-    down.insert(50, "b").drop()
+    down.insert(50, "b")
     Out.print(up == down)
     down.remove(&50_i32).drop()
     Out.print(up == down)
-    down.insert(100, "a").drop()
+    down.insert(100, "a")
     Out.print(up == down)
 }
 
@@ -322,7 +322,7 @@ fn equal{Out}(heap: Heap) {
 fn walked_beside{Threads}(heap: Heap) {
     mut map = OrderedMap<i32, i32>.new(heap)
     for key in 1..=100_i32 {
-        map.insert(key, key).drop()
+        map.insert(key, key)
     }
     mut low = map.iter_mut()
     let high = low.next_back() else { panic("it has some") }

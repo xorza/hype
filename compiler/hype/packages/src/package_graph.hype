@@ -296,7 +296,7 @@ impl PackageGraph {
             return *place
         }
         let place = self.nodes.len()
-        self.places.insert(String.from(self.heap, folder.real.as_str()), place).drop()
+        self.places.insert(String.from(self.heap, folder.real.as_str()), place)
         let (at:, shown:) = folder.file(self.heap, MANIFEST_FILE)
         // The manifest first: a folder that is no package has none.
         let source = read_as(self.heap, &at, shown.move(), self.reader)
@@ -496,7 +496,7 @@ impl PackageGraph {
             None => .Wrong(broken(heap, source.copy(heap), &ast, &errors)),
         }
         let place = self.workspaces.len()
-        self.workspace_places.insert(String.from(heap, folder.real.as_str()), place).drop()
+        self.workspace_places.insert(String.from(heap, folder.real.as_str()), place)
         self.workspaces.push(
             WorkspaceNode(folder: folder.move(), source: source.move(), file: file.move()),
         )

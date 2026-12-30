@@ -158,7 +158,7 @@ impl Choice {
                 needs: Vec.new(heap),
             ),
         )
-        self.places.insert(origin.move(), place).drop()
+        self.places.insert(origin.move(), place)
         Ok(place)
     }
 
@@ -172,7 +172,7 @@ impl Choice {
         let heap = self.heap
         let candidates = self.names.get_mut(&name.text) else {
             let name = String.from(heap, name.text.as_str())
-            self.names.insert(name.move(), Vec.from(heap, [node])).drop()
+            self.names.insert(name.move(), Vec.from(heap, [node]))
             return Ok(())
         }
         if candidates.contains(&node) {
@@ -243,10 +243,10 @@ impl Choice {
                     None => panic("a pin is asked for first"),
                 },
             }
-            names.insert(String.from(heap, name.as_str()), taken).drop()
+            names.insert(String.from(heap, name.as_str()), taken)
         }
         for (at: nth, item: (key: name, ..)) in self.names.iter().enumerate() {
-            names.insert(String.from(heap, name.as_str()), .Release(latest[nth])).drop()
+            names.insert(String.from(heap, name.as_str()), .Release(latest[nth]))
         }
         let taken = |name: &Str| match names.get(name) {
             Some(taken) => *taken,
@@ -276,7 +276,7 @@ impl Choice {
     }
 
     export fn tell(self: &mut Self, history: History, holds: bool) {
-        self.histories.insert(history, holds).drop()
+        self.histories.insert(history, holds)
     }
 
     /// The one of `nodes`, those of the package `name`, that has all the others in its history: of

@@ -203,7 +203,7 @@ impl Server {
             Some(uri), Some(folder), Some(asked) if document.kind == .Module => {
                 mut texts = self.documents.texts()
                 let text = String.from(heap, asked.text.as_str())
-                texts.insert(String.from(heap, uri), text.move()).drop()
+                texts.insert(String.from(heap, uri), text.move())
                 Some(
                     .Read(
                         folder: String.from(heap, folder),
@@ -257,7 +257,7 @@ impl Server {
         for one in program.sources.files().ids() {
             let source = &program.sources.files()[one]
             if changed(heap, &texts_changed, one, source.text()) is Some(text) {
-                texts.insert(uri.of_path(heap, source.name()), text.move()).drop()
+                texts.insert(uri.of_path(heap, source.name()), text.move())
             }
         }
         let folder = String.from(heap, folder)

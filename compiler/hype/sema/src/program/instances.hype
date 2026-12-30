@@ -171,7 +171,7 @@ impl Instances {
     }
 
     pub fn keep_generic(self: &mut Self, heap: Heap, def: DefId, mir: &Mir) {
-        let before = self.generic.insert(def, mir.copied(heap))
+        let before = self.generic.replace(def, mir.copied(heap))
         assert(before is None)
     }
 

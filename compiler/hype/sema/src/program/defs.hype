@@ -137,17 +137,17 @@ impl Defs {
         let id = self.declare(def)
         match made {
             .Copy(of:, trait_fn:) => {
-                self.specialized.insert(id, of).drop()
+                self.specialized.insert(id, of)
                 if trait_fn is Some(trait_fn) {
-                    self.trait_fns.insert(id, trait_fn).drop()
+                    self.trait_fns.insert(id, trait_fn)
                 }
             },
             .Shape(of) => {
-                self.specialized.insert(id, of).drop()
+                self.specialized.insert(id, of)
                 self.struct_fields[id] = .Running
             },
             .Computed(Some(owner)) => if self.specialized.get(&owner) is Some(instance) {
-                self.specialized.insert(id, *instance).drop()
+                self.specialized.insert(id, *instance)
             },
             .Closure(owner) => {
                 let (generics:, bounds:) = (

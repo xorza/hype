@@ -93,8 +93,13 @@ impl<K: Ord, V, A: Alloc> OrderedMap<K, V, A> {
         OrderedMap(root: None, len: 0, alloc: alloc.move())
     }
 
-    /// Puts `value` under `key` and gives the one that was there. A key already there is kept.
-    export fn insert(self: &mut Self, key: K, value: V) -> Option<V> {
+    /// Puts `value` under `key`, in the place of the one that was there. A key already there is kept.
+    export fn insert(self: &mut Self, key: K, value: V) {
+        self.replace(key.move(), value.move()).drop()
+    }
+
+    /// As `insert`, and gives the value that was there.
+    export fn replace(self: &mut Self, key: K, value: V) -> Option<V> {
         let (place:, is_there:) = (self.search(|there| key.cmp(there)) else {
             unsafe {
                 let root = self.new_node(true)
@@ -840,7 +845,7 @@ test "an ordered map is what a sorted list is" fn(heap: Heap) {
             assert(map.get(&key) == if is_there { Some(&values[at]) } else { None })
             // More come than go at first, and more go than come at last.
             if (state >> 50) % 6000 > step {
-                assert(map.insert(key, step) == if is_there { Some(values[at]) } else { None })
+                assert(map.replace(key, step) == if is_there { Some(values[at]) } else { None })
                 if is_there {
                     values[at] = step
                 } else {

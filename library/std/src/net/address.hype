@@ -378,9 +378,9 @@ test "an address with its port is what is written of it" fn(heap: Heap) {
 
 test "an address made anew is the same key" fn(heap: Heap) {
     mut ports = Map<Address, u32>.new(heap)
-    ports.insert(Address.local(1), 7).drop()
-    ports.insert(Address.any(1), 8).drop()
-    ports.insert(Address.local(2), 9).drop()
+    ports.insert(Address.local(1), 7)
+    ports.insert(Address.any(1), 8)
+    ports.insert(Address.local(2), 9)
     assert(ports.get(&Address(ip: .V4([127, 0, 0, 1]), port: 1)) == Some(&7))
     assert(ports.get(&Address(ip: .V6(Array.filled(0)), port: 1)) == Some(&8))
     assert(ports.get(&Address.local(3)) is None)

@@ -160,7 +160,7 @@ fn backwards(heap: Heap) {
 
     mut map: Map<i32, i32> = Map.new(heap)
     for key in 1..=3_i32 {
-        map.insert(key, key * key).drop()
+        map.insert(key, key * key)
     }
     map.remove(&3_i32).drop()
     mut digits = 0_i32

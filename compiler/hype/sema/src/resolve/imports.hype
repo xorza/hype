@@ -174,5 +174,5 @@ fn import_one(resolver: &mut Resolver, tokens: &[TokenId], at: Location) {
         return
     }
     let import = Import(target:, name: last)
-    resolver.program.sources.modules[resolver.scope.module].imports.insert(name, import).drop()
+    resolver.program.sources.modules[resolver.scope.module].imports.insert(name, import)
 }

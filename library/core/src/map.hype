@@ -60,9 +60,14 @@ impl<K: Hash + Eq, V, A: Alloc + Copy> Map<K, V, A> {
         )
     }
 
-    /// Puts `value` under `key` and gives the one that was there. A key already there is kept, with
+    /// Puts `value` under `key`, in the place of the one that was there. A key already there is kept, with
     /// its place in the order.
-    export fn insert(self: &mut Self, key: K, value: V) -> Option<V> {
+    export fn insert(self: &mut Self, key: K, value: V) {
+        self.replace(key.move(), value.move()).drop()
+    }
+
+    /// As `insert`, and gives the value that was there.
+    export fn replace(self: &mut Self, key: K, value: V) -> Option<V> {
         let hash = hash_of(&key, self.key)
         if self.place_of(hash, |there| *there == key) is Some(at) {
             let nth = entry_at(self.places[at])
@@ -545,7 +550,7 @@ test "a map with few gaps grows, and one with many does not" fn(heap: Heap) {
     mut map = Map<u64, u64>.new(heap)
     // Of 16 places 12 are taken at most.
     for key in 0..12_u64 {
-        map.insert(key, key).drop()
+        map.insert(key, key)
     }
     assert(map.places.len() == 16)
     for key in 0..6_u64 {
@@ -553,12 +558,12 @@ test "a map with few gaps grows, and one with many does not" fn(heap: Heap) {
     }
     // 6 are left, half of the room, and their gaps make place for 6 more.
     for key in 12..18_u64 {
-        map.insert(key, key).drop()
+        map.insert(key, key)
         assert(map.places.len() == 16)
     }
     assert(map.remove(&6_u64) == Some(6))
     // 11 are left, so another would close the gaps again soon.
-    map.insert(18, 18).drop()
+    map.insert(18, 18)
     assert(map.places.len() == 32)
     mut before = 6_u64
     for (key:, value:) in &map {
@@ -582,21 +587,21 @@ test "a full block of places has the keys hashed anew" fn(heap: Heap) {
         let key_of = |nth: u64| chosen(nth.wrapping_mul(*apart).wrapping_add(nth))
         mut map = Map<u64, u64>.new(heap)
         for nth in 0..511_u64 {
-            assert(map.insert(key_of(nth), nth) is None)
+            assert(map.replace(key_of(nth), nth) is None)
         }
         assert(map.places.len() == 1024)
         // One goes and another comes, so as many places are taken.
         assert(map.remove(&key_of(100)) == Some(100))
         assert(map.taken[0] == 510)
-        assert(map.insert(key_of(511), 511) is None)
+        assert(map.replace(key_of(511), 511) is None)
         assert(map.taken[0] == 511)
         assert(map.key is None)
-        assert(map.insert(key_of(512 - 412), 512) is None)
+        assert(map.replace(key_of(512 - 412), 512) is None)
         assert(map.key is Some(_))
         assert(map.taken.is_empty())
         // More come, for which it grows.
         for nth in 512..2000_u64 {
-            assert(map.insert(key_of(nth), nth) is None)
+            assert(map.replace(key_of(nth), nth) is None)
         }
         assert(map.taken.is_empty())
         assert(map.len() == 2000)
@@ -634,7 +639,7 @@ test "a full block of places has the keys hashed anew" fn(heap: Heap) {
         assert(map.get(&key_of(1)) is None)
         assert(map.iter().next() is None)
         for nth in 0..2000_u64 {
-            assert(map.insert(key_of(nth), nth + 1) is None)
+            assert(map.replace(key_of(nth), nth + 1) is None)
         }
         for nth in 0..2000_u64 {
             assert(map.get(&key_of(nth)) == Some(&(nth + 1)))
@@ -646,7 +651,7 @@ test "a full block of places has the keys hashed anew" fn(heap: Heap) {
 test "a map of other keys keeps the fast hash" fn(heap: Heap) {
     mut map = Map<u64, u64>.new(heap)
     for nth in 0..1000_u64 {
-        map.insert(nth, nth).drop()
+        map.insert(nth, nth)
     }
     assert(map.key is None)
     mut taken = 0_usize

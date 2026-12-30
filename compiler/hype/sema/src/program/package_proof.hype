@@ -34,11 +34,11 @@ export fn prove(program: &mut Program, proof: PackageProof) {
     if program.editor is None &&
             !program.sources.is_ambiguous &&
             KeptBodies.new(program.heap, bodies.move()) is Some(bodies) {
-        program.bodies.taken.insert(package, bodies.move()).drop()
+        program.bodies.taken.insert(package, bodies.move())
     }
     for ProvenEffect(name:, at:) in &effects {
         let effect_name = program.symbols.intern(name)
-        program.told.effect_uses.insert(EffectUse(package:, effect_name:), *at).drop()
+        program.told.effect_uses.insert(EffectUse(package:, effect_name:), *at)
     }
 }
 

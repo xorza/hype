@@ -64,7 +64,7 @@ impl Data {
     /// Adds what holds `value`, of the type `ty`, written out as `data`.
     pub fn push_value(self: &mut Self, value: ValueId, ty: TyId, data: &Constant) -> GlobalId {
         let global = self.push(None, ty, data)
-        self.of_values.insert(value, global).drop()
+        self.of_values.insert(value, global)
         global
     }
 

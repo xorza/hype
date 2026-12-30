@@ -258,7 +258,7 @@ impl Collector {
             ),
         )
         if is_named {
-            self.program.sources.modules[module].tests.insert(symbol, def).drop()
+            self.program.sources.modules[module].tests.insert(symbol, def)
         }
     }
 
@@ -384,7 +384,7 @@ impl Collector {
             Def(kind:, name: symbol, module:, node: item, visibility:, parent:),
         )
         match parent {
-            .Module => self.program.sources.modules[module].items.insert(symbol, def).drop(),
+            .Module => self.program.sources.modules[module].items.insert(symbol, def),
             .Trait(owner) => self.program.members.push_item(owner, symbol, def),
             // A type's functions are found by the type, once it is read.
             .Impl(block) => if self.program.defs.impls[block].of is .Trait(..) {
@@ -445,7 +445,7 @@ impl Collector {
                 )
                 self.program.report(.Resolve(error)).drop()
             } else {
-                self.program.sources.prelude.insert(name, def).drop()
+                self.program.sources.prelude.insert(name, def)
             }
             return
         }
@@ -478,7 +478,7 @@ impl Collector {
                     parent: .Struct(def),
                 ),
             )
-            self.program.members.field_defaults.insert(key, default).drop()
+            self.program.members.field_defaults.insert(key, default)
         }
     }
 

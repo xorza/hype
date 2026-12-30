@@ -64,7 +64,7 @@ pub fn update{Loading}(heap: Heap, labels: &[&Str]) -> Result<bool, LoadError> {
             let repository = &origin.repository
             if newest.get(repository) is None {
                 let latest = releases.newest{Clock, Env, Fs, Processes}(repository, &path)?
-                newest.insert(repository.copy(heap), latest).drop()
+                newest.insert(repository.copy(heap), latest)
             }
             let latest = *(newest.get(repository) else { panic("it is kept") }) else { continue }
             if latest <= version {
@@ -72,7 +72,7 @@ pub fn update{Loading}(heap: Heap, labels: &[&Str]) -> Result<bool, LoadError> {
             }
             if hashes.get(repository) is None {
                 let hash = releases.hash{Loading}(repository, .Tag(latest), &path)?
-                hashes.insert(repository.copy(heap), hash).drop()
+                hashes.insert(repository.copy(heap), hash)
             }
             let hash = *(hashes.get(repository) else { panic("it is kept") })
             let origin = Origin(

@@ -196,7 +196,7 @@ impl LangItems {
         let slot = &mut self.defs[item.variant_index()]
         assert(slot is None)
         *slot = Some(def)
-        let before = self.items.insert(def, item)
+        let before = self.items.replace(def, item)
         assert(before is None)
     }
 }

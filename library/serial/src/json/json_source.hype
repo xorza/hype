@@ -347,7 +347,7 @@ impl JsonSource {
                     let value = self.any() catch error {
                         fail error.move().in_field(self.cursor.heap, &name)
                     }
-                    members.insert(name.move(), value.move()).drop()
+                    members.insert(name.move(), value.move())
                 }
                 Ok(.Object(members.move()))
             },

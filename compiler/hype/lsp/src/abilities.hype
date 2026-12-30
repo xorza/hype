@@ -62,7 +62,7 @@ impl Introduction {
         }
         let rename = if client.prepares_renames {
             mut options = OrderedMap<String, Json>.new(heap)
-            options.insert(String.from(heap, "prepareProvider"), .Bool(true)).drop()
+            options.insert(String.from(heap, "prepareProvider"), .Bool(true))
             Json.Object(options.move())
         } else {
             Json.Bool(true)

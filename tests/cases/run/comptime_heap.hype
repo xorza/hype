@@ -177,7 +177,7 @@ fn main{Out}(heap: Heap) {
     comptime DISTINCT = fn(heap: Heap) -> usize {
         mut seen = Map<&Str, ()>.new(heap)
         for word in &["a", "b", "a"] {
-            seen.insert(*word, ()).drop()
+            seen.insert(*word, ())
         }
         seen.len()
     }

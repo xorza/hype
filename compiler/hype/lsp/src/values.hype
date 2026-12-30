@@ -26,8 +26,8 @@ enum Item { Key, Potion(heals: f64), Map(of: String, folds: Option<u32>) }
 
 test "a value in the language's syntax is an expression to its parser" fn(heap: Heap) {
     mut scores = OrderedMap<u8, Option<Nothing>>.new(heap)
-    scores.insert(1_u8, Some(Nothing())).drop()
-    scores.insert(2_u8, None).drop()
+    scores.insert(1_u8, Some(Nothing()))
+    scores.insert(2_u8, None)
     let map = Item.Map(of: String.from(heap, "\u{202e}\u{1}\0"), folds: Some(1))
     let save = Save(
         name: String.from(heap, "\"\\\n\r\t\${a} é"),

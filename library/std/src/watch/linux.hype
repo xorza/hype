@@ -141,7 +141,7 @@ local unsafe fn add(number: usize, folder: &Str) -> Result<usize, WatchError> {
             fail error(place)
         }
         // One that was moved here has the number that it had.
-        watched.folders.insert(i32.from(place), String.from(watched.heap, folder)).drop()
+        watched.folders.insert(i32.from(place), String.from(watched.heap, folder))
         Ok(usize.from(place))
     }
 }

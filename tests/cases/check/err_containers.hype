@@ -11,7 +11,7 @@ use core.ordered_map.OrderedMap
 fn changed(heap: Heap) {
     mut map: OrderedMap<i32, i32> = OrderedMap.new(heap)
     mut entries = map.iter()
-    map.insert(1, 1).drop()
+    map.insert(1, 1)
     entries.next().drop()
     mut from = map.iter_from(&1_i32)
     map.clear()

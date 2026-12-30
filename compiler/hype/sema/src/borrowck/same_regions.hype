@@ -264,7 +264,7 @@ impl SameRegions {
                 let erased = erased_by(program, mir, *statement) else { continue }
                 if program.types[erased.to] is .Dyn(dyn_ty) && !self.erased.contains(&erased) {
                     let same = Same.of_dyn(program, erased.from, dyn_ty)
-                    self.erased.insert(erased, same.move()).drop()
+                    self.erased.insert(erased, same.move())
                 }
             }
         }
@@ -287,7 +287,7 @@ impl SameRegions {
             goals.push(OpenGoal(goal: goal.move(), told: .Here))
         }
         let same = classes.solve(program, own, &mut goals)
-        self.calls.insert(callee, same.move()).drop()
+        self.calls.insert(callee, same.move())
     }
 
     /// What a call of `def` with the generic arguments `args` goes by, or a value of it made.

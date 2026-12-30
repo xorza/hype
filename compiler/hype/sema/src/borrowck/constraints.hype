@@ -232,7 +232,7 @@ impl Constraints {
             }
         }
         if !steps.is_empty() {
-            self.parts.insert(place, reached).drop()
+            self.parts.insert(place, reached)
         }
         reached
     }

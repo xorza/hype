@@ -27,7 +27,7 @@ impl Markers {
             assert(run.end() == start)
             *run = Run.new(run.start(), start + 1)
         } else {
-            self.runs.insert(of, Run.new(start, start + 1)).drop()
+            self.runs.insert(of, Run.new(start, start + 1))
         }
     }
 

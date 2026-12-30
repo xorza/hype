@@ -160,8 +160,8 @@ test "a list has its length, and an array its items alone" fn(heap: Heap) {
     is_either(heap, &[[1_u8, 2], [3, 4]], &[1, 2, 3, 4])
     is_either(heap, &Vec.from(heap, [Some(1_u8), None]), &[2, 1, 1, 0])
     mut map = OrderedMap<u8, bool>.new(heap)
-    map.insert(9, true).drop()
-    map.insert(4, false).drop()
+    map.insert(9, true)
+    map.insert(4, false)
     is_either(heap, &map, &[2, 4, 0, 9, 1])
 }
 

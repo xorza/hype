@@ -176,7 +176,7 @@ impl Scope {
     /// ends.
     pub fn declare_local(self: &mut Self, name: Symbol, local: Local) {
         let before = self.local(name)
-        self.visible.insert(name, Some(local)).drop()
+        self.visible.insert(name, Some(local))
         self.hidden.push((name:, local: before))
     }
 
@@ -236,7 +236,7 @@ impl Scope {
     pub fn leave(self: &mut Self, mark: usize) {
         while self.hidden.len() > mark {
             let (name:, local: before) = (self.hidden.pop() else { panic("longer than the mark") })
-            self.visible.insert(name, before).drop()
+            self.visible.insert(name, before)
         }
     }
 }

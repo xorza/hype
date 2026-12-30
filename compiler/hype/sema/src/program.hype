@@ -180,7 +180,7 @@ impl Program {
             Some(workspace) => Ok(workspace.move()),
             None => Err(self.assert_reported()),
         }
-        self.sources.workspaces.insert(file, stated.move()).drop()
+        self.sources.workspaces.insert(file, stated.move())
         file
     }
 
@@ -255,7 +255,7 @@ impl Program {
             let parent = self.paths.intern(&[])
             let options = Module.new(self.heap, package, path, parent, file)
             let module = self.sources.modules.push(options.move())
-            self.sources.packages[package].modules.insert(path, module).drop()
+            self.sources.packages[package].modules.insert(path, module)
             self.sources.packages[package].options = Some(module)
         }
         package
@@ -273,7 +273,7 @@ impl Program {
     export fn add_dependency(self: &mut Self, from: PackageId, name: Symbol, to: PackageId) {
         assert(self.progress is .Unread)
         assert(from != to)
-        let previous = self.sources.packages[from].dependencies.insert(name, to)
+        let previous = self.sources.packages[from].dependencies.replace(name, to)
         assert(previous is None)
     }
 
@@ -344,7 +344,7 @@ impl Program {
             assert(self.sources.packages[package].options == Some(*first))
             self.report(.Package(.OptionsModule(module))).drop()
         } else {
-            self.sources.packages[package].modules.insert(path, module).drop()
+            self.sources.packages[package].modules.insert(path, module)
         }
         module
     }
@@ -483,7 +483,7 @@ impl Program {
     fn set_comptime(self: &mut Self, of: ComptimeOf, computed: Lazy<Comptime>) {
         match of {
             .Def(def) => self.defs.comptimes[def] = computed,
-            .Instance(instance) => self.comptimes.of_instances.insert(instance, computed).drop(),
+            .Instance(instance) => self.comptimes.of_instances.insert(instance, computed),
         }
     }
 

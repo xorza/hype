@@ -23,7 +23,7 @@ impl Intrinsics {
         if found == Ok(.DropInPlace) {
             self.drop_in_place = Some(def)
         }
-        self.found.insert(def, found).drop()
+        self.found.insert(def, found)
     }
 
     pub fn get(self: &Self, def: DefId) -> Option<Result<Intrinsic, Reported>> {
@@ -36,7 +36,7 @@ impl Intrinsics {
     }
 
     pub fn insert_bodied(self: &mut Self, def: DefId, intrinsic: BodiedIntrinsic) {
-        self.bodied.insert(def, intrinsic).drop()
+        self.bodied.insert(def, intrinsic)
     }
 
     pub fn bodied(self: &Self, def: DefId) -> Option<BodiedIntrinsic> {

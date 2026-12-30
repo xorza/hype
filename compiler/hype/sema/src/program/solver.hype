@@ -41,7 +41,7 @@ impl Solver {
     }
 
     pub fn keep(self: &mut Self, goal: Goal, found: Result<Source, Unmet>) {
-        self.solutions.insert(goal, found.move()).drop()
+        self.solutions.insert(goal, found.move())
     }
 
     /// What the associated type of `goal` was found to be.
@@ -50,6 +50,6 @@ impl Solver {
     }
 
     pub fn keep_assoc(self: &mut Self, goal: AssocGoal, ty: TyId) {
-        self.assocs.insert(goal, ty).drop()
+        self.assocs.insert(goal, ty)
     }
 }

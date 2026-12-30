@@ -130,7 +130,7 @@ fn effects_of_set(resolver: &mut Resolver, def: DefId) -> Result<EffectsId, Repo
         return *known
     }
     let known = resolver.read_of(def, |resolver| read_set(resolver, def))
-    resolver.program.traits.effect_sets.insert(def, known).drop()
+    resolver.program.traits.effect_sets.insert(def, known)
     known
 }
 
@@ -181,14 +181,14 @@ local fn read_uses(
     mut read = match read.move() {
         Ok(read) => read.move(),
         Err(reported) => {
-            resolver.program.traits.used_effects.insert(def, Err(reported)).drop()
+            resolver.program.traits.used_effects.insert(def, Err(reported))
             return
         },
     }
     read.as_mut_slice().sort_by_key(|it| it.used.def)
     let effects = read.iter().map(|read| read.used).collect(resolver.program.heap)
     let known = resolver.program.types.effects.intern(&effects)
-    resolver.program.traits.used_effects.insert(def, Ok(known)).drop()
+    resolver.program.traits.used_effects.insert(def, Ok(known))
     if !effects.iter().any(|used| used.passing == .Direct) {
         return
     }
@@ -256,7 +256,7 @@ local fn effect_bounds(resolver: &mut Resolver) {
         resolver.scope = Scope.of_def(resolver.program, def)
         let bound = effect_bound(resolver, def, 0, resolver.program.defs[def].node)
         let run = resolver.program.defs.keep_bounds(&[bound])
-        resolver.program.traits.effect_bounds.insert(def, run.start()).drop()
+        resolver.program.traits.effect_bounds.insert(def, run.start())
     }
 }
 
@@ -345,7 +345,7 @@ local fn impl_effects(resolver: &mut Resolver) {
             Err(_) => continue,
         }
         let effects = resolver.program.types.effects.intern(&effects)
-        resolver.program.traits.impl_effects.insert(block, effects).drop()
+        resolver.program.traits.impl_effects.insert(block, effects)
     }
 }
 
@@ -394,5 +394,5 @@ local fn effect_default(resolver: &mut Resolver, block: ImplId, header: TraitRef
         resolver.error(.Effect(.WhenOfDefault(at))).drop()
         return
     }
-    resolver.program.traits.effect_defaults.insert(header.def, block).drop()
+    resolver.program.traits.effect_defaults.insert(header.def, block)
 }

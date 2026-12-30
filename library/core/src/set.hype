@@ -23,7 +23,7 @@ impl<T: Hash + Eq, A: Alloc + Copy> Set<T, A> {
     /// Puts `value` in, and says whether it is new. One already there is kept, with its place in the
     /// order.
     export fn insert(self: &mut Self, value: T) -> bool {
-        self.values.insert(value.move(), ()) is None
+        self.values.replace(value.move(), ()) is None
     }
 
     export fn contains<@unsized Q: KeyOf<T>>(self: &Self, value: &Q) -> bool {

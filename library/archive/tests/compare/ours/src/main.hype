@@ -81,7 +81,7 @@ fn again{Fs}(heap: Heap, bytes: &[u8], as_tar: &Str, as_zip: &Str) -> Result<(),
             )
             zip.add(&copy, &entries[*place].bytes)
         } else {
-            places.insert(String.from(heap, name), nth).drop()
+            places.insert(String.from(heap, name), nth)
             zip.add(entry, &value.bytes)
         }
     }

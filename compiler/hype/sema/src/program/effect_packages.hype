@@ -27,7 +27,7 @@ pub fn note_effect_use(program: &mut Program, user: DefId, effect_def: DefId, at
     if program.told.effect_uses.get(&key) is Some(first) && order(first, &at) != .Greater {
         return
     }
-    program.told.effect_uses.insert(key, at).drop()
+    program.told.effect_uses.insert(key, at)
 }
 
 /// Which of two places the program is written to have first.

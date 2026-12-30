@@ -206,7 +206,7 @@ fn told_by_binding(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option<
     let conditions = &mut resolver.program.conditions
     let fact_count = max(conditions.fact_count(split.holds), conditions.fact_count(split.fails))
     let told = (fact_count <= FACT_COUNT_MAX).then(|| split)
-    conditions.followed.insert(followed, told).drop()
+    conditions.followed.insert(followed, told)
     told
 }
 

@@ -118,10 +118,10 @@ impl Tree {
         }
         if self.places.len() == PLACES_MAX {
             self.places.clear()
-            self.places.insert(String.new(self.heap), .AllBelow).drop()
+            self.places.insert(String.new(self.heap), .AllBelow)
             return true
         }
-        self.places.insert(String.from(self.heap, path), place).drop()
+        self.places.insert(String.from(self.heap, path), place)
         true
     }
 
@@ -171,14 +171,14 @@ impl Tree {
         }
         while self.places.pop_first() is Some((key: path, value: place)) {
             let found = self.find(watches, number, &path, place) catch why {
-                self.places.insert(path.move(), place).drop()
+                self.places.insert(path.move(), place)
                 fail why
             }
             let found = found.move() else { continue }
             let gone = self.known_without(&path, &found)
             let count = self.known.len() - gone.known_count + found.len()
             if count > self.paths_max {
-                self.places.insert(path.move(), place).drop()
+                self.places.insert(path.move(), place)
                 fail .TooMany
             }
             self.settle(watches, number, &gone.paths, found.move())
@@ -220,7 +220,7 @@ impl Tree {
                 // That it may not be looked at is a matter of its folder, of which it is told once.
                 let folder = above(path)
                 if self.known.get(folder) is Some(known) && known.why is None {
-                    self.places.insert(String.from(self.heap, folder), .AllBelow).drop()
+                    self.places.insert(String.from(self.heap, folder), .AllBelow)
                 }
                 return Ok(None)
             },
@@ -452,7 +452,7 @@ impl Tree {
                 }
                 self.note(&path, &before, &now)
             }
-            self.known.insert(path.move(), known).drop()
+            self.known.insert(path.move(), known)
         }
         if only.as_ref() is Some(only) && before is Some(before) {
             let now = self.state(only)
@@ -464,7 +464,7 @@ impl Tree {
     /// Notes that a path is another than the program was told. What was noted first is what was told.
     fn note(self: &mut Self, path: &Str, before: &State, now: &State) {
         if *before != *now && !self.told.contains(path) {
-            self.told.insert(String.from(self.heap, path), *before).drop()
+            self.told.insert(String.from(self.heap, path), *before)
         }
     }
 

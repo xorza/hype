@@ -648,7 +648,7 @@ impl<K: Decode + Hash + Eq, V: Decode> Decode for Map<K, V> {
                 fail ReadError.new(from.heap(), .Twice, at).in_item(from.heap(), nth)
             }
             from.value()?
-            map.insert(key.move(), item(from, nth)?).drop()
+            map.insert(key.move(), item(from, nth)?)
         }
         Ok(map.move())
     }
@@ -673,7 +673,7 @@ impl<K: Decode + Ord, V: Decode> Decode for OrderedMap<K, V> {
                 fail ReadError.new(from.heap(), .Twice, at).in_item(from.heap(), nth)
             }
             from.value()?
-            map.insert(key.move(), item(from, nth)?).drop()
+            map.insert(key.move(), item(from, nth)?)
         }
         Ok(map.move())
     }

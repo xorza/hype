@@ -114,7 +114,7 @@ fn set_option(program: &mut Program, file: FileId, package: PackageId, option: P
         let first = first.at
         program.report(.Package(.OptionTwice(at:, first:))).drop()
     } else {
-        program.options.set.insert(def, SetOption(file:, field: option.field, at:)).drop()
+        program.options.set.insert(def, SetOption(file:, field: option.field, at:))
     }
 }
 

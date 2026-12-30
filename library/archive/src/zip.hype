@@ -61,7 +61,7 @@ impl<A: Alloc + Copy> Zip<A> {
             let from = u64.from(listed.from)
             let text = text_of(alloc, listed.name, from)?
             let name = if listed.kind is .Folder { without_end(&text) } else { &text }
-            if it.names.insert(String.from(alloc, name), nth) is Some(_) {
+            if it.names.replace(String.from(alloc, name), nth) is Some(_) {
                 fail .Malformed(from)
             }
             let kind = match listed.kind {

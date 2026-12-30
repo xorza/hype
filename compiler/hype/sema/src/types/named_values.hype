@@ -264,7 +264,7 @@ pub fn assoc_with_values(program: &mut Program, def: DefId, ty: TyId) -> TyId {
     let within = def_text(program, def)
     let settled = with_values(program, ty, within)
     if settled != ty {
-        program.traits.assoc_values.insert(def, .Done(Ok(settled))).drop()
+        program.traits.assoc_values.insert(def, .Done(Ok(settled)))
     }
     settled
 }

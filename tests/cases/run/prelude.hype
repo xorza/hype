@@ -42,7 +42,7 @@ fn main{Out}(heap: Heap) {
     let other = Place(x: 2, y: 1)
     assert(one != other && one < other)
     mut places: Map<Place, String> = Map.new(heap)
-    places.insert(one, String.from(heap, "one")).drop()
+    places.insert(one, String.from(heap, "one"))
     mut seen: Set<Place> = Set.new(heap)
     let is_new = seen.insert(other)
     let sizes = Vec.from(heap, [1_u8, 2, 3])

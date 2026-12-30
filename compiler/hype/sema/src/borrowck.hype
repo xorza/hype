@@ -57,7 +57,7 @@ impl Borrowck {
         check_kept_pointers(&borrowck, heap, errors)
         if errors.is_empty() && of.closure_env() is Some(env) {
             match program.types[env.ty] {
-                .Closure(closure) => closures.insert(closure.def, facts.move()).drop(),
+                .Closure(closure) => closures.insert(closure.def, facts.move()),
                 _ => panic("a closure is given one of its type"),
             }
         }

@@ -92,7 +92,7 @@ impl Disk {
         self.state.lock(|state| {
             state.count += 1
             let seen = Seen(info:, disk: 1, file: state.count)
-            state.files.insert(String.from(self.heap, path), seen).drop()
+            state.files.insert(String.from(self.heap, path), seen)
         })
     }
 
@@ -110,7 +110,7 @@ impl Disk {
     fn move_to(self: &Self, from: &Str, to: &Str) {
         self.state.lock(|state| {
             let seen = state.files.remove(from) else { return }
-            state.files.insert(String.from(self.heap, to), seen).drop()
+            state.files.insert(String.from(self.heap, to), seen)
         })
     }
 
@@ -157,7 +157,7 @@ impl Watches for OnDisk {
                 fail .Io(.NoPermission)
             }
             let file = seen.file
-            state.watched.insert(String.from(self.disk.heap, folder), file).drop()
+            state.watched.insert(String.from(self.disk.heap, folder), file)
             Ok(usize.from(file))
         })
     }
@@ -281,7 +281,7 @@ impl Disk {
             .Trouble(path:, trouble:) => self.state.lock(|state| {
                 state.troubles.remove(path).drop()
                 if trouble is Some(trouble) {
-                    state.troubles.insert(String.from(self.heap, path), trouble).drop()
+                    state.troubles.insert(String.from(self.heap, path), trouble)
                 }
             }),
             .Stale => self.state.lock(|state| state.is_stale = true),

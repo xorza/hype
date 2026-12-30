@@ -74,7 +74,7 @@ impl<T: Eq> Lacked<T> {
             Some(before) => *before != lacked,
             None => false,
         }
-        self.by_place.insert(at, if is_other { None } else { lacked.move() }).drop()
+        self.by_place.insert(at, if is_other { None } else { lacked.move() })
     }
 
     export fn get(self: &Self, at: Location) -> Option<&T> {
@@ -105,20 +105,20 @@ impl Record {
 
     local fn declare(self: &mut Self, node: NodeKey, def: DefId) {
         if !self.defs.contains(&node) {
-            self.defs.insert(node, def).drop()
+            self.defs.insert(node, def)
         }
     }
 
     pub fn hold(self: &mut Self, binding: TokenKey, holds: Option<Holds>) {
-        let before = self.holds.insert(binding, holds)
+        let before = self.holds.replace(binding, holds)
         if before is Some(before) && before != holds {
-            self.holds.insert(binding, None).drop()
+            self.holds.insert(binding, None)
         }
     }
 
     pub fn field(self: &mut Self, field: NodeKey, ty: TyId) {
         if !self.field_tys.contains(&field) {
-            self.field_tys.insert(field, ty).drop()
+            self.field_tys.insert(field, ty)
         }
     }
 
@@ -134,7 +134,7 @@ impl Record {
     }
 
     pub fn settle_field(self: &mut Self, field: NodeKey, ty: TyId) {
-        self.field_tys.insert(field, ty).drop()
+        self.field_tys.insert(field, ty)
     }
 
     /// The names of a file, in no order of their places.

@@ -71,7 +71,7 @@ impl PortableNames {
                     return false
                 }
             } else {
-                self.known.insert(folded.move(), String.from(heap, whole)).drop()
+                self.known.insert(folded.move(), String.from(heap, whole))
             }
         }
         true

@@ -43,7 +43,7 @@ pub fn find_adt_regions(program: &mut Program) {
                 })
             }
             if found is Some(found) && program.adts.facts().regions.get(&def) != Some(&found) {
-                program.adts.facts_mut().regions.insert(def, found).drop()
+                program.adts.facts_mut().regions.insert(def, found)
                 is_changed = true
             }
         }

@@ -49,13 +49,13 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result<DefId, Reported> {
     let instance = program.instances.name(Instance(def:, args:))
     let shape = program.make_def(program.defs[def], .Shape(instance))
     let regions = ShapeRegions(positions: Vec.new(program.heap), of_field: Vec.new(program.heap))
-    program.adts.shapes.insert(ty, Shape(def: shape, regions: regions.move())).drop()
+    program.adts.shapes.insert(ty, Shape(def: shape, regions: regions.move()))
     let start = program.told.errors().len()
     let module = program.defs[def].module
     let read = derived.shape(&mut Resolver.new(program, module), ty, shape)
     let fields = match read.move() {
         Ok((fields:, regions:)) => {
-            program.adts.shapes.insert(ty, Shape(def: shape, regions: regions.move())).drop()
+            program.adts.shapes.insert(ty, Shape(def: shape, regions: regions.move()))
             Ok(fields)
         },
         Err(reported) => Err(reported),

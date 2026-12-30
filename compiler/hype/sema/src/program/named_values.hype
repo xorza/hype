@@ -97,7 +97,7 @@ impl NamedValues {
                 places.len() - 1
             },
             None => {
-                self.places.insert(value, Vec.from(heap, [named])).drop()
+                self.places.insert(value, Vec.from(heap, [named]))
                 0
             },
         }

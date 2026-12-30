@@ -41,7 +41,7 @@ impl Roots {
         }
         let folder = String.from(heap, folder)
         let fixed = Fixed.Folder(node:, folder: folder.move(), version: manifest.version(), naming:)
-        self.fixed.insert(name.move(), fixed.move()).drop()
+        self.fixed.insert(name.move(), fixed.move())
         Ok(())
     }
 
@@ -51,7 +51,7 @@ impl Roots {
         let name = String.from(heap, release.name.text.as_str())
         self.may_pin(&name)?
         let fixed = Fixed.Release(release: release.copy(heap), by: String.from(heap, by))
-        self.fixed.insert(name.move(), fixed.move()).drop()
+        self.fixed.insert(name.move(), fixed.move())
         Ok(())
     }
 

@@ -59,7 +59,7 @@ impl Leaves {
             self.list.truncate(start)
             None
         }
-        self.found.insert(ty, run).drop()
+        self.found.insert(ty, run)
         run
     }
 
@@ -87,7 +87,7 @@ impl Leaves {
         } else {
             Passed.ByAddress
         }
-        self.to_c.insert(ToC(ty:, way:), passed).drop()
+        self.to_c.insert(ToC(ty:, way:), passed)
         passed
     }
 

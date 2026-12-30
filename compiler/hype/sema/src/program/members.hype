@@ -47,16 +47,16 @@ impl Members {
 
     /// Adds `item`, named `name`, to the trait or the effect `of`, whose others were added just before.
     pub fn push_item(self: &mut Self, of: DefId, name: Symbol, item: DefId) {
-        self.trait_items.insert(MemberKey(def: of, name:), item).drop()
+        self.trait_items.insert(MemberKey(def: of, name:), item)
         let run = grown(&mut self.items, self.trait_runs.get(&of), item)
-        self.trait_runs.insert(of, run).drop()
+        self.trait_runs.insert(of, run)
     }
 
     /// Adds `item`, named `name`, to the impl `block` of a trait, whose others were added just before.
     pub fn push_impl_item(self: &mut Self, block: ImplId, name: Symbol, item: DefId) {
-        self.impl_items.insert(ImplItemKey(block:, name:), item).drop()
+        self.impl_items.insert(ImplItemKey(block:, name:), item)
         let run = grown(&mut self.items, self.impl_runs.get(&block), item)
-        self.impl_runs.insert(block, run).drop()
+        self.impl_runs.insert(block, run)
     }
 
     /// Adds what a type's block declares. Gives the one of the same name that is there, which stays.
@@ -64,7 +64,7 @@ impl Members {
         if self.own.get(&name) is Some(first) {
             return Some(*first)
         }
-        self.own.insert(name, def).drop()
+        self.own.insert(name, def)
         None
     }
 

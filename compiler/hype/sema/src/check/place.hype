@@ -212,7 +212,7 @@ local fn box_get(checker: &mut Checker, expr: ExprId) -> Option<ExprId> {
     let lent = borrowed(checker, place)
     // Its bounds are those of the type of the `Box`, held where that is written.
     let call = call_of_bounds_met(checker, def, &args, &[lent], checker.node(expr))
-    checker.body.lendings.insert(call, .Box).drop()
+    checker.body.lendings.insert(call, .Box)
     Some(call)
 }
 

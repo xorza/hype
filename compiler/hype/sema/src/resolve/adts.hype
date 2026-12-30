@@ -366,9 +366,7 @@ fn variant(
     }
     result?
     resolver.note_node(name, node)
-    resolver.program.adts.variant_indices
-        .insert(MemberKey(def: owner, name: symbol), position)
-        .drop()
+    resolver.program.adts.variant_indices.insert(MemberKey(def: owner, name: symbol), position)
     Ok(Variant(name: symbol, fields: Run.new(start, resolver.fields.len()), node:))
 }
 
@@ -400,7 +398,7 @@ local fn field(resolver: &mut Resolver, owner: DefId, member: NodeId) -> Result<
     // A field is seen outside its module where it and its struct both are `pub`.
     let seen = resolver.member_audience(owner, visibility)
     let ty = stored_ty(resolver, ty, seen)?
-    resolver.program.adts.field_indices.insert(MemberKey(def: owner, name: symbol), position).drop()
+    resolver.program.adts.field_indices.insert(MemberKey(def: owner, name: symbol), position)
     resolver.note_field(token, member, ty)
     Ok(Field(name: symbol, ty:, visibility:, node: member))
 }

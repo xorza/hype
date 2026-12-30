@@ -49,7 +49,7 @@ impl Told {
             return
         }
         let telling = Telling(by: kept(heap, by), version:, errors: errors.move())
-        self.files.insert(String.from(heap, name), telling.move()).drop()
+        self.files.insert(String.from(heap, name), telling.move())
     }
 
     /// Takes back what was told of the file `name`.

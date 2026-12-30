@@ -109,7 +109,7 @@ impl Layouts {
 
     pub fn set(self: &mut Self, types: &Types, ty: TyId, env: &Run, filled: Filled) {
         if is_open(types, ty) {
-            self.open.insert(OpenTy(ty:, env: *env), filled).drop()
+            self.open.insert(OpenTy(ty:, env: *env), filled)
             return
         }
         while self.filled.len() <= ty.index() {

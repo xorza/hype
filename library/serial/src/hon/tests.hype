@@ -90,13 +90,13 @@ struct Holder<T> { of: T }
 
 test "each kind of value is written and comes back" fn(heap: Heap) {
     mut sides = OrderedMap<String, Vec<Side>>.new(heap)
-    sides.insert(String.from(heap, "k"), Vec.from(heap, [Side.Right, .Left])).drop()
-    sides.insert(String.from(heap, "l"), Vec.new(heap)).drop()
+    sides.insert(String.from(heap, "k"), Vec.from(heap, [Side.Right, .Left]))
+    sides.insert(String.from(heap, "l"), Vec.new(heap))
     mut inner = OrderedMap<u8, u8>.new(heap)
-    inner.insert(1_u8, 2_u8).drop()
-    inner.insert(3_u8, 4_u8).drop()
+    inner.insert(1_u8, 2_u8)
+    inner.insert(3_u8, 4_u8)
     mut maps = OrderedMap<u8, OrderedMap<u8, u8>>.new(heap)
-    maps.insert(5_u8, inner.move()).drop()
+    maps.insert(5_u8, inner.move())
     let all = All(
         a: (),
         b: Nothing(),

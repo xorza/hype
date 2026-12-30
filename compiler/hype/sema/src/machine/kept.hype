@@ -236,7 +236,7 @@ impl Kept {
         }
         let place = self.parts.len()
         self.parts.push(Part(start:, size: 0, align: 1, links: Vec.new(self.program.heap)))
-        self.places.insert(start, place).drop()
+        self.places.insert(start, place)
         place
     }
 

@@ -1,5 +1,5 @@
 src/main.hype:11:5: error: `map` is lent, and the loan is still used: this lends it as `&mut`
-    map.insert(1, 1).drop()
+    map.insert(1, 1)
     ^^^
 src/main.hype:10:19: note: lent here
     mut entries = map.iter()

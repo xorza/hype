@@ -227,7 +227,7 @@ impl Made {
             let KeptProof(effects:, ..) = (proof.move() else { continue })
             self.give(program, package, &effects, Vec.new(self.heap))
             let bodies = Vec<u8>.new(self.heap)
-            known.of.insert(key, KeptProof(effects: effects.move(), bodies: bodies.move())).drop()
+            known.of.insert(key, KeptProof(effects: effects.move(), bodies: bodies.move()))
         }
         leave_bodies(program)
     }

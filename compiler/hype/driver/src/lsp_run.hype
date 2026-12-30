@@ -138,10 +138,10 @@ impl Disk {
                             reader,
                             trusted.move(),
                         )
-                        self.known.insert(String.from(heap, folder), known.move()).drop()
+                        self.known.insert(String.from(heap, folder), known.move())
                         let given = match read.move() {
                             Ok(ReadProgram(program:, keys: Some(keys))) if is_to_check => {
-                                self.keys.insert(String.from(heap, folder), keys.move()).drop()
+                                self.keys.insert(String.from(heap, folder), keys.move())
                                 Ok(program.move())
                             },
                             Ok(ReadProgram(program:, ..)) => Ok(program.move()),

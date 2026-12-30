@@ -119,7 +119,7 @@ pub fn dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option<NoDyn> {
         return *found
     }
     let found = find_dyn_refusal(program, dyn_ty)
-    program.traits.dyn_refusals.insert(dyn_ty, found).drop()
+    program.traits.dyn_refusals.insert(dyn_ty, found)
     found
 }
 

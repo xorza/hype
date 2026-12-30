@@ -203,11 +203,11 @@ impl Running {
             .CopyWords(to:, from:) => {
                 let there = self.in_memory(from)?
                 self.set(self.registers.scratch, None)?
-                self.memory.insert(to, there).drop()
+                self.memory.insert(to, there)
                 Ok(())
             },
             .Store(value:, from:) => {
-                self.memory.insert(value, self.regs[from.index()]).drop()
+                self.memory.insert(value, self.regs[from.index()])
                 Ok(())
             },
             .Remake(to:, value:) => {
@@ -215,7 +215,7 @@ impl Running {
                 self.set(to, Some(value))
             },
             .Pass(offset:, from:, ..) => {
-                self.passed.insert(offset, self.regs[from.index()]).drop()
+                self.passed.insert(offset, self.regs[from.index()])
                 Ok(())
             },
         }

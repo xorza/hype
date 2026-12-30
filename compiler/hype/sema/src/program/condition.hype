@@ -212,7 +212,7 @@ impl Conditions {
             asked.truncate(needed_count)
         }
         let is_implied = asked.len() <= ASKED_MAX && self.is_so_in_all(known, needed, &asked)
-        self.implied.insert(pair, is_implied).drop()
+        self.implied.insert(pair, is_implied)
         is_implied
     }
 
@@ -336,15 +336,15 @@ impl Conditions {
     }
 
     pub fn set_module(self: &mut Self, module: ModuleId, condition: ConditionId) {
-        self.of_module.insert(module, condition).drop()
+        self.of_module.insert(module, condition)
     }
 
     pub fn set_impl(self: &mut Self, block: ImplId, condition: ConditionId) {
-        self.of_impl.insert(block, condition).drop()
+        self.of_impl.insert(block, condition)
     }
 
     pub fn set_def(self: &mut Self, def: DefId, condition: ConditionId) {
-        self.of_def.insert(def, condition).drop()
+        self.of_def.insert(def, condition)
     }
 }
 

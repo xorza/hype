@@ -229,14 +229,14 @@ fn check_imports(steps: Steps, functions: &[Function]) -> Result<(), Unbuilt> {
             if program.library_of(def) != program.library_of(other) {
                 fail .TwoLibraries(callee: def, other:)
             }
-            called.insert(name, other).drop()
+            called.insert(name, other)
             let library = program.library_of(def) else { continue }
             let file = program.target.library_name(library).name
             let other = *(files.get(&file) else &def)
             if program.library_of(other) != Some(library) {
                 fail .OneFile(callee: def, other:)
             }
-            files.insert(file, other).drop()
+            files.insert(file, other)
         }
     }
     Ok(())
@@ -430,7 +430,7 @@ fn finish_reached{Threads}(
     for (at: nth, item: function) in gather(heap, workers, count).into_iter().enumerate() {
         let function = function.move() else { panic("each is made") }
         finished.calls_library = finished.calls_library || calls_library(program, &function)
-        finished.list.insert(reached.list[nth], function.move()).drop()
+        finished.list.insert(reached.list[nth], function.move())
     }
     finished
 }
@@ -641,7 +641,7 @@ impl Reached {
 
     fn meet(self: &mut Self, instance: InstanceId) {
         if !self.places.contains(&instance) {
-            self.places.insert(instance, self.list.len()).drop()
+            self.places.insert(instance, self.list.len())
             self.list.push(instance)
         }
     }

@@ -143,7 +143,7 @@ fn name_variants(resolver: &mut Resolver, def: DefId, names: &mut Map<OwnedName,
             panic("an enum's variants are variants")
         }
         let named = OwnedName(owner: .Adt(def), name: resolver.symbol(name))
-        names.insert(named, resolver.at_token(name)).drop()
+        names.insert(named, resolver.at_token(name))
     }
 }
 

@@ -155,7 +155,7 @@ test "a table is what a map from ids is" fn(heap: Heap) {
             _ => {
                 // What it gives is of the same id, as the model has it, or of an older one.
                 let was = table.insert(ids[nth], step)
-                let modeled = model.insert(ids[nth], step)
+                let modeled = model.replace(ids[nth], step)
                 assert(modeled is None || was == modeled)
             },
         }

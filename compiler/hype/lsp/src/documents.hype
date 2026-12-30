@@ -38,7 +38,7 @@ impl Documents {
     }
 
     pub fn insert(self: &mut Self, name: &Str, document: Document) {
-        self.files.insert(String.from(self.heap, name), document.move()).drop()
+        self.files.insert(String.from(self.heap, name), document.move())
         self.last = Some(String.from(self.heap, name))
     }
 
@@ -152,7 +152,7 @@ impl Documents {
             let uri = document.uri() else { continue }
             if self.standing_for(uri) is Some(standing) && standing.name == name.as_str() {
                 let text = String.from(self.heap, document.source.text())
-                texts.insert(String.from(self.heap, uri), text.move()).drop()
+                texts.insert(String.from(self.heap, uri), text.move())
             }
         }
         texts

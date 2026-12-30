@@ -422,16 +422,16 @@ fn keyed{Clock, Env, Out, Processes, Threads}(
             if root is Some(root) {
                 mut root_name = String.from(heap, "root:")
                 root_name.append(name)
-                found.insert(root_name.move(), keys.roots[root].asked).drop()
+                found.insert(root_name.move(), keys.roots[root].asked)
             }
             let key = match key, root {
                 Some(key), None => key,
                 None, Some(root) => keys.roots[root].needed,
                 _, _ => panic("a package is asked for or needed"),
             }
-            found.insert(String.from(heap, name), key).drop()
+            found.insert(String.from(heap, name), key)
         }
-        found.insert(String.from(heap, "asked"), keys.asked).drop()
+        found.insert(String.from(heap, "asked"), keys.asked)
     }
     found
 }

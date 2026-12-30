@@ -97,7 +97,7 @@ local fn leave_body(program: &mut Program, def: DefId, closures: &[DefId]) {
     let heap = program.heap
     mut left = replace(&mut program.bodies.left, None) else { return }
     if left.get(&package) is None {
-        left.insert(package, BodyRows.new(heap)).drop()
+        left.insert(package, BodyRows.new(heap))
     }
     let rows = left.get_mut(&package) else { panic("it was put there") }
     let declared = program.sources.packages[package].declared
@@ -199,7 +199,7 @@ local fn take_body(program: &mut Program, def: DefId) -> bool {
         Some(body) => read_bodies(program, &mut kept, def, body, &mut met),
         None => Vec.new(heap),
     }
-    program.bodies.taken.insert(package, kept.move()).drop()
+    program.bodies.taken.insert(package, kept.move())
     met.signed.push(def)
     for signed in &met.signed {
         let module = program.defs[*signed].module
@@ -245,7 +245,7 @@ fn instances_of(
     for body in &kept.bodies_from(program.heap, declared_count) {
         mut from = BodyReader.new(program, kept, met, *body)
         let instance = Instance.read(&mut from)
-        instances.insert(instance, Placed(place: body.place, start: from.at)).drop()
+        instances.insert(instance, Placed(place: body.place, start: from.at))
     }
     instances
 }

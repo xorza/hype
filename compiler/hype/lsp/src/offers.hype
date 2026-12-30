@@ -154,7 +154,7 @@ pub fn workspace_edit(
     }
     mut by_name = OrderedMap<String, Vec<Edit>>.new(heap)
     for TextDocumentEdit(text_document:, edits:) in files.move() {
-        by_name.insert(text_document.move().uri.move(), edits.move()).drop()
+        by_name.insert(text_document.move().uri.move(), edits.move())
     }
     WorkspaceEdit(document_changes: None, changes: Some(by_name.move()))
 }

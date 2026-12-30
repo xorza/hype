@@ -217,7 +217,7 @@ comptime HOUR: Duration = Duration.from_s(3_600)
 test "chance brings every order of five tasks, and one seed one of them" fn{Tasks}(heap: Heap) {
     mut seen = OrderedMap<u32, u32>.new(heap)
     for seed in 0..2000_u64 {
-        with Random = SeededRandom.new(seed) { seen.insert(order_of_five(heap), 0).drop() }
+        with Random = SeededRandom.new(seed) { seen.insert(order_of_five(heap), 0) }
     }
     assert(seen.len() == 120)
     with Random = SeededRandom.new(7) {

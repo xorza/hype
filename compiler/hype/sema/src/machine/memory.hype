@@ -153,10 +153,10 @@ impl Memory {
             self.identity_count += 1
             // One that names nothing is of what ended.
             if !is_ended {
-                self.named.insert(identity, base).drop()
+                self.named.insert(identity, base)
                 match base {
                     .Stack(_) | .Heap(_) => self.slot_mut(base).identity = Some(identity),
-                    _ => self.of_data.insert(base, identity).drop(),
+                    _ => self.of_data.insert(base, identity),
                 }
             }
             identity

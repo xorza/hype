@@ -38,7 +38,7 @@ fn slots(heap: Heap, apart: u64) -> Slots {
 fn numbered(heap: Heap) -> Map<u64, Item> {
     mut map = Map<u64, Item>.new(heap)
     for nth in 0..COUNT {
-        map.insert(nth, item(nth)).drop()
+        map.insert(nth, item(nth))
     }
     map.move()
 }
@@ -73,7 +73,7 @@ bench "100,000 searches of a map" fn(heap: Heap, bench: Bench) {
 bench "100,000 searches of an ordered map" fn(heap: Heap, bench: Bench) {
     mut map = OrderedMap<u64, Item>.new(heap)
     for nth in 0..COUNT {
-        map.insert(nth, item(nth)).drop()
+        map.insert(nth, item(nth))
     }
     bench.move().run(|| {
         mut sum = 0_u64
@@ -91,7 +91,7 @@ bench "100,000 searches of a map by a text" fn(heap: Heap, bench: Bench) {
     mut map = Map<String, u64>.new(heap)
     for nth in 0..COUNT {
         names.push(String.from(heap, mixed(nth)))
-        map.insert(String.from(heap, nth), nth).drop()
+        map.insert(String.from(heap, nth), nth)
     }
     bench.move().run(|| {
         mut sum = 0_u64

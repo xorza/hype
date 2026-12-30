@@ -25,7 +25,7 @@ test "gaps are closed in place" fn(heap: Heap) {
     let counted = Counted(heap:, asked: Atomic.new(0))
     mut map = Map<u64, u64, &Counted>.new(&counted)
     for key in 0..1000_u64 {
-        map.insert(key, key * 7).drop()
+        map.insert(key, key * 7)
     }
     let asked = counted.asked.load()
     // Of each five the first two stay. The gaps are closed once, with 495 left: 1,000 entries are
@@ -51,11 +51,11 @@ test "a map asks once for the room of as many as it is told of" fn(heap: Heap) {
     for count in &[0_u64, 5, 6, 11, 12, 383, 384, 5000] {
         let counted = Counted(heap:, asked: Atomic.new(0))
         mut map = Map<u64, u64, &Counted>.new(&counted)
-        map.insert(1_000_000, 1).drop()
+        map.insert(1_000_000, 1)
         map.reserve(usize.from(*count))
         let asked = counted.asked.load()
         for key in 0..*count {
-            map.insert(key, key * 7).drop()
+            map.insert(key, key * 7)
         }
         assert(counted.asked.load() == asked)
         // Room that is there is not asked for again.
@@ -72,7 +72,7 @@ test "a map asks once for the room of as many as it is told of" fn(heap: Heap) {
 test "those that go through a map know how many are left" fn(heap: Heap) {
     mut map = Map<u64, u64>.new(heap)
     for key in 0..6_u64 {
-        map.insert(key, key).drop()
+        map.insert(key, key)
     }
     // A place that is empty counts for none.
     for key in &[0_u64, 3, 5] {
@@ -107,11 +107,11 @@ test "values of no size are kept under their keys" fn(heap: Heap) {
     for key in 0..2000_u64 {
         // Prime to 2,000.
         let key = key * 7 % 2000
-        assert(map.insert(key, ()) is None)
-        assert(ordered.insert(key, ()) is None)
+        assert(map.replace(key, ()) is None)
+        assert(ordered.replace(key, ()) is None)
     }
-    assert(map.insert(3, ()) == Some(()))
-    assert(ordered.insert(3, ()) == Some(()))
+    assert(map.replace(3, ()) == Some(()))
+    assert(ordered.replace(3, ()) == Some(()))
     for key in 0..2000_u64 {
         if key % 3 != 0 {
             assert(map.remove(&key) == Some(()))

@@ -94,7 +94,7 @@ impl Types {
             },
         }
         let id = object.add_type(&self.name, size)
-        self.ids.insert(key, id).drop()
+        self.ids.insert(key, id)
         self.queue.push((key:, id:))
         id
     }

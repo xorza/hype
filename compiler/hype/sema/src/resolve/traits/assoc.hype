@@ -44,7 +44,7 @@ fn assoc_value(resolver: &mut Resolver, def: DefId, block: ImplId, header: Trait
         .Done(value) => value,
         .Running => return circle(resolver, .Assoc(def)),
         .Pending => {
-            resolver.program.traits.assoc_values.insert(def, .Running).drop()
+            resolver.program.traits.assoc_values.insert(def, .Running)
             let at = resolver.program.def_location(def)
             start_reading(resolver.program, .Assoc(def), at)
             let audience = audience_of_impl(resolver.program, block, header)
@@ -64,7 +64,7 @@ fn assoc_value(resolver: &mut Resolver, def: DefId, block: ImplId, header: Trait
                 }
             })
             end_reading(resolver.program, .Assoc(def))
-            resolver.program.traits.assoc_values.insert(def, .Done(value)).drop()
+            resolver.program.traits.assoc_values.insert(def, .Done(value))
             value
         },
     }

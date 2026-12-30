@@ -66,9 +66,9 @@ impl Solved {
         mut two_phase = Map<LocalId, LoanId>.new(heap)
         for loan in ordered.move() {
             let id = loans.push(loan)
-            loan_at.insert(points.index(loan.at), id).drop()
+            loan_at.insert(points.index(loan.at), id)
             if loan.borrow == .TwoPhase {
-                two_phase.insert(loan.holder, id).drop()
+                two_phase.insert(loan.holder, id)
             }
         }
 

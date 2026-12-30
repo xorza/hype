@@ -223,7 +223,7 @@ impl BodyRows {
         let nth = self.rows.len()
         self.rows.push(self.row_bytes.len())
         self.row_bytes.push_all(bytes)
-        self.of_named.insert(named, nth).drop()
+        self.of_named.insert(named, nth)
         if !is_shared {
             self.own.insert(nth).drop()
         }

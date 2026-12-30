@@ -112,7 +112,7 @@ fn assume_copied(resolver: &mut Resolver, of: BoundsOf) {
         bounds.push(Bound(trait_ref:, stated: NO_STATED, node:))
     }
     let run = resolver.program.defs.keep_bounds(&bounds)
-    resolver.program.traits.assumed_bounds.insert(of, run).drop()
+    resolver.program.traits.assumed_bounds.insert(of, run)
 }
 
 fn block_bounds(resolver: &mut Resolver, block: ImplId, bounds: &mut Vec<Bound>) {

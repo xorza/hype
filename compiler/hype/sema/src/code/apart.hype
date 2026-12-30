@@ -442,7 +442,7 @@ fn push_parts(heap: Heap, hir: &Hir, expr: ExprId, node: NodeId, out: &mut Map<E
     mut parts = Vec<Part>.new(heap)
     parts_of(hir, expr, &mut parts)
     for Part(part:, ..) in &parts {
-        out.insert(*part, node).drop()
+        out.insert(*part, node)
         push_parts(heap, hir, *part, node, out)
     }
 }

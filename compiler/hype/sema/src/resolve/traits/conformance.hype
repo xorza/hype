@@ -143,7 +143,7 @@ fn destroy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
         resolver.error(.Trait(.DestroyOfMustClose(ty: self_ty, at:))).drop()
         return
     }
-    resolver.program.adts.destroys_mut().insert(def, .Own).drop()
+    resolver.program.adts.destroys_mut().insert(def, .Own)
     destroys_every(resolver, block, def, args)
 }
 
@@ -385,7 +385,7 @@ fn is_fn_of_trait(
                 UnsureFn(def:, declared:, written:, stated:),
             )
         }
-        resolver.program.defs.trait_fns.insert(def, Instance(def: declared, args:)).drop()
+        resolver.program.defs.trait_fns.insert(def, Instance(def: declared, args:))
         resolver.program.defs.signatures[def] = .Done(Ok(signature.of_types(stated)))
     }
     if !is_known {

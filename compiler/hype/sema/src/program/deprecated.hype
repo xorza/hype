@@ -21,7 +21,7 @@ pub fn read_deprecated(program: &mut Program, file: FileId, of: NodeId, attribut
         match deprecated_text(program, file, attribute) {
             Some(text) => {
                 let text = program.symbols.intern(&text)
-                program.markers.deprecated.insert(NodeKey(file:, node: of), text).drop()
+                program.markers.deprecated.insert(NodeKey(file:, node: of), text)
             },
             None => {
                 let at = program.node_location(file, attribute)

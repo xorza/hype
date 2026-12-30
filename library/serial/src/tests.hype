@@ -200,12 +200,12 @@ test "every type of the library comes back" fn(heap: Heap) {
 
 test "a map is an object where its keys are texts, whole numbers or names" fn(heap: Heap) {
     mut texts = OrderedMap<String, i32>.new(heap)
-    texts.insert(String.from(heap, "b\""), 2).drop()
-    texts.insert(String.from(heap, "a"), 1).drop()
+    texts.insert(String.from(heap, "b\""), 2)
+    texts.insert(String.from(heap, "a"), 1)
     is_json(heap, &texts, "{\"a\":1,\"b\\\"\":2}")
     mut numbers = OrderedMap<i8, Vec<u8>>.new(heap)
-    numbers.insert(7, Vec.new(heap)).drop()
-    numbers.insert(-7, Vec.from(heap, [1])).drop()
+    numbers.insert(7, Vec.new(heap))
+    numbers.insert(-7, Vec.from(heap, [1]))
     is_json(heap, &numbers, "{\"-7\":[1],\"7\":[]}")
     let back: Map<Side, bool> = json.read(heap, "{\"Right\": true, \"Left\" :false}") catch error {
         panic("${error}")

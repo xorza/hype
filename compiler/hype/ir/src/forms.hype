@@ -24,7 +24,7 @@ impl Forms {
     pub fn keep(self: &mut Self, instance: InstanceId, function: &Function) {
         let kept = self.kept.as_mut() else { return }
         if !kept.contains(&instance) {
-            kept.insert(instance, function.fitted(self.heap)).drop()
+            kept.insert(instance, function.fitted(self.heap))
         }
     }
 }

@@ -89,7 +89,7 @@ impl Tables {
         mut made = Vec<TyId>.new(heap)
         if !self.upcasts.contains(&from) {
             let upcasts = Upcasts(first: function_count, to: Vec.new(heap))
-            self.upcasts.insert(from, upcasts.move()).drop()
+            self.upcasts.insert(from, upcasts.move())
         }
         let upcasts = self.upcasts.get_mut(&from) else { panic("added where it was not") }
         if upcasts.to.contains(&to) {

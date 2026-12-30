@@ -376,7 +376,7 @@ fn all(heap: Heap) -> All {
     mut line = Deque<i8>.new(heap)
     line.push_back(-1_i8)
     mut map = OrderedMap<String, Vec<Side>>.new(heap)
-    map.insert(String.from(heap, "k"), Vec.from(heap, [Side.Right])).drop()
+    map.insert(String.from(heap, "k"), Vec.from(heap, [Side.Right]))
     All(
         a: (),
         b: Nothing(),
