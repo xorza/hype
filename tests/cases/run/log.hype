@@ -137,8 +137,12 @@ fn file{Clock, Fs, Out, Threads}(heap: Heap) -> Result<(), IoError> {
     Fs.remove(path)?
     mut others = String.new(heap)
     mut count = 0_u32
+    mut last = ""
     let end = String.from(heap, " info many long=${long}")
     for line in text.as_str().lines() {
+        // Threads that log at once keep the order of their times too.
+        assert(last <= &line[..24])
+        last = &line[..24]
         if line.ends_with(end.as_str()) {
             assert(line.len() == 24 + end.as_str().len())
             count += 1

@@ -12,9 +12,6 @@ use terminal.colors.Colors
 use terminal.paint.{Paint, Style}
 use time.Time
 
-/// How much of a line goes out at once: what is no longer is one write.
-pub comptime LINE_LEN = 4096_usize
-
 /// The time, the level, the text and the fields: `2026-12-26T10:21:08.114Z info served path=/a status=200`.
 ///
 /// Where the text holds an `=`, a quote or what no line may hold, it stands in quotes with the escapes of a literal, so what

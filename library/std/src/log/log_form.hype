@@ -33,14 +33,3 @@ pub fn text_form{Terminal}() -> &dyn LogForm {
         &TextForm(paint: Paint(colors: Colors.Sixteen))
     }
 }
-
-/// A record in its form, with the end of its line.
-@derive(Copy)
-pub struct FormedLine { pub form: &dyn LogForm, pub time: Time, pub record: &Record }
-
-impl Show for FormedLine {
-    fn show(self: &Self, out: &mut Writer) {
-        self.form.write(self.time, self.record, out)
-        out.put("\n")
-    }
-}

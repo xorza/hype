@@ -1,0 +1,132 @@
+//! Records as lines, one after another.
+
+use core.alloc.Heap
+use core.fmt.{Show, Writer}
+use core.io_error.IoError
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use core.sync.Mutex
+use core.text_buffer.show_whole
+use log.{Level, Record}
+use log.log_form.LogForm
+use log.logged.Named
+use platform.clock
+use time.Time
+
+/// How much of a line goes out at once: what is no longer is one write.
+comptime LINE_LEN = 4096_usize
+
+/// The lines of one place, each whole and in the order of their times, also where threads log at once.
+pub struct Lines {
+    pub most: Level,
+    form: &dyn LogForm,
+    /// Whether the last line may have no end, as a part of it could not be written.
+    is_torn: Mutex<bool>,
+}
+
+impl Lines {
+    pub fn new(most: Level, form: &dyn LogForm) -> Lines {
+        Lines(most:, form:, is_torn: Mutex.new(false))
+    }
+
+    /// Has `put` write the line of `record`.
+    pub fn write(self: &Self, record: &Record, put: &mut fn(&[u8]) -> Result<(), IoError>) {
+        self.is_torn.lock(|is_torn| {
+            *is_torn = write_line(self.form, record, *is_torn, put) is Err(_)
+        })
+    }
+}
+
+/// Has `put` write the line of `record`, on a new line `after_torn`, up to the first piece that cannot be written.
+pub fn write_line(
+    form: &dyn LogForm,
+    record: &Record,
+    after_torn: bool,
+    put: &mut fn(&[u8]) -> Result<(), IoError>,
+) -> Result<(), IoError> {
+    let line = FormedLine(form:, time: unsafe { clock.time() }, record:, after_torn:)
+    mut told: Result<(), IoError> = Ok(())
+    show_whole<LINE_LEN>("${line}", |text| {
+        if told is Ok(_) {
+            told = put(text.as_bytes())
+        }
+    })
+    told
+}
+
+/// A record in its form, with the end of its line, and of the one before it where that may have none: they are one write, so a disk
+/// that is full does not take the one without the other.
+struct FormedLine { form: &dyn LogForm, time: Time, record: &Record, after_torn: bool }
+
+impl Show for FormedLine {
+    fn show(self: &Self, out: &mut Writer) {
+        if self.after_torn {
+            out.put("\n")
+        }
+        self.form.write(self.time, self.record, out)
+        out.put("\n")
+    }
+}
+
+@when(test)
+@derive(Copy)
+struct Bare { }
+
+impl LogForm for Bare {
+    fn write(self: &Self, _time: Time, record: &Record, out: &mut Writer) {
+        out.write("${record.text}")
+    }
+}
+
+test "a line after one that was torn stands on its own" fn(heap: Heap) {
+    let lines = Lines.new(Level.Info, &Bare())
+    mut disk = String.new(heap)
+    // How much more it holds.
+    mut room = 0_usize
+    mut writes = 0_u32
+    let none = Named(of: &())
+    let steps = [
+        (text: "one", room: 100_usize),
+        (text: "two", room: 2),
+        // Of a disk that stays full nothing is written, however often it is tried.
+        (text: "three", room: 0),
+        (text: "four", room: 0),
+        (text: "five", room: 100),
+        (text: "six", room: 100),
+    ]
+    for (text:, room: has) in &steps {
+        room = *has
+        let record = Record(level: Level.Info, text:, fields: &none)
+        lines.write(&record, |bytes| {
+            writes += 1
+            let whole = Str.from_bytes(bytes) else { fail IoError.NotUtf8 }
+            if whole.len() > room {
+                disk.append(&whole[..room])
+                room = 0
+                fail IoError.NoSpace
+            }
+            room -= whole.len()
+            disk.append(whole)
+            Ok(())
+        })
+    }
+    assert(disk.as_str() == "one\ntw\nfive\nsix\n")
+    assert(writes == 6)
+}
+
+test "nothing follows a piece that could not be written" fn(heap: Heap) {
+    mut long = String.new(heap)
+    for _ in 0..LINE_LEN {
+        long.append("abc")
+    }
+    let none = Named(of: &())
+    let record = Record(level: Level.Info, text: &long, fields: &none)
+    mut writes = 0_u32
+    let told = write_line(&Bare(), &record, false, |_| {
+        writes += 1
+        fail IoError.NoSpace
+    })
+    assert(told == Err(IoError.NoSpace))
+    assert(writes == 1)
+}

@@ -4,10 +4,11 @@ use core.cmp.{Eq, Ord, Ordering}
 use core.fmt.{Show, Writer}
 use core.marker.Copy
 use core.panic.assert
-use log.line_log.print_line
+use log.lines.write_line
 use log.log_form.text_form
 use log.logged.{Fields, Named}
 use log.under.Under
+use platform.terminal
 use terminal.Terminal
 use terminal.system.SystemTerminal
 
@@ -113,7 +114,12 @@ impl Log for SystemLog {
     }
 
     fn write(self: &Self, record: &Record) {
-        with Terminal = SystemTerminal() { print_line(record, text_form()) }
+        with Terminal = SystemTerminal() {
+            // There is nobody to tell where it cannot be written.
+            write_line(text_form(), record, false, |bytes| unsafe {
+                terminal.print(2, bytes)
+            }).drop()
+        }
     }
 }
 

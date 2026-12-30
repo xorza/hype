@@ -87,7 +87,6 @@ This is the cause of the most bugs. In each row the copies were alike once.
 |---|---|---|
 | a swapchain's frames, by Vulkan and by Metal | with two windows, the commands of one pass the check of the other | `Swapchain` |
 | the shape of a type in `serial`, by `Encode` and by `Decode` | nothing yet; a type of a program's own that parts cannot read its files back | `Shaped` |
-| `LineLog` and `FileLog` | the lines of a file may stand out of the order of their times | `Lines` |
 | `Args` and `Commands` | nothing yet | `Args`, by `Self.is_enum` |
 | 58 functions of `std` for Linux and for macOS | one tries again after a signal, and the other does not; one compares size and time where it means the file | `platform/posix.hype` |
 
@@ -257,7 +256,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 ## Batch 12: `std` log and terminal, and what is left
 
-- [ ] **read** `log/file_log.hype:28`: on a full disk a record is torn, and the next one stands on its line. `Lines` (1.5) knows that a line was torn. `log.hype` parts by its types.
 - [ ] **read** `terminal/screen/device/windows.hype:108`: a broken half of a character writes 2 bytes past the buffer of the console, and can block for good. `Utf8Writer` takes a slice, and what turns records into bytes is a file with no system in it, and tests.
 - [ ] **read** `terminal/screen/shown.hype:177`: two threads that open the first `Screen` at once leave the terminal raw. **read** `terminal/screen/sequences.hype:97`: a sequence of 65 bytes eats the next key. **read** `terminal/screen/device.hype`: a size of 0 by 0 reaches the program.
 - [ ] **read** `uuid.hype:43`: past the last time it holds, `by_time` starts again at the first. `base64.hype:119` allocates twice. `Date.parse` gives no place of the mistake: `TextError`, with the time zones.

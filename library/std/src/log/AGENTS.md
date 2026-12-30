@@ -1,6 +1,6 @@
 # The log
 
-`log.hype` has the effect `Log`, what a program starts with and what logs nothing, `log/logged.hype` what a field is, and `log/log_line.hype` a record as a line for people, which `LineLog`, `FileLog` and `KeptLog` write.
+`log.hype` has the effect `Log`, what a program starts with and what logs nothing, `log/logged.hype` what a field is, `log/log_line.hype` a record as a line for people, and `log/lines.hype` the lines of one place, which are `LineLog`'s and `FileLog`'s.
 
 - **`std` has a log from the start**, so that all agree on one: Go had [several](https://go.dev/blog/slog) before its library had one.
 - **It is an effect, and a function that logs has `{Log}`.** Swapping it is `with`, for a part of a program or all of it, and a test needs no more.
@@ -19,8 +19,9 @@
 - **Another form of line is a `LogForm`**, which `LineLog` and `FileLog` are given: that of JSON is [`hype.serial`](../../../serial/AGENTS.md)'s.
   - Refused: a log for each pair of a form and a place, and an effect in a package that has a form alone, which each program that names it would have to grant.
 - **The level has a color where the standard error shows some**, and the time and the names of the fields are dim, so that what the program says stands out. A file never has any, as the form that a `FileLog` takes has no `Paint`.
+- **The time of a record is taken under the lock**, so the lines of a log are in the order of their times.
 - **A record of up to 4 KiB is one write.** A longer one is several, under the lock of a `LineLog` or a `FileLog`. The log a program starts with keeps no state and has no lock, as a `@default` has no fields, so there the parts of two threads may mix.
-- **A record that cannot be written is lost, and the program goes on.** A full disk ends no server.
+- **A record that cannot be written is lost, and the program goes on.** A full disk ends no server. It may have taken a part of the line, so the next one goes on a new line.
 - **The time is the system's own, in UTC**, and no `Clock` in force changes it. No variable of the environment is read: a program takes the level from its own arguments.
   - Refused: `RUST_LOG`, a setting that no program's help shows.
 - **`FileLog` asks the `Fs` that opened its file**, so [whoever puts it in force](../../../../docs/DESIGN.md#side-effects) has `{Fs}`, and what logs does not.
