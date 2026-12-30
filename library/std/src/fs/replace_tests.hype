@@ -7,7 +7,7 @@ use core.cmp.Eq
 use core.convert.From
 use core.io_error.IoError
 use core.panic.{assert, panic}
-use core.path.join
+use core.path.{join, parent}
 use core.string.String
 use core.sync.{Atomic, Mutex}
 use core.target
@@ -266,4 +266,31 @@ test "a folder that many replace files in has each whole and nothing else" fn{Fs
         }
         Fs.remove_all(heap, folder)
     }
+}
+
+test "a file that is written meanwhile has its real path" fn{Fs, Threads}(
+    heap: Heap,
+) -> Result<(), IoError> {
+    make_empty(heap, "build/fs-written")?
+    let file = File.open("build/fs-written/a", OpenMode.Append)?
+    defer file.close()
+    let real = Fs.real_path(heap, "build/fs-written")?
+    let is_done = Atomic.new(false)
+    let wrong = Errors.new(heap)
+    Threads.run(4, |nth| {
+        if nth > 0 {
+            while !is_done.load() {
+                file.write("a".as_bytes()) catch why { return wrong.add(why) }
+            }
+            return
+        }
+        for _ in 0..200_u32 {
+            match Fs.real_path(heap, "build/fs-written/a") {
+                Ok(path) => assert(parent(path.as_str()) == Some(real.as_str())),
+                Err(why) => wrong.add(why),
+            }
+        }
+        is_done.store(true)
+    })
+    wrong.check()
 }

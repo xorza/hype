@@ -425,6 +425,45 @@ test "a file says the time that it is given" fn{Fs}(heap: Heap) -> Result<(), Io
     assert(reader.read_text(heap)?.as_str() == "text")
 }
 
+// The whole is told of by the first that stays, whichever that is.
+@when(target.os != Os.Windows)
+test "what may be taken away of a tree goes, whatever stays" fn{Fs}(
+    heap: Heap,
+) -> Result<(), IoError> {
+    let kept = ["build/fs-stays/b/shut", "build/fs-stays/d/shut"]
+    // A run that failed left them shut.
+    for folder in &kept {
+        unsafe { files.set_mode_of(*folder, 0o700) }
+    }
+    make_empty(heap, "build/fs-stays")?
+    for folder in &["a", "b/c", "b/shut/in", "b/z", "d/shut", "e"] {
+        let folder = String.from(heap, "build/fs-stays/${*folder}")
+        Fs.make_folders(folder.as_str())?
+        write_text(String.from(heap, "${folder}/file").as_str(), "")?
+    }
+    // Some of them come before the folder there, whatever the order is.
+    for nth in 0..9_u32 {
+        write_text(String.from(heap, "build/fs-stays/b/shut/${nth}").as_str(), "")?
+    }
+    for folder in &kept {
+        unsafe { files.set_mode_of(*folder, 0o500) }
+    }
+    assert(Fs.remove_all(heap, "build/fs-stays") == Err(IoError.NoPermission))
+    let names = names_in(heap, "build/fs-stays")?
+    assert(names.len() == 2)
+    assert(names[0].as_str() == "b")
+    assert(names[1].as_str() == "d")
+    assert(names_in(heap, "build/fs-stays/b")?.len() == 1)
+    // What is in a folder that may not be written goes, but for its own names.
+    assert(names_in(heap, "build/fs-stays/b/shut")?.len() == 10)
+    assert(names_in(heap, "build/fs-stays/b/shut/in")?.is_empty())
+    assert(names_in(heap, "build/fs-stays/d/shut")?.len() == 1)
+    for folder in &kept {
+        unsafe { files.set_mode_of(*folder, 0o700) }
+    }
+    Fs.remove_all(heap, "build/fs-stays")
+}
+
 // More names than one buffer of any system has, and more folders in one another than are held open.
 test "a wide and a deep tree is taken away" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     make_empty(heap, "build/fs-tree")?

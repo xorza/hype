@@ -307,13 +307,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 ## Batch 7: `std` files
 
-- [ ] On Windows a name in an open folder is opened by `NtOpenFile` from its handle on, so `Place`, which clears 128 KB of stack for each name that is removed, and the question where it is go. Why a file is
-  refused is asked of `RtlGetLastNtStatus`, if that ends the wait of up to 50 ms. Both entries of `std/src/fs/AGENTS.md` refuse it for an older bootstrap.
-- [ ] **read** `platform/linux.hype:542,536`: `real_path` says `NotFound` of a file that is written meanwhile, or where there is no `/proc`, and `Fs.replace` then destroys a link. Compare the file and not its size, and give what failed.
-- [ ] **read** `platform/linux.hype:209`, `platform/macos.hype:117`: `Fs.replace` loses the owner and the group. `open_for` sets both, and is `NoPermission` where it may not. It also leaves its new file where the mode cannot be set. A file whose group the program is not in shows it.
-- [ ] **read** `platform/windows.hype:440`: a new file in a folder that may not be written is tried 50 times, for some 0.8 s. Stop where nothing is at the path.
-- [ ] **read** `platform/remove_tree.hype:58`: it stops at the first thing that stays. Go on, and give the first error.
-- [ ] **open** `platform/windows.hype:695`: a rename does not wait for a virus scanner that holds the file, as a removal does. Hold one for 10 ms and rename over it; then one rule for both.
 - [ ] **open** `platform/windows_child.hype:368`: a child's write of no bytes may end its output. Write `""` and `"a"` to a pipe and read twice.
 - [ ] **open** `platform/linux_child.hype:97`: under `vm.memfd_noexec=2` no child with an input starts. Ask with `MFD_NOEXEC_SEAL`, and without it on `EINVAL`.
 - [ ] **read** `platform/macos.hype:149`: any error of the barrier is taken for "not there", so one of the disk may be hidden. `fs.hype`: a rename of two hard links to one file does nothing on Linux and macOS, and says `Ok`: its documentation says so.

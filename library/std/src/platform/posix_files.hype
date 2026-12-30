@@ -2,11 +2,14 @@
 
 @when(target.os != Os.Windows) module
 
+use core.alloc.Heap
 use core.io_error.IoError
+use core.panic.{assert, panic}
 use core.path.name
 use core.target
 use core.target.Os
-use fs.{FileInfo, FileKind, OpenMode, Seen}
+use fs.{FileInfo, FileKind, Fs, OpenMode, Seen}
+use fs.tests.make_empty
 use platform.{c, linux, macos, posix}
 use platform.contract.{Links, Tried, Wanted}
 use platform.posix.{CURRENT, Stat, of}
@@ -21,6 +24,8 @@ comptime O_APPEND = of(0x400, 0x8)
 comptime MODE = 0o666_u16
 /// The same, who may run it too.
 comptime MODE_RUN = 0o777_u16
+/// Its owner alone.
+comptime MODE_OWN = 0o600_u16
 
 /// What an `access` asks.
 comptime X_OK = 1_i32
@@ -103,20 +108,46 @@ unsafe fn open_to_read(path: &Str) -> Result<i32, IoError> {
     }
 }
 
-/// Makes a file and opens it to write, with whom the file at `like` may be read, written and run by.
+/// Makes a file and opens it to write, as the one at `like`: of its owner and group, who may read, write and run it as they may that.
 local unsafe fn open_like(path: &Str, like: &Str) -> Result<i32, IoError> {
     unsafe {
         if !may(like, W_OK)? {
             fail IoError.NoPermission
         }
-        let mode = permissions_of(like)?
-        let file = open_at(CURRENT, path.as_bytes(), O_WRONLY | O_CREAT | O_EXCL, mode)?
-        // The user's mask took some away.
-        if set_rights(file, mode) is Err(why) {
+        make_as(path, &stat_at(CURRENT, like.as_bytes(), Links.Followed)?)
+    }
+}
+
+unsafe fn make_as(path: &Str, old: &Stat) -> Result<i32, IoError> {
+    unsafe {
+        // Nobody else opens it before it is as the old one.
+        let file = open_at(CURRENT, path.as_bytes(), O_WRONLY | O_CREAT | O_EXCL, MODE_OWN)?
+        if give_rights(file, old) is Err(why) {
             close(file)
+            remove_at(CURRENT, path.as_bytes(), Wanted.File).drop()
             fail why
         }
         Ok(file)
+    }
+}
+
+unsafe fn give_rights(file: i32, old: &Stat) -> Result<(), IoError> {
+    unsafe {
+        let new = stat_of(file)?
+        if new.owner != old.owner || new.group != old.group {
+            set_owner(file, old.owner, old.group)?
+        }
+        set_rights(file, old.mode & 0o777)
+    }
+}
+
+unsafe fn set_owner(file: i32, owner: u32, group: u32) -> Result<(), IoError> {
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.set_owner(file, owner, group)
+        } else {
+            macos.set_owner(file, owner, group)
+        }
     }
 }
 
@@ -281,4 +312,54 @@ unsafe fn wait_for(file: i32, event: u64) -> Result<(), IoError> {
 
 local unsafe fn close(file: i32) {
     unsafe { comptime if target.os == Os.Linux { linux.close(file) } else { macos.close(file) } }
+}
+
+/// A group that the program is in and `group` is not.
+@when(test)
+fn other_group(group: u32) -> Option<u32> {
+    mut groups: Array<u32, 128> = Array.filled(0)
+    let count = unsafe {
+        comptime if target.os == Os.Linux {
+            linux.groups(&mut groups)
+        } else {
+            macos.groups(&mut groups)
+        }
+    } catch why { panic("${why}") }
+    for other in &groups[..count] {
+        if *other != group {
+            return Some(*other)
+        }
+    }
+    None
+}
+
+test "a file that takes the place of another has its owner and group, or is not made" fn{Fs}(
+    heap: Heap,
+) -> Result<(), IoError> {
+    make_empty(heap, "build/fs-owned")?
+    let (old:, new:) = (old: "build/fs-owned/old", new: "build/fs-owned/new")
+    unsafe {
+        let file = open(old, OpenMode.WriteNew)?
+        defer close(file)
+        mut was = stat_of(file)?
+        // Whoever runs this may be in one group alone.
+        if other_group(was.group) is Some(group) {
+            set_owner(file, was.owner, group)?
+            set_rights(file, 0o640)?
+            let made = open_like(new, old)?
+            defer close(made)
+            let stat = stat_of(made)?
+            assert(stat.owner == was.owner)
+            assert(stat.group == group)
+            assert(stat.mode & 0o777 == 0o640)
+            Fs.remove(new)?
+        }
+        // The system's own account may give a file to anybody.
+        if was.owner != 0 {
+            was.group = 0x7fff_fff0
+            assert(make_as(new, &was) == Err(IoError.NoPermission))
+            assert(Fs.info(new) == Err(IoError.NotFound))
+        }
+    }
+    Fs.remove_all(heap, "build/fs-owned")
 }

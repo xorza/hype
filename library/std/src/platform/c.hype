@@ -23,10 +23,13 @@ local unsafe extern fn dispatch_time(from: u64, ns: i64) -> u64
 local unsafe extern fn dispatch_semaphore_wait(semaphore: usize, until: u64) -> isize
 local unsafe extern fn fchmod(file: i32, mode: u16) -> i32
 pub unsafe extern fn fcntl(file: i32, command: i32, ...) -> i32
+local unsafe extern fn fchown(file: i32, owner: u32, group: u32) -> i32
 local unsafe extern fn fdopendir(file: i32) -> usize
 local unsafe extern fn fsync(file: i32) -> i32
 local unsafe extern fn futimens(file: i32, times: *i64) -> i32
 local unsafe extern fn getcwd(into: *mut u8, len: usize) -> usize
+@when(test)
+local unsafe extern fn getgroups(count: i32, into: *mut u32) -> i32
 local unsafe extern fn getpid() -> i32
 local unsafe extern fn getrusage(who: i32, into: *mut i64) -> i32
 local unsafe extern fn ioctl(file: i32, request: u64, ...) -> i32

@@ -155,7 +155,7 @@ export effect Fs {
     export fn remove_folder(self: &Self, path: &Str) -> Result<(), IoError>
 
     /// Takes away a file, or a folder with all it holds. A link goes, and what it leads to stays, also where another
-    /// program puts one in a folder's place meanwhile.
+    /// program puts one in a folder's place meanwhile. Where something cannot be taken away the rest goes, and the error is the first.
     export fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result<(), IoError>
 
     /// Gives a file or a folder another path of the same disk. A file takes the place of one that is
@@ -190,8 +190,9 @@ impl Fs {
     /// Has the file at `path` hold what `write` writes, all of it. Where `write` or anything after it fails, it holds what it held.
     /// After a power cut it holds the one or the other, and whoever has it open meanwhile reads what it held.
     ///
-    /// It keeps who may read, write and run it, and it is made where there is none. Of a link, what it leads to is replaced.
-    /// `AlreadyExists` where there is what is no file, and `NoPermission` where the program may not write it.
+    /// It keeps its owner and group, and who may read, write and run it, and it is made where there is none. Of a link, what it leads to
+    /// is replaced. `AlreadyExists` where there is what is no file, and `NoPermission` where the program may not write it, or not give
+    /// it to its owner and group.
     export fn replace<E: From<IoError>>{Fs, Random}(
         heap: Heap,
         path: &Str,

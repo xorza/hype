@@ -58,6 +58,7 @@ comptime MUNMAP = number(215, 11)
 local comptime CLONE = number(220, 56)
 comptime MMAP = number(222, 9)
 comptime MPROTECT = number(226, 10)
+comptime FCHOWN = number(55, 93)
 
 /// The number of a call: aarch64's, of `asm-generic/unistd.h`, or x86-64's, of
 /// `asm/unistd_64.h`.
@@ -124,6 +125,10 @@ comptime FUTEX_WAIT = 128_usize
 comptime FUTEX_WAKE = 129_usize
 /// What a wait gives whose time is up.
 comptime ETIMEDOUT = 110_isize
+comptime ENOENT = 2_i32
+comptime EAGAIN = 11_i32
+comptime EINVAL = 22_i32
+comptime EOVERFLOW = 75_i32
 /// As the kernel wakes who waits for the end of a thread, with no flag.
 comptime FUTEX_WAIT_SHARED = 0_usize
 
@@ -206,6 +211,8 @@ unsafe fn stat_by(folder: i32, path: &[u8], flags: usize) -> Result<Stat, IoErro
                     modified:,
                 ),
                 mode:,
+                owner: start.add(20).cast().read(),
+                group: start.add(24).cast().read(),
                 // The two halves of a disk's number.
                 disk: start.add(136).cast().read(),
                 file: start.add(32).cast().read(),
@@ -221,6 +228,23 @@ local unsafe fn access(path: &Str, how: i32) -> Result<(), IoError> {
 
 local unsafe fn set_rights(file: i32, mode: u16) -> Result<(), IoError> {
     result(unsafe { syscall(FCHMOD, usize.from(file), usize.from(mode), 0, 0, 0, 0) })?.drop()
+}
+
+local unsafe fn set_owner(file: i32, owner: u32, group: u32) -> Result<(), IoError> {
+    let (owner:, group:) = (owner: usize.from(owner), group: usize.from(group))
+    match result(unsafe { syscall(FCHOWN, usize.from(file), owner, group, 0, 0, 0) }) {
+        Ok(_) => Ok(()),
+        // A user of whom the program's container, or the disk, has no number: it may give nothing to them.
+        Err(.Other(code)) if code == EINVAL || code == EOVERFLOW => fail IoError.NoPermission,
+        Err(why) => fail why,
+    }
+}
+
+/// The groups that the program is in.
+@when(test)
+local unsafe fn groups(into: &mut [u32]) -> Result<usize, IoError> {
+    let start = into.as_mut_ptr().address()
+    result(unsafe { syscall(number(158, 115), into.len(), start, 0, 0, 0, 0) })
 }
 
 local unsafe fn flush(file: i32) -> Result<(), IoError> {
@@ -342,20 +366,25 @@ local unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
             let link = Str.from_bytes_unchecked(&link.as_slice()[..14 + digits])
             mut buffer = new_buffer()
             let start = buffer.as_mut_slice().as_mut_ptr().address()
-            let len = at_path(READLINKAT, link, start, SIZE, 0)?
+            let len = match at_path(READLINKAT, link, start, SIZE, 0) {
+                // It is `/proc` that is not there, as in some sandbox, and not the file.
+                Err(.NotFound) => fail IoError.Other(ENOENT),
+                len => len?,
+            }
             // What does not fit is cut off with no word.
             if len == SIZE {
                 fail IoError.InvalidPath
             }
             let real = &buffer.as_slice()[..len]
-            let opened = stat_of(file)?.seen()
-            if stat_at(CURRENT, real, Links.Itself) is Ok(there) && there.seen() == opened {
+            let opened = stat_of(file)?.seen().itself()
+            if stat_at(CURRENT, real, Links.Itself) is Ok(there) &&
+                    there.seen().itself() == opened {
                 into.push_all(real)
                 return Ok(())
             }
         }
     }
-    fail IoError.NotFound
+    fail IoError.Other(EAGAIN)
 }
 
 local unsafe fn read(file: i32, into: &mut [u8]) -> Result<usize, IoError> {

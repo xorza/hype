@@ -124,6 +124,8 @@ unsafe fn stat_in(start: *mut u8) -> Stat {
                 modified: time_of(start.add(48).cast()),
             ),
             mode:,
+            owner: start.add(16).cast().read(),
+            group: start.add(20).cast().read(),
             disk: u64.from(disk),
             file: start.add(8).cast().read(),
         )
@@ -134,6 +136,17 @@ unsafe fn stat_in(start: *mut u8) -> Stat {
 local unsafe fn access(path: &Str, how: i32) -> Result<(), IoError> {
     let path = posix.zero_ended(path.as_bytes())
     unsafe { done(c.access(path.as_slice().as_ptr(), how)) }
+}
+
+local unsafe fn set_owner(file: i32, owner: u32, group: u32) -> Result<(), IoError> {
+    unsafe { done(c.fchown(file, owner, group)) }
+}
+
+/// The groups that the program is in.
+@when(test)
+local unsafe fn groups(into: &mut [u32]) -> Result<usize, IoError> {
+    let count = unsafe { c.getgroups(i32.from(into.len()), into.as_mut_ptr()) }
+    if count < 0 { fail unsafe { error() } } else { Ok(usize.from(count)) }
 }
 
 local unsafe fn set_rights(file: i32, mode: u16) -> Result<(), IoError> {

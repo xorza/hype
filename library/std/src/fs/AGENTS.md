@@ -35,6 +35,7 @@
   - Refused: to take it off on every disk, by which the file's other names lose it.
 - **`Fs.remove_all` is an operation, and the walk goes by open folders and follows no link**, as Rust's does since [CVE-2022-21658](https://blog.rust-lang.org/2022/01/20/cve-2022-21658.html) and [Go's](https://github.com/golang/go/blob/go1.25.0/src/os/removeall_at.go).
   - Refused: a function beside `Fs`, which would name each file by a path that another program may lead elsewhere.
+- **What may be taken away goes, whatever else stays**, and the first error is given, as Go's `RemoveAll` has it.
 - **It holds 32 folders open at most, and reaches one that was closed again from the top.**
   - Refused: one for each level, which ends at the limit of open files, 256 by default on macOS.
 - **A folder that is not empty once its names are gone is listed again, 16 times at most and only while something went**, as a system may pass over names of a folder that changes under the reader ([Go issue 20841](https://github.com/golang/go/issues/20841)).
@@ -43,9 +44,7 @@
 
 - **A path of any length goes to Windows, which a program sees nothing of**: one that is long, or relative and so perhaps long, is made whole by `GetFullPathNameW`, and is marked by a `\\?\` from 248 units on, [as Rust does](https://github.com/rust-lang/rust/blob/1.84.0/library/std/src/sys/path/windows.rs), in the one place that makes a path UTF-16.
   - Refused: the bit in the process's own block that Go sets, which nobody documents; the manifest's `longPathAware`, which works only where the machine's owner has set the registry too; the mark on every path, after which `/` and `..` mean something else.
-- **On Windows a name in an open folder is opened by its whole path, without following a link at its end, and is then asked where it is**: what is not in the folder is left alone.
-  - Refused: `NtOpenFile` from a handle on, as Rust and Go have it, which is in `ntdll.dll`, where the C bootstrap links `kernel32.dll` alone.
-  - Cost: three calls more for each name, and a tree deeper than 32,767 units is an error.
+- **On Windows a name in an open folder is opened by `NtOpenFile` from the folder's handle on**, as [Rust](https://github.com/rust-lang/rust/blob/1.84.0/library/std/src/sys/pal/windows/fs.rs) and Go have it, so it is the one in that folder wherever that is moved to, and a tree may be deeper than a path is long.
 - **An open file's number on Windows is its handle's low 32 bits**, which is the [whole handle](https://learn.microsoft.com/en-us/windows/win32/winprog64/interprocess-communication). 1 and 2 stay the standard streams: a handle is a multiple of 4.
 
 ## Temporary folders, and files that are replaced whole
@@ -66,11 +65,11 @@
   - Refused: a `NewFile` with `commit` and `close`, of which a `defer` can call only the one that throws the work away.
 - **It flushes the file before the move.** That is 0.7 ms here against 0.03, and without it a power cut may leave an empty file. On macOS it asks for a barrier, `F_BARRIERFSYNC`, as the order alone matters.
   - Refused: to flush the folder too, by which the *new* file is certain to be there: a database's need.
-- **The new file is read, written and run by whom the old one was, and a link stays a link**: what it leads to is replaced. So a script stays one that can be run, and settings that are linked from elsewhere stay linked. On Windows the new file has the rights of its folder and is hidden where the old one was, and other names of the old file keep the old text on every system.
+- **The new file is of the old one's owner and group and is read, written and run by whom that was, and a link stays a link**: what it leads to is replaced. So a script stays one that can be run, and settings that are linked from elsewhere stay linked. Where the program may not give it to them, nothing is replaced and the error is `NoPermission`. On Windows the new file has the rights of its folder and is hidden where the old one was, and other names of the old file keep the old text on every system.
 - **One that the program may not write is not replaced**, though its folder may be written, so a file that a person marked to be read alone stays, as with `OpenMode.Write`. What is no file is `AlreadyExists`, as in `rename`, or a link to `/dev/null` would cost the device; and a link to nothing is `NotFound`.
   - Refused: to replace it, as Go's [`renameio`](https://pkg.go.dev/github.com/google/renameio/v2) does.
-- **A file that is about to go is none**, though Windows says that there is no right to it, or that it is there and leads to nothing. One that is refused is held and asked for again: where it stays all the same, there is no right to it, and else it is waited for, up to 50 ms. Where a link leads to is asked of links alone.
-  - Refused: to ask `RtlGetLastNtStatus` for the reason, as [LLVM](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Support/ErrorHandling.cpp) does, as the bootstrap knows no library but the system's own.
+- **A file that is about to go is none**, though Windows says that there is no right to it. `RtlGetLastNtStatus` tells the two apart, as [LLVM](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Support/ErrorHandling.cpp) asks it.
+- **What is in the way for a moment alone is waited for, up to 50 ms**: a file that is about to go where its name is to be taken, and one that another program holds, as one that looks for viruses does, where it is to be moved or removed.
 - **`Fs.real_path` opens the file again where the path that the system tells does not lead to it.** Linux and Windows are asked by an open file, and one that was replaced meanwhile is said to be at `a (deleted)` or in a folder of the disk's own.
 - **Left out**: a file with no name, `O_TMPFILE`, which is of use once a file is read back from a place in it; a buffer that moves to the disk when it grows.
 

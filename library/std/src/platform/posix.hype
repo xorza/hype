@@ -68,6 +68,8 @@ local struct Stat {
     local info: FileInfo,
     /// What it is, and who may read, write and run it.
     local mode: u16,
+    local owner: u32,
+    local group: u32,
     local disk: u64,
     local file: u64,
 }
