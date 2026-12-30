@@ -1,4 +1,5 @@
 #include "paths.h"
+#include "sema/drive/instantiate.h"
 #include <assert.h>
 #include <string.h>
 
@@ -453,6 +454,7 @@ static void check_flow(Function *f, Arena *arena, FlowStage stage) {
     Mir *mir = f->mir;
     Arena scratch = {.memory = arena->memory};
     Flow flow = {.arena = arena, .scratch = &scratch, .function = f};
+    const size_t first = f->module->syntax->problem_count;
     if (mir->has_moves) {
         const size_t before = f->module->syntax->error_count;
         if (stage != DROP_CHOSEN) {
@@ -484,6 +486,7 @@ static void check_flow(Function *f, Arena *arena, FlowStage stage) {
     }
     if (stage != DROP_CHOSEN) {
         check_loans(&flow);
+        note_declaration(f, first);
     }
     if (stage != CHECK_ALTERNATIVES && mir->has_moves && !f->invalid) {
         elaborate_drops(&flow);

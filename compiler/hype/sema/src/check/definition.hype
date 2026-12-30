@@ -161,6 +161,7 @@ fn function(checker: &mut Checker, def: DefId) {
     // names, which fails, fails it too.
     let start = BodyStart.of(checker.names.program)
     checker.body.start = start
+    let told = checker.names.program.told.errors().len()
     let asked = checker.names.program.type_ids.asked()
     let use_count = checker.names.program.told.effect_use_count
     let checked = if kind == DefKind.Comptime {
@@ -179,6 +180,9 @@ fn function(checker: &mut Checker, def: DefId) {
         checker.names.program.defs.bodies[*closure] = Lazy.Done(body)
     }
     let program = &mut *checker.names.program
+    if program.is_declared(def) {
+        program.told.in_declaration(told)
+    }
     // The proof of a package has the effects that its functions use, and one that has the body of an instance may be of
     // another package than its function.
     let has_uses_told = program.is_declared(def) || program.told.effect_use_count == use_count

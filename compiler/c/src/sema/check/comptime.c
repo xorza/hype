@@ -493,7 +493,11 @@ void compute_item(Checker *c, const Item *item, const Node *at) {
                            .layout = c->layout,
                            .step = {.module = c->module, .item = item, .at = at}};
     c->checked->computing = &computing;
+    const size_t first = inner.syntax->problem_count;
     evaluate(&inner);
+    if (!constant->enclosing) {
+        note_declaration(inner.function, first);
+    }
     c->checked->computing = computing.outer;
     add_errors_elsewhere(c->checked, before);
     c->checked->constant_levels -= height;

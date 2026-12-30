@@ -91,8 +91,6 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 ## Found
 
-- What is wrong with a function itself is told with "found in the instance `Net<i32>`", in both compilers, where the condition of a derived struct is the first to need the function. Declared above the function that takes the struct, it is told without. A value of a block with parameters, and what an instance calls, are to be looked at alike.
-
 ## Wrong today, whatever is decided
 
 - `.hon` is "a value as it stands in Hype", and leaves the enum of a variant out, which Hype refuses until item 10 lands.

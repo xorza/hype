@@ -28,10 +28,8 @@ export fn diagnostics(program: &Program) -> Vec<Diagnostic> {
         }
         let item = {
             mut diagnostic = error.diagnostic(program)
-            for of in program.told.of_instances() {
-                if of.errors.contains(nth) {
-                    note_instance(program, of.instance, &mut diagnostic.notes)
-                }
+            for instance in program.told.instances_of(nth, program.heap) {
+                note_instance(program, instance, &mut diagnostic.notes)
             }
             diagnostic.move()
         }

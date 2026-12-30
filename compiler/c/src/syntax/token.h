@@ -212,6 +212,8 @@ typedef struct {
     const Note *more_notes;
     size_t note_count, order;
     bool warning;
+    // It is wrong with a declaration, whatever instance is the first to need that.
+    bool of_declaration;
     // It tells of a use of an item where its condition is not known to hold.
     bool unavailable;
     enum { AT_SPAN, AT_FILE } place;

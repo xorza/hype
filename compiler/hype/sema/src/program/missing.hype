@@ -109,7 +109,7 @@ export fn missing(program: &Program, file: FileId, within: Span) -> Vec<Missing>
             at.span.start() <= within.end() &&
             at.span.end() >= within.start() &&
             !program.sources.ast(file).is_broken(at.span)
-        if !is_here || program.told.of_instances().iter().any(|of| of.errors.contains(nth)) {
+        if !is_here || !program.told.instances_of(nth, program.heap).is_empty() {
             continue
         }
         if error.missing_name(program) is Some(name) && broken.contains(&name) {

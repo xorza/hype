@@ -70,7 +70,14 @@ pub fn comptime_of(
     scope: &[(name: Symbol, local: Local)],
 ) -> Result<Comptime, Reported> {
     assert(program.has_read(Read.Structs))
-    program.computed(ComptimeOf.Def(def), at, |program| evaluate(program, def, scope))
+    program.computed(ComptimeOf.Def(def), at, |program| {
+        let start = program.told.errors().len()
+        let done = evaluate(program, def, scope)
+        if program.is_declared(def) {
+            program.told.in_declaration(start)
+        }
+        done
+    })
 }
 
 /// What the `comptime` binding `def`, named at `at` where a value is to be, computes: `None` where it

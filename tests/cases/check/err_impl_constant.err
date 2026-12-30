@@ -4,8 +4,6 @@ comptime CLOSES: i32 = Around<Second>.X
 src/circle.hype:10:37: note: declared here
 impl<T: Sized> Around<T> { comptime X: i32 = T.size() }
                                     ^
-note: found in the instance `Around.X<Second>`
-note: found in the instance `Around.X<First>`
 src/main.hype:14:8: error: `SAME` is already declared
     fn SAME() { }
        ^^^^

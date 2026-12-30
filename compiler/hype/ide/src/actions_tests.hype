@@ -117,6 +117,12 @@ test "a name that is not declared is brought in" fn(heap: Heap) {
         (text: "fn f() { ‹shapes.Shape.new().drop() }\n", offered: "Add `use shapes` *\n"),
         (text: "fn f() { ‹far(1) }\n", offered: "Add `use other.far`\nAdd `use other.far.far`\n"),
         (text: "fn f() { ‹Ordering.Less.drop() }\n", offered: "Add `use core.cmp.Ordering` *\n"),
+        // In a function that an instance is the first to need.
+        (
+            text:
+                "struct Net<T> { comptime if is_net() { a: u8 } }\nfn f(net: Net<u8>) { }\nfn is_net() -> bool { ‹far(1) }\n",
+            offered: "Add `use other.far`\nAdd `use other.far.far`\n",
+        ),
         // Another's own, what nothing has, and what a module lacks.
         (text: "fn f(s: ‹Own) { }\n", offered: ""),
         (text: "fn f(s: ‹Nothing) { }\n", offered: ""),

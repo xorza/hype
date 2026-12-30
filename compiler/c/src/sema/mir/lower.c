@@ -1,4 +1,5 @@
 #include "late_places.h"
+#include "sema/drive/instantiate.h"
 #include <assert.h>
 #include <stdlib.h>
 
@@ -1257,7 +1258,7 @@ void lower_body(Checked *checked, Function *f, Arena *storage) {
             return;
         }
     }
-    const size_t start = checked->constants.length;
+    const size_t start = checked->constants.length, first = f->module->syntax->problem_count;
     Relocation *references = checked->relocations;
     Builder b = {.arena = storage, .function = f, .parameter_count = f->arity, .checked = checked};
     if (build_body(f, b)) {
@@ -1268,4 +1269,5 @@ void lower_body(Checked *checked, Function *f, Arena *storage) {
         (void)build_body(f, b);
         f->mir->all_branches = all;
     }
+    note_declaration(f, first);
 }

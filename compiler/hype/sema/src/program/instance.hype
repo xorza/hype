@@ -24,9 +24,13 @@ pub struct DefaultTaken { pub item: DefId, pub args: ArgsId, pub at: Location }
 @derive(Copy, Eq)
 pub struct Caller { pub instance: Option<InstanceId>, pub at: Location }
 
-/// The errors found in the body of one instance: a run of the program's.
+/// The errors found in one thing that is checked: a run of the program's.
 @derive(Eq)
-pub struct InstanceErrors { pub errors: Run, pub instance: InstanceId }
+pub struct ErrorsOf {
+    pub errors: Run,
+    /// `None` for a declaration, whose errors are its own, whatever instance is the first to need it.
+    pub instance: Option<InstanceId>,
+}
 
 /// The instance `def` is the body of, or a comptime value in it, where it is one of a
 /// function that reflects.

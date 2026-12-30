@@ -311,6 +311,7 @@ void check_body(Checked *checked, Function *f) {
     for (size_t i = 0; i < f->arity; ++i) {
         (void)whole_record(f->params[i].type);
     }
+    const size_t first = c->syntax->problem_count;
     f->checking = true;
     c->function = f;
     c->generics = f->generics;
@@ -353,5 +354,6 @@ void check_body(Checked *checked, Function *f) {
         warn_unread_results(c);
     }
     f->checking = false;
+    note_declaration(f, first);
     finish_body(checked, f);
 }

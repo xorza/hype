@@ -1,0 +1,34 @@
+//- package.hon
+Package(name: "corpus.a")
+//- src/main.hype
+use core.panic.panic
+
+// What is wrong with a declaration is told of it alone, though an instance is the first to need it.
+struct Net<T> {
+    comptime if checked() { a: i32 }
+    comptime if generic<T>() { b: i32 }
+    comptime if lends<T>() { c: i32 }
+    comptime if TYPED { d: i32 }
+    comptime if PANICS { e: i32 }
+}
+fn takes(net: Net<i32>) { }
+
+fn checked() -> bool { missing }
+fn generic<T>() -> bool { let a: i32 = true }
+fn lends<T>() -> bool {
+    mut v = 1_i32
+    let r = &mut v
+    let s = &v
+    *r = 2
+    *s == 3
+}
+comptime TYPED: bool = 1_i32
+comptime PANICS = panics()
+fn panics() -> bool { panic("always") }
+
+// What hangs on the arguments is told with the instance.
+struct Of<T> { comptime if reflects<T>() { a: i32 } }
+fn takes_of(of: Of<i32>) { }
+fn reflects<T>() -> bool { T.name }
+
+fn main() { }

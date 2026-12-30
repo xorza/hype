@@ -172,6 +172,12 @@ void refuse_instance(Arena *arena, const Function *caller, const char *name, con
     problem.more_notes = call_chain(arena, last, 0, &problem.note_count);
     diagnose(caller->module->syntax, problem);
 }
+void note_declaration(const Function *f, size_t first) {
+    const Syntax *s = f->module->syntax;
+    for (size_t i = first; !f->origin && i < s->problem_count; ++i) {
+        s->problems[i].of_declaration = true;
+    }
+}
 void note_instance(const Function *f, size_t first) {
     Syntax *s = f->module->syntax;
     if (first == s->problem_count) {
@@ -189,7 +195,7 @@ void note_instance(const Function *f, size_t first) {
     }
     for (size_t i = first; i < s->problem_count; ++i) {
         Problem *issue = &s->problems[i];
-        if (issue->warning) {
+        if (issue->warning || issue->of_declaration) {
             continue;
         }
         if (issue->note_count) {
