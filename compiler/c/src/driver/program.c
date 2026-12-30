@@ -551,7 +551,7 @@ static bool load(Program *program, const char *folder) {
         const Package *from = open->package;
         const char *path = join(arena, d->shared ? from->workspace->folder : from->folder, d->path);
         const char *resolved =
-            reach(program, d->shared ? from->workspace->real : from->real, d->path);
+            folder_at(program, d->shared ? from->workspace->real : from->real, d->path);
         if (!resolved) {
             return fail(program, path, NULL);
         }

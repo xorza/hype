@@ -38,7 +38,7 @@ const char *folder_above(Arena *arena, const char *real) {
 
 // The real path of what `path` leads to from a folder. A `..` after a name is the folder above what
 // that name leads to, on every system: Windows would take both away.
-const char *reach(const Program *program, const char *folder, const char *path) {
+const char *folder_at(const Program *program, const char *folder, const char *path) {
     Arena *arena = program->arena;
     path = host_path(arena, path);
     const size_t root = path_root(path).length;
