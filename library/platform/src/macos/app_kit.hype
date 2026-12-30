@@ -6,8 +6,7 @@ use core.marker.Copy
 use core.target
 use core.target.Os
 use macos.core_graphics.{CGPoint, CGRect, CGSize}
-use macos.metal.NSRange
-use macos.objective_c.{Id, Method, MethodTable, ObjectMethods, Selector}
+use macos.objective_c.{Id, Method, MethodTable, NSRange, ObjectMethods, Selector}
 use macos.quartz_core.LayerMethods
 
 /// What the program is asked, an `NSApplication`.

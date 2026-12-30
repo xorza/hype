@@ -270,7 +270,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 ## Batch 11: `window`, `gpu` and `linear`
 
-- [ ] Moves alone: `win32_windows.hype` parts as `macos/` does, and `NSRange` and the types of blocks go from `metal.hype` to `objective_c.hype`.
 - [ ] Design `Inbox` (1.9) and fit the three systems to it. `tests/events` opens two windows.
 - [ ] **read**, mended by `Inbox`:
   - `linux/mouse.hype:79`: no release is told where the pointer leaves with a button held.

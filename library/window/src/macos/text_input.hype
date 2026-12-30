@@ -14,7 +14,7 @@ use event.Event
 use geometry.Points
 use platform.macos.app_kit.{NOWHERE, NSNotFound}
 use platform.macos.core_graphics.{CGPoint, CGRect, CGSize}
-use platform.macos.metal.NSRange
+use platform.macos.objective_c.NSRange
 use pointer.Place
 use text_area.{Around, Caret, TextArea, TextPurpose}
 use utf16.{bytes_before, units_before}

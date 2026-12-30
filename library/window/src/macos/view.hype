@@ -20,8 +20,7 @@ use platform.macos.app_kit.{
     EventMethods, NOWHERE, NSDragOperationCopy, NSDragOperationNone, NSNotFound,
 }
 use platform.macos.core_graphics.{CGPoint, CGRect}
-use platform.macos.metal.NSRange
-use platform.macos.objective_c.{Id, NewClass, Selector, class, owner_of}
+use platform.macos.objective_c.{Id, NSRange, NewClass, Selector, class, owner_of}
 use pointer.{Button, Place, Scroll}
 use window.WindowId
 

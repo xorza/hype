@@ -1,0 +1,421 @@
+//! What Windows calls: the function of each window.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.ptr.from_address
+use core.target
+use core.target.Os
+use event.Event
+use platform.surface.Pixels
+use platform.windows.imm32.ISC_SHOWUICOMPOSITIONWINDOW
+use platform.windows.kernel32.GetModuleHandleW
+use platform.windows.user32
+use platform.windows.user32.{
+    CreateWindowExW, DefWindowProcW, GetMessageTime, GetPointerInfo, GetPointerType,
+    GetWindowLongPtrW, MINMAXINFO, POINT, POINTER_INFO, PostMessageW, RECT, ReleaseCapture,
+    ScreenToClient, SetCapture, SetWindowLongPtrW, SetWindowPos, TRACKMOUSEEVENT, TrackMouseEvent,
+    ValidateRect,
+}
+use platform.windows.utf16.wide
+use pointer.{Button, TouchPhase}
+use win32.{clipboard, cursors, message_alarm, pad_devices, text_input, theme}
+use win32.frame.{Frame, outer_size, scale_of}
+use win32.keyboard.{KeyMessage, is_of_alt_graph}
+use win32.session_state.State
+use window.WindowId
+use windows.Windows
+
+pub comptime CLASS = "hype.window"
+comptime SPACE = 0x20_isize
+
+pub unsafe fn new_window(heap: Heap, title: &Str, style: u32, state: Option<*mut State>) -> isize {
+    let class = wide(heap, CLASS)
+    let title = wide(heap, title)
+    let anywhere = user32.CW_USEDEFAULT
+    unsafe {
+        let window = CreateWindowExW(
+            0,
+            class.as_slice().as_ptr(),
+            title.as_slice().as_ptr(),
+            style,
+            anywhere,
+            anywhere,
+            anywhere,
+            anywhere,
+            0,
+            0,
+            GetModuleHandleW(0),
+            None,
+        )
+        if window != 0 {
+            set_state(window, state)
+        }
+        window
+    }
+}
+
+/// Has the messages of `window` go to `state`, or to nobody.
+pub unsafe fn set_state(window: isize, state: Option<*mut State>) {
+    let address = match state {
+        Some(state) => isize.from(state.address()),
+        None => 0,
+    }
+    unsafe { SetWindowLongPtrW(window, user32.GWLP_USERDATA, address) }.drop()
+}
+
+/// What Windows calls with each message to a window.
+pub extern fn take_message(window: isize, message: u32, wparam: usize, lparam: isize) -> isize {
+    unsafe {
+        let address = usize.from(GetWindowLongPtrW(window, user32.GWLP_USERDATA))
+        let state: *mut State = from_address(address) else {
+            return DefWindowProcW(window, message, wparam, lparam)
+        }
+        let of = Message(window:, message:, wparam:, lparam:)
+        let result = if window == (*state).own { take_own(state, of) } else { take(state, of) }
+        // Who else tells the program of it is the loop, which waits for Windows here.
+        if (*state).inside > 0 {
+            State.tell_inside(state)
+        }
+        result
+    }
+}
+
+@derive(Copy)
+pub struct Message { pub window: isize, pub message: u32, pub wparam: usize, pub lparam: isize }
+
+impl Message {
+    fn says(self: Self, message: u32) -> bool {
+        self.message == message
+    }
+
+    fn low(self: Self) -> i16 {
+        i16.wrapping_from(self.lparam)
+    }
+
+    fn high(self: Self) -> i16 {
+        i16.wrapping_from(self.lparam >> 16)
+    }
+
+    /// The place in it, in pixels.
+    fn point(self: Self) -> POINT {
+        POINT(x: i32.from(self.low()), y: i32.from(self.high()))
+    }
+
+    /// The upper half of what comes with it.
+    fn given_high(self: Self) -> i16 {
+        i16.wrapping_from(self.wparam >> 16)
+    }
+
+    /// What is at the address that comes with it.
+    unsafe fn at<T>(self: Self) -> *mut T {
+        from_address(usize.from(self.lparam)) else { panic("Windows gives no address") }
+    }
+}
+
+/// Takes what is told to the program as a whole.
+unsafe fn take_own(state: *mut State, of: Message) -> isize {
+    unsafe {
+        if of.says(message_alarm.WM_ALARM) {
+            message_alarm.take((*state).waker.alarm().number)
+            (*state).events.push_back(Event.Woken)
+            return 0
+        }
+        if of.says(message_alarm.WM_PADS) {
+            let State(pads:, pad_devices:, events:, ..) = &mut *state
+            if pad_devices is Some(devices) {
+                devices.go_on(pads, events)
+            }
+            return 0
+        }
+        if of.says(message_alarm.WM_FILES) {
+            State.show_choosers(state)
+            return 0
+        }
+        if of.says(user32.WM_TIMER) && of.wparam == clipboard.TIMER {
+            State.tell_clipboard(state, (*state).clipboard.go_on((*state).own))
+            return 0
+        }
+        if of.says(user32.WM_DISPLAYCHANGE) {
+            (*state).events.push_back(Event.MonitorsChanged)
+        }
+        if of.says(user32.WM_SETTINGCHANGE) {
+            let is_dark = theme.is_dark((*state).heap)
+            for window in &(*state).windows {
+                theme.set_dark(window.handle, is_dark)
+            }
+        }
+        State.by_default(state, of)
+    }
+}
+
+unsafe fn take(state: *mut State, of: Message) -> isize {
+    unsafe {
+        let at = (*state).windows.iter().position(|it| it.handle == of.window) else {
+            return State.by_default(state, of)
+        }
+        let window = &mut (*state).windows[at]
+        let id = window.news.id
+        take_frame(state, window, of) else take_pointer(state, window, of) else take_keys(
+            state,
+            id,
+            of,
+        ) else State.by_default(state, of)
+    }
+}
+
+/// Takes what is of the window itself. It gives nothing where Windows is to do its part too.
+unsafe fn take_frame(state: *mut State, window: &mut Frame, of: Message) -> Option<isize> {
+    unsafe {
+        if of.says(user32.WM_CLOSE) {
+            window.news.is_close_asked = true
+            return Some(0)
+        }
+        if of.says(user32.WM_SIZE) {
+            if of.wparam == user32.SIZE_MINIMIZED {
+                window.news.is_minimized = true
+            } else {
+                let width = u32.from(u16.wrapping_from(of.low()))
+                let height = u32.from(u16.wrapping_from(of.high()))
+                window.resize(Pixels(width:, height:), of.wparam == user32.SIZE_MAXIMIZED)
+            }
+            return Some(0)
+        }
+        if of.says(user32.WM_ERASEBKGND) {
+            return Some(1)
+        }
+        if of.says(user32.WM_PAINT) {
+            ValidateRect(of.window, 0).drop()
+            if (*state).inside > 0 {
+                (*state).clock.wait()
+                (*state).show()
+            } else {
+                window.news.pace.demand()
+            }
+            return Some(0)
+        }
+        if of.says(user32.WM_GETMINMAXINFO) {
+            let info: *mut MINMAXINFO = of.at()
+            (*info).ptMinTrackSize = outer_size(window.least, window.dpi)
+            return Some(0)
+        }
+        if of.says(user32.WM_DPICHANGED) {
+            window.dpi = u32.from(of.wparam & 0xffff)
+            window.news.scale = scale_of(window.dpi)
+            window.news.pace.demand()
+            let rect: *mut RECT = of.at()
+            move_to(of.window, *rect, user32.SWP_NOZORDER | user32.SWP_NOACTIVATE)
+            return Some(0)
+        }
+        if of.says(user32.WM_NCLBUTTONDOWN) && of.wparam == user32.HTCAPTION {
+            // Windows waits for the next move of the pointer to tell a click from a drag, and calls no function meanwhile.
+            PostMessageW(of.window, user32.WM_MOUSEMOVE, 0, of.lparam).drop()
+        }
+        // Alt alone, or F10, opens the menu that no window here has, by which the keys go nowhere. With a space it is the title bar's.
+        if of.says(user32.WM_SYSCOMMAND) &&
+                of.wparam & 0xfff0 == user32.SC_KEYMENU &&
+                of.lparam != SPACE {
+            return Some(0)
+        }
+        None
+    }
+}
+
+unsafe fn take_pointer(state: *mut State, window: &mut Frame, of: Message) -> Option<isize> {
+    let id = window.news.id
+    let events = unsafe { &mut (*state).events }
+    let pointer = unsafe { &mut (*state).mouse }
+    unsafe {
+        if of.says(user32.WM_MOUSEMOVE) {
+            if pointer.move_to(id, window.place(of.point()), events) {
+                mut asked = TRACKMOUSEEVENT(dwFlags: user32.TME_LEAVE, hwndTrack: of.window)
+                TrackMouseEvent(&mut asked).drop()
+            }
+            return Some(0)
+        }
+        if of.says(user32.WM_MOUSELEAVE) {
+            pointer.leave(id, events)
+            return Some(0)
+        }
+        if button_of(of) is Some((button:, is_down:)) {
+            let had_buttons = pointer.has_buttons()
+            pointer.move_to(id, window.place(of.point()), events).drop()
+            pointer.press(id, button, is_down, events)
+            let has_buttons = pointer.has_buttons()
+            // The window hears of moves outside of it too, while a button is down.
+            if has_buttons && !had_buttons {
+                SetCapture(of.window).drop()
+            } else if had_buttons && !has_buttons {
+                ReleaseCapture().drop()
+            }
+            return Some(0)
+        }
+        if of.says(user32.WM_CAPTURECHANGED) {
+            if pointer.is_over(id) {
+                pointer.let_go(id, events)
+            }
+            return Some(0)
+        }
+        let is_sideways = of.says(user32.WM_MOUSEHWHEEL)
+        if of.says(user32.WM_MOUSEWHEEL) || is_sideways {
+            let by = cursors.scroll_of(of.given_high(), is_sideways)
+            events.push_back(Event.Scrolled(window: id, by:))
+            return Some(0)
+        }
+        if of.says(user32.WM_SETCURSOR) &&
+                u32.from(u16.wrapping_from(of.lparam)) == user32.HTCLIENT {
+            cursors.show(window.cursor)
+            return Some(1)
+        }
+        if touch_of(of) is Some((number:, phase:, at:)) {
+            mut at = at
+            ScreenToClient(of.window, &mut at).drop()
+            (*state).touch.tell(number, id, phase, window.place(at), events)
+            return Some(0)
+        }
+        if of.says(user32.WM_POINTERCAPTURECHANGED) {
+            (*state).touch.cancel(u32.from(of.wparam & 0xffff), events)
+        }
+    }
+    None
+}
+
+unsafe fn take_keys(state: *mut State, id: WindowId, of: Message) -> Option<isize> {
+    unsafe {
+        let is_system = of.says(user32.WM_SYSKEYDOWN) || of.says(user32.WM_SYSKEYUP)
+        if is_system || of.says(user32.WM_KEYDOWN) || of.says(user32.WM_KEYUP) {
+            let message = KeyMessage.new(of.wparam, of.lparam, (*state).keyboard.layout())
+            if is_of_alt_graph(message, of.window, GetMessageTime()) {
+                (*state).keyboard.take_alt_graph(message)
+            } else {
+                (*state).keyboard.take(message, id, &mut (*state).events)
+            }
+            // Alt+F4 and its like are Windows' to do.
+            return if is_system { None } else { Some(0) }
+        }
+        if of.says(user32.WM_CHAR) {
+            let unit = u16.wrapping_from(of.wparam)
+            (*state).keyboard.type_unit(unit, id, &mut (*state).events)
+            return Some(0)
+        }
+        // It beeps for each with Alt that no menu has.
+        if of.says(user32.WM_SYSCHAR) && of.wparam != usize.from(SPACE) {
+            return Some(0)
+        }
+        if of.says(user32.WM_INPUTLANGCHANGE) {
+            (*state).keyboard.read_layout()
+            return None
+        }
+        if of.says(user32.WM_SETFOCUS) {
+            (*state).keyboard.read_layout()
+            (*state).events.push_back(Event.Focused(window: id, is_focused: true))
+            let State(pads:, pad_devices:, events:, ..) = &mut *state
+            if pad_devices is Some(devices) {
+                devices.renew(pads, events)
+            }
+            return Some(0)
+        }
+        if of.says(user32.WM_KILLFOCUS) {
+            (*state).composition.end(id, &mut (*state).events)
+            (*state).keyboard.leave()
+            (*state).events.push_back(Event.Focused(window: id, is_focused: false))
+            return Some(0)
+        }
+        if of.says(user32.WM_IME_SETCONTEXT) {
+            // The program shows what is composed, and the method of input what it offers.
+            let shown = of.lparam & !isize.from(ISC_SHOWUICOMPOSITIONWINDOW)
+            return Some(
+                State.by_default(
+                    state,
+                    Message(
+                        window: of.window,
+                        message: of.message,
+                        wparam: of.wparam,
+                        lparam: shown,
+                    ),
+                ),
+            )
+        }
+        if of.says(user32.WM_IME_STARTCOMPOSITION) {
+            if (*state).window(id).text_area is Some(area) {
+                text_input.place(of.window, area)
+            }
+            return Some(0)
+        }
+        if of.says(user32.WM_IME_COMPOSITION) {
+            (*state).composition.take(of.lparam, of.window, id, &mut (*state).events)
+            return Some(0)
+        }
+        if of.says(user32.WM_IME_ENDCOMPOSITION) {
+            (*state).composition.end(id, &mut (*state).events)
+            return Some(0)
+        }
+        None
+    }
+}
+
+/// Which button a message is of, and whether it goes down.
+fn button_of(of: Message) -> Option<(button: Button, is_down: bool)> {
+    let is_side_down = of.says(user32.WM_XBUTTONDOWN)
+    if is_side_down || of.says(user32.WM_XBUTTONUP) {
+        let button = if of.given_high() == 1 { Button.Back } else { Button.Forward }
+        return Some((button:, is_down: is_side_down))
+    }
+    for (button:, down:, up:) in [
+        (button: Button.Left, down: user32.WM_LBUTTONDOWN, up: user32.WM_LBUTTONUP),
+        (button: Button.Right, down: user32.WM_RBUTTONDOWN, up: user32.WM_RBUTTONUP),
+        (button: Button.Middle, down: user32.WM_MBUTTONDOWN, up: user32.WM_MBUTTONUP),
+    ].iter() {
+        if of.says(*down) || of.says(*up) {
+            return Some((button: *button, is_down: of.says(*down)))
+        }
+    }
+    None
+}
+
+/// What a finger does by a message, and where on the screen. A pen is a mouse to a program that does not take it.
+unsafe fn touch_of(of: Message) -> Option<(number: u32, phase: TouchPhase, at: POINT)> {
+    let is_up = of.says(user32.WM_POINTERUP)
+    let is_down = of.says(user32.WM_POINTERDOWN)
+    if !is_up && !is_down && !of.says(user32.WM_POINTERUPDATE) {
+        return None
+    }
+    let number = u32.from(of.wparam & 0xffff)
+    mut kind = 0_u32
+    mut info = POINTER_INFO()
+    unsafe {
+        if GetPointerType(number, &mut kind) == 0 || kind != user32.PT_TOUCH {
+            return None
+        }
+        if GetPointerInfo(number, &mut info) == 0 {
+            return None
+        }
+    }
+    let phase = if info.pointerFlags & user32.POINTER_FLAG_CANCELED != 0 {
+        TouchPhase.Cancelled
+    } else if is_up {
+        TouchPhase.Up
+    } else if is_down {
+        TouchPhase.Down
+    } else {
+        TouchPhase.Moved
+    }
+    Some((number:, phase:, at: info.ptPixelLocation))
+}
+
+pub unsafe fn move_to(window: isize, rect: RECT, flags: u32) {
+    unsafe {
+        SetWindowPos(
+            window,
+            0,
+            rect.left,
+            rect.top,
+            rect.right - rect.left,
+            rect.bottom - rect.top,
+            flags,
+        )
+    }.drop()
+}

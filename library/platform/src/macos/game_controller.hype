@@ -5,8 +5,7 @@
 use core.marker.Copy
 use core.target
 use core.target.Os
-use macos.metal.BlockDescriptor
-use macos.objective_c.{Id, Method, MethodTable, Selector}
+use macos.objective_c.{BlockDescriptor, Id, Method, MethodTable, Selector}
 
 /// What is called as something of a gamepad changes, a [block](https://clang.llvm.org/docs/Block-ABI-Apple.html). As one that is
 /// `BLOCK_IS_GLOBAL` it is not copied, and has to stay where it is.

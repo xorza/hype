@@ -8,9 +8,8 @@ use core.mem.{align_of, size_of}
 use core.sync.Atomic
 use core.target
 use core.target.Os
-use platform.macos.metal
-use platform.macos.metal.{BlockDescriptor, CommitHandler, QueueMethods}
-use platform.macos.objective_c.Id
+use platform.macos.metal.{CommitHandler, QueueMethods}
+use platform.macos.objective_c.{BlockDescriptor, Id, _NSConcreteGlobalBlock}
 
 /// Metal is given the address of the handler, so all of it stays where it is until `end`.
 pub struct CommitWatch {
@@ -41,7 +40,7 @@ impl CommitWatch {
     pub fn handler(self: &Self) -> CommitHandler {
         let own: *CommitWatch = self
         CommitHandler(
-            isa: unsafe { &metal._NSConcreteGlobalBlock },
+            isa: unsafe { &_NSConcreteGlobalBlock },
             invoke: told,
             descriptor: &self.descriptor,
             context: own.cast(),

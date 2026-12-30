@@ -14,9 +14,11 @@ use macos.drag.paths_of
 use macos.mac_windows.in_pool
 use macos.session_state.State
 use platform.macos.app_kit.AppKitMethods
-use platform.macos.metal.BlockDescriptor
-use platform.macos.objective_c.{Id, MethodTable, class, objc_release, objc_retain, owner_of}
-use platform.macos.save_panel.{NSModalResponseOK, PanelHandler, PanelMethods, _NSConcreteStackBlock}
+use platform.macos.objective_c.{
+    BlockDescriptor, Id, MethodTable, _NSConcreteStackBlock, class, objc_release, objc_retain,
+    owner_of,
+}
+use platform.macos.save_panel.{NSModalResponseOK, PanelHandler, PanelMethods}
 
 /// One that is shown, an `NSSavePanel` or an `NSOpenPanel`.
 @derive(Copy)

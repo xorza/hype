@@ -2,11 +2,12 @@
 
 @when(target.os == Os.Macos) module
 
-use core.cmp.Eq
 use core.marker.Copy
 use core.target
 use core.target.Os
-use macos.objective_c.{Id, Method, MethodTable, ObjectMethods, Selector}
+use macos.objective_c.{
+    BLOCK_IS_GLOBAL, BlockDescriptor, Id, Method, MethodTable, NSRange, ObjectMethods, Selector,
+}
 use macos.quartz_core.LayerMethods
 
 @layout(c)
@@ -64,10 +65,6 @@ export struct MTLClearColor {
     export alpha: f64,
 }
 
-@layout(c)
-@derive(Copy, Eq)
-export struct NSRange { export location: usize, export length: usize }
-
 /// What is called once commands are done, a block as [Apple's compilers](https://clang.llvm.org/docs/Block-ABI-Apple.html) lay one
 /// out. It is one that is not copied, so it has to be there until the last call is over.
 @layout(c)
@@ -81,14 +78,6 @@ export struct CommitHandler {
     /// The program's own.
     export context: *u8,
 }
-
-/// What is known of a block beside its fields. The system reads it as it lets go of the block too, so it lies in the data of the
-/// program or beside what outlives the block.
-@layout(c)
-@derive(Copy)
-export struct BlockDescriptor { export reserved: usize = 0, export size: usize }
-
-export comptime BLOCK_IS_GLOBAL = 0x1000_0000_i32
 
 /// What a device is asked, an `MTLDevice`.
 @derive(Copy)
@@ -395,8 +384,6 @@ impl MetalMethods {
 
 /// The GPU that the system would have a program use, which the caller releases, or none.
 export unsafe extern "/System/Library/Frameworks/Metal.framework/Metal" fn MTLCreateSystemDefaultDevice() -> Id
-/// The `isa` of a block that is not copied.
-export unsafe extern "/usr/lib/libSystem.B.dylib" let _NSConcreteGlobalBlock: u8
 
 export comptime MTLGPUFamilyMetal4 = 5002_isize
 export comptime MTLPixelFormatR8Unorm = 10_usize

@@ -5,8 +5,7 @@
 use core.marker.Copy
 use core.target
 use core.target.Os
-use macos.metal.BlockDescriptor
-use macos.objective_c.{Id, Method, MethodTable, Selector}
+use macos.objective_c.{BlockDescriptor, Id, Method, MethodTable, Selector}
 
 /// What is called once the person is done with a panel, a [block](https://clang.llvm.org/docs/Block-ABI-Apple.html). As one with no
 /// flags it is copied as its bytes are, so it may end with the call that it is given to.
@@ -53,5 +52,3 @@ export struct PanelMethods {
 impl MethodTable for PanelMethods { }
 
 export comptime NSModalResponseOK = 1_isize
-
-export unsafe extern "/usr/lib/libSystem.B.dylib" let _NSConcreteStackBlock: u8

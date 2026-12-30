@@ -20,9 +20,9 @@ use platform.macos.game_controller.{
     GCControllerDidConnectNotification, GCControllerDidDisconnectNotification, PadHandler,
     PadMethods,
 }
-use platform.macos.metal.{BLOCK_IS_GLOBAL, BlockDescriptor, _NSConcreteGlobalBlock}
 use platform.macos.objective_c.{
-    Id, Method, MethodTable, Selector, class, objc_release, objc_retain, selector,
+    BLOCK_IS_GLOBAL, BlockDescriptor, Id, Method, MethodTable, Selector, _NSConcreteGlobalBlock,
+    class, objc_release, objc_retain, selector,
 }
 
 /// The methods of the program's delegate that are called with a notification.

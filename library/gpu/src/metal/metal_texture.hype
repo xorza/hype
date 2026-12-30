@@ -13,8 +13,7 @@ use metal.metal_handles.{number_of_object, object, value_at}
 use metal.metal_numbers.{comparison, count_of, number_of}
 use picture.Samples
 use platform.macos.metal
-use platform.macos.metal.NSRange
-use platform.macos.objective_c.{Id, class, objc_release, objc_retain}
+use platform.macos.objective_c.{Id, NSRange, class, objc_release, objc_retain}
 use sampler.SamplerOptions
 use texture.{Shape, Texture, TextureOptions}
 

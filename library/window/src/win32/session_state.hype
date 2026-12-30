@@ -1,0 +1,259 @@
+//! All there is of a session on Windows.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.deque.Deque
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.replace
+use core.panic.panic
+use core.target
+use core.target.Os
+use core.vec.Vec
+use event.Event
+use mouse.Mouse
+use pads.Pads
+use placed.end_placed
+use platform.windows.ole32.{OleInitialize, OleUninitialize}
+use platform.windows.user32
+use platform.windows.user32.{DefWindowProcW, DestroyWindow, InvalidateRect, ValidateRect}
+use waker.Waker
+use win32.{clipboard, message_alarm, pad_devices}
+use win32.clipboard.Clipboard
+use win32.clock.Clock
+use win32.file_chooser.FileChooser
+use win32.frame.Frame
+use win32.keyboard.Keyboard
+use win32.pad_devices.PadDevices
+use win32.text_input.Composition
+use win32.touch.Touch
+use win32.view.{Message, set_state}
+use win32.win32_windows.Win32Windows
+use window.WindowId
+use windows.Windows
+
+pub comptime FOREIGN = "a window is asked for with a session that did not open it"
+
+/// All there is of a session. It is behind a pointer, as Windows calls the function of a window in the middle of one that was called
+/// here: no reference to it is held where one is called that may do so.
+pub struct State {
+    pub heap: Heap,
+    /// The window that nobody sees, to which goes what is of no other.
+    pub own: isize,
+    pub clock: Clock,
+    pub windows: Vec<Frame>,
+    pub events: Deque<Event>,
+    pub waker: Waker,
+    pub keyboard: Keyboard,
+    pub mouse: Mouse,
+    pub touch: Touch,
+    pub pads: Pads,
+    /// Once the program asked for them.
+    pub pad_devices: Option<PadDevices>,
+    pub composition: Composition,
+    pub clipboard: Clipboard,
+    pub window_next: u64,
+    /// Whether files can be dropped on its windows, for which the first that takes them has Windows make ready.
+    pub has_ole: bool,
+    /// The dialogs for files that are shown or are to be.
+    pub choosers: Vec<FileChooser>,
+    /// Whom `run` tells, while it does.
+    pub listener: Option<Listener>,
+    pub is_told: bool,
+    pub is_stopped: bool,
+    /// How many calls there are now in which Windows does what it does by itself. In one it may stay until the person let go of
+    /// a window, and calls the windows' function meanwhile.
+    pub inside: u32,
+}
+
+/// The two that `Windows.run` was given.
+@derive(Copy)
+pub struct Listener {
+    pub windows: *mut Win32Windows,
+    /// A `&mut fn(&mut dyn Windows, &Event)`, whose borrow no type here can say.
+    pub turn: *mut u8,
+}
+
+impl State {
+    pub unsafe fn end(state: *mut State) {
+        unsafe {
+            let own = (*state).own
+            message_alarm.mute((*state).waker.alarm().number)
+            if replace(&mut (*state).pad_devices, None) is Some(devices) {
+                devices.move().end()
+            }
+            set_state(own, None)
+            DestroyWindow(own).drop()
+            (*state).clock.end()
+            // None of them is shown, as `run` comes back once they are gone.
+            for chooser in &(*state).choosers {
+                chooser.end()
+            }
+            if (*state).has_ole {
+                OleUninitialize()
+            }
+            end_placed((*state).heap, state)
+        }
+    }
+
+    /// Has Windows do what it does with a message by itself.
+    pub unsafe fn by_default(state: *mut State, of: Message) -> isize {
+        unsafe {
+            (*state).inside += 1
+            let result = DefWindowProcW(of.window, of.message, of.wparam, of.lparam)
+            (*state).inside -= 1
+            result
+        }
+    }
+
+    /// Shows the dialogs that are asked for, one after the other.
+    pub unsafe fn show_choosers(state: *mut State) {
+        unsafe {
+            while (*state).choosers.iter().position(|it| !it.is_shown) is Some(at) {
+                let chooser = &mut (*state).choosers[at]
+                chooser.is_shown = true
+                let window = chooser.window
+                let shower = chooser.shower()
+                let handle = (*state).window(window).handle
+                (*state).inside += 1
+                let paths = shower.show((*state).heap, handle)
+                (*state).inside -= 1
+                // Another may have come and gone meanwhile.
+                let at = (*state).choosers.iter().position(|it| it.window == window)
+                if at is Some(at) {
+                    (*state).choosers.remove(at).end()
+                }
+                (*state).events.push_back(Event.FilesChosen(window:, paths: paths.move()))
+            }
+        }
+    }
+
+    pub unsafe fn tell_clipboard(state: *mut State, event: Option<Event>) {
+        if event.move() is Some(event) {
+            unsafe { (*state).events.push_back(event.move()) }
+        }
+    }
+
+    /// Tells the program all that there is to tell, up to a draw.
+    pub unsafe fn tell(state: *mut State) {
+        unsafe {
+            let listener = (*state).listener else { return }
+            // What the program does now has Windows call the windows' function, and is told after this.
+            if (*state).is_told {
+                return
+            }
+            while !(*state).is_stopped {
+                let event = (*state).next_event() else { break }
+                // It is drawn now, for whatever Windows would ask it to be.
+                if event is .Redraw(id) {
+                    ValidateRect((*state).window(id).handle, 0).drop()
+                }
+                (*state).is_told = true
+                let turn: *mut &mut fn(&mut dyn Windows, &Event) = listener.turn.cast()
+                (*turn)(&mut *listener.windows, &event)
+                (*state).is_told = false
+                if event is .Redraw(id) {
+                    if (*state).windows.iter_mut().find(|it| it.news.id == id) is Some(window) {
+                        window.news.pace.end_draw((*window.shared).pictures).drop()
+                    }
+                    break
+                }
+            }
+            if (*state).windows.iter().any(|it| it.news.pace.is_waiting()) {
+                (*state).clock.set()
+            }
+        }
+    }
+
+    /// Tells the program from within a call of Windows', which goes on to wait for the person. A message that comes once there is no other
+    /// has the program told of the next picture.
+    pub unsafe fn tell_inside(state: *mut State) {
+        unsafe {
+            State.tell(state)
+            if (*state).is_told || (*state).listener is None {
+                return
+            }
+            if (*state).is_stopped {
+                for at in 0..(*state).choosers.len() {
+                    if (*state).choosers[at].is_shown {
+                        (*state).choosers[at].cancel()
+                    }
+                }
+                // Ends the wait too, of a hold on the edge as of a menu.
+                for at in 0..(*state).windows.len() {
+                    let handle = (*state).windows[at].handle
+                    DefWindowProcW(handle, user32.WM_CANCELMODE, 0, 0).drop()
+                }
+                return
+            }
+            for window in &(*state).windows {
+                if window.news.wants_draw() {
+                    InvalidateRect(window.handle, 0, 0).drop()
+                }
+            }
+        }
+    }
+
+    /// Has Windows make objects for this thread. What it refuses that with is its error.
+    pub fn start_ole(self: &mut Self) -> Result<(), i32> {
+        if !self.has_ole {
+            let result = unsafe { OleInitialize(0) }
+            if result < 0 {
+                fail result
+            }
+            self.has_ole = true
+        }
+    }
+
+    /// The screen takes the next picture of each window.
+    pub fn show(self: &mut Self) {
+        for window in &mut *self.windows.as_mut_slice() {
+            window.news.pace.show()
+        }
+    }
+
+    /// Takes away the dialog of a window that is closed. One that is shown is given back once it is gone.
+    pub unsafe fn forget_chooser(self: &mut Self, window: WindowId) {
+        let at = self.choosers.iter().position(|it| it.window == window) else { return }
+        unsafe {
+            if self.choosers[at].is_shown {
+                self.choosers[at].cancel()
+            } else {
+                self.choosers.remove(at).end()
+            }
+        }
+    }
+
+    /// What is to be told next.
+    fn next_event(self: &mut Self) -> Option<Event> {
+        while self.events.pop_front() is Some(event) {
+            // Not of a window that was closed since.
+            let is_told = match event.window() {
+                Some(id) => self.windows.iter().any(|it| it.news.id == id),
+                None => true,
+            }
+            if is_told && self.pads.hear(&event, &mut self.events) {
+                return Some(event.move())
+            }
+        }
+        for window in &mut *self.windows.as_mut_slice() {
+            if window.news.next_event() is Some(event) {
+                return Some(event.move())
+            }
+        }
+        None
+    }
+
+    pub fn has_event(self: &Self) -> bool {
+        !self.events.is_empty() || self.windows.iter().any(|it| it.news.has_event())
+    }
+
+    pub fn window(self: &Self, id: WindowId) -> &Frame {
+        self.windows.iter().find(|it| it.news.id == id) else { panic("${FOREIGN}") }
+    }
+
+    pub fn window_mut(self: &mut Self, id: WindowId) -> &mut Frame {
+        self.windows.iter_mut().find(|it| it.news.id == id) else { panic("${FOREIGN}") }
+    }
+}
