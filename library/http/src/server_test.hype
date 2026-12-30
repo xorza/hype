@@ -507,8 +507,7 @@ test "a listener that fails is asked again where others go on, and else ends the
     for (errors:, given:, ms:) in &[
         // Each is waited out for 10 ms.
         (errors: [NetError.TooManyOpen, NetError.OutOfMemory], given: Ok(()), ms: 20_i64),
-        (errors: [NetError.Reset, NetError.Unreachable], given: Ok(()), ms: 0),
-        (errors: [NetError.Reset, NetError.Other(5)], given: Err(NetError.Other(5)), ms: 0),
+        (errors: [NetError.OutOfMemory, NetError.Other(5)], given: Err(NetError.Other(5)), ms: 10),
     ] {
         let world = World.new(heap, AT_ONCE)
         world.name("a", &[HOME])

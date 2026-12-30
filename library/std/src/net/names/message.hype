@@ -8,7 +8,7 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use net.address.Ip
-use net.names
+use net.names.addresses.Addresses
 
 /// Which addresses are asked for: `A` and `AAAA`.
 @derive(Copy, Eq)
@@ -117,7 +117,7 @@ fn push(bytes: &mut Vec<u8>, word: u16) {
 }
 
 /// What `answer` says to `question`, whose addresses go to `into`.
-local fn read_answer(answer: &[u8], question: &Question, into: &mut Vec<Ip>) -> Reply {
+local fn read_answer(answer: &[u8], question: &Question, into: &mut Addresses) -> Reply {
     if is_not_understood(answer, question) {
         return if question.has_size { Reply.NoSize } else { Reply.Failed }
     }
@@ -134,18 +134,18 @@ local fn read_answer(answer: &[u8], question: &Question, into: &mut Vec<Ip>) -> 
     if answer[2] & 2 != 0 {
         return Reply.Cut
     }
-    let kept = into.len()
     // One that has nothing to say, knows nothing by itself and asked nobody is of a server that is set up wrong, as
     // [glibc](https://github.com/bminor/glibc/blob/master/resolv/res_send.c) has it.
     let is_known = answer[2] & 4 != 0 || answer[3] & 0x80 != 0
     if !is_known && word(answer, 6) == Some(0) && word(answer, 10) == Some(0) {
         return Reply.Failed
     }
-    let is_whole = read_records(answer, question, into) is Some(_)
-    if !is_whole {
-        into.truncate(kept)
+    // Of one that is broken nothing is kept.
+    mut read = *into
+    if read_records(answer, question, &mut read) is None {
         return Reply.Failed
     }
+    *into = read
     Reply.Given
 }
 
@@ -177,7 +177,7 @@ fn is_of(answer: &[u8], question: &Question) -> bool {
 
 /// Reads the addresses among the records of an answer, which has the names it goes by before them. `None` is one
 /// that does not hold together.
-fn read_records(answer: &[u8], question: &Question, into: &mut Vec<Ip>) -> Option<()> {
+fn read_records(answer: &[u8], question: &Question, into: &mut Addresses) -> Option<()> {
     let asked = question.record.number()
     let count = word(answer, 6)?
     mut at = question.asked_end
@@ -204,7 +204,7 @@ fn read_records(answer: &[u8], question: &Question, into: &mut Vec<Ip>) -> Optio
         } else {
             return None
         }
-        names.keep(ip, into)
+        into.add(ip)
     }
     Some(())
 }
@@ -280,7 +280,7 @@ test "an answer gives the addresses of its question alone" fn(heap: Heap) {
         let first = [1_u8, 100, 0, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 192, 0, 2, 1]
         let second = [0xc0_u8, 12, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 192, 0, 2, 2]
         let good = answer_of(heap, sent, (high: 0x81, low: 0x80), &[&alias, &first, &second])
-        mut ips: Vec<Ip> = Vec.new(heap)
+        mut ips = Addresses.new()
         assert(read_answer(good.as_slice(), &asked, &mut ips) == Reply.Given)
         assert(ips.as_slice() == &[Ip.V4([192, 0, 2, 1]), Ip.V4([192, 0, 2, 2])])
 
@@ -288,7 +288,7 @@ test "an answer gives the addresses of its question alone" fn(heap: Heap) {
         for len in 0..good.len() {
             let reply = read_answer(&good.as_slice()[..len], &asked, &mut ips)
             assert(reply == if len < asked.asked_end { Reply.Other } else { Reply.Failed })
-            assert(ips.len() == 2)
+            assert(ips.as_slice().len() == 2)
         }
         let no_size = if *has_size { Reply.NoSize } else { Reply.Failed }
         for (high:, low:, more:, reply:) in &[
@@ -306,7 +306,7 @@ test "an answer gives the addresses of its question alone" fn(heap: Heap) {
             mut answer = answer_of(heap, sent, (high: *high, low: *low), &[])
             answer[11] = *more
             assert(read_answer(answer.as_slice(), &asked, &mut ips) == *reply)
-            assert(ips.len() == 2)
+            assert(ips.as_slice().len() == 2)
         }
         // One that does not understand may leave the question out.
         let bare = [0_u8, 7, 0x81, 0x81, 0, 0, 0, 0, 0, 0, 0, 0]
@@ -320,7 +320,7 @@ test "an answer gives the addresses of its question alone" fn(heap: Heap) {
         assert(read_answer(good.as_slice(), &other, &mut ips) == Reply.Other)
         let same = Question.new(heap, 7, "AB.c", Record.V4, *has_size)
         assert(read_answer(good.as_slice(), &same, &mut ips) == Reply.Given)
-        assert(ips.len() == 4)
+        assert(ips.as_slice().len() == 4)
     }
 }
 
@@ -331,10 +331,23 @@ test "of many addresses the first are kept" fn(heap: Heap) {
     for nth in 0..40_u8 {
         answer.push_all(&[0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 192, 0, 2, nth])
     }
-    mut ips: Vec<Ip> = Vec.new(heap)
+    mut ips = Addresses.new()
     assert(read_answer(answer.as_slice(), &asked, &mut ips) == Reply.Given)
-    assert(ips.len() == 16)
+    assert(ips.as_slice().len() == 16)
     for nth in 0..16_u8 {
-        assert(ips[usize.from(nth)] == Ip.V4([192, 0, 2, nth]))
+        assert(ips.as_slice()[usize.from(nth)] == Ip.V4([192, 0, 2, nth]))
     }
+}
+
+test "an address of this machine is told as one, however a server writes it" fn(heap: Heap) {
+    let asked = Question.new(heap, 7, "ab.c", Record.V6, false)
+    // `::ffff:127.0.0.1`
+    let record = [
+        0xc0_u8, 12, 0, 28, 0, 1, 0, 0, 0, 9, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 127,
+        0, 0, 1,
+    ]
+    let answer = answer_of(heap, asked.bytes.as_slice(), (high: 0x81, low: 0x80), &[&record])
+    mut ips = Addresses.new()
+    assert(read_answer(answer.as_slice(), &asked, &mut ips) == Reply.Given)
+    assert(ips.as_slice() == &[Ip.V4([127, 0, 0, 1])])
 }

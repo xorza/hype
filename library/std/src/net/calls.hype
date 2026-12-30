@@ -7,7 +7,7 @@ use core.target.Os
 use net.calls.{linux, macos, windows}
 use net.failure.Failure
 use net.family.Family
-use net.keep_alive.{KeepAlive, Times}
+use net.keep_alive.{KeepAlive, Times, USUAL}
 use net.raw_address.RawAddress
 use platform.contract.PIECE_MAX
 
@@ -25,6 +25,8 @@ pub struct Message {
 
 comptime SOL_SOCKET: i32 = if target.os == Os.Linux { 1 } else { 0xffff }
 comptime SO_REUSEADDR: i32 = if target.os == Os.Linux { 2 } else { 4 }
+@when(target.os == Os.Windows)
+comptime SO_EXCLUSIVEADDRUSE = -5_i32
 comptime SO_KEEPALIVE: i32 = if target.os == Os.Linux { 9 } else { 8 }
 comptime SO_BROADCAST: i32 = if target.os == Os.Linux { 6 } else { 0x20 }
 comptime IPV6_V6ONLY: i32 = if target.os == Os.Linux { 26 } else { 27 }
@@ -49,6 +51,17 @@ local unsafe fn reuse_port(socket: usize) -> Result<(), Failure> {
         Ok(())
     } else {
         unsafe { set_option(socket, SOL_SOCKET, SO_REUSEADDR, 1) }
+    }
+}
+
+/// Has a socket have its port for itself. Windows else gives the port of a listener at any address to one at `127.0.0.1` as well, which
+/// takes the connections of this machine from the first with no word. Linux does not. macOS does and has no way to forbid it, but by an
+/// error for each server that is started again.
+local unsafe fn have_alone(socket: usize) -> Result<(), Failure> {
+    comptime if target.os == Os.Windows {
+        unsafe { set_option(socket, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, 1) }
+    } else {
+        Ok(())
     }
 }
 
@@ -91,6 +104,36 @@ local unsafe fn new_socket(family: Family, kind: Kind) -> Result<usize, Failure>
             .Linux => linux.new_socket(family, kind),
             .Macos => macos.new_socket(family, kind),
             .Windows => windows.new_socket(family, kind),
+        }
+    }
+}
+
+/// What a connection has of `write_at_once` and `keep_alive`: whether each is on, and the three numbers of the second.
+@when(test)
+local unsafe fn stream_options(socket: usize) -> Result<Array<i32, 5>, Failure> {
+    unsafe {
+        let is_at_once = option_of(socket, IPPROTO_TCP, TCP_NODELAY)?
+        let is_kept = option_of(socket, SOL_SOCKET, SO_KEEPALIVE)?
+        Ok(
+            [
+                // A system may tell of one that is on by another number than 1.
+                if is_at_once != 0 { 1 } else { 0 },
+                if is_kept != 0 { 1 } else { 0 },
+                option_of(socket, IPPROTO_TCP, KEEP.idle)?,
+                option_of(socket, IPPROTO_TCP, KEEP.interval)?,
+                option_of(socket, IPPROTO_TCP, KEEP.count)?,
+            ],
+        )
+    }
+}
+
+@when(test)
+unsafe fn option_of(socket: usize, level: i32, option: i32) -> Result<i32, Failure> {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.option_of(socket, level, option),
+            .Macos => macos.option_of(socket, level, option),
+            .Windows => windows.option_of(socket, level, option),
         }
     }
 }
@@ -173,7 +216,10 @@ local unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usiz
         comptime if target.os == Os.Linux {
             linux.accept_from(socket, from)
         } else {
-            macos.accept_from(socket, from)
+            let accepted = macos.accept_from(socket, from)?
+            // All else that `set_stream` sets it has from the listener. One over a path has no such time.
+            set_option(accepted, IPPROTO_TCP, KEEP.idle, Times.of(USUAL).idle_s).drop()
+            Ok(accepted)
         }
     }
 }

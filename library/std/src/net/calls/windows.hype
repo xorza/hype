@@ -90,9 +90,21 @@ pub unsafe fn set_option(
     unsafe { done(ws2_32.setsockopt(socket, level, option, Some(at.cast()), 4)) }
 }
 
+@when(test)
+pub unsafe fn option_of(socket: usize, level: i32, option: i32) -> Result<i32, Failure> {
+    mut value = 0_i32
+    mut len = 4_i32
+    unsafe { done(ws2_32.getsockopt(socket, level, option, &mut value, &mut len))? }
+    Ok(value)
+}
+
 pub unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
     let len = i32.from(to.len)
-    unsafe { done(ws2_32.bind(socket, to.pointer(), len)) }
+    match unsafe { done(ws2_32.bind(socket, to.pointer(), len)) } {
+        // So it says of a port that another socket has for itself, as each here does.
+        Err(.Error(.NoPermission)) if !to.is_path() => fail Failure.Error(NetError.AddressInUse),
+        bound => bound,
+    }
 }
 
 pub unsafe fn listen_at(socket: usize, family: Family, waiting_max: i32) -> Result<(), Failure> {

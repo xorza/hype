@@ -1,18 +1,17 @@
 //! The network. What waits is `async`, with no plain twin.
 
-use channel.Channel
 use clock.{Clock, Duration}
 use core.alloc.Heap
 use core.marker.{Send, Sync}
 use core.panic.{assert, panic}
-use core.sync.Mutex
 use core.target
 use core.target.Os
 use core.vec.Vec
 use erased.Erased
+use monitor.Monitor
 use net.address.{Address, Ip}
+use net.{calls, completion, names, readiness, socket}
 use net.calls.Kind
-use net.{completion, names, readiness, socket}
 use net.keep_alive.KeepAlive
 use net.net_error.NetError
 use net.raw_address.RawAddress
@@ -71,7 +70,8 @@ export effect Net {
 }
 
 impl Net {
-    /// Takes the connections that are made to `at`, from here on.
+    /// Takes the connections that are made to `at`, from here on. No other has the port meanwhile, at whatever address of this machine, but
+    /// on macOS, where one may have it at an address of its own.
     export fn listen{Net}(at: Address) -> Result<TcpListener, NetError> from Net {
         let Bound(socket:, address:) = Net.listen_tcp(at.plain())?
         Ok(TcpListener(number: socket, address:, net: Net))
@@ -181,7 +181,12 @@ fn push_next(ips: &[Ip], at: usize, is_v6: bool, given: &mut Vec<Ip>) -> usize {
 }
 
 /// How several tries for one connection stand.
-struct Tries { won: Option<(number: usize, peer: Address)>, error: Option<NetError> }
+struct Tries {
+    won: Option<(number: usize, peer: Address)>,
+    error: Option<NetError>,
+    /// How many failed for which no other was begun yet.
+    failed_count: usize,
+}
 
 async fn connect_first{Net, Tasks}(
     net: &dyn Net,
@@ -189,10 +194,7 @@ async fn connect_first{Net, Tasks}(
     ips: &[Ip],
     port: u16,
 ) -> Result<TcpStream, NetError> from net {
-    let tries = Mutex.new(Tries(won: None, error: None))
-    // Told of each that failed, so the next does not wait, and closed by the first that is there.
-    let failed: Channel<()> = Channel.new(heap, ips.len())
-    let won: Channel<()> = Channel.new(heap, 0)
+    let tries = Monitor.new(Tries(won: None, error: None, failed_count: 0))
     mut nth = 0_usize
     Tasks.race(
         async || Tasks.each(
@@ -200,9 +202,20 @@ async fn connect_first{Net, Tasks}(
             ips.len(),
             async || {
                 if nth > 0 {
-                    Tasks.timeout(NEXT_AFTER, async || told(&failed).await()).await().drop()
+                    // One that failed is no reason to wait.
+                    Tasks.timeout(
+                        NEXT_AFTER,
+                        async || tries.wait(|tries| {
+                            if tries.failed_count == 0 {
+                                return None
+                            }
+                            tries.failed_count -= 1
+                            Some(())
+                        }).await(),
+                    ).await()
+                        .drop()
                 }
-                if nth == ips.len() || tries.lock(|tries| tries.won is Some(_)) {
+                if nth == ips.len() || tries.look(|tries| tries.won is Some(_)) {
                     return None
                 }
                 nth += 1
@@ -220,32 +233,24 @@ async fn connect_first{Net, Tasks}(
                     if !is_first {
                         net.close(number)
                     }
-                    won.close()
                 },
-                Err(error) => {
-                    tries.lock(|tries| {
-                        // The task itself was stopped, unless there is a connection already.
-                        if tries.error is None || error == NetError.Stopped {
-                            tries.error = Some(error)
-                        }
-                    })
-                    failed.send(()).await() catch _ { }
-                },
+                Err(error) => tries.lock(|tries| {
+                    // The task itself was stopped, unless there is a connection already.
+                    if tries.error is None || error == NetError.Stopped {
+                        tries.error = Some(error)
+                    }
+                    tries.failed_count += 1
+                }),
             },
         ).await(),
-        async || told(&won).await().drop(),
+        async || tries.wait(|tries| tries.won.map(|_| ())).await().drop(),
     ).await()
         .drop()
-    let (won:, error:) = tries.lock(|tries| (won: tries.won, error: tries.error))
+    let (won:, error:) = tries.look(|tries| (won: tries.won, error: tries.error))
     if won is Some(won) {
         return Ok(TcpStream(number: won.number, peer: won.peer, net:))
     }
     fail error else { NetError.Stopped }
-}
-
-async fn told(channel: &Channel<()>) -> Result<(), NetError> {
-    channel.receive().await() catch _ { fail NetError.Stopped }
-    Ok(())
 }
 
 /// What takes connections, until `close`. It asks the `Net` that made it, whichever is in force.
@@ -263,7 +268,8 @@ impl TcpListener {
         self.address
     }
 
-    /// The next connection, once one is made.
+    /// The next connection, once one is made. One that is gone before it is taken is passed over. After `TooManyOpen` and `OutOfMemory`
+    /// a server waits a little and asks again, as some of the connections it has will end. Any other error is the listener's own.
     export async fn accept{Net}(self: &Self) -> Result<TcpStream, NetError> {
         let Accepted(socket:, from:) = self.net.accept(self.number).await()?
         Ok(TcpStream(number: socket, peer: from, net: self.net))
@@ -570,4 +576,23 @@ test "a connection that was reset has nobody to ask whether it is there" async f
     far.close()
     assert(near.read(&mut byte).await() == Err(NetError.Reset))
     assert(near.keep_alive(None) == Ok(()))
+}
+
+test "a connection has what its listener was given, and leaves the port to the next" async fn{
+    Net,
+}() {
+    let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
+    let at = listener.address()
+    let near = Net.connect_to(at).await() catch why { panic("${why}") }
+    defer near.close()
+    let far = listener.accept().await() catch why { panic("${why}") }
+    for stream in &[&near, &far] {
+        let options = unsafe { calls.stream_options((*source_of(stream.number)).number) }
+        assert(options is Ok(options) && options == [1, 1, 15, 15, 9])
+    }
+    // A server that is started again finds its port, though the system has not forgotten a connection of the last one.
+    far.close()
+    listener.close()
+    let again = Net.listen(at) catch why { panic("${why}") }
+    again.close()
 }

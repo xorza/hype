@@ -7,6 +7,7 @@ use core.target
 use core.target.Os
 use core.vec.Vec
 use net.address.{Ip, LOCAL_V4, LOCAL_V6}
+use net.names.addresses.Addresses
 use net.names.{resolver, system}
 use net.net_error.NetError
 use tasks.Tasks
@@ -23,14 +24,12 @@ local async unsafe fn resolve(heap: Heap, name: &Str) -> Result<Vec<Ip>, NetErro
     if !is_name(name) {
         fail NetError.NameNotFound
     }
-    comptime if target.os == Os.Linux {
-        with Tasks = SystemTasks() { unsafe { resolver.resolve(heap, name).await() } }
+    let ips = comptime if target.os == Os.Linux {
+        with Tasks = SystemTasks() { unsafe { resolver.resolve(heap, name).await()? } }
     } else {
-        if is_local(name) {
-            return Ok(Vec.from(heap, LOCAL))
-        }
-        unsafe { system.resolve(heap, name).await() }
+        if is_local(name) { Addresses.of(&LOCAL) } else { unsafe { system.resolve(name).await()? } }
     }
+    Ok(Vec.from_slice(heap, ips.as_slice()))
 }
 
 /// What a name of this machine is of, in the order they are to be tried.
@@ -44,22 +43,6 @@ pub fn is_local(name: &Str) -> bool {
         last = label
     }
     last.eq_ignoring_ascii_case("localhost")
-}
-
-/// The most addresses of a name that are kept, of each of the two kinds.
-local comptime ADDRESSES_MAX = 16_usize
-
-/// Adds an address of a name, unless there are as many of its kind as are kept.
-local fn keep(ip: Ip, into: &mut Vec<Ip>) {
-    mut count = 0_usize
-    for other in &*into {
-        if other.family() == ip.family() {
-            count += 1
-        }
-    }
-    if count < ADDRESSES_MAX {
-        into.push(ip)
-    }
 }
 
 /// Whether every system takes a text for the same name. One that is not in ASCII is to be given as it is asked

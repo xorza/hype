@@ -44,7 +44,6 @@ bytes ── step ──> Err ── the test ends        bytes ── step ─�
 
 The layer that knows why something failed gives one word for several causes, or none. The next layer takes the harmless meaning.
 
-- The resolver on Linux reads `/etc/hosts` as empty where the system has no file left to give. It then asks DNS, and may get **another address**.
 - A rename to another disk is `Other(18)` on Linux and macOS and `Other(17)` on Windows, so no program can answer it by a copy.
 
 And an error that does arrive is hard to show. The example in the log's own documentation, `Log.error("not saved", (path:, why: error))`, does not compile, as no
@@ -52,8 +51,6 @@ error implements `Logged`. Eight others print their code: `NotANumber(at: 0)`.
 
 ```
 before                                            after
-hosts file ── any error ──> ""                    hosts file ── NotFound | NoPermission ──> ""
-                                                              └─ any other ──> the error of the lookup
 rename ── Other(18) | Other(17)                   rename ── IoError.OtherDisk
 ```
 
@@ -272,7 +269,6 @@ surface of the GPU, whichever the program lets go of last.
 - **`from_le` and `from_be` are functions of the integer**, as Rust's [`from_le_bytes`](https://doc.rust-lang.org/std/primitive.u32.html#method.from_le_bytes), and take a slice, as Go's
   [`binary.BigEndian`](https://pkg.go.dev/encoding/binary#ByteOrder) does, since a format holds its bytes as one.
 - **`utf8_error` says what Rust's [`Utf8Error`](https://doc.rust-lang.org/std/str/struct.Utf8Error.html) does.** `Str.from_bytes` stays an `Option`, as most callers need no place.
-- **A connection from a socket to itself is `Refused`**, by the check that Go has in [`selfConnect`](https://github.com/golang/go/blob/master/src/net/tcpsock_posix.go).
 - **`tls` keeps two things that look like mistakes**, as rustls does both: a server prefers P-384 to X25519, and a client that remembers a group sends a key for that one alone.
 
 # 2. Plan
@@ -284,18 +280,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 ## Changed
 
 - **What a watch knows of a folder is two options, the system's name for its watch and why it cannot be read**, and no enum of three states: a folder that was read once and is shut since has both.
-
-## Batch 9: `std` net
-
-- [ ] **read** `net/names/resolver.hype:60,203`, `servers.hype:99`: a file that cannot be opened counts as empty, and "too many open" as no answer (1.3).
-- [ ] **run** `net/readiness.hype:43`: a client that asks again and again for a port of its own machine, where nobody listens, got itself after 4,205 tries. `Refused`.
-- [ ] **read** `net/names/message.hype:200`: an address `::ffff:127.0.0.1` from DNS stays one of IPv6 on Linux alone, by which a check for local addresses is passed. Make it plain in the one type that keeps answers, which also holds the 16 of each kind and is in `World` too.
-- [ ] **read** `net/network.hype:159`: a name given to a `World` with a dot at its end is never found.
-- [ ] **open** `net/socket.hype:73`: whether one may listen at `any(p)` and another at `local(p)`. Linux refuses. A shared case tells for the others; if one allows it, the user decides.
-- [ ] `net.hype:182`: the race of addresses keeps a lock and two channels in step. One `Monitor`.
-- [ ] `accept` goes on past an error of a single connection, and its documentation names the two that a server waits out. `http` and `examples/echo` differ in it now.
-- [ ] Tests: the system's lookup on macOS and Windows, which no test reaches.
-- [ ] `net/socket.hype:181`: five calls set what an accepted socket has from its listener on Linux. Read them back on each system, then set them once.
 
 ## Batch 10: `serial`, `args`, `crypto`
 

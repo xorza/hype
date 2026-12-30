@@ -76,8 +76,13 @@ unsafe fn name(socket: usize, at: Address, kind: Kind) -> Result<Address, Failur
         if family == Family.V6 {
             calls.take_both_kinds(socket)?
         }
+        calls.have_alone(socket)?
         match kind {
-            .Stream => calls.reuse_port(socket)?,
+            .Stream => {
+                calls.reuse_port(socket)?
+                // Each connection that comes has them from here.
+                set_stream(socket)
+            },
             .Datagram => calls.reach_all(socket)?,
         }
         calls.bind_socket(socket, &mut RawAddress.of(at, family))?
@@ -177,15 +182,26 @@ unsafe fn messages(to: &mut RawAddress, family: Family) -> Result<*mut Source, F
     }
 }
 
+/// Gives a socket over the network what each connection has.
+local unsafe fn set_stream(socket: usize) {
+    unsafe {
+        // Where it fails, small writes are slower.
+        calls.write_at_once(socket).drop()
+        // Where it fails, what waits for one that is gone goes on waiting.
+        calls.keep_alive(socket, Some(USUAL)).drop()
+    }
+}
+
+/// Whether a connection to `to` is one of a socket with itself. The system gives each end a port, and one that nobody listens at may
+/// be that of the end that asks for it.
+local unsafe fn is_to_itself(source: *mut Source, to: Address) -> bool {
+    mut own = RawAddress.new()
+    unsafe { calls.local_address((*source).number, &mut own) } is Ok(_) && own.address() == to
+}
+
 /// As `open`, of a connection.
 local unsafe fn open_stream(socket: usize, family: Family) -> Result<*mut Source, NetError> {
     unsafe {
-        if family != Family.Unix {
-            // Where it fails, small writes are slower.
-            calls.write_at_once(socket).drop()
-            // Where it fails, what waits for one that is gone goes on waiting.
-            calls.keep_alive(socket, Some(USUAL)).drop()
-        }
         if calls.never_wait(socket) is Err(failure) {
             calls.close_socket(socket)
             fail NetError.from(failure)
@@ -263,6 +279,39 @@ local unsafe fn close(source: *mut Source) {
         // The system tells of it no more. What it told before is of a record that is there still.
         calls.close_socket((*source).number)
         (*(*source).scheduler).close(source)
+    }
+}
+
+/// A listener at an address, as `Net.listen` opens it.
+@when(test)
+fn listen(at: Address) -> Result<Bound, NetError> {
+    unsafe { bind(at, Kind.Stream) }
+}
+
+// macOS lets another have it.
+@when(target.os != Os.Macos)
+test "a port that one has at any address nobody has at one of them" {
+    for (first:, second:) in &[
+        (first: Address.any(0), second: Address.local(0)),
+        (first: Address.local(0), second: Address.any(0)),
+        (first: Address.any(0), second: Address.any(0)),
+    ] {
+        for kind in &[Kind.Stream, Kind.Datagram] {
+            let one = unsafe { bind(*first, *kind) } catch why { panic("${why}") }
+            let at = Address(ip: second.ip, port: one.address.port)
+            assert(unsafe { bind(at, *kind) } is Err(.AddressInUse))
+            unsafe { close(source_of(one.socket)) }
+        }
+    }
+}
+
+test "a socket that was given its own address to connect to is told" {
+    let one = listen(Address.local(0)) catch why { panic("${why}") }
+    unsafe {
+        let source = source_of(one.socket)
+        assert(is_to_itself(source, one.address))
+        assert(!is_to_itself(source, Address.local(1)))
+        close(source)
     }
 }
 

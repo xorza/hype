@@ -67,8 +67,6 @@ export async fn serve{Clock, Net, Random, Tasks}(
                             Err(.Stopped) => return None,
                             Err(.TooManyOpen | .OutOfMemory) => Tasks.sleep(FULL_WAIT).await()
                                 .drop(),
-                            // One that left before it was accepted.
-                            Err(.Reset | .Unreachable) => (),
                             Err(error) => {
                                 result = Err(error)
                                 stop.call()

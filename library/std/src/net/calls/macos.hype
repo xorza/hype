@@ -2,9 +2,10 @@
 
 @when(target.os == Os.Macos) module
 
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.target
 use core.target.Os
+use net.address.Address
 use net.calls.{Kind, Message, libsystem}
 use net.failure.Failure
 use net.family.Family
@@ -94,8 +95,14 @@ pub unsafe fn listen_at(socket: usize, waiting_max: i32) -> Result<(), Failure> 
 }
 
 pub unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
-    let len = to.len
-    unsafe { done(libsystem.connect(i32.from(socket), to.pointer(), len)) }
+    unsafe {
+        let given = libsystem.connect(i32.from(socket), to.pointer(), to.len)
+        // It gave the socket the very port that it is to reach, where nobody listens then. Linux connects it with itself.
+        if given < 0 && *c.__error() == EINVAL {
+            fail Failure.Error(NetError.Refused)
+        }
+        done(given)
+    }
 }
 
 pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usize, Failure> {
@@ -128,13 +135,15 @@ pub unsafe fn peer_address(socket: usize, into: &mut RawAddress) -> Result<(), F
 }
 
 pub unsafe fn error_of(socket: usize) -> Result<(), Failure> {
-    mut error = 0_i32
-    mut len = 4_u32
-    unsafe {
-        let socket = i32.from(socket)
-        done(libsystem.getsockopt(socket, SOL_SOCKET, SO_ERROR, &mut error, &mut len))?
-    }
+    let error = unsafe { option_of(socket, SOL_SOCKET, SO_ERROR)? }
     if error != 0 { fail failure(error) } else { Ok(()) }
+}
+
+pub unsafe fn option_of(socket: usize, level: i32, option: i32) -> Result<i32, Failure> {
+    mut value = 0_i32
+    mut len = 4_u32
+    unsafe { done(libsystem.getsockopt(i32.from(socket), level, option, &mut value, &mut len))? }
+    Ok(value)
 }
 
 pub unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result<usize, Failure> {
@@ -216,5 +225,18 @@ test "an error of the system is told by what it means" fn() {
         (code: 22, error: NetError.Other(22)),
     ] {
         assert(failure(*code) is .Error(told) && told == *error)
+    }
+}
+
+test "a socket that is to reach itself is refused" {
+    unsafe {
+        let socket = new_socket(Family.V4, Kind.Stream) catch _ {
+            panic("there is room for a socket")
+        }
+        mut raw = RawAddress.of(Address.local(0), Family.V4)
+        assert(bind_socket(socket, &mut raw) is Ok(_))
+        assert(local_address(socket, &mut raw) is Ok(_))
+        assert(connect_to(socket, &mut raw) is Err(.Error(.Refused)))
+        close_socket(socket)
     }
 }

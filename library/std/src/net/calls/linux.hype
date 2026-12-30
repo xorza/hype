@@ -27,7 +27,7 @@ comptime SETSOCKOPT = number(208, 54)
 comptime GETSOCKOPT = number(209, 55)
 comptime ACCEPT4 = number(242, 288)
 
-comptime ECONNABORTED = 103_isize
+comptime ENODEV = -19_isize
 
 comptime SOCK_STREAM = 1_usize
 comptime SOCK_DGRAM = 2_usize
@@ -38,8 +38,8 @@ comptime SIOCGIFINDEX = 0x8933_usize
 /// The bytes for the name of a link and a 0.
 comptime LINK_NAME_SIZE = 16_usize
 
-comptime SOL_SOCKET = 1_usize
-comptime SO_ERROR = 4_usize
+comptime SOL_SOCKET = 1_i32
+comptime SO_ERROR = 4_i32
 
 /// A write to what the other end closed gives an error, and no signal.
 comptime MSG_NOSIGNAL = 0x4000_usize
@@ -81,8 +81,12 @@ pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usize,
     let len = len.address()
     let at = from.pointer().address()
     let given = unsafe { syscall(ACCEPT4, socket, at, len, FLAGS, 0, 0) }
-    // One that was gone before it was accepted: the next may be there.
-    if given == -ECONNABORTED { fail Failure.Again } else { result(given) }
+    match -given {
+        // Of the connection and not of who takes it, which is gone, `ECONNABORTED`, or lost its way before it was accepted, as
+        // [`accept(2)`](https://man7.org/linux/man-pages/man2/accept.2.html) lists them. The next may be there.
+        103 | 64 | 71 | 92 | 95 | 100 | 101 | 112 | 113 => fail Failure.Again,
+        _ => result(given),
+    }
 }
 
 pub unsafe fn local_address(socket: usize, into: &mut RawAddress) -> Result<(), Failure> {
@@ -94,16 +98,21 @@ pub unsafe fn peer_address(socket: usize, into: &mut RawAddress) -> Result<(), F
 }
 
 pub unsafe fn error_of(socket: usize) -> Result<(), Failure> {
-    mut error = 0_i32
-    let error_at: *mut i32 = &mut error
-    let error_at = error_at.address()
+    let error = unsafe { option_of(socket, SOL_SOCKET, SO_ERROR)? }
+    if error != 0 { fail failure(error) } else { Ok(()) }
+}
+
+pub unsafe fn option_of(socket: usize, level: i32, option: i32) -> Result<i32, Failure> {
+    let level = usize.from(level)
+    let option = usize.from(option)
+    mut value = 0_i32
+    let at: *mut i32 = &mut value
+    let at = at.address()
     mut len = 4_u32
     let len_at: *mut u32 = &mut len
     let len_at = len_at.address()
-    result(unsafe {
-        syscall(GETSOCKOPT, socket, SOL_SOCKET, SO_ERROR, error_at, len_at, 0)
-    })?.drop()
-    if error != 0 { fail failure(error) } else { Ok(()) }
+    result(unsafe { syscall(GETSOCKOPT, socket, level, option, at, len_at, 0) })?.drop()
+    Ok(value)
 }
 
 pub unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result<usize, Failure> {
@@ -147,11 +156,11 @@ pub unsafe fn close_socket(socket: usize) {
 }
 
 /// The number of a link, as `eth0`, or `None` where there is none of the name.
-pub unsafe fn link_of(name: &Str) -> Option<u32> {
+pub unsafe fn link_of(name: &Str) -> Result<Option<u32>, NetError> {
     // An `ifreq`: the name with a 0 after it, and what is asked for.
     mut asked: Array<u64, 5> = Array.filled(0)
     if name.len() >= LINK_NAME_SIZE {
-        return None
+        return Ok(None)
     }
     for nth in 0..name.len() {
         asked[nth / 8] |= u64.from(name.as_bytes()[nth]) << u64.from(nth % 8) * 8
@@ -159,10 +168,14 @@ pub unsafe fn link_of(name: &Str) -> Option<u32> {
     let at = asked.as_mut_slice().as_mut_ptr().address()
     unsafe {
         // Any socket will do.
-        let socket = new_socket(Family.V4, Kind.Datagram) catch _ { return None }
+        let socket = new_socket(Family.V4, Kind.Datagram)?
         let given = syscall(IOCTL, socket, SIOCGIFINDEX, at, 0, 0, 0)
         close_socket(socket)
-        if given < 0 { None } else { Some(u32.from(asked[2] & 0xffff_ffff)) }
+        if given == ENODEV {
+            return Ok(None)
+        }
+        result(given)?.drop()
+        Ok(Some(u32.from(asked[2] & 0xffff_ffff)))
     }
 }
 
@@ -217,8 +230,8 @@ test "an error of the system is told by what it means" fn() {
 test "a link has its number" fn() {
     unsafe {
         // The first that a system has is its own.
-        assert(link_of("lo") == Some(1))
-        assert(link_of("no such link") is None)
-        assert(link_of("a name longer than a link has") is None)
+        assert(link_of("lo") == Ok(Some(1)))
+        assert(link_of("no such link") == Ok(None))
+        assert(link_of("a name longer than a link has") == Ok(None))
     }
 }

@@ -32,6 +32,12 @@ impl RawAddress {
         raw
     }
 
+    /// Whether it is a path, and no address of a network.
+    @when(target.os == Os.Windows)
+    pub fn is_path(self: &Self) -> bool {
+        usize.from(self.len) > SIZE_V6
+    }
+
     /// A copy of the `len` bytes of one the system has.
     local unsafe fn read(from: *u8, len: u32) -> RawAddress {
         mut raw = RawAddress.new()

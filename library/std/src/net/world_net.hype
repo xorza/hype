@@ -322,6 +322,8 @@ test "the addresses of a name are tried until one answers" fn{Random, Tasks}(hea
         // After a quarter of a second the next is tried beside it.
         (lasts: [3, 1, 4], taken: Ok(1), took_ns: quarter),
         (lasts: [3, 2, 4], taken: Ok(4), took_ns: quarter),
+        // One that refused lets one other begin and no more.
+        (lasts: [2, 3, 1], taken: Ok(1), took_ns: quarter),
         (lasts: [2, 2, 2], taken: Err(NetError.Refused), took_ns: 0),
     ] {
         let world = world_of(heap, lasts)
@@ -467,7 +469,7 @@ test "who takes a connection is told of an error once, and has it after" fn{Rand
     heap: Heap,
 ) {
     let world = World.new(heap, AT_ONCE)
-    world.fail_accepts(&[NetError.TooManyOpen, NetError.Reset])
+    world.fail_accepts(&[NetError.TooManyOpen, NetError.OutOfMemory])
     with Net = world.net() {
         world.run(async || {
             let at = Address(ip: named(1), port: 80)
@@ -475,7 +477,7 @@ test "who takes a connection is told of an error once, and has it after" fn{Rand
             defer listener.close()
             let stream = Net.connect_to(at).await() catch why { panic("${why}") }
             defer stream.close()
-            for error in &[NetError.TooManyOpen, NetError.Reset] {
+            for error in &[NetError.TooManyOpen, NetError.OutOfMemory] {
                 match listener.accept().await() {
                     Ok(stream) => {
                         stream.close()
@@ -568,7 +570,9 @@ test "a name has the addresses it was given" fn{Random, Tasks}(heap: Heap) {
     let one = Ip.V4([192, 0, 2, 1])
     let other = Ip.V4([192, 0, 2, 2])
     world.name("db.example", &[Ip.V4([192, 0, 2, 9])])
-    world.name("DB.example", &[one, other])
+    // The name that ends in a dot is the same one, and so is an address of IPv4 written as IPv6.
+    let wide = Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 192, 0, 2, 2])
+    world.name("DB.example.", &[one, wide])
     with Net = world.net() {
         world.run(async || {
             let ips = Net.resolve(heap, "db.EXAMPLE.").await() catch why { panic("${why}") }

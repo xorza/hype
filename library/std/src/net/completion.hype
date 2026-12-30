@@ -16,7 +16,7 @@ use net.failure.Failure
 use net.family.Family
 use net.net_error.NetError
 use net.raw_address.RawAddress
-use net.socket.{Received, close, enter, no_connection, open_stream}
+use net.socket.{Received, close, enter, is_to_itself, no_connection, open_stream, set_stream}
 use tasks.Tasks
 use tasks.operation.Operation
 use tasks.source.{Side, Source}
@@ -37,8 +37,8 @@ local async unsafe fn accept(
                 Ok(_) => return open_stream(socket, family),
                 Err(why) => {
                     calls.close_socket(socket)
-                    // One that was gone before it was accepted: the next may be there.
-                    if why != NetError.Reset {
+                    // One that was gone, or lost its way, before it was accepted: the next may be there.
+                    if !(why is .Reset | .Unreachable) {
                         fail why
                     }
                 },
@@ -75,10 +75,16 @@ async unsafe fn accept_as(
 local async unsafe fn connect(to: Address) -> Result<*mut Source, NetError> {
     unsafe {
         let family = to.ip.family()
-        let source = open_stream(calls.new_socket(family, Kind.Stream)?, family)?
+        let socket = calls.new_socket(family, Kind.Stream)?
+        set_stream(socket)
+        let source = open_stream(socket, family)?
         if connect_as(source, to).await() is Err(why) {
             close(source)
             fail no_connection(why)
+        }
+        if is_to_itself(source, to) {
+            close(source)
+            fail NetError.Refused
         }
         Ok(source)
     }

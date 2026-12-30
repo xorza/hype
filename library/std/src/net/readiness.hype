@@ -13,7 +13,7 @@ use net.failure.Failure
 use net.family.Family
 use net.net_error.NetError
 use net.raw_address.RawAddress
-use net.socket.{Received, close, enter, no_connection, open_stream}
+use net.socket.{Received, close, enter, is_to_itself, no_connection, open_stream, set_stream}
 use tasks.source.{Side, Source}
 use tasks.task.{spend, this_task}
 
@@ -37,7 +37,14 @@ local async unsafe fn accept(
 
 local async unsafe fn connect(to: Address) -> Result<*mut Source, NetError> {
     let family = to.ip.family()
-    unsafe { connect_to(&mut RawAddress.of(to, family), family).await() }
+    unsafe {
+        let source = connect_to(&mut RawAddress.of(to, family), family).await()?
+        if is_to_itself(source, to) {
+            close(source)
+            fail NetError.Refused
+        }
+        Ok(source)
+    }
 }
 
 local async unsafe fn connect_to(
@@ -46,6 +53,7 @@ local async unsafe fn connect_to(
 ) -> Result<*mut Source, NetError> {
     unsafe {
         let socket = calls.new_socket(family, Kind.Stream)?
+        set_stream(socket)
         let is_there = match calls.connect_to(socket, to) {
             Ok(_) => true,
             Err(.NotYet | .Again) => false,

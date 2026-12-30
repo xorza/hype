@@ -11,6 +11,7 @@ use core.target.Os
 use core.vec.Vec
 use net.{Net, TcpListener, UdpSocket, readiness, socket}
 use net.address.{Address, Ip}
+use net.names.addresses.Addresses
 use net.names.message
 use net.names.message.{MESSAGE_MAX, Question, Record, Reply}
 use net.names.servers.Server
@@ -26,7 +27,7 @@ local trait Exchange {
         self: &Self,
         server: Server,
         question: &Question,
-        into: &mut Vec<Ip>,
+        into: &mut Addresses,
     ) -> Result<Reply, NetError>
 }
 
@@ -43,7 +44,7 @@ impl SystemExchange {
         self: &Self,
         server: Server,
         question: &Question,
-        into: &mut Vec<Ip>,
+        into: &mut Addresses,
     ) -> Result<Reply, NetError> {
         unsafe {
             let family = server.address.ip.family()
@@ -72,7 +73,7 @@ impl Exchange for SystemExchange {
         self: &Self,
         server: Server,
         question: &Question,
-        into: &mut Vec<Ip>,
+        into: &mut Addresses,
     ) -> Result<Reply, NetError> {
         unsafe {
             let family = server.address.ip.family()
@@ -181,7 +182,7 @@ test "a server is asked over UDP, and over TCP where its answer is cut" async fn
             .drop(),
         async || for name in &["here", "c", long.as_str()] {
             let question = Question.new(heap, 7, *name, Record.V4, true)
-            mut ips: Vec<Ip> = Vec.new(heap)
+            mut ips = Addresses.new()
             let exchange = SystemExchange.new(heap)
             // On a machine that is busy an answer may take long, but not so long.
             let given = Tasks.timeout(
@@ -199,7 +200,7 @@ test "a server is asked over UDP, and over TCP where its answer is cut" async fn
 test "a server that is not there is an error" async fn(heap: Heap) {
     let nobody = Server(address: Address.local(1), scope: 0)
     let question = Question.new(heap, 7, "a", Record.V4, true)
-    mut ips: Vec<Ip> = Vec.new(heap)
+    mut ips = Addresses.new()
     let given = SystemExchange.new(heap).ask(nobody, &question, &mut ips).await()
     assert(given == Err(NetError.Refused))
 }

@@ -1,0 +1,70 @@
+//! The addresses of a name.
+
+use core.marker.Copy
+use core.panic.assert
+use net.address.Ip
+
+/// The most of each of the two kinds.
+comptime EACH_MAX = 16_usize
+
+/// The addresses of a name in the order they came, the first 16 of each kind. One of IPv4 that is written as IPv6 is of IPv4, so a
+/// program that looks for those of its own machine finds each.
+@derive(Copy)
+pub struct Addresses { ips: Array<Ip, 32>, count: usize, v4_count: usize }
+
+impl Addresses {
+    pub fn new() -> Addresses {
+        Addresses(ips: Array.filled(Ip.V4([0, 0, 0, 0])), count: 0, v4_count: 0)
+    }
+
+    pub fn of(ips: &[Ip]) -> Addresses {
+        mut addresses = Addresses.new()
+        addresses.add_all(ips)
+        addresses
+    }
+
+    pub fn add(self: &mut Self, ip: Ip) {
+        let ip = ip.plain()
+        let is_v4 = ip is .V4(_)
+        let same_count = if is_v4 { self.v4_count } else { self.count - self.v4_count }
+        if same_count == EACH_MAX {
+            return
+        }
+        self.ips[self.count] = ip
+        self.count += 1
+        if is_v4 {
+            self.v4_count += 1
+        }
+    }
+
+    pub fn add_all(self: &mut Self, ips: &[Ip]) {
+        for ip in ips {
+            self.add(*ip)
+        }
+    }
+
+    pub fn is_empty(self: &Self) -> bool {
+        self.count == 0
+    }
+
+    pub fn as_slice(self: &Self) -> &[Ip] {
+        &self.ips.as_slice()[..self.count]
+    }
+}
+
+test "of many addresses the first of each kind are kept, each in its plain form" {
+    mut addresses = Addresses.new()
+    assert(addresses.is_empty())
+    for nth in 0..20_u8 {
+        mut wide: Array<u8, 16> = Array.filled(0)
+        wide[15] = nth
+        addresses.add(Ip.V6(wide))
+        // `::ffff:192.0.2.n`
+        addresses.add(Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 192, 0, 2, nth]))
+    }
+    let kept = addresses.as_slice()
+    assert(kept.len() == 32)
+    assert(kept[0] == Ip.V6(Array.filled(0)))
+    assert(kept[1] == Ip.V4([192, 0, 2, 0]))
+    assert(kept[31] == Ip.V4([192, 0, 2, 15]))
+}
