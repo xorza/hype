@@ -6,7 +6,8 @@ Package(
 )
 //- src/main.hype
 // A package that may have `unsafe` code and that the one being built does not list, taken by it or
-// through others, once each. One listed is none, nor is one with no `unsafe`, nor what is built.
+// through others, once each, and once for a name that two have. One listed is none, nor is one with
+// no `unsafe`, nor what is built.
 use listed.lib.run
 
 fn main() { run() }
@@ -29,8 +30,16 @@ Package(
 Package(
     name: "corpus.direct",
     has_unsafe: true,
+    dependencies: (near: Path("../near")),
 )
 //- direct/src/lib.hype
+export fn run() { unsafe { } }
+//- near/package.hon
+Package(
+    name: "corpus.far",
+    has_unsafe: true,
+)
+//- near/src/lib.hype
 export fn run() { unsafe { } }
 //- far/package.hon
 Package(

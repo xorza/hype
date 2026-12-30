@@ -2,3 +2,9 @@ package.hon: error: this file does not allow all that its build takes, and does 
     allow_unsafe: ["corpus.listed", "corpus.elsewhere", "corpus.direct", "corpus.far"],
 note: `corpus.direct` may have `unsafe` code, and is taken at package.hon:4:64
 note: `corpus.far` may have `unsafe` code, and is taken at listed/package.hon:4:20
+near/package.hon:2:11: error: another package of this build has the name `corpus.far`
+    name: "corpus.far",
+          ^^^^^^^^^^^^
+far/package.hon:2:11: note: the first is here
+    name: "corpus.far",
+          ^^^^^^^^^^^^

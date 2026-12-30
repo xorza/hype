@@ -73,6 +73,7 @@ static void find_taken(Program *program) {
     Package **queue = (Package **)NEW(arena, Package *, program->package_count);
     size_t *seen = NEW(arena, size_t, program->package_count);
     memset(seen, 0, program->package_count * sizeof(*seen));
+    Taken **last = &program->taken;
     for (Package *root = program->packages; root; root = root->next) {
         if (root->role != ROLE_BUILT) {
             continue;
@@ -112,12 +113,10 @@ static void find_taken(Program *program) {
                     continue;
                 }
                 Taken *taken = NEW(arena, Taken, 1);
-                *taken = (Taken){.rules = list,
-                                 .package = p,
-                                 .by = from,
-                                 .at = edge->dependency->at,
-                                 .next = program->taken};
-                program->taken = taken;
+                *taken =
+                    (Taken){.rules = list, .package = p, .by = from, .at = edge->dependency->at};
+                *last = taken;
+                last = &taken->next;
             }
         }
     }
@@ -190,6 +189,18 @@ static int by_name(const void *left, const void *right) {
     return order ? order
                  : strcmp(a->taken->package->manifest.name, b->taken->package->manifest.name);
 }
+// Adds what is missing, once for each name: of two packages that have one, which is an error of its
+// own, the first that is reached is told of.
+static void add_missing(Missing *all, size_t *count, Missing one) {
+    const char *name = one.taken->package->manifest.name;
+    for (size_t i = 0; i < *count; ++i) {
+        if (!strcmp(all[i].taken->package->manifest.name, name) &&
+            !strcmp(used_name(&all[i]), used_name(&one))) {
+            return;
+        }
+    }
+    all[(*count)++] = one;
+}
 // What the file of `rules` does not allow. `count` is how many.
 static Missing *missing_grants(const Program *program, const Manifest *rules, size_t *count) {
     size_t capacity = 0;
@@ -207,12 +218,12 @@ static Missing *missing_grants(const Program *program, const Manifest *rules, si
             continue;
         }
         if (m->unsafe_code && !entry_find(rules->allowed, m->name)) {
-            missing[(*count)++] = (Missing){.taken = t};
+            add_missing(missing, count, (Missing){.taken = t});
         }
         for (const EffectUse *use = t->package->effect_uses; use; use = use->next) {
             const EffectList *list = effect_list(rules, use->name);
             if (!list || !entry_find(list->packages, m->name)) {
-                missing[(*count)++] = (Missing){.taken = t, .use = use};
+                add_missing(missing, count, (Missing){.taken = t, .use = use});
             }
         }
     }

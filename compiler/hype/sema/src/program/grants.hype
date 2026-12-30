@@ -1,7 +1,6 @@
 //! What the packages of a build may do: what its own do, by their own word, and what any other does where the file of what
 //! is built allows it, by `allow_unsafe` and `allow_effects`.
 
-use core.iter.IntoIterator
 use manifest.package_list.PackageList
 use manifest.root_rules.RootRules
 use program.Program
@@ -80,6 +79,11 @@ fn needed(program: &Program, taken: &[Taken]) -> Vec<Grant> {
             needed.push(Grant(package:, what:))
         }
     }
+    // As they are reached, where two have one name.
+    needed.as_mut_slice().sort_by(|a, b| {
+        let place = |of: PackageId| taken.iter().position(|one| one.package == of)
+        place(a.package).cmp(&place(b.package))
+    })
     needed.as_mut_slice().sort_by(|a, b| match used_name(program, *a).cmp(used_name(program, *b)) {
         .Equal => named(program, a.package).name.cmp(named(program, b.package).name),
         order => order,
@@ -142,10 +146,16 @@ pub fn missing_grants(program: &Program, file: FileId) -> Diagnostic {
         Ok(rules) => rules,
         Err(_) => { panic("a file that is wrong refuses nothing") },
     }
-    let missing: Vec<Grant> = needed(program, listing.taken(program).as_slice())
-        .into_iter()
-        .filter(|grant| !is_given(program, rules, *grant))
-        .collect(heap)
+    // Once for each name: that two packages have one is an error of its own.
+    mut missing: Vec<Grant> = Vec.new(heap)
+    for grant in &needed(program, listing.taken(program).as_slice()) {
+        let is_told = missing.last() is Some(before) &&
+            used_name(program, *before) == used_name(program, *grant) &&
+            named(program, before.package).name == named(program, grant.package).name
+        if !is_told && !is_given(program, rules, *grant) {
+            missing.push(*grant)
+        }
+    }
     mut notes: Vec<Note> = Vec.new(heap)
     for grant in &missing {
         let name = named(program, grant.package).name
