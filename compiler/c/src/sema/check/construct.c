@@ -279,6 +279,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     ctor.type = type;
     const size_t length = variant ? variant->count : record->count;
     const Turn *saved = c->turn;
+    Binding *bindings = c->bindings;
     const UnrolledList fields = expand_list(c, written, R_FIELDS);
     want = resolve_type(c->arena, want);
     // In a closure whose error nothing states yet, `fail` returns none.
@@ -307,7 +308,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     bool named = fields.is_whole;
     LoopFrame unrolled = {.kind = UNROLLED, .outer = c->frame};
     for (Expansion it = fields.first; it.node; advance(&it)) {
-        c->turn = it.turn;
+        enter_item(c, &it);
         c->frame = it.turn == saved ? unrolled.outer : &unrolled;
         const Node *arg = it.node;
         const NamedField written_field = named_field(c, ctor, arg);
@@ -348,6 +349,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         tail = &(*tail)->next;
     }
     c->turn = saved;
+    c->bindings = bindings;
     c->frame = unrolled.outer;
     bool lacks = false;
     if (named) {

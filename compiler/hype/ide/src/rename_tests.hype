@@ -55,6 +55,15 @@ test "a name is changed wherever it stands for the same" fn(heap: Heap) {
             renamed:
                 "use shapes.Point\nfn f(p: Point) -> u8 { let Point(across: x) = p\n let q = Point(across: x\n)\n q.across + x }\n--\npub struct Point { pub across: u8 }\n",
         ),
+        // What a condition finds as the program is compiled has one name in it and in its branch.
+        (
+            text:
+                "comptime SIZE = Size.Of(2)\nenum Size { No, Of(n: u8) }\nfn f() -> u8 { comptime if SIZE is .Of(found) { let a = found\n g<fou|nd>() } else { 0 } }\nfn g<N: u8>() -> u8 { N }\n",
+            shapes: "",
+            name: "size",
+            renamed:
+                "comptime SIZE = Size.Of(2)\nenum Size { No, Of(n: u8) }\nfn f() -> u8 { comptime if SIZE is .Of(size) { let a = size\n g<size>() } else { 0 } }\nfn g<N: u8>() -> u8 { N }\n--\n",
+        ),
         // The word of a binding stays with it.
         (
             text: "use shapes.Point\nfn f(p: Point) -> u8 { Point(mut x:) = p\n x| += 1\n x }\n",

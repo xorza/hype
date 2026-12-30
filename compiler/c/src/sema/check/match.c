@@ -26,6 +26,13 @@ static const Binding *first_bound(const Expr *pat) {
     }
     return NULL;
 }
+void unread_name(Checker *c, const Binding *b) {
+    diagnose(c->syntax,
+             (Problem){.span = b->at->span,
+                       .text = combine(c->arena, "nothing can read `", b->name,
+                                       "` here: what `is` binds holds after `&&`, and in the code "
+                                       "that an `if` or a `while` guards")});
+}
 Expr *check_condition(Checker *c, const Node *n, bool guarded) {
     if (n->kind == N_PAREN) {
         return check_condition(c, required(n, R_INNER), guarded);
@@ -60,11 +67,7 @@ Expr *check_condition(Checker *c, const Node *n, bool guarded) {
     if (!guarded) {
         const Binding *b = first_bound(pat);
         if (b) {
-            diagnose(c->syntax,
-                     (Problem){.span = b->at->span,
-                               .text = combine(c->arena, "nothing can read `", b->name,
-                                               "` here: what `is` binds holds after `&&`, and in "
-                                               "what an `if` or a `while` guards")});
+            unread_name(c, b);
         }
         c->bindings = outer;
     }
@@ -139,7 +142,7 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
     LoopFrame unrolled = {.kind = UNROLLED, .outer = c->frame};
     for (Expansion it = items.first; it.node; advance(&it)) {
         const Node *arm = it.node;
-        c->turn = it.turn;
+        enter_item(c, &it);
         c->frame = it.turn == saved ? unrolled.outer : &unrolled;
         const Node *patterns = required(arm, R_PATTERNS);
         const bool aligned = node_count(patterns) == arity;
@@ -216,6 +219,7 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
     // Of arms that are not all read it is not known what they give.
     e->type = items.is_whole ? given.type : unknown_type();
     c->turn = saved;
+    c->bindings = outer;
     c->frame = unrolled.outer;
     *tail = values;
     record_match(c, e);

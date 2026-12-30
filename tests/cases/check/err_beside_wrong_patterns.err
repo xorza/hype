@@ -10,19 +10,19 @@ src/main.hype:17:9: error: expected a type
 src/main.hype:21:14: error: a pattern binds `Mark` to any value: a variant is `.Mark`, and a name for a value starts with a small letter
     point is Mark || n is Mark || point is Point
              ^^^^
-src/main.hype:21:14: error: nothing can read `Mark` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
+src/main.hype:21:14: error: nothing can read `Mark` here: what `is` binds holds after `&&`, and in the code that an `if` or a `while` guards
     point is Mark || n is Mark || point is Point
              ^^^^
 src/main.hype:21:27: error: a pattern binds `Mark` to any value: a variant is `.Mark`, and a name for a value starts with a small letter
     point is Mark || n is Mark || point is Point
                           ^^^^
-src/main.hype:21:27: error: nothing can read `Mark` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
+src/main.hype:21:27: error: nothing can read `Mark` here: what `is` binds holds after `&&`, and in the code that an `if` or a `while` guards
     point is Mark || n is Mark || point is Point
                           ^^^^
 src/main.hype:21:44: error: a pattern binds `Point` to any value: a variant is `.Point`, and a name for a value starts with a small letter
     point is Mark || n is Mark || point is Point
                                            ^^^^^
-src/main.hype:21:44: error: nothing can read `Point` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
+src/main.hype:21:44: error: nothing can read `Point` here: what `is` binds holds after `&&`, and in the code that an `if` or a `while` guards
     point is Mark || n is Mark || point is Point
                                            ^^^^^
 src/main.hype:25:9: error: expected `u8`, found `bool`

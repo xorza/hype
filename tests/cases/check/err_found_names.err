@@ -1,0 +1,35 @@
+src/main.hype:9:54: error: expected `i32`, found `&Str`
+    comptime if LOST is Some(r) { r.nothing } else { "" }
+                                                     ^^
+src/main.hype:12:51: error: `r` is not declared
+    comptime if FOUND is Some(r) { r.max } else { r.min }
+                                                  ^
+src/main.hype:16:5: error: `r` is not declared
+    r.max
+    ^
+src/main.hype:20:9: error: `n` is known at compile time and never changes: `mut copy = n` makes a value that does
+        n += 1
+        ^
+src/main.hype:26:9: error: `n` is known at compile time and never changes: `mut copy = n` makes a value that does
+        n = 1
+        ^
+src/main.hype:34:29: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+    comptime if BOX is .Box(a) { 1 } else { 0 }
+                            ^
+src/main.hype:37:29: error: nothing can read `n` here: what `is` binds holds after `&&`, and in the code that an `if` or a `while` guards
+    comptime if TEN is Some(n) || LOST is None { 1 } else { 0 }
+                            ^
+src/main.hype:44:31: error: nothing can read `a` here: what `is` binds holds after `&&`, and in the code that an `if` or a `while` guards
+        comptime if SIZE is v(a) { return 1 }
+                              ^
+src/main.hype:48:19: note: found in the instance `held_by<Size>`
+fn asks() -> u8 { held_by<Size>() }
+                  ^^^^^^^^^^^^^^^
+src/main.hype:53:31: error: nothing can read `n` here: what `is` binds holds after `&&`, and in the code that an `if` or a `while` guards
+    comptime if COUNT is Some(n) { items: Array<T, 4> }
+                              ^
+note: found in the instance `Held<i32>`
+src/main.hype:54:30: error: nothing can read `n` here: what `is` binds holds after `&&`, and in the code that an `if` or a `while` guards
+    comptime if NONE is Some(n) { others: Array<T, 2> } else { size: usize }
+                             ^
+note: found in the instance `Held<i32>`

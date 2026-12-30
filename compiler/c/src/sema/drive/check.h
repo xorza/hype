@@ -141,6 +141,8 @@ Expr *split_fallible(Checker *c, const Node *n);
 Expr *make_variant(Checker *c, const Node *n, Type type, size_t which, Expr *value);
 Expr *fail_expr(Checker *c, const Node *n);
 Expr *check_condition(Checker *c, const Node *n, bool guarded);
+// Tells that nothing can read `b`, which a condition binds.
+void unread_name(Checker *c, const Binding *b);
 Span list_span(const Node *items);
 void record_match(Checker *c, Expr *expr);
 // Whether every type in the body is known. One that is not whole has no match taken apart into its

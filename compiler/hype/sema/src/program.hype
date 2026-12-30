@@ -21,6 +21,7 @@ use program.editor.Editor
 use program.entry.Tests
 use program.error.SemaError
 use program.field.Field
+use program.found_names.FoundNames
 use program.frames.Frames
 use program.impl_block.{ImplBlock, ImplId}
 use program.instance.{Instance, InstanceId}
@@ -103,6 +104,7 @@ export struct Program {
     export markers: Markers,
     /// Where each thing is there.
     pub conditions: Conditions,
+    pub found: FoundNames,
     /// Whether the tests are built, or the benches: what `test` and `bench` are in a condition.
     export builds: Option<TestKind>,
     pub progress: Progress,
@@ -143,6 +145,7 @@ impl Program {
             told: Told.new(heap),
             markers: Markers.new(heap),
             conditions: Conditions.new(heap),
+            found: FoundNames.new(heap),
             builds: None,
             progress: .Unread,
             bodies: BodyStore.new(heap),
@@ -980,7 +983,8 @@ impl Program {
     /// Where a definition's name is written.
     export fn def_location(self: &Self, def: DefId) -> Location {
         let file = self.def_file(def)
-        self.token_location(file, self.defs[def].name_token(self.sources.ast(file)))
+        let token = self.found.name_of(def) else self.defs[def].name_token(self.sources.ast(file))
+        self.token_location(file, token)
     }
 
     /// Where the header of an impl of a trait is shown: the trait a derive names, or the

@@ -11,7 +11,7 @@ use value.symbol.Symbol
 
 local struct UnrolledList {
     steps: Vec<Step>,
-    /// What the names of the loops around each item stand for there.
+    /// What the names of the loops and the conditions around each item stand for there.
     names: Vec<(name: Symbol, local: Local)>,
     /// Whether what picks each branch and what each loop goes over is known.
     pub is_whole: bool,
@@ -56,14 +56,15 @@ impl UnrolledList {
                 .Item(node:, names:, name_count:, known:) => {
                     let scope = checker.names.scope.locals_mark()
                     let around = replace(&mut checker.names.scope.known, known)
+                    let loops = checker.flow.loops.len()
                     for (name:, local:) in &self.names.as_slice()[names..names + name_count] {
                         checker.names.scope.declare_local(*name, *local)
-                        checker.flow.loops.push(.Unrolled)
+                        if *local is .Reflected(..) {
+                            checker.flow.loops.push(.Unrolled)
+                        }
                     }
                     work.item(checker, node)
-                    for _ in 0..name_count {
-                        checker.flow.loops.pop().drop()
-                    }
+                    checker.flow.loops.truncate(loops)
                     checker.names.scope.known = around
                     checker.names.scope.leave(scope)
                 },
@@ -118,7 +119,8 @@ impl UnrolledList {
         branches: NodeId,
         node: NodeId,
     ) {
-        let Picked(taken:, left:) = picked(checker, branches, node) catch _ {
+        mut names = Vec<(name: Symbol, local: Local)>.new(checker.heap)
+        let Picked(taken:, left:) = picked(checker, branches, node, &mut names) catch _ {
             self.is_whole = false
             return
         }
@@ -134,7 +136,12 @@ impl UnrolledList {
         }
         if taken is Some((node: items, known:)) {
             checker.names.scope.known = known
+            let scope = checker.names.scope.locals_mark()
+            for (name:, local:) in &names {
+                checker.names.scope.declare_local(*name, *local)
+            }
             self.add(checker, mark, items)
+            checker.names.scope.leave(scope)
         }
         checker.names.scope.known = around
     }

@@ -203,6 +203,12 @@ fn member_if(
     mut scope = Vec<(local: Local, name: Symbol)>.new(resolver.program.heap)
     resolver.scope.outer_scope(&mut scope)
     let holds = holds(resolver, def, condition, &scope)?
+    let found = resolver.program.found.bound_by(def)
+    if !found.is_empty() {
+        // The members are read as they are declared too, where a condition has no value.
+        let at = resolver.at_token(resolver.program.found.token(found.start()))
+        fail resolver.error(.Pattern(.BoundUnread(at)))
+    }
     let around = resolver.scope.known
     resolver.scope.known = known_where(resolver, condition, holds)
     let read = match if holds { Some(then) } else { otherwise } {

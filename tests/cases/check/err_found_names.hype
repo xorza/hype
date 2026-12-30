@@ -1,0 +1,60 @@
+//- package.hon
+Package(name: "corpus.err_found_names")
+//- src/main.hype
+struct Range { min: i32, max: i32 }
+enum Shape { Dot, Box(w: i32, h: i32) }
+comptime FOUND: Option<Range> = Some(Range(min: 1, max: 5))
+comptime LOST: Option<Range> = None
+comptime TEN: Option<u8> = Some(10)
+comptime BOX = Shape.Box(w: 6, h: 7)
+// The first branch is not checked, as its name stands for nothing, and the other is.
+fn lost() -> i32 {
+    comptime if LOST is Some(r) { r.nothing } else { "" }
+}
+fn after() -> i32 {
+    comptime if FOUND is Some(r) { r.max } else { r.min }
+}
+fn outside() -> i32 {
+    comptime if FOUND is Some(r) { let _ = r.min }
+    r.max
+}
+fn changed() -> u8 {
+    comptime if TEN is Some(mut n) {
+        n += 1
+        n
+    } else { 0 }
+}
+fn assigned() -> u8 {
+    comptime if TEN is Some(n) {
+        n = 1
+        n
+    } else { 0 }
+}
+fn unread() -> u8 {
+    comptime if TEN is Some(n) { 1 } else { 0 }
+}
+fn whole() -> i32 {
+    comptime if BOX is .Box(a) { 1 } else { 0 }
+}
+fn beside() -> i32 {
+    comptime if TEN is Some(n) || LOST is None { 1 } else { 0 }
+}
+// All that a variant holds is no value.
+enum Size { Small(n: u8), Large(n: u8) }
+comptime SIZE = Size.Small(1)
+fn held_by<T>() -> u8 {
+    comptime for v in T.variants {
+        comptime if SIZE is v(a) { return 1 }
+    }
+    0
+}
+fn asks() -> u8 { held_by<Size>() }
+// The members of a struct are what they are whatever a condition finds.
+comptime COUNT: Option<usize> = Some(4)
+comptime NONE: Option<usize> = None
+struct Held<T> {
+    comptime if COUNT is Some(n) { items: Array<T, 4> }
+    comptime if NONE is Some(n) { others: Array<T, 2> } else { size: usize }
+}
+fn held(h: &Held<i32>) -> usize { h.size }
+fn main() { }

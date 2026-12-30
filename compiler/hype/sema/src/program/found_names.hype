@@ -1,0 +1,56 @@
+//! What `is` binds in the condition of a `comptime if`, as `r` of `FOUND is Some(r)`: each name is a
+//! `comptime` value of its own, which the condition's body gives in place of `true`.
+
+use collections.id.{NO_RUN, Run}
+use program.def.DefId
+use syntax.token.TokenId
+
+pub struct FoundNames {
+    /// Where each name is written, those of one condition together.
+    tokens: Vec<TokenId>,
+    /// The run of `tokens` of each condition that binds any.
+    of_condition: Map<DefId, Run>,
+    /// Which name each value is of.
+    of_value: Map<DefId, TokenId>,
+}
+
+impl FoundNames {
+    pub fn new(heap: Heap) -> Self {
+        Self(tokens: Vec.new(heap), of_condition: Map.new(heap), of_value: Map.new(heap))
+    }
+
+    /// Keeps the names that `condition` binds, in the order written.
+    pub fn bind(self: &mut Self, condition: DefId, tokens: &[TokenId]) {
+        if tokens.is_empty() {
+            return
+        }
+        let start = self.tokens.len()
+        self.tokens.push_all(tokens)
+        self.of_condition.insert(condition, Run.new(start, self.tokens.len())).drop()
+    }
+
+    /// The places among all names of those that `condition` binds.
+    pub fn bound_by(self: &Self, condition: DefId) -> Run {
+        match self.of_condition.get(&condition) {
+            Some(run) => *run,
+            None => NO_RUN,
+        }
+    }
+
+    /// Where the name at `nth` among all is written.
+    pub fn token(self: &Self, nth: usize) -> TokenId {
+        self.tokens[nth]
+    }
+
+    /// Has `value` be the one that the name at `nth` among all stands for, and gives where that is written.
+    pub fn stand_for(self: &mut Self, value: DefId, nth: usize) -> TokenId {
+        let token = self.tokens[nth]
+        self.of_value.insert(value, token).drop()
+        token
+    }
+
+    /// Where the name is written that `value` is what a condition finds for.
+    pub fn name_of(self: &Self, value: DefId) -> Option<TokenId> {
+        self.of_value.get(&value).map(|token| *token)
+    }
+}

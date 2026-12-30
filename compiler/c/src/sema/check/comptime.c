@@ -223,6 +223,37 @@ static bool heap_function(Checker *c, const Node *fn, const Node *stated) {
     f->result = ret ? read_type(c, ret) : unit_type();
     return true;
 }
+// The condition `n` of a `comptime if`, as the body of the constant being checked: whether it
+// holds, or what it finds for the name that the constant is of.
+static Expr *condition_body(Checker *c, const Node *n) {
+    Constant *constant = c->function->constant;
+    Binding *outer = c->bindings;
+    Expr *holds = check_condition(c, n, true);
+    Binding *found = c->bindings;
+    c->bindings = outer;
+    for (const Binding *b = found; b != outer; b = b->outer) {
+        if (b->payload) {
+            // It is no value.
+            unread_name(c, b);
+        }
+    }
+    if (!constant->finds) {
+        constant->found = found == outer ? NULL : found;
+        return holds;
+    }
+    Binding *b = found;
+    while (b->at != constant->finds) {
+        b = b->outer;
+        assert(b != outer);
+    }
+    Expr *read = make_expr(c, n, BINDING, b->type, NULL);
+    read->value.binding = b;
+    holds->next = copyable(b->type) ? read : make_expr(c, n, TAKE, b->type, read);
+    // It holds, or nothing would ask for the name.
+    Expr *nothing = make_expr(c, n, BLOCK, unit_type(), NULL);
+    holds->next->next = make_expr(c, n, LOOP, primitive("Never"), nothing);
+    return make_expr(c, n, IF, b->type, holds);
+}
 static void check_value(Checker *c) {
     BodyCheck state = {0};
     c->body = &state;
@@ -235,7 +266,9 @@ static void check_value(Checker *c) {
         value = required(n, R_DEFAULT);
     } else if (n->kind == N_IF || n->kind == N_WHEN) {
         value = required(n, R_CONDITION);
-        f->result = primitive("bool");
+        if (!constant->finds) {
+            f->result = primitive("bool");
+        }
     } else if (n->kind == N_MATCH) {
         c->picking = n;
         f->result = primitive("usize");
@@ -275,7 +308,7 @@ static void check_value(Checker *c) {
                           : standalone_constant(f) ? GIVEN
                           : f->result.kind == UNIT ? DISCARD
                                                    : RETURNED;
-    f->body = check_as(c, value, f->result, expect);
+    f->body = n->kind == N_IF ? condition_body(c, value) : check_as(c, value, f->result, expect);
     bool is_whole = settle_body(c);
     if (constant->setting) {
         const OptionSetting *setting = constant->setting;
@@ -590,6 +623,8 @@ Function *function_around(Function *f) {
         f = outer;
     }
 }
+// The constant of a body that `n` declares under the name `id`, computed: the one that a condition
+// binds there where `id` is in it.
 static Constant *local_value(Checker *c, const Node *n, const Token *id) {
     const char *name = token_text(c->syntax, id);
     const char *parent = c->function->name;
@@ -606,12 +641,32 @@ static Constant *local_value(Checker *c, const Node *n, const Token *id) {
     value->enclosing = function_around(c->function);
     value->turn = c->turn;
     const Node *inner = n->kind == N_COMPTIME ? required(n, R_INNER) : n;
+    if (inner->kind == N_IF && id != n->first) {
+        value->finds = id;
+    }
     compute_item(c, value->item, inner->kind == N_IF ? required(inner, R_CONDITION) : n);
     return value;
 }
 
-Expr *pick_value(Checker *c, const Node *n) {
-    return local_value(c, n, n->first)->value;
+Constant *pick_value(Checker *c, const Node *n) {
+    return local_value(c, n, n->first);
+}
+static void bind_after(Checker *c, const Node *n, const Binding *found, Binding *end) {
+    if (found == end) {
+        return;
+    }
+    bind_after(c, n, found->outer, end);
+    // It sees what the condition does.
+    Binding *names = c->bindings;
+    c->bindings = end;
+    Constant *value = local_value(c, n, found->at);
+    c->bindings = names;
+    (void)bind_constant(c, found->at, value);
+}
+void bind_what_is_found(Checker *c, const Node *n, const Constant *condition) {
+    if (condition->found) {
+        bind_after(c, n, condition->found, condition->scope);
+    }
 }
 Expr *local_constant(Checker *c, const Node *n) {
     const Token *id = token_of(n, R_NAME);

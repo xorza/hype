@@ -46,7 +46,10 @@ void no_member_constant(Checker *c, const Node *n, const char *owner);
 void collect_constant(Checked *checked, const Item *item);
 void compute_item(Checker *c, const Item *item, const Node *at);
 Expr *computed(Checker *c, Constant *constant, const Node *at);
-Expr *pick_value(Checker *c, const Node *n);
+// What picks the code of the `comptime if` or the `comptime match` that `n` starts.
+Constant *pick_value(Checker *c, const Node *n);
+// Binds the names that `condition`, which `n` declares and which holds, binds: each is a constant.
+void bind_what_is_found(Checker *c, const Node *n, const Constant *condition);
 Expr *comptime_expr(Checker *c, const Node *n, Type want, Expect expect);
 Expr *local_constant(Checker *c, const Node *n);
 Expr *local_check(Checker *c, const Node *n);

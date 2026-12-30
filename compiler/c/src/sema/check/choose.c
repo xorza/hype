@@ -5,7 +5,15 @@
 #include <assert.h>
 
 typedef struct {
-    const Node **values;
+    const Node *value;
+    // The names that stand in it, with what its condition binds.
+    Binding *bindings;
+    // Whether its condition binds names and does not hold: they stand for nothing, so it is not
+    // checked.
+    bool lacks_names;
+} BranchCase;
+typedef struct {
+    BranchCase *cases;
     size_t count, picked;
     bool has_else;
 } Branches;
@@ -15,27 +23,40 @@ typedef struct {
 static bool is_chosen_alone(const Checker *c) {
     return in_turn(c) || (c->function && function_around(c->function)->reflecting);
 }
-static Expr *chosen(Checker *c, const Node *n, Branches cases, Type want, Expect expect) {
+static Expr *check_branch(Checker *c, const BranchCase *branch, Type want, Expect expect) {
+    Binding *outer = c->bindings;
+    c->bindings = branch->bindings;
+    Expr *value = check_as(c, branch->value, want, expect);
+    c->bindings = outer;
+    return value;
+}
+static Expr *chosen(Checker *c, const Node *n, Branches of, Type want, Expect expect) {
     if (is_chosen_alone(c)) {
         Expr *value = NULL;
-        if (cases.picked == cases.count) {
+        if (of.picked == of.count) {
             value = make_expr(c, n, LITERAL, unit_type(), NULL);
-        } else if (!cases.has_else) {
-            value = statements(c, n, check_as(c, cases.values[cases.picked], unit_type(), DISCARD));
+        } else if (!of.has_else) {
+            value = statements(c, n, check_branch(c, &of.cases[of.picked], unit_type(), DISCARD));
         } else {
-            value = check_as(c, cases.values[cases.picked], want, expect);
+            value = check_branch(c, &of.cases[of.picked], want, expect);
         }
         return make_expr(c, n, CHOSEN, value->type, value);
     }
     BranchType given = {.type = primitive("Never"), .want = want};
     Expr *e = make_expr(c, n, CHOSEN, unit_type(), NULL);
-    e->value.chosen = cases.picked;
     Expr **tail = &e->first;
-    for (size_t i = 0; i < cases.count; ++i) {
-        const Node *branch = cases.values[i];
-        const Expect use = cases.has_else ? expect : DISCARD;
-        Expr *value = check_as(c, branch, cases.has_else ? given.want : unit_type(), use);
-        if (!cases.has_else) {
+    size_t checked = 0;
+    for (size_t i = 0; i < of.count; ++i) {
+        if (of.cases[i].lacks_names) {
+            continue;
+        }
+        if (i == of.picked) {
+            e->value.chosen = checked;
+        }
+        ++checked;
+        const Expect use = of.has_else ? expect : DISCARD;
+        Expr *value = check_branch(c, &of.cases[i], of.has_else ? given.want : unit_type(), use);
+        if (!of.has_else) {
             value = statements(c, n, value);
         } else {
             take_branch(c, &given, value);
@@ -43,7 +64,11 @@ static Expr *chosen(Checker *c, const Node *n, Branches cases, Type want, Expect
         *tail = value;
         tail = &value->next;
     }
-    if (cases.has_else) {
+    if (of.picked == of.count) {
+        // The `()` stands last.
+        e->value.chosen = checked;
+    }
+    if (of.has_else) {
         e->type = given.type;
     } else {
         *tail = make_expr(c, n, LITERAL, unit_type(), NULL);
@@ -57,9 +82,9 @@ static Branches branches(Checker *c, const Node *n, const Node *inner) {
         ++count;
         last = child(last, R_OTHERWISE);
     }
-    Branches cases = {.values = (const Node **)NEW(c->arena, const Node *, count + 1),
-                      .picked = count,
-                      .has_else = last != NULL};
+    Branches of = {
+        .cases = NEW(c->arena, BranchCase, count + 1), .picked = count, .has_else = last != NULL};
+    Binding *outer = c->bindings;
     const Node *at = inner;
     Module *m = c->module;
     const BuildCondition *remaining = known_at(m, n->first);
@@ -67,43 +92,61 @@ static Branches branches(Checker *c, const Node *n, const Node *inner) {
         if (at != inner) {
             assume(m, required(at, R_CONDITION), remaining);
         }
+        const Node *body = required(at, R_THEN);
+        BranchCase found = {.value = body, .bindings = outer};
         if (!c->layout || !c->layout->derived) {
             const Node *definition = at == inner ? n : at;
-            Expr *test = pick_value(c, definition);
-            if (!test) {
+            const Constant *test = pick_value(c, definition);
+            if (!test->value) {
                 return (Branches){0};
             }
-            if (test->value.bits && cases.picked == count) {
-                cases.picked = cases.count;
+            if (test->found && c->function->node->kind == N_STRUCT) {
+                // The members of a struct are read as they are declared too, where a condition has
+                // no value.
+                const Binding *first = test->found;
+                while (first->outer != test->scope) {
+                    first = first->outer;
+                }
+                unread_name(c, first);
+                return (Branches){0};
+            }
+            if (test->value->value.bits) {
+                if (of.picked == count) {
+                    of.picked = of.count;
+                }
+                bind_what_is_found(c, definition, test);
+                found.bindings = c->bindings;
+                c->bindings = outer;
+            } else {
+                found.lacks_names = test->found != NULL;
             }
         }
-        const Node *body = required(at, R_THEN);
         const BuildFacts facts = condition(c, required(at, R_CONDITION));
         assume(m, body, both(m, remaining, facts.taken));
         remaining = both(m, remaining, facts.missed);
-        cases.values[cases.count++] = body;
+        of.cases[of.count++] = found;
         at = child(at, R_OTHERWISE);
-        if (cases.picked < cases.count && is_chosen_alone(c)) {
-            return cases;
+        if (of.picked < of.count && is_chosen_alone(c)) {
+            return of;
         }
     }
     if (last) {
         assume(m, last, remaining);
-        cases.values[cases.count++] = last;
+        of.cases[of.count++] = (BranchCase){.value = last, .bindings = outer};
     }
-    return cases;
+    return of;
 }
 static Expr *choose_match(Checker *c, const Node *n, const Node *inner, Type want, Expect expect) {
     const Node *arms = child(inner, R_ARMS);
-    Expr *which = pick_value(c, n);
+    const Expr *which = pick_value(c, n)->value;
     if (!which) {
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     const size_t count = node_count(arms);
     assert(which->value.bits < count);
-    Branches cases = {.values = (const Node **)NEW(c->arena, const Node *, count),
-                      .picked = (size_t)which->value.bits,
-                      .has_else = true};
+    Branches of = {.cases = NEW(c->arena, BranchCase, count),
+                   .picked = (size_t)which->value.bits,
+                   .has_else = true};
     Module *m = c->module;
     const BuildCondition *remaining = known_at(m, n->first);
     for (const Node *arm = arms; arm; arm = arm->next) {
@@ -113,9 +156,9 @@ static Expr *choose_match(Checker *c, const Node *n, const Node *inner, Type wan
         if (!child(arm, R_GUARD)) {
             remaining = both(m, remaining, facts.missed);
         }
-        cases.values[cases.count++] = body;
+        of.cases[of.count++] = (BranchCase){.value = body, .bindings = c->bindings};
     }
-    return chosen(c, n, cases, want, expect);
+    return chosen(c, n, of, want, expect);
 }
 Expr *comptime_expr(Checker *c, const Node *n, Type want, Expect expect) {
     const Node *inner = required(n, R_INNER);
@@ -142,6 +185,7 @@ static void expand(Checker *c, ListBuilder *list, const Node *nodes, bool select
             Expansion *e = NEW(c->arena, Expansion, 1);
             *e = (Expansion){.node = n,
                              .turn = c->turn,
+                             .bindings = c->bindings,
                              .selected = selected,
                              .after_loop = list->after_loop,
                              .prefix = list->count};
@@ -161,10 +205,13 @@ static void expand(Checker *c, ListBuilder *list, const Node *nodes, bool select
             for (size_t i = 0; i < cases.count; ++i) {
                 list->count = before;
                 const bool picked = (c->layout && c->layout->derived) || i == cases.picked;
-                if (!picked && is_chosen_alone(c)) {
+                if (!picked && (is_chosen_alone(c) || cases.cases[i].lacks_names)) {
                     continue;
                 }
-                expand(c, list, child(cases.values[i], list->role), selected && picked);
+                Binding *outer = c->bindings;
+                c->bindings = cases.cases[i].bindings;
+                expand(c, list, child(cases.cases[i].value, list->role), selected && picked);
+                c->bindings = outer;
                 if (picked) {
                     after = list->count;
                 }
@@ -196,9 +243,16 @@ UnrolledList expand_list(Checker *c, const Node *list, Role role) {
             return (UnrolledList){.first = head ? *head : (Expansion){0}, .is_whole = b.is_whole};
         }
     }
-    return (UnrolledList){
-        .first = {.node = list, .turn = c->turn, .selected = true, .original = true},
-        .is_whole = true};
+    return (UnrolledList){.first = {.node = list,
+                                    .turn = c->turn,
+                                    .bindings = c->bindings,
+                                    .selected = true,
+                                    .original = true},
+                          .is_whole = true};
+}
+void enter_item(Checker *c, const Expansion *item) {
+    c->turn = item->turn;
+    c->bindings = item->bindings;
 }
 void advance(Expansion *item) {
     if (item->original) {

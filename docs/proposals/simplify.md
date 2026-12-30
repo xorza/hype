@@ -18,8 +18,7 @@ An item leaves this file when it lands. A missing number is of one that was refu
 15. **Every operation of an effect takes `self: &Self`.** One of 19 effects has another, `Desktop`. Some 430 lines of checks go from both compilers, and 32 of 84 of their cases are written again.
    - **`Desktop.connect` panics in all but the task of `main` on the first thread**, on every system alike, as that is a mistake of the program and no failure of the system. The thread alone does not do: another task may be on it by chance and go on on another. `tasks/task.hype` knows which one stays.
 19. **Reflection has one form of each thing.** `T.variants` of a struct and of a tuple holds one, so the 11 derived functions of the library lose their second body. `has_default` and `has` go, as `f.default` and `attr<X>()` are `Option`s.
-   - **What `is` binds in a `comptime if` is a `comptime` value of its own**: the condition's body, which gives the name in place of `true`. So `r` of `f.attr<Range>() is Some(r)` has a type and a value as any named constant has, stands in `< >` too, and is there in the branch alone. It comes first, as `f.default` and `attr<X>()` are read by it.
-   - Then `f.default` and `attr<X>()` give an `Option`, and `has_default` and `has` go with their errors; then `T.variants` of a struct and of a tuple holds one, whose pattern `v(a)` takes the whole value.
+   - `f.default` and `attr<X>()` give an `Option`, and `has_default` and `has` go with their errors; then `T.variants` of a struct and of a tuple holds one, whose pattern `v(a)` takes the whole value.
 21. **What `hype.crypto` does with a private key runs in `even_timing` by itself.** The two writes of the bit are measured beside an Ed25519 signature on ARM before it lands. The package's README says that a cipher, a MAC and a hash go without.
 
 ## What a program meets first
@@ -40,6 +39,7 @@ An item leaves this file when it lands. A missing number is of one that was refu
 ## Decisions
 
 - **`x.field<name>()` is the language's before what the type has of the name.** A function that reflects is written for types it does not know, and a derive would break on a struct with a field named `field`. Refused: the type's own first, as `attr` has it, by which `@derive(Eq)` failed for two structs of the compiler.
+- **A branch whose condition binds names and does not hold is not checked**, though every other branch is: nothing gives the names a value there. Refused: a stand-in value of the type, as there is none for every type, and what is computed of it would be wrong or an error. They hold in no member of a struct either, which is read once for all types, where `f.default is Some(_)` says all a member needs.
 - **The type of a value parameter is written by the language's own name.** A program's name for a type is an error that says so, as it reads as a bound; it can be taken later with no program changed.
 
 ## Found

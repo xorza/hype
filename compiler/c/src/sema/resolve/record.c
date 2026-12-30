@@ -106,7 +106,7 @@ static bool declared_fields(Checker *c, DerivedFields *fields, const Node *of, T
     fields->members = NEW(c->arena, Member, count);
     bool are_right = all.is_whole;
     for (Expansion it = all.first; it.node; advance(&it)) {
-        c->turn = it.turn;
+        enter_item(c, &it);
         are_right = declared_field(c, fields, of, it.node, visibility) && are_right;
     }
     return are_right;
@@ -137,7 +137,7 @@ static bool read_field(Declaration *declaration, Variant *variant, Expansion it,
     Checker *c = &declaration->checker;
     Record *record = declaration->record;
     const Node *d = it.node;
-    c->turn = it.turn;
+    enter_item(c, &it);
     if (variant && d->kind != N_FIELD_DECL) {
         check_error(c, d,
                     "a variant's fields are written out: a struct's are what a `comptime if` "

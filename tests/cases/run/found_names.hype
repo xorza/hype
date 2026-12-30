@@ -1,0 +1,127 @@
+//- package.hon
+Package(
+    name: "corpus.found_names",
+)
+//- src/main.hype
+// What `is` binds in the condition of a `comptime if` is a `comptime` value in the branch it picks, and
+// a branch whose names nothing gives a value to is not checked.
+use std.out.Out
+struct Range { min: i32, max: i32 }
+@derive(Copy)
+struct Pair { a: i32, b: Option<i32> }
+enum Shape { Dot, Box(w: i32, h: i32) }
+comptime FOUND: Option<Range> = Some(Range(min: 1, max: 5))
+comptime LOST: Option<Range> = None
+comptime PAIR: Option<Pair> = Some(Pair(a: 3, b: Some(4)))
+comptime BOX = Shape.Box(w: 6, h: 7)
+fn wide<N: i32>() -> i32 {
+    N
+}
+fn chain() -> i32 {
+    comptime if PAIR is Some(p) && p.b is Some(b) { p.a * 10 + b } else { 0 }
+}
+fn others() -> i32 {
+    comptime if LOST is Some(r) {
+        r.max
+    } else if PAIR is Some(Pair(a:, b: Some(x))) {
+        a + x
+    } else {
+        0
+    }
+}
+fn both() -> i32 {
+    comptime if BOX is .Box(w:, h:) { wide<w>() * 100 + wide<h>() } else { 0 }
+}
+fn no_else() -> i32 {
+    mut sum = 1_i32
+    comptime if FOUND is Some(r) {
+        sum += r.min + r.max
+    }
+    comptime if LOST is Some(r) {
+        sum += r.min * 1000
+    }
+    sum
+}
+fn inner() -> i32 {
+    let r = 100_i32
+    let got = comptime if FOUND is Some(r) {
+        comptime if PAIR is Some(p) { r.max + p.a } else { 0 }
+    } else {
+        0
+    }
+    got + r
+}
+fn hides() -> i32 {
+    comptime if FOUND is Some(r) {
+        let r = r.max + 1
+        r
+    } else {
+        0
+    }
+}
+fn arms(x: i32) -> i32 {
+    match x {
+        comptime if FOUND is Some(r) {
+            1 => r.max,
+            2 => r.min,
+        }
+        comptime if LOST is Some(r) {
+            3 => r.max,
+        }
+        _ => 0,
+    }
+}
+fn negated() -> i32 {
+    comptime if !(LOST is Some(_)) { 1 } else { 2 }
+}
+struct Plain { a: i32, b: i32 }
+comptime COUNT: Option<usize> = Some(4)
+fn field() -> i32 {
+    let found = Plain(a: 1, comptime if COUNT is Some(n) { b: i32.wrapping_from(n) })
+    let other = Plain(
+        comptime if LOST is Some(r) { a: r.min } else { a: 9 }
+        b: 2,
+    )
+    found.a * 1000 + found.b * 100 + other.a * 10 + other.b
+}
+fn length() -> usize {
+    comptime if COUNT is Some(n) {
+        let items: Array<u8, n> = [1, 2, 3, 4]
+        items.len()
+    } else {
+        0
+    }
+}
+fn first<T>() -> Option<&Str> {
+    comptime if T.is_number { Some(T.name) } else { None }
+}
+// A body that reflects checks the chosen branch alone.
+fn name<T>() -> &Str {
+    comptime FIRST = first<T>()
+    comptime if FIRST is Some(name) { name } else { "none" }
+}
+fn names<T>{Out}() {
+    comptime for f in T.fields {
+        comptime FOUND = if f.name == "a" { Some(f.name.len()) } else { None }
+        comptime if FOUND is Some(len) { Out.print("${f.name} ${len}") } else { Out.print(f.name) }
+    }
+}
+fn in_closure() -> i32 {
+    let add = |x: i32| comptime if FOUND is Some(r) { x + r.max } else { x }
+    add(1)
+}
+comptime NESTED: i32 = { comptime if FOUND is Some(r) { r.max * 2 } else { 0 } }
+fn moved() -> i32 {
+    comptime if FOUND is Some(r) {
+        let mine = r
+        mine.min + r.max
+    } else {
+        0
+    }
+}
+fn main{Out}() {
+    Out.print("${chain()} ${others()} ${both()} ${no_else()} ${inner()} ${hides()}")
+    Out.print("${arms(1)} ${arms(2)} ${arms(3)} ${negated()} ${field()} ${length()}")
+    Out.print("${name<u8>()} ${name<bool>()} ${in_closure()} ${NESTED} ${moved()}")
+    names<Plain>()
+}

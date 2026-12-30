@@ -293,6 +293,10 @@ struct Constant {
     Binding *scope;
     Function *enclosing;
     const Turn *turn;
+    // Of a condition of a `comptime if`, what `is` binds in it, the last first, down to `scope`.
+    const Binding *found;
+    // Of a name that such a condition binds, where it is: the value is what the condition finds.
+    const Token *finds;
     enum { UNCLASSIFIED, CLASSIFYING, TYPE_NAME, CONSTANT_VALUE } kind;
     enum { PENDING, EVALUATING, EVALUATED } state;
     // Of a name for a type.

@@ -40,7 +40,7 @@ src/main.hype:21:32: error: `x` would be a new name here, and an arm of a `compt
 src/main.hype:22:32: error: `x` would be a new name here, and an arm of a `comptime match` binds none
     comptime match SOME { .One(x) if x > 2 => 1, _ => 0 }
                                ^
-src/main.hype:23:46: error: nothing can read `y` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
+src/main.hype:23:46: error: nothing can read `y` here: what `is` binds holds after `&&`, and in the code that an `if` or a `while` guards
     comptime match 1_i32 { _ if SOME is .One(y) => 1, _ => 0 }
                                              ^
 src/main.hype:24:30: error: `wide` is no comptime value: it is known only as the program runs

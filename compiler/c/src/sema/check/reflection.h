@@ -42,6 +42,7 @@ typedef struct Expansion Expansion;
 struct Expansion {
     const Node *node;
     const Turn *turn;
+    Binding *bindings;
     // `after_loop` where a `comptime for` of the list ends before it.
     bool selected, original, after_loop;
     size_t prefix;
@@ -75,4 +76,6 @@ Expr *field_by_name(Checker *c, const Node *n, const Node *callee, Expr *value);
 Expr *reflected_call(Checker *c, const Node *n, const Node *callee);
 const char *reflected_name(Checker *c, const Node *n);
 void advance(Expansion *item);
+// Has the names of the loops and the conditions around `item` stand for what they do there.
+void enter_item(Checker *c, const Expansion *item);
 UnrolledList expand_list(Checker *c, const Node *list, Role role);

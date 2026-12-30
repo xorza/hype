@@ -618,6 +618,10 @@ impl Resolver {
 
     /// [`note`](Resolver.note) of a name for the item `def`.
     pub fn note_def(self: &mut Self, token: TokenId, def: DefId) {
+        if self.program.found.name_of(def) is Some(declared) {
+            self.note_binding(token, declared)
+            return
+        }
         let node = NodeKey(file: self.program.def_file(def), node: self.program.defs[def].node)
         self.note(token, .Declared(node))
     }

@@ -287,6 +287,33 @@ pub fn holds(
     }
 }
 
+/// Adds to `names` what each name stands for that `condition`, one of `owner` at `node` that holds, binds: a
+/// value of its own, computed where the names of `scope` are declared, as the condition is.
+pub fn found_names(
+    resolver: &mut Resolver,
+    owner: DefId,
+    condition: DefId,
+    node: NodeId,
+    scope: &[(name: Symbol, local: Local)],
+    names: &mut Vec<(name: Symbol, local: Local)>,
+) {
+    for nth in resolver.program.found.bound_by(condition) {
+        let def = resolver.program.push_comptime(
+            owner,
+            resolver.program.defs[condition].name,
+            node,
+            resolver.scope.known,
+        )
+        let token = resolver.program.found.stand_for(def, nth)
+        let name = resolver.symbol(token)
+        resolver.program.defs[def].name = name
+        let at = resolver.at_token(token)
+        // What is wrong with it is reported, and the name stands for it all the same.
+        let _ = comptime_of(resolver.program, def, at, scope)
+        names.push((name:, local: .Comptime(def)))
+    }
+}
+
 /// How many fields `of` has: a variant, a struct and a tuple have some.
 fn reflected_field_count(resolver: &mut Resolver, of: FieldsIn) -> Result<usize, Reported> {
     let ty = of.ty()

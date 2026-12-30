@@ -205,7 +205,7 @@ impl PatternError {
             .BoundUnread(at) => (
                 message: String.from(
                     program.heap,
-                    "nothing can read `${text_at(program, at)}` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards",
+                    "nothing can read `${text_at(program, at)}` here: what `is` binds holds after `&&`, and in the code that an `if` or a `while` guards",
                 ),
                 location: at,
             ),
