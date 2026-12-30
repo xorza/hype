@@ -2,6 +2,10 @@
 # same text on Windows as on Linux and macOS.
 * text=auto eol=lf
 
+# GitHub counts no language that Linguist does not list, and it does not list Hype. Rust is the
+# nearest it has, for the statistics and the highlighting.
+*.hype linguist-language=Rust
+
 # Its lone carriage return is what it tests.
 tests/cases/syntax/err_hidden.hype -text
 
