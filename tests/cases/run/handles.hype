@@ -8,7 +8,7 @@ Package(
 use core.io_error.IoError
 use core.sync.Atomic
 use std.clock.Instant
-use std.fs.{File, FileInfo, FileKind, Fs, NotUtf8Name, OpenMode}
+use std.fs.{File, FileInfo, EntryKind, Fs, NotUtf8Name, OpenMode}
 use std.out.Out
 use std.process.{Child, ChildFiles, ChildRead, Command, Ended, Processes, Streams}
 use std.threads.Threads
@@ -80,7 +80,7 @@ impl Fs for Disk {
 
     fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
         let size = u64.from(self.number)
-        Ok(FileInfo(kind: FileKind.File, size:, modified: Time.from_unix(0, 0)))
+        Ok(FileInfo(kind: EntryKind.File, size:, modified: Time.from_unix(0, 0)))
     }
 
     fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {

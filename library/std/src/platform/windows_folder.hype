@@ -8,7 +8,7 @@ use core.cmp.min
 use core.io_error.IoError
 use core.path.name
 use core.{slice, target}
-use fs.{FileInfo, FileKind, Itself, Seen}
+use fs.{EntryKind, FileInfo, Itself, Seen}
 use platform.buffer.{SIZE, new_buffer}
 use platform.contract.{Links, RawEntry, TEXT_MAX, Told, Wanted}
 use platform.{kernel32, ntdll, windows}
@@ -450,11 +450,11 @@ fn info_of(kind: &Kind, size: u64, filetime: u64) -> FileInfo {
     let is_folder = kind.is_folder()
     FileInfo(
         kind: if is_folder {
-            FileKind.Folder
+            EntryKind.Folder
         } else if kind.is_link() {
-            FileKind.Other
+            EntryKind.Other
         } else {
-            FileKind.File
+            EntryKind.File
         },
         size: if is_folder { 0 } else { size },
         modified: time_of(filetime),

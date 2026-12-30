@@ -8,7 +8,7 @@ use core.cmp.{Ordering, max}
 use core.io_error.IoError
 use core.path.{is_absolute, parent}
 use core.target
-use fs.{File, FileInfo, FileKind, Fs, NotUtf8Name, OpenMode}
+use fs.{EntryKind, File, FileInfo, Fs, NotUtf8Name, OpenMode}
 use fs.tests.{make_empty, names_in}
 use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, thread_entry}
 use platform.buffer.SIZE
@@ -534,7 +534,7 @@ local unsafe fn info_of(file: i32) -> Result<FileInfo, IoError> {
         let is_folder = words[0] & FILE_ATTRIBUTE_DIRECTORY != 0
         Ok(
             FileInfo(
-                kind: if is_folder { FileKind.Folder } else { FileKind.File },
+                kind: if is_folder { EntryKind.Folder } else { EntryKind.File },
                 size: u64.from(words[8]) << 32 | u64.from(words[9]),
                 modified: time_of(u64.from(words[6]) << 32 | u64.from(words[5])),
             ),

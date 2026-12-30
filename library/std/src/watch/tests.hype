@@ -9,7 +9,7 @@ use core.ordered_map.OrderedMap
 use core.path.join
 use core.sync.Mutex
 use core.target
-use fs.{FileInfo, FileKind, Seen}
+use fs.{EntryKind, FileInfo, Seen}
 use random.Random
 use tasks.{Tasks, WaitError}
 use tasks.world.{Weather, World}
@@ -87,7 +87,7 @@ impl Disk {
     }
 
     /// Has something new be at a path.
-    fn put(self: &Self, path: &Str, kind: FileKind, size: u64) {
+    fn put(self: &Self, path: &Str, kind: EntryKind, size: u64) {
         let info = FileInfo(kind:, size:, modified: Time.from_unix(0, 0))
         self.state.lock(|state| {
             state.count += 1

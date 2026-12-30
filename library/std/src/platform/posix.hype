@@ -4,7 +4,7 @@
 
 use core.io_error.IoError
 use core.target
-use fs.{FileInfo, FileKind, Seen}
+use fs.{EntryKind, FileInfo, Seen}
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.child.Ready
 use platform.contract.RawEntry
@@ -87,7 +87,7 @@ local fn entry_of(entries: &[u8], kind: u8, name_at: usize, len: usize) -> RawEn
 }
 
 /// What the mode of a file says that it is, by its highest four bits.
-local fn kind_of(mode: u16) -> FileKind {
+local fn kind_of(mode: u16) -> EntryKind {
     match mode & 0o170_000 {
         0o040_000 => .Folder,
         0o100_000 => .File,

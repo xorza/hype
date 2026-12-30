@@ -30,7 +30,7 @@ impl Copy for OpenMode { }
 
 @derive(Copy, Eq, Show)
 @non_exhaustive
-export enum FileKind {
+export enum EntryKind {
     File,
     Folder,
     /// What is read or written and holds nothing of its own, as a device or a pipe with a name.
@@ -40,7 +40,7 @@ export enum FileKind {
 /// What a system keeps of a file beside what is in it.
 @derive(Copy, Eq, Show)
 export struct FileInfo {
-    export kind: FileKind,
+    export kind: EntryKind,
     /// How many bytes a file holds, and 0 of what is none.
     export size: u64,
     /// When what it holds was last changed, as exactly as the disk keeps it: to 100 nanoseconds on Windows, to 2
@@ -74,7 +74,7 @@ export struct Seen { export info: FileInfo, export disk: u64, export file: u64 }
 /// What is at a path itself, a link and not what it leads to, which is `Other`. Two that are equal are one: `disk` and `file` are the
 /// numbers the system has it by.
 @derive(Copy, Eq)
-pub struct Itself { pub kind: FileKind, pub disk: u64, pub file: u64 }
+pub struct Itself { pub kind: EntryKind, pub disk: u64, pub file: u64 }
 
 impl Itself {
     pub fn is_folder(self: &Self) -> bool {
