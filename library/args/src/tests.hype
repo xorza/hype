@@ -509,7 +509,7 @@ fn ends_on(
 test "a program that has nothing to run says so and ends" fn(heap: Heap) {
     ends(heap, 0, false, 100, "", "")
     ends(heap, 1, false, 0, "tool 1.2.0\n", "")
-    ends(heap, 1, true, 1, "", "")
+    ends(heap, 1, true, 1, "", "<stdout>: error: no space left\n")
     let wrong = "
         error: one argument too many: `a`
         for more: tool remote list --help

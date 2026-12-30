@@ -889,14 +889,13 @@ fn what_cannot_be_told_is_a_failure(asked: Compiler) {
         ],
     );
     let full = || File::options().write(true).open("/dev/full").unwrap();
-    let run = ended_into(asked.command().arg("--help"), &folder, full().into());
-    assert_eq!(run.end, End::Status(1));
-    let mut dump = asked.command();
-    dump.args(["check", "--dump", "mir"]);
-    assert_eq!(
-        ended_into(&mut dump, &folder, full().into()),
-        gave(1, "", "<stdout>: error: no space left\n")
-    );
+    for args in [&["--help"][..], &["--version"], &["check", "--dump", "mir"]] {
+        assert_eq!(
+            ended_into(asked.command().args(args), &folder, full().into()),
+            gave(1, "", "<stdout>: error: no space left\n"),
+            "{args:?}"
+        );
+    }
 }
 
 /// Has `link` lead to the folder `to`, both under `root`.

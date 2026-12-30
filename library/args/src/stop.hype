@@ -3,7 +3,7 @@ use core.string.String
 use std.out.Out
 use std.terminal.{Stream, Terminal}
 use std.terminal.color.Color
-use std.terminal.paint.Style
+use std.terminal.paint.{Painted, Style}
 use usage_error.UsageError
 
 /// Why a program has nothing to run.
@@ -19,6 +19,10 @@ export enum Stop {
     ),
 }
 
+fn error_label{Terminal}() -> Painted {
+    Terminal.paint(Stream.Error).of(&"error", Style(color: Color.Red, is_bold: true))
+}
+
 impl Stop {
     /// Prints it, what is wrong on the standard error, and gives the status that `main` ends with: 0, 2 for a line that is
     /// wrong, or 1 where nothing could be printed.
@@ -26,12 +30,17 @@ impl Stop {
         match self {
             .Help(text) | .Version(text) => match Out.write(text.as_str().as_bytes()) {
                 Ok(_) => 0,
-                Err(_) => 1,
+                Err(cause) => {
+                    let text = String.from(heap, "<stdout>: ${error_label()}: ${cause}\n")
+                    Out.write_error(text.as_str().as_bytes()).drop()
+                    1
+                },
             },
             .Wrong(error:, command:) => {
-                let label = Terminal.paint(Stream.Error)
-                    .of(&"error", Style(color: Color.Red, is_bold: true))
-                let text = String.from(heap, "${label}: ${error}\nfor more: ${command} --help\n")
+                let text = String.from(
+                    heap,
+                    "${error_label()}: ${error}\nfor more: ${command} --help\n",
+                )
                 Out.write_error(text.as_str().as_bytes()) catch _ { return 1 }
                 2
             },

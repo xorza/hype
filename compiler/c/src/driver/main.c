@@ -57,10 +57,9 @@ static int compile(Arena *arena, HostArguments args) {
     Buffer out = {.arena = arena};
     const CommandRead result = command_parse(args.count, args.values, &command, &out);
     if (result == PRINT_ANSWER) {
-        return host_write(host_stream(STANDARD_OUTPUT),
-                          (Text){.data = out.data, .length = out.length})
-                   ? EXIT_SUCCESS
-                   : EXIT_FAILURE;
+        Buffer told = {.arena = arena};
+        const bool ok = print(&told, (Text){.data = out.data, .length = out.length});
+        return flush(&told) && ok ? EXIT_SUCCESS : EXIT_FAILURE;
     }
     if (result != START_COMMAND) {
         return flush(&out) && result == BAD_USAGE ? EXIT_USAGE : EXIT_FAILURE;
