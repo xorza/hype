@@ -5,8 +5,8 @@ use actions.rewrite.Rewrite
 use actions.stand_in.{Placed, StandIn, read_at}
 use names.named_whole
 use sema.code.called.Meant
-use sema.code.open_numbers.open_numbers
 use sema.code.put.{Put, put}
+use sema.code.unstated.open_numbers
 use source.span.Span
 
 /// Puts the value of the `let` whose name is selected, there or where it is read.

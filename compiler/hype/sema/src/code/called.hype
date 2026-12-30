@@ -1,8 +1,8 @@
 //! What a call does, where the body of its function may stand for it.
 
 use code.Code
-use code.open_numbers.{OpenNumber, open_numbers}
 use code.reads.{Read, Uses, is_taken_for_another}
+use code.unstated.{OpenNumber, open_numbers}
 use hir.{BindingId, ExprId}
 use program.Program
 use program.def.{DefId, DefKind}

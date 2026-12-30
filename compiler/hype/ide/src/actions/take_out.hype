@@ -6,7 +6,7 @@ use actions.selected.Selected
 use actions.type_text.type_text
 use edit.Piece
 use sema.code.Named
-use sema.code.open_numbers.open_numbers
+use sema.code.unstated.open_numbers
 use source.location.Location
 use source.span.Span
 use syntax.node.NodeId
