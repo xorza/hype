@@ -56,3 +56,4 @@ Later:
 memory limited gates
 all effects - immutable by & with interior mutability by design
 ooms - results with errors
+force Ok() and Some() return form or return at the end
