@@ -442,6 +442,11 @@ pub unsafe fn remove(path: &Str) -> Result<(), IoError> {
     }
 }
 
+/// Whether a path has a separator at its end, so that it is a folder's.
+fn ends_as_folder(path: &Str) -> bool {
+    path.ends_with('/') || target.os == Os.Windows && path.ends_with('\\')
+}
+
 /// What came of a move that puts nothing in the place of anything.
 @derive(Copy, Eq)
 local enum Tried {
@@ -457,6 +462,10 @@ pub unsafe fn rename(from: &Str, to: &Str) -> Result<(), IoError> {
     check_path(from)?
     check_path(to)?
     unsafe {
+        // Linux refuses a file there, macOS finds nothing, and Windows takes the separator away.
+        if ends_as_folder(to) && !itself(from)?.is_folder() {
+            fail if info(to) is Ok(_) { IoError.AlreadyExists } else { IoError.NotAFolder }
+        }
         let tried = comptime match target.os {
             .Linux => linux.rename_new(from, to)?,
             .Macos => macos.rename_new(from, to)?,

@@ -111,6 +111,12 @@ test "a file and a folder are moved and taken away" fn{Fs}(heap: Heap) -> Result
     let none = Err(IoError.NotFound)
     assert(Fs.rename("build/fs-test/a/one", "build/fs-test/b/two") == none)
     assert(Fs.rename("build/fs-test/a", "build/fs-test/none/a") == none)
+    // A path that ends in a separator is a folder's.
+    assert(Fs.rename("build/fs-test/b/one", "build/fs-test/new/") == Err(IoError.NotAFolder))
+    assert(Fs.rename("build/fs-test/b/one", "build/fs-test/a/") == there)
+    assert(Fs.rename("build/fs-test/b/none", "build/fs-test/new/") == none)
+    Fs.rename("build/fs-test/a", "build/fs-test/new/")?
+    Fs.rename("build/fs-test/new", "build/fs-test/a")?
     Fs.rename("build/fs-test/a", "build/fs-test/c")?
     assert(Fs.info("build/fs-test/a") == Err(IoError.NotFound))
     assert(read_whole(heap, "build/fs-test/c/two")?.as_str() == "2")

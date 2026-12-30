@@ -161,7 +161,7 @@ export effect Fs {
     /// Gives a file or a folder another path of the same disk. A file takes the place of one that is
     /// there, at once: whoever opens the path meanwhile has the one or the other. A folder is
     /// `AlreadyExists` where there is anything, and so is a file where there is a folder. A link is a file, whatever it
-    /// leads to.
+    /// leads to. A path with a separator at its end is a folder's, so a file that is to go there is `NotAFolder`.
     export fn rename(self: &Self, from: &Str, to: &Str) -> Result<(), IoError>
 
     /// The one path of what is at `path`, from the root, with no link in it.
