@@ -220,8 +220,11 @@ local fn function_of_effect(
 /// Whether `symbol` is a function of the type `ty` itself, `owner`, for the module being checked:
 /// one private to another module stands behind a trait's.
 local fn has_own_method(checker: &mut Checker, owner: Owner, ty: TyId, symbol: Symbol) -> bool {
-    let own = checker.names.program.members.method(&checker.names.program.defs, owner, symbol) else
-        { return false }
+    let own = checker.names.program.members.method(
+        &checker.names.program.defs,
+        owner,
+        symbol,
+    ) else { return false }
     may_call(checker, own) || trait_candidates(checker, ty, symbol).is_empty()
 }
 

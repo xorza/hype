@@ -448,8 +448,11 @@ local fn method_named(
 ) -> Result<DefId, Reported> {
     let symbol = checker.names.symbol(name)
     let at = checker.names.at_token(name)
-    let def = checker.names.program.members.method(&checker.names.program.defs, owner, symbol) else
-        { fail checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:))) }
+    let def = checker.names.program.members.method(
+        &checker.names.program.defs,
+        owner,
+        symbol,
+    ) else { fail checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:))) }
     if !may_call(checker, def) {
         fail checker.names.unseen(def, at)
     }
@@ -620,8 +623,11 @@ fn method_of(
     if has_bound_method(checker, ty, symbol) || !has_own_method(checker, owner, ty, symbol) {
         return trait_method(checker, ty, method, node)
     }
-    let own = checker.names.program.members.method(&checker.names.program.defs, owner, symbol) else
-        { panic("it has one of its own") }
+    let own = checker.names.program.members.method(
+        &checker.names.program.defs,
+        owner,
+        symbol,
+    ) else { panic("it has one of its own") }
     if may_call(checker, own) {
         if trait_candidates(checker, ty, symbol).first() is Some(given) {
             let given_by = given.def

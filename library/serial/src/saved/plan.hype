@@ -181,8 +181,11 @@ impl Planner {
         }
         for place in 0..count {
             let member = self.now.members[now + place]
-            let found = self.found(was, len, member.name) else self.found(was, len, member.was) else
-                { continue }
+            let found = self.found(was, len, member.name) else self.found(
+                was,
+                len,
+                member.was,
+            ) else { continue }
             let pair = Pair(was: self.was.members[was + found].of.at, now: member.of.at)
             let step = self.step_of(pair, Some(at), Found.Member(now + place))
             self.moves[start + found].to = Some(Target(place:, step:))

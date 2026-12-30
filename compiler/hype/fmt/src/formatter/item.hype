@@ -166,23 +166,32 @@ local fn item(f: &mut Formatter, id: NodeId) {
             type_head(f, docs, attributes, when, visibility, TokenKind.KwEffect, NO_NODES)
             item_body(f, items)
         },
-        .Impl(docs:, attributes:, when:, generics:, implemented:, ty:, used_effects:, items:, ..) =>
-            {
-                write_docs(f, docs)
-                write_attributes(f, attributes, when)
-                f.eat_word(TokenKind.KwUnsafe)
-                f.take(TokenKind.KwImpl)
-                write_generics(f, generics)
-                effects(f, used_effects)
+        .Impl(
+            docs:,
+            attributes:,
+            when:,
+            generics:,
+            implemented:,
+            ty:,
+            used_effects:,
+            items:,
+            ..,
+        ) => {
+            write_docs(f, docs)
+            write_attributes(f, attributes, when)
+            f.eat_word(TokenKind.KwUnsafe)
+            f.take(TokenKind.KwImpl)
+            write_generics(f, generics)
+            effects(f, used_effects)
+            f.space()
+            if implemented is Some(implemented) {
+                value(f, implemented)
                 f.space()
-                if implemented is Some(implemented) {
-                    value(f, implemented)
-                    f.space()
-                    f.word(TokenKind.KwFor)
-                }
-                value(f, ty)
-                item_body(f, items)
-            },
+                f.word(TokenKind.KwFor)
+            }
+            value(f, ty)
+            item_body(f, items)
+        },
         .AssocType(docs:, attributes:, bounds:, ty:, ..) => {
             write_docs(f, docs)
             write_attributes(f, attributes, None)
@@ -467,14 +476,15 @@ local fn assigned(f: &mut Formatter, sign: TokenKind, value: NodeId) -> Option<M
 }
 
 /// The value after an `=` or another operator of the kind. It starts a line of its own where it would not even start on this
-/// one.
+/// one, but for a block, whose `{` alone gains nothing there.
 local fn assigned_value(f: &mut Formatter, kind: GroupKind, value: NodeId) -> Option<Mark> {
-    if f.is_in_subst {
+    let is_commented = f.is_commented()
+    let is_block = f.node(value) is .Block(_) && !is_commented
+    if f.is_in_subst || is_block {
         f.space()
         return expression(f, value, Place.Value)
     }
     let mark = f.layout.open(kind)
-    let is_commented = f.is_commented()
     f.indent()
     f.line(true)
     let tail = expression(f, value, Place.Value)

@@ -150,8 +150,12 @@ unsafe fn stream_of(watched: *mut Watched, root: &Str) -> usize {
             panic("no memory is left to watch a folder")
         }
         let values = [path.address()]
-        let paths = CFArrayCreate(None, values.as_slice().as_ptr(), 1, &kCFTypeArrayCallBacks) else
-            { panic("no memory is left to watch a folder") }
+        let paths = CFArrayCreate(
+            None,
+            values.as_slice().as_ptr(),
+            1,
+            &kCFTypeArrayCallBacks,
+        ) else { panic("no memory is left to watch a folder") }
         // An `FSEventStreamContext`: its version, what the function is given, and three that hold it, which nothing has to.
         let context = [0, watched.address(), 0, 0, 0]
         let stream = FSEventStreamCreate(

@@ -764,14 +764,14 @@ local fn unify(checker: &mut Checker, found: TyId, expected: TyId, mode: Unify) 
                         settled_given_params(checker, expected.params, expected.given_params)
             if are_given_alike { unified } else { Unified.Other }
         },
-        .ExternFn(params: found, ret: found_ret), .ExternFn(params: expected, ret: expected_ret) =>
-            {
-                let params = unify_lists(checker, found, expected, mode)
-                if params == Unified.Other {
-                    return params
-                }
-                params.and(unify(checker, found_ret, expected_ret, mode))
-            },
+        .ExternFn(params: found, ret: found_ret),
+        .ExternFn(params: expected, ret: expected_ret) => {
+            let params = unify_lists(checker, found, expected, mode)
+            if params == Unified.Other {
+                return params
+            }
+            params.and(unify(checker, found_ret, expected_ret, mode))
+        },
         .ArrayTy(elem: found, len: found_len), .ArrayTy(elem: expected, len: expected_len) => {
             let unified = unify(checker, found, expected, mode)
             if unified == Unified.Other || !is_same_value(checker, found_len, expected_len, mode) {

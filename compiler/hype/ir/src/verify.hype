@@ -278,13 +278,14 @@ impl Checked {
                 self.reads(block, table, Class.V128)?
                 return self.reads(block, places, inst.class)
             },
-            .LaneBits(mask: value, ..) | .Widened(value:, ..) | .Narrowed(low: value, high: None) =>
-                {
-                    if !self.function.insts[value].class.is_vector() {
-                        fail Fault.WrongClass(block:, value:)
-                    }
-                    return Ok(())
-                },
+            .LaneBits(mask: value, ..) |
+            .Widened(value:, ..) |
+            .Narrowed(low: value, high: None) => {
+                if !self.function.insts[value].class.is_vector() {
+                    fail Fault.WrongClass(block:, value:)
+                }
+                return Ok(())
+            },
             // A call is no value, and gives what comes after it. What a function takes is the
             // program's to say.
             .Given(..) => return Ok(()),

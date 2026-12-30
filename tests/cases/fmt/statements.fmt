@@ -244,3 +244,17 @@ fn arms() {
         },
     }
 }
+fn wide() {
+    match kind {
+        // A block stays with its `=>`, so what is before that breaks.
+        .FirstOfThem(a_long_name_of_what_it_holds:),
+        .SecondOfThem(another_long_name_of_what_is_) => {
+            f()
+            g()
+        },
+        .FirstOfThem(a_long_name_of_what_it_holds:), .SecondOfThem(another_long_name_of_what_i) => {
+            f()
+            g()
+        },
+    }
+}
