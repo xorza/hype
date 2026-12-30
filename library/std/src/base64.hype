@@ -116,7 +116,11 @@ fn read_letters(heap: Heap, all: &[u8], alphabet: Alphabet) -> Option<Vec<u8>> {
     }]
     let value = |at: usize| values[usize.from(letters[at])]
     let whole = letters.len() / 4
-    mut bytes = Vec.filled(heap, whole * 3, 0_u8)
+    let left = letters.len() % 4
+    if left == 1 {
+        return None
+    }
+    mut bytes = Vec.filled(heap, letters.len() * 3 / 4, 0_u8)
     let into = bytes.as_mut_slice()
     for nth in 0..whole {
         let (a:, b:, c:, d:) = (
@@ -132,25 +136,18 @@ fn read_letters(heap: Heap, all: &[u8], alphabet: Alphabet) -> Option<Vec<u8>> {
         into[nth * 3 + 1] = (b & 0xf) << 4 | c >> 2
         into[nth * 3 + 2] = (c & 3) << 6 | d
     }
-    let last = whole * 4
-    match letters.len() - last {
-        0 => { },
-        2 => {
-            let (a:, b:) = (a: value(last), b: value(last + 1))
-            if (a | b) & NONE != 0 || b & 0xf != 0 {
-                return None
-            }
-            bytes.push(a << 2 | b >> 4)
-        },
-        3 => {
-            let (a:, b:, c:) = (a: value(last), b: value(last + 1), c: value(last + 2))
-            if (a | b | c) & NONE != 0 || c & 3 != 0 {
-                return None
-            }
-            bytes.push(a << 2 | b >> 4)
-            bytes.push((b & 0xf) << 4 | c >> 2)
-        },
-        _ => return None,
+    if left > 0 {
+        let last = whole * 4
+        let c = if left == 3 { value(last + 2) } else { 0 }
+        let (a:, b:) = (a: value(last), b: value(last + 1))
+        // The bits that no byte has are those of the last letter.
+        if (a | b | c) & NONE != 0 || (if left == 3 { c & 3 } else { b & 0xf }) != 0 {
+            return None
+        }
+        into[whole * 3] = a << 2 | b >> 4
+        if left == 3 {
+            into[whole * 3 + 1] = (b & 0xf) << 4 | c >> 2
+        }
     }
     Some(bytes.move())
 }

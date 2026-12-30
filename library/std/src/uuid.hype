@@ -10,6 +10,7 @@ use core.number.Parse
 use hex
 use random.Random
 use text_error.TextError
+use time.Time
 
 /// 16 bytes, which are shown as `01a2b15c-da29-75bd-8361-49f9721f8458`. Its order is that of its bytes, so of two by `by_time` that of when they
 /// were made. It is no secret, however it was made: a token is made by `Random.fill`.
@@ -25,18 +26,17 @@ comptime HYPHENS = [
 ]
 comptime TEXT_LEN = 36_usize
 
-/// The most milliseconds that 48 bits hold, in the year 10889.
-comptime MS_MAX = 0xffff_ffff_ffff_i64
+/// The last moment whose milliseconds 48 bits hold, 0xffff_ffff_ffff, in the year 10889.
+comptime LAST: Time = Time.from_unix(281_474_976_710, 655_999_999)
 
 impl Uuid {
     /// One for the key of a row: it tells when it was made, so those that are made one after another stand together. Two that one
     /// thread makes are in order as far as the clock of the world tells them apart, by 0.25 µs at best. It is of the version 7.
     export fn by_time{Clock, Random}() -> Uuid {
-        let time = Clock.time()
-        let ns = i64.from(time.ns())
         // What no time in 48 bits is, is the nearest that there is.
-        let s = min(max(time.unix_s(), 0), MS_MAX / 1000)
-        let ms = u64.from(s * 1000 + ns / 1_000_000)
+        let time = min(max(Clock.time(), Time.from_unix(0, 0)), LAST)
+        let ns = i64.from(time.ns())
+        let ms = u64.from(time.unix_s() * 1000 + ns / 1_000_000)
         // The part of the millisecond, in 4096ths.
         let part = u32.from(ns % 1_000_000 * 4096 / 1_000_000)
         mut bytes = by_chance_alone()

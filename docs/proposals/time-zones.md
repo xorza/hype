@@ -68,7 +68,7 @@ export enum ZoneError { NotFound, NoTable, Damaged, BadSetting, Io(why: IoError)
 
 | Module of `std` | Holds |
 |---|---|
-| `date`, `date_time` | `Date` with its `DateError`, which the three texts share, and `DateTime` |
+| `date`, `date_time` | `Date` and `DateTime`. The three texts give a `TextError`, so a wrong one tells of its place, and `DateError` goes |
 | `zone`, with `zone/tzif` and `zone/rule` | `Zone`, `ZoneError`, and what reads a file and a rule: bytes in, no system |
 | `zoned` | `Zoned` and `Meanings` |
 | `zones`, with `zones/system` and `zones/table` | the effect, what asks the system, and `TableZones`, which finds a zone in `assets/zones.bin` |

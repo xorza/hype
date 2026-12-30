@@ -48,9 +48,13 @@ test "one by the time holds it before what is left to chance" fn(heap: Heap) {
         (s: 1_645_557_742, ns: 245, text: "017f22e2-79b0-7001-bfff-ffffffffffff"),
         (s: 1_645_557_742, ns: 999_999_999, text: "017f22e2-7d97-7fff-bfff-ffffffffffff"),
         (s: 0, ns: 0, text: "00000000-0000-7000-bfff-ffffffffffff"),
-        // Before 1970, and after the last one: 281474976710 s are 0xfffffffffd70 ms.
-        (s: -5, ns: 0, text: "00000000-0000-7000-bfff-ffffffffffff"),
-        (s: 281_474_976_711, ns: 0, text: "ffffffff-fd70-7000-bfff-ffffffffffff"),
+        // Before 1970, whatever the part of the second.
+        (s: -5, ns: 999_999_999, text: "00000000-0000-7000-bfff-ffffffffffff"),
+        // The last one, 0xffffffffffff ms and nearly one more, and what is after it.
+        (s: 281_474_976_710, ns: 654_999_999, text: "ffffffff-fffe-7fff-bfff-ffffffffffff"),
+        (s: 281_474_976_710, ns: 655_999_999, text: "ffffffff-ffff-7fff-bfff-ffffffffffff"),
+        (s: 281_474_976_710, ns: 656_000_000, text: "ffffffff-ffff-7fff-bfff-ffffffffffff"),
+        (s: 281_474_976_711, ns: 0, text: "ffffffff-ffff-7fff-bfff-ffffffffffff"),
     ]
     for (s:, ns:, text:) in &cases {
         assert(made_at(heap, *s, *ns).as_str() == *text)
