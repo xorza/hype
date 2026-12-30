@@ -7,7 +7,7 @@ use core.vec.Vec
 use crc32.Crc32
 use deflate.{Format, Unpacker}
 use deflate.test_data.{RAW, WHOLE}
-use packed.{adler_of, fed, taken}
+use packed.{adler_of, broken, fed, hold, taken}
 use std.hex
 use unpack_error.UnpackError
 
@@ -44,6 +44,25 @@ test "what is cut anywhere is cut short" fn(heap: Heap) {
             assert(Format.Zlib.unpack(heap, &bytes.as_slice()[..len], packed.len) is Err(.CutShort))
         }
     }
+}
+
+@cases(500)
+test "whatever comes in whatever pieces, it is as the whole and an error stays" fn(
+    heap: Heap,
+    pick: u8,
+    edits: Vec<u32>,
+    sizes: Vec<u16>,
+) {
+    let bytes = broken(heap, WHOLE, pick, edits.as_slice())
+    mut unpacker = Unpacker.new(heap, Format.Zlib)
+    hold(
+        heap,
+        bytes.as_slice(),
+        sizes.as_slice(),
+        true,
+        |bytes, bytes_max| Format.Zlib.unpack(heap, bytes, bytes_max),
+        |part, given| Ok(taken(unpacker.step(part)?, given)),
+    )
 }
 
 test "no bit that is another one gives another text" fn(heap: Heap) {
@@ -172,14 +191,15 @@ test "a copy reaches into nothing that is not of its own file" fn(heap: Heap) {
 }
 
 test "the head of zlib is checked" fn(heap: Heap) {
-    // Each a multiple of 31: a window of 64 KiB, another method, and a dictionary that both sides have.
-    for head in &[
-        (a: 0x88_u8, b: 0x1c_u8),
-        (a: 0x79, b: 0x18),
-        (a: 0x78, b: 0x20),
-        (a: 0x78, b: 0x9d),
+    // Each but the last a multiple of 31: a window of 64 KiB, another method, and a dictionary that both sides have.
+    let bad = UnpackError.Malformed(2)
+    for (a:, b:, error:) in &[
+        (a: 0x88_u8, b: 0x1c_u8, error: bad),
+        (a: 0x79, b: 0x18, error: bad),
+        (a: 0x78, b: 0x20, error: UnpackError.Unsupported),
+        (a: 0x78, b: 0x9d, error: bad),
     ] {
-        let bytes = [head.a, head.b, 3, 0, 0, 0, 0, 1]
-        assert(Format.Zlib.unpack(heap, &bytes, 0) is Err(.Malformed(2)))
+        let bytes = [*a, *b, 3, 0, 0, 0, 0, 1]
+        assert(Format.Zlib.unpack(heap, &bytes, 0) is Err(why) && why == *error)
     }
 }

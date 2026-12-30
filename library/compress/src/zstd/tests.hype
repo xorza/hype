@@ -4,7 +4,7 @@
 use core.alloc.Heap
 use core.panic.{assert, panic}
 use core.vec.Vec
-use packed.{adler_of, fed, taken}
+use packed.{adler_of, broken, fed, hold, taken}
 use std.hex
 use unpack_error.UnpackError
 use zstd.{Unpacker, unpack}
@@ -49,6 +49,25 @@ test "what is cut anywhere is cut short" fn(heap: Heap) {
             assert(unpack(heap, &bytes.as_slice()[..len], packed.len) is Err(.CutShort))
         }
     }
+}
+
+@cases(500)
+test "whatever comes in whatever pieces, it is as the whole and an error stays" fn(
+    heap: Heap,
+    pick: u8,
+    edits: Vec<u32>,
+    sizes: Vec<u16>,
+) {
+    let bytes = broken(heap, WHOLE, pick, edits.as_slice())
+    mut unpacker = Unpacker.new(heap, !0_usize)
+    hold(
+        heap,
+        bytes.as_slice(),
+        sizes.as_slice(),
+        false,
+        |bytes, bytes_max| unpack(heap, bytes, bytes_max),
+        |part, given| Ok(taken(unpacker.step(part)?, given)),
+    )
 }
 
 test "no bit that is another one gives another text" fn(heap: Heap) {
@@ -170,4 +189,33 @@ test "the sum is that of XXH64, however the bytes come" {
             assert(hash.get() == *sum)
         }
     }
+}
+
+test "a window as large as there is any is no panic" fn(heap: Heap) {
+    // A frame that says that it gives 2^64 - 1 bytes, all of which would have to be kept.
+    mut frame: Vec<u8> = Vec.from_slice(heap, &[0x28, 0xb5, 0x2f, 0xfd, 0xe0])
+    for _ in 0..8_u32 {
+        frame.push(0xff)
+    }
+    // A block of 5 bytes, and one of 100,000 times the same.
+    frame.push_all(&[0x28, 0, 0, 104, 101, 108, 108, 111])
+    let head = 100_000_u32 << 3 | 1 << 1
+    frame.push_all(
+        &[u8.wrapping_from(head), u8.wrapping_from(head >> 8), u8.wrapping_from(head >> 16), 7],
+    )
+    mut unpacker = Unpacker.new(heap, !0_usize)
+    mut read = 0_usize
+    mut count = 0_usize
+    loop {
+        let step = unpacker.step(&frame.as_slice()[read..]) catch why { panic("${why}") }
+        read += step.read
+        count += step.bytes.len()
+        if step.bytes.is_empty() {
+            assert(!step.is_done)
+            break
+        }
+    }
+    assert(read == frame.len())
+    assert(count == 100_005)
+    assert(unpack(heap, frame.as_slice(), 1_000) is Err(.TooLarge))
 }

@@ -17,18 +17,16 @@ folder by an archive, and no request smuggled past `http`. What is wrong stands 
 **The worst is that input from outside can end a program**, as a folder named `über` in an archive does. Behind the rest are eight causes, each with a structure that removes it.
 
 What changes, in short: a reader that failed stays failed, and a shared test feeds every reader broken input. Errors keep what the system said. `core` gets the
-few functions that every format writes by hand. What stands twice gets one owner, above all the state of a window, the drivers of `compress` and the
+few functions that every format writes by hand. What stands twice gets one owner, above all the state of a window and the
 swapchains of `gpu`.
 
 ## 1.1 Input from outside reaches a panic
 
-A panic is right for a mistake of the program. Here the other end chooses it. Five were reproduced:
+A panic is right for a mistake of the program. Here the other end chooses it. Three were reproduced:
 
 | Input | What ends the program |
 |---|---|
 | an archive with a folder `über` | a text cut inside a character |
-| any broken Deflate, where the program calls `step` once more | an index past an array |
-| 13 bytes of zstd, under a window limit of the largest `usize` | a sum that overflows |
 | the JSON `1e999`, asked for as an `f64` | a `catch` that says it cannot be |
 | a watched file that a folder replaces | nothing: the watch never returns, and takes 55 MB more each second |
 
@@ -42,9 +40,9 @@ bytes ── step ──> Err ── the test ends        bytes ── step ─�
 ```
 
 - **A reader that gives pieces keeps its error.** Its state is `Reading`, `AtEnd` or `Failed(why)`, and a call after an error gives the same one. `Unpacker` of
-  `compress` and `TarReader` have it from then on, and `http` loses the flag `has_failed` by which it did so itself.
+  `compress` has it, and `TarReader` has it from then on.
 - **Each package that reads a format has a test `whatever comes`.** It turns bytes and lengths, cuts the input into pieces, goes on for some calls after an error,
-  and gives what was read to each writer. Such a test finds both rows of `compress`, and the zip on which both writers panic (batch 4).
+  and gives what was read to each writer. Such a test finds the zip on which both writers panic (batch 4). `compress` has one.
 
 ## 1.2 A limit counts something other than the cost
 
@@ -111,7 +109,6 @@ This is the cause of the most bugs. In each row the copies were alike once.
 | Written twice | What has parted | One owner |
 |---|---|---|
 | what a program is still to be told of its windows, once for each system | Linux tells no release of a button as the pointer leaves, and tells one of a key that was never pressed; macOS forgets the keys of the wrong window; in all three the first window can starve the others | [`Inbox`](#window-inbox) |
-| the driver of an unpacker, in `compress` and in its `deflate` | one believes a stated size up to 32 times the input, the other up to 1,032 | `Unpacking<S>` |
 | a swapchain's frames, by Vulkan and by Metal | with two windows, the commands of one pass the check of the other | `Swapchain` |
 | the shape of a type in `serial`, by `Encode` and by `Decode` | nothing yet; a type of a program's own that parts cannot read its files back | `Shaped` |
 | `LineLog` and `FileLog` | the lines of a file may stand out of the order of their times | `Lines` |
@@ -285,10 +282,10 @@ Session                                 Watch
    ├─ owns Inbox                           └─ owns known: path → Known { seen, state }
    │  └─ owns News, one a window                 state: Plain | Listed(place) | Unread(why)
    └─ owns Frames: the system's objects
-      └─ handle WindowId → Inbox.news   Unpacker of any format
-                                        └─ owns Unpacking<S>
-Device                                     ├─ owns room, Place, State
-├─ owns the count of frames                └─ owns S: the stages of Deflate, zstd or xz
+      └─ handle WindowId → Inbox.news
+
+Device
+├─ owns the count of frames
 └─ lent to Swapchain
    └─ owns Box<dyn Presenter>
 ```
@@ -303,9 +300,6 @@ Fs.list, Fs.remove_all, Watch.next
 Session.run
 └─ a system's loop: translates what comes into Inbox              [I/O]
    └─ Inbox.next() -> Option<Event> ──> the program
-
-Unpacker.step(input) -> Result<Step, UnpackError>
-└─ Unpacking.step: Failed(why) gives why, else S.run(input, read, room, place)
 
 Commands ── finish() ──> CommandsHandle ──> Device.submit(commands, Option<FrameSync>) -> Result<u64, GpuError>
                                             └─ Driver.submit                              [I/O: the GPU]
@@ -377,11 +371,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 ## Batch 3: `compress`
 
-- [ ] Design the one driver: Deflate becomes stages of `Unpacking<S>`, with its state (1.1), one rule for how far a stated size is believed, and a room that grows by need.
-- [ ] Add a bench of `Unpacker` in pieces of 64 KiB first. The benches of Deflate hold their time, or the driver stays two and only the state is shared.
-- [ ] **run** `deflate/inflate.hype:214`, `zstd/frames.hype:151`: a call after an error panics, or takes back the refusal of a wrong checksum. By `Failed(why)`. `http` loses `has_failed`.
-- [ ] **run** `unpacking.hype:131`: `28b52ffde0` and eight `ff` panic under the largest window limit. Let the sum stop at the largest number.
-- [ ] **read** `deflate/stream.hype:119`: a zlib stream with a dictionary is `Malformed`. `Unsupported`.
 - [ ] `deflate/matches.hype:50`: each call of `pack` clears 384 KiB, so a zip of 10,000 small files writes 3.9 GB of zeros. Size the tables by the input, as zstd's; the same for `zstd/steps.hype:25`. `Matches` and `DeepFinder` share their chains.
 - [ ] `LENS_ORDER` and `HISTORY` stand twice; `bit_writer.hype:76` `bits_of_byte` has no caller.
 - [ ] `tests/compare.py`: what this package packs is read by `zlib` and `libzstd`, in CI. Only its own reader does so today.

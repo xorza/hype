@@ -11,7 +11,7 @@ use unpack_error.UnpackError
 /// What reads what was packed, one thing after another.
 pub trait Stages {
     /// Unpacks `input` from `read` on to `room`, as `place` says, and moves both. What may be copied begins anew where it sets the place's
-    /// begin and window. Once it was at the end, more input is of what follows.
+    /// begin and window. Once it was at the end, more input is of what follows, or is not read where nothing may.
     fn run(
         self: &mut Self,
         input: &[u8],
@@ -45,8 +45,25 @@ pub struct Unpacking<S> {
     place: Place,
     /// How many bytes were read before this call.
     read: u64,
-    is_at_end: bool,
+    state: State,
 }
+
+@derive(Copy)
+enum State {
+    Reading,
+    /// What was packed may end here.
+    AtEnd,
+    /// It is not to be read, for good: what the stages hold after an error says nothing.
+    Failed(why: UnpackError),
+}
+
+/// How many bytes behind the window there is room for at the least, as each time that it is full costs.
+comptime FRESH_MIN = 98_304_usize
+
+/// How many times what was read of it a stated size is believed.
+comptime LIKELY_GROWTH_MAX = 32_usize
+
+comptime LARGEST: usize = !0_usize
 
 impl<S: Stages> Unpacking<S> {
     pub fn new(heap: Heap, stages: S) -> Unpacking<S> {
@@ -55,29 +72,42 @@ impl<S: Stages> Unpacking<S> {
             room: Vec.new(heap),
             place: Place(at: 0, begin: 0, past: 0, given: 0, window: 0),
             read: 0,
-            is_at_end: false,
+            state: State.Reading,
         )
     }
 
     fn run(self: &mut Self, input: &[u8], read: &mut usize) -> Result<Stop, UnpackError> {
+        if self.state is .Failed(why) {
+            fail why
+        }
         let from = *read
         let stop = self.stages.run(input, read, self.room.as_mut_slice(), &mut self.place)
         self.read += u64.from(*read - from)
         match stop.move() {
             Ok(stop) => {
-                self.is_at_end = stop is .End
+                self.state = if stop is .End { State.AtEnd } else { State.Reading }
                 Ok(stop)
             },
-            Err(.Malformed(_)) => fail UnpackError.Malformed(self.read),
-            Err(why) => fail why,
+            Err(why) => {
+                let why = if why is .Malformed(_) { UnpackError.Malformed(self.read) } else { why }
+                self.state = State.Failed(why)
+                fail why
+            },
         }
     }
 
-    /// All that `bytes` give, up to `bytes_max`.
-    pub fn whole(self: Self, bytes: &[u8], bytes_max: usize) -> Result<Vec<u8>, UnpackError> {
+    /// All that `bytes` give, up to `bytes_max`, and about `len_guessed`.
+    pub fn whole(
+        self: Self,
+        bytes: &[u8],
+        len_guessed: usize,
+        bytes_max: usize,
+    ) -> Result<Vec<u8>, UnpackError> {
         mut it = self.move()
         mut read = 0_usize
+        mut guessed = min(len_guessed, bytes_max)
         loop {
+            let from = read
             let stop = it.run(bytes, &mut read)?
             if it.place.at > bytes_max {
                 fail UnpackError.TooLarge
@@ -85,20 +115,28 @@ impl<S: Stages> Unpacking<S> {
             match stop {
                 .MoreInput => fail UnpackError.CutShort,
                 .MoreRoom => {
-                    // What is said that it gives is believed as far as it can well be true.
                     let left = it.stages.len_stated().map(|len| len - min(len, it.place.given)) else
                         0
                     if left > u64.from(bytes_max - it.place.at) {
                         fail UnpackError.TooLarge
                     }
-                    let likely = min(usize.from(left), (bytes.len() - read) * 32)
+                    let likely = min(
+                        max(usize.from(left), guessed),
+                        (bytes.len() - read) * LIKELY_GROWTH_MAX,
+                    )
+                    guessed = 0
                     let room_min = it.stages.room_min()
                     let least = it.place.at + max(likely, room_min) + room_min
                     it.room.resize(max(least, min(it.room.len() * 2, bytes_max)), 0)
                 },
-                .End => if read == bytes.len() {
-                    it.room.truncate(it.place.at)
-                    return it.room.move()
+                .End => {
+                    if read == bytes.len() {
+                        it.room.truncate(it.place.at)
+                        return it.room.move()
+                    }
+                    if read == from {
+                        fail UnpackError.Malformed(it.read)
+                    }
                 },
             }
         }
@@ -106,7 +144,7 @@ impl<S: Stages> Unpacking<S> {
 
     /// What `Unpacker.step` says.
     pub fn step(self: &mut Self, input: &[u8]) -> Result<Step, UnpackError> {
-        if self.is_at_end && !input.is_empty() {
+        if self.state is .AtEnd && !input.is_empty() {
             self.place.at = 0
         }
         mut read = 0_usize
@@ -120,22 +158,30 @@ impl<S: Stages> Unpacking<S> {
             return Step(
                 read:,
                 bytes: &self.room.as_slice()[from..self.place.at],
-                is_done: self.is_at_end,
+                is_done: self.state is .AtEnd,
             )
         }
     }
 
-    /// Has room for more: until the window and it twice fit there is more of it, and from then on the front of it again.
+    /// Has room for more: until the window and `fresh` fit there is more of it, and from then on the front of it again.
     fn make_room(self: &mut Self) {
         let room_min = self.stages.room_min()
-        let whole = self.place.window + 2 * room_min
+        let window = self.place.window
+        let fresh = max(2 * room_min, FRESH_MIN)
+        let whole = window + min(fresh, LARGEST - window)
         if self.room.len() < whole {
             let least = self.place.at + room_min
             self.room.resize(min(max(least, self.room.len() * 2), max(whole, least)), 0)
-            return
+        } else if window <= fresh / 2 {
+            // It is moved for less than what copies across the front of the room take.
+            let gone = self.place.at - min(window, self.place.at)
+            self.room.as_mut_slice().copy_within(gone..self.place.at, 0)
+            self.place.begin -= min(gone, self.place.begin)
+            self.place.at -= gone
+        } else {
+            self.place.past = self.place.at
+            self.place.begin = 0
+            self.place.at = 0
         }
-        self.place.past = self.place.at
-        self.place.begin = 0
-        self.place.at = 0
     }
 }

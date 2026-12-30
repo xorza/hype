@@ -5,23 +5,23 @@ use core.alloc.Heap
 use core.cmp.min
 use core.marker.Copy
 use crc32.Crc32
-use deflate.Format
-use deflate.inflate.{Inflate, Run, Stop}
+use deflate.{Format, HISTORY}
+use deflate.inflate.{Inflate, ROOM_MIN}
+use held.Held
+use place.Place
 use unpack_error.UnpackError
+use unpacking.{MALFORMED, Stages, Stop}
 
 pub struct Stream {
     format: Format,
     stage: Stage,
-    /// Of a part of fixed length, what was read of it.
-    held: Array<u8, 8>,
-    held_len: usize,
+    /// The bytes of a part of fixed length.
+    held: Held,
     inflate: Inflate,
     crc: Crc32,
     adler: Adler32,
     /// How many bytes came, up to 4 GiB and then from 0 on again, as gzip has it.
     len: u32,
-    /// How many bytes were read by the calls before.
-    read_before: u64,
 }
 
 @derive(Copy)
@@ -35,12 +35,16 @@ enum Stage {
     GzipExtra(flags: u8, left: usize),
     GzipName(flags: u8),
     GzipSum(flags: u8),
+    BodyStart,
     Body,
     Adler,
     Crc,
     Len,
     End,
 }
+
+/// The first two bytes of gzip, and that it was packed by Deflate.
+comptime MAGIC = 0x08_8b1f_u64
 
 /// The flags of gzip. The lowest says that it is a text, which changes nothing.
 comptime HAS_SUM = 2_u8
@@ -51,7 +55,7 @@ comptime UNKNOWN = 0xe0_u8
 
 fn first(format: Format) -> Stage {
     match format {
-        Format.Raw => Stage.Body,
+        Format.Raw => Stage.BodyStart,
         Format.Zlib => Stage.ZlibHead,
         Format.Gzip => Stage.GzipHead,
     }
@@ -62,86 +66,68 @@ impl Stream {
         Stream(
             format:,
             stage: first(format),
-            held: Array.filled(0),
-            held_len: 0,
+            held: Held.new(heap),
             inflate: Inflate.new(heap),
             crc: Crc32.new(),
             adler: Adler32.new(),
             len: 0,
-            read_before: 0,
         )
     }
 
-    /// Whether it may end here.
-    pub fn is_at_end(self: &Self) -> bool {
-        self.stage is Stage.End
-    }
-
-    /// Goes to the next gzip file behind one that ended.
-    pub fn restart(self: &mut Self) {
+    /// Begins the next gzip file behind one that ended.
+    fn restart(self: &mut Self) {
         self.stage = first(self.format)
         self.inflate.restart()
         self.crc = Crc32.new()
         self.adler = Adler32.new()
         self.len = 0
     }
+}
 
-    /// As `Inflate.run`, up to the end of what stands around it. It never stops as `Malformed`.
-    pub fn run(
+impl Stages for Stream {
+    fn run(
         self: &mut Self,
         input: &[u8],
-        output: &mut [u8],
-        at: usize,
-        begin: usize,
-    ) -> Result<Run, UnpackError> {
-        mut run = Run(read: 0, at:, stop: Stop.MoreInput)
-        run.stop = self.run_on(input, output, begin, &mut run)?
-        if run.stop is Stop.Malformed {
-            fail UnpackError.Malformed(self.read_before + u64.from(run.read))
-        }
-        self.read_before += u64.from(run.read)
-        run
-    }
-
-    fn run_on(
-        self: &mut Self,
-        input: &[u8],
-        output: &mut [u8],
-        begin: usize,
-        run: &mut Run,
+        read: &mut usize,
+        room: &mut [u8],
+        place: &mut Place,
     ) -> Result<Stop, UnpackError> {
+        if self.stage is .End && self.format == Format.Gzip && *read < input.len() {
+            self.restart()
+        }
         loop {
             match self.stage {
                 Stage.ZlibHead => {
-                    if !self.hold(2, input, &mut run.read) {
+                    if !self.held.hold(input, read, 2) {
                         return Stop.MoreInput
                     }
-                    let head = u32.from(self.held[0]) << 8 | u32.from(self.held[1])
-                    // Deflate with a history of 32 KiB at the most, and none that both sides had before.
-                    if head % 31 != 0 || head >> 8 & 15 != 8 || head >> 12 > 7 || head & 0x20 != 0 {
-                        return Stop.Malformed
+                    let head = u32.from(self.held.byte(0)) << 8 | u32.from(self.held.byte(1))
+                    // Deflate with a history of 32 KiB at the most.
+                    if head % 31 != 0 || head >> 8 & 15 != 8 || head >> 12 > 7 {
+                        fail MALFORMED
                     }
-                    self.stage = Stage.Body
+                    // A dictionary that both sides had before.
+                    if head & 0x20 != 0 {
+                        fail UnpackError.Unsupported
+                    }
+                    self.stage = Stage.BodyStart
                 },
                 Stage.GzipHead => {
-                    if !self.hold(4, input, &mut run.read) {
+                    if !self.held.hold(input, read, 4) {
                         return Stop.MoreInput
                     }
-                    let flags = self.held[3]
-                    if self.held[0] != 0x1f ||
-                            self.held[1] != 0x8b ||
-                            self.held[2] != 8 ||
-                            flags & UNKNOWN != 0 {
-                        return Stop.Malformed
+                    let flags = self.held.byte(3)
+                    if self.held.number_at(0, 3) != MAGIC || flags & UNKNOWN != 0 {
+                        fail MALFORMED
                     }
-                    self.crc.add(&self.held[..4])
+                    self.crc.add(self.held.first(4))
                     self.stage = Stage.GzipTime(flags)
                 },
                 Stage.GzipTime(flags) => {
-                    if !self.hold(6, input, &mut run.read) {
+                    if !self.held.hold(input, read, 6) {
                         return Stop.MoreInput
                     }
-                    self.crc.add(&self.held[..6])
+                    self.crc.add(self.held.first(6))
                     self.stage = Stage.GzipMore(flags)
                 },
                 Stage.GzipMore(flags) => {
@@ -155,20 +141,23 @@ impl Stream {
                         Stage.GzipSum(flags ^ HAS_SUM)
                     } else {
                         self.crc = Crc32.new()
-                        Stage.Body
+                        Stage.BodyStart
                     }
                 },
                 Stage.GzipExtraLen(flags) => {
-                    if !self.hold(2, input, &mut run.read) {
+                    if !self.held.hold(input, read, 2) {
                         return Stop.MoreInput
                     }
-                    self.crc.add(&self.held[..2])
-                    self.stage = Stage.GzipExtra(flags:, left: usize.from(self.held_number(2)))
+                    self.crc.add(self.held.first(2))
+                    self.stage = Stage.GzipExtra(
+                        flags:,
+                        left: usize.from(self.held.number_at(0, 2)),
+                    )
                 },
                 Stage.GzipExtra(flags:, left:) => {
-                    let len = min(left, input.len() - run.read)
-                    self.crc.add(&input[run.read..run.read + len])
-                    run.read += len
+                    let len = min(left, input.len() - *read)
+                    self.crc.add(&input[*read..*read + len])
+                    *read += len
                     if len < left {
                         self.stage = Stage.GzipExtra(flags:, left: left - len)
                         return Stop.MoreInput
@@ -176,31 +165,41 @@ impl Stream {
                     self.stage = Stage.GzipMore(flags)
                 },
                 Stage.GzipName(flags) => {
-                    let rest = &input[run.read..]
+                    let rest = &input[*read..]
                     let end = rest.position(&0) else {
                         self.crc.add(rest)
-                        run.read = input.len()
+                        *read = input.len()
                         return Stop.MoreInput
                     }
                     self.crc.add(&rest[..=end])
-                    run.read += end + 1
+                    *read += end + 1
                     self.stage = Stage.GzipMore(flags)
                 },
                 Stage.GzipSum(flags) => {
-                    if !self.hold(2, input, &mut run.read) {
+                    if !self.held.hold(input, read, 2) {
                         return Stop.MoreInput
                     }
-                    if self.held_number(2) != self.crc.get() & 0xffff {
+                    if self.held.number_at(0, 2) != u64.from(self.crc.get() & 0xffff) {
                         fail UnpackError.WrongChecksum
                     }
                     self.stage = Stage.GzipMore(flags)
                 },
+                Stage.BodyStart => {
+                    *place = Place(
+                        at: place.at,
+                        begin: place.at,
+                        past: 0,
+                        given: 0,
+                        window: HISTORY,
+                    )
+                    self.stage = Stage.Body
+                },
                 Stage.Body => {
-                    let from = run.at
-                    let more = self.inflate.run(&input[run.read..], output, from, begin)
-                    run.read += more.read
-                    run.at = more.at
-                    let bytes = &output[from..run.at]
+                    mut taken = 0_usize
+                    mut at = place.at
+                    let stop = self.inflate.run(&input[*read..], &mut taken, room, &mut at, place)
+                    *read += taken
+                    let bytes = &room[place.at..at]
                     match self.format {
                         Format.Raw => (),
                         Format.Zlib => self.adler.add(bytes),
@@ -209,8 +208,10 @@ impl Stream {
                             self.len = self.len.wrapping_add(u32.wrapping_from(bytes.len()))
                         },
                     }
-                    if !(more.stop is Stop.End) {
-                        return more.stop
+                    *place = place.moved(at)
+                    let stop = stop?
+                    if !(stop is Stop.End) {
+                        return stop
                     }
                     self.stage = match self.format {
                         Format.Raw => Stage.End,
@@ -219,30 +220,33 @@ impl Stream {
                     }
                 },
                 Stage.Adler => {
-                    if !self.hold(4, input, &mut run.read) {
+                    if !self.held.hold(input, read, 4) {
                         return Stop.MoreInput
                     }
                     // Alone of all numbers here its highest byte comes first.
-                    (&mut self.held[..4]).reverse()
-                    if self.held_number(4) != self.adler.get() {
+                    mut sum = 0_u32
+                    for byte in self.held.first(4) {
+                        sum = sum << 8 | u32.from(*byte)
+                    }
+                    if sum != self.adler.get() {
                         fail UnpackError.WrongChecksum
                     }
                     self.stage = Stage.End
                 },
                 Stage.Crc => {
-                    if !self.hold(4, input, &mut run.read) {
+                    if !self.held.hold(input, read, 4) {
                         return Stop.MoreInput
                     }
-                    if self.held_number(4) != self.crc.get() {
+                    if self.held.number_at(0, 4) != u64.from(self.crc.get()) {
                         fail UnpackError.WrongChecksum
                     }
                     self.stage = Stage.Len
                 },
                 Stage.Len => {
-                    if !self.hold(4, input, &mut run.read) {
+                    if !self.held.hold(input, read, 4) {
                         return Stop.MoreInput
                     }
-                    if self.held_number(4) != self.len {
+                    if self.held.number_at(0, 4) != u64.from(self.len) {
                         fail UnpackError.WrongChecksum
                     }
                     self.stage = Stage.End
@@ -252,25 +256,11 @@ impl Stream {
         }
     }
 
-    /// Whether the next `count` bytes are there, which `held` then has.
-    fn hold(self: &mut Self, count: usize, input: &[u8], read: &mut usize) -> bool {
-        while self.held_len < count {
-            if *read == input.len() {
-                return false
-            }
-            self.held[self.held_len] = input[*read]
-            self.held_len += 1
-            *read += 1
-        }
-        self.held_len = 0
-        true
+    fn room_min(self: &Self) -> usize {
+        ROOM_MIN
     }
 
-    fn held_number(self: &Self, len: usize) -> u32 {
-        mut number = 0_u32
-        for at in 0..len {
-            number |= u32.from(self.held[at]) << 8 * u32.wrapping_from(at)
-        }
-        number
+    fn len_stated(self: &Self) -> Option<u64> {
+        None
     }
 }

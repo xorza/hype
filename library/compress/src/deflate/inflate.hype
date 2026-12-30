@@ -9,6 +9,9 @@ use deflate.codes.{
     COUNT_AT, DISTANCES, DISTANCES_ROOM, DISTANCE_BITS, END, LENS, LENS_ROOM, LEN_BITS, LITERAL,
     LONGER, SPECIAL, SYMBOLS, SYMBOLS_ROOM, SYMBOL_BITS, fill, pair,
 }
+use place.Place
+use unpack_error.UnpackError
+use unpacking.{MALFORMED, Stop}
 
 pub struct Inflate { bits: Bits, phase: Phase, is_last: bool, tables: Box<Tables> }
 
@@ -33,21 +36,8 @@ enum Phase {
     LensOfLens(nth: usize, count: usize),
     Lens(nth: usize),
     Symbols,
-    Copying(len: usize, distance: usize),
     End,
 }
-
-/// How far a call came.
-pub struct Run {
-    /// How many bytes of the input it took.
-    pub read: usize,
-    /// Up to where it wrote.
-    pub at: usize,
-    pub stop: Stop,
-}
-
-@derive(Copy)
-pub enum Stop { MoreInput, MoreRoom, End, Malformed }
 
 /// The bits that were read and not used, the first one the lowest.
 @derive(Copy)
@@ -110,9 +100,9 @@ comptime LENS_ORDER: Array<u8, 19> = [
 
 /// How much input and room the quick loop needs for each turn: for its two reads, of which the first goes on by 7 bytes and
 /// each loads 16, and room for 6 literals, the longest copy and the 15 bytes
-/// that a copy of whole steps goes past its end.
+/// that a copy of whole steps goes past its end. The slow one takes less room.
 comptime INPUT_MIN = 24_usize
-comptime ROOM_MIN = 288_usize
+pub comptime ROOM_MIN = 288_usize
 
 impl Inflate {
     pub fn new(heap: Heap) -> Inflate {
@@ -141,25 +131,34 @@ impl Inflate {
         self.is_last = false
     }
 
-    /// Unpacks `input` to `output` from `at` on, before which stands what came so far, from `begin` on. At the end it has read no byte too many.
-    pub fn run(self: &mut Self, input: &[u8], output: &mut [u8], at: usize, begin: usize) -> Run {
-        mut run = Run(read: 0, at:, stop: Stop.MoreInput)
-        run.stop = self.run_on(input, output, begin, &mut run)
-        if !(run.stop is Stop.MoreInput) {
-            self.bits.give_back(&mut run.read)
+    /// Unpacks `input` to `room` from `at` on, before which stands what `place` says, and tells how much of the input it took. At the
+    /// end that is no byte too many.
+    pub fn run(
+        self: &mut Self,
+        input: &[u8],
+        read: &mut usize,
+        room: &mut [u8],
+        at: &mut usize,
+        place: &Place,
+    ) -> Result<Stop, UnpackError> {
+        *read = 0
+        let stop = self.run_on(input, read, room, at, place)
+        if !(stop is .Ok(.MoreInput)) {
+            self.bits.give_back(read)
         }
-        run
+        stop
     }
 
     fn run_on(
         self: &mut Self,
         input: &[u8],
-        output: &mut [u8],
-        begin: usize,
-        run: &mut Run,
-    ) -> Stop {
+        read: &mut usize,
+        room: &mut [u8],
+        at: &mut usize,
+        place: &Place,
+    ) -> Result<Stop, UnpackError> {
         loop {
-            self.bits.read(input, &mut run.read)
+            self.bits.read(input, read)
             match self.phase {
                 Phase.Block => {
                     let head = self.bits.take(3) else { return Stop.MoreInput }
@@ -174,13 +173,13 @@ impl Inflate {
                             Phase.Symbols
                         },
                         2 => Phase.CodesHead,
-                        _ => return Stop.Malformed,
+                        _ => fail MALFORMED,
                     }
                 },
                 Phase.StoredHead => {
                     let lens = self.bits.take(32) else { return Stop.MoreInput }
                     if lens & 0xffff ^ lens >> 16 != 0xffff {
-                        return Stop.Malformed
+                        fail MALFORMED
                     }
                     self.phase = Phase.Stored(usize.from(lens & 0xffff))
                 },
@@ -189,14 +188,14 @@ impl Inflate {
                         self.phase = self.after_block()
                         continue
                     }
-                    self.bits.give_back(&mut run.read)
-                    let len = min(left, min(input.len() - run.read, output.len() - run.at))
+                    self.bits.give_back(read)
+                    let len = min(left, min(input.len() - *read, room.len() - *at))
                     if len == 0 {
-                        return if run.read == input.len() { Stop.MoreInput } else { Stop.MoreRoom }
+                        return if *read == input.len() { Stop.MoreInput } else { Stop.MoreRoom }
                     }
-                    (&mut output[run.at..run.at + len]).copy_from(&input[run.read..run.read + len])
-                    run.read += len
-                    run.at += len
+                    (&mut room[*at..*at + len]).copy_from(&input[*read..*read + len])
+                    *read += len
+                    *at += len
                     self.phase = Phase.Stored(left - len)
                 },
                 Phase.CodesHead => {
@@ -204,7 +203,7 @@ impl Inflate {
                     self.tables.symbol_count = usize.from(head & 31) + 257
                     self.tables.distance_count = usize.from(head >> 5 & 31) + 1
                     if self.tables.symbol_count > 286 || self.tables.distance_count > 30 {
-                        return Stop.Malformed
+                        fail MALFORMED
                     }
                     self.tables.lens = Array.filled(0)
                     self.phase = Phase.LensOfLens(nth: 0, count: usize.from(head >> 10) + 4)
@@ -215,36 +214,25 @@ impl Inflate {
                     self.phase = Phase.LensOfLens(nth: nth + 1, count:)
                     if nth + 1 == count {
                         if !self.tables.set_lens_code() {
-                            return Stop.Malformed
+                            fail MALFORMED
                         }
                         self.phase = Phase.Lens(0)
                     }
                 },
                 Phase.Lens(nth) => {
-                    if self.add_lens(nth) is Some(stop) {
+                    if self.add_lens(nth)? is Some(stop) {
                         return stop
                     }
                 },
                 Phase.Symbols => {
-                    if input.len() - run.read >= INPUT_MIN && output.len() - run.at >= ROOM_MIN {
-                        if !self.hurry(input, output, begin, run) {
-                            return Stop.Malformed
-                        }
-                    } else if self.go_one(output, begin, run) is Some(stop) {
-                        return stop
-                    }
-                },
-                Phase.Copying(len:, distance:) => {
-                    let whole = min(len, output.len() - run.at)
-                    for _ in 0..whole {
-                        output[run.at] = output[run.at - distance]
-                        run.at += 1
-                    }
-                    if whole < len {
-                        self.phase = Phase.Copying(len: len - whole, distance:)
+                    if room.len() - *at < ROOM_MIN {
                         return Stop.MoreRoom
                     }
-                    self.phase = Phase.Symbols
+                    if input.len() - *read >= INPUT_MIN {
+                        self.hurry(input, read, room, at, place)?
+                    } else if !self.go_one(room, at, place)? {
+                        return Stop.MoreInput
+                    }
                 },
                 Phase.End => return Stop.End,
             }
@@ -256,12 +244,12 @@ impl Inflate {
     }
 
     /// The next length of a code, or as many as one symbol says.
-    fn add_lens(self: &mut Self, nth: usize) -> Option<Stop> {
+    fn add_lens(self: &mut Self, nth: usize) -> Result<Option<Stop>, UnpackError> {
         let tables = &mut *self.tables
         let count = tables.symbol_count + tables.distance_count
         if nth == count {
             if !tables.set_codes() {
-                return Some(Stop.Malformed)
+                fail MALFORMED
             }
             self.phase = Phase.Symbols
             return None
@@ -272,7 +260,7 @@ impl Inflate {
             return Some(Stop.MoreInput)
         }
         if entry & SPECIAL != 0 {
-            return Some(Stop.Malformed)
+            fail MALFORMED
         }
         let symbol = entry >> 8 & 0xff
         // How many bits follow, and how often at the least.
@@ -289,7 +277,7 @@ impl Inflate {
         self.bits.drop_low(len + bits)
         let times = usize.from(least + more)
         if times > count - nth || symbol == 16 && nth == 0 {
-            return Some(Stop.Malformed)
+            fail MALFORMED
         }
         let value = match symbol {
             16 => tables.lens[nth - 1],
@@ -303,49 +291,42 @@ impl Inflate {
         None
     }
 
-    /// One symbol, where little is left of the input or of the room.
-    fn go_one(self: &mut Self, output: &mut [u8], begin: usize, run: &mut Run) -> Option<Stop> {
+    /// One symbol, where little is left of the input. False where that is not all of it.
+    fn go_one(
+        self: &mut Self,
+        room: &mut [u8],
+        at: &mut usize,
+        place: &Place,
+    ) -> Result<bool, UnpackError> {
         let bits = self.bits
         mut entry = self.tables.symbols[usize.from(bits.low(SYMBOL_BITS))]
-        if entry & LITERAL != 0 {
-            // The first alone, as the bits of the second may not be there.
-            let len = entry >> 24 & 15
-            if len > bits.count {
-                return Some(Stop.MoreInput)
-            }
-            if run.at == output.len() {
-                return Some(Stop.MoreRoom)
-            }
-            output[run.at] = u8.wrapping_from(entry >> 8)
-            run.at += 1
-            self.bits.drop_low(len)
-            return None
-        }
         mut used = 0_u32
-        if entry & (SPECIAL | LONGER) == SPECIAL | LONGER {
-            used = SYMBOL_BITS
-            entry = self.tables.symbols[place(entry, bits.word >> u64.from(used))]
+        mut len = entry >> 24 & 15
+        if entry & LITERAL == 0 {
+            if entry & (SPECIAL | LONGER) == SPECIAL | LONGER {
+                used = SYMBOL_BITS
+                entry = self.tables.symbols[entry_at(entry, bits.word >> u64.from(used))]
+            }
+            len = entry & 0xff
         }
-        used += entry & 0xff
+        used += len
         if used > bits.count {
-            return Some(Stop.MoreInput)
+            return false
         }
         if entry & LITERAL != 0 {
-            if run.at == output.len() {
-                return Some(Stop.MoreRoom)
-            }
-            output[run.at] = u8.wrapping_from(entry >> 8)
-            run.at += 1
+            // Of two the first alone, as the bits of the second may not be there.
+            room[*at] = u8.wrapping_from(entry >> 8)
+            *at += 1
             self.bits.drop_low(used)
-            return None
+            return true
         }
         if entry & SPECIAL != 0 {
             if entry & END == 0 {
-                return Some(Stop.Malformed)
+                fail MALFORMED
             }
             self.bits.drop_low(used)
             self.phase = self.after_block()
-            return None
+            return true
         }
         let len = value_of(entry, bits.word >> u64.from(used - (entry & 0xff)))
         let rest = bits.word >> u64.from(used)
@@ -353,53 +334,56 @@ impl Inflate {
         mut skipped = 0_u32
         if entry & SPECIAL != 0 && entry & LONGER != 0 {
             skipped = DISTANCE_BITS
-            entry = self.tables.distances[place(entry, rest >> u64.from(skipped))]
+            entry = self.tables.distances[entry_at(entry, rest >> u64.from(skipped))]
         }
         used += skipped + (entry & 0xff)
         if used > bits.count {
-            return Some(Stop.MoreInput)
+            return false
         }
         if entry & SPECIAL != 0 {
-            return Some(Stop.Malformed)
+            fail MALFORMED
         }
         let distance = value_of(entry, rest >> u64.from(skipped))
-        if distance > run.at - begin {
-            return Some(Stop.Malformed)
+        if distance <= *at - place.begin {
+            repeat(room, *at, len, distance)
+        } else if !place.repeat_past(room, *at, place.at, len, distance) {
+            fail MALFORMED
         }
         self.bits.drop_low(used)
-        self.phase = Phase.Copying(len:, distance:)
-        None
+        *at += len
+        true
     }
 
-    /// Symbols while there is much of the input and of the room, or up to the block's end. False where one is malformed.
+    /// Symbols while there is much of the input and of the room, or up to the block's end.
     fn hurry(
         self: &mut Self,
         input: &[u8],
-        output: &mut [u8],
-        begin: usize,
-        run: &mut Run,
-    ) -> bool {
+        input_at: &mut usize,
+        room: &mut [u8],
+        room_at: &mut usize,
+        place: &Place,
+    ) -> Result<(), UnpackError> {
         let tables = &*self.tables
         mut bits = Ahead(word: self.bits.word, count: u64.from(self.bits.count))
-        mut read = run.read
-        mut at = run.at
+        mut read = *input_at
+        mut at = *room_at
         mut is_right = true
         // What is computed here wraps around: that saves its checks, and each place is checked as it is used.
         while input.len().wrapping_sub(read) >= INPUT_MIN &&
-                output.len().wrapping_sub(at) >= ROOM_MIN {
+                room.len().wrapping_sub(at) >= ROOM_MIN {
             // 56 bits at the least, of which a length and what follows it take 20 and a distance 28.
             read = bits.read(input, read)
             mut entry = tables.symbols[usize.wrapping_from(bits.word & SYMBOL_MASK)]
             if entry & LITERAL != 0 {
-                at = put_two(output, at, entry)
+                at = put_two(room, at, entry)
                 bits.drop_low(entry & 63)
                 entry = tables.symbols[usize.wrapping_from(bits.word & SYMBOL_MASK)]
                 if entry & LITERAL != 0 {
-                    at = put_two(output, at, entry)
+                    at = put_two(room, at, entry)
                     bits.drop_low(entry & 63)
                     entry = tables.symbols[usize.wrapping_from(bits.word & SYMBOL_MASK)]
                     if entry & LITERAL != 0 {
-                        at = put_two(output, at, entry)
+                        at = put_two(room, at, entry)
                         bits.drop_low(entry & 63)
                         continue
                     }
@@ -408,9 +392,9 @@ impl Inflate {
             if entry & SPECIAL != 0 {
                 if entry & LONGER != 0 {
                     bits.drop_low(SYMBOL_BITS)
-                    entry = tables.symbols[place(entry, bits.word)]
+                    entry = tables.symbols[entry_at(entry, bits.word)]
                     if entry & LITERAL != 0 {
-                        at = put_two(output, at, entry)
+                        at = put_two(room, at, entry)
                         bits.drop_low(entry & 63)
                         continue
                     }
@@ -432,7 +416,7 @@ impl Inflate {
             if entry & SPECIAL != 0 {
                 if entry & LONGER != 0 {
                     bits.drop_low(DISTANCE_BITS)
-                    entry = tables.distances[place(entry, bits.word)]
+                    entry = tables.distances[entry_at(entry, bits.word)]
                 }
                 if entry & SPECIAL != 0 {
                     is_right = false
@@ -440,18 +424,22 @@ impl Inflate {
                 }
             }
             let distance = value_of(entry, bits.word)
-            if distance > at.wrapping_sub(begin) {
+            bits.drop_low(entry & 63)
+            if distance <= at.wrapping_sub(place.begin) {
+                repeat(room, at, len, distance)
+            } else if !place.repeat_past(room, at, place.at, len, distance) {
                 is_right = false
                 break
             }
-            bits.drop_low(entry & 63)
-            repeat(output, at, len, distance)
             at = at.wrapping_add(len)
         }
         self.bits = bits.end()
-        run.read = read
-        run.at = at
-        is_right
+        *input_at = read
+        *room_at = at
+        if !is_right {
+            fail MALFORMED
+        }
+        Ok(())
     }
 }
 
@@ -533,7 +521,7 @@ impl Tables {
 }
 
 /// Where the entry that a `LONGER` one leads to stands.
-fn place(entry: u32, word: u64) -> usize {
+fn entry_at(entry: u32, word: u64) -> usize {
     usize.from(entry >> 8 & 0xffff).wrapping_add(usize.wrapping_from(low(word, entry >> 24 & 15)))
 }
 

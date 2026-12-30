@@ -5,13 +5,16 @@ use adler32.Adler32
 use core.alloc.Heap
 use core.cmp.min
 use core.marker.Copy
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
+use deflate.Format
+use effort.Effort
 use std.base64
 use std.base64.Alphabet
 use step.Step
 use unpack_error.UnpackError
+use zstd
 
 /// It in base64, how many bytes it was and the sum of those.
 @derive(Copy)
@@ -62,4 +65,100 @@ pub struct Stepped { read: usize, is_done: bool }
 pub fn taken(step: Step, whole: &mut Vec<u8>) -> Stepped {
     whole.push_all(step.bytes)
     Stepped(read: step.read, is_done: step.is_done)
+}
+
+comptime BYTES_MAX = 1_000_000_usize
+
+/// One of the samples, changed at some places.
+pub fn broken(heap: Heap, samples: &[Packed], pick: u8, edits: &[u32]) -> Vec<u8> {
+    let sample = samples[usize.from(pick) % samples.len()].bytes(heap)
+    // The longest have nothing that these have not.
+    let len = min(sample.len(), 2_000)
+    mut bytes = Vec.from_slice(heap, &sample.as_slice()[..len])
+    for edit in edits {
+        if bytes.is_empty() {
+            break
+        }
+        let at = usize.from(*edit >> 11) % bytes.len()
+        let byte = u8.wrapping_from(*edit)
+        match *edit >> 8 & 7 {
+            0 => bytes.truncate(at),
+            1 => bytes.push(byte),
+            2 => bytes[at] = 0xff,
+            3 => bytes[at] = 0,
+            4 => bytes[at] = bytes[at].wrapping_add(1),
+            _ => bytes[at] ^= 1 << byte % 8,
+        }
+    }
+    bytes.move()
+}
+
+/// Holds that pieces of `bytes`, of `sizes`, give what `unpack` makes of the whole, that an error stays, and that each packer takes what
+/// they gave. Where `is_one` nothing may follow the end, and what does is of whoever reads the pieces.
+pub fn hold(
+    heap: Heap,
+    bytes: &[u8],
+    sizes: &[u16],
+    is_one: bool,
+    unpack: fn(&[u8], usize) -> Result<Vec<u8>, UnpackError>,
+    step: &mut fn(&[u8], &mut Vec<u8>) -> Result<Stepped, UnpackError>,
+) {
+    let whole = unpack(bytes, BYTES_MAX)
+    mut given: Vec<u8> = Vec.new(heap)
+    mut read = 0_usize
+    mut nth = 0_usize
+    mut is_done = false
+    mut why: Option<UnpackError> = None
+    while given.len() <= BYTES_MAX {
+        let size = if sizes.is_empty() {
+            100
+        } else {
+            usize.from(sizes[nth % sizes.len()] % 700) + 1
+        }
+        nth += 1
+        let had = given.len()
+        let stepped = step(&bytes[read..min(read + size, bytes.len())], &mut given) catch error {
+            why = Some(error)
+            break
+        }
+        read += stepped.read
+        is_done = stepped.is_done
+        if given.len() == had && (read == bytes.len() || stepped.read == 0) {
+            break
+        }
+    }
+    if why is Some(why) {
+        for len in &[0_usize, bytes.len(), 0, bytes.len()] {
+            assert(step(&bytes[..*len], &mut given) is Err(error) && error == why)
+        }
+    }
+    match &whole {
+        Ok(whole) => {
+            assert(why is None)
+            assert(is_done)
+            assert(given == *whole)
+            let whole = whole.as_slice()
+            for effort in &[Effort.Fast, Effort.Default] {
+                let packed = Format.Gzip.pack(heap, whole, *effort)
+                let again = Format.Gzip.unpack(heap, packed.as_slice(), whole.len())
+                assert((&again) is .Ok(again) && again.as_slice() == whole)
+                let packed = zstd.pack(heap, whole, *effort)
+                let again = zstd.unpack(heap, packed.as_slice(), whole.len())
+                assert((&again) is .Ok(again) && again.as_slice() == whole)
+            }
+        },
+        Err(.TooLarge) => (),
+        Err(.CutShort) => {
+            assert(why is None)
+            assert(!is_done)
+        },
+        Err(.Malformed(at)) if is_one && is_done => assert(*at == u64.from(read)),
+        // The place is that of the byte or of one of the few before it, by how much is read at a time.
+        Err(.Malformed(at)) => {
+            let by_parts = if why is Some(.Malformed(at)) { at } else { panic("${*at}") }
+            assert(by_parts <= *at + 8)
+            assert(*at <= by_parts + 8)
+        },
+        Err(error) => assert(why == Some(*error)),
+    }
 }

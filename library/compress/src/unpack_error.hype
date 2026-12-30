@@ -17,6 +17,6 @@ export enum UnpackError {
     TooLarge,
     /// So many of the last bytes would have to be kept to go on, and that is more than the program allows.
     WindowTooLarge(bytes: u64),
-    /// The format has it, and this library does not: of zstd a dictionary, and of xz another filter than LZMA2 and another sum than CRC-32 and CRC-64.
+    /// The format has it, and this library does not: of zlib and zstd a dictionary, and of xz another filter than LZMA2 and another sum than CRC-32 and CRC-64.
     Unsupported,
 }

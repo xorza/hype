@@ -43,6 +43,11 @@ impl Held {
         number
     }
 
+    /// The first `len` of the bytes that were held.
+    pub fn first(self: &Self, len: usize) -> &[u8] {
+        &self.bytes.as_slice()[PAD..PAD + len]
+    }
+
     pub fn byte(self: &Self, at: usize) -> u8 {
         self.bytes[PAD + at]
     }

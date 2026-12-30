@@ -12,7 +12,7 @@ use zstd.packing.pack_frame
 /// What `bytes` were before they were packed. An error where that is more than `bytes_max`: 100 bytes may give 1 MiB. Of several frames behind one another it is all they have.
 export fn unpack(heap: Heap, bytes: &[u8], bytes_max: usize) -> Result<Vec<u8>, UnpackError> {
     // The window is of what it gives, and takes no more room.
-    Unpacking.new(heap, Frames.new(heap, 0xffff_ffff_ffff_ffff)).whole(bytes, bytes_max)
+    Unpacking.new(heap, Frames.new(heap, 0xffff_ffff_ffff_ffff)).whole(bytes, 0, bytes_max)
 }
 
 /// Packs `bytes`, with a checksum and how many they are. Who unpacks piece by piece keeps up to 4 MiB of them.
@@ -31,7 +31,7 @@ impl Unpacker {
     }
 
     /// What the next of `input` gives. Where that is nothing and it is not done, it took all of the input and needs more: a program whose input ends there was given
-    /// something that is cut short. Else what is left of the input is for the next call, also where nothing is left.
+    /// something that is cut short. Else what is left of the input is for the next call, also where nothing is left. After an error each call gives that error.
     export fn step(self: &mut Self, input: &[u8]) -> Result<Step, UnpackError> {
         self.unpacking.step(input)
     }

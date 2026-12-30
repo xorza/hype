@@ -59,7 +59,6 @@ struct Packed {
     given_at: usize,
     /// Whether the body may end here, as an empty one may.
     may_end: bool,
-    has_failed: bool,
 }
 
 impl Unpacking {
@@ -75,7 +74,6 @@ impl Unpacking {
                     given: Vec.new(heap),
                     given_at: 0,
                     may_end: true,
-                    has_failed: false,
                 ),
             )
             .drop()
@@ -123,11 +121,7 @@ impl Packed {
 
     /// Unpacks the next of what came, and gives whether there was any.
     fn unpack(self: &mut Self) -> Result<bool, HttpError> {
-        if self.has_failed {
-            fail BAD
-        }
         let step = self.unpacker.step(&self.came.as_slice()[self.came_at..self.came_end]) catch _ {
-            self.has_failed = true
             fail BAD
         }
         self.came_at += step.read

@@ -4,7 +4,7 @@
 use core.alloc.Heap
 use core.panic.{assert, panic}
 use core.vec.Vec
-use packed.{adler_of, fed, taken}
+use packed.{adler_of, broken, fed, hold, taken}
 use std.hex
 use unpack_error.UnpackError
 use xz.{Unpacker, unpack}
@@ -87,6 +87,25 @@ test "no bit that is another one gives another text" fn(heap: Heap) {
 // Apart, as each of its bits is a text of a million bytes, so that the two run side by side.
 test "no bit that is another one gives another long text" fn(heap: Heap) {
     no_bit_gives_another(heap, true)
+}
+
+@cases(200)
+test "whatever comes in whatever pieces, it is as the whole and an error stays" fn(
+    heap: Heap,
+    pick: u8,
+    edits: Vec<u32>,
+    sizes: Vec<u16>,
+) {
+    let bytes = broken(heap, WHOLE, pick, edits.as_slice())
+    mut unpacker = Unpacker.new(heap, !0_usize)
+    hold(
+        heap,
+        bytes.as_slice(),
+        sizes.as_slice(),
+        false,
+        |bytes, bytes_max| unpack(heap, bytes, bytes_max),
+        |part, given| Ok(taken(unpacker.step(part)?, given)),
+    )
 }
 
 test "each part of the format gives what it is to give" fn(heap: Heap) {

@@ -6,6 +6,7 @@ use core.cmp.min
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
+use deflate.HISTORY
 
 /// The places where each four bytes were, by a hash of them, the last one first.
 pub struct Matches {
@@ -30,8 +31,6 @@ pub struct Match {
 pub comptime Prices = Array<i64, 256>
 
 pub comptime LEN_MAX = 258_usize
-/// How far back a copy may reach.
-pub comptime HISTORY = 32_768_usize
 
 /// How many bytes are hashed, and the least that are found.
 comptime HASHED = 4_usize
