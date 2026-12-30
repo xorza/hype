@@ -5,12 +5,19 @@ use std::fs;
 use std::process::Command;
 
 use crate::SCRATCH;
-use crate::asked::Compiler;
+use crate::asked::{Compiler, of_both};
 use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, TARGETS};
 use crate::program::Program;
 use crate::run::{End, Run, ended, printed, transcript};
 use crate::texts::{Text, deepest, trees};
+
+of_both! {
+    the_deepest_tree_is_checked,
+    a_chain_is_as_long_as_the_tree_is_high,
+    comptime_values_that_wait_on_one_another_are_as_high_as_one_tree,
+    a_chain_of_named_types_may_be_longer_than_the_syntax_nests,
+}
 
 /// How many of each thing that nests stand in one another at most, in both compilers: one more, and the text is
 /// told to be too deep, with nothing said beside that. What stands around them takes the rest of the 256 levels.
@@ -90,9 +97,7 @@ fn what_nests_is_as_deep_as_the_bootstrap_has_it() {
 }
 
 /// A tree as deep as the parser takes is checked whole on the stack that each system gives a program.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn the_deepest_tree_is_checked() {
+fn the_deepest_tree_is_checked(asked: Compiler) {
     /// What opens a level, what is in the innermost, and what closes a level.
     type Nest<'text> = (&'text str, &'text str, &'text str);
 
@@ -123,19 +128,16 @@ fn the_deepest_tree_is_checked() {
         };
         let count = deepest(nested);
         assert!(count >= 64, "{open}{inner}{close}: {count}");
-        let program = Program::alone("self/deepest", &format!("nest_{nth}"), &nested(count));
-        for compiler in Compiler::BOTH {
-            let run = ended(compiler.command().args(["check", "."]), &program.folder());
-            assert_eq!(run, printed(""), "{open}{inner}{close}: {count}");
-        }
+        let above = asked.place("deepest");
+        let program = Program::alone(&above, &format!("nest_{nth}"), &nested(count));
+        let run = asked.run(&program.folder(), &["check", "."]);
+        assert_eq!(run, printed(""), "{open}{inner}{close}: {count}");
     }
 }
 
 /// Each link of a chain is a level of the tree, which has 16,384 at most, and none of what nests in the text. As many are
-/// built, run and formatted, with a block, its statement and the function around them.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_chain_is_as_long_as_the_tree_is_high() {
+/// built and run, and formatted by the one that does, with a block, its statement and the function around them.
+fn a_chain_is_as_long_as_the_tree_is_high(asked: Compiler) {
     // The tree of a sum is as high as its links, the first `a`, the block and the function: 16,381 and 3. A comparison is
     // one more than an `a`, and so is the block that a last `else` has.
     /// The function's signature, its body with that many links, how many it has at most, and what it is held to.
@@ -189,16 +191,18 @@ fn a_chain_is_as_long_as_the_tree_is_high() {
             let body = body(links);
             format!("{start}    assert({holds})\n}}\n\nfn {signature} {{ {body} }}\n")
         };
-        let program = Program::new("self/chains", &format!("most_{nth}"), &text(most));
-        let past = Program::new("self/chains", &format!("past_{nth}"), &text(most + 1));
-        for compiler in Compiler::BOTH {
-            program.build(compiler);
-            assert_eq!(ended(&mut program.native(), &program.above), printed(""));
-            let run = compiler.run(&past.folder(), &["check", "."]);
-            assert_eq!(run.end, End::Status(1), "{signature}");
-            let told = "error: a chain of more than 16384 links\n";
-            assert_eq!(run.stderr.matches("error: ").count(), 1, "{signature}");
-            assert!(run.stderr.contains(told), "{signature}: {}", run.stderr);
+        let above = asked.place("chains");
+        let program = Program::new(&above, &format!("most_{nth}"), &text(most));
+        let past = Program::new(&above, &format!("past_{nth}"), &text(most + 1));
+        program.build(asked);
+        assert_eq!(ended(&mut program.native(), &program.above), printed(""));
+        let run = asked.run(&past.folder(), &["check", "."]);
+        assert_eq!(run.end, End::Status(1), "{signature}");
+        let told = "error: a chain of more than 16384 links\n";
+        assert_eq!(run.stderr.matches("error: ").count(), 1, "{signature}");
+        assert!(run.stderr.contains(told), "{signature}: {}", run.stderr);
+        if asked != Compiler::InHype {
+            continue;
         }
         let file = program.folder().join("src/main.hype");
         assert_eq!(
@@ -208,16 +212,14 @@ fn a_chain_is_as_long_as_the_tree_is_high() {
         let formatted = fs::read_to_string(&file).unwrap();
         assert_eq!(hype(&program.above, &["fmt", &program.name]), printed(""));
         assert_eq!(fs::read_to_string(&file).unwrap(), formatted);
-        program.build(Compiler::InHype);
+        program.build(asked);
         assert_eq!(ended(&mut program.native(), &program.above), printed(""));
     }
 }
 
 /// Comptime values that wait on one another are checked on one stack, so their trees have 16,384 levels together at most,
 /// and what a function that one of them runs has counts too.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn comptime_values_that_wait_on_one_another_are_as_high_as_one_tree() {
+fn comptime_values_that_wait_on_one_another_are_as_high_as_one_tree(asked: Compiler) {
     for (nth, through) in ["B", "b()"].into_iter().enumerate() {
         let text = |links: usize| {
             format!(
@@ -227,15 +229,14 @@ fn comptime_values_that_wait_on_one_another_are_as_high_as_one_tree() {
             )
         };
         let most = [8_380, 8_376][nth];
-        let kept = Program::alone("self/waiting", &format!("most_{nth}"), &text(most));
-        let past = Program::alone("self/waiting", &format!("past_{nth}"), &text(most + 1));
-        for compiler in Compiler::BOTH {
-            assert_eq!(compiler.run(&kept.folder(), &["check", "."]), printed(""));
-            let run = compiler.run(&past.folder(), &["check", "."]);
-            assert_eq!(run.end, End::Status(1));
-            let told = "error: this comptime value and those that wait on it nest deeper than 16384 levels together\n";
-            assert!(run.stderr.contains(told), "{}", run.stderr);
-        }
+        let above = asked.place("waiting");
+        let kept = Program::alone(&above, &format!("most_{nth}"), &text(most));
+        let past = Program::alone(&above, &format!("past_{nth}"), &text(most + 1));
+        assert_eq!(asked.run(&kept.folder(), &["check", "."]), printed(""));
+        let run = asked.run(&past.folder(), &["check", "."]);
+        assert_eq!(run.end, End::Status(1));
+        let told = "error: this comptime value and those that wait on it nest deeper than 16384 levels together\n";
+        assert!(run.stderr.contains(told), "{}", run.stderr);
     }
 }
 
@@ -518,9 +519,7 @@ fn the_end_of_types_in_types_is_as_long_as_they_are_many() {
 
 /// The nesting bound is on syntax. The next type in the chain can be declared before or after
 /// this one. Each wrapper holds one value, so a chain has the size of its one leaf.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_chain_of_named_types_may_be_longer_than_the_syntax_nests() {
+fn a_chain_of_named_types_may_be_longer_than_the_syntax_nests(asked: Compiler) {
     const LAST: usize = 256;
 
     let mut text =
@@ -550,14 +549,8 @@ fn a_chain_of_named_types_may_be_longer_than_the_syntax_nests() {
     writeln!(text, "comptime Middle = {}", boxes(200, "Inner")).unwrap();
     writeln!(text, "comptime Outer = {}", boxes(111, "Middle")).unwrap();
     text.push_str("fn of_boxes(at: &Outer) -> i32 { at.x + at.y() }\n");
-    let program = Program::alone("self/records", "chain", &text);
-    for compiler in Compiler::BOTH {
-        let mut check = compiler.command();
-        assert_eq!(
-            ended(check.args(["check", "."]), &program.folder()),
-            printed("")
-        );
-    }
+    let program = Program::alone(&asked.place("records"), "chain", &text);
+    assert_eq!(asked.run(&program.folder(), &["check", "."]), printed(""));
 }
 
 /// A `match` may have any number of arms: 22,500 are taken, and of 2,050 the 50 that no value reaches
