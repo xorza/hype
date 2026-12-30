@@ -14,13 +14,14 @@ use sema.program.member_key.NodeKey
 use sema.program.module.ModuleId
 use sema.program.names.ty_name
 use sema.program.package.{PackageId, PathId}
+use sema.program.use_path.{packages_named, path_before}
 use sema.value.symbol.Symbol
 use source.source_file.FileId
 use source.span.Span
 use syntax.scan.is_word
 use syntax.token.TokenKind
 use text_edit.TextEdit
-use used_lines.{UsedLines, packages_named, path_before}
+use used_lines.UsedLines
 
 /// A text with a name of the server's own in the place of the word the cursor is in, or before nothing.
 export struct AskedText {

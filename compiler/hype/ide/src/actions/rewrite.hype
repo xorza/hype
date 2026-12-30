@@ -10,13 +10,14 @@ use sema.program.audience.sees
 use sema.program.builtin.Builtin
 use sema.program.def.DefId
 use sema.program.module.{Entity, ModuleId}
+use sema.program.use_path.path_before
 use source.location.Location
 use source.source_file.FileId
 use source.span.Span
 use standing.Standing
 use syntax.ast.Ast
 use text_edit.{TextEdit, difference}
-use used_lines.{UsedLines, path_before}
+use used_lines.UsedLines
 
 /// The changes of a file in the order of their places, and what each of its names is to stand for with them.
 pub struct Finished { pub changes: Vec<Change>, pub standing: Standing }

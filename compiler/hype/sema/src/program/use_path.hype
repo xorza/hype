@@ -1,0 +1,52 @@
+//! How a `use` of a file names a module.
+
+use manifest.library.Library
+use program.Program
+use program.module.ModuleId
+use program.package.PackageId
+
+/// The packages beside `own` whose names a `use` in it starts with: those its manifest states, and the library's.
+export fn packages_named(
+    program: &Program,
+    own: PackageId,
+) -> Vec<(name: &Str, package: PackageId)> {
+    mut packages: Vec<(name: &Str, package: PackageId)> = Vec.new(program.heap)
+    for (key: name, value: package) in &program.sources.packages[own].dependencies {
+        packages.push((name: program.text(*name), package: *package))
+    }
+    for library in &[Library.Core, Library.Std] {
+        if program.sources.library_seen(own, *library) is Some(package) {
+            packages.push((name: library.label(), package:))
+        }
+    }
+    packages
+}
+
+/// The path of a module as a `use` of the module `from` writes it, with a dot after it. `None` of a package that
+/// its package does not depend on.
+export fn path_before(program: &Program, from: ModuleId, module: ModuleId) -> Option<String> {
+    let own = program.sources.modules[from].package
+    let to = program.sources.modules[module].package
+    mut path = String.new(program.heap)
+    if own != to {
+        // A manifest may name one package twice.
+        let packages = packages_named(program, own)
+        path.append(packages.iter().find(|one| one.package == to)?.name)
+        path.append(".")
+    }
+    path.append(path_of(program, module).as_str())
+    path.append(".")
+    Some(path.move())
+}
+
+/// The path of a module in its package.
+export fn path_of(program: &Program, module: ModuleId) -> String {
+    mut path = String.new(program.heap)
+    for name in &program.paths[program.sources.modules[module].path] {
+        if !path.is_empty() {
+            path.append(".")
+        }
+        path.append(program.text(*name))
+    }
+    path
+}

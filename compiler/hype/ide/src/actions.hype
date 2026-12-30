@@ -24,11 +24,11 @@ use sema.program.def.DefId
 use sema.program.missing.{Missing, MissingField, missing, uses_of}
 use sema.program.module.ModuleId
 use sema.program.package.PackageId
+use sema.program.use_path.{packages_named, path_before}
 use source.source_file.FileId
 use source.span.Span
 use syntax.token.TokenKind
 use trial.{Trial, Tried}
-use used_lines.{packages_named, path_before}
 
 /// What a file may be given, and not how, which is known once it is picked.
 export struct Action {

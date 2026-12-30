@@ -5,9 +5,9 @@ use fit.{Fit, fit}
 use outline.{SymbolKind, outline}
 use program_of_tests.TestProgram
 use sema.program.Program
+use sema.program.use_path.path_of
 use source.source_file.SourceFile
 use source.span.Span
-use used_lines.path_of
 
 /// How many are given at most.
 export comptime FOUND_COUNT_MAX: usize = 100
