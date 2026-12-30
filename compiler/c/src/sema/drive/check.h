@@ -239,6 +239,8 @@ Type type_expression(Checker *c, const Node *n);
 Type read_type(Checker *c, const Node *n);
 void collect_functions(Checker *c);
 void enqueue(Checked *checked, Function *f);
+// The same of one of a generic function, of which a program has so many at most.
+void enqueue_instance(Checked *checked, Function *f);
 Binding *local_binding(const Checker *c, const char *name);
 Function *associated_item(const Checked *checked, Type type, const char *name);
 bool accepts_owner(Checker *c, const Token *id, const Function *f, Type owner, Generics g);

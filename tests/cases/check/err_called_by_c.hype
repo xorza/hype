@@ -84,5 +84,17 @@ fn through() -> i64 {
     unsafe { f(1) }
 }
 
+// One that is reached is refused, whether the value runs what takes its address or not, and each is told of.
+comptime UNRUN: i64 = either(false)
+fn either(is_run: bool) -> i64 {
+    if is_run {
+        return takes_address(doubled) + other(true)
+    }
+    0
+}
+fn other(is_run: bool) -> i64 { takes_address(trusts_not) }
+extern fn trusts_not(x: i64) -> i64 { x }
+fn takes_address(f: extern fn(i64) -> i64) -> i64 { 0 }
+
 fn same<T>(f: extern fn(*T) -> i32) -> extern fn(*T) -> i32 { f }
 fn wrong_result() -> i64 { same(1) }

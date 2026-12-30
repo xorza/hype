@@ -132,7 +132,8 @@ struct BasicBlock {
 };
 struct Mir {
     size_t count, block_count;
-    bool has_moves, constant_ready;
+    // It `is_checked` where what it moves and lends was, before what it drops is added.
+    bool has_moves, constant_ready, is_checked;
     Mir *all_branches;
     const Function *preparing;
     struct RunFrame *run;
@@ -173,13 +174,15 @@ bool lower_show(Checked *checked, Mir *mir, Instruction *call);
 void operator_method_body(Checked *checked, Function *f);
 bool lower_operator(Checked *checked, Mir *mir, Instruction *call);
 void prepare_frame(Function *f, Arena *arena);
+// Checks what the generic `f` moves and lends where an instance of it is to run before the walk of
+// the program: one is made of a body that says nothing yet of what it drops.
+void check_mir(Checked *checked, Function *f);
 void finalize_mir(Checked *checked, Function *f, Arena *storage);
 size_t first_method(const Checked *checked);
 Layout table_layout(Type object);
 void drop_method(Checked *checked, Function *drop);
 void expand_destructors(Checked *checked, Function *f);
 const char *trap_message(Trap trap);
-void specialize(Checked *checked);
 // The relocations of a program, by their offsets.
 typedef struct {
     Relocation *items;

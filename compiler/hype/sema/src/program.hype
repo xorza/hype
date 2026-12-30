@@ -968,6 +968,15 @@ impl Program {
         Location(file:, span:)
     }
 
+    /// The function that `def` is written in, itself where it is no closure.
+    pub fn outermost(self: &Self, def: DefId) -> DefId {
+        mut def = def
+        while self.defs[def].parent is .Body(outer) {
+            def = outer
+        }
+        def
+    }
+
     /// Where a definition's name is written.
     export fn def_location(self: &Self, def: DefId) -> Location {
         let file = self.def_file(def)

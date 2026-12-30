@@ -100,6 +100,12 @@ comptime HELD: extern fn(i64) -> i64 = doubled
 src/main.hype:77:13: error: a comptime value reaches this `extern fn`: a function has an address only in the program
     let f = doubled
             ^^^^^^^
-src/main.hype:82:33: error: expected `extern fn(*_) -> i32`, found an integer
+src/main.hype:85:30: error: a comptime value reaches this `extern fn`: a function has an address only in the program
+        return takes_address(doubled) + other(true)
+                             ^^^^^^^
+src/main.hype:89:47: error: a comptime value reaches this `extern fn`: a function has an address only in the program
+fn other(is_run: bool) -> i64 { takes_address(trusts_not) }
+                                              ^^^^^^^^^^
+src/main.hype:94:33: error: expected `extern fn(*_) -> i32`, found an integer
 fn wrong_result() -> i64 { same(1) }
                                 ^

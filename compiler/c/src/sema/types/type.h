@@ -331,7 +331,8 @@ struct Record {
     Generics generics;
     // Those of a declaration with other arguments than its own parameters.
     Interner *instances;
-    enum { UNREAD, READING, DECLARED, LAYING_OUT, COMPLETE } state;
+    // One that is `DERIVING` computes values that say which fields it has.
+    enum { UNREAD, READING, DERIVING, DECLARED, LAYING_OUT, COMPLETE } state;
     struct PendingField *pending;
     // The value that was being computed as its fields were begun to be read, where one was.
     const struct Computing *read_in;
@@ -346,10 +347,11 @@ struct Record {
 // Whether each field is known: not where one is wrong, nor as a value is computed that one waits
 // on.
 static inline bool known_fields_of(const Record *record) {
-    return !record->invalid_fields && record->state != READING;
+    return !record->invalid_fields && record->state != READING && record->state != DERIVING;
 }
 
-// Finds the fields of an instance, or lays out a tuple or a declaration with parameters.
+// Finds the fields of an instance, or lays out a tuple or a declaration with parameters. One that
+// is `DERIVING` hangs on itself, which is told.
 void fill(Record *record);
 // The record of a type with what its fields say. An instance is filled when it is first asked for,
 // as what stands behind a pointer may have no end:
@@ -358,7 +360,8 @@ static inline Record *whole_record(Type type) {
     if (!record_if_any(type)) {
         return NULL;
     }
-    if (type.data.record->unfilled && type.data.record->state != LAYING_OUT) {
+    if ((type.data.record->unfilled && type.data.record->state != LAYING_OUT) ||
+        type.data.record->state == DERIVING) {
         fill(type.data.record);
     }
     return type.data.record;
@@ -432,4 +435,6 @@ size_t variant_index(const Record *record, const unsigned char *bytes);
 const Variant *variant_named(const Record *record, const char *name);
 const Member *variant_field(const Record *record, const Variant *variant, const char *name);
 const Member *member_of(Type type, const char *name);
+// The field `name` of a struct, among those that are read so far.
+const Member *struct_field(const Record *record, const char *name);
 Type tuple_type(Arena *arena, Member *members, size_t count);

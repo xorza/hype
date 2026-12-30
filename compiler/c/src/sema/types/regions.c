@@ -207,7 +207,7 @@ static size_t in_owner(Type owner, SourceRegion found) {
     if (!found.parameter) {
         return found.position;
     }
-    const Record *r = record_of(owner);
+    const Record *r = named_record(owner);
     size_t offset = own_region(owner) ? 1U : 0U;
     for (size_t j = 0; j < r->generics.count; j++) {
         if (r->generics.params[j] == found.parameter) {

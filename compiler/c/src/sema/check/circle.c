@@ -2,18 +2,28 @@
 #include "sema/check/comptime.h"
 #include <assert.h>
 
+const char *computed_name(Arena *arena, const Item *item) {
+    const Node *n = item->node;
+    if (n->kind == N_COMPTIME && required(n, R_INNER)->kind == N_MATCH) {
+        return "what this matches";
+    }
+    if (n->kind == N_COMPTIME || n->kind == N_IF) {
+        return "this condition";
+    }
+    return combine(arena, "`", item->name, "`");
+}
 void tell_circular(Syntax *syntax, const Item *item, const Node *at) {
     Constant *constant = item->value.constant;
     if (constant->circular_told) {
         return;
     }
     constant->circular_told = true;
-    diagnose(syntax,
-             (Problem){.span = span_of(at),
-                       .text = combine(syntax->arena, "`", item->name, "` needs its own value"),
-                       .note_file = &item->module->syntax->file,
-                       .note_span = item->at->span,
-                       .note = "declared here"});
+    diagnose(syntax, (Problem){.span = span_of(at),
+                               .text = combine(syntax->arena, computed_name(syntax->arena, item),
+                                               " needs its own value", ""),
+                               .note_file = &item->module->syntax->file,
+                               .note_span = item->at->span,
+                               .note = "declared here"});
 }
 static bool named_before(Step a, Step b) {
     return a.module == b.module ? a.at->first < b.at->first : a.module->index < b.module->index;

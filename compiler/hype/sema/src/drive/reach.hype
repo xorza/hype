@@ -112,15 +112,6 @@ pub struct ReachedOf {
     pub tables: Vec<VTableId>,
 }
 
-/// The function that `def` is written in, itself where it is no closure.
-fn outermost(program: &Program, def: DefId) -> DefId {
-    mut def = def
-    while program.defs[def].parent is .Body(outer) {
-        def = outer
-    }
-    def
-}
-
 /// Walks what `package` reaches, in a program whose instances are all made and right.
 pub fn reached_of(program: &mut Program, package: PackageId) -> ReachedOf {
     let heap = program.heap
@@ -130,7 +121,7 @@ pub fn reached_of(program: &mut Program, package: PackageId) -> ReachedOf {
         let instance = program.instances[made[id].instance]
         if program.types.args[instance.args].is_empty() &&
                 program.package_of(instance.def) == package {
-            own.push((instance:, written_in: outermost(program, instance.def)))
+            own.push((instance:, written_in: program.outermost(instance.def)))
         }
     }
     // As a check of it alone makes them: in the order they are written, a closure before what it is written in.
@@ -244,6 +235,8 @@ impl Reach {
     /// bound on instances would depend on what it has of `core`, which the bootstrap does not check.
     fn begin_backend(self: &mut Self, program: &mut Program) {
         self.is_backend_next = false
+        // What it needs of `core` leaves no program with one too many.
+        program.instances.count_anew()
         for item in &OF_BACKEND {
             let def = program.lang.get(*item) else { continue }
             // What is wrong with it is reported.
@@ -376,6 +369,7 @@ impl Reach {
                 _ => { },
             }
             for nth in mir.blocks[block].statements {
+                let node = mir.nodes[nth]
                 match mir.statements[nth] {
                     .Assign(value: .Erase(operand:, ty:), ..) => {
                         let place = operand.place() else {
@@ -391,9 +385,7 @@ impl Reach {
                         assert(!is_unsized(program, from))
                         self.tables.push(Made(ty: from, of: ty, node:))
                     },
-                    .Assign(value: .Function(def), ..) => {
-                        self.functions.push((def:, node: mir.nodes[nth]))
-                    },
+                    .Assign(value: .Function(def), ..) => { self.functions.push((def:, node:)) },
                     .Assign(value: .Own(place:, ty:), ..) => {
                         self.tables.push(Made(ty: mir.place_ty(program, place), of: ty, node:))
                     },

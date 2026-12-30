@@ -148,7 +148,7 @@ impl InstanceError {
                 note_callers(program, instance, &mut notes)
                 let message = String.from(
                     program.heap,
-                    "this call makes an instance of `${item_name(program, program.instances[instance].def)}` deeper than the ${INSTANCE_DEPTH_MAX} instances a program may make inside one another",
+                    "this call makes an instance of `${item_name(program, program.outermost(program.instances[instance].def))}` deeper than the ${INSTANCE_DEPTH_MAX} instances a program may make inside one another",
                 )
                 (message: message.move(), location: call_of(program, instance))
             },
@@ -156,7 +156,7 @@ impl InstanceError {
                 note_callers(program, caller, &mut notes)
                 let message = String.from(
                     program.heap,
-                    "this call makes an instance of `${item_name(program, def)}` whose arguments are written with more than ${NODES_MAX} types or nested more than ${DEPTH_MAX} deep",
+                    "this call makes an instance of `${item_name(program, program.outermost(def))}` whose arguments are written with more than ${NODES_MAX} types or nested more than ${DEPTH_MAX} deep",
                 )
                 (message: message.move(), location: at)
             },
@@ -166,7 +166,7 @@ impl InstanceError {
                 }
                 let message = String.from(
                     program.heap,
-                    "this call makes an instance of `${item_name(program, program.instances[instance].def)}` that holds a type written with more than ${NODES_MAX} types or nested more than ${DEPTH_MAX} deep",
+                    "this call makes an instance of `${item_name(program, program.outermost(program.instances[instance].def))}` that holds a type written with more than ${NODES_MAX} types or nested more than ${DEPTH_MAX} deep",
                 )
                 (message: message.move(), location: call_of(program, instance))
             },

@@ -167,7 +167,7 @@ static bool read_field(Declaration *declaration, Variant *variant, Expansion it,
     }
     const Member *old = !it.selected ? NULL
                         : variant    ? variant_field(record, variant, name)
-                                     : member_of(declaration->type, name);
+                                     : struct_field(declaration->record, name);
     if (old) {
         if (record->derived) {
             diagnose(c->syntax, (Problem){.span = span_of(id),

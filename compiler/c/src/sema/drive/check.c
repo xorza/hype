@@ -258,7 +258,7 @@ void check_program(Checked *checked) {
         if (f->index == SIZE_MAX) {
             f->default_of = impl;
             f->called_at = impl->header.at;
-            enqueue(checked, f);
+            enqueue_instance(checked, f);
             (void)instantiate_body(checked, f);
             check_bodies(checked, f->next);
         }

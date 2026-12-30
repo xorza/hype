@@ -37,15 +37,9 @@ again at a body's end.
 
 An expression that is wrong has the same trouble: 114 places make one by hand, and nothing holds that an error was told. `wrong_expr` makes it, and asserts that.
 
-## 1.3 One question is answered in several places, and the answers have parted
+## 1.3 Walks over a type go by hand
 
-| Question | Answered by | Where they differ |
-|---|---|---|
-| which functions are reached | `prepare_reachable` and `specialize` | the first has no count, so a comptime value takes all memory |
-
-One function answers each, and gives every way to fail as a value.
-
-The same stands for walks over a type. Some 25 functions go through element, parameters, members and arguments by hand. `part_count` and `type_part` go through them once.
+Some 25 functions go through element, parameters, members and arguments by hand. `part_count` and `type_part` go through them once.
 
 ## 1.4 A number that does not fit is cut
 
@@ -161,11 +155,6 @@ typedef enum { GIVEN, PLACE, RETURNED, DISCARD } Use;
 typedef struct { Type want; Use use; bool misplaced; const Called *call; bool unstated; Type boxed_fn; } Expect;
 Expr *check_as(Checker *c, const Node *n, Expect expect);
 Expr *wrong_expr(Checker *c, const Node *n, Expr *parts);     // asserts that an error was told
-
-// drive/instantiate.h: the one walk over what is reached, with the one count. Each limit is told here.
-typedef enum { RUN_BY_COMPILER, RUN_BY_EXECUTABLE } RunBy;
-typedef enum { REACHED, REACHED_BROKEN, REACHED_FULL } ReachEnd;
-ReachEnd reach(Checked *checked, RunBy run_by, Function *root);
 ```
 
 ### MIR: `mir/mir.h`
@@ -338,16 +327,11 @@ A test comes with each bug: a case in `tests/cases/`, which holds both compilers
 
 ## Batch 4: one walk for what is reached
 
-`check/comptime.c`, `drive/specialize.c`, `types/instance.c`.
+`types/instance.c`, `check/`.
 
-- [ ] Design `reach`: what a value's walk checks before it lowers, and what the program's does not.
-- [ ] **run** `comptime.c:128`: a comptime value makes 2^k instances at depth k, and takes all memory. The count of 262,144 is the program's, and `reach` alone tells of a limit.
-- [ ] **run** `machine/interpret.c:675`: an `extern fn` taken as a value, reached by a comptime value and not run, is told by Hype alone. The walk looks at `FUNCTION_REF`.
 - [ ] `instance.c:601`: an instance is a copy of its declaration with 14 fields cleared by hand, and some 20 not. A literal that names what it takes.
 - [ ] The state of one body's check (`variables`, `inferred`, `obligations`, `turn_count`) goes from `Function` to a struct on the stack of the check.
-- [ ] **run** `let x: Hang<Of> = loop { }`, where `Of` is no type and `comptime if hangs<T>()` asks the fields of `Hang<T>`: Hype alone tells of the circle.
 - [ ] `check/circle.c`: how a value went wrong is spread over ten flags. One `state`, and one pointer to where it was told.
-- [ ] **open** Whether both count the same near 262,144 instances: a program at the limit settles it.
 
 ## Batch 5: x86-64 past 2 GiB
 
@@ -492,6 +476,7 @@ All of `sema`. After 9. Some 320 functions, 5,300 lines, less what `simplify.md`
 - **What a path names is an `ItemPath`**, as `Path` is a part of a local in the MIR. It has the module that its last name is looked for in as well, by which a caller tells `shapes.missing` from `missing.shapes`, and a `PATH_WRONG` for the name of a `use` that is told of already.
 - **The reach of a place has no fourth way of changing it**: what a pattern lends as `&mut` starts the one walk past a `&mut`, by `lent_through`, as Hype does.
 - **The loop that schedules a function's closures before it stays**, as an `async` body that waits for itself is told of from the closure on, in both compilers alike. The borrows of a closure are checked before those of the body around it wherever that is.
+- **The walk of what is reached is `reach_value` and `reach_program`**, over one `Reach`, as `reach(checked, run_by, root)` would take a root that the program has none of, and a checker that only a value has. Either tells of a limit itself, so a caller asks only whether all can run.
 
 ## Declined
 

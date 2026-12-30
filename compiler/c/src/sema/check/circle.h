@@ -40,6 +40,8 @@ struct Computing {
     bool own_body, named_here, needs_outer, in_doubt, names_wrong, wrong, names_circular;
 };
 
+// What an error calls the value `item`: one of a `comptime if` or a `comptime match` has no name.
+const char *computed_name(Arena *arena, const Item *item);
 // Tells, once, that the value `item`, named at `at`, needs itself.
 void tell_circular(Syntax *syntax, const Item *item, const Node *at);
 // A declaration can be reached through several fields. Report its earliest circular use.

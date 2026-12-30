@@ -58,6 +58,11 @@ struct Wrap<T> { inner: T }
 fn deep<T>(x: T) { deep(Wrap(inner: x.move())) }
 fn start() { deep(1_i32) }
 
+// The same through the table of a `fn`, at the value that is made one.
+fn nested<T>() { run_nested(nested<Wrap<T>>) }
+fn run_nested(f: &fn()) { f() }
+fn start_nested() { nested<i32>() }
+
 // A generic body keeps a `T` in another, and the call holds what it is to that: a reference
 // stored so outlives the place it refers to.
 struct Cell<T> { value: T }

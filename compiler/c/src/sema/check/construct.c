@@ -203,13 +203,6 @@ bool known_fields(Checker *c, const Node *at, Type type) {
                             "` has is known once each of its arguments is"));
         return false;
     }
-    if (record->state == READING) {
-        diagnose(record->item->module->syntax,
-                 (Problem){.span = record->item->at->span,
-                           .text = combine(c->arena, "which fields `", type.name,
-                                           "` has hangs on its own fields")});
-        return false;
-    }
     return true;
 }
 void self_is_no_struct(Checker *c, const Node *at, Type self) {

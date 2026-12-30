@@ -1,5 +1,8 @@
+#include "reach.h"
 #include "check.h"
 #include "instantiate.h"
+#include "sema/check/circle.h"
+#include "sema/check/comptime.h"
 #include "sema/mir/mir.h"
 #include "sema/resolve/traits.h"
 #include "sema/types/dynamic.h"
@@ -7,7 +10,7 @@
 #include "sema/types/instance.h"
 #include <string.h>
 
-enum { INSTANCE_COUNT_MAX = 262144 };
+enum { INSTANCE_COUNT_MAX = 262144, INSTANCE_DEPTH_MAX = 128 };
 static void pending_bodies(Checked *checked, Function *first) {
     if (first) {
         check_bodies(checked, first);
@@ -20,149 +23,286 @@ static bool instantiate(Checked *checked, Function *f) {
     pending_bodies(checked, *pending);
     return made;
 }
+typedef struct Reached Reached;
+struct Reached {
+    Function *function;
+    Reached *next;
+};
+// A walk of what runs: of a value, by the compiler, or of the program.
 typedef struct {
     Checked *checked;
+    // Reads the value whose function is the root, which the compiler runs: `NULL` in the walk of
+    // the program. One may come in the middle of the other, so each has a list of its own.
+    Checker *value;
+    Reached *values, *last_value;
     Function *first, **tail;
     Arena scratch;
-    size_t count;
+    // Whether something that is reached cannot run, which is told.
+    bool broken;
     // The program has as many instances as one may, which is told.
     bool full;
-} Work;
+} Reach;
 
-static void note_reached(const Work *work, Function *caller, ReachedBy reached) {
-    if (!work->checked->several) {
+static void break_at(Reach *r, Function *caller) {
+    r->broken = true;
+    if (!r->value) {
+        caller->invalid = true;
+    }
+}
+static void note_reached(const Reach *r, Function *caller, ReachedBy reached) {
+    if (!r->checked->several || r->value) {
         return;
     }
     if (!caller->reaches_tail) {
         caller->reaches_tail = &caller->reaches;
     }
-    ReachedBy *kept = NEW(work->checked->program->arena, ReachedBy, 1);
+    ReachedBy *kept = NEW(r->checked->program->arena, ReachedBy, 1);
     *kept = reached;
     *caller->reaches_tail = kept;
     caller->reaches_tail = &kept->next;
 }
 
-static void schedule(Work *work, Function *f) {
+static void schedule(Reach *r, Function *f) {
+    if (r->value) {
+        // What a walk before this one found right is not walked again.
+        if (!f->mir || f->mir->constant_ready || f->mir->preparing == r->value->function) {
+            return;
+        }
+        f->mir->preparing = r->value->function;
+        Reached *one = NEW(r->checked->program->arena, Reached, 1);
+        *one = (Reached){.function = f};
+        if (r->last_value) {
+            r->last_value->next = one;
+        } else {
+            r->values = one;
+        }
+        r->last_value = one;
+        return;
+    }
     if ((!f->mir && (!f->body || f->invalid)) || f->queued || (f->generics.count && !f->origin)) {
         return;
     }
     f->queued = true;
-    *work->tail = f;
-    work->tail = &f->next_reached;
+    *r->tail = f;
+    r->tail = &f->next_reached;
 }
 
-static void request(Work *work, Function *caller, Function *callee, const Instruction *at) {
-    // The one that is past the limit is told, and those after it are for the same cause.
-    if (!callee || work->full) {
-        return;
+// Whether the body that a value calls is there: one is checked where it is not yet. One whose body
+// is being checked is in a circle with the value.
+static bool check_reached(const Reach *r, const Function *caller, Function *f,
+                          const Instruction *at) {
+    Function *master = f->origin ? f->origin : f;
+    if (master->checking || f->checking) {
+        tell_circular(caller->module->syntax, r->value->function->constant->item, at->at->node);
+        return false;
     }
-    note_reached(work, caller, (ReachedBy){.function = callee});
-    if (!callee->origin || callee->index != SIZE_MAX) {
-        schedule(work, callee);
-        return;
+    if (!check_callee(r->checked, master)) {
+        return false;
     }
+    lower_body(r->checked, master, r->checked->program->arena);
+    if (f->origin) {
+        // What it lends is checked in the declaration alone.
+        check_mir(r->checked, master);
+    }
+    if (master->invalid) {
+        return false;
+    }
+    return !f->origin || f->mir || prepare_arguments(r->value, f->generics);
+}
+// Whether the instance `callee`, which `caller` calls, may be one more of the program.
+static bool admit(Reach *r, Function *caller, Function *callee, const Instruction *at) {
     if (callee->origin->invalid_signature || !valid_instance_arguments(callee->generics)) {
-        caller->invalid = true;
-        return;
+        return false;
     }
-    Checked *checked = work->checked;
-    Arena *arena = checked->program->arena;
+    Arena *arena = r->checked->program->arena;
     if (oversized_list(argument_types(callee->generics))) {
-        caller->invalid = true;
         const Function *stated = at->at->kind == CALL ? at->at->value.callee : NULL;
         const char *name = stated && stated->origin ? stated->origin->name : callee->origin->name;
         refuse_instance(arena, caller, name, caller, at->at->node,
                         "` whose arguments are " OVERSIZED);
-        return;
+        return false;
     }
     callee->depth = caller->depth + 1;
     callee->caller = caller;
     callee->called_at = at->at->node;
-    if (callee->depth > 128) {
-        caller->invalid = true;
+    if (callee->depth > INSTANCE_DEPTH_MAX) {
         refuse_instance(arena, caller, callee->origin->name, callee, at->at->node,
                         "` deeper than the 128 instances a program may make inside one another");
-        return;
+        return false;
     }
-    if (work->count == INSTANCE_COUNT_MAX) {
-        caller->invalid = true;
-        work->full = true;
+    if (r->checked->instance_count == INSTANCE_COUNT_MAX) {
+        // Those after the one that is past the limit are for the same cause.
+        r->full = true;
         diagnose(caller->module->syntax,
                  (Problem){.span = span_of(at->at->node),
                            .text = "this call makes an instance of a generic function past the "
                                    "262144 a program may have"});
-        return;
+        return false;
     }
-    ++work->count;
-    enqueue(checked, callee);
-    if (checked->discard_mir && !callee->waits && !callee->trait && !callee->constant &&
-        !callee->mir && !callee->origin->reflecting && callee->origin->mir &&
+    enqueue_instance(r->checked, callee);
+    return true;
+}
+// Whether the instance `callee` has a body, which is made where none is yet.
+static bool make(Reach *r, Function *caller, Function *callee, const Instruction *at) {
+    Checked *checked = r->checked;
+    const bool is_new = callee->index == SIZE_MAX;
+    // The program's walk lets go of a body that it is through with.
+    if (callee->mir || (!is_new && !r->value)) {
+        return true;
+    }
+    if (is_new && !admit(r, caller, callee, at)) {
+        return false;
+    }
+    if (!r->value && checked->discard_mir && !callee->waits && !callee->trait &&
+        !callee->constant && !callee->origin->reflecting && callee->origin->mir &&
         callee->origin->body) {
         callee->body = callee->origin->body;
         finish_body(checked, callee);
-    } else if (!instantiate(checked, callee)) {
-        caller->invalid = true;
-        refuse_instance(arena, caller, callee->origin->name, caller, at->at->node,
+        return true;
+    }
+    const bool made = r->value ? instantiate_body(checked, callee) : instantiate(checked, callee);
+    if (!made) {
+        refuse_instance(checked->program->arena, caller, callee->origin->name, caller, at->at->node,
                         "` that holds a type " OVERSIZED);
+    }
+    return made && !(r->value && callee->invalid);
+}
+static void request(Reach *r, Function *caller, Function *callee, const Instruction *at) {
+    if (!callee || r->full) {
+        r->broken = r->broken || !callee;
         return;
     }
-    schedule(work, callee);
+    note_reached(r, caller, (ReachedBy){.function = callee});
+    if ((r->value && !check_reached(r, caller, callee, at)) ||
+        (callee->origin && !make(r, caller, callee, at))) {
+        break_at(r, caller);
+        return;
+    }
+    if (r->value && !callee->mir && callee->trait && callee->intrinsic == NO_INTRINSIC) {
+        r->broken = true;
+        return;
+    }
+    schedule(r, callee);
 }
-static void reach_body(Work *work, Function *caller, Arena *storage) {
-    Checked *checked = work->checked;
-    Arena *arena = checked->program->arena;
+// Whether the compiler can run `f`, by what it holds.
+static bool runs_in_compiler(const Function *f) {
+    if (holds_room(f->mir)) {
+        const Token *name = f->enclosing ? f->node->first : token_of(f->node, R_NAME);
+        diagnose(f->module->syntax,
+                 (Problem){.span = name ? name->span : span_of(f->node),
+                           .text = "a comptime value is computed by this function, which holds an "
+                                   "`async` closure: the bytes of one are known once every "
+                                   "function is checked"});
+        return false;
+    }
+    for (const Local *l = f->mir->locals; l; l = l->next) {
+        if (incomplete_layout(l->type)) {
+            return false;
+        }
+    }
+    for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
+        for (const Instruction *i = b->first; i; i = i->next) {
+            if (i->kind == QUERY_LAYOUT && incomplete_layout(i->args[0].type)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+static void reach_call(Reach *r, Function *caller, const Instruction *at) {
+    Checked *checked = r->checked;
+    Invocation *call = at->data.call;
+    Function *callee = call->callee;
+    if (callee && callee->trait) {
+        call->method_slot = method_slot(callee);
+        if (call->method_slot) {
+            return;
+        }
+        Function **pending = checked->tail;
+        call->contract = callee;
+        callee = resolve_method(checked->program->arena, callee);
+        if (!r->value) {
+            pending_bodies(checked, *pending);
+        }
+        call->callee = callee;
+    }
+    request(r, caller, callee, at);
+}
+static void reach_table(Reach *r, Function *caller, Instruction *at) {
+    Checked *checked = r->checked;
+    Function **pending = checked->tail;
+    VTable *t = prepare_table(checked, caller, at);
+    if (!r->value) {
+        pending_bodies(checked, *pending);
+    }
+    if (!t) {
+        return;
+    }
+    note_reached(r, caller, (ReachedBy){.table = t});
+    for (size_t k = first_method(checked); k < t->count; k++) {
+        request(r, caller, t->methods[k], at);
+    }
+}
+static void reach_body(Reach *r, Function *caller, Arena *storage) {
+    Checked *checked = r->checked;
+    if (r->value && (caller->invalid || !runs_in_compiler(caller))) {
+        r->broken = true;
+        return;
+    }
     Function **created = checked->tail;
     finalize_mir(checked, caller, storage);
-    pending_bodies(checked, *created);
+    if (!r->value) {
+        pending_bodies(checked, *created);
+    }
     if (caller->invalid) {
         // It is not run, so it reaches nothing.
+        r->broken = true;
         return;
     }
     for (const BasicBlock *b = caller->mir->blocks; b; b = b->next) {
-        if (b->last->kind != INVOKE || indirect_call(b->last)) {
-            continue;
+        if (b->last->kind == INVOKE && !indirect_call(b->last)) {
+            reach_call(r, caller, b->last);
         }
-        Function *callee = b->last->data.call->callee;
-        if (callee && callee->trait) {
-            b->last->data.call->method_slot = method_slot(callee);
-            if (b->last->data.call->method_slot) {
-                continue;
-            }
-            Function **pending = checked->tail;
-            b->last->data.call->contract = callee;
-            callee = resolve_method(arena, callee);
-            pending_bodies(checked, *pending);
-            b->last->data.call->callee = callee;
-        }
-        request(work, caller, callee, b->last);
     }
     for (const BasicBlock *b = caller->mir->blocks; b; b = b->next) {
         for (Instruction *i = b->first; i; i = i->next) {
-            if (i->kind == FUNCTION_REF) {
+            if (i->kind == ERASE_TYPE) {
+                reach_table(r, caller, i);
+            } else if (i->kind == FUNCTION_REF && r->value) {
+                diagnose(caller->module->syntax,
+                         (Problem){.span = span_of(i->at->node),
+                                   .text = "a comptime value reaches this `extern fn`: a function "
+                                           "has an address only in the program"});
+                r->broken = true;
+            } else if (i->kind == FUNCTION_REF) {
                 // What is given it calls it, as the system does a callback.
-                request(work, caller, i->at->value.callee, i);
-                continue;
-            }
-            if (i->kind != ERASE_TYPE) {
-                continue;
-            }
-            Function **pending = checked->tail;
-            VTable *t = prepare_table(checked, caller, i);
-            pending_bodies(checked, *pending);
-            if (t) {
-                note_reached(work, caller, (ReachedBy){.table = t});
-            }
-            for (size_t k = first_method(checked); t && k < t->count; k++) {
-                request(work, caller, t->methods[k], i);
+                request(r, caller, i->at->value.callee, i);
             }
         }
     }
+}
+
+bool reach_value(Checker *c) {
+    Reach r = {.checked = c->checked, .value = c};
+    schedule(&r, c->function);
+    for (const Reached *one = r.values; one && !r.full; one = one->next) {
+        reach_body(&r, one->function, c->arena);
+    }
+    // One of a circle is right only if all that it reaches is.
+    for (const Reached *one = r.values; one; one = one->next) {
+        Mir *mir = one->function->mir;
+        if (mir->preparing == c->function) {
+            mir->constant_ready = !r.broken;
+            mir->preparing = NULL;
+        }
+    }
+    return !r.broken;
 }
 
 // Every concrete body is a root: first those of the program, so that which of its calls is past the
 // bound on instances does not hang on what the backend needs of `core`. New closures created during
 // specialization join the queue when the table that calls them becomes reachable.
-void specialize(Checked *checked) {
+void reach_program(Checked *checked) {
     for (Function *f = checked->functions; f; f = f->next) {
         if (f->origin && !f->mir) {
             instantiate(checked, f);
@@ -173,51 +313,55 @@ void specialize(Checked *checked) {
         built += p->built;
     }
     checked->several = built > 1;
-    Work work = {.checked = checked, .scratch = {.memory = checked->program->arena->memory}};
-    work.tail = &work.first;
-    Function **next = &work.first;
+    Reach r = {.checked = checked, .scratch = {.memory = checked->program->arena->memory}};
+    r.tail = &r.first;
+    Function **next = &r.first;
     for (int embedded = 0; embedded < 2; ++embedded) {
+        if (embedded) {
+            // What the backend needs of `core` leaves no program with one too many.
+            checked->instance_count = 0;
+        }
         for (Function *f = checked->bodies; f; f = f->next_body) {
             if (f->package->embedded != embedded || (f->enclosing && !f->origin)) {
                 continue;
             }
             for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {
-                schedule(&work, inner);
+                schedule(&r, inner);
             }
-            schedule(&work, f);
+            schedule(&r, f);
         }
-        for (; *next && !work.full; next = &(*next)->next_reached) {
+        for (; *next && !r.full; next = &(*next)->next_reached) {
             Function *f = *next;
             if (f->mir) {
-                reach_body(&work, f, checked->program->arena);
+                reach_body(&r, f, checked->program->arena);
                 continue;
             }
             // A check needs a concrete body through its last call and table. Keep the
             // bodies that a comptime call or the layout of a closure still needs.
-            const ArenaMark mark = arena_mark(&work.scratch);
+            const ArenaMark mark = arena_mark(&r.scratch);
             if (f->origin && !f->origin->reflecting) {
-                f->mir = instance_mir(checked->program->arena, f, &work.scratch);
+                f->mir = instance_mir(checked->program->arena, f, &r.scratch);
                 if (holds_too_large(f->mir)) {
                     f->mir = NULL;
                     f->invalid = true;
                     f->caller->invalid = true;
                     refuse_instance(checked->program->arena, f->caller, f->origin->name, f->caller,
                                     f->called_at, "` that holds a type " OVERSIZED);
-                    arena_rewind(&work.scratch, mark);
+                    arena_rewind(&r.scratch, mark);
                     continue;
                 }
             } else {
-                lower_body(checked, f, &work.scratch);
+                lower_body(checked, f, &r.scratch);
             }
             if (f->mir) {
-                reach_body(&work, f, &work.scratch);
+                reach_body(&r, f, &r.scratch);
                 if (!f->mir->constant_ready && !holds_room(f->mir)) {
                     f->mir = NULL;
-                    arena_rewind(&work.scratch, mark);
+                    arena_rewind(&r.scratch, mark);
                 }
             }
         }
     }
-    arena_adopt(checked->program->arena, &work.scratch);
-    checked->reached = work.first;
+    arena_adopt(checked->program->arena, &r.scratch);
+    checked->reached = r.first;
 }

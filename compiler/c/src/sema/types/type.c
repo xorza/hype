@@ -336,18 +336,20 @@ const Member *variant_field(const Record *record, const Variant *variant, const 
     }
     return NULL;
 }
+const Member *struct_field(const Record *record, const char *name) {
+    for (size_t i = 0; i < record->count; i++) {
+        if (!strcmp(record->members[i].name, name)) {
+            return &record->members[i];
+        }
+    }
+    return NULL;
+}
 const Member *member_of(Type type, const char *name) {
     if (!record_if_any(type) || type.kind == ENUM_TYPE) {
         return NULL;
     }
     if (type.kind == STRUCT_TYPE) {
-        for (size_t i = 0; i < record_of(type)->count; i++) {
-            const Member *m = &record_of(type)->members[i];
-            if (!strcmp(m->name, name)) {
-                return m;
-            }
-        }
-        return NULL;
+        return struct_field(record_of(type), name);
     }
     const Member key = {.name = name};
     return bsearch(&key, record_of(type)->members, record_of(type)->count, sizeof(Member), by_name);

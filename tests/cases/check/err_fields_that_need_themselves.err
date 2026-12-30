@@ -1,0 +1,41 @@
+src/main.hype:6:8: error: which fields `Held<i32>` has hangs on its own fields
+struct Held<T> { comptime if held<T>() { a: i32 } }
+       ^^^^
+note: found in the instance `Held<i32>`
+src/main.hype:11:8: error: which fields `InOption<i32>` has hangs on its own fields
+struct InOption<T> { comptime if in_option<T>() { a: i32 } }
+       ^^^^^^^^
+note: found in the instance `InOption<i32>`
+src/main.hype:16:8: error: which fields `InTuple<i32>` has hangs on its own fields
+struct InTuple<T> { comptime if in_tuple<T>() { a: i32 } }
+       ^^^^^^^
+note: found in the instance `InTuple<i32>`
+src/main.hype:21:8: error: which fields `InArray<i32>` has hangs on its own fields
+struct InArray<T> { comptime if in_array<T>() { a: i32 } }
+       ^^^^^^^
+note: found in the instance `InArray<i32>`
+src/main.hype:26:8: error: which fields `InField<i32>` has hangs on its own fields
+struct InField<T> { comptime if in_field<T>() { a: i32 } }
+       ^^^^^^^
+note: found in the instance `InField<i32>`
+src/main.hype:32:8: error: which fields `Measured<i32>` has hangs on its own fields
+struct Measured<T> { comptime if size_of<Measured<T>>() == 4 { a: i32 } }
+       ^^^^^^^^
+note: found in the instance `Measured<i32>`
+src/main.hype:33:8: error: which fields `Given<i32>` has hangs on its own fields
+struct Given<T> { comptime if given<T>() { a: i32 } }
+       ^^^^^
+note: found in the instance `Given<i32>`
+src/main.hype:41:31: error: this condition needs its own value
+struct Known<T> { comptime if known<T>() { a: i32 } }
+                              ^^^^^^^^^^
+src/main.hype:41:19: note: declared here
+struct Known<T> { comptime if known<T>() { a: i32 } }
+                  ^^^^^^^^
+note: found in the instance `Known<i32>`
+src/main.hype:72:14: error: `v` is lent as `&mut`, and the loan is still used: this lends it
+    let s = &v
+             ^
+src/main.hype:71:13: note: lent here
+    let r = &mut v
+            ^^^^^^

@@ -673,10 +673,8 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             }
             break;
         case FUNCTION_REF:
-            if (!externals) {
-                out->status = NO_EXTERNAL;
-                return;
-            }
+            // A comptime value that reaches one is refused.
+            assert(externals);
             if (dest.bytes) {
                 put_number(dest, 8, i->at->value.callee->index + 1);
             }

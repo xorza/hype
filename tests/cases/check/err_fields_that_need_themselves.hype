@@ -1,0 +1,82 @@
+//- package.hon
+Package(name: "corpus.a")
+//- src/main.hype
+use core.mem.size_of
+use core.panic.panic
+
+// What says which fields a struct has asks in turn for the fields: as it holds one, or something that
+// holds one, as it measures one, and as it gives one to a parameter that takes no must-close type.
+struct Held<T> { comptime if held<T>() { a: i32 } }
+fn held<T>() -> bool {
+    let x: Held<T> = loop { }
+    true
+}
+struct InOption<T> { comptime if in_option<T>() { a: i32 } }
+fn in_option<T>() -> bool {
+    let x: Option<InOption<T>> = None
+    true
+}
+struct InTuple<T> { comptime if in_tuple<T>() { a: i32 } }
+fn in_tuple<T>() -> bool {
+    let x: (a: InTuple<T>) = loop { }
+    true
+}
+struct InArray<T> { comptime if in_array<T>() { a: i32 } }
+fn in_array<T>() -> bool {
+    let x: Array<InArray<T>, 2> = loop { }
+    true
+}
+struct InField<T> { comptime if in_field<T>() { a: i32 } }
+struct Around<T> { a: InField<T> }
+fn in_field<T>() -> bool {
+    let x: Around<T> = loop { }
+    true
+}
+struct Measured<T> { comptime if size_of<Measured<T>>() == 4 { a: i32 } }
+struct Given<T> { comptime if given<T>() { a: i32 } }
+fn given<T>() -> bool {
+    takes<Given<T>>()
+    true
+}
+fn takes<T>() { }
+
+// Of known arguments the body asks as it is checked, before any value runs it.
+struct Known<T> { comptime if known<T>() { a: i32 } }
+fn known<T>() -> bool {
+    let x: Known<i32> = loop { }
+    true
+}
+
+// Behind a reference nothing asks.
+struct Lent<T> { comptime if lent<T>() { a: i32 } }
+fn lent<T>() -> bool {
+    let x: Option<&Lent<T>> = None
+    true
+}
+
+fn each(
+    a: Held<i32>,
+    b: InOption<i32>,
+    c: InTuple<i32>,
+    d: InArray<i32>,
+    e: InField<i32>,
+    f: Measured<i32>,
+    g: Given<i32>,
+    h: Known<u8>,
+    i: Lent<i32>,
+) -> i32 {
+    i.a
+}
+
+// A value runs no generic function whose declaration lends what it may not.
+fn lends<T>() -> i32 {
+    mut v = 1_i32
+    let r = &mut v
+    let s = &v
+    *r = 2
+    if *s == 2 { panic("not run") }
+    1
+}
+comptime LENDS = lends<i32>()
+
+fn main() { let x = LENDS }

@@ -390,6 +390,8 @@ typedef struct {
     struct StatedUse *stated_uses;
     Progress progress;
     bool untimed, discard_mir, several;
+    // Of generic functions, for the values that the compiler runs as for the program.
+    size_t instance_count;
     // Each after those it is made of.
     OpenFns open_fns;
     LangItems lang;

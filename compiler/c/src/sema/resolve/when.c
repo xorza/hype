@@ -223,9 +223,6 @@ void compute_conditions(Checker *c) {
     // File conditions belong to modules in load order. Blocks and definitions were
     // collected with dependencies first.
     for (Package *p = c->checked->program->packages; p; p = p->next) {
-        if (p->embedded) {
-            continue;
-        }
         for (Module *m = p->modules; m; m = m->next) {
             c->module = m;
             c->syntax = m->syntax;
@@ -233,9 +230,6 @@ void compute_conditions(Checker *c) {
         }
     }
     for (Package *p = c->checked->program->first; p; p = p->following) {
-        if (p->embedded) {
-            continue;
-        }
         for (Module *m = p->modules; m; m = m->next) {
             c->module = m;
             c->syntax = m->syntax;
@@ -247,9 +241,6 @@ void compute_conditions(Checker *c) {
         }
     }
     for (Package *p = c->checked->program->first; p; p = p->following) {
-        if (p->embedded) {
-            continue;
-        }
         for (Module *m = p->modules; m; m = m->next) {
             c->module = m;
             c->syntax = m->syntax;

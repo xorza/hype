@@ -79,6 +79,10 @@ void enqueue(Checked *checked, Function *f) {
     f->index = checked->count++;
     checked->tail = &f->next;
 }
+void enqueue_instance(Checked *checked, Function *f) {
+    ++checked->instance_count;
+    enqueue(checked, f);
+}
 static bool builtin_header(Type type, Generics g, ImplMark mark) {
     if (mark == INTEGER_IMPL) {
         return type.kind == TYPE_PARAM && g.count == 1 && parameter_if_any(type) == g.params[0];

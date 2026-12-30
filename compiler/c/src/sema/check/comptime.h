@@ -10,6 +10,12 @@ ErrorsElsewhere errors_elsewhere(const Checked *checked);
 void add_errors_elsewhere(const Checked *checked, ErrorsElsewhere before);
 // Notes that the body being checked, where it is of the value being computed, calls `f`.
 void note_callee(const Checked *checked, Arena *arena, Function *f);
+// Checks the body of `master`, which the value being computed calls: whether nothing is wrong with
+// it.
+bool check_callee(Checked *checked, Function *master);
+// Whether the types of `g`, the arguments of an instance that the value of `c` runs, are right. It
+// may run one before their declarations are read, which are read then.
+bool prepare_arguments(Checker *c, Generics g);
 bool standalone_constant(const Function *f);
 // The function that a body stands in, whose parameters it names: past each closure and each
 // constant of a body, itself for any other.

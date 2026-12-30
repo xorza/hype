@@ -442,7 +442,9 @@ static bool holds_itself(Arena *arena, Record *master, Record *record, size_t in
 }
 static void find_members(Arena *arena, Record *master, Record *record) {
     if (master->derived) {
+        record->state = DERIVING;
         derived_fields(record);
+        record->state = READING;
     } else {
         record->members = NEW(arena, Member, master->count);
     }
@@ -489,7 +491,25 @@ static void fill_tuple(Record *record) {
         (void)layout_fields(record);
     }
 }
+// Something that says which fields `record` has asks for them. What it holds is not known then, so
+// nothing is answered with those that are read.
+static void needs_itself(Record *record) {
+    if (record->invalid_fields) {
+        return;
+    }
+    record->invalid_fields = true;
+    record->incomplete = true;
+    record->layout = (Layout){.alignment = 1};
+    const Module *m = record->item->module;
+    diagnose(m->syntax, (Problem){.span = record->item->at->span,
+                                  .text = combine(m->syntax->arena, "which fields `", record->name,
+                                                  "` has hangs on its own fields")});
+}
 void fill(Record *record) {
+    if (record->state == DERIVING) {
+        needs_itself(record);
+        return;
+    }
     if (!record->item) {
         fill_tuple(record);
         return;

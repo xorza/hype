@@ -15,4 +15,15 @@ fn f<T>() {
     }
 }
 
-fn main() { f<Both<u8>>() }
+// A value that the compiler runs makes them as the program does, of the same count.
+fn made<T>() -> i32 {
+    f<T>()
+    1
+}
+
+comptime VALUE = made<Both<u8>>()
+
+fn main() {
+    let value = VALUE
+    f<Both<u8>>()
+}

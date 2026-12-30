@@ -3,11 +3,10 @@
 #include "inference.h"
 #include "reflection.h"
 #include "sema/drive/instantiate.h"
+#include "sema/drive/reach.h"
 #include "sema/machine/interpret.h"
 #include "sema/resolve/condition.h"
 #include "sema/resolve/traits.h"
-#include "sema/types/dynamic.h"
-#include "sema/types/frame.h"
 #include "sema/types/instance.h"
 #include <assert.h>
 #include <string.h>
@@ -80,137 +79,17 @@ void note_callee(const Checked *checked, Arena *arena, Function *f) {
         computing->callees = callee;
     }
 }
-// Checks the body of `master`, which the value being computed calls: whether nothing is wrong with
-// it.
-static bool check_callee(Checker *c, Function *master) {
-    c->checked->constant_levels += master->node->height;
-    check_body(c->checked, master);
-    c->checked->constant_levels -= master->node->height;
+bool check_callee(Checked *checked, Function *master) {
+    checked->constant_levels += master->node->height;
+    check_body(checked, master);
+    checked->constant_levels -= master->node->height;
     return !master->invalid && !master->misfit;
 }
-typedef struct Pending Pending;
-struct Pending {
-    Function *function;
-    Pending *next;
-};
-// A constant can run an instance before the declarations of its type arguments are read.
-static bool prepare_arguments(Checker *c, Generics g) {
+bool prepare_arguments(Checker *c, Generics g) {
     for (size_t i = 0; i < g.count; ++i) {
         read_held(c, g.args[i].type);
     }
     return !c->function->invalid && valid_instance_arguments(g);
-}
-static bool prepare_function(Checker *c, Function *caller, Function *f, const Instruction *call,
-                             Pending **tail) {
-    if (!f) {
-        return false;
-    }
-    Function *master = f->origin ? f->origin : f;
-    if (master->checking || f->checking) {
-        tell_circular(caller->module->syntax, c->function->constant->item, call->at->node);
-        return false;
-    }
-    if (!check_callee(c, master)) {
-        return false;
-    }
-    lower_body(c->checked, master, c->checked->program->arena);
-    if (f->origin && !f->mir) {
-        if (caller->depth >= 128 || oversized_list(argument_types(f->generics)) ||
-            !prepare_arguments(c, f->generics)) {
-            return false;
-        }
-        f->depth = caller->depth + 1;
-        f->caller = caller;
-        f->called_at = call->at->node;
-        (void)instantiate_body(c->checked, f);
-        if (f->invalid) {
-            return false;
-        }
-    }
-    if (!f->mir && master->trait && master->intrinsic == NO_INTRINSIC) {
-        return false;
-    }
-    if (f->mir && !f->mir->constant_ready && f->mir->preparing != c->function) {
-        Pending *more = NEW(c->arena, Pending, 1);
-        *more = (Pending){.function = f};
-        (*tail)->next = more;
-        *tail = more;
-    }
-    return true;
-}
-static bool prepare_reachable(Checker *c, Pending *first) {
-    Pending *tail = first;
-    for (Pending *p = first; p; p = p->next) {
-        Function *caller = p->function;
-        if (caller->invalid) {
-            return false;
-        }
-        if (!caller->mir || caller->mir->constant_ready || caller->mir->preparing == c->function) {
-            continue;
-        }
-        if (holds_room(caller->mir)) {
-            const Token *name =
-                caller->enclosing ? caller->node->first : token_of(caller->node, R_NAME);
-            diagnose(
-                caller->module->syntax,
-                (Problem){
-                    .span = name ? name->span : span_of(caller->node),
-                    .text = "a comptime value is computed by this function, which holds an `async` "
-                            "closure: the bytes of one are known once every function is checked"});
-            return false;
-        }
-        caller->mir->preparing = c->function;
-        finalize_mir(c->checked, caller, c->checked->program->arena);
-        if (caller->invalid) {
-            return false;
-        }
-        for (const BasicBlock *block = caller->mir->blocks; block; block = block->next) {
-            Instruction *call = block->last;
-            if (call->kind != INVOKE || indirect_call(call)) {
-                continue;
-            }
-            call->data.call->method_slot = method_slot(call->data.call->callee);
-            if (call->data.call->method_slot) {
-                continue;
-            }
-            Function *f = resolve_method(c->arena, call->data.call->callee);
-            call->data.call->callee = f;
-            if (!prepare_function(c, caller, f, call, &tail)) {
-                return false;
-            }
-        }
-        for (const BasicBlock *block = caller->mir->blocks; block; block = block->next) {
-            for (Instruction *i = block->first; i; i = i->next) {
-                if (i->kind == QUERY_LAYOUT && incomplete_layout(i->args[0].type)) {
-                    return false;
-                }
-                if (i->kind != ERASE_TYPE) {
-                    continue;
-                }
-                const VTable *t = prepare_table(c->checked, caller, i);
-                for (size_t k = first_method(c->checked); t && k < t->count; k++) {
-                    if (!prepare_function(c, caller, t->methods[k], i, &tail)) {
-                        return false;
-                    }
-                }
-            }
-        }
-    }
-    return true;
-}
-
-// A cycle is ready only if all the functions it can reach have been checked.
-static bool prepare_calls(Checker *c) {
-    Pending first = {.function = c->function};
-    const bool ready = prepare_reachable(c, &first);
-    for (Pending *p = &first; p; p = p->next) {
-        Mir *mir = p->function->mir;
-        if (mir && mir->preparing == c->function) {
-            mir->constant_ready = ready;
-            mir->preparing = NULL;
-        }
-    }
-    return ready;
 }
 static const char *one_line(Arena *arena, Text text) {
     Buffer out = {.arena = arena};
@@ -237,10 +116,7 @@ static const char *one_line(Arena *arena, Text text) {
 }
 static void failed(Checker *c, Execution result) {
     const Item *item = c->function->constant->item;
-    const char *name = c->picking ? "computing what this matches "
-                       : item->node->kind == N_IF || item->node->kind == N_COMPTIME
-                           ? "computing this condition "
-                           : combine(c->arena, "computing `", item->name, "` ");
+    const char *name = combine(c->arena, "computing ", computed_name(c->arena, item), " ");
     Problem problem = {.span = item->at->span};
     const Instruction *i = result.at;
     switch (result.status) {
@@ -248,13 +124,6 @@ static void failed(Checker *c, Execution result) {
         assert(false);
         return;
     case NO_EXTERNAL:
-        if (i->kind == FUNCTION_REF) {
-            diagnose(result.function->module->syntax,
-                     (Problem){.span = span_of(i->at->node),
-                               .text = "a comptime value reaches this `extern fn`: a function has "
-                                       "an address only in the program"});
-            return;
-        }
         if (i->data.call->callee->intrinsic == SYSCALL) {
             problem.text =
                 combine(c->arena, name, "asks the system, which runs only in the program", "");
@@ -497,7 +366,7 @@ static void check_own_value(Checker *c) {
     }
     if (computing->needed || computing->needs_outer) {
         for (const Callee *callee = computing->callees; callee; callee = callee->next) {
-            computing->wrong = !check_callee(c, callee->function) || computing->wrong;
+            computing->wrong = !check_callee(c->checked, callee->function) || computing->wrong;
         }
     }
     if (computing->needed) {
@@ -528,6 +397,7 @@ static void evaluate(Checker *c) {
     }
     if (f->origin && !f->origin->reflecting) {
         lower_body(c->checked, f->origin, c->checked->program->arena);
+        check_mir(c->checked, f->origin);
         if (!f->origin->mir || f->origin->invalid) {
             f->invalid = true;
             return;
@@ -541,7 +411,7 @@ static void evaluate(Checker *c) {
         lower_body(c->checked, f, c->checked->program->arena);
     }
     const size_t first = c->syntax->problem_count;
-    if (f->invalid || !prepare_calls(c)) {
+    if (f->invalid || !reach_value(c)) {
         f->invalid = true;
         if (f->origin) {
             note_instance(f, first);

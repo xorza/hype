@@ -126,6 +126,8 @@ Expr *let_statement(Checker *c, const Node *n) {
     const Node *annotation = child(n, R_TY);
     const Type ty = annotation ? read_type(c, annotation) : unknown_type();
     const bool misread = annotation && ty.kind == UNKNOWN;
+    // What is wrong with the fields of an instance is told of where a body holds one.
+    (void)incomplete_layout(ty);
     const Expect usage =
         unpack(c, pat) ? (misread ? INVALID_HINT : PLACE) : (misread ? INVALID_GIVEN : GIVEN);
     const Node *init = required(n, R_VALUE);

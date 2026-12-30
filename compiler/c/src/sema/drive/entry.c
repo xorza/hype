@@ -312,7 +312,7 @@ static void fallible(Builder *b, Operand dest, Operand result, Function *failed)
 static Function *instance(Checked *checked, Function *entry, Generics g) {
     Function *called = function_instance(checked->program->arena, entry, g);
     if (called->index == SIZE_MAX) {
-        enqueue(checked, called);
+        enqueue_instance(checked, called);
         lower_body(checked, entry, checked->program->arena);
         (void)instantiate_body(checked, called);
         check_bodies(checked, called->next);

@@ -1,5 +1,6 @@
 #include "prepare.h"
 #include "codegen/image.h"
+#include "sema/drive/reach.h"
 #include "sema/mir/mir.h"
 #include "sema/types/frame.h"
 #include <stdlib.h>
@@ -69,7 +70,7 @@ bool prepare(Checked *checked, const Request *requests, Metrics *metrics) {
     stage_begin(metrics, STAGE_CHECK);
     check_program(checked);
     lower(checked, checked->functions);
-    specialize(checked);
+    reach_program(checked);
     for (Function *f = checked->functions; f; f = f->next) {
         finalize_mir(checked, f, program->arena);
     }
