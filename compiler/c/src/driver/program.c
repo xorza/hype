@@ -218,7 +218,7 @@ struct OpenPackage {
     OpenPackage *outer;
 };
 static size_t library_depth(Library library) {
-    return (library == LIBRARY_NONE ? LIBRARY_COUNT : library) - LIBRARY_CORE;
+    return (size_t)(library == LIBRARY_NONE ? LIBRARY_COUNT : library) - LIBRARY_CORE;
 }
 static OpenPackage *open_package(const Loading *loading, Package *package, OpenPackage *outer) {
     // How many packages the longest way from it goes through is known once these are read. Each
