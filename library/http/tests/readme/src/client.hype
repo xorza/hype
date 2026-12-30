@@ -1,0 +1,50 @@
+use core.alloc.Heap
+use http.client.Client
+use http.error.HttpError
+use http.headers.Headers
+use http.length.Length
+use http.limits.ClientLimits
+use http.method.Method
+use http.url.Url
+use problem.Problem
+use std.clock.Clock
+use std.fs.Fs
+use std.net.Net
+use std.random.Random
+use std.tasks.Tasks
+use tls.client_config.ClientConfig
+use tls.trust.Trust
+
+export async fn get{Clock, Fs, Net, Random, Tasks}(heap: Heap) -> Result<(), Problem> {
+    let trust = Trust.system{Fs}(heap)?
+    let config = ClientConfig.new(heap, &trust)
+    let client = Client.new{Net}(heap, &config, ClientLimits())
+    defer client.close{Net}()
+    let url = Url.parse(heap, "https://example.com/")?
+    let answer = client.get{Clock, Net, Random, Tasks}(&url).await()?
+    defer answer.close{Net}()
+    let page = answer.body.read_all{Clock, Net, Random, Tasks}(heap, 1_000_000).await()?
+    page.drop()
+}
+
+export async fn write{Clock, Net, Random, Tasks}(
+    heap: Heap,
+    client: &Client,
+    url: Url,
+    piece: &[u8],
+) -> Result<(), HttpError> {
+    let headers = Headers.new(heap)
+    mut room = [0_u8, 0, 0, 0]
+    let exchange = client.start{Clock, Net, Random, Tasks}(
+        Method.Post,
+        &url,
+        &headers,
+        Length.Unknown,
+    ).await()?
+    defer exchange.close{Net}()
+    exchange.write{Clock, Net, Random, Tasks}(piece).await()?
+    exchange.finish{Clock, Net, Tasks}().await()?
+    let head = exchange.answer{Clock, Net, Random, Tasks}().await()?
+    let count = exchange.body().read{Clock, Net, Random, Tasks}(&mut room).await()?
+    (head: head.move(), count:).drop()
+}

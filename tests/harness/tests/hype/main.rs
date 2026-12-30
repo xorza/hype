@@ -34,6 +34,7 @@ mod program;
 mod random;
 mod random_calls;
 mod random_program;
+mod readmes;
 mod releases;
 mod run;
 mod run_and_test;

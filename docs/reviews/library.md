@@ -254,10 +254,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 - **Each pass of what overlaps waits for what came before, on Metal too**, though only the first has a barrier: one holds for [every later encoder of the queue](https://developer.apple.com/documentation/metal/mtl4commandencoder/barrier(afterqueuestages:beforestages:visibilityoptions:)). A dispatch and three passes at once now test it, which fail without the barrier.
 
-## Batch 12: `std` log and terminal, and what is left
-
-- [ ] **run** `http` `README.md:20`: its example does not compile, as `client` and `answer` are open at a `?`. Close them by `defer`, and have the gate check the blocks of each README.
-
 ## Batch 13: `core`
 
 From here on with batch 9 of `simplify.md`, after its item 2.

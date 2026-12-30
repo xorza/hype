@@ -1,0 +1,45 @@
+use core.convert.From
+use http.error.HttpError
+use http.url.UrlError
+use std.net.net_error.NetError
+use tls.certified_key.KeyError
+use tls.trust.TrustError
+
+/// What each `?` of an example may give.
+export enum Problem {
+    Http(error: HttpError),
+    Key(error: KeyError),
+    Net(error: NetError),
+    Trust(error: TrustError),
+    Url(error: UrlError),
+}
+
+impl From<HttpError> for Problem {
+    fn from(error: HttpError) -> Problem {
+        Problem.Http(error)
+    }
+}
+
+impl From<KeyError> for Problem {
+    fn from(error: KeyError) -> Problem {
+        Problem.Key(error)
+    }
+}
+
+impl From<NetError> for Problem {
+    fn from(error: NetError) -> Problem {
+        Problem.Net(error)
+    }
+}
+
+impl From<TrustError> for Problem {
+    fn from(error: TrustError) -> Problem {
+        Problem.Trust(error)
+    }
+}
+
+impl From<UrlError> for Problem {
+    fn from(error: UrlError) -> Problem {
+        Problem.Url(error)
+    }
+}

@@ -1,0 +1,29 @@
+use core.alloc.Heap
+use problem.Problem
+use std.clock.{Clock, Duration}
+use std.net.{Net, TcpListener}
+use std.random.Random
+use std.tasks.Tasks
+use tls.certified_key.CertifiedKey
+use tls.server_config.ServerConfig
+use tls.stream.TlsStream
+
+export async fn answer{Clock, Net, Random, Tasks}(
+    heap: Heap,
+    listener: &TcpListener,
+    certificates: &[u8],
+    key: &[u8],
+) -> Result<(), Problem> {
+    let certified = CertifiedKey.from_pem(heap, certificates, key)?
+    let config = ServerConfig.new{Clock, Random}(heap, certified.move())
+
+    let tcp = listener.accept{Net}().await()?
+    let stream = TlsStream.accept{Clock, Net, Random, Tasks}(
+        heap,
+        tcp.move(),
+        &config,
+        &["http/1.1"],
+        Duration(ns: 10_000_000_000),
+    ).await()?
+    defer stream.close{Net}()
+}

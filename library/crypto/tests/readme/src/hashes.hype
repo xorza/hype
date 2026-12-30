@@ -1,0 +1,11 @@
+use crypto.hash.Hash
+use crypto.sha256
+
+export fn sums() -> (whole: Array<u8, 32>, in_parts: sha256.Digest) {
+    let sum = sha256.sum256("abc".as_bytes())
+
+    mut digest = sha256.Digest.new()
+    digest.write("a".as_bytes())
+    digest.write("bc".as_bytes())
+    (whole: sum, in_parts: digest.move())
+}

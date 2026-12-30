@@ -1,0 +1,7 @@
+// What the README of `hype.crypto` shows, each block of it as it stands there, so that the compiler reads it.
+Package(
+    name: "tests.crypto_readme",
+    allow_unsafe: ["hype.std"],
+    allow_effects: (Random: ["hype.crypto"]),
+    dependencies: (std: Path("../../../std"), crypto: Path("../..")),
+)
