@@ -43,8 +43,6 @@ An item leaves this file when it lands. A missing number is of one that was refu
 
 ## Found
 
-- **`hype` takes a refused constant for the variant of its name.** Of `enum Mode { On }` and `impl Mode { comptime On = 1_u8 }`, whose second is an error, `Array<u8, Mode.On>` is held to the constant, where the first declared of a name stands, as in the bootstrap.
-
 ## Order
 
 This is the one order of three documents. C9 is batch 9 of the review of the [C compiler](../reviews/bootstrap-c.md#2-plan), L4 that of the [library](../reviews/library.md#2-plan), and a bare number an item of this file.

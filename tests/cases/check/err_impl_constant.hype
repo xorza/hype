@@ -147,6 +147,18 @@ impl Unknown { comptime LOST = Self.OTHER }
 enum Kind<T> { Some(it: T), None }
 struct Counted { a: Array<u8, Mode.NONE>, b: Array<u8, Mode.Off>, c: Array<u8, Kind<u8>.NONE> }
 fn counted(it: Array<u8, Mode.NONE>) { let a = Grid<u8, Mode.Off>.BYTES }
+// `Mode.On` is the variant, as the constant of its name is refused.
+struct Refused { a: Array<u8, Mode.On> }
+fn refused(mode: Mode) -> Mode {
+    match mode {
+        Mode.On => Mode.Off,
+        .Off => Mode.On,
+    }
+}
+fn refused_value() -> u8 { Mode.On }
+enum Way { Up, Down }
+impl Way { fn Up() -> u8 { 1 } }
+fn up() -> u8 { Way.Up() }
 //- src/circle.hype
 // The circle is of `Around.X` of a `Second` and of `CLOSES`, wherever it is entered: `LEADS` only leads to it.
 trait Sized { fn size() -> i32 }

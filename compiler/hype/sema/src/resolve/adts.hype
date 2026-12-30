@@ -299,12 +299,6 @@ fn variant(
         let first = resolver.at_token(first)
         fail resolver.error(.Resolve(.Redeclared(at:, first:)))
     }
-    // A function and a constant of the enum's are named as a variant is: `Shape.Circle`.
-    if resolver.program.members.of_type(.Adt(owner), symbol) is Some(member) {
-        let at = resolver.program.def_location(member)
-        let first = resolver.at_token(name)
-        resolver.error(.Resolve(.Redeclared(at:, first:))).drop()
-    }
     let start = resolver.fields.len()
     mut result: Result<(), Reported> = Ok(())
     for nth in 0..fields.len() {

@@ -198,6 +198,21 @@ fn counted(it: Array<u8, Mode.NONE>) { let a = Grid<u8, Mode.Off>.BYTES }
 src/main.hype:134:62: error: `Mode` has no `comptime` value `Off`
 fn counted(it: Array<u8, Mode.NONE>) { let a = Grid<u8, Mode.Off>.BYTES }
                                                              ^^^
+src/main.hype:136:36: error: `Mode` has no `comptime` value `On`
+struct Refused { a: Array<u8, Mode.On> }
+                                   ^^
+src/main.hype:143:28: error: expected `u8`, found `Mode`
+fn refused_value() -> u8 { Mode.On }
+                           ^^^^^^^
+src/main.hype:145:15: error: `Up` is already declared
+impl Way { fn Up() -> u8 { 1 } }
+              ^^
+src/main.hype:144:12: note: the first is here
+enum Way { Up, Down }
+           ^^
+src/main.hype:146:17: error: `Way.Up` has no fields, and is written with no `()`
+fn up() -> u8 { Way.Up() }
+                ^^^^^^^^
 src/shapes.hype:10:33: error: `Secret` is private to its module, and what is `pub` names it
     pub comptime SECRET: Option<Secret> = None
                                 ^^^^^^

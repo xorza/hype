@@ -1,7 +1,7 @@
 //! What each `impl` block is for, and the place of its functions under that.
 
 use collections.id.Run
-use program.def.Def
+use program.def.{Def, DefId}
 use program.impl_block.{ImplBlock, ImplMark, Owner, OwnerRef}
 use program.member_key.OwnedName
 use program.module.ModuleId
@@ -94,8 +94,11 @@ pub fn impl_targets(resolver: &mut Resolver) {
     place_items(resolver)
 }
 
-/// Finds the functions of each block a place under their type, where a second one of a name is reported.
+/// Finds the functions and the constants of each block a place under their type, where a second one of a
+/// name is reported, and has none. An enum's are named as its variants are, `Shape.Circle`, which come first.
 fn place_items(resolver: &mut Resolver) {
+    mut variants = Map<OwnedName, Location>.new(resolver.program.heap)
+    mut read = Set<DefId>.new(resolver.program.heap)
     for def in resolver.program.defs.ids() {
         let Def(name:, parent:, ..) = resolver.program.defs[def]
         let block = parent.block() else { continue }
@@ -103,19 +106,44 @@ fn place_items(resolver: &mut Resolver) {
             .Ty(target: .Done(Ok(target)), ..) => target.owner,
             _ => continue,
         }
-        let operation = match owner {
-            .Effect(def) => resolver.program.members.item(def, name),
+        let named = OwnedName(owner:, name:)
+        let before = match owner {
+            .Effect(def) => resolver.program.members
+                .item(def, name)
+                .map(|operation| resolver.program.def_location(operation)),
+            .Adt(def) if resolver.program.defs[def].kind == .Enum => {
+                if read.insert(def) {
+                    name_variants(resolver, def, &mut variants)
+                }
+                variants.get(&named).map(|variant| *variant)
+            },
             _ => None,
         }
-        let first = match operation {
-            Some(_) => operation,
-            None => resolver.program.members.declare(OwnedName(owner:, name:), def),
+        let first = match before {
+            Some(_) => before,
+            None => resolver.program.members
+                .declare(named, def)
+                .map(|first| resolver.program.def_location(first)),
         }
         if first is Some(first) {
             let at = resolver.program.def_location(def)
-            let first = resolver.program.def_location(first)
             resolver.error(.Resolve(.Redeclared(at:, first:))).drop()
         }
+    }
+}
+
+/// Adds to `names` where each variant of the enum `def` is declared, by its name.
+fn name_variants(resolver: &mut Resolver, def: DefId, names: &mut Map<OwnedName, Location>) {
+    resolver.scope = Scope.of_def(resolver.program, def)
+    let .Enum(variants:, ..) = resolver.node(resolver.program.defs[def].node) else {
+        panic("an enum's node is its declaration")
+    }
+    for nth in 0..variants.len() {
+        let .Variant(name:, ..) = resolver.node(resolver.nth(variants, nth)) else {
+            panic("an enum's variants are variants")
+        }
+        let named = OwnedName(owner: .Adt(def), name: resolver.symbol(name))
+        names.insert(named, resolver.at_token(name)).drop()
     }
 }
 
