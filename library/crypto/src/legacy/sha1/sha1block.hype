@@ -4,14 +4,14 @@
 
 use bits.rotate_left_32
 use byteorder.be_u32
-use legacy.sha1.{BLOCK_SIZE, Digest}
+use legacy.sha1.BLOCK_SIZE
 
 comptime K0 = 0x5A827999_u32
 comptime K1 = 0x6ED9EBA1_u32
 comptime K2 = 0x8F1BBCDC_u32
 comptime K3 = 0xCA62C1D6_u32
 
-local fn block(dig: &mut Digest, p: &[u8]) {
+local fn block(dig: &mut Array<u32, 5>, p: &[u8]) {
     mut w = Array<u32, 16>.filled(0)
 
     mut p = p
@@ -20,11 +20,11 @@ local fn block(dig: &mut Digest, p: &[u8]) {
             w[i] = be_u32(&p[i * 4..])
         }
 
-        mut a = dig.h[0]
-        mut b = dig.h[1]
-        mut c = dig.h[2]
-        mut d = dig.h[3]
-        mut e = dig.h[4]
+        mut a = dig[0]
+        mut b = dig[1]
+        mut c = dig[2]
+        mut d = dig[3]
+        mut e = dig[4]
 
         // Each of the four 20-iteration rounds differs only in the computation of f and the choice of K (K0, K1, etc).
         for i in 0..80_usize {
@@ -53,11 +53,11 @@ local fn block(dig: &mut Digest, p: &[u8]) {
             a = t
         }
 
-        dig.h[0] = dig.h[0].wrapping_add(a)
-        dig.h[1] = dig.h[1].wrapping_add(b)
-        dig.h[2] = dig.h[2].wrapping_add(c)
-        dig.h[3] = dig.h[3].wrapping_add(d)
-        dig.h[4] = dig.h[4].wrapping_add(e)
+        dig[0] = dig[0].wrapping_add(a)
+        dig[1] = dig[1].wrapping_add(b)
+        dig[2] = dig[2].wrapping_add(c)
+        dig[3] = dig[3].wrapping_add(d)
+        dig[4] = dig[4].wrapping_add(e)
 
         p = &p[BLOCK_SIZE..]
     }

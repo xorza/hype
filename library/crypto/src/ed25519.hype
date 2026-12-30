@@ -4,9 +4,9 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/ed25519/ed25519.go
 
 use core.alloc.Heap
+use core.cmp.Eq
 use core.marker.Copy
-use core.mem.wipe
-use core.ops.Destroy
+use core.mem.Secret
 use core.panic.assert
 use edwards25519.Point
 use edwards25519.scalar.Scalar
@@ -24,49 +24,50 @@ export comptime PUBLIC_KEY_SIZE = 32_usize
 export comptime SIGNATURE_SIZE = 64_usize
 
 export struct PrivateKey {
-    seed: Array<u8, SEED_SIZE>,
+    seed: Secret<Array<u8, SEED_SIZE>>,
     public_key: PublicKey,
-    s: Scalar,
-    prefix: Array<u8, 32>,
+    s: Secret<Scalar>,
+    prefix: Secret<Array<u8, 32>>,
 }
 
 @derive(Copy)
 export struct PublicKey { a: Point, a_bytes: Array<u8, PUBLIC_KEY_SIZE> }
 
-impl Destroy for PrivateKey {
-    fn destroy(self: &mut Self) {
-        wipe(&mut self.seed, 0)
-        wipe(&mut self.s.s, 0)
-        wipe(&mut self.prefix, 0)
+/// By the bytes that it is encoded as.
+impl Eq for PublicKey {
+    fn eq(self: &Self, other: &Self) -> bool {
+        self.a_bytes == other.a_bytes
     }
 }
 
 impl PrivateKey {
     export fn generate{Random}() -> PrivateKey {
-        mut seed = Array<u8, SEED_SIZE>.filled(0)
-        Random.fill(&mut seed)
-        let key = PrivateKey.from_seed(&seed)
-        wipe(&mut seed, 0)
-        key
+        mut seed = Secret(value: Array<u8, SEED_SIZE>.filled(0))
+        Random.fill(&mut seed.value)
+        PrivateKey.from_seed(&seed.value)
     }
 
     /// The key of the 32 bytes that RFC 8032 calls the private key.
     export fn from_seed(seed: &Array<u8, SEED_SIZE>) -> PrivateKey {
-        mut h = Array<u8, SIZE512>.filled(0)
+        mut h = Secret(value: Array<u8, SIZE512>.filled(0))
         mut hs = Digest.new()
         hs.write(seed)
-        hs.sum(&mut h)
+        hs.sum(&mut h.value)
 
-        let s = Scalar.from_bytes_with_clamping(&h[..32])
-        let a = scalar_base_mult(&s)
-        mut prefix = Array<u8, 32>.filled(0)
-        prefix.as_mut_slice().copy_from(&h[32..])
-        wipe(&mut h, 0)
-        PrivateKey(seed: *seed, public_key: PublicKey(a:, a_bytes: a.bytes()), s:, prefix:)
+        let s = Secret(value: Scalar.from_bytes_with_clamping(&h.value[..32]))
+        let a = scalar_base_mult(&s.value)
+        mut prefix = Secret(value: Array<u8, 32>.filled(0))
+        prefix.value.as_mut_slice().copy_from(&h.value[32..])
+        PrivateKey(
+            seed: Secret(value: *seed),
+            public_key: PublicKey(a:, a_bytes: a.bytes()),
+            s: s.move(),
+            prefix: prefix.move(),
+        )
     }
 
     export fn seed(self: &Self) -> &Array<u8, SEED_SIZE> {
-        &self.seed
+        &self.seed.value
     }
 
     export fn public_key(self: &Self) -> &PublicKey {
@@ -74,11 +75,11 @@ impl PrivateKey {
     }
 
     export fn sign(self: &Self, message: &[u8]) -> Array<u8, SIGNATURE_SIZE> {
-        let r = hash_to_scalar(&[&self.prefix, message])
-        let r_bytes = scalar_base_mult(&r).bytes()
+        let r = Secret(value: hash_to_scalar(&[&self.prefix.value, message]))
+        let r_bytes = scalar_base_mult(&r.value).bytes()
 
         let k = hash_to_scalar(&[&r_bytes, &self.public_key.a_bytes, message])
-        let s = k.multiply_add(&self.s, &r)
+        let s = k.multiply_add(&self.s.value, &r.value)
 
         mut signature = Array<u8, SIGNATURE_SIZE>.filled(0)
         (&mut signature[..32]).copy_from(&r_bytes)
@@ -128,9 +129,9 @@ fn hash_to_scalar(parts: &[&[u8]]) -> Scalar {
     for part in parts {
         h.write(*part)
     }
-    mut digest = Array<u8, SIZE512>.filled(0)
-    h.sum(&mut digest)
-    Scalar.from_uniform_bytes(&digest)
+    mut digest = Secret(value: Array<u8, SIZE512>.filled(0))
+    h.sum(&mut digest.value)
+    Scalar.from_uniform_bytes(&digest.value)
 }
 
 /// The first three are those of RFC 8032 too.
@@ -185,6 +186,7 @@ test "the vectors of the authors of Ed25519" fn(heap: Heap) {
         assert(hex(heap, &found).as_str() == *signature)
 
         let public_key = some(PublicKey.from_bytes(key.public_key().as_bytes()))
+        assert(public_key == *key.public_key())
         assert(public_key.verify(message.as_slice(), &found))
         for at in 0..SIGNATURE_SIZE {
             mut wrong = found
@@ -218,6 +220,7 @@ test "a key that is no point is refused, and two that are made differ" fn{Random
     assert(PublicKey.from_bytes(&key[1..]) is None)
     let (first:, second:) = (first: PrivateKey.generate(), second: PrivateKey.generate())
     assert(first.seed() != second.seed())
+    assert(*first.public_key() != *second.public_key())
     assert(second.public_key().verify(&[1], &second.sign(&[1])))
     assert(!second.public_key().verify(&[1], &first.sign(&[1])))
 }

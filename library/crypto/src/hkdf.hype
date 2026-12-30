@@ -3,7 +3,7 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/hkdf/hkdf.go
 
 use core.alloc.Heap
-use core.mem.wipe
+use core.mem.Secret
 use core.panic.assert
 use core.vec.Vec
 use hash.{Hash, SIZE_MAX}
@@ -26,21 +26,21 @@ export fn expand<H: Hash>(hash: H, pseudorandom_key: &[u8], info: &[u8], out: &m
     assert(out.len() <= 255 * size)
     mut expander = Hmac.new(hash.move(), pseudorandom_key)
     mut counter = 0_u8
-    mut buf = Array<u8, SIZE_MAX>.filled(0)
+    mut buf = Secret(value: Array<u8, SIZE_MAX>.filled(0))
+    let buf = &mut buf.value[..size]
 
     mut done = 0_usize
     while done < out.len() {
         counter += 1
         if counter > 1 {
             expander.reset()
-            expander.write(&buf[..size])
+            expander.write(buf)
         }
         expander.write(info)
         expander.write(&[counter])
-        expander.sum(&mut buf[..size])
-        done += copy(&mut out[done..], &buf[..size])
+        expander.sum(buf)
+        done += copy(&mut out[done..], buf)
     }
-    wipe(&mut buf, 0)
 }
 
 test "HKDF gives the keys of RFC 5869, and all that a hash allows" fn(heap: Heap) {

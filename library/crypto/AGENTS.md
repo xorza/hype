@@ -25,6 +25,10 @@ What the package is and what differs from Go is in its [`README.md`](README.md),
 - **AES-GCM works on eight blocks at a time, by calls of `Simd` after Go's assembly**, [4.5 GB/s where Go's own does 10.3](../../docs/research/2026-12-27-crypto-measured.md).
   - Cost: that half of the speed.
 - **Of AES there are keys of 128 and 256 bits, as two constructors of one type**, as TLS has no other.
-- **A type that holds a secret for longer than a call wipes it at its end**: each private key, a `SharedSecret`, a `SharedKey`, a cipher with what it made of its key, and an `Hmac`. [rustls](https://docs.rs/rustls/latest/rustls/crypto/struct.SharedSecret.html) erases what it holds too, and Go does not. The limit is `core.mem.wipe`'s: a value leaves its bytes where it was moved from, and what a function works with goes with its frame, but for the bytes of a key, a code or a seed, which are wiped there too.
+- **Each part of a key is a `Secret` of `core.mem`, which wipes it as it ends**: in each private key, `SharedSecret`, `SharedKey`, cipher and digest, and where a function holds the bytes of a key, a code or a seed, or a number made of one, in a variable. [rustls](https://docs.rs/rustls/latest/rustls/crypto/struct.SharedSecret.html) erases what it holds too, and Go does not.
+  - What an expression works with goes with its frame, and a value leaves its bytes where it was moved from.
+  - A digest does so whatever its text, as an `Hmac` is made of them. Refused: a mark on those of a secret, which somebody forgets.
+- **ChaCha20 is computed eight blocks at a time**, by `Simd`, which takes [half the time](../../docs/research/2026-12-30-chacha20.md) of one after the other.
+  - Cost: a text of a few bytes takes as long as one of 448.
 - **`constant_time_compare` of `hype.crypto` is for every program**, as Go's [`crypto/subtle`](https://pkg.go.dev/crypto/subtle#ConstantTimeCompare) is: `hype.tls` holds the end of a handshake to what it is to be by it, and who checks a token needs it as much.
 - **Left out**: DSA, P-224 and P-521, CBC, 3DES and RC4, which TLS without its old versions has no use for. MD5 and SHA-1 are there for protocols that name them, in a module `legacy`. Post-quantum signatures wait for certificates that have them.

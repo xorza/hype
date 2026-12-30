@@ -8,7 +8,6 @@
 use bits.{add_64, sub_64}
 use core.alloc.Heap
 use core.marker.Copy
-use core.mem.{hidden_address, wipe}
 use core.panic.assert
 use core.vec.Vec
 use std.bench.Bench
@@ -63,11 +62,6 @@ impl<comptime N: usize> Nat<N> {
             x.len -= 1
         }
         Some(x)
-    }
-
-    /// Has nothing of it stay, of one that is secret.
-    pub fn wipe(self: &mut Self) {
-        wipe(&mut self.limbs, 0)
     }
 
     /// The limbs, little-endian, as many as the announced length.
@@ -544,13 +538,6 @@ impl<comptime N: usize> Modulus<N> {
 
     pub fn as_nat(self: &Self) -> &Nat<N> {
         &self.nat
-    }
-
-    /// Has nothing of it stay, of one that is secret. It is no modulus after.
-    pub fn wipe(self: &mut Self) {
-        *self = Modulus(nat: Nat<N>.zero(0), m0inv: 0, rr: Nat<N>.zero(0))
-        let at: *mut Modulus<N> = self
-        hidden_address(at.cast()).drop()
     }
 
     /// That a modulus is odd is told by a branch, also of a prime that nobody is to be told, as it says nothing of one.

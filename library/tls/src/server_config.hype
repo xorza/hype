@@ -73,7 +73,7 @@ impl ServerConfig {
     ) -> Option<Vec<u8>> {
         mut plain = session.get_encoding(heap)
         let ticket = self.ticketer.encrypt(heap, plain.as_slice())
-        wipe(plain.as_mut_slice(), 0)
+        wipe(plain.as_mut_slice())
         ticket
     }
 
@@ -85,7 +85,7 @@ impl ServerConfig {
     ) -> Option<ServerSessionValue> {
         mut plain = self.ticketer.decrypt(heap, ticket)?
         let session = ServerSessionValue.read_bytes(heap, plain.as_slice())
-        wipe(plain.as_mut_slice(), 0)
+        wipe(plain.as_mut_slice())
         session.move() catch _ { return None }
     }
 

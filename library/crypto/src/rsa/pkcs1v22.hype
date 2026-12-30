@@ -6,6 +6,7 @@
 use byteorder.be_put_u32
 use core.panic.assert
 use hash.{Hash, SIZE_MAX}
+use hash_name.NamedDigest
 
 // Per RFC 8017, Section 9.1
 //
@@ -21,7 +22,7 @@ use hash.{Hash, SIZE_MAX}
 //
 
 /// XORs the bytes in `out` with a mask generated using the MGF1 function specified in PKCS #1 v2.1.
-fn mgf1_xor<H: Hash>(out: &mut [u8], hash: &mut H, seed: &[u8]) {
+fn mgf1_xor(out: &mut [u8], hash: &mut NamedDigest, seed: &[u8]) {
     mut digest = Array<u8, SIZE_MAX>.filled(0)
     let digest = &mut digest[..hash.size()]
     mut counter = 0_u32
@@ -46,12 +47,12 @@ fn mgf1_xor<H: Hash>(out: &mut [u8], hash: &mut H, seed: &[u8]) {
 }
 
 /// Writes what is signed for the digest `m_hash` over `em`, of `em_bits` bits. See RFC 8017, Section 9.1.1.
-pub fn emsa_pss_encode<H: Hash>(
+pub fn emsa_pss_encode(
     m_hash: &[u8],
     em: &mut [u8],
     em_bits: usize,
     salt: &[u8],
-    hash: &mut H,
+    hash: &mut NamedDigest,
 ) {
     let h_len = hash.size()
     let s_len = salt.len()
@@ -101,11 +102,11 @@ pub fn emsa_pss_encode<H: Hash>(
 
 /// Whether `em`, of `em_bits` bits, is one that `emsa_pss_encode` writes for the digest `m_hash`. It is written over. See
 /// RFC 8017, Section 9.1.2.
-pub fn emsa_pss_verify<H: Hash>(
+pub fn emsa_pss_verify(
     m_hash: &[u8],
     em: &mut [u8],
     em_bits: usize,
-    hash: &mut H,
+    hash: &mut NamedDigest,
 ) -> bool {
     let h_len = hash.size()
     let s_len = h_len
@@ -174,7 +175,7 @@ pub fn emsa_pss_verify<H: Hash>(
 }
 
 /// Hash((0x)00 00 00 00 00 00 00 00 || mHash || salt).
-fn salted<H: Hash>(m_hash: &[u8], salt: &[u8], hash: &mut H, out: &mut [u8]) {
+fn salted(m_hash: &[u8], salt: &[u8], hash: &mut NamedDigest, out: &mut [u8]) {
     hash.reset()
     hash.write(&Array<u8, 8>.filled(0))
     hash.write(m_hash)

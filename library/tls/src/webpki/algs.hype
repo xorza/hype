@@ -4,8 +4,7 @@
 
 use core.marker.Copy
 use crypto.{ecdsa, ed25519, rsa, sha256, sha512}
-use crypto.hash.Hash
-use crypto.rsa.pkcs1v15.HashName
+use crypto.hash_name.HashName
 use pki_types.alg_id
 
 /// A signature by a kind of key and over a hash.
@@ -111,19 +110,19 @@ impl Algorithm {
                 key.verify(message, signature),
             .RsaPssSha256 => is_pss(
                 public_key,
-                sha256.Digest.new(),
+                HashName.Sha256,
                 &sha256.sum256(message),
                 signature,
             ),
             .RsaPssSha384 => is_pss(
                 public_key,
-                sha512.Digest.new384(),
+                HashName.Sha384,
                 &sha512.sum384(message),
                 signature,
             ),
             .RsaPssSha512 => is_pss(
                 public_key,
-                sha512.Digest.new(),
+                HashName.Sha512,
                 &sha512.sum512(message),
                 signature,
             ),
@@ -144,9 +143,8 @@ fn is_ecdsa(curve: ecdsa.Curve, public_key: &[u8], digest: &[u8], signature: &[u
     ecdsa.PublicKey.from_bytes(curve, public_key) is Some(key) && key.verify(digest, signature)
 }
 
-fn is_pss<H: Hash>(public_key: &[u8], hash: H, digest: &[u8], signature: &[u8]) -> bool {
-    rsa.PublicKey.from_der(public_key) is Some(key) &&
-        key.verify_pss(hash.move(), digest, signature)
+fn is_pss(public_key: &[u8], hash: HashName, digest: &[u8], signature: &[u8]) -> bool {
+    rsa.PublicKey.from_der(public_key) is Some(key) && key.verify_pss(hash, digest, signature)
 }
 
 fn is_pkcs1(public_key: &[u8], hash: HashName, digest: &[u8], signature: &[u8]) -> bool {

@@ -4,6 +4,7 @@
 
 use core.cmp.Eq
 use core.marker.Copy
+use core.mem.Secret
 use core.panic.assert
 use mlkem.{ENCODING_SIZE1, ENCODING_SIZE10, ENCODING_SIZE12, ENCODING_SIZE4, N, Q}
 use sha3.shake.Shake
@@ -238,14 +239,14 @@ impl RingElement {
         mut prf = Shake.new256()
         prf.write(s)
         prf.write(&[b])
-        mut bytes = Array<u8, 128>.filled(0) // η = 2
-        prf.read(&mut bytes)
+        mut bytes = Secret(value: Array<u8, 128>.filled(0)) // η = 2
+        prf.read(&mut bytes.value)
 
         // SamplePolyCBD simply draws four (2η) bits for each coefficient, and adds the first two and subtracts the last two.
         mut f = RingElement.zero()
         let bit = |b: u8, at: u8| u16.from(b >> at & 1)
         for i in 0..N / 2 {
-            let b = bytes[i]
+            let b = bytes.value[i]
             f.f[2 * i] = field_sub(
                 FieldElement(value: bit(b, 0).wrapping_add(bit(b, 1))),
                 FieldElement(value: bit(b, 2).wrapping_add(bit(b, 3))),

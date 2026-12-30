@@ -4,7 +4,7 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/ticketer.rs
 
 use core.alloc.Heap
-use core.mem.{replace, wipe}
+use core.mem.{Secret, replace}
 use core.panic.assert
 use core.sync.Mutex
 use core.vec.Vec
@@ -105,13 +105,11 @@ struct AeadTicketer { key: ChaCha20Poly1305, key_name: Array<u8, KEY_NAME_SIZE> 
 
 impl AeadTicketer {
     fn new{Random}() -> AeadTicketer {
-        mut key = Array<u8, 32>.filled(0)
-        Random.fill(&mut key)
+        mut key = Secret(value: Array<u8, 32>.filled(0))
+        Random.fill(&mut key.value)
         mut key_name = Array<u8, KEY_NAME_SIZE>.filled(0)
         Random.fill(&mut key_name)
-        let ticketer = AeadTicketer(key: ChaCha20Poly1305.new(&key), key_name:)
-        wipe(&mut key, 0)
-        ticketer
+        AeadTicketer(key: ChaCha20Poly1305.new(&key.value), key_name:)
     }
 
     /// Encrypt `message` and return the ciphertext.

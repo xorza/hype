@@ -4,18 +4,18 @@
 
 use bits.rotate_left_32
 use byteorder.le_u32
-use legacy.md5.{BLOCK_SIZE, Digest}
+use legacy.md5.BLOCK_SIZE
 
 fn step(f: u32, a: u32, x: u32, k: u32, by: u32, b: u32) -> u32 {
     b.wrapping_add(rotate_left_32(f.wrapping_add(a).wrapping_add(x).wrapping_add(k), by))
 }
 
-local fn block(dig: &mut Digest, p: &[u8]) {
+local fn block(dig: &mut Array<u32, 4>, p: &[u8]) {
     // load state
-    mut a = dig.s[0]
-    mut b = dig.s[1]
-    mut c = dig.s[2]
-    mut d = dig.s[3]
+    mut a = dig[0]
+    mut b = dig[1]
+    mut c = dig[2]
+    mut d = dig[3]
 
     mut p = p
     while p.len() >= BLOCK_SIZE {
@@ -113,5 +113,5 @@ local fn block(dig: &mut Digest, p: &[u8]) {
     }
 
     // save state
-    dig.s = [a, b, c, d]
+    *dig = [a, b, c, d]
 }

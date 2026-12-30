@@ -3,10 +3,9 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/hmac/hmac.go
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/hmac/hmac.go
 
-use core.mem.wipe
-use core.ops.Destroy
+use core.mem.Secret
 use core.panic.assert
-use hash.{BLOCK_SIZE_MAX, Hash, SIZE_MAX, wipe_hash}
+use hash.{BLOCK_SIZE_MAX, Hash, SIZE_MAX}
 use sha256
 use subtle.constant_time_compare
 
@@ -33,7 +32,8 @@ impl<H: Hash> Hmac<H> {
         assert(block_size <= BLOCK_SIZE_MAX)
         assert(inner.size() <= SIZE_MAX)
         assert(inner.size() <= block_size)
-        mut pad = Array<u8, BLOCK_SIZE_MAX>.filled(0)
+        mut pad = Secret(value: Array<u8, BLOCK_SIZE_MAX>.filled(0))
+        let pad = &mut pad.value
         if key.len() > block_size {
             // If key is too big, hash it.
             mut hashed = outer.clone()
@@ -42,15 +42,14 @@ impl<H: Hash> Hmac<H> {
         } else {
             (&mut pad[..key.len()]).copy_from(key)
         }
-        for byte in &mut pad {
+        for byte in &mut *pad {
             *byte ^= 0x36
         }
         inner.write(&pad[..block_size])
-        for byte in &mut pad {
+        for byte in &mut *pad {
             *byte ^= 0x36 ^ 0x5c
         }
         outer.write(&pad[..block_size])
-        wipe(&mut pad, 0)
         Hmac(outer: outer.move(), keyed: inner.clone(), inner: inner.move())
     }
 
@@ -60,23 +59,20 @@ impl<H: Hash> Hmac<H> {
 
     /// The authentication code of what was written, into `size` bytes. More may be written after it.
     export fn sum(self: &Self, out: &mut [u8]) {
-        mut hashed = Array<u8, SIZE_MAX>.filled(0)
-        let hashed = &mut hashed[..self.size()]
+        mut hashed = Secret(value: Array<u8, SIZE_MAX>.filled(0))
+        let hashed = &mut hashed.value[..self.size()]
         self.inner.sum(hashed)
         mut outer = self.outer.clone()
         outer.write(hashed)
         outer.sum(out)
-        wipe(hashed, 0)
     }
 
     /// Whether `mac` is the authentication code of what was written. The time does not tell where the two differ.
     export fn verify(self: &Self, mac: &[u8]) -> bool {
-        mut expected = Array<u8, SIZE_MAX>.filled(0)
-        let expected = &mut expected[..self.size()]
+        mut expected = Secret(value: Array<u8, SIZE_MAX>.filled(0))
+        let expected = &mut expected.value[..self.size()]
         self.sum(expected)
-        let is_right = constant_time_compare(expected, mac)
-        wipe(expected, 0)
-        is_right
+        constant_time_compare(expected, mac)
     }
 
     /// The bytes `sum` gives.
@@ -96,14 +92,6 @@ impl<H: Hash> Hmac<H> {
 
     export fn clone(self: &Self) -> Hmac<H> {
         Hmac(outer: self.outer.clone(), keyed: self.keyed.clone(), inner: self.inner.clone())
-    }
-}
-
-impl<H: Hash> Destroy for Hmac<H> {
-    fn destroy(self: &mut Self) {
-        wipe_hash(&mut self.outer)
-        wipe_hash(&mut self.keyed)
-        wipe_hash(&mut self.inner)
     }
 }
 

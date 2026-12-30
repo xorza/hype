@@ -1,7 +1,7 @@
 //! How values lie in memory.
 
-use cmp.Eq
 use marker.Copy
+use ops.Destroy
 use panic.assert
 
 /// The bytes a value of `T` takes, and how far apart two of them lie in an array.
@@ -24,14 +24,37 @@ export fn hidden_address(at: *mut u8) -> *mut u8 {
     at
 }
 
-/// Has each value be `zero`, also where nothing reads them after, as of a key that is not needed any more. A copy that was
-/// made of them stays, as a value leaves one where it moves from or is in a register, and so do the bytes between the fields of a
-/// struct.
-export fn wipe<T: Copy>(values: &mut [T], zero: T) {
-    for value in &mut *values {
-        *value = zero
+/// Has each byte be 0, also where nothing reads them after, as of a text that nobody is to see. A copy that was made of them stays.
+export fn wipe(bytes: &mut [u8]) {
+    unsafe { wipe_at(bytes.as_mut_ptr(), bytes.len()) }
+}
+
+/// A value that nobody is to be told, as a part of a key, whose bytes are wiped as it ends. A copy that was made of it stays, and so
+/// does what it leaves where it moves from or in a register.
+export struct Secret<T: Copy> { export value: T }
+
+impl<T: Copy> Destroy for Secret<T> {
+    fn destroy(self: &mut Self) {
+        let at: *mut T = &mut self.value
+        // Nothing reads the value after, so its bytes need be no `T`.
+        unsafe { wipe_at(at.cast(), size_of<T>()) }
     }
-    hidden_address(values.as_mut_ptr().cast()).drop()
+}
+
+/// Has the `count` bytes from `at` on be 0, which nothing else reaches.
+unsafe fn wipe_at(at: *mut u8, count: usize) {
+    mut done = 0_usize
+    unsafe {
+        while count - done >= 64 {
+            at.add(done).cast<Array<u8, 64>>().write(Array.filled(0))
+            done += 64
+        }
+        while done < count {
+            at.add(done).write(0)
+            done += 1
+        }
+    }
+    hidden_address(at).drop()
 }
 
 /// Puts `value` at `at` and gives what was there.
@@ -44,16 +67,38 @@ export fn replace<@must_close T>(at: &mut T, value: T) -> T {
     }
 }
 
-@when(test)
-fn wiped_is<T: Copy + Eq>(values: Array<T, 3>, zero: T) -> bool {
-    mut wiped = values
-    wipe(&mut wiped[1..2], zero)
-    wiped == [values[0], zero, values[2]]
+test "what is wiped is zero, of any size, and what is beside it stays" {
+    for count in 0..=130_usize {
+        mut bytes = Array<u8, 132>.filled(7)
+        wipe(&mut bytes[1..1 + count])
+        for at in 0..132_usize {
+            assert(bytes[at] == if at >= 1 && at < 1 + count { 0 } else { 7 })
+        }
+    }
 }
 
-test "what is wiped is zero, of any size, and what is beside it stays" {
-    assert(wiped_is([1_u8, 2, 3], 0))
-    assert(wiped_is([1_u64 << 40, 2 << 40, 3 << 40], 0))
-    let words = [1_u32, 2, 3, 4]
-    assert(wiped_is([words, words, words], [0, 0, 0, 0]))
+/// Whether a secret of `value` leaves nothing but zeros where it ended.
+@when(test)
+fn is_wiped<T: Copy>(value: T) -> bool {
+    mut place = [value, value]
+    let at: *mut T = place.as_mut_slice().as_mut_ptr()
+    unsafe {
+        at.cast<Secret<T>>().write(Secret(value:))
+        at.cast<Secret<T>>().drop_in_place()
+        let bytes: *u8 = at.cast<u8>()
+        for nth in 0..size_of<T>() {
+            if bytes.add(nth).read() != 0 {
+                return false
+            }
+        }
+        // The one beside it is as it was.
+        bytes.add(size_of<T>()).read() != 0
+    }
+}
+
+test "a secret of any type is wiped as it ends" {
+    assert(is_wiped(7_u8))
+    assert(is_wiped([7_u64, 1 << 63]))
+    assert(is_wiped(Array<u8, 131>.filled(7)))
+    assert(is_wiped((first: 1_u32, nested: (second: 2_u32, third: true))))
 }

@@ -1,18 +1,25 @@
-//! The bytes that a public key, a coordinate or a signature is written as.
+//! The bytes that a key, a coordinate or a signature is written as.
 
 use core.cmp.Eq
 use core.marker.Copy
+use core.panic.assert
 
 /// The bytes of the longest, a signature by P-384 with its headers.
 comptime LEN_MAX = 104_usize
 
-/// Bytes, as many as the curve asks for.
+/// Bytes, as many as the curve asks for. Those of a private key are in a `Secret`.
 @derive(Copy)
 pub struct KeyBytes { bytes: Array<u8, LEN_MAX>, len: usize }
 
 impl KeyBytes {
     pub fn new() -> KeyBytes {
-        KeyBytes(bytes: Array.filled(0), len: 0)
+        KeyBytes.zeros(0)
+    }
+
+    /// Of `len` bytes, for `as_mut_slice` to be written.
+    pub fn zeros(len: usize) -> KeyBytes {
+        assert(len <= LEN_MAX)
+        KeyBytes(bytes: Array.filled(0), len:)
     }
 
     pub fn from_slice(bytes: &[u8]) -> KeyBytes {

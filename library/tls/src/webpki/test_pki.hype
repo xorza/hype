@@ -10,6 +10,7 @@ use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use crypto.ecdsa.{Curve, PrivateKey}
+use crypto.hash_name.HashName
 use crypto.sha256
 use pki_types.alg_id.{ECDSA_P256, ECDSA_SHA256}
 use std.time.Time
@@ -99,7 +100,7 @@ pub fn certificate(heap: Heap, subject: &Party, issuer: &Party, params: Params) 
         ],
     )
     let digest = sha256.sum256(tbs.as_slice())
-    let signature = issuer.key.sign_deterministic(sha256.Digest.new(), &digest)
+    let signature = issuer.key.sign_deterministic(HashName.Sha256, &digest)
     tagged(
         heap,
         der.SEQUENCE,

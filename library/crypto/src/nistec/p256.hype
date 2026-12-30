@@ -7,6 +7,7 @@ use byteorder.be_u64
 use core.alloc.Heap
 use core.iter.DoubleEndedIterator
 use core.marker.Copy
+use core.mem.Secret
 use core.panic.{assert, panic}
 use key_bytes.KeyBytes
 use nistec.Point
@@ -291,7 +292,8 @@ impl Point for P256Point {
     }
 
     fn scalar_mult(self: &Self, scalar: &[u8]) -> P256Point {
-        let s = P256OrdElement.from_bytes(scalar)
+        let s = Secret(value: P256OrdElement.from_bytes(scalar))
+        let s = &s.value
 
         // Start scanning the window from the most significant bits. We move by 5 bits at a time and need to finish at -1,
         // so -1 + 5 * 51 = 254. The sign of the first window is always zero because it is at most two bits long, so the
@@ -317,7 +319,8 @@ impl Point for P256Point {
     fn scalar_base_mult(scalar: &[u8]) -> P256Point {
         // This function works like scalar_mult above, but the table is fixed and "pre-doubled" for each iteration, so
         // instead of doubling we move to the next table at each iteration.
-        let s = P256OrdElement.from_bytes(scalar)
+        let s = Secret(value: P256OrdElement.from_bytes(scalar))
+        let s = &s.value
 
         // Start scanning the window from the most significant bits. We move by 6 bits at a time and need to finish at -1,
         // so -1 + 6 * 42 = 251. The sign of the first window is always zero because it is at most five bits long, so the
@@ -343,6 +346,7 @@ impl Point for P256Point {
 }
 
 /// A P-256 scalar field element in [0, ord(G)-1] as four u64 limbs in little-endian order.
+@derive(Copy)
 struct P256OrdElement { limbs: Array<u64, 4> }
 
 impl P256OrdElement {

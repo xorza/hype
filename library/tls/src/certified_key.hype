@@ -58,14 +58,14 @@ impl CertifiedKey {
             if section.kind == SectionKind.Certificate {
                 chain.push(CertificateDer(bytes: section.der.move()))
             } else {
-                wipe(section.der.as_mut_slice(), 0)
+                wipe(section.der.as_mut_slice())
             }
         }
         for section in SliceIter.new(heap, key) {
             mut section = section.move() catch error { fail KeyError.Pem(error) }
             if section.kind != SectionKind.Certificate {
                 let key = SigningKey.parse(section.kind, section.der.as_slice())
-                wipe(section.der.as_mut_slice(), 0)
+                wipe(section.der.as_mut_slice())
                 let key = key.move() else { fail KeyError.PrivateKey }
                 return CertifiedKey.new(chain.move(), key.move())
             }

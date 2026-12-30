@@ -7,6 +7,7 @@ use byteorder.{le_put_u64, le_u64}
 use core.alloc.Heap
 use core.cmp.Eq
 use core.marker.Copy
+use core.mem.Secret
 use core.panic.assert
 use core.vec.Vec
 use hash.Hash
@@ -36,7 +37,7 @@ comptime RATE_K1024 = 72_usize
 /// A SHA-3 that is being computed.
 export struct Digest {
     /// The main state of the hash: 200 bytes, of which each word has 8, the first the lowest.
-    a: Array<u64, 25>,
+    a: Secret<Array<u64, 25>>,
 
     /// The bytes `n..rate` of `a` are the buffer. If absorbing, it's the remaining space to XOR into before running the
     /// permutation. If squeezing, it's the remaining output to produce before running the permutation.
@@ -70,7 +71,7 @@ impl Digest {
 
     pub fn of(rate: usize, output_len: usize, dsbyte: u8) -> Digest {
         Digest(
-            a: Array.filled(0),
+            a: Secret(value: Array.filled(0)),
             n: 0,
             rate:,
             dsbyte:,
@@ -80,7 +81,7 @@ impl Digest {
     }
 
     fn permute(self: &mut Self) {
-        keccak_f1600(&mut self.a)
+        keccak_f1600(&mut self.a.value)
         self.n = 0
     }
 
@@ -91,7 +92,7 @@ impl Digest {
         self.absorb(u64.from(self.dsbyte))
         // This adds the final one bit for the padding. Because of the way that bits are numbered from the LSB
         // upwards, the final bit is the MSB of the last byte.
-        self.a[self.rate / 8 - 1] ^= 1 << 63
+        self.a.value[self.rate / 8 - 1] ^= 1 << 63
         self.permute()
         self.state = SpongeDirection.Squeezing
     }
@@ -111,7 +112,7 @@ impl Digest {
             }
 
             // A whole word where one is left on both sides, and else a byte.
-            let word = self.a[self.n / 8] >> u64.from(self.n % 8 * 8)
+            let word = self.a.value[self.n / 8] >> u64.from(self.n % 8 * 8)
             let x = if self.n % 8 == 0 && out.len() - done >= 8 {
                 le_put_u64(&mut out[done..], word)
                 8_usize
@@ -126,7 +127,7 @@ impl Digest {
 
     /// Puts the bytes of `word`, one or, at the start of a word of the state, eight, to those from `n` on.
     fn absorb(self: &mut Self, word: u64) {
-        self.a[self.n / 8] ^= word << u64.from(self.n % 8 * 8)
+        self.a.value[self.n / 8] ^= word << u64.from(self.n % 8 * 8)
     }
 }
 
@@ -163,7 +164,7 @@ impl Hash for Digest {
     }
 
     fn reset(self: &mut Self) {
-        self.a = Array.filled(0)
+        self.a.value = Array.filled(0)
         self.state = SpongeDirection.Absorbing
         self.n = 0
     }
@@ -178,7 +179,7 @@ impl Hash for Digest {
 
     fn clone(self: &Self) -> Self {
         Digest(
-            a: self.a,
+            a: Secret(value: self.a.value),
             n: self.n,
             rate: self.rate,
             dsbyte: self.dsbyte,

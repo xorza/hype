@@ -97,19 +97,6 @@ This is the cause of the most bugs. In each row the copies were alike once.
 `Fs.list` gives names alone, so each caller asks the system about every name again, though the folder had said what it is. Nothing exported tells of a link, or reads one,
 so a walk goes into them.
 
-## 1.8 A secret is a plain array that each function must remember to wipe
-
-`crypto` promises that keys are wiped. `Sha256` and its like keep the last block they were given, so an ended `Hmac` still holds the secret that a TLS key is made of. Some
-twenty other places hold parts of a key in an `Array`, and leave it.
-
-```
-before                                              after
-Sha256.reset: state, count                          Sha256.reset: state, count and the block
-let scalar: Array<u8, 32> = …   // left             let scalar = Secret.new(…)     // wiped as it ends
-```
-
-A type that wipes itself cannot be forgotten, as [`Zeroizing`](https://docs.rs/zeroize/latest/zeroize/struct.Zeroizing.html) is for Rust's libraries.
-
 ## 1.9 The target
 
 Only what crosses from one part to another. The inside of a part is designed as its batch starts. A new function of batches 13 to 15 takes `A: Alloc`, by item 2 of
@@ -197,12 +184,11 @@ export struct Refused { export peer: Peer, export error: HttpError }
 serve(alloc, listener, over, limits, until, refused: &fn(Refused) + Sync, handler) -> Result<(), NetError>
 ```
 
-### `serial`, `args`, `crypto`
+### `serial`, `args`
 
 ```
 export trait Shaped { shape, is_key }                        // derived, by one body; `saved` asks for it beside `Encode` or `Decode`
 export trait Args { … }                                      // of a struct and of an enum; `Commands` goes
-pub struct Secret<T: Copy> { value: T }                      // `Destroy` wipes it
 ```
 
 ### Ownership
@@ -261,8 +247,6 @@ surface of the GPU, whichever the program lets go of last.
   - Refused: 840 bytes from which each power is made, exact for all 685, at 5.7 ns each; [zmij](https://github.com/vitaut/zmij), as large a table and more code; Clinger's exact case alone, which helps
     short numbers and no printing.
   - Cost: ten kilobytes in each program that reads or prints a float. This turns round the refusal in `core/AGENTS.md`.
-- **Each part of a key is wiped, by `Secret<T>`.** [`crypto/AGENTS.md`](../../library/crypto/AGENTS.md) decides it: what a function works with goes with its frame, "but for the bytes of a key,
-  a code or a seed, which are wiped there too". The twenty places of 1.8 do not hold to that.
 - **A person's logging out of Windows is told as `CloseAsked`, and is refused until the program has closed its windows**, as on macOS. Unsaved work is lost today, and one act of a person
   means one thing on every system.
   - Cost: Windows shows its screen of the programs that hold it up.
@@ -281,14 +265,8 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 - **What a watch knows of a folder is two options, the system's name for its watch and why it cannot be read**, and no enum of three states: a folder that was read once and is shut since has both.
 - **`-qh` of `args`, where nobody has a `-q`, is an error and no help**: what follows such a letter may be its value, as in `-chello`, and a program that prints its help tells a script that all went well. `-vvh` gives the help.
-
-## Batch 10: `crypto`
-
-- [ ] **read** `crypto` `hash.hype:31`: `reset` leaves the last block, so an ended `Hmac` holds its secret. Wipe it, and the clones that a sum makes.
-- [ ] `crypto`: `Secret<T>` for each cipher, MAC and part of a key.
-- [ ] `crypto` `rsa.hype:136`: PKCS #1 takes the name of a hash, and PSS its type. The name for both. `ed25519.PublicKey` has no `Eq`, and `Shake` no `clone`. The README leaves two differences out.
-- [ ] `crypto` `chacha20.hype`: 16 KiB take 47 us, and 4.6 by AES. Try four blocks at a time.
-- [ ] A test holds what `wipe` promises.
+- **`Secret<T>` is of `core.mem` and not of `crypto`**, as it wipes the bytes of any type, which takes `unsafe` code, and `tls` and every program have the same need. `wipe` takes bytes alone.
+- **ECDSA by a fixed number takes the name of a hash too**, as both paddings of RSA, so a signature names its hash in one way.
 
 ## Batch 11: `window`, `gpu` and `linear`
 

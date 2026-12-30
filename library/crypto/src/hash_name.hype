@@ -1,0 +1,149 @@
+//! The hashes that a signature names.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/crypto.go
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.assert
+use hash.Hash
+use sha256
+use sha3
+use sha512
+use test_data.pattern
+
+/// The hash that a signed digest is of.
+@non_exhaustive
+@derive(Copy, Eq)
+export enum HashName {
+    Sha224,
+    Sha256,
+    Sha384,
+    Sha512,
+    Sha512_224,
+    Sha512_256,
+    Sha3_224,
+    Sha3_256,
+    Sha3_384,
+    Sha3_512,
+}
+
+impl HashName {
+    /// The bytes of a digest.
+    export fn size(self: Self) -> usize {
+        match self {
+            .Sha224 | .Sha512_224 | .Sha3_224 => 28,
+            .Sha256 | .Sha512_256 | .Sha3_256 => 32,
+            .Sha384 | .Sha3_384 => 48,
+            .Sha512 | .Sha3_512 => 64,
+        }
+    }
+
+    /// This hash, of nothing yet.
+    pub fn start(self: Self) -> NamedDigest {
+        match self {
+            .Sha224 => NamedDigest.Sha256(sha256.Digest.new224()),
+            .Sha256 => NamedDigest.Sha256(sha256.Digest.new()),
+            .Sha384 => NamedDigest.Sha512(sha512.Digest.new384()),
+            .Sha512 => NamedDigest.Sha512(sha512.Digest.new()),
+            .Sha512_224 => NamedDigest.Sha512(sha512.Digest.new512_224()),
+            .Sha512_256 => NamedDigest.Sha512(sha512.Digest.new512_256()),
+            .Sha3_224 => NamedDigest.Sha3(sha3.Digest.new224()),
+            .Sha3_256 => NamedDigest.Sha3(sha3.Digest.new256()),
+            .Sha3_384 => NamedDigest.Sha3(sha3.Digest.new384()),
+            .Sha3_512 => NamedDigest.Sha3(sha3.Digest.new512()),
+        }
+    }
+}
+
+/// A hash of a name, that is being computed.
+pub enum NamedDigest {
+    Sha256(digest: sha256.Digest),
+    Sha512(digest: sha512.Digest),
+    Sha3(digest: sha3.Digest),
+}
+
+impl Hash for NamedDigest {
+    fn write(self: &mut Self, p: &[u8]) {
+        match self {
+            .Sha256(digest) => digest.write(p),
+            .Sha512(digest) => digest.write(p),
+            .Sha3(digest) => digest.write(p),
+        }
+    }
+
+    fn sum(self: &Self, out: &mut [u8]) {
+        match self {
+            .Sha256(digest) => digest.sum(out),
+            .Sha512(digest) => digest.sum(out),
+            .Sha3(digest) => digest.sum(out),
+        }
+    }
+
+    fn reset(self: &mut Self) {
+        match self {
+            .Sha256(digest) => digest.reset(),
+            .Sha512(digest) => digest.reset(),
+            .Sha3(digest) => digest.reset(),
+        }
+    }
+
+    fn size(self: &Self) -> usize {
+        match self {
+            .Sha256(digest) => digest.size(),
+            .Sha512(digest) => digest.size(),
+            .Sha3(digest) => digest.size(),
+        }
+    }
+
+    fn block_size(self: &Self) -> usize {
+        match self {
+            .Sha256(digest) => digest.block_size(),
+            .Sha512(digest) => digest.block_size(),
+            .Sha3(digest) => digest.block_size(),
+        }
+    }
+
+    fn clone(self: &Self) -> Self {
+        match self {
+            .Sha256(digest) => NamedDigest.Sha256(digest.clone()),
+            .Sha512(digest) => NamedDigest.Sha512(digest.clone()),
+            .Sha3(digest) => NamedDigest.Sha3(digest.clone()),
+        }
+    }
+}
+
+test "the hash of a name is that hash" fn(heap: Heap) {
+    let text = pattern(heap, 100)
+    held_to(HashName.Sha224, sha256.Digest.new224(), text.as_slice())
+    held_to(HashName.Sha256, sha256.Digest.new(), text.as_slice())
+    held_to(HashName.Sha384, sha512.Digest.new384(), text.as_slice())
+    held_to(HashName.Sha512, sha512.Digest.new(), text.as_slice())
+    held_to(HashName.Sha512_224, sha512.Digest.new512_224(), text.as_slice())
+    held_to(HashName.Sha512_256, sha512.Digest.new512_256(), text.as_slice())
+    held_to(HashName.Sha3_224, sha3.Digest.new224(), text.as_slice())
+    held_to(HashName.Sha3_256, sha3.Digest.new256(), text.as_slice())
+    held_to(HashName.Sha3_384, sha3.Digest.new384(), text.as_slice())
+    held_to(HashName.Sha3_512, sha3.Digest.new512(), text.as_slice())
+}
+
+@when(test)
+fn held_to<H: Hash>(name: HashName, expected: H, text: &[u8]) {
+    mut expected = expected.move()
+    mut found = name.start()
+    assert(found.size() == name.size())
+    assert(found.size() == expected.size())
+    assert(found.block_size() == expected.block_size())
+    // What was written before a reset, and to a copy after it was made, is no part of either sum.
+    found.write(text)
+    found.reset()
+    found.write(&text[..40])
+    mut copy = found.clone()
+    copy.write(&[1])
+    found.write(&text[40..])
+    expected.write(text)
+    mut sums = Array<u8, 128>.filled(0)
+    found.sum(&mut sums[..name.size()])
+    expected.sum(&mut sums[64..64 + name.size()])
+    assert(&sums[..64] == &sums[64..])
+}

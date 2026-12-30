@@ -4,6 +4,7 @@
 
 use byteorder.{le_put_u32, le_put_u64}
 use core.alloc.Heap
+use core.mem.{Secret, wipe}
 use core.panic.assert
 use hash.Hash
 use legacy.md5.md5block.block
@@ -17,11 +18,16 @@ export comptime BLOCK_SIZE = 64_usize
 comptime INIT: Array<u32, 4> = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476]
 
 /// An MD5 that is being computed.
-export struct Digest { pub s: Array<u32, 4>, x: Array<u8, BLOCK_SIZE>, nx: usize, len: u64 }
+export struct Digest {
+    s: Secret<Array<u32, 4>>,
+    x: Secret<Array<u8, BLOCK_SIZE>>,
+    nx: usize,
+    len: u64,
+}
 
 impl Digest {
     export fn new() -> Digest {
-        Digest(s: INIT, x: Array.filled(0), nx: 0, len: 0)
+        Digest(s: Secret(value: INIT), x: Secret(value: Array.filled(0)), nx: 0, len: 0)
     }
 
     fn check_sum(self: &mut Self) -> Array<u8, SIZE> {
@@ -38,7 +44,7 @@ impl Digest {
 
         mut digest = Array<u8, SIZE>.filled(0)
         for i in 0..4_usize {
-            le_put_u32(&mut digest[i * 4..], self.s[i])
+            le_put_u32(&mut digest[i * 4..], self.s.value[i])
         }
         digest
     }
@@ -49,34 +55,34 @@ impl Hash for Digest {
         mut p = p
         self.len = self.len.wrapping_add(u64.from(p.len()))
         if self.nx > 0 {
-            let n = copy(&mut self.x[self.nx..], p)
+            let n = copy(&mut self.x.value[self.nx..], p)
             self.nx += n
             if self.nx == BLOCK_SIZE {
-                let x = self.x
-                block(self, &x)
+                block(&mut self.s.value, &self.x.value)
                 self.nx = 0
             }
             p = &p[n..]
         }
         if p.len() >= BLOCK_SIZE {
             let n = p.len() - p.len() % BLOCK_SIZE
-            block(self, &p[..n])
+            block(&mut self.s.value, &p[..n])
             p = &p[n..]
         }
         if p.len() > 0 {
-            self.nx = copy(&mut self.x, p)
+            self.nx = copy(&mut self.x.value, p)
         }
     }
 
     fn sum(self: &Self, out: &mut [u8]) {
         // Make a copy of d so that caller can keep writing and summing.
         mut d0 = self.clone()
-        let hash = d0.check_sum()
-        out.copy_from(&hash)
+        let hash = Secret(value: d0.check_sum())
+        out.copy_from(&hash.value)
     }
 
     fn reset(self: &mut Self) {
-        self.s = INIT
+        self.s.value = INIT
+        wipe(&mut self.x.value)
         self.nx = 0
         self.len = 0
     }
@@ -90,7 +96,12 @@ impl Hash for Digest {
     }
 
     fn clone(self: &Self) -> Self {
-        Digest(s: self.s, x: self.x, nx: self.nx, len: self.len)
+        Digest(
+            s: Secret(value: self.s.value),
+            x: Secret(value: self.x.value),
+            nx: self.nx,
+            len: self.len,
+        )
     }
 }
 

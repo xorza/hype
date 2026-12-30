@@ -7,8 +7,7 @@ use aead.{Aead, NONCE_SIZE, OpenError, TAG_SIZE}
 use byteorder.le_put_u64
 use chacha20.Cipher
 use core.alloc.Heap
-use core.mem.wipe
-use core.ops.Destroy
+use core.mem.{Secret, wipe}
 use core.panic.assert
 use core.vec.Vec
 use poly1305.Mac
@@ -21,17 +20,11 @@ export comptime KEY_SIZE = 32_usize
 /// The most bytes that a counter of 32 bits numbers the blocks of, but for the first.
 comptime TEXT_MAX = (1_usize << 38) - 64
 
-export struct ChaCha20Poly1305 { key: Array<u8, KEY_SIZE> }
+export struct ChaCha20Poly1305 { key: Secret<Array<u8, KEY_SIZE>> }
 
 impl ChaCha20Poly1305 {
     export fn new(key: &Array<u8, KEY_SIZE>) -> ChaCha20Poly1305 {
-        ChaCha20Poly1305(key: *key)
-    }
-}
-
-impl Destroy for ChaCha20Poly1305 {
-    fn destroy(self: &mut Self) {
-        wipe(&mut self.key, 0)
+        ChaCha20Poly1305(key: Secret(value: *key))
     }
 }
 
@@ -43,7 +36,7 @@ impl Aead for ChaCha20Poly1305 {
         additional_data: &[u8],
     ) -> Array<u8, TAG_SIZE> {
         assert(!is_too_long(text.len()))
-        (mut stream:, let mac:) = started(&self.key, nonce)
+        (mut stream:, let mac:) = started(&self.key.value, nonce)
         stream.xor_key_stream(text)
         tag_of(mac.move(), text, additional_data)
     }
@@ -57,12 +50,12 @@ impl Aead for ChaCha20Poly1305 {
     ) -> Result<(), OpenError> {
         // The other side chose the length, which `seal` gives no text.
         if is_too_long(text.len()) {
-            wipe(text, 0)
+            wipe(text)
             fail OpenError()
         }
-        (mut stream:, let mac:) = started(&self.key, nonce)
+        (mut stream:, let mac:) = started(&self.key.value, nonce)
         if !constant_time_compare(tag, &tag_of(mac.move(), text, additional_data)) {
-            wipe(text, 0)
+            wipe(text)
             fail OpenError()
         }
         stream.xor_key_stream(text)
@@ -75,13 +68,11 @@ fn is_too_long(len: usize) -> bool {
 }
 
 fn started(key: &Array<u8, KEY_SIZE>, nonce: &Array<u8, NONCE_SIZE>) -> (stream: Cipher, mac: Mac) {
-    mut poly_key = Array<u8, 32>.filled(0)
+    mut poly_key = Secret(value: Array<u8, 32>.filled(0))
     mut stream = Cipher.new(key, nonce)
-    stream.xor_key_stream(&mut poly_key)
+    stream.xor_key_stream(&mut poly_key.value)
     stream.set_counter(1) // set the counter to 1, skipping 32 bytes
-    let mac = Mac.new(&poly_key)
-    wipe(&mut poly_key, 0)
-    (stream: stream.move(), mac: mac.move())
+    (stream: stream.move(), mac: Mac.new(&poly_key.value))
 }
 
 fn tag_of(mac: Mac, ciphertext: &[u8], additional_data: &[u8]) -> Array<u8, TAG_SIZE> {

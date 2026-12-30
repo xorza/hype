@@ -10,8 +10,7 @@ use core.alloc.Heap
 use core.cmp.{Eq, min}
 use core.iter.DoubleEndedIterator
 use core.marker.Copy
-use core.mem.wipe
-use core.ops.Destroy
+use core.mem.{Secret, wipe}
 use core.panic.assert
 use core.simd.{Simd, rotated}
 use core.vec.Vec
@@ -45,7 +44,7 @@ comptime GCM_POLY: Simd<u64, 2> = Simd.of([0xc200_0000_0000_0000, 0])
 export struct AesGcm {
     cipher: Block,
     /// H⁸, H⁷ and so on to H, times x.
-    product_table: Array<Power, 8>,
+    product_table: Secret<Array<Power, 8>>,
 }
 
 @derive(Copy, Eq)
@@ -88,13 +87,13 @@ impl AesGcm {
 
         // Now prepare powers of H and pre-computations for them
         let first = Power.new(h)
-        mut product_table = Array<Power, 8>.filled(first)
+        mut product_table = Secret(value: Array<Power, 8>.filled(first))
         for i in (0..7_usize).rev() {
-            product_table[i] = Power.new(
-                Product.zero().plus(first, product_table[i + 1].h).reduced(),
+            product_table.value[i] = Power.new(
+                Product.zero().plus(first, product_table.value[i + 1].h).reduced(),
             )
         }
-        AesGcm(cipher: cipher.move(), product_table:)
+        AesGcm(cipher: cipher.move(), product_table: product_table.move())
     }
 
     /// The tag of a ciphertext, whose sum with the data before it is `sum`.
@@ -111,15 +110,16 @@ impl AesGcm {
     }
 
     fn times_h(self: &Self, x: Simd<u64, 2>) -> Simd<u64, 2> {
-        Product.zero().plus(self.product_table[7], x).reduced()
+        Product.zero().plus(self.product_table.value[7], x).reduced()
     }
 
     /// The sum after the first eight blocks of `data`.
     fn after_8(self: &Self, sum: Simd<u64, 2>, data: &[u8]) -> Simd<u64, 2> {
-        mut product = Product.zero().plus(self.product_table[0], sum ^ number(Simd.load(data)))
+        mut product = Product.zero()
+            .plus(self.product_table.value[0], sum ^ number(Simd.load(data)))
         for i in 1..8_usize {
             let block = number(Simd.load(&data[i * BLOCK_SIZE..]))
-            product = product.plus(self.product_table[i], block)
+            product = product.plus(self.product_table.value[i], block)
         }
         product.reduced()
     }
@@ -190,13 +190,6 @@ impl AesGcm {
     }
 }
 
-impl Destroy for AesGcm {
-    fn destroy(self: &mut Self) {
-        let none = Simd<u64, 2>.filled(0)
-        wipe(&mut self.product_table, Power(h: none, swapped: none, middle: none))
-    }
-}
-
 impl Aead for AesGcm {
     fn seal(
         self: &Self,
@@ -219,7 +212,7 @@ impl Aead for AesGcm {
     ) -> Result<(), OpenError> {
         // The other side chose the length, which `seal` gives no text.
         if is_too_long(text.len()) {
-            wipe(text, 0)
+            wipe(text)
             fail OpenError()
         }
         let sum = self.authenticated(Simd.filled(0), additional_data)
@@ -227,7 +220,7 @@ impl Aead for AesGcm {
         let expected_tag = self.finished(sum, nonce, text.len(), additional_data.len())
         // We decrypt and authenticate concurrently, so we overwrite the text in the event of a tag mismatch.
         if !constant_time_compare(tag, &expected_tag) {
-            wipe(text, 0)
+            wipe(text)
             fail OpenError()
         }
     }

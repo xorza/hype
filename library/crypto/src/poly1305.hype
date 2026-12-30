@@ -11,6 +11,7 @@ use bits.{add_64, sub_64}
 use byteorder.{le_put_u64, le_u64}
 use core.alloc.Heap
 use core.marker.Copy
+use core.mem.Secret
 use core.panic.assert
 use slices.copy
 use subtle.select
@@ -20,10 +21,11 @@ use test_data.{array, hex, unhex}
 pub comptime TAG_SIZE = 16_usize
 
 /// An authentication tag of all data written to it. Nothing is written after the tag was taken, as `sum` takes it.
-pub struct Mac { state: MacState, buffer: Array<u8, TAG_SIZE>, offset: usize }
+pub struct Mac { state: Secret<MacState>, buffer: Array<u8, TAG_SIZE>, offset: usize }
 
 /// Numbers in saturated 64-bit little-endian limbs. That is, the value of [x0, x1, x2] is
 /// x[0] + x[1] * 2⁶⁴ + x[2] * 2¹²⁸.
+@derive(Copy)
 struct MacState {
     /// The main accumulator. It is to be interpreted modulo 2¹³⁰ - 5, but can grow larger during and after rounds. It
     /// must, however, remain below 2 * (2¹³⁰ - 5).
@@ -35,7 +37,7 @@ struct MacState {
 
 impl Mac {
     pub fn new(key: &Array<u8, 32>) -> Mac {
-        Mac(state: MacState.new(key), buffer: Array.filled(0), offset: 0)
+        Mac(state: Secret(value: MacState.new(key)), buffer: Array.filled(0), offset: 0)
     }
 
     /// Splits the incoming message into `TAG_SIZE` chunks, and passes them to `update`. It buffers incomplete chunks.
@@ -49,11 +51,11 @@ impl Mac {
             }
             p = &p[n..]
             self.offset = 0
-            self.state.update(&self.buffer)
+            self.state.value.update(&self.buffer)
         }
         let n = p.len() - p.len() % TAG_SIZE
         if n > 0 {
-            self.state.update(&p[..n])
+            self.state.value.update(&p[..n])
             p = &p[n..]
         }
         if p.len() > 0 {
@@ -65,9 +67,9 @@ impl Mac {
     pub fn sum(self: Self) -> Array<u8, TAG_SIZE> {
         mut state = self.state.move()
         if self.offset > 0 {
-            state.update(&self.buffer[..self.offset])
+            state.value.update(&self.buffer[..self.offset])
         }
-        state.finalize()
+        state.value.finalize()
     }
 }
 

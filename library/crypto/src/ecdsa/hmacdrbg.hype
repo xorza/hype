@@ -5,6 +5,7 @@
 //!
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/ecdsa/hmacdrbg.go
 
+use core.mem.Secret
 use hash.{BLOCK_SIZE_MAX, Hash, SIZE_MAX}
 use hmac.Hmac
 
@@ -12,7 +13,7 @@ pub struct HmacDrbg<H: Hash> {
     /// With nothing written.
     hash: H,
     hk: Hmac<H>,
-    v: Array<u8, SIZE_MAX>,
+    v: Secret<Array<u8, SIZE_MAX>>,
 }
 
 impl<H: Hash> HmacDrbg<H> {
@@ -24,11 +25,11 @@ impl<H: Hash> HmacDrbg<H> {
         let size = hash.size()
 
         // K = 0x00 0x00 0x00 ... 0x00
-        mut k = Array<u8, SIZE_MAX>.filled(0)
-        let k = &mut k[..size]
+        mut k = Secret(value: Array<u8, SIZE_MAX>.filled(0))
+        let k = &mut k.value[..size]
 
         // V = 0x01 0x01 0x01 ... 0x01
-        mut v = Array<u8, SIZE_MAX>.filled(1)
+        mut v = Secret(value: Array<u8, SIZE_MAX>.filled(1))
 
         // HMAC_DRBG_Update, per Section 10.1.2.2.
         // K = HMAC (K, V || 0x00 || provided_data)
@@ -38,7 +39,7 @@ impl<H: Hash> HmacDrbg<H> {
         mut h = Hmac.new(hash.clone(), k)
         for round in &[0_u8, 1] {
             h.reset()
-            h.write(&v[..size])
+            h.write(&v.value[..size])
             h.write(&[*round])
             h.write(entropy)
             h.write(nonce)
@@ -51,18 +52,18 @@ impl<H: Hash> HmacDrbg<H> {
             h.sum(k)
 
             h = Hmac.new(hash.clone(), k)
-            h.write(&v[..size])
-            h.sum(&mut v[..size])
+            h.write(&v.value[..size])
+            h.sum(&mut v.value[..size])
         }
 
-        HmacDrbg(hash: hash.move(), hk: h.move(), v:)
+        HmacDrbg(hash: hash.move(), hk: h.move(), v: v.move())
     }
 
     /// Fills `out` with random data.
     pub fn generate(self: &mut Self, out: &mut [u8]) {
         // HMAC_DRBG_Generate_algorithm, per Section 10.1.2.5.
         let size = self.hash.size()
-        let v = &mut self.v[..size]
+        let v = &mut self.v.value[..size]
         mut tlen = 0_usize
         while tlen < out.len() {
             // V = HMAC_K(V)
@@ -80,10 +81,10 @@ impl<H: Hash> HmacDrbg<H> {
         self.hk.reset()
         self.hk.write(v)
         self.hk.write(&[0])
-        mut k = Array<u8, SIZE_MAX>.filled(0)
-        self.hk.sum(&mut k[..size])
+        mut k = Secret(value: Array<u8, SIZE_MAX>.filled(0))
+        self.hk.sum(&mut k.value[..size])
         // V = HMAC (K, V)
-        self.hk = Hmac.new(self.hash.clone(), &k[..size])
+        self.hk = Hmac.new(self.hash.clone(), &k.value[..size])
         self.hk.write(v)
         self.hk.sum(v)
     }

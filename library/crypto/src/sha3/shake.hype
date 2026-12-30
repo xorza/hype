@@ -34,6 +34,10 @@ impl Shake {
     export fn reset(self: &mut Self) {
         self.d.reset()
     }
+
+    export fn clone(self: &Self) -> Shake {
+        Shake(d: self.d.clone())
+    }
 }
 
 test "SHAKE gives the bytes of Go, however they are read" fn(heap: Heap) {
@@ -63,7 +67,12 @@ fn held_to(heap: Heap, new: Shake, start: &Str, sum: &Str) {
         mut at = 0_usize
         while at < 500 {
             let end = if at + *piece < 500 { at + *piece } else { 500 }
+            // Each piece is read by a copy, and the first goes on from where that was made.
+            shake.clone().read(&mut bytes[at..end])
+            let read = bytes[at]
+            bytes[at] = 0
             shake.read(&mut bytes[at..end])
+            assert(bytes[at] == read)
             at = end
         }
         assert(hex(heap, &bytes[..32]).as_str() == start)

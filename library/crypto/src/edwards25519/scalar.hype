@@ -3,6 +3,7 @@
 use bits.sub_64
 use byteorder.le_u64
 use core.marker.Copy
+use core.mem.Secret
 use core.panic.assert
 use edwards25519.scalar_fiat.{
     fiat_scalar_add, fiat_scalar_from_bytes, fiat_scalar_from_montgomery, fiat_scalar_mul,
@@ -88,12 +89,13 @@ impl Scalar {
         //
         // We need to use the wide reduction from from_uniform_bytes, since clamping sets the 2²⁵⁴ bit, making the value
         // higher than the order.
-        mut wide_bytes = Array<u8, 64>.filled(0)
+        mut wide_bytes = Secret(value: Array<u8, 64>.filled(0))
+        let wide_bytes = &mut wide_bytes.value
         (&mut wide_bytes[..32]).copy_from(x)
         wide_bytes[0] &= 248
         wide_bytes[31] &= 63
         wide_bytes[31] |= 64
-        Scalar.from_uniform_bytes(&wide_bytes)
+        Scalar.from_uniform_bytes(wide_bytes)
     }
 
     /// The canonical 32-byte little-endian encoding.
@@ -161,7 +163,8 @@ impl Scalar {
     }
 
     pub fn signed_radix_16(self: &Self) -> Array<i8, 64> {
-        let b = self.bytes()
+        let b = Secret(value: self.bytes())
+        let b = &b.value
         mut digits = Array<i8, 64>.filled(0)
 
         // Compute unsigned radix-16 digits:
@@ -184,9 +187,9 @@ impl Scalar {
 /// x mod l, where x is a little-endian integer shorter than 32 bytes.
 fn from_short_bytes(x: &[u8]) -> Scalar {
     assert(x.len() < 32)
-    mut buf = Array<u8, 32>.filled(0)
-    (&mut buf[..x.len()]).copy_from(x)
-    Scalar(s: fiat_scalar_to_montgomery(&fiat_scalar_from_bytes(&buf)))
+    mut buf = Secret(value: Array<u8, 32>.filled(0))
+    (&mut buf.value[..x.len()]).copy_from(x)
+    Scalar(s: fiat_scalar_to_montgomery(&fiat_scalar_from_bytes(&buf.value)))
 }
 
 /// Whether the given scalar in 32-byte little endian encoded form is reduced modulo l.

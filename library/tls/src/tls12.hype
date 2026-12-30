@@ -7,8 +7,7 @@ use common_state.Side
 use core.alloc.Heap
 use core.cmp.Eq
 use core.marker.Copy
-use core.mem.wipe
-use core.ops.Destroy
+use core.mem.Secret
 use core.panic.assert
 use core.vec.Vec
 use enums.{CipherSuite, ContentType, ProtocolVersion, SignatureScheme}
@@ -169,13 +168,13 @@ impl ConnectionSecrets {
             )
         }
         let keys_len = (enc_key_len + fixed_iv_len) * 2
-        mut block = KeyBlock(bytes: Array.filled(0))
+        mut block = Secret(value: Array<u8, KEY_BLOCK_LEN_MAX>.filled(0))
         // NOTE: opposite order to above for no good reason.
         // Don't design security protocols on drugs, kids.
         self.expand(
             "key expansion".as_bytes(),
             &[&self.randoms.server.bytes, &self.randoms.client.bytes],
-            &mut block.bytes[..keys_len + explicit_nonce_len],
+            &mut block.value[..keys_len + explicit_nonce_len],
         )
 
         let index = match sender {
@@ -184,12 +183,12 @@ impl ConnectionSecrets {
         }
         let key_at = index * enc_key_len
         mut key = AeadKey.zeros(enc_key_len)
-        key.as_mut_slice().copy_from(&block.bytes[key_at..key_at + enc_key_len])
+        key.as_mut_slice().copy_from(&block.value[key_at..key_at + enc_key_len])
         let iv_at = 2 * enc_key_len + index * fixed_iv_len
         mut iv = Iv(bytes: Array.filled(0))
-        (&mut iv.bytes[..fixed_iv_len]).copy_from(&block.bytes[iv_at..iv_at + fixed_iv_len])
+        (&mut iv.bytes[..fixed_iv_len]).copy_from(&block.value[iv_at..iv_at + fixed_iv_len])
         (&mut iv.bytes[fixed_iv_len..]).copy_from(
-            &block.bytes[keys_len..keys_len + explicit_nonce_len],
+            &block.value[keys_len..keys_len + explicit_nonce_len],
         )
         (key: LessSafeKey.new(self.suite.aead, &key), iv:, explicit_nonce_len:)
     }
@@ -246,14 +245,6 @@ impl ConnectionSecrets {
 
 /// Two keys of 32 bytes, two nonces of 12, and no more with those.
 comptime KEY_BLOCK_LEN_MAX = 88_usize
-
-struct KeyBlock { bytes: Array<u8, KEY_BLOCK_LEN_MAX> }
-
-impl Destroy for KeyBlock {
-    fn destroy(self: &mut Self) {
-        wipe(&mut self.bytes, 0)
-    }
-}
 
 /// "TLS 1.3 servers which negotiate TLS 1.2 [...] MUST set the last 8 bytes of their Random value to" these, for a client of 1.3 to
 /// see that nobody between made them. - RFC8446 4.1.3

@@ -67,7 +67,7 @@ An item leaves this file when it lands. A missing number is of one that was refu
 This is the one order of three documents. C9 is batch 9 of the review of the [C compiler](../reviews/bootstrap-c.md#2-plan), L4 that of the [library](../reviews/library.md#2-plan), and a bare number an item of this file.
 
 ```
-2 what is wrong: L10 … L12 ──> 3 … 8 the language ─┬─> 9a the library: 2, L13, 24, 26, L14, L15, 21, 32
+2 what is wrong: L11 … L12 ──> 3 … 8 the language ─┬─> 9a the library: 2, L13, 24, 26, L14, L15, 21, 32
                                                   └─> 9b the insides of the C compiler: C9 … C17
 ```
 
@@ -75,7 +75,7 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 **A rule that refuses what was right before lands in one batch by three steps**, as the bootstrap has to build the compiler at each: the compilers take the new form, the code is written again, and the old form becomes an error.
 
-2. **What is wrong today**: L10 to L12, and [below](#wrong-today-whatever-is-decided).
+2. **What is wrong today**: L11 and L12, and [below](#wrong-today-whatever-is-decided).
    - L12 has the examples of each README checked, so none keeps an old form.
 3. **Packages**: 1, then 17, 16 and 25. They stand on the `Graph` and the `PackageRole` of the driver in C.
 4. **Names**: 9, then 23, whose note leaves out the names of the list. In C both go into `read_path`: the list is `PATH_LANG`, and the note is told of a `PATH_UNDECLARED`.

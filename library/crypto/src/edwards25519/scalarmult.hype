@@ -1,6 +1,7 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/edwards25519/scalarmult.go
 
 use core.iter.DoubleEndedIterator
+use core.mem.Secret
 use core.panic.assert
 use edwards25519.{AffineCached, GENERATOR, Point, ProjP1xP1, ProjP2}
 use edwards25519.basepoint_table.{BASEPOINT_NAF_PRECOMPUTED, BASEPOINT_PRECOMPUTED}
@@ -50,7 +51,8 @@ pub fn scalar_base_mult(x: &Scalar) -> Point {
     //
     // We use a lookup table for each i to get x_i*16^(2*i)*B
     // and do four doublings to multiply by 16.
-    let digits = x.signed_radix_16()
+    let digits = Secret(value: x.signed_radix_16())
+    let digits = &digits.value
 
     // Accumulate the odd components first
     mut v = Point.identity()

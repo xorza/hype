@@ -4,7 +4,7 @@
 
 use bits.rotate_left_64
 use byteorder.be_u64
-use sha512.{CHUNK, Digest}
+use sha512.CHUNK
 
 comptime K: Array<u64, 80> = [
     0x428a2f98d728ae22, 0x7137449123ef65cd, 0xb5c0fbcfec4d3b2f, 0xe9b5dba58189dbbc,
@@ -29,18 +29,18 @@ comptime K: Array<u64, 80> = [
     0x4cc5d4becb3e42b6, 0x597f299cfc657e2a, 0x5fcb6fab3ad6faec, 0x6c44198c4a475817,
 ]
 
-local fn block(dig: &mut Digest, p: &[u8]) {
+local fn block(dig: &mut Array<u64, 8>, p: &[u8]) {
     mut w = Array<u64, 80>.filled(0)
     mut p = p
     while p.len() >= CHUNK {
-        mut a = dig.h[0]
-        mut b = dig.h[1]
-        mut c = dig.h[2]
-        mut d = dig.h[3]
-        mut e = dig.h[4]
-        mut f = dig.h[5]
-        mut g = dig.h[6]
-        mut h = dig.h[7]
+        mut a = dig[0]
+        mut b = dig[1]
+        mut c = dig[2]
+        mut d = dig[3]
+        mut e = dig[4]
+        mut f = dig[5]
+        mut g = dig[6]
+        mut h = dig[7]
 
         for i in 0..80_usize {
             if i < 16 {
@@ -71,14 +71,14 @@ local fn block(dig: &mut Digest, p: &[u8]) {
             a = t1.wrapping_add(t2)
         }
 
-        dig.h[0] = dig.h[0].wrapping_add(a)
-        dig.h[1] = dig.h[1].wrapping_add(b)
-        dig.h[2] = dig.h[2].wrapping_add(c)
-        dig.h[3] = dig.h[3].wrapping_add(d)
-        dig.h[4] = dig.h[4].wrapping_add(e)
-        dig.h[5] = dig.h[5].wrapping_add(f)
-        dig.h[6] = dig.h[6].wrapping_add(g)
-        dig.h[7] = dig.h[7].wrapping_add(h)
+        dig[0] = dig[0].wrapping_add(a)
+        dig[1] = dig[1].wrapping_add(b)
+        dig[2] = dig[2].wrapping_add(c)
+        dig[3] = dig[3].wrapping_add(d)
+        dig[4] = dig[4].wrapping_add(e)
+        dig[5] = dig[5].wrapping_add(f)
+        dig[6] = dig[6].wrapping_add(g)
+        dig[7] = dig[7].wrapping_add(h)
 
         p = &p[CHUNK..]
     }

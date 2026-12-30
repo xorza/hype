@@ -7,17 +7,18 @@ use bigmod.{Modulus, Nat}
 use core.alloc.Heap
 use core.cmp.Eq
 use core.marker.Copy
+use core.mem.Secret
 use core.panic.{assert, panic}
 use cryptobyte.{SEQUENCE, String, add_asn1_int_bytes}
 use ecdsa.hmacdrbg.HmacDrbg
 use hash.Hash
+use hash_name.HashName
 use key_bytes.KeyBytes
 use nistec.Point
 use nistec.p256.P256Point
 use nistec.p256_ordinv.p256_ord_inverse
 use nistec.p384.P384Point
 use random_tries.{TRIES_MAX, no_random}
-use secret_bytes.SecretBytes
 use sha256
 use sha512.Digest
 use std.bench.Bench
@@ -38,7 +39,7 @@ export struct PublicKey {
 export struct PrivateKey {
     public_key: PublicKey,
     /// Big-endian, and as long as the curve's order.
-    d: SecretBytes,
+    d: Secret<KeyBytes>,
 }
 
 /// In ASN.1's DER.
@@ -103,13 +104,13 @@ impl PrivateKey {
                     .P256 => public_point<P256Point>(d)?,
                     .P384 => public_point<P384Point>(d)?,
                 }),
-                d: SecretBytes.from_slice(d),
+                d: Secret(value: KeyBytes.from_slice(d)),
             ),
         )
     }
 
     export fn as_bytes(self: &Self) -> &[u8] {
-        self.d.as_slice()
+        self.d.value.as_slice()
     }
 
     export fn public_key(self: &Self) -> &PublicKey {
@@ -122,26 +123,31 @@ impl PrivateKey {
         // Random ECDSA is dangerous, because a failure of the RNG would immediately leak the private key. Instead, we use a
         // "hedged" approach, as specified in draft-irtf-cfrg-det-sigs-with-noise-04, Section 4. This has also the advantage
         // of closely resembling Deterministic ECDSA.
-        mut z = SecretBytes.zeros(self.as_bytes().len())
-        Random.fill(z.as_mut_slice())
+        mut z = Secret(value: KeyBytes.zeros(self.as_bytes().len()))
+        Random.fill(z.value.as_mut_slice())
 
         // Always using SHA-512 instead of the hash that computed the digest is technically a violation of
         // draft-irtf-cfrg-det-sigs-with-noise-04 but in our API we don't get to know what it was, and this has no security
         // impact.
         let octets = self.bits2octets(digest)
         self.sign_by(
-            HmacDrbg.new(Digest.new(), z.as_slice(), &[], &[self.as_bytes(), octets.as_slice()]),
+            HmacDrbg.new(
+                Digest.new(),
+                z.value.as_slice(),
+                &[],
+                &[self.as_bytes(), octets.as_slice()],
+            ),
             digest,
         )
     }
 
     /// Signs `digest` as `sign` does, by Deterministic ECDSA as specified in FIPS 186-5 and RFC 6979: the same digest always
-    /// gives the same signature. `hash` is the function that made the digest.
-    export fn sign_deterministic<H: Hash>(self: &Self, hash: H, digest: &[u8]) -> Signature {
+    /// gives the same signature. `hash` is the one that the digest is of.
+    export fn sign_deterministic(self: &Self, hash: HashName, digest: &[u8]) -> Signature {
         assert(digest.len() == hash.size())
         let octets = self.bits2octets(digest)
         // RFC 6979, Section 3.3
-        self.sign_by(HmacDrbg.new(hash.move(), self.as_bytes(), octets.as_slice(), &[]), digest)
+        self.sign_by(HmacDrbg.new(hash.start(), self.as_bytes(), octets.as_slice(), &[]), digest)
     }
 
     /// As specified in FIPS 186-5, Appendix B.2.4 or RFC 6979, Section 2.3.4. See RFC 6979, Section 3.5 for the rationale.
@@ -204,7 +210,7 @@ impl Order for P384Point {
 }
 
 fn nat_bytes<P: Point>(x: &Nat<LIMBS>) -> KeyBytes {
-    mut bytes = KeyBytes.from_slice(P.order())
+    mut bytes = KeyBytes.zeros(P.order().len())
     x.write_bytes(bytes.as_mut_slice())
     bytes
 }
@@ -226,10 +232,10 @@ fn public_point<P: Order>(d: &[u8]) -> Option<KeyBytes> {
 }
 
 fn generate<P: Order>{Random}(curve: Curve) -> PrivateKey {
-    mut d = SecretBytes.zeros(P.order().len())
+    mut d = Secret(value: KeyBytes.zeros(P.order().len()))
     for _ in 0..TRIES_MAX {
-        Random.fill(d.as_mut_slice())
-        if random_point<P>(d.as_slice()) is Some((k: _, p:)) {
+        Random.fill(d.value.as_mut_slice())
+        if random_point<P>(d.value.as_slice()) is Some((k: _, p:)) {
             return PrivateKey(public_key: PublicKey(curve:, q: p.bytes()), d: d.move())
         }
     }
@@ -240,25 +246,25 @@ fn generate<P: Order>{Random}(curve: Curve) -> PrivateKey {
 /// using a procedure equivalent to FIPS 186-5, Appendix A.2.2 (ECDSA Key Pair Generation by Rejection Sampling) and to
 /// Appendix A.3.2 (Per-Message Secret Number Generation of Private Keys by Rejection Sampling) or Appendix A.3.3 (Per-Message
 /// Secret Number Generation for Deterministic ECDSA) followed by Step 5 of Section 6.4.1.
-fn random_point<P: Order>(b: &[u8]) -> Option<(k: Nat<LIMBS>, p: P)> {
+fn random_point<P: Order>(b: &[u8]) -> Option<(k: Secret<Nat<LIMBS>>, p: P)> {
     // The order of each curve has a round number of bytes, so no bit of them is taken off.
     //
     // FIPS 186-5, Appendix A.4.2 makes us check x <= N - 2 and then return x + 1. Note that it follows that 0 < x + 1 < N.
     // Instead, from_bytes checks that k < N, and we explicitly check 0 != k. Since k can't be negative, this is strictly
     // equivalent. None of this matters anyway because the chance of selecting zero is cryptographically negligible.
-    let k = Nat.from_bytes(b, P.n())?
-    if k.is_zero() == 1 {
+    let k = Secret(value: Nat.from_bytes(b, P.n())?)
+    if k.value.is_zero() == 1 {
         return None
     }
-    Some((k:, p: P.scalar_base_mult(b)))
+    Some((k: k.move(), p: P.scalar_base_mult(b)))
 }
 
-fn secret_number<P: Order, H: Hash>(drbg: &mut HmacDrbg<H>) -> (k: Nat<LIMBS>, p: P) {
-    mut b = SecretBytes.zeros(P.order().len())
+fn secret_number<P: Order, H: Hash>(drbg: &mut HmacDrbg<H>) -> (k: Secret<Nat<LIMBS>>, p: P) {
+    mut b = Secret(value: KeyBytes.zeros(P.order().len()))
     for _ in 0..TRIES_MAX {
-        drbg.generate(b.as_mut_slice())
-        if random_point<P>(b.as_slice()) is Some(found) {
-            return found
+        drbg.generate(b.value.as_mut_slice())
+        if random_point<P>(b.value.as_slice()) is Some(found) {
+            return found.move()
         }
     }
     no_random()
@@ -272,7 +278,7 @@ fn sign<P: Order, H: Hash>(key: &PrivateKey, drbg: &mut HmacDrbg<H>, digest: &[u
     let (k:, p: r_point) = secret_number<P, H>(drbg)
 
     // k_inv = k⁻¹
-    let k_inv = P.inverse(&k)
+    let k_inv = Secret(value: P.inverse(&k.value))
 
     let rx = r_point.bytes_x() else {
         panic("a multiple of the generator below its order is not infinity")
@@ -288,7 +294,8 @@ fn sign<P: Order, H: Hash>(key: &PrivateKey, drbg: &mut HmacDrbg<H>, digest: &[u
     let e = hash_to_nat<P>(digest)
 
     let d = Nat.from_bytes(key.as_bytes(), n) else { panic("a private key is below the order") }
-    let s = d.mul(&r, n).add(&e, n).mul(&k_inv, n)
+    let d = Secret(value: d)
+    let s = d.value.mul(&r, n).add(&e, n).mul(&k_inv.value, n)
 
     // Again, the chance of this happening is cryptographically negligible.
     assert_not_zero(&s)
@@ -430,7 +437,7 @@ test "the vectors of RFC 6979" fn{Random}(heap: Heap) {
         mut hash = sha256.Digest.new()
         hash.write(message.as_bytes())
         hash.sum(&mut digest)
-        let found = key.sign_deterministic(sha256.Digest.new(), &digest)
+        let found = key.sign_deterministic(HashName.Sha256, &digest)
         assert(hex(heap, found.as_slice()).as_str() == *signature)
 
         let public_key = some(PublicKey.from_bytes(*curve, key.public_key().as_bytes()))

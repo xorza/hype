@@ -7,27 +7,37 @@ use bits.rotate_left_32
 use byteorder.{le_put_u32, le_u32}
 use core.alloc.Heap
 use core.cmp.min
+use core.mem.Secret
 use core.panic.assert
+use core.simd.Simd
 use core.vec.Vec
-use test_data.{array, hex, unhex}
+use test_data.{array, hex, pattern, unhex}
 
 pub comptime KEY_SIZE = 32_usize
 
 /// Too short to be safely generated at random if the same key is reused more than 2³² times.
 pub comptime NONCE_SIZE = 12_usize
 
-pub comptime BLOCK_SIZE = 64_usize
+comptime BLOCK_SIZE = 64_usize
+
+/// The blocks that are computed at once, in as many parts of a vector.
+comptime BLOCKS = 8_usize
+
+comptime BUF_SIZE = BLOCKS * BLOCK_SIZE
+
+/// One word of the state of each block.
+comptime Words = Simd<u32, BLOCKS>
 
 /// A key and a nonce, and how much of their key stream was used.
 pub struct Cipher {
     // The ChaCha20 state is 16 words: 4 constant, 8 of key, 1 of counter (incremented after each block), and 3 of
     // nonce.
-    key: Array<u32, 8>,
+    key: Secret<Array<u32, 8>>,
     counter: u32,
     nonce: Array<u32, 3>,
 
     /// The last `len` bytes are leftover key stream bytes from the previous `xor_key_stream`.
-    buf: Array<u8, BLOCK_SIZE>,
+    buf: Secret<Array<u8, BUF_SIZE>>,
     len: usize,
 
     /// Set when the counter overflowed: no more blocks can be generated.
@@ -42,29 +52,34 @@ comptime J3 = 0x6b206574_u32 // te k
 /// The core of ChaCha20. It shuffles the bits of 4 state words. It's executed 4 times for each of the 20 ChaCha20
 /// rounds, operating on all 16 words each round, in columnar or diagonal groups of 4 at a time.
 @inline
-fn quarter_round(x: &mut Array<u32, 16>, a: usize, b: usize, c: usize, d: usize) {
+fn quarter_round(x: &mut Array<Words, 16>, a: usize, b: usize, c: usize, d: usize) {
     x[a] = x[a].wrapping_add(x[b])
-    x[d] = rotate_left_32(x[d] ^ x[a], 16)
+    x[d] = rotated_left(x[d] ^ x[a], 16)
     x[c] = x[c].wrapping_add(x[d])
-    x[b] = rotate_left_32(x[b] ^ x[c], 12)
+    x[b] = rotated_left(x[b] ^ x[c], 12)
     x[a] = x[a].wrapping_add(x[b])
-    x[d] = rotate_left_32(x[d] ^ x[a], 8)
+    x[d] = rotated_left(x[d] ^ x[a], 8)
     x[c] = x[c].wrapping_add(x[d])
-    x[b] = rotate_left_32(x[b] ^ x[c], 7)
+    x[b] = rotated_left(x[b] ^ x[c], 7)
+}
+
+@inline
+fn rotated_left(x: Words, by: u32) -> Words {
+    (x << by) | (x >> (32 - by))
 }
 
 impl Cipher {
     pub fn new(key: &Array<u8, KEY_SIZE>, nonce: &Array<u8, NONCE_SIZE>) -> Cipher {
         mut c = Cipher(
-            key: Array.filled(0),
+            key: Secret(value: Array.filled(0)),
             counter: 0,
             nonce: Array.filled(0),
-            buf: Array.filled(0),
+            buf: Secret(value: Array.filled(0)),
             len: 0,
             overflow: false,
         )
         for i in 0..8_usize {
-            c.key[i] = le_u32(&key[i * 4..])
+            c.key.value[i] = le_u32(&key[i * 4..])
         }
         for i in 0..3_usize {
             c.nonce[i] = le_u32(&nonce[i * 4..])
@@ -74,11 +89,18 @@ impl Cipher {
 
     /// Sets the counter, which is counted in 64 byte blocks. It never goes back.
     pub fn set_counter(self: &mut Self, counter: u32) {
-        // What is left of the last block goes, as the counter is of the block after it.
+        // The buffer holds blocks that nothing was changed by, so both the counter and what is left of it tell how many blocks
+        // were given.
         assert(!self.overflow)
-        assert(counter >= self.counter)
-        self.counter = counter
-        self.len = 0
+        assert(counter >= self.counter - u32.from(self.len / BLOCK_SIZE))
+
+        // Where the counter is of a block in the buffer, what is before that is left out.
+        if counter < self.counter {
+            self.len = usize.from(self.counter - counter) * BLOCK_SIZE
+        } else {
+            self.counter = counter
+            self.len = 0
+        }
     }
 
     /// Changes each byte by one of the key stream, which goes on from the last call.
@@ -86,10 +108,10 @@ impl Cipher {
         // First, drain any remaining key stream from a previous call.
         mut done = 0_usize
         if self.len != 0 {
-            let start = BLOCK_SIZE - self.len
+            let start = BUF_SIZE - self.len
             done = if bytes.len() < self.len { bytes.len() } else { self.len }
             for i in 0..done {
-                bytes[i] ^= self.buf[start + i]
+                bytes[i] ^= self.buf.value[start + i]
             }
             self.len -= done
         }
@@ -105,91 +127,123 @@ impl Cipher {
         assert(u64.from(self.counter) + num_blocks <= 1_u64 << 32)
         self.overflow = u64.from(self.counter) + num_blocks == 1_u64 << 32
 
-        let full = left - left % BLOCK_SIZE
-        self.xor_key_stream_blocks(&mut bytes[done..done + full])
+        let full = left - left % BUF_SIZE
+        xor_key_stream_blocks(
+            &self.key.value,
+            self.counter,
+            &self.nonce,
+            &mut bytes[done..done + full],
+        )
+        // The last block of all leaves the counter at 0, and `overflow` set.
+        self.counter = self.counter.wrapping_add(u32.wrapping_from(full / BLOCK_SIZE))
         done += full
 
-        // If we have a partial block, pad it for xor_key_stream_blocks, and keep the leftover key stream for the
+        // If we have a partial multi-block, pad it for xor_key_stream_blocks, and keep the leftover key stream for the
         // next call.
         let left = bytes.len() - done
         if left > 0 {
-            mut buf = Array<u8, BLOCK_SIZE>.filled(0)
-            (&mut buf[..left]).copy_from(&bytes[done..])
-            self.xor_key_stream_blocks(&mut buf)
-            (&mut bytes[done..]).copy_from(&buf[..left])
-            self.buf = buf
-            self.len = BLOCK_SIZE - left
-        }
-    }
+            // Near the end of the counter there are fewer blocks than the buffer has room for. They are its last ones, after some
+            // that nothing is changed by.
+            let end = min(u64.from(self.counter) + u64.from(BLOCKS), 1 << 32)
+            let blocks = usize.from(end - u64.from(self.counter))
+            let start = BUF_SIZE - blocks * BLOCK_SIZE
+            self.overflow = end == 1 << 32
 
-    fn xor_key_stream_blocks(self: &mut Self, bytes: &mut [u8]) {
-        assert(bytes.len() % BLOCK_SIZE == 0)
-
-        // To generate each block of key stream, the initial cipher state (represented below) is passed through 20
-        // rounds of shuffling, alternatively applying quarter rounds by columns (like 1, 5, 9, 13) or by diagonals
-        // (like 1, 6, 11, 12).
-        //
-        //      0:cccccccc   1:cccccccc   2:cccccccc   3:cccccccc
-        //      4:kkkkkkkk   5:kkkkkkkk   6:kkkkkkkk   7:kkkkkkkk
-        //      8:kkkkkkkk   9:kkkkkkkk  10:kkkkkkkk  11:kkkkkkkk
-        //     12:bbbbbbbb  13:nnnnnnnn  14:nnnnnnnn  15:nnnnnnnn
-        //
-        //            c=constant k=key b=blockcount n=nonce
-        let k = &self.key
-        let n = &self.nonce
-        mut c = [
-            J0,
-            J1,
-            J2,
-            J3,
-            k[0],
-            k[1],
-            k[2],
-            k[3],
-            k[4],
-            k[5],
-            k[6],
-            k[7],
-            0,
-            n[0],
-            n[1],
-            n[2],
-        ]
-
-        mut at = 0_usize
-        while at < bytes.len() {
-            c[12] = self.counter
-            mut x = c
-            for _ in 0..10_u32 {
-                // Column round.
-                quarter_round(&mut x, 0, 4, 8, 12)
-                quarter_round(&mut x, 1, 5, 9, 13)
-                quarter_round(&mut x, 2, 6, 10, 14)
-                quarter_round(&mut x, 3, 7, 11, 15)
-
-                // Diagonal round.
-                quarter_round(&mut x, 0, 5, 10, 15)
-                quarter_round(&mut x, 1, 6, 11, 12)
-                quarter_round(&mut x, 2, 7, 8, 13)
-                quarter_round(&mut x, 3, 4, 9, 14)
-            }
-
-            // Add back the initial state to generate the key stream, then XOR the key stream with the source and
-            // write out the result.
-            for i in 0..16_usize {
-                add_xor(&mut bytes[at + i * 4..], x[i], c[i])
-            }
-
-            // The last block of all leaves the counter at 0, and `overflow` set.
-            self.counter = self.counter.wrapping_add(1)
-            at += BLOCK_SIZE
+            let buf = &mut self.buf.value
+            *buf = Array.filled(0)
+            (&mut buf[start..start + left]).copy_from(&bytes[done..])
+            xor_key_stream_blocks(
+                &self.key.value,
+                self.counter.wrapping_sub(u32.from(BLOCKS - blocks)),
+                &self.nonce,
+                buf,
+            )
+            (&mut bytes[done..]).copy_from(&buf[start..start + left])
+            self.counter = u32.wrapping_from(end)
+            self.len = BUF_SIZE - start - left
         }
     }
 }
 
-/// Reads a little endian u32 from `bytes`, XORs it with (a + b) and places the result there.
-fn add_xor(bytes: &mut [u8], a: u32, b: u32) {
-    le_put_u32(bytes, le_u32(bytes) ^ a.wrapping_add(b))
+/// Changes `bytes`, of whole buffers, by the blocks from `counter` on.
+fn xor_key_stream_blocks(
+    key: &Array<u32, 8>,
+    counter: u32,
+    nonce: &Array<u32, 3>,
+    bytes: &mut [u8],
+) {
+    assert(bytes.len() % BUF_SIZE == 0)
+
+    // To generate each block of key stream, the initial cipher state (represented below) is passed through 20
+    // rounds of shuffling, alternatively applying quarter rounds by columns (like 1, 5, 9, 13) or by diagonals
+    // (like 1, 6, 11, 12).
+    //
+    //      0:cccccccc   1:cccccccc   2:cccccccc   3:cccccccc
+    //      4:kkkkkkkk   5:kkkkkkkk   6:kkkkkkkk   7:kkkkkkkk
+    //      8:kkkkkkkk   9:kkkkkkkk  10:kkkkkkkk  11:kkkkkkkk
+    //     12:bbbbbbbb  13:nnnnnnnn  14:nnnnnnnn  15:nnnnnnnn
+    //
+    //            c=constant k=key b=blockcount n=nonce
+    let first = [
+        J0,
+        J1,
+        J2,
+        J3,
+        key[0],
+        key[1],
+        key[2],
+        key[3],
+        key[4],
+        key[5],
+        key[6],
+        key[7],
+        0,
+        nonce[0],
+        nonce[1],
+        nonce[2],
+    ]
+    mut c = Array<Words, 16>.filled(Simd.filled(0))
+    for i in 0..16_usize {
+        c[i] = Simd.filled(first[i])
+    }
+
+    mut counter = counter
+    mut at = 0_usize
+    while at < bytes.len() {
+        c[12] = Words.filled(counter).wrapping_add(Simd.of([0, 1, 2, 3, 4, 5, 6, 7]))
+        mut x = c
+        for _ in 0..10_u32 {
+            // Column round.
+            quarter_round(&mut x, 0, 4, 8, 12)
+            quarter_round(&mut x, 1, 5, 9, 13)
+            quarter_round(&mut x, 2, 6, 10, 14)
+            quarter_round(&mut x, 3, 7, 11, 15)
+
+            // Diagonal round.
+            quarter_round(&mut x, 0, 5, 10, 15)
+            quarter_round(&mut x, 1, 6, 11, 12)
+            quarter_round(&mut x, 2, 7, 8, 13)
+            quarter_round(&mut x, 3, 4, 9, 14)
+        }
+
+        // Add back the initial state to generate the key stream, then XOR the key stream with the source and
+        // write out the result.
+        mut stream = Array<Array<u32, 16>, BLOCKS>.filled(Array.filled(0))
+        for i in 0..16_usize {
+            let words = x[i].wrapping_add(c[i]).to_array()
+            for block in 0..BLOCKS {
+                stream[block][i] = words[block]
+            }
+        }
+        for block in 0..BLOCKS {
+            let part = &mut bytes[at + block * BLOCK_SIZE..]
+            let mask = Simd<u8, BLOCK_SIZE>.from_bits(Simd<u32, 16>.of(stream[block]))
+            (Simd<u8, BLOCK_SIZE>.load(part) ^ mask).store(part)
+        }
+
+        counter = counter.wrapping_add(u32.from(BLOCKS))
+        at += BUF_SIZE
+    }
 }
 
 test "the key stream is that of RFC 8439, 2.4.2, in whatever pieces" fn(heap: Heap) {
@@ -212,5 +266,99 @@ test "the key stream is that of RFC 8439, 2.4.2, in whatever pieces" fn(heap: He
             at = end
         }
         assert(hex(heap, text.as_slice()).as_str() == sealed)
+    }
+}
+
+/// The block of a counter, computed as RFC 8439, 2.3, writes it: one word after the other.
+@when(test)
+fn block_of(
+    key: &Array<u8, KEY_SIZE>,
+    nonce: &Array<u8, NONCE_SIZE>,
+    counter: u32,
+) -> Array<u8, 64> {
+    mut first = [J0, J1, J2, J3, 0, 0, 0, 0, 0, 0, 0, 0, counter, 0, 0, 0]
+    for i in 0..8_usize {
+        first[4 + i] = le_u32(&key[i * 4..])
+    }
+    for i in 0..3_usize {
+        first[13 + i] = le_u32(&nonce[i * 4..])
+    }
+    mut x = first
+    for _ in 0..10_u32 {
+        for (a:, b:, c:, d:) in &[
+            (a: 0_usize, b: 4_usize, c: 8_usize, d: 12_usize),
+            (a: 1, b: 5, c: 9, d: 13),
+            (a: 2, b: 6, c: 10, d: 14),
+            (a: 3, b: 7, c: 11, d: 15),
+            (a: 0, b: 5, c: 10, d: 15),
+            (a: 1, b: 6, c: 11, d: 12),
+            (a: 2, b: 7, c: 8, d: 13),
+            (a: 3, b: 4, c: 9, d: 14),
+        ] {
+            for (to:, from:, turned:, by:) in &[
+                (to: a, from: b, turned: d, by: 16_u32),
+                (to: c, from: d, turned: b, by: 12),
+                (to: a, from: b, turned: d, by: 8),
+                (to: c, from: d, turned: b, by: 7),
+            ] {
+                x[**to] = x[**to].wrapping_add(x[**from])
+                x[**turned] = rotate_left_32(x[**turned] ^ x[**to], *by)
+            }
+        }
+    }
+    mut bytes = Array<u8, 64>.filled(0)
+    for i in 0..16_usize {
+        le_put_u32(&mut bytes[i * 4..], x[i].wrapping_add(first[i]))
+    }
+    bytes
+}
+
+/// Holds the key stream from the block `first` on to that of its blocks one by one, whatever pieces it is asked for in.
+@when(test)
+fn held_to_blocks(heap: Heap, first: u32, blocks: u32) {
+    let key = array(pattern(heap, KEY_SIZE).as_slice())
+    let nonce = array(pattern(heap, NONCE_SIZE).as_slice())
+    mut expected = Vec.new(heap)
+    for block in 0..blocks {
+        expected.push_all(&block_of(&key, &nonce, first + block))
+    }
+    for piece in &[1_usize, 64, 65, 511, 512, 513, 5000] {
+        mut cipher = Cipher.new(&key, &nonce)
+        cipher.set_counter(first)
+        mut stream = Vec.filled(heap, expected.len(), 0_u8)
+        mut at = 0_usize
+        while at < stream.len() {
+            let end = min(at + *piece, stream.len())
+            cipher.xor_key_stream(&mut stream[at..end])
+            at = end
+        }
+        assert(stream == expected)
+        // No block comes after the last there is, as it would be the first again.
+        assert(cipher.overflow == (u64.from(first) + u64.from(blocks) == 1 << 32))
+    }
+}
+
+test "eight blocks at once are each as it is alone, up to the last that there is" fn(heap: Heap) {
+    held_to_blocks(heap, 0, 25)
+    // The last blocks fill no buffer, or one that starts before them.
+    held_to_blocks(heap, 0xffff_ffff, 1)
+    held_to_blocks(heap, 0xffff_fffd, 3)
+    held_to_blocks(heap, 0xffff_fff8, 8)
+    held_to_blocks(heap, 0xffff_fff5, 11)
+}
+
+test "a counter that is set goes on from its block, also in what was computed ahead" {
+    let (key:, nonce:) = (
+        key: Array<u8, KEY_SIZE>.filled(1),
+        nonce: Array<u8, NONCE_SIZE>.filled(2),
+    )
+    // The buffer has the blocks 0 to 7, of which 1 is begun.
+    for counter in &[2_u32, 7, 8, 9, 40] {
+        mut cipher = Cipher.new(&key, &nonce)
+        cipher.xor_key_stream(&mut Array<u8, 65>.filled(0))
+        cipher.set_counter(*counter)
+        mut stream = Array<u8, 64>.filled(0)
+        cipher.xor_key_stream(&mut stream)
+        assert(stream == block_of(&key, &nonce, *counter))
     }
 }

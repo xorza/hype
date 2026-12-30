@@ -4,8 +4,7 @@
 
 use core.cmp.Eq
 use core.marker.Copy
-use core.mem.wipe
-use core.ops.Destroy
+use core.mem.Secret
 use core.panic.assert
 use crypto.aead.{Aead, NONCE_SIZE, OpenError, TAG_SIZE}
 use crypto.aes.gcm.AesGcm
@@ -41,27 +40,21 @@ impl AeadAlgorithm {
 
 comptime KEY_LEN_MAX = 32_usize
 
-/// The bytes of a key, which are wiped as it ends.
-pub struct AeadKey { buf: Array<u8, KEY_LEN_MAX>, used: usize }
+/// The bytes of a key.
+pub struct AeadKey { buf: Secret<Array<u8, KEY_LEN_MAX>>, used: usize }
 
 impl AeadKey {
     /// Of `used` bytes, for `as_mut_slice` to be written.
     pub fn zeros(used: usize) -> AeadKey {
-        AeadKey(buf: Array.filled(0), used:)
+        AeadKey(buf: Secret(value: Array.filled(0)), used:)
     }
 
     pub fn as_mut_slice(self: &mut Self) -> &mut [u8] {
-        &mut self.buf[..self.used]
+        &mut self.buf.value[..self.used]
     }
 
     pub fn as_slice(self: &Self) -> &[u8] {
-        &self.buf[..self.used]
-    }
-}
-
-impl Destroy for AeadKey {
-    fn destroy(self: &mut Self) {
-        wipe(&mut self.buf, 0)
+        &self.buf.value[..self.used]
     }
 }
 
@@ -73,14 +66,12 @@ impl LessSafeKey {
         assert(key.used == algorithm.key_len())
         match algorithm {
             .Aes128Gcm => {
-                mut half = Array<u8, 16>.filled(0)
-                half.as_mut_slice().copy_from(key.as_slice())
-                let cipher = AesGcm.from_128(&half)
-                wipe(&mut half, 0)
-                LessSafeKey.Aes(cipher.move())
+                mut half = Secret(value: Array<u8, 16>.filled(0))
+                half.value.as_mut_slice().copy_from(key.as_slice())
+                LessSafeKey.Aes(AesGcm.from_128(&half.value))
             },
-            .Aes256Gcm => LessSafeKey.Aes(AesGcm.from_256(&key.buf)),
-            .ChaCha20Poly1305 => LessSafeKey.ChaCha20(ChaCha20Poly1305.new(&key.buf)),
+            .Aes256Gcm => LessSafeKey.Aes(AesGcm.from_256(&key.buf.value)),
+            .ChaCha20Poly1305 => LessSafeKey.ChaCha20(ChaCha20Poly1305.new(&key.buf.value)),
         }
     }
 }

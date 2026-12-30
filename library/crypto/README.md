@@ -42,7 +42,10 @@ The files, the functions, their names and their order are Go's, but for:
 - **The caller gives the memory**: `sum(&mut out)` for `Sum(in) []byte`, and nothing here allocates.
 - **A text is sealed and opened in its place**, with its tag beside it, as Hype has no two references to one memory of which one writes. The checks
   that Go makes of such an overlap are gone.
-- **A key, a shared secret, a cipher and an `Hmac` are wiped as they end**, where Go leaves them to its collector. What a move left behind stays.
+- **Each part of a key is a `Secret` of `core.mem`, which is wiped as it ends**: a key, a shared secret, a cipher, what a hash holds of its text, and
+  the numbers that a function makes of them. Go leaves them to its collector. What a move left behind stays.
+- **The hash of a digest that is signed is a `HashName`**, for PKCS #1, PSS and ECDSA, as Go's `crypto.Hash`, but with neither MD5 nor SHA-1.
+- **A key of RSA is read of its ASN.1 here**, which is `crypto/x509`'s in Go, and `Hmac.verify` stands for `hmac.Equal`.
 - **A signature of ECDSA is a type of its own**, `ecdsa.Signature`, as it is of RSA, and `constant_time_compare` gives a `bool`.
 - **A whole text is hashed at once by the common hashes alone**, `sum256`, `sum384` and `sum512` of SHA-2 and `sum256` and `sum512` of SHA-3. For Go's `Sum224`, `Sum512_224`,
   `Sum512_256`, SHA-3's `Sum384` and `SumSHAKE128` a program writes to the `Digest` or the `Shake`.
@@ -61,8 +64,9 @@ The files, the functions, their names and their order are Go's, but for:
 - **The tables of edwards25519 are written out**, where Go computes them when they are first needed, as nothing here is global and changes.
 - **AES and GHASH are written on the processor's instructions**, by `Simd`, after Go's assembly for x86-64, and are the same on aarch64. Go's own for a
   processor without them looks bytes up in tables by the key, which the cache tells.
+- **ChaCha20 is computed eight blocks at a time**, by `Simd`, where Go's code without assembly takes one after the other.
 - **One implementation of each**, where Go has another in assembly for some processors.
-- **Left out**: what serves FIPS 140 alone, SHA-1 in constant time, which only the ciphers of old versions of TLS need, and XChaCha20 and cSHAKE,
+- **Left out**: what serves FIPS 140 alone, `hkdf.Key`, which is `extract` and then `expand`, SHA-1 in constant time, which only the ciphers of old versions of TLS need, and XChaCha20 and cSHAKE,
   which nothing here uses. Of AES: keys of 192 bits, nonces and tags of another length, and its other modes. Of the keys: the compressed form of a point, which the certificates of the web do not
   have, P-224, P-521, ML-KEM-1024,
   the variants Ed25519ph and Ed25519ctx, and RSA's encryption and the making of its keys.

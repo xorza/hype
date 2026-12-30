@@ -10,7 +10,7 @@ What the package is and what differs from its sources is in its [`README.md`](RE
   - Refused: the system's lists read and judged by our code, which leave out what is distrusted; a list in the package, which ages with the program.
 - **X25519MLKEM768 is offered first**, as most connections to large sites have it, and what is recorded today is read once a quantum computer can.
 - **AES-GCM is offered first, and a server goes by the client's order**, as rustls does, since a phone with no AES instructions puts ChaCha20 first.
-- **A secret is wiped where rustls wipes it**, by `wipe` of `core.mem`, and TLS runs without `even_timing`, whose closure waits for nothing.
+- **A secret is wiped where rustls wipes it**, by `Secret` and `wipe` of `core.mem`, and TLS runs without `even_timing`, whose closure waits for nothing.
 - **A choice that a program can make wrong is not there**: no protocol version, no cipher and no curve is asked for, and there is no switch that takes any certificate. A test, or a company's own authority, adds a certificate to those trusted.
 - **A type that a program names has a module at the top**: `server_name`, `certified_key`, `client_config`, `server_config` and `certificate_error`, beside `stream`, `conn`, `trust` and `authorities`. As rustls's own [root](https://docs.rs/rustls/latest/rustls/) has them.
 - **Whom a program trusts is a value, `Trust.system(heap)?`, which uses `Fs` on every system**, is made once and lent to each connection. On Linux it is the system's list, on macOS and Windows what the program added alone, as those are asked. As [rustls](https://docs.rs/rustls/latest/rustls/struct.RootCertStore.html) has its roots.

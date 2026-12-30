@@ -4,11 +4,11 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/sign.rs
 
 use core.alloc.Heap
-use core.mem.wipe
+use core.mem.Secret
 use core.panic.{assert, panic}
 use core.vec.Vec
 use crypto.{ecdsa, ed25519, rsa, sha256, sha512}
-use crypto.rsa.pkcs1v15.HashName
+use crypto.hash_name.HashName
 use enums.SignatureScheme
 use pki_types.alg_id
 use pki_types.pem.SectionKind
@@ -108,15 +108,15 @@ impl SigningKey {
             .Rsa(key) => {
                 let signature = match scheme {
                     .RsaPssSha512 => key.sign_pss{Random}(
-                        sha512.Digest.new(),
+                        HashName.Sha512,
                         &sha512.sum512(message),
                     )?,
                     .RsaPssSha384 => key.sign_pss{Random}(
-                        sha512.Digest.new384(),
+                        HashName.Sha384,
                         &sha512.sum384(message),
                     )?,
                     .RsaPssSha256 => key.sign_pss{Random}(
-                        sha256.Digest.new(),
+                        HashName.Sha256,
                         &sha256.sum256(message),
                     )?,
                     .RsaPkcs1Sha512 => key.sign_pkcs1v15(HashName.Sha512, &sha512.sum512(message))?,
@@ -196,11 +196,9 @@ fn ed25519_key(bytes: &[u8]) -> Option<SigningKey> {
     if !input.at_end() || value.len() != ed25519.SEED_SIZE {
         return None
     }
-    mut seed = Array<u8, ed25519.SEED_SIZE>.filled(0)
-    seed.as_mut_slice().copy_from(value)
-    let key = ed25519.PrivateKey.from_seed(&seed)
-    wipe(&mut seed, 0)
-    Some(SigningKey.Ed25519(key.move()))
+    mut seed = Secret(value: Array<u8, ed25519.SEED_SIZE>.filled(0))
+    seed.value.as_mut_slice().copy_from(value)
+    Some(SigningKey.Ed25519(ed25519.PrivateKey.from_seed(&seed.value)))
 }
 
 /// The key of an `ECPrivateKey` of [RFC 5915](https://www.rfc-editor.org/rfc/rfc5915), of a curve that it names, or that what holds
