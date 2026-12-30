@@ -19,7 +19,7 @@ use mir.dump.append_bodies
 use program.Program
 use program.def.DefId
 use program.diagnostics.diagnostics
-use program.effect_packages.hold_to_effect_lists
+use program.grants.hold_to_grants
 use program.instances.MadeInstance
 use program.limits.{Limits, RUN}
 use program.module.ModuleId
@@ -137,7 +137,7 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
         }
     }
     if !checking.is_held {
-        hold_to_effect_lists(program)
+        hold_to_grants(program)
         checking.is_held = true
     }
     program.told.assert_paid()

@@ -139,7 +139,10 @@ impl FoundTests {
                 return None
             },
         }
-        let read = ReadPackages.read(heap, &mut graph, host(), Some(kind), made)?
+        let read = ReadPackages.read(heap, &mut graph, host(), Some(kind), made) catch error {
+            tell_report{Out, Terminal}(heap, &error.report(heap))
+            return None
+        }
         mut proofs: Vec<Option<RootProof>> = Vec.new(heap)
         mut known: Vec<Option<DeclaredTests>> = Vec.new(heap)
         for root in made.roots(&read.keys) {

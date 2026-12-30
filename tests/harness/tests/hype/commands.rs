@@ -1152,10 +1152,11 @@ fn a_workspace_lists_what_may_have_unsafe_code_for_its_members(asked: Compiler) 
         let code = "fn wild() { unsafe { } }\n";
         fs::write(root.join(package).join("src/wild.hype"), code).unwrap();
     }
-    let refused = "workspace.hon: error: `mona.alone` may have `unsafe` code, which this file \
-                   allows only to the packages it lists, as `allow_unsafe: [\"mona.alone\"]`\n\
-                   libs/lib/package.hon:1:60: note: it is taken here\n\
-                   Package(name: \"mona.lib\", has_unsafe: true, dependencies: (alone: Workspace))\n                                                           ^^^^^\n";
+    let refused = "workspace.hon: error: this file does not allow all that its build takes, and does \
+                   with these lines, in the place of any it has of them:\n    \
+                   allow_unsafe: [\"mona.alone\"],\n\
+                   note: `mona.alone` may have `unsafe` code, and is taken at \
+                   libs/lib/package.hon:1:60\n";
     for package in [".", "app"] {
         assert_eq!(
             asked.run(&root, &["check", package]),

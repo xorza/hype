@@ -491,6 +491,13 @@ void report(Syntax *s, Buffer *out) {
             write_string(out, issue->warning ? ": warning: " : ": error: ");
             append_visible(out, text, TAB);
             repeat(out, '\n', 1);
+            for (const char *line = issue->lines; line && *line;) {
+                const size_t length = strcspn(line, "\n");
+                write_string(out, TAB);
+                append_visible(out, (Text){.data = line, .length = length}, TAB);
+                repeat(out, '\n', 1);
+                line += length + 1;
+            }
         } else {
             render(&s->file, issue->span, issue->warning ? "warning" : "error", text, out);
         }

@@ -206,6 +206,8 @@ typedef struct {
     Expected expected;
     Kind want, found;
     const char *text;
+    // What a person is to write, where the text ends in that: lines, each with its end.
+    const char *lines;
     const Source *note_file;
     Span note_span;
     const char *note;

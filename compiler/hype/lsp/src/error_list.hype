@@ -87,6 +87,9 @@ impl ErrorList {
     ) {
         let heap = self.heap
         mut message = String.from(heap, diagnostic.message.as_str())
+        if &diagnostic.lines is Some(lines) {
+            message.append("\n${lines.as_str().trim_end()}")
+        }
         mut related: Vec<RelatedInformation> = Vec.new(heap)
         for note in &diagnostic.notes {
             let at = match note.location {

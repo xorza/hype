@@ -34,6 +34,8 @@ comptime COLUMNS_MIN = 20_usize
 export struct Diagnostic {
     export severity: Severity,
     export message: String,
+    /// What a person is to write, where the message ends in that: lines, each with its end.
+    export lines: Option<String> = None,
     export place: Place,
     export notes: Vec<Note>,
 }
@@ -106,6 +108,7 @@ impl Eq for Diagnostic {
         self.severity == other.severity &&
             self.place == other.place &&
             self.message == other.message &&
+            self.lines == other.lines &&
             self.notes == other.notes
     }
 }
@@ -150,6 +153,12 @@ impl Diagnostic {
             .Span(at) => {
                 render_place(&files[at.file], at.span, label, self.message.as_str(), page, out)
             },
+        }
+        if &self.lines is Some(lines) {
+            for line in lines.as_str().lines() {
+                out.append(TAB)
+                push_line(line, out)
+            }
         }
         let note_label = Label(text: "note", style: NOTE)
         for note in &self.notes {

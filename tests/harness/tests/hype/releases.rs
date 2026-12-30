@@ -1138,6 +1138,33 @@ fn an_option_is_set_of_a_release_and_of_what_is_pinned_in_its_place() {
     }
 }
 
+const MISSING: &str = "\
+app/package.hon: error: this file does not allow all that its build takes, and does with these lines, in the place of any it has of them:
+";
+
+const OTHERS: &str = "\
+app/package.hon: error: `mona.a` is allowed what it does by its name, and only other packages say where it comes from: a dependency or a pin of what is built has to name its repository
+mona.b@v1.0.0/package.hon:1:58: note: it is taken here
+";
+
+/// The errors that a check of `mona.app` tells, each with the lines that it asks for and its notes that have a place.
+fn refused(remotes: &Remotes, dependencies: &str, more: &str) -> String {
+    remotes.write(&[
+        ("app/package.hon", &app(dependencies, more)),
+        ("app/src/main.hype", "fn main() { }\n"),
+    ]);
+    let run = remotes.hype(&["check", "app"]);
+    let mut told = String::new();
+    let mut is_error = false;
+    for line in run.stderr.lines() {
+        is_error = line.contains(": error: ") || is_error && line.starts_with("    ");
+        if is_error || line.contains(": note: ") {
+            writeln!(told, "{line}").unwrap();
+        }
+    }
+    told
+}
+
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_release_has_unsafe_code_where_what_is_built_names_its_repository() {
@@ -1162,25 +1189,14 @@ fn a_release_has_unsafe_code_where_what_is_built_names_its_repository() {
         ],
     );
     let b = format!("b: {}", entry("b", "v1.0.0", &b));
-    let check = |dependencies: &str, more: &str| {
-        remotes.write(&[
-            ("app/package.hon", &app(dependencies, more)),
-            ("app/src/main.hype", "fn main() { }\n"),
-        ]);
-        let run = remotes.hype(&["check", "app"]);
-        let first = run.stderr.lines().find(|line| line.contains("error"));
-        String::from(first.unwrap_or_default())
-    };
+    let check = |dependencies: &str, more: &str| refused(&remotes, dependencies, more);
     let allowed = "allow_unsafe: [\"mona.a\"]";
-    let unlisted = "app/package.hon: error: `mona.a` may have `unsafe` code, which this file allows \
-                    only to the packages it lists, as `allow_unsafe: [\"mona.a\"]`";
-    let foreign = "app/package.hon:4:15: error: `mona.a` may have `unsafe` code, and only other \
-                   packages say where it comes from: a dependency or a pin of what is built has to \
-                   name its repository";
+    let missing = format!("{MISSING}    {allowed},\n");
+    let both = format!("{OTHERS}{missing}");
     let direct = format!("{b}, a: {a}");
-    assert_eq!(check(&b, ""), unlisted);
-    assert_eq!(check(&direct, ""), unlisted);
-    assert_eq!(check(&b, allowed), foreign);
+    assert_eq!(check(&b, ""), both);
+    assert_eq!(check(&direct, ""), missing);
+    assert_eq!(check(&b, allowed), OTHERS);
     assert_eq!(check(&direct, allowed), "");
     assert_eq!(check(&b, &format!("{allowed}, pins: (a: {a})")), "");
 }
@@ -1221,25 +1237,14 @@ fn a_release_uses_an_effect_where_what_is_built_names_its_repository() {
         ],
     );
     let b = format!("b: {}", entry("b", "v1.0.0", &b));
-    let check = |dependencies: &str, more: &str| {
-        remotes.write(&[
-            ("app/package.hon", &app(dependencies, more)),
-            ("app/src/main.hype", "fn main() { }\n"),
-        ]);
-        let run = remotes.hype(&["check", "app"]);
-        let first = run.stderr.lines().find(|line| line.contains("error"));
-        String::from(first.unwrap_or_default())
-    };
+    let check = |dependencies: &str, more: &str| refused(&remotes, dependencies, more);
     let allowed = "allow_effects: (Net: [\"mona.a\"])";
-    let unlisted = "app/package.hon: error: `mona.a` uses `Net`, which this file allows only to the \
-                    packages it lists, as `allow_effects: (Net: [\"mona.a\"])`";
-    let foreign = "app/package.hon:4:22: error: `mona.a` uses `Net`, and only other packages say \
-                   where it comes from: a dependency or a pin of what is built has to name its \
-                   repository";
+    let missing = format!("{MISSING}    allow_effects: (\n        Net: [\"mona.a\"],\n    ),\n");
+    let both = format!("{OTHERS}{missing}");
     let direct = format!("{b}, a: {a}");
-    assert_eq!(check(&b, ""), unlisted);
-    assert_eq!(check(&direct, ""), unlisted);
-    assert_eq!(check(&b, allowed), foreign);
+    assert_eq!(check(&b, ""), both);
+    assert_eq!(check(&direct, ""), missing);
+    assert_eq!(check(&b, allowed), OTHERS);
     assert_eq!(check(&direct, allowed), "");
     assert_eq!(check(&b, &format!("{allowed}, pins: (a: {a})")), "");
 
@@ -1253,9 +1258,8 @@ fn a_release_uses_an_effect_where_what_is_built_names_its_repository() {
         ),
         ("app/src/main.hype", own),
     ]);
-    let unlisted = "workspace.hon:1:55: error: `mona.a` uses `Net`, which this file allows only to \
-                    the packages it lists, as `Net: [\"mona.a\"]`";
-    for (listed, first) in [("", unlisted), ("\"mona.a\"", "")] {
+    let unlisted = MISSING.trim_end().replace("app/package", "workspace");
+    for (listed, first) in [("", &*unlisted), ("\"mona.a\"", "")] {
         let workspace = format!(
             "Workspace(members: (app: \"app\"), allow_effects: (Net: [{listed}]), \
              dependencies: (a: {a}))\n"
@@ -1850,7 +1854,7 @@ fn a_workspace_adds_and_updates_for_its_members() {
         gave(
             0,
             "workspace.hon: b v1.0.0 -> v2.0.0 of `https://example.org/b`\n",
-            "fetching `https://example.org/b` v2.0.0\n"
+            "fetching `https://example.org/b` v2.0.0\nfetching `https://example.org/c` v1.0.0\n"
         )
     );
     holds(&list(old_a, new_b), &tool(old_a));
@@ -1977,20 +1981,43 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     let refused = remotes.hype_in("app", &["run"]);
     assert_eq!(refused.end, End::Status(1));
     let grant = "allow_effects: (Random: [\"hype.crypto\"])";
-    assert!(refused.stderr.contains(grant), "{}", refused.stderr);
+    let told = "    allow_effects: (\n        Random: [\"hype.crypto\"],\n    ),\n";
+    assert!(refused.stderr.contains(told), "{}", refused.stderr);
     let added = remotes.read("app/package.hon");
     remotes.write(&[("app/package.hon", &with_field(&added, grant))]);
     // The first byte of FIPS 180-4's example, `ba7816bf…`.
     assert_eq!(remotes.hype_in("app", &["run"]), gave(0, "186\n", ""));
 
+    // What it does is told as it is added, with what the file has already.
     let run = remotes.hype_in("app", &["add", "https://example.org/hype", "library/tls"]);
+    assert_eq!(run.end, End::Status(0));
     assert_eq!(
-        run,
-        gave(
-            0,
-            &format!("added tls: hype.tls v{version} of `https://example.org/hype`\n"),
-            &format!("fetching `https://example.org/hype` v{version}\n")
-        )
+        run.stdout,
+        format!("added tls: hype.tls v{version} of `https://example.org/hype`\n")
+    );
+    let told: Vec<_> = run
+        .stderr
+        .lines()
+        .filter(|line| !line.starts_with("note: "))
+        .collect();
+    let fetching = format!("fetching `https://example.org/hype` v{version}");
+    let missing = MISSING
+        .trim_end()
+        .replace("app/package.hon: error", "package.hon: warning");
+    assert_eq!(
+        told,
+        [
+            &*fetching,
+            &*missing,
+            "    allow_unsafe: [\"hype.tls\"],",
+            "    allow_effects: (",
+            "        Random: [\"hype.crypto\", \"hype.tls\"],",
+            "        Clock: [\"hype.tls\"],",
+            "        Fs: [\"hype.tls\"],",
+            "        Net: [\"hype.tls\"],",
+            "        Tasks: [\"hype.tls\"],",
+            "    ),",
+        ]
     );
     remotes.write(&[(
         "app/src/main.hype",

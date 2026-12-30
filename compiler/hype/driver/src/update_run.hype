@@ -46,11 +46,11 @@ struct Edited {
 
 /// Moves the dependencies named `labels`, or every one, to the newest versions, in each manifest of the
 /// workspace. One that names a commit, and a pin, stay, which is told. Every text is made before one is
-/// written.
+/// written. Gives whether any is.
 pub fn update{Clock, Env, Fs, Out, Processes}(
     heap: Heap,
     labels: &[&Str],
-) -> Result<(), LoadError> {
+) -> Result<bool, LoadError> {
     mut listing = Listing.read{Fs}(heap, ".")?
     for label in labels {
         let is_known = listing.files.iter().any(|file| listing.has_label(*file, *label))
@@ -134,7 +134,8 @@ pub fn update{Clock, Env, Fs, Out, Processes}(
     if edited.is_empty() {
         tell{Out}("no dependency has a newer version\n")
     }
-    write_all(heap, edited.as_slice())
+    write_all(heap, edited.as_slice())?
+    Ok(!edited.is_empty())
 }
 
 /// Writes each manifest, and prints what moves in those that are written: one that is not leaves those

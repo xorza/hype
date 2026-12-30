@@ -17,4 +17,5 @@ Package(
     has_unsafe: true,
 )
 //- lib/src/module.hype
+// Nothing says that what is built does not allow this: what else it is to allow is not known yet.
 export fn other() { unsafe { } }

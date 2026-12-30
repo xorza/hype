@@ -1,32 +1,12 @@
-//! Which packages of a build may have `unsafe` code: its own by their own word, any other where
-//! `allow_unsafe` lists it.
+//! Whether a package that says that it has `unsafe` code has any.
 
 use core.iter.Iterator
 use core.vec.Vec
-use manifest.package.UnsafeCode
-use manifest.package_list.PackageList
 use program.Program
 use program.error.SemaError
 use program.error.package_error.PackageError
-use program.listing.{Listing, listings}
-use program.package.rules_of
 use source.location.Location
 use syntax.token.TokenKind
-
-/// Reports each package that is not to have `unsafe` code, once for each list that leaves it
-/// out, where a build first reaches it.
-pub fn hold_to_unsafe_lists(program: &mut Program) {
-    mut errors = Vec.new(program.heap)
-    for listing in &listings(program) {
-        // A file that is wrong states nothing, so nothing is refused by it.
-        if rules_of(program, listing.built[0]) is Ok(rules) {
-            hold_to_unsafe_list(program, listing, rules.allow_unsafe.as_ref(), &mut errors)
-        }
-    }
-    for error in errors.move() {
-        program.report(error).drop()
-    }
-}
 
 /// Reports each package that says that it has `unsafe` code and has none. The word starts such code and stands nowhere else, so
 /// this holds for every target. Of a package that is known to be right nothing is asked.
@@ -53,33 +33,5 @@ pub fn hold_to_own_words(program: &mut Program) {
     }
     for error in errors.move() {
         program.report(error).drop()
-    }
-}
-
-/// Holds what the packages of `listing` need to `allowed`, its list.
-fn hold_to_unsafe_list(
-    program: &Program,
-    listing: &Listing,
-    allowed: Option<&PackageList>,
-    errors: &mut Vec<SemaError>,
-) {
-    let file = listing.file
-    for taken in &listing.taken(program) {
-        let package = taken.package
-        let manifest = program.sources.packages[package].manifest() catch _ { continue }
-        if manifest.unsafe_code() == UnsafeCode.Refused {
-            continue
-        }
-        let list = allowed.map(|allowed| allowed.at)
-        let is_listed = allowed is Some(allowed) && allowed.contains(manifest.name())
-        let at = taken.location(program)
-        if !is_listed {
-            errors.push(
-                SemaError.Package(PackageError.UnsafeNotAllowed(package:, file:, list:, taken: at)),
-            )
-        } else if list is Some(span) && taken.is_foreign(program) {
-            let list = Location(file:, span:)
-            errors.push(SemaError.Package(PackageError.UnsafeOfOthers(package:, list:, taken: at)))
-        }
     }
 }

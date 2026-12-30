@@ -370,5 +370,5 @@ void check_all(Checked *checked) {
         finalize_mir(checked, f, checked->program->arena);
     }
     lay_out_frames(checked);
-    check_effect_grants(checked->program);
+    check_all_grants(checked->program);
 }

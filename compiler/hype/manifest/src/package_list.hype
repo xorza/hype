@@ -11,13 +11,13 @@ use written.Written
 /// Packages by their names, as `allow_unsafe` lists those a build takes from outside that may have `unsafe` code.
 @derive(Eq)
 export struct PackageList {
-    names: Vec<Listed>,
+    export names: Vec<Listed>,
     /// Where the list is written.
     export at: Span,
 }
 
 @derive(Eq)
-struct Listed { name: PackageName, at: Span }
+export struct Listed { export name: PackageName, export at: Span }
 
 /// An array of packages' names, each once.
 impl Written for PackageList {
@@ -37,7 +37,7 @@ impl Written for PackageList {
             let at = ast.span(text, *item)
             if Library.named(name.text.as_str()) is Some(_) {
                 reader.error(ManifestError.LibraryGrant(at))
-            } else if list.contains(&name) {
+            } else if list.place_of(name.text.as_str()) is Some(_) {
                 reader.error(ManifestError.DuplicatePackage(at))
             } else {
                 list.names.push(Listed(name: name.move(), at:))
@@ -48,14 +48,10 @@ impl Written for PackageList {
 }
 
 impl PackageList {
-    export fn contains(self: &Self, name: &PackageName) -> bool {
-        self.place_of(name) is Some(_)
-    }
-
     /// Where it has a package of the name.
-    export fn place_of(self: &Self, name: &PackageName) -> Option<Span> {
+    export fn place_of(self: &Self, name: &Str) -> Option<Span> {
         for listed in &self.names {
-            if listed.name == *name {
+            if listed.name.text.as_str() == name {
                 return Some(listed.at)
             }
         }

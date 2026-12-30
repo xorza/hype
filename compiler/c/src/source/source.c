@@ -147,34 +147,44 @@ static void excerpt(const char *data, Span line, Span marked, Buffer *out) {
     write_string(out, "\n");
 }
 
-void render(const Source *source, Span span, const char *label, Text message, Buffer *out) {
+// The line of `at`, counted from 0.
+static size_t line_of(const Source *source, uint32_t at) {
     size_t lo = 0, hi = source->count;
     while (hi - lo > 1) {
         const size_t mid = lo + (hi - lo) / 2;
-        if (source->lines[mid] <= span.start) {
+        if (source->lines[mid] <= at) {
             lo = mid;
         } else {
             hi = mid;
         }
     }
-    const char *const data = source->text.data;
-    Span line = {.start = source->lines[lo],
-                 .end =
-                     hi == source->count ? (uint32_t)source->text.length : source->lines[hi] - 1};
-    if (line.end > line.start && data[line.end - 1] == '\r') {
-        --line.end;
-    }
+    return lo;
+}
+void write_position(Buffer *out, const Source *source, uint32_t at) {
+    const size_t line = line_of(source, at);
     size_t col = 1;
-    for (size_t i = line.start; i < span.start; i++) {
-        if (((unsigned char)data[i] & 192U) != 128) {
+    for (size_t i = source->lines[line]; i < at; i++) {
+        if (((unsigned char)source->text.data[i] & 192U) != 128) {
             ++col;
         }
     }
     write_path(out, source->path);
     write_string(out, ":");
-    decimal(out, lo + 1);
+    decimal(out, line + 1);
     write_string(out, ":");
     decimal(out, col);
+}
+
+void render(const Source *source, Span span, const char *label, Text message, Buffer *out) {
+    const size_t nth = line_of(source, span.start);
+    const char *const data = source->text.data;
+    Span line = {.start = source->lines[nth],
+                 .end = nth + 1 == source->count ? (uint32_t)source->text.length
+                                                 : source->lines[nth + 1] - 1};
+    if (line.end > line.start && data[line.end - 1] == '\r') {
+        --line.end;
+    }
+    write_position(out, source, span.start);
     write_string(out, ": ");
     write_string(out, label);
     write_string(out, ": ");

@@ -1,69 +1,19 @@
-package.hon:4:26: error: `corpus.called` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.called"]`
-    allow_effects: (Net: ["corpus.listed", "corpus.err_effect_lists"], Clock: []),
-                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-called/src/lib.hype:3:24: note: it is used here
-export fn run{Net}() { send_all{Net}() }
-                       ^^^^^^^^^^^^^^^
-package.hon:4:26: error: `corpus.far` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.far"]`
-    allow_effects: (Net: ["corpus.listed", "corpus.err_effect_lists"], Clock: []),
-                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-far/src/lib.hype:5:5: note: it is used here
-    Net.send(1)
-    ^^^^^^^^^^^
-package.hon:4:26: error: `corpus.generic` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.generic"]`
-    allow_effects: (Net: ["corpus.listed", "corpus.err_effect_lists"], Clock: []),
-                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-generic/src/lib.hype:4:11: note: it is used here
-export fn run<T>{Net}(x: &T) {
-          ^^^
-package.hon:4:26: error: `corpus.handle` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.handle"]`
-    allow_effects: (Net: ["corpus.listed", "corpus.err_effect_lists"], Clock: []),
-                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-handle/src/lib.hype:5:25: note: it is used here
-    with Net = Fake() { line.close{Net}() }
-                        ^^^^^^^^^^^^^^^^^
-package.hon:4:26: error: `corpus.named` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.named"]`
-    allow_effects: (Net: ["corpus.listed", "corpus.err_effect_lists"], Clock: []),
-                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-named/src/lib.hype:6:62: note: it is used here
-export fn hook(heap: Heap) -> Hook { Hook(run: Box.new(heap, send_all)) }
-                                                             ^^^^^^^^
-package.hon:4:26: error: `corpus.optional` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.optional"]`
-    allow_effects: (Net: ["corpus.listed", "corpus.err_effect_lists"], Clock: []),
-                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-optional/src/lib.hype:5:24: note: it is used here
-export fn run{Net}() { Net.send(8) }
-                       ^^^^^^^^^^^
-package.hon:4:26: error: `corpus.reference` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.reference"]`
-    allow_effects: (Net: ["corpus.listed", "corpus.err_effect_lists"], Clock: []),
-                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-reference/src/lib.hype:4:25: note: it is used here
-    with Net = Fake() { net.send{Net}(5) }
-                        ^^^^^^^^^^^^^^^^
-package.hon:4:26: error: `corpus.tested` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.tested"]`
-    allow_effects: (Net: ["corpus.listed", "corpus.err_effect_lists"], Clock: []),
-                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-tested/src/lib.hype:4:20: note: it is used here
-fn helper{Net}() { Net.send(9) }
-                   ^^^^^^^^^^^
-package.hon:4:26: error: `corpus.trusted` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.trusted"]`
-    allow_effects: (Net: ["corpus.listed", "corpus.err_effect_lists"], Clock: []),
-                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-trusted/src/lib.hype:3:33: note: it is used here
-export fn run{Net}() { unsafe { Net.send(6) } }
-                                ^^^^^^^^^^^
-package.hon:4:26: error: `corpus.written` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.written"]`
-    allow_effects: (Net: ["corpus.listed", "corpus.err_effect_lists"], Clock: []),
-                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-written/src/lib.hype:5:65: note: it is used here
-export fn hook(heap: Heap) -> Hook { Hook(run: Box.new(heap, || Net.send(4))) }
-                                                                ^^^^^^^^^^^
-package.hon:4:79: error: `corpus.listed` uses `Clock`, which this file allows only to the packages it lists, as `Clock: ["corpus.listed"]`
-    allow_effects: (Net: ["corpus.listed", "corpus.err_effect_lists"], Clock: []),
-                                                                              ^^
-listed/src/lib.hype:4:40: note: it is used here
-export fn run{Net, Clock}() { Net.send(Clock.now()) }
-                                       ^^^^^^^^^^^
+package.hon: error: this file does not allow all that its build takes, and does with these lines, in the place of any it has of them:
+    allow_effects: (
+        Net: ["corpus.listed", "corpus.err_effect_lists", "corpus.called", "corpus.far", "corpus.generic", "corpus.handle", "corpus.named", "corpus.optional", "corpus.reference", "corpus.tested", "corpus.trusted", "corpus.written"],
+        Clock: ["corpus.listed"],
+    ),
+note: `corpus.listed` uses `Clock` at listed/src/lib.hype:4:40
+note: `corpus.called` uses `Net` at called/src/lib.hype:3:24
+note: `corpus.far` uses `Net` at far/src/lib.hype:5:5
+note: `corpus.generic` uses `Net` at generic/src/lib.hype:4:11
+note: `corpus.handle` uses `Net` at handle/src/lib.hype:5:25
+note: `corpus.named` uses `Net` at named/src/lib.hype:6:62
+note: `corpus.optional` uses `Net` at optional/src/lib.hype:5:24
+note: `corpus.reference` uses `Net` at reference/src/lib.hype:4:25
+note: `corpus.tested` uses `Net` at tested/src/lib.hype:4:20
+note: `corpus.trusted` uses `Net` at trusted/src/lib.hype:3:33
+note: `corpus.written` uses `Net` at written/src/lib.hype:5:65
 named/src/lib.hype:6:62: error: `send_all` uses `Net`, which its name alone does not say: a closure that calls it does
 export fn hook(heap: Heap) -> Hook { Hook(run: Box.new(heap, send_all)) }
                                                              ^^^^^^^^

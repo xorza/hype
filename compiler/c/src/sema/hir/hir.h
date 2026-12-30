@@ -434,7 +434,7 @@ bool binds_loan(const Expr *bound);
 Expr *new_expr(Arena *arena, const Node *node, ExprKind kind, Type type, Expr *first);
 Tag assignment_op(Tag op);
 bool check_packages(Program *program);
-void check_effect_grants(const Program *program);
+void check_all_grants(const Program *program);
 // Reads what the program declares, before its bodies: false where nothing is left to check.
 bool check_declarations(Checked *checked);
 // Checks the bodies and lowers them, once `check_declarations` is through.

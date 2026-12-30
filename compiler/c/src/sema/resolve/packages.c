@@ -51,6 +51,9 @@ typedef struct Taken Taken;
 struct Taken {
     Manifest *rules;
     const Package *package;
+    // The package that takes it first, and where its manifest names it.
+    const Package *by;
+    Span at;
     Taken *next;
 };
 typedef struct EffectUse EffectUse;
@@ -64,7 +67,8 @@ struct EffectUse {
 static Manifest *listing(Package *p) {
     return p->workspace ? &p->workspace->manifest : &p->manifest;
 }
-static void check_grants(Program *program) {
+// Lists what each build takes from outside.
+static void find_taken(Program *program) {
     Arena *arena = program->arena;
     Package **queue = (Package **)NEW(arena, Package *, program->package_count);
     size_t *seen = NEW(arena, size_t, program->package_count);
@@ -93,7 +97,7 @@ static void check_grants(Program *program) {
                 seen[p->index] = visit;
             }
         }
-        // The first shortest dependency path supplies the note. A package enters the queue once.
+        // By the first shortest path to it. A package enters the queue once.
         for (size_t at = 0; at < count; at++) {
             const Package *from = queue[at];
             for (const Import *edge = from->imports; edge; edge = edge->next) {
@@ -104,25 +108,16 @@ static void check_grants(Program *program) {
                 seen[p->index] = visit;
                 assert(count < program->package_count);
                 queue[count++] = p;
-                const char *name = p->manifest.name;
-                if (listing(p) == list || !name) {
+                if (listing(p) == list || !p->manifest.name) {
                     continue;
                 }
                 Taken *taken = NEW(arena, Taken, 1);
-                *taken = (Taken){.rules = list, .package = p, .next = program->taken};
+                *taken = (Taken){.rules = list,
+                                 .package = p,
+                                 .by = from,
+                                 .at = edge->dependency->at,
+                                 .next = program->taken};
                 program->taken = taken;
-                if (!p->manifest.unsafe_code || entry_find(list->allowed, name)) {
-                    continue;
-                }
-                const char *start = combine(arena, "`", name,
-                                            "` may have `unsafe` code, which this file allows only "
-                                            "to the packages it lists, as `allow_unsafe: [\"");
-                diagnose(&list->syntax, (Problem){.span = list->allow_span,
-                                                  .place = list->allow_span.end ? AT_SPAN : AT_FILE,
-                                                  .text = combine(arena, start, name, "\"]`"),
-                                                  .note_file = &from->manifest.syntax.file,
-                                                  .note_span = edge->dependency->at,
-                                                  .note = "it is taken here"});
             }
         }
     }
@@ -179,34 +174,135 @@ void note_effect_use(const Function *user, const Item *effect, Span at) {
     use->module = owner->module;
     use->at = at;
 }
-static void check_use(const Taken *taken, const EffectUse *use) {
-    Manifest *rules = taken->rules;
-    const char *name = taken->package->manifest.name;
-    const EffectList *list = effect_list(rules, use->name);
-    if (list && entry_find(list->packages, name)) {
+// Something that a package does and that the file of a build does not allow: it has `unsafe` code,
+// or uses an effect, where there is a `use`.
+typedef struct {
+    const Taken *taken;
+    const EffectUse *use;
+} Missing;
+static const char *used_name(const Missing *missing) {
+    return missing->use ? missing->use->name : "";
+}
+// By the effects and then the packages, `unsafe` code first.
+static int by_name(const void *left, const void *right) {
+    const Missing *a = left, *b = right;
+    const int order = strcmp(used_name(a), used_name(b));
+    return order ? order
+                 : strcmp(a->taken->package->manifest.name, b->taken->package->manifest.name);
+}
+// What the file of `rules` does not allow. `count` is how many.
+static Missing *missing_grants(const Program *program, const Manifest *rules, size_t *count) {
+    size_t capacity = 0;
+    for (const Taken *t = program->taken; t; t = t->next) {
+        ++capacity;
+        for (const EffectUse *use = t->package->effect_uses; use; use = use->next) {
+            ++capacity;
+        }
+    }
+    Missing *missing = NEW(program->arena, Missing, capacity);
+    *count = 0;
+    for (const Taken *t = program->taken; t; t = t->next) {
+        const Manifest *m = &t->package->manifest;
+        if (t->rules != rules) {
+            continue;
+        }
+        if (m->unsafe_code && !entry_find(rules->allowed, m->name)) {
+            missing[(*count)++] = (Missing){.taken = t};
+        }
+        for (const EffectUse *use = t->package->effect_uses; use; use = use->next) {
+            const EffectList *list = effect_list(rules, use->name);
+            if (!list || !entry_find(list->packages, m->name)) {
+                missing[(*count)++] = (Missing){.taken = t, .use = use};
+            }
+        }
+    }
+    qsort(missing, *count, sizeof *missing, by_name);
+    return missing;
+}
+// Writes the packages of `list`, and those of `missing` that need the effect `name`, or `unsafe`
+// code where that is empty.
+static void write_list(Buffer *out, const Entry *list, const Missing *missing, size_t count,
+                       const char *name) {
+    const char *before = "[\"";
+    for (const Entry *entry = list; entry; entry = entry->next) {
+        write_string(out, before);
+        write_string(out, entry->name);
+        before = "\", \"";
+    }
+    for (size_t i = 0; i < count; ++i) {
+        if (!strcmp(used_name(&missing[i]), name)) {
+            write_string(out, before);
+            write_string(out, missing[i].taken->package->manifest.name);
+            before = "\", \"";
+        }
+    }
+    write_string(out, *before == '[' ? "[],\n" : "\"],\n");
+}
+static void write_effect(Buffer *out, const Entry *list, const Missing *missing, size_t count,
+                         const char *name) {
+    write_string(out, TAB);
+    write_string(out, name);
+    write_string(out, ": ");
+    write_list(out, list, missing, count, name);
+}
+// The fields that allow what `rules` do and the `count` of `missing`, those of the two that miss
+// any.
+static const char *granting_fields(const Manifest *rules, const Missing *missing, size_t count) {
+    Buffer out = {.arena = rules->syntax.arena};
+    if (!missing[0].use) {
+        write_string(&out, "allow_unsafe: ");
+        write_list(&out, rules->allowed, missing, count, "");
+    }
+    if (missing[count - 1].use) {
+        write_string(&out, "allow_effects: (\n");
+        for (const EffectList *list = rules->effects; list; list = list->next) {
+            write_effect(&out, list->packages, missing, count, list->name);
+        }
+        const char *last = "";
+        for (size_t i = 0; i < count; ++i) {
+            const char *name = used_name(&missing[i]);
+            if (strcmp(name, last) != 0 && !effect_list(rules, name)) {
+                write_effect(&out, NULL, missing, count, name);
+            }
+            last = name;
+        }
+        write_string(&out, "),\n");
+    }
+    repeat(&out, 0, 1);
+    return out.data;
+}
+static void check_grants(const Program *program, Manifest *rules) {
+    size_t count = 0;
+    const Missing *missing = missing_grants(program, rules, &count);
+    if (!count) {
         return;
     }
-    const Span at = list ? list->at : rules->effects_span;
-    Buffer text = {.arena = rules->syntax.arena};
-    write_string(&text, "`");
-    write_string(&text, name);
-    write_string(&text, "` uses `");
-    write_string(&text, use->name);
-    write_string(&text, "`, which this file allows only to the packages it lists, as `");
-    if (!at.end) {
-        write_string(&text, "allow_effects: (");
+    Note *notes = NEW(program->arena, Note, count);
+    for (size_t i = 0; i < count; ++i) {
+        const Taken *taken = missing[i].taken;
+        const EffectUse *use = missing[i].use;
+        Buffer text = {.arena = program->arena};
+        write_string(&text, "`");
+        write_string(&text, taken->package->manifest.name);
+        if (use) {
+            write_string(&text, "` uses `");
+            write_string(&text, use->name);
+            write_string(&text, "` at ");
+            write_position(&text, &use->module->syntax->file, use->at.start);
+        } else {
+            write_string(&text, "` may have `unsafe` code, and is taken at ");
+            write_position(&text, &taken->by->manifest.syntax.file, taken->at.start);
+        }
+        repeat(&text, 0, 1);
+        notes[i] = (Note){.text = text.data};
     }
-    write_string(&text, use->name);
-    write_string(&text, ": [\"");
-    write_string(&text, name);
-    write_string(&text, at.end ? "\"]`" : "\"])`");
-    repeat(&text, 0, 1);
-    diagnose(&rules->syntax, (Problem){.span = at,
-                                       .place = at.end ? AT_SPAN : AT_FILE,
-                                       .text = text.data,
-                                       .note = "it is used here",
-                                       .note_span = use->at,
-                                       .note_file = &use->module->syntax->file});
+    diagnose(&rules->syntax,
+             (Problem){.place = AT_FILE,
+                       .text = "this file does not allow all that its build takes, and does with "
+                               "these lines, in the place of any it has of them:",
+                       .lines = granting_fields(rules, missing, count),
+                       .more_notes = notes,
+                       .note_count = count});
 }
 static void unused_grants(const Taken *taken) {
     Manifest *rules = taken->rules;
@@ -225,11 +321,14 @@ static void unused_grants(const Taken *taken) {
                  (Problem){.span = span_of(entry->value), .text = text, .warning = true});
     }
 }
-void check_effect_grants(const Program *program) {
+void check_all_grants(const Program *program) {
+    // Those of one file lie together.
+    const Taken *before = NULL;
     for (const Taken *t = program->taken; t; t = t->next) {
-        for (const EffectUse *use = t->package->effect_uses; use; use = use->next) {
-            check_use(t, use);
+        if (!before || t->rules != before->rules) {
+            check_grants(program, t->rules);
         }
+        before = t;
     }
     // An incomplete check cannot establish that no body uses an effect.
     if (program_has_error(program)) {
@@ -307,7 +406,7 @@ bool check_packages(Program *program) {
             }
         }
     }
-    check_grants(program);
+    find_taken(program);
     check_unsafe_words(program);
     return complete;
 }

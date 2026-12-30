@@ -11,12 +11,14 @@ use ir.verify.Verify
 use made.{Bodies, Made, Roots}
 use metrics.{Metrics, Stage}
 use package_key.PackageKeys
+use packages.load_error.LoadError
 use packages.package_graph.PackageGraph
 use packages.package_texts.PackageTexts
-use packages.streams.{page, tell, tell_report}
+use packages.streams.{page, tell}
 use sema.drive
 use sema.drive.frame.lay_out_frames_of
 use sema.drive.read.read_program
+use sema.program.grants.grant_warnings
 use sema.program.instance.InstanceId
 use sema.program.limits.RUN
 use sema.program.package.PackageId
@@ -50,25 +52,17 @@ pub struct CheckedPackages {
 }
 
 impl ReadPackages {
-    /// Reads the packages that `graph` was asked for, to check them for `target` and to build `tests` of them. `None` where one
-    /// cannot be read, which is printed.
-    pub fn read{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
+    /// Reads the packages that `graph` was asked for, to check them for `target` and to build `tests` of them.
+    pub fn read{Clock, Env, Fs, Out, Processes, Threads}(
         heap: Heap,
         graph: &mut PackageGraph,
         target: Target,
         tests: Option<TestKind>,
         made: &Made,
-    ) -> Option<ReadPackages> {
-        match PackageTexts.read{Clock, Env, Fs, Out, Processes}(heap, graph) {
-            Ok(texts) => {
-                let keys = made.keys(graph, &texts, target, tests)
-                Some(ReadPackages(texts: texts.move(), target:, tests:, keys: keys.move()))
-            },
-            Err(error) => {
-                tell_report{Out, Terminal}(heap, &error.report(heap))
-                None
-            },
-        }
+    ) -> Result<ReadPackages, LoadError> {
+        let texts = PackageTexts.read{Clock, Env, Fs, Out, Processes}(heap, graph)?
+        let keys = made.keys(graph, &texts, target, tests)
+        Ok(ReadPackages(texts: texts.move(), target:, tests:, keys: keys.move()))
     }
 
     /// Checks the packages, which `graph` was asked for, as one program, and prints what there is to tell. `bodies` are those
@@ -83,6 +77,51 @@ impl ReadPackages {
         hir: Option<&mut String>,
         made: &mut Made,
     ) -> Option<CheckedPackages> {
+        let (session:, roots:, keys:) = self
+            .move()
+            .checked(heap, graph, bodies, known, hir.move(), made)
+        mut report = String.new(heap)
+        let error_count = session.report(page{Terminal}(), &mut report)
+        tell{Out}(report.as_str())
+        if error_count > 0 {
+            return None
+        }
+        Some(
+            CheckedPackages(
+                session: session.move(),
+                roots: roots.move(),
+                is_silent: report.is_empty(),
+                keys: keys.move(),
+            ),
+        )
+    }
+
+    /// Prints what the packages are not allowed that `graph` was asked for, and nothing else that is wrong with them.
+    pub fn tell_missing_grants{Clock, Fs, Metrics, Out, Terminal, Threads}(
+        self: Self,
+        heap: Heap,
+        graph: &PackageGraph,
+        made: &mut Made,
+    ) {
+        let known = Roots(known: Vec.new(heap), started: Vec.new(heap))
+        let (session:, ..) = self.move().checked(heap, graph, Bodies.Taken, &known, None, made)
+        mut told = String.new(heap)
+        for warning in &grant_warnings(&session.program) {
+            warning.render(session.program.sources.files(), page{Terminal}(), &mut told)
+        }
+        tell{Out}(told.as_str())
+    }
+
+    /// Checks the packages, as [`check`](Self.check) does, whatever is wrong with them.
+    fn checked{Clock, Fs, Metrics, Threads}(
+        self: Self,
+        heap: Heap,
+        graph: &PackageGraph,
+        bodies: Bodies,
+        known: &Roots,
+        hir: Option<&mut String>,
+        made: &mut Made,
+    ) -> (session: Session, roots: Vec<PackageId>, keys: Option<PackageKeys>) {
         let ReadPackages(texts:, target:, tests:, keys:) = self.move()
         mut session = Session.new(heap, target, tests)
         let roots = session.take(graph, texts.move())
@@ -101,20 +140,7 @@ impl ReadPackages {
             drive.append_hir(&mut session.program, out)
         }
         made.keep_proofs(&keys, &session.program)
-        mut report = String.new(heap)
-        let error_count = session.report(page{Terminal}(), &mut report)
-        tell{Out}(report.as_str())
-        if error_count > 0 {
-            return None
-        }
-        Some(
-            CheckedPackages(
-                session: session.move(),
-                roots: roots.move(),
-                is_silent: report.is_empty(),
-                keys: keys.move(),
-            ),
-        )
+        (session: session.move(), roots: roots.move(), keys: keys.move())
     }
 }
 

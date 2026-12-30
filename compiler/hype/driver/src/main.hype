@@ -144,10 +144,20 @@ fn command_work{Clock, Env, Fs, In, Metrics, Out, Processes, Terminal, Threads}(
                 Err(error) => not_read(heap, error.move()),
             }
         },
-        .Add(asked) => ended(heap, add(heap, asked.wanted(heap))),
+        .Add(asked) => {
+            add(heap, asked.wanted(heap)) catch error { return not_read(heap, error.move()) }
+            tell_missing_grants(heap)
+            0
+        },
         .Update(asked) => {
             let labels = command.texts(heap, asked.labels.as_slice())
-            ended(heap, update(heap, labels.as_slice()))
+            let is_written = update(heap, labels.as_slice()) catch error {
+                return not_read(heap, error.move())
+            }
+            if is_written {
+                tell_missing_grants(heap)
+            }
+            0
         },
         .Cache(asked) => ended(heap, cache(heap, asked.limit, asked.clear)),
         .Lsp => serve(heap),
@@ -196,7 +206,9 @@ fn check{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
         Ok(graph) => graph.move(),
         Err(error) => return not_read(heap, error.move()),
     }
-    let packages = ReadPackages.read(heap, &mut graph, target, None, made) else { return FAILURE }
+    let packages = ReadPackages.read(heap, &mut graph, target, None, made) catch error {
+        return not_read(heap, error.move())
+    }
     if made.is_right(&packages.keys) {
         return 0
     }
@@ -241,6 +253,17 @@ fn check{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
         }
     }
     ended(heap, print_all{Out}(heap, form.as_str()))
+}
+
+/// Prints what the manifest of the current folder does not allow the packages that it has now. Where they cannot be read, as
+/// where the folder has no `src` yet, nothing is known of that, and the next command tells what is in the way.
+fn tell_missing_grants{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(heap: Heap) {
+    mut graph = PackageGraph.asked{Fs}(heap, ".", Reader.Command) catch _ { return }
+    mut made = Made.open(heap)
+    if ReadPackages.read(heap, &mut graph, host(), None, &made) is Ok(packages) {
+        packages.move().tell_missing_grants(heap, &graph, &mut made)
+    }
+    made.end()
 }
 
 /// Prints why a command did not do its work, where it did not, and gives the status.
@@ -321,7 +344,10 @@ fn build_package{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
         Some(output) => Ok(path.slashed(heap, output)),
         None => destination.of_program(heap, graph, node, target),
     }
-    let packages = ReadPackages.read(heap, &mut alone, target, None, made)?
+    let packages = ReadPackages.read(heap, &mut alone, target, None, made) catch error {
+        not_read(heap, error.move()).drop()
+        return None
+    }
     // One that was built before says nothing of what this compiler makes.
     let is_built = verify == Verify.Skip &&
         &output is Ok(output) &&

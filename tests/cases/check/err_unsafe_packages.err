@@ -1,12 +1,4 @@
-package.hon:3:19: error: `corpus.direct` may have `unsafe` code, which this file allows only to the packages it lists, as `allow_unsafe: ["corpus.direct"]`
-    allow_unsafe: ["corpus.listed", "corpus.elsewhere"],
-                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-package.hon:4:64: note: it is taken here
-    dependencies: (listed: Path("listed"), safe: Path("safe"), direct: Path("direct")),
-                                                               ^^^^^^
-package.hon:3:19: error: `corpus.far` may have `unsafe` code, which this file allows only to the packages it lists, as `allow_unsafe: ["corpus.far"]`
-    allow_unsafe: ["corpus.listed", "corpus.elsewhere"],
-                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-listed/package.hon:4:20: note: it is taken here
-    dependencies: (far: Path("../far")),
-                   ^^^
+package.hon: error: this file does not allow all that its build takes, and does with these lines, in the place of any it has of them:
+    allow_unsafe: ["corpus.listed", "corpus.elsewhere", "corpus.direct", "corpus.far"],
+note: `corpus.direct` may have `unsafe` code, and is taken at package.hon:4:64
+note: `corpus.far` may have `unsafe` code, and is taken at listed/package.hon:4:20

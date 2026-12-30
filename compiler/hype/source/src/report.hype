@@ -50,7 +50,7 @@ impl Report {
         mut report = Report.new(heap)
         let to = report.file(SourceFile.of_name(heap, path.move()))
         for error in errors.move() {
-            let Diagnostic(severity:, message:, place: of, notes:) = error.move()
+            let Diagnostic(severity:, message:, lines:, place: of, notes:) = error.move()
             let about = match of {
                 .Nowhere => None,
                 .File(file) => Some(file),
@@ -68,6 +68,7 @@ impl Report {
                 Diagnostic(
                     severity:,
                     message: told.move(),
+                    lines: lines.move(),
                     place: Place.File(to),
                     notes: notes.move(),
                 ),

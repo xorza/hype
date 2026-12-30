@@ -1,7 +1,3 @@
-package.hon: error: `corpus.mixed` may have `unsafe` code, which this file allows only to the packages it lists, as `allow_unsafe: ["corpus.mixed"]`
-package.hon:3:20: note: it is taken here
-    dependencies: (main: Path("lib")),
-                   ^^^^
 src/main.hype:4:1: error: expected an expression, found `}`
 }
 ^

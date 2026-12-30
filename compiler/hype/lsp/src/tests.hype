@@ -391,7 +391,7 @@ test "what a dependency uses is told at the list of the manifest" fn(heap: Heap)
         (
             allowed: "(Net: [])",
             told:
-                " 0-0 `a.lib` uses `Net`, which this file allows only to the packages it lists, as `Net: [\"a.lib\"]`\nnote: it is used here;",
+                " 0-0 this file does not allow all that its build takes, and does with these lines, in the place of any it has of them:\nallow_effects: (\n    Net: [\"a.lib\"],\n),\nnote: `a.lib` uses `Net` at /w/lib/src/b.hype:2:22;",
         ),
         (allowed: "(Net: [\"a.lib\"])", told: ""),
         (

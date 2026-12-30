@@ -507,7 +507,7 @@ Package(
   - What stands under `@when(test)` counts, and so does code for another system or an option that is off, so the answer is the same on each machine and for each command. A dependency's `test` and `bench` do not, as nobody else runs them.
   - A generic function whose body is each instance's own uses what it declares.
   - Refused: the effects its functions declare, by which a closure written for another package's type [uses one that no signature of its package has](research/2026-12-24-what-a-dependency-may-use.md#what-bounds-a-package-with-no-unsafe-code); what the program reaches, as Cackle, by which an edit of the program asks for a new grant and a library checked alone has no answer.
-- **All the grants that are missing are one error, which gives the lines to paste.**
+- **All the grants that are missing are one error, which gives the lines to paste.** `hype add` and `hype update` tell the same of what they wrote, and no command puts the lines in: a grant is a person's word.
 - **A listed package that is in the build and does not use the effect is a warning**, given where the program has no error: the grant waits for a version that does.
 - **The list promises nothing of a package with `unsafe` code**, which goes around it, nor of what a package computes: a wrong result, or an address it hands to a package that may use `Net`. `Fs` and `Processes` are each as good as everything, as who writes files can write a start-up script.
 

@@ -7,12 +7,12 @@ use manifest.error.ManifestError
 use manifest.source_folder.FOLDER
 use program.Program
 use program.error.{note, text_at}
+use program.grants.missing_grants
 use program.module.ModuleId
 use program.package.PackageId
 use source.diagnostic.{Diagnostic, Place, Severity}
 use source.location.Location
 use source.source_file.FileId
-use source.span.Span
 use value.symbol.Symbol
 
 /// What is wrong with the packages of a build, their manifests, options and files.
@@ -21,33 +21,13 @@ pub enum PackageError {
     Manifest(file: FileId, error: ManifestError),
     /// A package that declares the name of `first`, one added before it from another folder.
     PackageTwice(package: PackageId, first: PackageId),
-    /// A package that may have `unsafe` code, by its own word, where `file`, what is built or its
-    /// workspace, does not list it: in `list`, where it has one.
-    UnsafeNotAllowed(
-        package: PackageId,
-        file: FileId,
-        list: Option<Span>,
-        /// Where a manifest names it as a dependency.
-        taken: Location,
-    ),
-    /// A package that has `unsafe` code, and is in the list, from a repository that only other packages
-    /// name.
-    UnsafeOfOthers(package: PackageId, list: Location, taken: Location),
+    /// A file, of what is built or its workspace, that does not allow all that the packages from outside do.
+    GrantsMissing(file: FileId),
+    /// A package that `file` has to allow something, from a repository that only other packages name. `taken` is
+    /// where a manifest names it as a dependency.
+    GrantOfOthers(package: PackageId, file: FileId, taken: Location),
     /// A package that says that it has `unsafe` code and has none. `at` is where it says so.
     UnsafeOfNothing(at: Location),
-    /// A package that uses an effect of another one where `file`, what is built or its workspace, does not list
-    /// it for that name.
-    EffectNotAllowed(
-        package: PackageId,
-        effect_name: Symbol,
-        file: FileId,
-        /// The list of the name, or all of them where it has none, where the file has any.
-        list: Option<Span>,
-        /// The first use.
-        used: Location,
-    ),
-    /// A package that uses an effect, and is in its list, from a repository that only other packages name.
-    EffectOfOthers(package: PackageId, effect_name: Symbol, list: Location, taken: Location),
     /// A file or a folder of a module's path that is not named as a name is written:
     /// `part`, which is no name, a keyword or `_`. It is about the module's file itself.
     ModuleName(module: ModuleId, part: Symbol),
@@ -87,58 +67,16 @@ impl PackageError {
                     place: Place.Span(at),
                 )
             },
-            .UnsafeNotAllowed(package:, file:, list:, taken:) => {
-                let name = named(program, package).name
-                let message = String.from(
-                    program.heap,
-                    "`${name}` may have `unsafe` code, which this file allows only to the packages it lists, as `allow_unsafe: [\"${name}\"]`",
-                )
-                notes = note(program, "it is taken here", taken)
-                let place = match list {
-                    Some(span) => Place.Span(Location(file:, span:)),
-                    None => Place.File(file),
-                }
-                (message: message.move(), place:)
-            },
-            .UnsafeOfOthers(package:, list:, taken:) => {
+            .GrantsMissing(file) => return missing_grants(program, file),
+            .GrantOfOthers(package:, file:, taken:) => {
                 notes = note(program, "it is taken here", taken)
                 let name = named(program, package).name
                 (
                     message: String.from(
                         program.heap,
-                        "`${name}` may have `unsafe` code, and only other packages say where it comes from: a dependency or a pin of what is built has to name its repository",
+                        "`${name}` is allowed what it does by its name, and only other packages say where it comes from: a dependency or a pin of what is built has to name its repository",
                     ),
-                    place: Place.Span(list),
-                )
-            },
-            .EffectNotAllowed(package:, effect_name:, file:, list:, used:) => {
-                let name = named(program, package).name
-                let effect_name = &program.symbols[effect_name]
-                let entry = String.from(program.heap, "${effect_name}: [\"${name}\"]")
-                let shown = match list {
-                    Some(_) => entry.move(),
-                    None => String.from(program.heap, "allow_effects: (${entry})"),
-                }
-                let message = String.from(
-                    program.heap,
-                    "`${name}` uses `${effect_name}`, which this file allows only to the packages it lists, as `${shown}`",
-                )
-                notes = note(program, "it is used here", used)
-                let place = match list {
-                    Some(span) => Place.Span(Location(file:, span:)),
-                    None => Place.File(file),
-                }
-                (message: message.move(), place:)
-            },
-            .EffectOfOthers(package:, effect_name:, list:, taken:) => {
-                notes = note(program, "it is taken here", taken)
-                let name = named(program, package).name
-                (
-                    message: String.from(
-                        program.heap,
-                        "`${name}` uses `${program.symbols[effect_name]}`, and only other packages say where it comes from: a dependency or a pin of what is built has to name its repository",
-                    ),
-                    place: Place.Span(list),
+                    place: Place.File(file),
                 )
             },
             .ModuleName(module:, part:) => {

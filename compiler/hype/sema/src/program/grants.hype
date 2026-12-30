@@ -1,0 +1,266 @@
+//! What the packages of a build may do: what its own do, by their own word, and what any other does where the file of what
+//! is built allows it, by `allow_unsafe` and `allow_effects`.
+
+use core.cmp.Ord
+use core.iter.{IntoIterator, Iterator}
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use manifest.package_list.PackageList
+use manifest.root_rules.RootRules
+use program.Program
+use program.effect_packages.EffectUse
+use program.error.SemaError
+use program.error.package_error.{PackageError, named}
+use program.listing.{Listing, Taken, listings}
+use program.package.{PackageId, rules_of}
+use program.warning.{Warning, WarningKind}
+use source.diagnostic.{Diagnostic, Note, Place, Severity}
+use source.location.Location
+use source.source_file.{FileId, LineCol}
+use value.symbol.Symbol
+
+/// Something that a package does, and that the file of a build has to allow it.
+@derive(Copy)
+struct Grant { package: PackageId, what: Granted }
+
+@derive(Copy)
+enum Granted {
+    /// `taken` is where a manifest names the package as a dependency.
+    UnsafeCode(taken: Location),
+    /// `used` is its first use of the effect.
+    Effect(name: Symbol, used: Location),
+}
+
+/// Reports what the packages of a build do and are not allowed, once for each file that is to allow it. In a program with no
+/// error each use of an effect is known, and a package that is allowed one that it does not use is told of.
+pub fn hold_to_grants(program: &mut Program) {
+    mut errors: Vec<SemaError> = Vec.new(program.heap)
+    mut warnings: Vec<Warning> = Vec.new(program.heap)
+    for listing in &listings(program) {
+        // A file that is wrong states nothing, so nothing is refused by it.
+        let rules = rules_of(program, listing.built[0]) catch _ { continue }
+        let taken = listing.taken(program)
+        let needed = needed(program, taken.as_slice())
+        if needed.iter().any(|grant| !is_given(program, rules, *grant)) {
+            errors.push(SemaError.Package(PackageError.GrantsMissing(listing.file)))
+        }
+        for taken in &taken {
+            let package = taken.package
+            if taken.is_foreign(program) && needed.iter().any(|grant| grant.package == package) {
+                let taken = taken.location(program)
+                let error = PackageError.GrantOfOthers(package:, file: listing.file, taken:)
+                errors.push(SemaError.Package(error))
+            }
+        }
+        tell_unused(program, listing, taken.as_slice(), rules, &mut warnings)
+    }
+    for error in errors.move() {
+        program.report(error).drop()
+    }
+    if !program.has_error() {
+        for warning in warnings.move() {
+            program.told.warn(warning)
+        }
+    }
+}
+
+/// What the packages of `taken` do, by the names of the effects and then of the packages, `unsafe` code first.
+fn needed(program: &Program, taken: &[Taken]) -> Vec<Grant> {
+    mut needed: Vec<Grant> = Vec.new(program.heap)
+    for one in taken {
+        let package = one.package
+        let manifest = program.sources.packages[package].manifest() catch _ { continue }
+        if manifest.unsafe_code() is .Allowed(_) {
+            let what = Granted.UnsafeCode(one.location(program))
+            needed.push(Grant(package:, what:))
+        }
+    }
+    for (key: used, value: at) in &program.told.effect_uses {
+        let package = used.package
+        if taken.iter().any(|one| one.package == package) &&
+                program.sources.packages[package].manifest() is Ok(_) {
+            let what = Granted.Effect(name: used.effect_name, used: *at)
+            needed.push(Grant(package:, what:))
+        }
+    }
+    needed.as_mut_slice().sort_by(|a, b| match used_name(program, *a).cmp(used_name(program, *b)) {
+        .Equal => named(program, a.package).name.cmp(named(program, b.package).name),
+        order => order,
+    })
+    needed
+}
+
+/// The name of the effect that `grant` is of, and nothing for `unsafe` code.
+fn used_name(program: &Program, grant: Grant) -> &Str {
+    match grant.what {
+        .UnsafeCode(..) => "",
+        .Effect(name:, ..) => &program.symbols[name],
+    }
+}
+
+fn is_given(program: &Program, rules: &RootRules, grant: Grant) -> bool {
+    let list = match grant.what {
+        .UnsafeCode(..) => rules.allow_unsafe.as_ref(),
+        .Effect(name:, ..) => match &rules.allow_effects {
+            Some(lists) => lists.of(name),
+            None => None,
+        },
+    }
+    list is Some(list) && list.place_of(named(program, grant.package).name) is Some(_)
+}
+
+/// Tells of each package among `taken` that `rules`, those of `listing`, allow an effect it does not use.
+fn tell_unused(
+    program: &Program,
+    listing: &Listing,
+    taken: &[Taken],
+    rules: &RootRules,
+    warnings: &mut Vec<Warning>,
+) {
+    let allowed = rules.allow_effects.as_ref() else { return }
+    for list in &allowed.lists {
+        let effect_name = list.effect_name
+        for taken in taken {
+            let package = taken.package
+            let manifest = program.sources.packages[package].manifest() catch _ { continue }
+            if program.told.effect_uses.contains(&EffectUse(package:, effect_name:)) {
+                continue
+            }
+            if list.packages.place_of(manifest.name().text.as_str()) is Some(span) {
+                let kind = WarningKind.UnusedGrant(package:, effect_name:)
+                warnings.push(Warning(kind:, at: Location(file: listing.file, span:)))
+            }
+        }
+    }
+}
+
+/// Says what `file` does not allow, with the fields that do in the place of its own.
+pub fn missing_grants(program: &Program, file: FileId) -> Diagnostic {
+    let heap = program.heap
+    let listings = listings(program)
+    let listing = listings.iter().find(|listing| listing.file == file) else {
+        panic("what is not allowed is so by a file")
+    }
+    let rules = match rules_of(program, listing.built[0]) {
+        Ok(rules) => rules,
+        Err(_) => { panic("a file that is wrong refuses nothing") },
+    }
+    let missing: Vec<Grant> = needed(program, listing.taken(program).as_slice())
+        .into_iter()
+        .filter(|grant| !is_given(program, rules, *grant))
+        .collect(heap)
+    mut notes: Vec<Note> = Vec.new(heap)
+    for grant in &missing {
+        let name = named(program, grant.package).name
+        let message = match grant.what {
+            .UnsafeCode(taken) => {
+                let place = shown(program, taken)
+                String.from(heap, "`${name}` may have `unsafe` code, and is taken at ${place}")
+            },
+            .Effect(name: effect_name, used:) => {
+                let effect_name = &program.symbols[effect_name]
+                String.from(heap, "`${name}` uses `${effect_name}` at ${shown(program, used)}")
+            },
+        }
+        notes.push(Note(message: message.move(), location: None))
+    }
+    let message =
+        "this file does not allow all that its build takes, and does with these lines, in the place of any it has of them:"
+    Diagnostic(
+        severity: Severity.Error,
+        message: String.from(heap, message),
+        lines: Some(fields(program, rules, missing.as_slice())),
+        place: Place.File(file),
+        notes: notes.move(),
+    )
+}
+
+/// What the files of a build do not allow, for who makes it so and has nothing refused yet.
+export fn grant_warnings(program: &Program) -> Vec<Diagnostic> {
+    mut warnings: Vec<Diagnostic> = Vec.new(program.heap)
+    for error in program.told.errors() {
+        if error is .Package(.GrantsMissing(_) | .GrantOfOthers(..)) {
+            mut warning = error.diagnostic(program)
+            warning.severity = Severity.Warning
+            warnings.push(warning.move())
+        }
+    }
+    warnings
+}
+
+fn shown(program: &Program, at: Location) -> String {
+    let file = &program.sources.files()[at.file]
+    let LineCol(line:, col:, ..) = file.line_col(at.span.start())
+    String.from(program.heap, "${file.name()}:${line + 1}:${col + 1}")
+}
+
+/// The fields that allow what `rules` do and `missing`, those of the two that miss any.
+fn fields(program: &Program, rules: &RootRules, missing: &[Grant]) -> String {
+    mut fields = String.new(program.heap)
+    if missing.iter().any(|grant| grant.what is .UnsafeCode(..)) {
+        fields.append("allow_unsafe: ")
+        push_list(program, rules.allow_unsafe.as_ref(), missing, None, &mut fields)
+    }
+    // Those that the file has, as it has them, and then the others by their names.
+    mut effects: Vec<Symbol> = Vec.new(program.heap)
+    if rules.allow_effects.as_ref() is Some(allowed) {
+        for list in &allowed.lists {
+            effects.push(list.effect_name)
+        }
+    }
+    mut is_effect_missing = false
+    for grant in missing {
+        if grant.what is .Effect(name:, ..) {
+            is_effect_missing = true
+            if !effects.contains(&name) {
+                effects.push(name)
+            }
+        }
+    }
+    if is_effect_missing {
+        fields.append("allow_effects: (\n")
+        for name in &effects {
+            let list = match &rules.allow_effects {
+                Some(allowed) => allowed.of(*name),
+                None => None,
+            }
+            fields.append("    ${program.symbols[*name]}: ")
+            push_list(program, list, missing, Some(*name), &mut fields)
+        }
+        fields.append("),\n")
+    }
+    fields
+}
+
+/// Appends the packages of `list`, and those of `missing` that need the effect `effect_name`, or `unsafe` code where that is none.
+fn push_list(
+    program: &Program,
+    list: Option<&PackageList>,
+    missing: &[Grant],
+    effect_name: Option<Symbol>,
+    out: &mut String,
+) {
+    mut names: Vec<&Str> = Vec.new(program.heap)
+    if list is Some(list) {
+        for listed in &list.names {
+            names.push(listed.name.text.as_str())
+        }
+    }
+    for grant in missing {
+        let needs = match grant.what {
+            .UnsafeCode(..) => None,
+            .Effect(name:, ..) => Some(name),
+        }
+        if needs == effect_name {
+            names.push(named(program, grant.package).name)
+        }
+    }
+    out.append("[")
+    for (at: nth, item: name) in names.iter().enumerate() {
+        out.append(if nth == 0 { "" } else { ", " })
+        out.append("\"${*name}\"")
+    }
+    out.append("],\n")
+}
