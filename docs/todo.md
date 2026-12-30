@@ -54,3 +54,5 @@ Later:
 - if .Variant == .. else 0; - conflicts with is?
 
 memory limited gates
+all effects - immutable by & with interior mutability by design
+ooms - results with errors
