@@ -423,8 +423,13 @@ static bool closure_params(Checker *inner, Function *f, Type want, const Functio
         Type type = target ? target->params[i].type : unknown_type();
         if (annotation) {
             Type stated = read_type(inner, annotation);
-            if (require_type(inner, annotation, type, stated) && !unresolved_projection(type) &&
-                stated.kind != UNKNOWN) {
+            const Type taken = resolve_type(inner->arena, type);
+            if (stated.kind == NEVER && taken.kind != NEVER && taken.kind != UNKNOWN &&
+                taken.kind != INFER_TYPE) {
+                // A value of `Never` fits any type, and a parameter of one takes no other value.
+                mismatch(inner, annotation, taken, type_phrase(inner->arena, stated));
+            } else if (require_type(inner, annotation, type, stated) &&
+                       !unresolved_projection(type) && stated.kind != UNKNOWN) {
                 type = stated;
             }
         } else if (named && (type.kind == UNKNOWN ||

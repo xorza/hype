@@ -67,6 +67,7 @@ fn main() {
     for_each(move |p| store(other.move()))
     add(|a| a)
     add(|a, b: i64| a)
+    add(|a, b: Never| a)
     add(half)
     add(generic)
     let a: fn() = || { }

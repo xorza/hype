@@ -552,6 +552,13 @@ fn is_pointer_to(checker: &mut Checker, found: TyId, expected: TyId, at: Locatio
 /// Whether a value of the type `found` is taken where `expected` is, at `at`, both resolved. A
 /// literal's type that is not stated yet becomes the other.
 local fn fits(checker: &mut Checker, found: TyId, expected: TyId, at: Location) -> bool {
+    checker.kind(found) == TyKind.NeverTy && checker.kind(expected) != TyKind.Error ||
+        is_stated(checker, found, expected, at)
+}
+
+/// Whether `found`, written at `at` for what is of the type `expected`, is that type, both resolved. A
+/// `Never` is no other type here, as what it is written for is given values of `expected`.
+local fn is_stated(checker: &mut Checker, found: TyId, expected: TyId, at: Location) -> bool {
     match checker.kind(found), checker.kind(expected) {
         .Error, _ => {
             forget_ty(checker, expected)
@@ -561,7 +568,6 @@ local fn fits(checker: &mut Checker, found: TyId, expected: TyId, at: Location) 
             forget_ty(checker, found)
             true
         },
-        .NeverTy, _ => true,
         _, _ => is_same(checker, found, expected, at),
     }
 }

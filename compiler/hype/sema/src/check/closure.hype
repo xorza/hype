@@ -4,7 +4,7 @@ use check.Checker
 use check.captures.{ClosureFrame, capture, captured_value, env_found, keep_captures}
 use check.expect.{Change, Expect}
 use check.fit.{
-    could_be, fits, given, is_error_taken, is_same, never_where_unstated, settled_given,
+    could_be, fits, given, is_error_taken, is_same, is_stated, never_where_unstated, settled_given,
     settled_given_params, taken,
 }
 use check.flow.Flow
@@ -241,7 +241,8 @@ fn closure_param(
     let written = types.ty(&mut checker.names, ty, Audience.Module)
     let declared = declared else { return written }
     let at = checker.names.at(ty)
-    if !fits(checker, written, declared, at) {
+    let declared = resolved(checker, declared)
+    if !is_stated(checker, written, declared, at) {
         checker.names
             .error(SemaError.Check(CheckError.Mismatch(expected: declared, found: written, at:)))
             .drop()
