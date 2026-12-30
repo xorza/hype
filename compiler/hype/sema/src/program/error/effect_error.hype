@@ -54,12 +54,6 @@ pub enum EffectError {
     EntryEffect(entry: Entry, effect_def: DefId, at: Location),
     /// A `main` or a test uses an effect as a `dyn`. `at` is its name.
     EntryDyn(entry: Entry, effect_def: DefId, at: Location),
-    /// An argument of an operation of `effect`, called at `at`, that may call the operation's
-    /// own implementation as it runs.
-    OperationReached(effect_def: DefId, held: EffectHeld, at: Location),
-    /// An implementation of `effect`, given to a `with` at `at`, that may call an effect whose operations
-    /// change its implementation: while one of that runs.
-    ImplementationReaches(effect_def: DefId, held: EffectHeld, at: Location),
     /// A call at `at` that may ask an implementation of the effect of whoever calls `user`, which does
     /// not declare it: through what its parameter `name` holds, or through a value of a type
     /// parameter's type.
@@ -144,8 +138,8 @@ impl EffectError {
             .OperationForm(why:, at:) => (
                 message: String.from(program.heap, match why {
                     .NoSelf => "an operation of an effect takes `self`",
-                    .ByValue =>
-                        "an operation of an effect takes `self` by reference, as the implementation is there for the next one",
+                    .NotShared =>
+                        "an operation of an effect takes `self: &Self`, as several threads may call one implementation at once",
                     .Generic =>
                         "an operation of an effect takes no generic parameters, as a table holds one function for it",
                     .SelfType =>
@@ -185,10 +179,6 @@ impl EffectError {
             .EffectDyn(effect_def:, why:, at:) => {
                 let effect_def = program.name(effect_def)
                 let message = match why {
-                    .Changed => String.from(
-                        program.heap,
-                        "an operation of `${effect_def}` changes its implementation, so nothing refers to one beside the effect",
-                    ),
                     .Behind => String.from(
                         program.heap,
                         "`dyn ${effect_def}` stands behind a `&`, as what is in force for an effect is lent",
@@ -273,48 +263,6 @@ impl EffectError {
                 ),
                 location: at,
             ),
-            .OperationReached(effect_def:, held:, at:) => {
-                let effect_def = program.name(effect_def)
-                let what = match held {
-                    .Used => String.from(program.heap, "what is passed here uses `${effect_def}`"),
-                    .Unknown(name) => String.from(
-                        program.heap,
-                        "what `${program.symbols[name]}` holds may be a closure that uses `${effect_def}`",
-                    ),
-                    .Param => String.from(
-                        program.heap,
-                        "a value of a type parameter may be a closure that uses `${effect_def}`",
-                    ),
-                }
-                (
-                    message: String.from(
-                        program.heap,
-                        "${what}, and an operation of `${effect_def}` changes its implementation as it runs",
-                    ),
-                    location: at,
-                )
-            },
-            .ImplementationReaches(effect_def:, held:, at:) => {
-                let effect_def = program.name(effect_def)
-                let what = match held {
-                    .Used => String.from(program.heap, "this holds a closure that uses an effect"),
-                    .Unknown(name) => String.from(
-                        program.heap,
-                        "what `${program.symbols[name]}` holds may be a closure that uses an effect",
-                    ),
-                    .Param => String.from(
-                        program.heap,
-                        "a value of a type parameter may be a closure that uses an effect",
-                    ),
-                }
-                (
-                    message: String.from(
-                        program.heap,
-                        "${what}, and an implementation of `${effect_def}` may run while an operation changes that effect's",
-                    ),
-                    location: at,
-                )
-            },
             .AskedOutside(effect_def:, name:, user:, at:) => {
                 let what = match name {
                     Some(name) =>
@@ -400,8 +348,6 @@ pub enum UnpassedUser {
 /// Why `dyn` of an effect is no type.
 @derive(Copy, Eq)
 pub enum EffectDynWhy {
-    /// An operation of the effect changes its implementation.
-    Changed,
     /// It stands behind no `&`.
     Behind,
     /// It has a mark, `+ Send`, which it is without one.
@@ -422,8 +368,8 @@ pub enum EffectBlockWhy {
 pub enum OperationWhy {
     /// It takes no `self`.
     NoSelf,
-    /// It takes `self` by value, which would end the implementation.
-    ByValue,
+    /// It takes `self` by value or by `&mut`, which one alone may have.
+    NotShared,
     /// It has generic parameters of its own.
     Generic,
     /// It names `Self` past its `self`.
@@ -456,16 +402,4 @@ pub enum EffectCallee {
     Reference,
     /// What a `with` puts in force for this effect, whose `impl` names the one used.
     Implementation(effect_def: DefId),
-}
-
-/// What an operation, or an implementation, holds of an effect's implementation.
-@derive(Copy, Eq)
-pub enum EffectHeld {
-    /// A closure that uses it.
-    Used,
-    /// What the parameter or the captures of this name refer to, which may hold a closure
-    /// that uses it.
-    Unknown(name: Symbol),
-    /// A value of a type parameter, which may be such a closure.
-    Param,
 }

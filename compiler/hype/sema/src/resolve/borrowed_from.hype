@@ -10,7 +10,6 @@ use program.reported.Reported
 use program.result_source.{NO_SOURCES, ResultSource, sources_meant}
 use program.signature.FnTypes
 use program.ty.{FnSources, OpenFn, TyId, TysId}
-use program.used_effect.is_shared_effect
 use resolve.Resolver
 use resolve.scope.Scope
 use syntax.node.{NodeId, NodeList}
@@ -140,13 +139,7 @@ fn refused(
 ) -> Option<FromWhy> {
     if position >= params.names.len() {
         let effect_def = params.effects[position - params.names.len()]
-        return if names_inner {
-            Some(.InnerEffect(effect_def))
-        } else if is_shared_effect(resolver.program, effect_def) {
-            None
-        } else {
-            Some(.Effect(effect_def))
-        }
+        return names_inner.then(|| FromWhy.InnerEffect(effect_def))
     }
     let is_self = position == 0 && resolver.token_text(resolver.first_token(node)) == "self"
     if is_self && params.of == .Operation {

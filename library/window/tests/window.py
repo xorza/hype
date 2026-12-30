@@ -8,6 +8,7 @@ Without a GPU no triangle is drawn. Without a screen that is lit, macOS has a ti
 """
 
 import pathlib
+import subprocess
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -23,8 +24,16 @@ else:
     import compositor as system
 
 
+def play_elsewhere(program):
+    """Another task than that of `main` panics, on every system alike, and needs no desktop for it."""
+    ran = subprocess.run([program], capture_output=True, text=True, timeout=60)
+    told = "panic: only the task of `main` has windows, on the thread that the program starts on"
+    assert ran.returncode == 101 and ran.stdout == "" and told in ran.stderr, ran
+
+
 def main():
     given = peers.Arguments(__doc__).given()
+    play_elsewhere(peers.build(given.hype, HERE / "elsewhere", given.folder / "elsewhere"))
     events = peers.build(given.hype, HERE / "events", given.folder / "events")
     triangle = None
     more = {}

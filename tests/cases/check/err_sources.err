@@ -79,15 +79,15 @@ src/main.hype:25:15: error: the result refers to `own`, which ends with the call
 src/main.hype:26:1: note: it ends here
 }
 ^
-src/main.hype:28:60: error: the result may borrow from `a` or `b`: `from` after its type says which
-effect Names { fn of(self: &mut Self, a: &Str, b: &Str) -> &Str }
-                                                           ^^^^
-src/main.hype:28:39: note: one that it may borrow from
-effect Names { fn of(self: &mut Self, a: &Str, b: &Str) -> &Str }
-                                      ^
-src/main.hype:28:48: note: one that it may borrow from
-effect Names { fn of(self: &mut Self, a: &Str, b: &Str) -> &Str }
-                                               ^
+src/main.hype:28:56: error: the result may borrow from `a` or `b`: `from` after its type says which
+effect Names { fn of(self: &Self, a: &Str, b: &Str) -> &Str }
+                                                       ^^^^
+src/main.hype:28:35: note: one that it may borrow from
+effect Names { fn of(self: &Self, a: &Str, b: &Str) -> &Str }
+                                  ^
+src/main.hype:28:44: note: one that it may borrow from
+effect Names { fn of(self: &Self, a: &Str, b: &Str) -> &Str }
+                                           ^
 src/main.hype:30:37: error: the result may borrow from `&Str` or `View`: `from` after its type says which
 fn typed(f: &fn(&Str, i64, View) -> &Str) { }
                                     ^^^^

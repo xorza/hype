@@ -102,13 +102,7 @@ impl{Fs} Log for Later {
     fn also(self: &Self, file: &File) -> i64 { 0 }
 }
 
-// An operation that changes its implementation runs alone.
-effect Out { fn print(self: &mut Self, n: i64) }
-
-struct Screen { last: i64 }
-
-impl Out for Screen { fn print(self: &mut Self, n: i64) { self.last = n } }
-
+// It may keep a closure that asks an effect, and one whose caller says that it is `Sync`.
 struct Calls { then: &(fn() + Sync) }
 
 impl Log for Calls {
@@ -119,19 +113,10 @@ impl Log for Calls {
     fn also(self: &Self, file: &File) -> i64 { 0 }
 }
 
-fn keeps_changed{Out}() {
-    with Log = Calls(then: || Out.print(1)) { let n = Log.line(1) }
-}
-
 fn keeps_given(then: &(fn() + Sync)) {
     with Log = Calls(then:) { let n = Log.line(1) }
 }
 
-fn changed_by_reference(screen: &Screen) {
-    with Out = screen { Out.print(1) }
-}
-
-// It may keep what asks an effect made for sharing.
-fn keeps_shared{Fs}() {
+fn keeps_used{Fs}() {
     with Log = Calls(then: || { let n = Fs.put(1) }) { let n = Log.line(1) }
 }

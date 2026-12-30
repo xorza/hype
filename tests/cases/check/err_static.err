@@ -61,9 +61,9 @@ fn no_receiver<T: Shape>(shape: &T) -> &Str from static { T.name() }
 src/main.hype:47:49: error: `Self` is the type of an `impl` block, and this is in none
 fn self_name<T>(item: &T) -> &Str from static { Self.name }
                                                 ^^^^
-src/main.hype:51:43: error: a result with no `from` borrows from the same, so none is written
-    fn next(self: &mut Self) -> &Str from static
-                                          ^^^^^^
+src/main.hype:51:39: error: a result with no `from` borrows from the same, so none is written
+    fn next(self: &Self) -> &Str from static
+                                      ^^^^^^
 src/main.hype:56:23: error: a parameter of a `fn` type has a name only for `from` to name it
 fn takes_named(f: &fn(a: &i64) -> &i64 from static) { }
                       ^

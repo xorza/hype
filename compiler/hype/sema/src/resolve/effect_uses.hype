@@ -22,7 +22,6 @@ use resolve.scope.Scope
 use resolve.traits.{item_at, trait_written}
 use resolve.types.{held_to, reference}
 use syntax.node.{NodeId, NodeList}
-use types.bounds.is_self
 use types.vtable.dyn_why
 
 /// What a list of effects is written on, which says how its effects may be passed.
@@ -296,8 +295,8 @@ local fn operation_form(resolver: &mut Resolver, def: DefId, signature: Signatur
     let of_table = dyn_why(program, effect_def, def, signature)
     let why = if !signature.has_receiver {
         Some(OperationWhy.NoSelf)
-    } else if is_self(program, params[0]) {
-        Some(.ByValue)
+    } else if !(program.types[params[0]] is .Ref(mutability: .Shared, ..) | .Error) {
+        Some(.NotShared)
     } else if of_table == Some(.Generic) {
         Some(.Generic)
     } else if program.has_default(def) {

@@ -83,8 +83,8 @@ impl Pick for First {
 }
 
 effect Names {
-    fn name(self: &mut Self, of: &i64) -> &Str from self
-    fn inner_name(self: &mut Self, of: &i64) -> &Str from inner(self)
+    fn name(self: &Self, of: &i64) -> &Str from self
+    fn inner_name(self: &Self, of: &i64) -> &Str from inner(self)
 }
 
 fn longer(a: &i64, b: &i64) -> &i64 from a { a }

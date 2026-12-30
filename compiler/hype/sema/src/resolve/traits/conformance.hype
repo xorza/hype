@@ -18,7 +18,7 @@ use program.signature.FnTypes
 use program.trait_ref.{Bound, Stated, StatedBound, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, Marks, TyId}
 use program.types.NO_EFFECTS
-use program.used_effect.{is_effect, is_shared_effect}
+use program.used_effect.is_effect
 use resolve.Resolver
 use resolve.borrowed_from.{Returned, reports_several}
 use resolve.effect_uses.{effect_default, impl_effects}
@@ -78,7 +78,7 @@ pub fn trait_impls(resolver: &mut Resolver) {
         }
         unsized_impl(resolver, block, header)
         dyn_impl(resolver, block, header)
-        shared_effect_impl(resolver, block, header)
+        effect_impl(resolver, block, header)
         // `Copy` refuses a must-close type itself, and `Destroy` one with no destructor.
         let lang = resolver.program.lang.item_of(header.def)
         impl_safety(
@@ -551,29 +551,22 @@ fn impl_safety(resolver: &mut Resolver, block: ImplId, header: TraitRef, is_thre
     resolver.error(error).drop()
 }
 
-/// Holds an impl of an effect made for sharing between threads to be of a type that is
-/// `Sync`.
-fn shared_effect_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
+/// Holds an impl of an effect to be of a type that is `Sync`.
+fn effect_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     let effect_def = header.def
     if !is_effect(resolver.program, effect_def) {
         return
     }
     let ty = self_arg(resolver.program, header)
-    if is_shared_effect(resolver.program, effect_def) {
-        if thread_goal(resolver.program, .Sync, ty) is Some(goal) {
-            match solve(resolver.program, goal, resolver.scope.env) {
-                Err(why) => {
-                    let Unmet(goal:, chain: after, why:) = why.move()
-                    mut chain = Vec.from(resolver.program.heap, [Step.Shared(effect_def)])
-                    chain.push_all(&after)
-                    let at = resolver.program.header_location(block)
-                    let whole = Unmet(goal:, chain: chain.move(), why:)
-                    let bound_at: Option<Location> = None
-                    unmet(resolver, whole.move(), at, bound_at).drop()
-                },
-                _ => { },
-            }
-        }
+    let goal = thread_goal(resolver.program, .Sync, ty) else { return }
+    if solve(resolver.program, goal, resolver.scope.env) is Err(why) {
+        let Unmet(goal:, chain: after, why:) = why.move()
+        mut chain = Vec.from(resolver.program.heap, [Step.Shared(effect_def)])
+        chain.push_all(&after)
+        let at = resolver.program.header_location(block)
+        let whole = Unmet(goal:, chain: chain.move(), why:)
+        let bound_at: Option<Location> = None
+        unmet(resolver, whole.move(), at, bound_at).drop()
     }
 }
 

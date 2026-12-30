@@ -10,7 +10,7 @@ enum Shape { Circle(r: f32), Empty }
 
 trait Area { fn area(self: &Self) -> f32 }
 
-effect Clock { fn now(self: &mut Self) -> u64 }
+effect Clock { fn now(self: &Self) -> u64 }
 
 impl Shape { }
 

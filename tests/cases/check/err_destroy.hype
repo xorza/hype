@@ -16,7 +16,7 @@ struct Both { n: i32 }
 impl Destroy for Both { fn destroy(self: &mut Self) { } }
 
 // With an effect, which no destructor declares, as its trait declares none.
-effect Clock { fn now(self: &mut Self) -> u64 }
+effect Clock { fn now(self: &Self) -> u64 }
 struct Timed { n: i32 }
 impl Destroy for Timed { fn destroy{Clock}(self: &mut Self) { } }
 

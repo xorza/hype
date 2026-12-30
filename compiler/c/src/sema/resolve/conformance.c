@@ -350,7 +350,7 @@ static void check_header(Checker *c, const Implementation *impl) {
         check_unsafe(c->module, span_of(at));
     }
     const Item *sync = c->checked->lang.items[LI_SYNC];
-    if (is_effect(trait) && !trait->exclusive && sync && sync->value.trait->generics.count == 1) {
+    if (is_effect(trait) && sync && sync->value.trait->generics.count == 1) {
         Bound share = goal_for(c->arena, sync->value.trait, owner);
         share.module = trait->item->module;
         share.at = trait->item->node;

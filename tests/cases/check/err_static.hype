@@ -51,8 +51,8 @@ fn self_name<T>(item: &T) -> &Str from static { Self.name }
 fn type_name<T>(item: &T) -> &Str from static { T.name }
 
 effect Words {
-    fn next(self: &mut Self) -> &Str from static
-    fn after(self: &mut Self, word: &Str) -> &Str from static
+    fn next(self: &Self) -> &Str from static
+    fn after(self: &Self, word: &Str) -> &Str from static
 }
 
 fn takes(f: &fn(&i64) -> &i64 from static) { }

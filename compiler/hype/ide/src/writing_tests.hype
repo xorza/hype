@@ -155,12 +155,12 @@ test "what may be written is offered" fn(heap: Heap) {
         (text: "use shapes.Point\nfn f() { Point.| }\n", items: "'new() 'sum(|) 'go(|) <area(|)"),
         (text: "use shapes.Shape\nfn f() { Shape.| }\n", items: "Dot Line(|)"),
         (
-            text: "effect Log { fn add(self: &mut Self, n: u8) }\nfn f{Log}() { Log.| }\n",
+            text: "effect Log { fn add(self: &Self, n: u8) }\nfn f{Log}() { Log.| }\n",
             items: "'add(|)",
         ),
         (
             text:
-                "effect Log { fn add(self: &mut Self, n: u8) }\nimpl Log { fn none() { } }\nfn f{Log}() { Log.| }\n",
+                "effect Log { fn add(self: &Self, n: u8) }\nimpl Log { fn none() { } }\nfn f{Log}() { Log.| }\n",
             items: "'none() 'add(|)",
         ),
         // A constant is named after the type alone.

@@ -32,7 +32,6 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 - **Facts are kept with a type as it is interned**, as rustc's [`TypeFlags`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_type_ir/src/flags.rs).
 - **A type of an instance has a bound on its nodes, beside the one on nesting**, as rustc's [`type_length_limit`](https://doc.rust-lang.org/reference/attributes/limits.html#the-type_length_limit-attribute).
   - Refused: the nesting alone, which a type that doubles meets after 2^128 nodes.
-- **What a closure holds for an effect is judged by the effect**, not by the type of what implements it: a type may be `Sync` and its operations still take `&mut Self`.
 - **What a derived struct may hold is told from its declaration**, every branch counted, so it is known before any condition is computed. It may say more than one type holds, never less. The type stays `Columns<Player>`: refused, a new type for each as Zig's [`@Type`](https://ziglang.org/documentation/0.14.1/#Type) makes, which no impl of the generic one fits.
 - **A `fn` type that a declaration writes keeps what was written, and is settled once every struct is read**: which structs hold a reference says what its result depends on, and a header, a bound or a field may write one before. `types/open_fns.hype` then puts the settled type in every table that holds one, and one it leaves out panics where its sources are asked for.
   - Refused: the fields read before the headers, which moves the question to a `fn` in a field.
@@ -71,8 +70,8 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 - **An array of equal values is one value, `Repeat`**, as rustc's [`Rvalue::Repeat`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_middle/mir/enum.Rvalue.html), which a backend writes once and copies after itself, twice as much each time.
 - **A drop is written out as calls once the types are known.**
 - **An instance has a `Mir` of its own, its arguments put in once.**
-- **What is passed for an effect is copied freely and is no loan**, held as long as a `&` would be, so a closure and the function it is passed to may use one effect. `borrowck/effects.hype` holds what makes that sound.
-- **That a `with` answers only for what is made under it is told by regions**, in `borrowck/withs.hype`, once they are solved. A value goes there through no local whose type holds nothing that may ask the effect. A closure is checked before the function it is written in, which then answers for what the closure captured or is given. A body where `borrowck/effects.hype` found something is not checked for this, so one mistake is one error.
+- **What is passed for an effect is copied freely and is no loan**, held as long as a `&` would be, so a closure and the function it is passed to may use one effect. This is sound as every operation takes `&Self`.
+- **That a `with` answers only for what is made under it is told by regions**, in `borrowck/withs.hype`, once they are solved. A value goes there through no local whose type holds nothing that may ask the effect. A closure is checked before the function it is written in, which then answers for what the closure captured or is given.
 - **A `match` is lowered one arm after another.**
   - Cost: a tag is read again for each arm that tests it, where rustc's decision tree reads it once.
 - **A text in a pattern is found equal by a call of `Eq.eq`**, as `==` finds it and as rustc lowers it.

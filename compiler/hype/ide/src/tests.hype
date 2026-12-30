@@ -71,7 +71,7 @@ test "each name is declared at one place" fn(heap: Heap) {
         use shapes.{Area, Point, Shape}
         comptime SIZE = 2_u8
         comptime Spot = Point
-        effect Log { fn add(self: &mut Self, n: u8) }
+        effect Log { fn add(self: &Self, n: u8) }
         struct Tile<T> { at: Point, of: T }
         impl<T> Area for Tile<T> {
             type Unit = u8
@@ -115,7 +115,7 @@ test "each name is declared at one place" fn(heap: Heap) {
         2: shapes shapes 1:1, Area shapes 6:11, Point shapes 1:12, Shape shapes 5:10,
         3: SIZE 3:10,
         4: Spot 4:10, Point shapes 1:12,
-        5: Log 5:8, add 5:17, self 5:21, Self 5:8, n 5:38, u8 -,
+        5: Log 5:8, add 5:17, self 5:21, Self 5:8, n 5:34, u8 -,
         6: Tile 6:8, T 6:13, at 6:18, Point shapes 1:12, of 6:29, T 6:13,
         7: T 7:6, Area shapes 6:11, Tile 6:8, T 7:6,
         8: type -, Unit 8:10, u8 -,
@@ -382,7 +382,7 @@ test "each name is shown as what it is" fn(heap: Heap) {
         pub enum Shape { Dot, Line(to: u8) }
         pub trait Area { type Unit
          fn area(self: &Self) }
-        pub effect Log { pub fn add(self: &mut Self) }
+        pub effect Log { pub fn add(self: &Self) }
         pub effect Time { }
         @deprecated("no")
         pub fn free() { }

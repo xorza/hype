@@ -17,7 +17,7 @@ bb0:
     return
 main.<SystemClock as Clock>.now
     _0: i64
-    _1: &mut SystemClock self
+    _1: &SystemClock self
 bb0:
     _0 = 1_i64
     return
@@ -26,17 +26,13 @@ main.main
     _1: &impl Clock Clock
     _2: Late
     _3: i64
-    _4: &mut impl Clock
 bb0:
     StorageLive(_2)
     StorageLive(_3)
-    StorageLive(_4)
-    _4 = Cast(_1)
-    _3 = call main.Clock.now<impl Clock>(move _4) -> bb1
+    _3 = call main.Clock.now<impl Clock>(_1) -> bb1
 bb1:
     _2 = Late(by: _3)
     _0 = Result<u8, Late>.Err(error: move _2)
-    StorageDead(_4)
     StorageDead(_3)
     StorageDead(_2)
     return
@@ -45,17 +41,13 @@ main.main<main.SystemClock>
     _1: &SystemClock Clock
     _2: Late
     _3: i64
-    _4: &mut SystemClock
 bb0:
     StorageLive(_2)
     StorageLive(_3)
-    StorageLive(_4)
-    _4 = Cast(_1)
-    _3 = call main.<main.SystemClock as main.Clock>.now(move _4) -> bb1
+    _3 = call main.<main.SystemClock as main.Clock>.now(_1) -> bb1
 bb1:
     _2 = Late(by: _3)
     _0 = Result<u8, Late>.Err(error: move _2)
-    StorageDead(_4)
     StorageDead(_3)
     StorageDead(_2)
     return

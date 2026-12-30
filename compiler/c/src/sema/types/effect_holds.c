@@ -13,7 +13,7 @@ static bool written(const Function *body, const Parameter *p) {
 
 typedef struct {
     const Function *body;
-    EffectQuery query;
+    // What a value may ask, or `NULL` where the question is whether it is of a type parameter.
     const Trait *effect;
     // The mark it leaves on what it has read, so that no type is read twice for one question.
     size_t number;
@@ -77,27 +77,19 @@ static bool contains(Type type, Search search, bool argument) {
     }
     if (type.kind == TYPE_PARAM) {
         const Parameter *p = parameter_if_any(type);
-        return p->projection ||
-               (argument && (search.query != HAS_PARAMETER || written(search.body, p)));
+        return p->projection || (argument && (search.effect || written(search.body, p)));
     }
     if (type.kind == FUNCTION_TYPE) {
-        return search.effect ? contains(signature_of(type)->result, search, false)
-                             : search.query != HAS_PARAMETER;
+        return search.effect && contains(signature_of(type)->result, search, false);
     }
     if (type.kind == DYN_TYPE) {
         const Bound *bound = object_bound(type);
-        if (search.effect) {
-            return trait_asks(bound->trait, search) ||
-                   arguments_hold(trait_arguments(bound), search, false);
-        }
-        return search.query == MAY_CALL && !is_effect(bound->trait);
+        return search.effect && (trait_asks(bound->trait, search) ||
+                                 arguments_hold(trait_arguments(bound), search, false));
     }
     Record *r = whole_record(type);
     if (!r) {
         return false;
-    }
-    if (r->closure && !search.effect && search.query != HAS_PARAMETER) {
-        return true;
     }
     if (r->closure || type.kind == TUPLE_TYPE) {
         return fields_hold(r, search, argument);
@@ -108,8 +100,8 @@ static bool contains(Type type, Search search, bool argument) {
     return fields_hold(r->item->value.record, search, false);
 }
 
-bool holds_value(const Function *body, Type type, EffectQuery query) {
-    return contains(type, asked((Search){.body = body, .query = query}), true);
+bool holds_written(const Function *body, Type type) {
+    return contains(type, asked((Search){.body = body}), true);
 }
 
 typedef struct {

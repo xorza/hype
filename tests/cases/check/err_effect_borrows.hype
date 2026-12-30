@@ -1,47 +1,38 @@
 //- package.hon
 Package(name: "corpus.err_effect_borrows")
 //- src/main.hype
-// What holds an effect's implementation lives no longer than it, and an operation runs alone.
+// What holds an effect's implementation lives no longer than it, and one operation may run inside another.
+use core.marker.Sync
+use core.sync.Atomic
 
 effect Out {
-    fn put(self: &mut Self, x: i64)
-    fn each(self: &mut Self, f: &fn() -> i64)
-    fn show(self: &mut Self, of: &dyn Named)
-    fn keep(self: &mut Self, rule: Rule)
+    fn put(self: &Self, x: i64)
+    fn each(self: &Self, f: &fn() -> i64)
+    fn show(self: &Self, of: &dyn Named)
+    fn keep(self: &Self, rule: Rule)
     fn view(self: &Self) -> &i64
-    fn first(self: &mut Self, a: &i64) -> &i64
+    fn first(self: &Self, a: &i64) -> &i64
 }
 
 effect Fs {
-    fn read(self: &mut Self) -> i64
-    fn with_each(self: &mut Self, f: &fn() -> i64)
-}
-
-// Its operations are all `&Self`: one may run inside another.
-effect Shared { fn each(self: &Self, f: &fn() -> i64) }
-
-fn shared{Shared}(f: &fn() -> i64) {
-    Shared.each(f)
-    Shared.each(|| {
-        Shared.each(f)
-        2
-    })
+    fn read(self: &Self) -> i64
+    fn with_each(self: &Self, f: &fn() -> i64)
 }
 
 trait Named { fn name(self: &Self) -> i64 }
 
 struct Rule { check: &fn() -> i64 }
 
-struct Stdout { last: i64 }
+struct Stdout { last: Atomic<i64>, first: i64 }
 
 impl Out for Stdout {
-    fn put(self: &mut Self, x: i64) { self.last = x }
-    fn each(self: &mut Self, f: &fn() -> i64) { self.last = f() }
-    fn show(self: &mut Self, of: &dyn Named) { self.last = of.name() }
-    fn keep(self: &mut Self, rule: Rule) { self.last = (rule.check)() }
-    // The next operation may change it.
-    fn view(self: &Self) -> &i64 { &self.last }
-    fn first(self: &mut Self, a: &i64) -> &i64 { a }
+    fn put(self: &Self, x: i64) { self.last.store(x) }
+    fn each(self: &Self, f: &fn() -> i64) { self.last.store(f()) }
+    fn show(self: &Self, of: &dyn Named) { self.last.store(of.name()) }
+    fn keep(self: &Self, rule: Rule) { self.last.store((rule.check)()) }
+    // Whoever calls it does not know that.
+    fn view(self: &Self) -> &i64 { &self.first }
+    fn first(self: &Self, a: &i64) -> &i64 { a }
 }
 
 fn get{Fs}() -> i64 { Fs.read() }
@@ -60,11 +51,11 @@ fn of_with(rule: &mut Rule) {
 struct Disk { at: i64 }
 
 impl Fs for Disk {
-    fn read(self: &mut Self) -> i64 { self.at }
-    fn with_each(self: &mut Self, f: &fn() -> i64) { self.at = f() }
+    fn read(self: &Self) -> i64 { self.at }
+    fn with_each(self: &Self, f: &fn() -> i64) { f().drop() }
 }
 
-// What an operation is given does not call one of its effect.
+// What an operation is given may call one of its effect.
 fn one{Out, Fs}() {
     Out.each(|| {
         Out.put(1)
@@ -73,20 +64,20 @@ fn one{Out, Fs}() {
     Out.each(|| Fs.read())
     Out.each(get)
     Fs.with_each(get)
-    let rule = Rule(check: || Fs.read())
-    Out.keep(rule.move())
+    Out.keep(Rule(check: || Fs.read()))
 }
 
-fn two{dyn Fs}() {
+// But the closure in it lives as long.
+fn two{dyn Fs, Out}() {
     let rule = Rule(check: || Fs.read())
-    Fs.with_each(rule.check)
+    Out.keep(rule.move())
 }
 
 // Once, also where the `defer` runs at two ends.
 fn at_two_ends(c: bool) -> i64 {
     defer put({
         with Fs = Disk(at: 0) {
-            Fs.with_each(|| Fs.read())
+            Fs.with_each(|| Fs.missing())
             2
         }
     })
@@ -96,43 +87,44 @@ fn at_two_ends(c: bool) -> i64 {
 fn put(n: i64) { }
 
 // What the caller gave may hold any closure.
-fn unknown{Out}(f: &fn() -> i64, of: &dyn Named, a: &i64) {
+fn unknown<T: Named>{Out}(f: &fn() -> i64, of: &dyn Named, a: &i64, x: T, y: &T) {
     Out.each(f)
     Out.show(of)
     let n = Out.first(a)
-    Out.each(|| 3)
+    Out.show(&x)
+    Out.show(y)
     let n = run(|| {
         Out.each(f)
         1
     })
 }
 
-fn generic<T: Named>{Out}(x: T, y: &T) {
-    Out.show(&x)
-    Out.show(y)
-}
-
-// An implementation holds no closure that uses an effect.
-struct Wrapped { f: &fn() -> i64 }
+// An implementation is `Sync`, and holds a closure that is, which may use an effect.
+struct Wrapped { f: &(fn() -> i64 + Sync) }
 
 impl Fs for Wrapped {
-    fn read(self: &mut Self) -> i64 { (self.f)() }
-    fn with_each(self: &mut Self, f: &fn() -> i64) {}
+    fn read(self: &Self) -> i64 { (self.f)() }
+    fn with_each(self: &Self, f: &fn() -> i64) { }
+}
+
+struct Unmarked { f: &fn() -> i64 }
+
+impl Fs for Unmarked {
+    fn read(self: &Self) -> i64 { (self.f)() }
+    fn with_each(self: &Self, f: &fn() -> i64) { }
 }
 
 struct Held<T> { x: T }
 
-impl<T> Fs for Held<T> {
-    fn read(self: &mut Self) -> i64 { 0 }
-    fn with_each(self: &mut Self, f: &fn() -> i64) {}
+impl<T: Sync> Fs for Held<T> {
+    fn read(self: &Self) -> i64 { 0 }
+    fn with_each(self: &Self, f: &fn() -> i64) { }
 }
 
-fn implementations<T>{Fs}(x: T, f: &fn() -> i64) {
-    with Fs = Wrapped(f: || 1) { let n = Fs.read() }
+fn implementations<T: Sync>{Fs}(x: T, f: &(fn() -> i64 + Sync)) {
     with Fs = Wrapped(f: get) { let n = Fs.read() }
     with Fs = Wrapped(f:) { let n = Fs.read() }
     with Fs = Held(x: x.move()) { let n = Fs.read() }
-    with Fs = Held(x: 1_i32) { let n = Fs.read() }
 }
 
 fn hold(f: &mut fn()) { f() }
@@ -145,3 +137,24 @@ fn stored_by_a_closure{Fs}(rule: &mut Rule) {
 effect Unread { fn named(first: &mut Self, value: &dyn Named) }
 
 fn incomplete<T: Named>{Unread}(value: &T) { Unread.named(value) }
+
+// One that changes its implementation is told of where it is declared, and what calls it is held to nothing more.
+effect Changed {
+    fn change(self: &mut Self, f: &fn())
+    fn look(self: &Self) -> i64
+}
+
+struct Counted { n: i64 }
+
+impl Changed for Counted {
+    fn change(self: &mut Self, f: &fn()) { self.n += 1 }
+    fn look(self: &Self) -> i64 { self.n }
+}
+
+fn changed{Changed}() {
+    Changed.change(|| Changed.change(|| { }))
+    let one = Changed
+    with Changed = Counted(n: 0) { Changed.change(|| { }) }
+}
+
+fn of_changed(one: &dyn Changed) { }

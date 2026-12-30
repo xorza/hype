@@ -24,7 +24,7 @@ trait Shape {
 
 impl Shape for Circle { fn name(self: &Self) -> &Str from static { self.kind() } }
 
-effect Words { fn next(self: &mut Self, size: &i64) -> &Str from static }
+effect Words { fn next(self: &Self, size: &i64) -> &Str from static }
 
 fn takes(a: &Str) { }
 

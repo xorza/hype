@@ -103,7 +103,7 @@ pub trait Ord : Eq+Show { @unsized type Key :Eq+Show
 
   fn lt(self: &Self, other: &Self) -> bool { self.cmp(other) == Ordering.Less } }
 trait Marker {}
-effect Net { async fn get(self: &mut Self, path: &Str) -> Result<String, NetError> }
+effect Net { async fn get(self: &Self, path: &Str) -> Result<String, NetError> }
 comptime   _=assert( LEN<64 )
 /// Of a build.
 @when( LINUX ) comptime _  = { assert(LEN_OF_THE_FIRST_PART + LEN_OF_THE_SECOND_PART < LEN_OF_BOTH_PARTS_TOGETHER_AND_MORE) }

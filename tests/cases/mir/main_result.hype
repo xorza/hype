@@ -5,12 +5,12 @@ Package(name: "hype.core")
 use fmt.Show
 use fmt.Writer
 
-effect Clock { fn now(self: &mut Self) -> i64 }
+effect Clock { fn now(self: &Self) -> i64 }
 
 struct SystemClock {}
 
 @default
-impl Clock for SystemClock { fn now(self: &mut Self) -> i64 { 1 } }
+impl Clock for SystemClock { fn now(self: &Self) -> i64 { 1 } }
 
 struct Late { by: i64 }
 

@@ -3,10 +3,10 @@ Package(name: "corpus.err_effects")
 //- src/main.hype
 // What an effect, an implementation, a list of effects and a call of what uses one may not be.
 
-effect Fs { fn read(self: &mut Self) -> i64 }
+effect Fs { fn read(self: &Self) -> i64 }
 
 effect Out {
-    fn put(self: &mut Self, x: i64)
+    fn put(self: &Self, x: i64)
     fn sum(self: &Self) -> i64
 }
 
@@ -15,7 +15,7 @@ pub effect Shown { fn show(self: &Self) }
 struct Quiet {}
 
 impl Fs for Quiet {
-    fn read(self: &mut Self) -> i64 { 0 }
+    fn read(self: &Self) -> i64 { 0 }
 }
 
 // DESIGN.md's Side effects.
@@ -42,27 +42,25 @@ fn copy{Fs}() {
 struct Half {}
 
 impl Out for Half {
-    fn put(self: &mut Self, x: i64) {}
+    fn put(self: &Self, x: i64) {}
 }
 
 struct Uses {}
 
 impl Out for Uses {
-    fn put{Fs}(self: &mut Self, x: i64) {}
+    fn put{Fs}(self: &Self, x: i64) {}
     fn sum(self: &Self) -> i64 { Fs.read() }
 }
 
 struct Other {}
 
 impl Fs for Other {
-    fn read(self: &mut Self) -> i32 { 0 }
-    fn write(self: &mut Self) {}
+    fn read(self: &Self) -> i32 { 0 }
+    fn write(self: &Self) {}
 }
 
-// An effect is no type, no bound, no `dyn` and no derive.
+// An effect is no type, no bound and no derive.
 struct Field { out: Out }
-
-fn value(out: &dyn Out) {}
 
 fn bound<T: Out>(x: &T) {}
 
@@ -93,6 +91,7 @@ pub fn seen{Shown, Fs}() {}
 effect Odd {
     fn none() -> i64
     fn by_value(self: Self)
+    fn by_change(self: &mut Self)
     fn generic<T>(self: &Self, x: T)
     fn itself(self: &Self, other: &Self)
     fn body(self: &Self) {}
@@ -145,10 +144,10 @@ fn as_dyn(loud: &Loud) { through(loud) }
 fn through(r: &dyn Report) {}
 
 // Compiled code has no effects, whatever is around it.
-effect Clock { fn now(self: &mut Self) -> i64 }
+effect Clock { fn now(self: &Self) -> i64 }
 
 impl Clock for Quiet {
-    fn now(self: &mut Self) -> i64 { 0 }
+    fn now(self: &Self) -> i64 { 0 }
 }
 
 fn stamp{Clock}() -> i64 { Clock.now() }
@@ -162,19 +161,19 @@ fn inner{Clock}() {
 // The one a program starts with.
 @default
 impl Clock for Half {
-    fn now(self: &mut Self) -> i64 { 0 }
+    fn now(self: &Self) -> i64 { 0 }
 }
 
 @default
 impl Clock for Other {
-    fn now(self: &mut Self) -> i64 { 0 }
+    fn now(self: &Self) -> i64 { 0 }
 }
 
 struct Full { t: i64 }
 
 @default
 impl Clock for Full {
-    fn now(self: &mut Self) -> i64 { 0 }
+    fn now(self: &Self) -> i64 { 0 }
 }
 
 @default

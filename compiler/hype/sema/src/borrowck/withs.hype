@@ -8,7 +8,6 @@ use borrowck.Borrowck
 use borrowck.checked_body.ClosureEnv
 use borrowck.closure_facts.{Asked, AskedOf, ClosureFacts}
 use borrowck.constraints.TypedPlace
-use borrowck.effects.hidden_params
 use borrowck.regions.{PlaceRegions, RegionId}
 use borrowck.sources.Sources
 use collections.bit_set.BitSet
@@ -21,11 +20,11 @@ use program.def.DefId
 use program.error.SemaError
 use program.ty.{FnTy, TyId}
 use program.used_effect.{
-    effect_of_pair, effects_of_impl, fn_written_count, is_shared_effect, operation_of,
-    written_count,
+    effect_of_pair, effects_of_impl, fn_written_count, operation_of, written_count,
+    written_generic_count,
 }
 use syntax.node.NodeId
-use types.effect_holds.EffectHolds
+use types.effect_holds.{EffectHolds, any_held}
 use types.impls.match_impl
 use types.regions.fn_regions
 
@@ -200,7 +199,7 @@ fn calls_asking(borrowck: &Borrowck, heap: Heap) -> Vec<Ask> {
         }
         let at = mir.end_of(block)
         for effect_def in &asked {
-            if is_free(borrowck, *effect_def) || !is_shared_effect(program, *effect_def) {
+            if is_free(borrowck, *effect_def) {
                 continue
             }
             let node = mir.blocks[block].node
@@ -247,7 +246,7 @@ fn implementations_asking(borrowck: &Borrowck, heap: Heap, asks: &mut Vec<Ask>) 
             }
         }
         for effect_def in asked.move() {
-            if is_free(borrowck, effect_def) || !is_shared_effect(program, effect_def) {
+            if is_free(borrowck, effect_def) {
                 continue
             }
             mut ask = Ask(effect_def:, node: *node, regions: Vec.new(heap), of_param: false)
@@ -482,4 +481,41 @@ fn outside(borrowck: &Borrowck, heap: Heap, effect_def: DefId) -> Outside {
         }
     }
     Outside(effect_def:, origins: origins.move(), holders: holders.move())
+}
+
+/// The regions of each place where a `dyn` or a `fn` hides a value of a type parameter's type.
+fn hidden_params(borrowck: &Borrowck, heap: Heap) -> Vec<PlaceRegions> {
+    let program = borrowck.of.program
+    let mir = borrowck.of.mir
+    mut hidden = Vec<PlaceRegions>.new(heap)
+    for block in mir.blocks.ids() {
+        for statement in 0..mir.statements(block).len() {
+            let (place:, erased:) = match mir.statements(block)[statement] {
+                .Assign(place:, value: .Erase(operand: .Copy(from) | .Move(from), ..)) =>
+                    (place:, erased: program.pointee(mir.place_ty(program, from))),
+                .Assign(place:, value: .Own(place: from, ..)) =>
+                    (place:, erased: mir.place_ty(program, from)),
+                _ => continue,
+            }
+            // An implementation made a pair is of a parameter that stands for one alone.
+            if !holds_param(program, erased, borrowck.of.body.def) {
+                continue
+            }
+            let TypedPlace(regions:, ..) = borrowck.place(place)
+            hidden.push(regions)
+        }
+    }
+    hidden
+}
+
+/// Whether a value of the type, in the body of `def`, holds one of a type parameter's
+/// type, what a closure captures with it. A parameter that stands for an implementation
+/// is no type a value has.
+fn holds_param(program: &Program, ty: TyId, def: DefId) -> bool {
+    let written = written_generic_count(program, def)
+    any_held(program, ty, true, &mut Vec.new(program.heap), |kind, _| match kind {
+        .Param(param) => param.index < written,
+        .Assoc(..) => true,
+        _ => false,
+    })
 }

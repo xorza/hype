@@ -37,7 +37,7 @@
 - **A task goes on on whichever thread is free, and its frame stays where it is.**
   - Refused: a task that stays on its worker, which gives the network one core.
   - Cost: what tasks share holds a `Mutex`.
-- **The task of `main` alone stays on one thread, the first**, which runs others while that one waits, as `main` may use an effect that is not made for sharing.
+- **The task of `main` alone stays on one thread, the first**, which runs others while that one waits, as `main` may hold what is not `Send`, and what a system binds to that thread. A library that has such a thing asks `is_in_main`.
   - Cost: `main` may wait for a task that computes there.
 - **A task that another wakes is run next by the same worker**, once that one waits, 3 times in a row at most, and is any worker's to run once the other has done 8 more operations. As [Tokio's slot](https://docs.rs/tokio/latest/tokio/runtime/index.html#multi-threaded-runtime-behavior-at-the-time-of-writing). What is no `async` function does not know its worker, as `Monitor.lock`, `try_send` and `close`, so for what these wake one is called.
   - Refused: a worker called for each task that is woken, [four times as long](../../../../docs/research/2026-12-23-async.md#two-tasks-by-turns) for two that hand a number to and fro.

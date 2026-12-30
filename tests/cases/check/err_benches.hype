@@ -8,7 +8,7 @@ Package(
 use std.bench.Bench
 use text.word
 
-effect Clock { fn now(self: &mut Self) -> i64 }
+effect Clock { fn now(self: &Self) -> i64 }
 
 struct Hidden {}
 

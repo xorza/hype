@@ -46,7 +46,7 @@ fn read_twice(reader: &dyn Read, p: &mut Parser) {
     both(a, b)
 }
 
-effect Words { fn next(self: &mut Self, p: &mut Parser) -> &Str from inner(p) }
+effect Words { fn next(self: &Self, p: &mut Parser) -> &Str from inner(p) }
 
 fn next_two{Words}(p: &mut Parser) {
     let a = Words.next(p)

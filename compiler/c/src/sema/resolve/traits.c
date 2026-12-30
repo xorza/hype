@@ -29,16 +29,6 @@ void define_trait(Checker *c, Item *item) {
     const Node *n = item->node;
     if (n->kind == N_EFFECT) {
         trait->order = c->checked->effect_count++;
-        for (const Node *method = child(n, R_ITEMS); method; method = method->next) {
-            const Node *p = child(method, R_PARAMS);
-            const Node *type = p ? child(p, R_TY) : NULL;
-            while (type && type->kind == N_PAREN) {
-                type = required(type, R_INNER);
-            }
-            if (type && (type->kind != N_UNARY || tag_of(type, R_OP) != V_REF)) {
-                trait->exclusive = true;
-            }
-        }
     }
     Parameter *self = NEW(c->arena, Parameter, 1);
     *self = (Parameter){.name = "Self", .node = n};

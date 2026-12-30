@@ -417,10 +417,7 @@ void check_loans(const Flow *paths) {
     }
     const ClosureTie *ties = f->enclosing ? given_ties(&loans, paths->scratch) : NULL;
     check_signature(&loans);
-    const size_t prior = loans.syntax->error_count;
-    check_effects(&loans);
-    const ClosureUse *uses =
-        prior == loans.syntax->error_count ? check_withs(&loans, paths->scratch) : NULL;
+    const ClosureUse *uses = check_withs(&loans, paths->scratch);
     assert(!loans.joins);
     check_access(&loans);
     check_kept_pointers(&loans);

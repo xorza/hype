@@ -259,7 +259,7 @@ test "what else is missing is written" fn(heap: Heap) {
             fn made(of: U, // Of it.
                 n: Wide) -> Self
         }
-        pub effect Out { fn put(self: &mut Self, n: u8) }
+        pub effect Out { fn put(self: &Self, n: u8) }
         pub effect Far { pub fn go(self: &Self, n: u8) }
         pub fn put{Out}(n: u8) { Out.put(n) }
         pub trait Drawn { fn drawn{Out}(self: &Self) }
@@ -291,7 +291,7 @@ test "what else is missing is written" fn(heap: Heap) {
             text: "use shapes.Out\nstruct S { }\nimpl ‹Out for S { }\n",
             title: "Write the functions that are left out",
             written:
-                "use core.panic.not_implemented\nuse shapes.Out\nstruct S { }\nimpl Out for S {\n    fn put(self: &mut Self, n: u8) {\n        not_implemented()\n    }\n}\n",
+                "use core.panic.not_implemented\nuse shapes.Out\nstruct S { }\nimpl Out for S {\n    fn put(self: &Self, n: u8) {\n        not_implemented()\n    }\n}\n",
         ),
         // A set of effects is named in its package, and each of its effects in another.
         (
@@ -366,10 +366,10 @@ test "what else is missing is written" fn(heap: Heap) {
         // An operation's `impl` says it.
         (
             text:
-                "use shapes.{Far, Out}\nstruct S { far: &dyn Far }\nimpl Out for S { fn put(self: &mut Self, n: u8) { ‹self.far.go(n) } }\n",
+                "use shapes.{Far, Out}\nstruct S { far: &dyn Far }\nimpl Out for S { fn put(self: &Self, n: u8) { ‹self.far.go(n) } }\n",
             title: "Add `Far` to the effects of the implementation",
             written:
-                "use shapes.{Far, Out}\nstruct S { far: &dyn Far }\nimpl{Far} Out for S {\n    fn put(self: &mut Self, n: u8) {\n        self.far.go(n)\n    }\n}\n",
+                "use shapes.{Far, Out}\nstruct S { far: &dyn Far }\nimpl{Far} Out for S {\n    fn put(self: &Self, n: u8) {\n        self.far.go(n)\n    }\n}\n",
         ),
         // A call names what it uses.
         (

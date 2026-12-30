@@ -1,12 +1,9 @@
-src/files.hype:23:8: error: an operation of an effect takes `self` by reference, as the implementation is there for the next one
+src/files.hype:23:8: error: an operation of an effect takes `self: &Self`, as several threads may call one implementation at once
     fn end(self: Self)
        ^^^
-src/files.hype:26:14: error: an operation of `Ends` changes its implementation, so nothing refers to one beside the effect
+src/files.hype:26:26: error: `ended` does not declare `Ends`, which `Ends.look` uses
 fn ended(s: &dyn Ends) { s.look() }
-             ^^^^^^^^
-src/files.hype:27:27: error: an operation of `Ends` changes its implementation, so nothing refers to one beside the effect
-fn ends{Ends}() { let a = Ends }
-                          ^^^^
+                         ^^^^^^^^
 src/main.hype:7:26: error: `Disk(base: 1)` ends while a reference to it is still used
     let file = with Fs = Disk(base: 1) { File.open(1) }
                          ^^^^^^^^^^^^^
@@ -61,15 +58,9 @@ src/main.hype:46:44: error: `close` is private to its module
 src/files.hype:2:8: note: declared here
     fn close(self: &Self, number: i64) -> i64
        ^^^^^
-src/main.hype:71:31: error: an operation of `Out` changes its implementation, so nothing refers to one beside the effect
-fn changed{Out}() { let out = Out }
-                              ^^^
-src/main.hype:73:21: error: an operation of `Out` changes its implementation, so nothing refers to one beside the effect
-fn to_changed(out: &dyn Out) { }
-                    ^^^^^^^
-src/main.hype:75:44: error: nothing refers to the implementation of `Out`, which its next operation may change
-fn from_changed{Out}(a: &i64) -> &i64 from Out { a }
-                                           ^^^
+src/main.hype:75:48: error: the result refers to `a`, and a result with a `from` depends on what that names alone
+fn from_other{Out}(a: &i64) -> &i64 from Out { a }
+                                               ^
 src/main.hype:78:20: error: `dyn Fs` stands behind a `&`, as what is in force for an effect is lent
 struct Owned { fs: dyn Fs }
                    ^^^^^^

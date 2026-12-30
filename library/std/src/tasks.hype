@@ -6,6 +6,14 @@ use core.marker.{Send, Sync}
 use erased.Erased
 use given.Given
 use tasks.place.{Handed, Original, Place}
+use tasks.scheduler.Scheduler
+
+/// Whether the task of `main` asks, on the thread that the program starts on, for a library that is bound to that thread. No other task
+/// is, though it may run there by chance, as it may go on on another. It is `unsafe` as safe code cannot tell a task from a thread:
+/// whoever asks panics where it is not so.
+export unsafe fn is_in_main() -> bool {
+    unsafe { Scheduler.is_in_main() }
+}
 
 /// What runs several closures that wait at once, and has what waits return early. Its implementations are of this
 /// package alone, as nobody else can run a `Job`.

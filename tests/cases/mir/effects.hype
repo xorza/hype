@@ -4,20 +4,20 @@
 // `with` and a closure make of them.
 use other.sizes.Sizes
 
-effect Clock { fn now(self: &mut Self) -> i64 }
+effect Clock { fn now(self: &Self) -> i64 }
 
-effect Out { fn put(self: &mut Self, x: i64) }
+effect Out { fn put(self: &Self, x: i64) }
 
 struct Fake { t: i64 }
 
 impl Clock for Fake {
-    fn now(self: &mut Self) -> i64 { self.t }
+    fn now(self: &Self) -> i64 { self.t }
 }
 
 struct Quiet {}
 
 impl Out for Quiet {
-    fn put(self: &mut Self, x: i64) {}
+    fn put(self: &Self, x: i64) {}
 }
 
 impl Clock {

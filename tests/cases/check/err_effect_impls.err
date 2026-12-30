@@ -43,9 +43,3 @@ impl{dyn Fs, Fs, Shape} Log for Forms {
 src/main.hype:96:9: error: a reference from `self` is stored in what `self` reaches, which no signature can show: the function returns a new value instead
         self.held.lock(|held| { held.push(Box.new(self.heap, move || self.fs.put(n))) })
         ^^^^^^^^^
-src/main.hype:120:28: error: a closure that uses `Out` does not implement `Sync`: an operation of the effect changes what implements it
-    with Log = Calls(then: || Out.print(1)) { let n = Log.line(1) }
-                           ^^^^^^^^^^^^^^^
-src/main.hype:128:16: error: an operation of `Out` changes its implementation, so nothing refers to one beside the effect
-    with Out = screen { Out.print(1) }
-               ^^^^^^

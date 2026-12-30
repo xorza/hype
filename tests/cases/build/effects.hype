@@ -6,13 +6,13 @@ Package(
 // A closure that uses an effect its type does not name holds the implementation, and does not
 // outlive the function that wrote it; one whose type names the effect does.
 
-effect Clock { fn now(self: &mut Self) -> i64 }
+effect Clock { fn now(self: &Self) -> i64 }
 
 struct System {}
 
 @default
 impl Clock for System {
-    fn now(self: &mut Self) -> i64 { 5 }
+    fn now(self: &Self) -> i64 { 5 }
 }
 
 fn escapes{Clock}(heap: Heap) -> Box<fn() -> i64> {

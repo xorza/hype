@@ -1,12 +1,12 @@
 main.<Fake as Clock>.now
     _0: i64
-    _1: &mut Fake self
+    _1: &Fake self
 bb0:
     _0 = (*_1).t
     return
 main.<Quiet as Out>.put
     _0: ()
-    _1: &mut Quiet self
+    _1: &Quiet self
     _2: i64 x
 bb0:
     return
@@ -19,30 +19,22 @@ main.Clock.tick
     _0: i64
     _1: &impl Clock Clock
     _2: i64
-    _3: &mut impl Clock
 bb0:
     StorageLive(_2)
-    StorageLive(_3)
-    _3 = Cast(_1)
-    _2 = call main.Clock.now<impl Clock>(move _3) -> bb1
+    _2 = call main.Clock.now<impl Clock>(_1) -> bb1
 bb1:
     _0 = Add(_2, 1_i64)
-    StorageDead(_3)
     StorageDead(_2)
     return
 main.Clock.tick<main.Fake>
     _0: i64
     _1: &Fake Clock
     _2: i64
-    _3: &mut Fake
 bb0:
     StorageLive(_2)
-    StorageLive(_3)
-    _3 = Cast(_1)
-    _2 = call main.<main.Fake as main.Clock>.now(move _3) -> bb1
+    _2 = call main.<main.Fake as main.Clock>.now(_1) -> bb1
 bb1:
     _0 = Add(_2, 1_i64)
-    StorageDead(_3)
     StorageDead(_2)
     return
 main.both
@@ -50,42 +42,34 @@ main.both
     _1: i64 x
     _2: &impl Clock Clock
     _3: &dyn Out Out
-    _4: &mut dyn Out
-    _5: ()
-    _6: i64 t
+    _4: ()
+    _5: i64 t
 bb0:
     StorageLive(_4)
-    _4 = Cast(_3)
-    StorageLive(_5)
-    _5 = call main.Out.put<dyn main.Out>(move _4, _1) -> bb1
+    _4 = call main.Out.put<dyn main.Out>(_3, _1) -> bb1
 bb1:
-    StorageDead(_5)
     StorageDead(_4)
-    StorageLive(_6)
-    _6 = call main.Clock.tick<impl Clock>(_2) -> bb2
+    StorageLive(_5)
+    _5 = call main.Clock.tick<impl Clock>(_2) -> bb2
 bb2:
-    StorageDead(_6)
+    StorageDead(_5)
     return
 main.both<main.Fake>
     _0: ()
     _1: i64 x
     _2: &Fake Clock
     _3: &dyn Out Out
-    _4: &mut dyn Out
-    _5: ()
-    _6: i64 t
+    _4: ()
+    _5: i64 t
 bb0:
     StorageLive(_4)
-    _4 = Cast(_3)
-    StorageLive(_5)
-    _5 = call slot 1 of move _4(_1) -> bb1
+    _4 = call slot 1 of _3(_1) -> bb1
 bb1:
-    StorageDead(_5)
     StorageDead(_4)
-    StorageLive(_6)
-    _6 = call main.Clock.tick<main.Fake>(_2) -> bb2
+    StorageLive(_5)
+    _5 = call main.Clock.tick<main.Fake>(_2) -> bb2
 bb2:
-    StorageDead(_6)
+    StorageDead(_5)
     return
 main.call
     _0: ()
@@ -232,13 +216,9 @@ main.start.{closure#0}
     _1: &main.start.{closure#0} captures
     _2: i64 x
     _3: &dyn Out Out
-    _4: &mut dyn Out
 bb0:
-    StorageLive(_4)
-    _4 = Cast(_3)
-    _0 = call slot 1 of move _4(_2) -> bb1
+    _0 = call slot 1 of _3(_2) -> bb1
 bb1:
-    StorageDead(_4)
     return
 main.sum
     _0: i32

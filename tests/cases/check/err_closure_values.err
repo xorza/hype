@@ -76,15 +76,6 @@ src/main.hype:79:25: error: a closure does not implement `Shape`
 src/main.hype:80:5: error: this value is not used: `.drop()` discards it
     |x: i32| x
     ^^^^^^^^^^
-src/main.hype:88:10: error: a closure that uses `Log` does not implement `Send`: an operation of the effect changes what implements it
-    sent(&say)
-         ^^^^
-src/main.hype:89:5: error: a closure that uses `Log` does not implement `Send`: an operation of the effect changes what implements it
-    need(&say)
-    ^^^^^^^^^^
-src/main.hype:19:12: note: required by this bound
-fn need<T: Send>(x: &T) { }
-           ^^^^
 src/main.hype:94:5: error: the result refers to `f`, which ends with the call
     &f
     ^^
@@ -172,18 +163,9 @@ src/main.hype:165:33: error: `absent` is not declared
 src/main.hype:168:9: error: this value is not used: `.drop()` discards it
         x
         ^
-src/main.hype:171:10: error: a closure that uses `Log` does not implement `Send`: an operation of the effect changes what implements it
-    sent(&say)
-         ^^^^
 src/main.hype:171:10: error: expected `fn(i32) -> i32 + Send`, found `fn(i32)`
     sent(&say)
          ^^^^
-src/main.hype:172:5: error: a closure that uses `Log` does not implement `Send`: an operation of the effect changes what implements it
-    need(&say)
-    ^^^^^^^^^^
-src/main.hype:19:12: note: required by this bound
-fn need<T: Send>(x: &T) { }
-           ^^^^
 src/main.hype:177:18: error: `Missing` is not declared
     let a = |hp: Missing| hp
                  ^^^^^^^

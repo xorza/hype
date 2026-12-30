@@ -235,10 +235,6 @@ Type dynamic_type(Checker *c, const Node *n, TypeKind outer) {
     if (!trait || !valid) {
         return unknown_type();
     }
-    if (trait->exclusive) {
-        no_reference(c, n, trait);
-        return unknown_type();
-    }
     const Type type = object_type(c->arena, behind_object(c->arena, &bound));
     if (is_effect(trait)) {
         if (outer != SHARED_REF) {

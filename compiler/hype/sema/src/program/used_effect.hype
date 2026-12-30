@@ -67,12 +67,6 @@ pub fn effects_of_impl(program: &Program, def: DefId) -> &[UsedEffect] {
     }
 }
 
-/// Whether an effect is made for sharing between threads: each of its operations takes
-/// `self` by a shared reference.
-pub fn is_shared_effect(program: &Program, effect_def: DefId) -> bool {
-    program.members.shared_effects.contains(&effect_def)
-}
-
 /// Who calls the operation `def` of an effect, as it is marked. Its types are seen as far as the
 /// effect, which any module implements.
 pub fn operation_visibility(program: &Program, def: DefId) -> Visibility {
@@ -91,7 +85,7 @@ pub fn effect_pair(program: &mut Program, effect_def: DefId) -> TyId {
     effect_dyn(program, effect_def, NO_THREADS)
 }
 
-/// `&dyn effect` as a program writes it, of an effect made for sharing between threads: a value
+/// `&dyn effect` as a program writes it: a value
 /// as any other, `Send` and `Sync` as each implementation is `Sync`.
 pub fn effect_reference(program: &mut Program, effect_def: DefId) -> TyId {
     effect_dyn(program, effect_def, BOTH_THREADS)

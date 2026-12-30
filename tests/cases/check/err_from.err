@@ -94,12 +94,12 @@ src/main.hype:79:8: error: `plain` is not of the shape its trait declares, with 
 src/main.hype:72:8: note: declared here
     fn plain(self: &Self, a: &i64) -> &i64
        ^^^^^
-src/main.hype:83:53: error: an operation's result borrows nothing from the implementation, which the next operation may change
-    fn name(self: &mut Self, of: &i64) -> &Str from self
-                                                    ^^^^
-src/main.hype:84:59: error: an operation's result borrows nothing from the implementation, which the next operation may change
-    fn inner_name(self: &mut Self, of: &i64) -> &Str from inner(self)
-                                                          ^^^^^^^^^^^
+src/main.hype:83:49: error: an operation's result borrows nothing from the implementation, which whoever calls it does not know
+    fn name(self: &Self, of: &i64) -> &Str from self
+                                                ^^^^
+src/main.hype:84:55: error: an operation's result borrows nothing from the implementation, which whoever calls it does not know
+    fn inner_name(self: &Self, of: &i64) -> &Str from inner(self)
+                                                      ^^^^^^^^^^^
 src/main.hype:90:35: error: a parameter of a `fn` type has a name only for `from` to name it
 fn unknown_source(f: &fn(a: &i64, b: &Missing) -> &i64 from a) { }
                                   ^

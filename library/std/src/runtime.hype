@@ -151,7 +151,10 @@ fn runtime_start_thread(thread: *mut u64, argument: *mut u8) -> bool {
 /// What an executable calls before its first function.
 @lang(runtime_start)
 fn runtime_start() {
-    unsafe { program.start() }
+    unsafe {
+        program.start()
+        atomic_store(program.shared_word(program.FIRST), threads.thread_id())
+    }
 }
 
 /// What a thread runs.

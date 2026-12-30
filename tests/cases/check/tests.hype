@@ -5,12 +5,12 @@ Package(
 )
 //- src/main.hype
 // Every shape a test may have. Those of a dependency are checked as any function is.
-effect Clock { fn now(self: &mut Self) -> i64 }
+effect Clock { fn now(self: &Self) -> i64 }
 
 struct SystemClock {}
 
 @default
-impl Clock for SystemClock { fn now(self: &mut Self) -> i64 { 1 } }
+impl Clock for SystemClock { fn now(self: &Self) -> i64 { 1 } }
 
 test "returns nothing" { }
 

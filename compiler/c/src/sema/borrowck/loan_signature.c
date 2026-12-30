@@ -92,8 +92,7 @@ static size_t follow_guarantees(Loans *loans, Lifetime *start) {
     return search;
 }
 
-static const char *result_rule(Signature s, size_t position, const Parameter *hidden,
-                               const Binding *from_binding) {
+static const char *result_rule(Signature s, size_t position, const Parameter *hidden) {
     const Function *f = s.loans->function;
     const ResultOrigin source = result_origin(s, position);
     if (source == BY_ASSOCIATION || source == BY_PARAMETER) {
@@ -122,9 +121,7 @@ static const char *result_rule(Signature s, size_t position, const Parameter *hi
         return "`, and an operation's result depends on its one other parameter that holds a "
                "reference";
     }
-    const char *unless = from_binding && from_binding->effect && from_binding->effect->exclusive
-                             ? ""
-                             : ", unless `from` after its type names others";
+    const char *unless = ", unless `from` after its type names others";
     if (has_receiver(f)) {
         assert(f->params);
         const char *rule = reference(f->params[0].type)
@@ -259,7 +256,7 @@ static void violation(Signature s, Violation **prior, const Lifetime *longer,
                           "` is given for a type that an `impl` gives as one to constant data");
     } else if (!owner) {
         message = combine(loans->arena, "the result refers to `", name,
-                          result_rule(s, shorter->position, hidden, from));
+                          result_rule(s, shorter->position, hidden));
     } else {
         const char *start =
             combine(loans->arena, "a reference from `", name, "` is stored in what `");

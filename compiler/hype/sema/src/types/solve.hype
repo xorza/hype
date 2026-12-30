@@ -13,7 +13,6 @@ use program.layouts.NO_BOUNDS
 use program.tests.empty_program
 use program.trait_ref.{StatedBound, TraitRef}
 use program.ty.{Arg, ClosureTy, ThreadTrait, TyId}
-use program.used_effect.is_shared_effect
 use source.source_file.file_of
 use types.bounds.{bounds_for, bounds_hold, with_supertraits}
 use types.closure.fill_closure
@@ -303,11 +302,7 @@ fn solve_thread(
         .Closure(ClosureTy(def: closure, ..)) => {
             fill_closure(program, ty).drop()
             let effects = program.closures.effects(closure)
-            if effects.iter().find(|used| !is_shared_effect(program, used.effect_def)) is
-                    Some(used) {
-                fail search.unmet(program.heap, goal, .Uses(used.effect_def))
-            }
-            // What is passed for an effect made for sharing is so, whatever its type.
+            // What is passed for an effect is so, whatever its type.
             match program.types[captures(program, ty)] {
                 .Tuple(fields) => {
                     mut found = Vec<Part>.new(program.heap)

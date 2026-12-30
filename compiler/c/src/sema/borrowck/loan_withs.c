@@ -63,7 +63,7 @@ static void remember(Withs *w, const Trait *effect, Call call) {
 
 static void asking(Withs *w, const Instruction *i, const Trait *effect, size_t start, size_t end) {
     Loans *loans = w->loans;
-    if (effect->exclusive || permitted(loans->function, effect)) {
+    if (permitted(loans->function, effect)) {
         return;
     }
     Call call = {.at = i->at->node};
@@ -92,7 +92,7 @@ static void installed(Withs *w, const Installed *i) {
     }
     for (size_t j = 0; j < i->asks.count; ++j) {
         const Trait *effect = i->asks.items[j].trait;
-        if (effect->exclusive || permitted(loans->function, effect)) {
+        if (permitted(loans->function, effect)) {
             continue;
         }
         Call call = {.at = i->at};
@@ -325,7 +325,7 @@ static void through_parameters(Withs *w, const Outside *o) {
     for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
         for (const Instruction *i = b->first; i; i = i->next) {
             if (i->kind != ERASE_TYPE || i->args[0].slot == SIZE_MAX ||
-                !holds_value(f, i->args[0].type, HAS_PARAMETER)) {
+                !holds_written(f, i->args[0].type)) {
                 continue;
             }
             loans->at = i;

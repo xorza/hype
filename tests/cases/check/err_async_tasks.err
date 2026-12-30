@@ -34,12 +34,6 @@ src/main.hype:43:20: note: this closure captures `arena`
 hype.core/src/arena.hype:LL:COL: note: held by this field
     cursor: *mut Cursor,
     ^^^^^^
-src/main.hype:48:16: error: a closure that uses `Count` does not implement `Send`: an operation of the effect changes what implements it
-    Tasks.join(async || Count.next(), async || Count.next()).await().drop()
-               ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:48:39: error: a closure that uses `Count` does not implement `Send`: an operation of the effect changes what implements it
-    Tasks.join(async || Count.next(), async || Count.next()).await().drop()
-                                      ^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:60:5: error: `*u8` does not implement `Send`
     Tasks.each(heap, 1, async || no_item().await(), async |_| { }).await()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

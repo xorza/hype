@@ -156,7 +156,7 @@ pub trait Ord: Eq + Show {
 }
 trait Marker { }
 effect Net {
-    async fn get(self: &mut Self, path: &Str) -> Result<String, NetError>
+    async fn get(self: &Self, path: &Str) -> Result<String, NetError>
 }
 comptime _ = assert(LEN < 64)
 /// Of a build.

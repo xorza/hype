@@ -1,86 +1,58 @@
-src/main.hype:40:36: error: the result refers to `self`, and an operation's result depends on its one other parameter that holds a reference
-    fn view(self: &Self) -> &i64 { &self.last }
-                                   ^^^^^^^^^^
-src/main.hype:50:5: error: a reference from `Fs` is stored in what `rule` reaches, which no signature can show: the function returns a new value instead
+src/main.hype:31:36: error: the result refers to `self`, and an operation's result depends on its one other parameter that holds a reference
+    fn view(self: &Self) -> &i64 { &self.first }
+                                   ^^^^^^^^^^^
+src/main.hype:41:5: error: a reference from `Fs` is stored in what `rule` reaches, which no signature can show: the function returns a new value instead
     rule.check = || Fs.read()
     ^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:50:18: error: `|| Fs.read()` ends while a reference to it is still used
+src/main.hype:41:18: error: `|| Fs.read()` ends while a reference to it is still used
     rule.check = || Fs.read()
                  ^^^^^^^^^^^^
-src/main.hype:50:5: note: a value in no place ends with its statement
+src/main.hype:41:5: note: a value in no place ends with its statement
     rule.check = || Fs.read()
     ^^^^^^^^^^^^^^^^^^^^^^^^^
 note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`
-src/main.hype:54:15: error: `Disk(at: 0)` ends while a reference to it is still used
+src/main.hype:45:15: error: `Disk(at: 0)` ends while a reference to it is still used
     with Fs = Disk(at: 0) { rule.check = get }
               ^^^^^^^^^^^
-src/main.hype:54:46: note: it ends here
+src/main.hype:45:46: note: it ends here
     with Fs = Disk(at: 0) { rule.check = get }
                                              ^
-src/main.hype:54:42: error: `get` ends while a reference to it is still used
+src/main.hype:45:42: error: `get` ends while a reference to it is still used
     with Fs = Disk(at: 0) { rule.check = get }
                                          ^^^
-src/main.hype:54:29: note: a value in no place ends with its statement
+src/main.hype:45:29: note: a value in no place ends with its statement
     with Fs = Disk(at: 0) { rule.check = get }
                             ^^^^^^^^^^^^^^^^
 note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`
-src/main.hype:66:5: error: what is passed here uses `Out`, and an operation of `Out` changes its implementation as it runs
-    Out.each(|| {
-    ^^^^^^^^^^^^^
-src/main.hype:72:5: error: what is passed here uses `Fs`, and an operation of `Fs` changes its implementation as it runs
-    Fs.with_each(get)
-    ^^^^^^^^^^^^^^^^^
-src/main.hype:73:28: error: `|| Fs.read()` ends while a reference to it is still used
+src/main.hype:69:28: error: `|| Fs.read()` ends while a reference to it is still used
     let rule = Rule(check: || Fs.read())
                            ^^^^^^^^^^^^
-src/main.hype:73:5: note: a value in no place ends with its statement
+src/main.hype:69:5: note: a value in no place ends with its statement
     let rule = Rule(check: || Fs.read())
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`
-src/main.hype:78:28: error: `|| Fs.read()` ends while a reference to it is still used
-    let rule = Rule(check: || Fs.read())
-                           ^^^^^^^^^^^^
-src/main.hype:78:5: note: a value in no place ends with its statement
-    let rule = Rule(check: || Fs.read())
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`
-src/main.hype:79:5: error: what is passed here uses `Fs`, and an operation of `Fs` changes its implementation as it runs
-    Fs.with_each(rule.check)
-    ^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:86:13: error: what is passed here uses `Fs`, and an operation of `Fs` changes its implementation as it runs
-            Fs.with_each(|| Fs.read())
-            ^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:97:5: error: what `f` holds may be a closure that uses `Out`, and an operation of `Out` changes its implementation as it runs
-    Out.each(f)
-    ^^^^^^^^^^^
-src/main.hype:98:5: error: what `of` holds may be a closure that uses `Out`, and an operation of `Out` changes its implementation as it runs
-    Out.show(of)
-    ^^^^^^^^^^^^
-src/main.hype:102:9: error: what `f` holds may be a closure that uses `Out`, and an operation of `Out` changes its implementation as it runs
-        Out.each(f)
-        ^^^^^^^^^^^
-src/main.hype:108:5: error: a value of a type parameter may be a closure that uses `Out`, and an operation of `Out` changes its implementation as it runs
-    Out.show(&x)
-    ^^^^^^^^^^^^
-src/main.hype:109:5: error: what `y` holds may be a closure that uses `Out`, and an operation of `Out` changes its implementation as it runs
-    Out.show(y)
-    ^^^^^^^^^^^
-src/main.hype:129:15: error: this holds a closure that uses an effect, and an implementation of `Fs` may run while an operation changes that effect's
-    with Fs = Wrapped(f: get) { let n = Fs.read() }
-              ^^^^^^^^^^^^^^^
-src/main.hype:130:15: error: what `f` holds may be a closure that uses an effect, and an implementation of `Fs` may run while an operation changes that effect's
-    with Fs = Wrapped(f:) { let n = Fs.read() }
-              ^^^^^^^^^^^
-src/main.hype:131:15: error: a value of a type parameter may be a closure that uses an effect, and an implementation of `Fs` may run while an operation changes that effect's
-    with Fs = Held(x: x.move()) { let n = Fs.read() }
-              ^^^^^^^^^^^^^^^^^
-src/main.hype:139:26: error: `|| Fs.read()` ends while a reference to it is still used
+src/main.hype:77:32: error: `Fs` has no method `missing`
+            Fs.with_each(|| Fs.missing())
+                               ^^^^^^^
+src/main.hype:109:6: error: `fn() -> i64` does not implement `Sync`, as it does not end with `+ Sync`
+impl Fs for Unmarked {
+     ^^
+src/main.hype:14:8: note: threads share what implements this effect
+effect Fs {
+       ^^
+src/main.hype:107:19: note: held by this field
+struct Unmarked { f: &fn() -> i64 }
+                  ^
+src/main.hype:131:26: error: `|| Fs.read()` ends while a reference to it is still used
     hold(|| rule.check = || Fs.read())
                          ^^^^^^^^^^^^
-src/main.hype:139:13: note: a value in no place ends with its statement
+src/main.hype:131:13: note: a value in no place ends with its statement
     hold(|| rule.check = || Fs.read())
             ^^^^^^^^^^^^^^^^^^^^^^^^^
 note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`
-src/main.hype:142:20: error: an operation of an effect takes `self`
+src/main.hype:134:20: error: an operation of an effect takes `self`
 effect Unread { fn named(first: &mut Self, value: &dyn Named) }
                    ^^^^^
+src/main.hype:140:8: error: an operation of an effect takes `self: &Self`, as several threads may call one implementation at once
+    fn change(self: &mut Self, f: &fn())
+       ^^^^^^

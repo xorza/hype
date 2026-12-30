@@ -1,8 +1,8 @@
 #pragma once
 #include "sema/check/effects.h"
 
-typedef enum { MAY_CALL, HAS_PARAMETER } EffectQuery;
-bool holds_value(const Function *body, Type type, EffectQuery query);
+// Whether a value of the type holds one of a type parameter that `body` writes.
+bool holds_written(const Function *body, Type type);
 bool declares_effect(const Function *f, const Trait *effect);
 
 typedef struct EffectHold EffectHold;

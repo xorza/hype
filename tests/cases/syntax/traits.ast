@@ -98,7 +98,7 @@ File
         Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=now
           params:
             Param mutability=Shared name=self
-              ty: Unary op=RefMut
+              ty: Unary op=Ref
                 operand: Name Self
           ret: Name Instant
     Impl safety=Safe

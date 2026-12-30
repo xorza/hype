@@ -87,16 +87,10 @@ static bool set_source(Checker *c, const Function *f, const Node *source) {
                                 b->name, "` is an effect"));
             return false;
         }
-        if (b->effect && b->effect->exclusive) {
-            check_error(c, source,
-                        combine(c->arena, "nothing refers to the implementation of `", b->name,
-                                "`, which its next operation may change"));
-            return false;
-        }
         if (self && operation(f)) {
             check_error(c, source,
-                        "an operation's result borrows nothing from the implementation, which the "
-                        "next operation may change");
+                        "an operation's result borrows nothing from the implementation, which "
+                        "whoever calls it does not know");
             return false;
         }
         if (inner && b->type.kind != UNKNOWN && !reference(b->type)) {

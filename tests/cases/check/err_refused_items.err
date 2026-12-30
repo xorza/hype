@@ -49,7 +49,7 @@ fn takes(value: &dyn Self) { }
 src/main.hype:39:8: error: an operation of an effect takes `self`
     fn no_self<T>() -> i32 { 1 }
        ^^^^^^^
-src/main.hype:40:8: error: an operation of an effect takes `self` by reference, as the implementation is there for the next one
+src/main.hype:40:8: error: an operation of an effect takes `self: &Self`, as several threads may call one implementation at once
     fn by_value<T>(self: Self) -> i32 { 1 }
        ^^^^^^^^
 src/main.hype:41:8: error: an operation of an effect takes no generic parameters, as a table holds one function for it

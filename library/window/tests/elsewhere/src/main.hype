@@ -1,0 +1,14 @@
+// The task of a `join` asks, on whichever thread it runs, before any desktop is looked for.
+use std.out.Out
+use std.tasks.Tasks
+use window.desktop.Desktop
+use window.desktop_error.DesktopError
+
+async fn main{Desktop, Out, Tasks}(heap: Heap) {
+    let asks = || {
+        let ran: Result<(), DesktopError> = Desktop.run(heap, |_session| Ok(()))
+        ran.drop()
+    }
+    Tasks.join(async || asks(), async || ()).await().drop()
+    Out.print("It had windows")
+}

@@ -29,7 +29,7 @@ pub enum Step {
     Field(owner: DefId, field: usize),
     /// What the closure `closure` captures as `name`.
     Captured(closure: DefId, name: Symbol),
-    /// An effect made for sharing, whose implementation is `Sync`.
+    /// An effect, whose implementation is `Sync`.
     Shared(def: DefId),
 }
 
@@ -60,8 +60,6 @@ pub enum UnmetWhy {
     TooDeep,
     /// The search came to types that are [too large](TyFacts.is_too_large).
     TooLarge,
-    /// The type is a closure that uses the effect, which is not made for sharing.
-    Uses(def: DefId),
     /// A bound writes a reference, which stands for any, and the type's impl holds it to one that the
     /// type has.
     Narrow,

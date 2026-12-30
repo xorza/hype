@@ -61,7 +61,6 @@ add_library(compiler OBJECT
     src/sema/borrowck/kept_pointers.c
     src/sema/borrowck/liveness.c
     src/sema/borrowck/loan_call.c
-    src/sema/borrowck/loan_effects.c
     src/sema/borrowck/loan_signature.c
     src/sema/borrowck/loan_withs.c
     src/sema/borrowck/loans.c

@@ -7,7 +7,7 @@ Package(name: "corpus.err_closure_values")
 // that outlives what it captured; one that a `fn` takes or gives; and one in a `comptime` value.
 use core.marker.Send
 
-effect Log { fn log(self: &mut Self, x: i32) }
+effect Log { fn log(self: &Self, x: i32) }
 
 struct Player { hp: i32 }
 

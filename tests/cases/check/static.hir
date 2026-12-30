@@ -80,8 +80,7 @@ main.in_use(shape: &mut Circle, Words: &impl Words) -> ()
               Binding shape: &mut Circle
     Let next: &Str
       Call Words.next<impl Words>: &Str
-        Implementation: &mut impl Words
-          Binding Words: &impl Words
+        Binding Words: &impl Words
         Ref: &i64
           Field size: i64
             Deref: Circle

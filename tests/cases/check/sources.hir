@@ -11,8 +11,7 @@ main.beside_effect(a: &Str, Names: &impl Names) -> &Str
     value: If: &Str
       cond: Gt: bool
         Call Names.count<impl Names>: i64
-          Implementation: &mut impl Names
-            Binding Names: &impl Names
+          Binding Names: &impl Names
         Literal 0: i64
       then: Block: &Str
         value: Literal "many": &Str
@@ -33,16 +32,14 @@ main.in_use(view: View, Names: &impl Names) -> ()
   Block: ()
     Let name: &Str
       Call Names.of<impl Names>: &Str
-        Implementation: &mut impl Names
-          Binding Names: &impl Names
+        Binding Names: &impl Names
         Struct: View
           text: Field text: &Str
             Binding view: View
         Literal 1: i64
     Let count: i64
       Call Names.count<impl Names>: i64
-        Implementation: &mut impl Names
-          Binding Names: &impl Names
+        Binding Names: &impl Names
     value: Drop: ()
       Call one: &Str
         Binding count: i64

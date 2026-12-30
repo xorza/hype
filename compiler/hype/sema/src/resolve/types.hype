@@ -17,7 +17,7 @@ use program.ty.{
     TyKind,
 }
 use program.types.{NO_ARGS, NO_POSITIONS, READ_DEPTH_MAX}
-use program.used_effect.{effect_pair, effect_reference, is_effect, is_shared_effect}
+use program.used_effect.{effect_pair, effect_reference, is_effect}
 use resolve.{Behind, MarkedArg, Resolver, effect_uses, types}
 use resolve.borrowed_from.{FromParams, Returned, fn_from}
 use resolve.effect_uses.used_effects
@@ -293,7 +293,7 @@ fn dyn_ty(
     stands(resolver, ty, behind, node)
 }
 
-/// `dyn Fs` written at `node`, of an effect made for sharing, behind a `&` and with no marks.
+/// `dyn Fs` written at `node`, behind a `&` and with no marks.
 fn effect_dyn(
     resolver: &mut Resolver,
     effect_def: DefId,
@@ -301,9 +301,7 @@ fn effect_dyn(
     behind: Behind,
     node: NodeId,
 ) -> TyId {
-    let why = if !is_shared_effect(resolver.program, effect_def) {
-        EffectDynWhy.Changed
-    } else if behind != .Shared {
+    let why = if behind != .Shared {
         EffectDynWhy.Behind
     } else if !marks.is_empty() {
         EffectDynWhy.Marked

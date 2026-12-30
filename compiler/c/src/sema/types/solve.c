@@ -214,16 +214,10 @@ static Selection structural(Arena *arena, const Bound *goal, size_t depth) {
         // The search has a limit of its own, so it goes through the fields as they are declared.
         const bool declared = r->item && !r->derived && !r->closure;
         const Record *fields = declared ? r->item->value.record : record_of(type);
-        for (size_t i = 0; i < fields->count; i++) {
-            const Binding *capture = fields->members[i].capture;
-            if (capture && capture->effect && capture->effect->exclusive) {
-                return (Selection){.exclusive = capture->effect};
-            }
-        }
         bool provisional = false;
         for (size_t i = 0; i < fields->count; i++) {
             const Member *field = &fields->members[i];
-            // What is passed for an effect made for sharing is so, whatever its type.
+            // What is passed for an effect is so, whatever its type.
             if (field->capture && field->capture->effect) {
                 continue;
             }
@@ -250,8 +244,7 @@ static Selection structural(Arena *arena, const Bound *goal, size_t depth) {
     }
     case DYN_TYPE:
     case FUNCTION_TYPE:
-        if (type.kind == DYN_TYPE && is_effect(object_bound(type)->trait) &&
-            !object_bound(type)->trait->exclusive) {
+        if (type.kind == DYN_TYPE && is_effect(object_bound(type)->trait)) {
             break;
         }
         if (type.threads == BOTH_MARKS ||
@@ -560,11 +553,6 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
                        .note_count = result.steps};
     if (result.reason == STATES_OTHER) {
         problem = stating_other(c, problem, result.other);
-    } else if (result.exclusive) {
-        const char *start = combine(c->arena, "a closure that uses `", result.exclusive->item->name,
-                                    "` does not implement `");
-        problem.text = combine(c->arena, start, bound_name(c->arena, failed),
-                               "`: an operation of the effect changes what implements it");
     } else if (result.reason == CLOSE_ARGUMENT) {
         problem.text = combine(
             c->arena, problem.text,

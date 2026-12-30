@@ -20,7 +20,7 @@ impl Index<usize> for Grid {
     fn index(self: &Self, i: usize) -> &Self.Output { &self.tiles[i] }
 }
 
-effect Clock { fn now(self: &mut Self) -> Instant }
+effect Clock { fn now(self: &Self) -> Instant }
 
 impl Player {
     pub fn new(heap: Heap, name: &Str) -> Player { build(heap, name) }

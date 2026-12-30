@@ -26,6 +26,7 @@ Workspace(
         core_elementary: "library/core/tests/elementary",
         platform_layouts: "library/platform/tests/layouts",
         std_terminal: "library/std/tests/terminal",
+        window_elsewhere: "library/window/tests/elsewhere",
         window_events: "library/window/tests/events",
         gpu_frames: "library/gpu/tests/frames",
         gpu_numbers: "library/gpu/tests/numbers",

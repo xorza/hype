@@ -31,7 +31,7 @@ pub unsafe fn start() {
 }
 
 /// The words a program starts with: how many arguments it has, where their pointers are,
-/// where the environment's are, a null after them, and seven that are the library's.
+/// where the environment's are, a null after them, and eight that are the library's.
 pub unsafe fn start_words() -> *mut usize {
     let words: *mut usize = unsafe { start_data() }.cast()
     comptime if target.os == .Windows {
@@ -63,6 +63,9 @@ pub comptime LIST = 7_usize
 
 /// Where what the program changed outside itself is, 0 until it changes something.
 pub comptime CHANGE = 9_usize
+
+/// The `thread_id` of the thread that the program starts on.
+pub comptime FIRST = 10_usize
 
 /// One of the words that are the library's, which threads change.
 pub unsafe fn shared_word(which: usize) -> *mut u64 {

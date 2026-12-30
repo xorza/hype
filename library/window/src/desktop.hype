@@ -2,19 +2,20 @@
 
 use desktop_error.DesktopError
 use session.Session
+use std.tasks.is_in_main
 use system
 use windows.Windows
 
-/// The desktop that the person works on. Its operation is `&mut Self`, so no thread and no task but the program's first uses it,
-/// as the systems ask.
+/// The desktop that the person works on. The systems have the program's first thread alone reach it.
 export effect Desktop {
-    /// The windows of a program that has none yet. They end with the `Box`, once each was closed.
-    fn connect(self: &mut Self, heap: Heap) -> Result<Box<dyn Windows>, DesktopError>
+    /// The windows of a program that has none yet. They end with the `Box`, once each was closed. It panics in all but the task
+    /// of `main`, on the thread that the program starts on.
+    fn connect(self: &Self, heap: Heap) -> Result<Box<dyn Windows>, DesktopError>
 }
 
 impl Desktop {
     /// Calls `program` with a session, and gives what it gives. All that is done with windows is done through the session, and
-    /// they are closed before `program` returns.
+    /// they are closed before `program` returns. It panics where [`connect`](Desktop.connect) does.
     export fn run<R, E: From<DesktopError>>{Desktop}(
         heap: Heap,
         program: &mut fn(&mut Session) -> Result<R, E>,
@@ -29,7 +30,10 @@ struct SystemDesktop { }
 
 @default
 impl Desktop for SystemDesktop {
-    fn connect(self: &mut Self, heap: Heap) -> Result<Box<dyn Windows>, DesktopError> {
+    fn connect(self: &Self, heap: Heap) -> Result<Box<dyn Windows>, DesktopError> {
+        if !unsafe { is_in_main() } {
+            panic("only the task of `main` has windows, on the thread that the program starts on")
+        }
         system.connect(heap)
     }
 }

@@ -67,7 +67,7 @@ impl Mode {
 }
 
 effect Log {
-    fn add(self: &mut Self, n: u8)
+    fn add(self: &Self, n: u8)
 }
 
 impl Log {

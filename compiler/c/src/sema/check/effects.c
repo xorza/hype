@@ -58,12 +58,6 @@ void check_default(Checker *c, Implementation *impl) {
 static Type erased(Arena *arena, Trait *trait) {
     return object_type(arena, goal_for(arena, trait, unknown_type()));
 }
-void no_reference(Checker *c, const Node *at, const Trait *trait) {
-    check_error(
-        c, at,
-        combine(c->arena, "an operation of `", trait->item->name,
-                "` changes its implementation, so nothing refers to one beside the effect"));
-}
 static void check_operation(Checker *c, const Function *f) {
     const Node *n = f->node;
     const Token *name = token_of(n, R_NAME);
@@ -73,9 +67,9 @@ static void check_operation(Checker *c, const Function *f) {
     }
     if (!has_receiver(f)) {
         why = "an operation of an effect takes `self`";
-    } else if (f->params[0].type.kind != UNKNOWN && !reference(f->params[0].type)) {
-        why = "an operation of an effect takes `self` by reference, as the implementation is there "
-              "for the next one";
+    } else if (f->params[0].type.kind != UNKNOWN && f->params[0].type.kind != SHARED_REF) {
+        why = "an operation of an effect takes `self: &Self`, as several threads may call one "
+              "implementation at once";
     } else if (child(n, R_GENERICS)) {
         why = "an operation of an effect takes no generic parameters, as a table holds one "
               "function for it";
@@ -547,10 +541,6 @@ static Expr *as_table(Checker *c, const Node *n, Trait *trait, Expr *ref) {
     return make_expr(c, n, ERASE, table, ref);
 }
 Expr *effect_value(Checker *c, const Node *at, Trait *trait) {
-    if (trait->exclusive) {
-        no_reference(c, at, trait);
-        return make_expr(c, at, LITERAL, unknown_type(), NULL);
-    }
     Expr *ref = implementation(c, at, trait, "a reference to its implementation");
     if (!ref) {
         return make_expr(c, at, LITERAL, unknown_type(), NULL);
@@ -652,10 +642,6 @@ Expr *with_effect(Checker *c, const Node *n, Type want, Expect expect) {
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     const bool referred = refers_to_one(c, effect, value->type);
-    if (referred && effect->exclusive) {
-        no_reference(c, source, effect);
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
-    }
     const Type owner = referred ? *element_of(value->type) : value->type;
     Effects asks = {0};
     if (!hold_asked(c, source, effect, owner, &asks)) {

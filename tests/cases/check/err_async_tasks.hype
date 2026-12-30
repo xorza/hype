@@ -10,7 +10,7 @@ use std.channel.Channel
 use std.clock.Duration
 use std.tasks.{Tasks, TimedOut}
 
-effect Count { fn next(self: &mut Self) -> u32 }
+effect Count { fn next(self: &Self) -> u32 }
 
 trait Named { fn name(self: &Self) -> &Str }
 
@@ -48,7 +48,7 @@ async fn blocked{Tasks}(arena: &Arena) {
     Tasks.blocking(|| Box.new(arena, 1_u8).drop()).await()
 }
 
-// Its operation changes it.
+// What implements an effect is `Sync`.
 async fn counted{Count, Tasks}() {
     Tasks.join(async || Count.next(), async || Count.next()).await().drop()
 }

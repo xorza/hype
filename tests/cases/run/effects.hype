@@ -6,22 +6,27 @@ Package(
 //- src/main.hype
 // Effects: a function's `impl` and `dyn` ones, `with`, what a closure holds, and what `main`
 // starts with.
+use core.marker.Sync
+use core.sync.Atomic
 use std.out
 
 effect Out {
-    fn put(self: &mut Self, x: i64)
+    fn put(self: &Self, x: i64)
     fn sum(self: &Self) -> i64
 }
 
 effect Clock {
-    fn now(self: &mut Self) -> i64
+    fn now(self: &Self) -> i64
 }
 
 // What is put is printed at the end.
 struct Kept { values: *mut Vec<i64> }
 
+// One thread alone puts.
+unsafe impl Sync for Kept { }
+
 impl Out for Kept {
-    fn put(self: &mut Self, x: i64) {
+    fn put(self: &Self, x: i64) {
         unsafe { (*self.values).push(x) }
     }
     fn sum(self: &Self) -> i64 {
@@ -42,31 +47,30 @@ impl First for Own {
     }
 }
 
-struct Buffer { total: i64 }
+struct Buffer { total: Atomic<i64> }
 
 impl Out for Buffer {
-    fn put(self: &mut Self, x: i64) {
-        self.total += x
+    fn put(self: &Self, x: i64) {
+        self.total.add(x).drop()
     }
     fn sum(self: &Self) -> i64 {
-        self.total
+        self.total.load()
     }
 }
 
-struct Fake { t: i64 }
+struct Fake { t: Atomic<i64> }
 
 impl Clock for Fake {
-    fn now(self: &mut Self) -> i64 {
-        self.t += 1
-        self.t
+    fn now(self: &Self) -> i64 {
+        self.t.add(1) + 1
     }
 }
 
 // Generic over what holds the time, with a value beside it.
 struct Shifted<T> { by: i64, tag: T }
 
-impl<T> Clock for Shifted<T> {
-    fn now(self: &mut Self) -> i64 {
+impl<T: Sync> Clock for Shifted<T> {
+    fn now(self: &Self) -> i64 {
         self.by
     }
 }
@@ -99,7 +103,7 @@ fn around{Out}(f: &fn()) {
 
 // The effect `f` uses is this function's to give.
 fn given(f: &fn{dyn Out}(i64)) -> i64 {
-    with Out = Buffer(total: 0) {
+    with Out = Buffer(total: Atomic.new(0)) {
         f{Out}(30)
         f{Out}(12)
         Out.sum()
@@ -108,7 +112,7 @@ fn given(f: &fn{dyn Out}(i64)) -> i64 {
 
 // Whatever `f` uses is of where it was written.
 fn inside(f: &fn()) {
-    with Out = Buffer(total: 0) {
+    with Out = Buffer(total: Atomic.new(0)) {
         f()
         Out.put(1000)
     }
@@ -178,7 +182,7 @@ impl Ticks {
 }
 
 impl Clock for Ticks {
-    fn now(self: &mut Self) -> i64 {
+    fn now(self: &Self) -> i64 {
         self.at
     }
 }
@@ -211,7 +215,7 @@ fn main{First, out.Out}(heap: Heap) {
     with Clock = Ticks(at: 3, step: 5) {
         out.Out.print(read(&ticks, &ticks))
     }
-    with Clock = Fake(t: 0) {
+    with Clock = Fake(t: Atomic.new(0)) {
         out.Out.print(read(&ticks, &ticks))
     }
     mut values: Vec<i64> = Vec.new(heap)
@@ -224,7 +228,7 @@ fn main{First, out.Out}(heap: Heap) {
 }
 
 fn all{Out}() {
-    with Clock = Fake(t: 10) {
+    with Clock = Fake(t: Atomic.new(10)) {
         stamp(1)
         stamp(1)
         with Clock = Shifted(by: 500, tag: true) {
@@ -233,7 +237,7 @@ fn all{Out}() {
         stamp(1)
     }
     down(3)
-    let total = with Out = Buffer(total: 0) {
+    let total = with Out = Buffer(total: Atomic.new(0)) {
         down(3)
         Out.sum()
     }

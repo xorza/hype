@@ -5,7 +5,7 @@ Package(
 )
 //- src/main.hype
 // What is no test: one in another item, one with a marker, and one no run could start.
-effect Clock { fn now(self: &mut Self) -> i64 }
+effect Clock { fn now(self: &Self) -> i64 }
 
 struct Hidden {}
 

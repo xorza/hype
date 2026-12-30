@@ -135,7 +135,7 @@ export enum Intrinsic {
 
 /// The words `start_data` gives, which its declaration states too: a library that counts on another number of
 /// them is an error, and writes past none.
-export comptime START_WORDS: u64 = 10
+export comptime START_WORDS: u64 = 11
 
 impl Intrinsic {
     /// How many there are.

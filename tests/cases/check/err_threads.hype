@@ -113,7 +113,7 @@ fn endless() {
     send<Deep<i32>>()
 }
 
-effect Clock { fn now(self: &mut Self) -> i64 }
+effect Clock { fn now(self: &Self) -> i64 }
 
 effect Log { fn put(self: &Self, x: i64) }
 
@@ -169,7 +169,7 @@ impl Log for Alone {
 }
 
 impl Clock for Alone {
-    fn now(self: &mut Self) -> i64 { 1 }
+    fn now(self: &Self) -> i64 { 1 }
 }
 
 fn taken(named: &dyn Named, sent: &dyn Named + Send, f: &fn() + Send, both: Box<dyn Named + Send + Sync>) {
@@ -235,7 +235,7 @@ fn unread() {
     send<Box<fn() + Named>>()
 }
 
-// The effect is told of, wherever the pointer stands.
+// An effect that a closure uses hides nothing of what else it holds, wherever that stands.
 fn used_and_captured{Clock}(pointer: *mut u8) {
     own(move || {
         let at = pointer

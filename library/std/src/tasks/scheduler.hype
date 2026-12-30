@@ -146,6 +146,19 @@ impl Scheduler {
         }
     }
 
+    /// Whether the task of `main` asks, or a `main` that never waits, on the thread that the program started on.
+    pub unsafe fn is_in_main() -> bool {
+        unsafe {
+            if atomic_load(program.shared_word(program.FIRST)) != threads.thread_id() {
+                return false
+            }
+            let word = atomic_load(program.shared_word(program.SCHEDULER))
+            let found = from_address<Scheduler>(usize.from(word)) else { return true }
+            // The first worker is this thread's own.
+            !(*(*found).workers).ran_another
+        }
+    }
+
     /// Whether anybody listens for a request to stop, asked where the system calls the program: it takes no lock.
     pub unsafe fn is_heard() -> bool {
         unsafe { (*Scheduler.of_program()).requests.is_heard() }

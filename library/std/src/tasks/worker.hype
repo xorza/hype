@@ -46,6 +46,8 @@ pub struct Worker {
     /// Whether a processor is counted as its own.
     has_place: bool,
     turns: u32,
+    /// Whether the last task that had its turn here is another than that of `main`.
+    pub ran_another: bool,
 }
 
 unsafe impl PlacedWork for Worker {
@@ -83,6 +85,7 @@ impl Worker {
             first_ns: Atomic.new(NEVER),
             has_place: true,
             turns: 0,
+            ran_another: false,
         )
     }
 
@@ -143,6 +146,7 @@ impl Worker {
     pub unsafe fn turn(worker: *mut Worker, task: *mut Task, budget: u32) -> bool {
         unsafe {
             (*task).worker = worker
+            (*worker).ran_another = !(*task).is_of_main
             (*task).budget = budget
             (*task).state.store(.Running)
             if resume((*task).job.get(), task.cast()) {

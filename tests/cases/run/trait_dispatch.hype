@@ -6,6 +6,7 @@ Package(
 use core.cmp.Ordering
 use core.iter.IntoIterator
 use core.ops.{Add, AddAssign, Neg}
+use core.sync.Atomic
 
 trait Amount<N: usize> {
     fn amount(self: &Self) -> usize
@@ -136,7 +137,7 @@ fn compare<T: Ord>(left: &T, right: &T) -> i32 {
 comptime NEGATIVE = opposite(7_i32)
 
 effect Next {
-    fn next(self: &mut Self) -> u8
+    fn next(self: &Self) -> u8
 }
 
 effect Base {
@@ -152,10 +153,11 @@ impl Base for Initial {
     }
 }
 
-impl Next for Counter {
-    fn next(self: &mut Self) -> u8 {
-        self.left -= 1
-        self.left
+struct Left { left: Atomic<u32> }
+
+impl Next for Left {
+    fn next(self: &Self) -> u8 {
+        u8.wrapping_from(self.left.sub(1) - 1)
     }
 }
 
@@ -304,7 +306,7 @@ fn main{Base}() -> u8 {
     if Base.get() != 7 {
         return 8
     }
-    let remaining = with Next = Counter(left: 5) {
+    let remaining = with Next = Left(left: Atomic.new(5)) {
         let first = Next.after(3_u16)
         if first.value != 3 || first.count != 11 {
             return 9
@@ -321,7 +323,7 @@ fn main{Base}() -> u8 {
     if FIXED_SCORE != 20 || fixed_score() != 20 || score_with_bonus(&n) != 33 {
         return 12
     }
-    with Next = Counter(left: 8) {
+    with Next = Left(left: Atomic.new(8)) {
         if read_effects() != 14 {
             return 13
         }

@@ -13,10 +13,8 @@ An item leaves this file when it lands. A missing number is of one that was refu
    - An operation of an effect has no type parameters, so it keeps `Heap`, or fills a buffer of its caller's where it can.
    - The other proposals here were written before and name `Heap`. Each takes the rule when its turn comes.
 
-## Less in the language
+## Less in the library
 
-15. **Every operation of an effect takes `self: &Self`.** One of 19 effects has another, `Desktop`. Some 430 lines of checks go from both compilers, and 32 of 84 of their cases are written again.
-   - **`Desktop.connect` panics in all but the task of `main` on the first thread**, on every system alike, as that is a mistake of the program and no failure of the system. The thread alone does not do: another task may be on it by chance and go on on another. `tasks/task.hype` knows which one stays.
 21. **What `hype.crypto` does with a private key runs in `even_timing` by itself.** The two writes of the bit are measured beside an Ed25519 signature on ARM before it lands. The package's README says that a cipher, a MAC and a hash go without.
 
 ## What a program meets first
@@ -47,20 +45,12 @@ An item leaves this file when it lands. A missing number is of one that was refu
 
 This is the one order of three documents. C9 is batch 9 of the review of the [C compiler](../reviews/bootstrap-c.md#2-plan), L4 that of the [library](../reviews/library.md#2-plan), and a bare number an item of this file.
 
-```
-                                    8 the language ─┬─> 9a the library: 2, L13, 24, 26, L14, L15, 21, 32
-                                                  └─> 9b the insides of the C compiler: C9 … C17
-```
-
 Each batch changes both compilers, the shared cases, `hype fmt` and the grammars of `editors/` where it touches them, and leaves the gate green.
 
-**A rule that refuses what was right before lands in one batch by three steps**, as the bootstrap has to build the compiler at each: the compilers take the new form, the code is written again, and the old form becomes an error.
+Two parts are left, 9a and 9b, which share no source file:
 
-8. **Effects**: 15.
-9. Two parts that share no source file:
-   - **The library**: 2; L13; 24 and 26 with L14 and L15, whose new functions take an `A: Alloc` from the start; then 21 and the rest of 32.
-   - **The insides of the C compiler**: C9 to C17, which keep what it does. They come this late as batches 3 to 8 delete some of what they move and split.
-     - Cost: batches 3 to 8 are written into the C compiler as it is laid out today.
+- **The library**: 2; L13; 24 and 26 with L14 and L15, whose new functions take an `A: Alloc` from the start; then 21 and the rest of 32.
+- **The insides of the C compiler**: C9 to C17, which keep what it does.
 
 ## Looked at, and to stay
 

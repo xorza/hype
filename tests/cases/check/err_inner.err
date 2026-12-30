@@ -34,12 +34,12 @@ trait Read { fn read(self: &Self, n: &i64) -> &i64 from inner(n) }
 src/main.hype:24:55: error: `inner` names what a parameter refers to, and `Shared` is an effect
 fn of_effect{dyn Shared}(n: &i64) -> &dyn Shared from inner(Shared) { Shared }
                                                       ^^^^^^^^^^^^^
-src/main.hype:27:55: error: an operation's result borrows nothing from the implementation, which the next operation may change
-    fn next(self: &mut Self, p: &Parser) -> &Str from inner(self)
-                                                      ^^^^^^^^^^^
-src/main.hype:28:54: error: `i64` holds no reference for the result to borrow from
-    fn number(self: &mut Self, n: &i64) -> &i64 from inner(n)
-                                                     ^^^^^^^^
+src/main.hype:27:51: error: an operation's result borrows nothing from the implementation, which whoever calls it does not know
+    fn next(self: &Self, p: &Parser) -> &Str from inner(self)
+                                                  ^^^^^^^^^^^
+src/main.hype:28:50: error: `i64` holds no reference for the result to borrow from
+    fn number(self: &Self, n: &i64) -> &i64 from inner(n)
+                                                 ^^^^^^^^
 src/main.hype:35:46: error: `i64` holds no reference for the result to borrow from
 fn takes_number(f: &fn(p: &i64) -> &i64 from inner(p)) { }
                                              ^^^^^^^^

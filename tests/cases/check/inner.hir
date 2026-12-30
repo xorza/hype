@@ -53,15 +53,13 @@ main.next_two(p: &mut Parser, Words: &impl Words) -> ()
   Block: ()
     Let a: &Str
       Call Words.next<impl Words>: &Str
-        Implementation: &mut impl Words
-          Binding Words: &impl Words
+        Binding Words: &impl Words
         Ref mut: &mut Parser
           Deref: Parser
             Binding p: &mut Parser
     Let b: &Str
       Call Words.next<impl Words>: &Str
-        Implementation: &mut impl Words
-          Binding Words: &impl Words
+        Binding Words: &impl Words
         Ref mut: &mut Parser
           Deref: Parser
             Binding p: &mut Parser

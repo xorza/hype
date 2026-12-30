@@ -28,7 +28,7 @@ fn called(a: &i64) -> &i64 {
     either(a, &own)
 }
 
-effect Names { fn of(self: &mut Self, a: &Str, b: &Str) -> &Str }
+effect Names { fn of(self: &Self, a: &Str, b: &Str) -> &Str }
 
 fn typed(f: &fn(&Str, i64, View) -> &Str) { }
 

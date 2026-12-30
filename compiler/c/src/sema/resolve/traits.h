@@ -53,7 +53,6 @@ struct Trait {
     // `order` is of an effect among those of the program, and `read_by` the last question of what a
     // type holds that read the trait.
     size_t order, read_by;
-    bool exclusive;
     // Whether it builds on more traits than one may, and is the one that is told of.
     bool builds_on_too_many, cut;
     Solution **solutions;
@@ -67,7 +66,6 @@ typedef struct {
     const Implementation *impl;
     const Bound *cause;
     const StatedOther *other;
-    const Trait *exclusive;
     bool provisional;
     const Note *trace;
     size_t steps;

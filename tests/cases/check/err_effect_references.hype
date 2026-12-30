@@ -1,8 +1,8 @@
 //- package.hon
 Package(name: "corpus.err_effect_references")
 //- src/main.hype
-// A reference to an implementation lives no longer than it, is of an effect made for sharing, and
-// a call through it needs the effect.
+// A reference to an implementation lives no longer than it, and a call through it needs the
+// effect.
 use files.{Disk, File, Fs}
 
 // `Disk` ends with its `with`.
@@ -65,17 +65,17 @@ fn taken(fs: &dyn Fs) -> i64 {
     with Fs = Over(fs:) { Fs.size() }
 }
 
-// One whose operation changes it is reached through its effect alone.
+// Whether an operation gives a number or nothing.
 effect Out {
-    fn put(self: &mut Self, x: i64)
+    fn put(self: &Self, x: i64)
     fn sum(self: &Self) -> i64
 }
 
-fn changed{Out}() { let out = Out }
+fn named{Out}() { let out = Out }
 
-fn to_changed(out: &dyn Out) { }
+fn unnamed(out: &dyn Out) { }
 
-fn from_changed{Out}(a: &i64) -> &i64 from Out { a }
+fn from_other{Out}(a: &i64) -> &i64 from Out { a }
 
 // How it is written.
 struct Owned { fs: dyn Fs }
@@ -136,7 +136,7 @@ impl File {
     pub fn close{Fs}(self: Self) -> i64 { self.fs.close(self.number) }
 }
 
-// One whose operation takes `self` by value ends it, so nothing refers to one.
+// One whose operation takes `self` by value is told of where that is declared.
 effect Ends {
     fn end(self: Self)
     fn look(self: &Self)

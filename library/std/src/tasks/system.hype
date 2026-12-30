@@ -6,7 +6,7 @@ use core.marker.Send
 use core.sync.Atomic
 use erased.Erased
 use platform.threads
-use tasks.{Job, Stopped, Tasks, Until}
+use tasks.{Job, Stopped, Tasks, Until, is_in_main}
 use tasks.bell.wait_outside
 use tasks.blocking.Request
 use tasks.group.Group
@@ -285,6 +285,21 @@ test "items that come one at a time are run at once" async fn{Clock, Tasks}(heap
         },
     ).await()
     assert(running.load() == 2)
+}
+
+test "the task of `main` is told from every other" async fn{Tasks}() {
+    assert(unsafe { is_in_main() })
+    for _ in 0..100_u32 {
+        let (left:, right:) = Tasks.join(async || unsafe { is_in_main() }, async || {
+            Tasks.sleep(Duration(ns: 1)).await().drop()
+            unsafe { is_in_main() }
+        }).await()
+        assert(!left)
+        assert(!right)
+        assert(!Tasks.blocking(|| unsafe { is_in_main() }).await())
+        // Back on its own thread, where another may have run while it waited.
+        assert(unsafe { is_in_main() })
+    }
 }
 
 test "a time further off than the system may wait for is waited for" async fn{Tasks}() {

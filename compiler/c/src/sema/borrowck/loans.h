@@ -104,7 +104,6 @@ void assume_contract(Loans *loans, Contract contract);
 Tie source_tie(const Binding *source, Type declared, Type type, size_t position, RegionInfo result);
 void constrain_call(Loans *loans, const Instruction *call);
 void check_signature(Loans *loans);
-void check_effects(Loans *loans);
 
 typedef struct ClosureUse ClosureUse;
 struct ClosureUse {

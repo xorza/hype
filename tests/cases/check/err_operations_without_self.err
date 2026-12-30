@@ -1,12 +1,9 @@
-src/by_value.hype:2:8: error: an operation of an effect takes `self` by reference, as the implementation is there for the next one
+src/by_value.hype:2:8: error: an operation of an effect takes `self: &Self`, as several threads may call one implementation at once
     fn end(self: Self)
        ^^^
-src/by_value.hype:6:14: error: an operation of `Ends` changes its implementation, so nothing refers to one beside the effect
-fn ended(s: &dyn Ends) {
-             ^^^^^^^^
-src/by_value.hype:11:13: error: an operation of `Ends` changes its implementation, so nothing refers to one beside the effect
-    let a = Ends
-            ^^^^
+src/by_value.hype:7:5: error: `ended` does not declare `Ends`, which `Ends.look` uses
+    s.look()
+    ^^^^^^^^
 src/called.hype:2:8: error: an operation of an effect takes `self`
     fn size(selfx: &Self) -> i64
        ^^^^
