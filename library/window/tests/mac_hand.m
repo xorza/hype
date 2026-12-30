@@ -57,8 +57,11 @@ static NSWindow *window(void) {
 }
 
 // AppKit gives keys to the window that has them. In a program that no person went to there is none, and it then drops some, or has the menu take
-// what is the window's. There they go to the program's window, or to the sheet before it, in AppKit's order.
+// what is the window's. There they go to the program's window, or to the sheet before it, in AppKit's order. The window hears first that it has
+// them, as from AppKit in a program that is active: a sheet that ends gives them back in no other.
 static void (*give_event)(id, SEL, NSEvent *);
+// The window that heard last that it has them, and not that it has them no longer.
+static NSWindow *keyed;
 static void give_keys(NSApplication *self, SEL name, NSEvent *event) {
     BOOL is_key = event.type == NSEventTypeKeyDown || event.type == NSEventTypeKeyUp || event.type == NSEventTypeFlagsChanged;
     NSWindow *of = window();
@@ -66,7 +69,8 @@ static void give_keys(NSApplication *self, SEL name, NSEvent *event) {
         give_event(self, name, event);
         return;
     }
-    of = of.attachedSheet ?: of;
+    if (of.attachedSheet) of = of.attachedSheet;
+    else if (keyed != of) [of becomeKeyWindow];
     BOOL is_shortcut = event.type == NSEventTypeKeyDown && event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl);
     if (is_shortcut && ([of performKeyEquivalent:event] || [self.mainMenu performKeyEquivalent:event])) return;
     [of sendEvent:event];
@@ -458,6 +462,11 @@ __attribute__((constructor)) static void start(void) {
     send_event = (void (*)(id, SEL, NSEvent *))method_setImplementation(take, (IMP)hold_edge);
     Method give = class_getInstanceMethod(NSApplication.class, @selector(sendEvent:));
     give_event = (void (*)(id, SEL, NSEvent *))method_setImplementation(give, (IMP)give_keys);
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserverForName:NSWindowDidBecomeKeyNotification object:nil queue:nil usingBlock:^(NSNotification *note) { keyed = note.object; }];
+    [center addObserverForName:NSWindowDidResignKeyNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        if (keyed == note.object) keyed = nil;
+    }];
     // A screen that is off takes no picture and says so to nobody.
     if (getenv("HAND_TICKS"))
         [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 repeats:YES block:^(NSTimer *timer) { [window().contentView tick:nil]; }];

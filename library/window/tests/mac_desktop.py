@@ -433,10 +433,6 @@ def play_dialogs(program):
         while program.ask("sheet", "state") != "no sheet":
             check(time.monotonic() < until, "the dialog stays")
             time.sleep(0.05)
-        # AppKit gives the keys back some time after that, and the program is told of none until then.
-        while not program.has_keys:
-            check(time.monotonic() < until, "the window does not get the keys back")
-            time.sleep(0.05)
 
     # Of filters of which one has every file, none is left.
     dialog(1, f"sheet 'Which é?' '' {folder} 100")
