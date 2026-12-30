@@ -17,6 +17,7 @@ use headers.Headers
 use length.Length
 use message.{Asked, ReplyHead, RequestHead}
 use method.Method
+use pace.Pace
 use status.Status
 use std.channel.Channel
 use std.clock.{Clock, Duration, Instant}
@@ -39,6 +40,8 @@ pub struct Connection {
     reading: Channel<Reader>,
     /// Who took it out is the one that writes.
     writing: Channel<Writer>,
+    /// At which the bodies come.
+    pace: Pace,
     standing: Monitor<Standing>,
     /// When something came last.
     heard_at_ns: Atomic<i64>,
@@ -70,12 +73,13 @@ impl Connection {
         let reading = Channel.new(heap, 1)
         reading.try_send(Reader.new(heap, limits)).drop()
         let writing = Channel.new(heap, 1)
-        writing.try_send(Writer.new(heap, limits)).drop()
+        writing.try_send(Writer.new(heap, end.pace())).drop()
         Connection(
             transport: transport.move(),
             end:,
             reading: reading.move(),
             writing: writing.move(),
+            pace: end.pace(),
             standing: Monitor.new(
                 Standing(is_read: true, written: Written.Whole, is_last: false, waits: false),
             ),
@@ -84,7 +88,7 @@ impl Connection {
     }
 
     /// Sends the start of a request with the first of its body, `PIECE_MAX` bytes at most.
-    pub async fn ask{Net, Tasks}(
+    pub async fn ask{Clock, Net, Tasks}(
         self: &Self,
         head: &RequestHead,
         first: &[u8],
@@ -114,8 +118,11 @@ impl Connection {
                         heard.left?
                     }
                 }
-                self.in_time(async || reader.hear(&self.transport).await()).await()?
-                let head = self.in_time(async || reader.answer(&self.transport).await()).await()?
+                self.pace.wait(0, async || reader.hear(&self.transport).await()).await()?
+                let head = self.pace.wait(
+                    0,
+                    async || reader.answer(&self.transport).await(),
+                ).await()?
                 return Ok(head.move() else { continue })
             }
         }).await()
@@ -141,6 +148,7 @@ impl Connection {
     pub async fn request{Clock, Net, Random, Tasks}(self: &Self) -> Result<Asked, HttpError> {
         let (limits:, ..) = self.end.serving()
         self.standing.lock(|standing| standing.written = Written.Going)
+        self.pace.restart()
         let came = self.read_by(
             async |reader| Tasks.timeout(
                 limits.head_time,
@@ -241,11 +249,16 @@ impl Connection {
                 if writer.awaits_answer() { writer.go_on(&self.transport).await() } else { Ok(()) }
             }).await()?
         }
-        self.read_by(
-            async |reader| self.in_time(
+        self.read_by(async |reader| {
+            let start = reader.count
+            let result = self.pace.wait(
+                0,
                 async || reader.read(&self.transport, into).await(),
-            ).await(),
-        ).await()
+            ).await()
+            // The lines of its chunks too.
+            self.pace.count(usize.wrapping_from(reader.count - start))
+            result
+        }).await()
     }
 
     /// What `job` gives, which has the reader for so long.
@@ -273,7 +286,7 @@ impl Connection {
     }
 
     /// What `job` gives, which has the turn to write. Where it fails the message is not gone on with.
-    async fn write_by{Net, Tasks}(
+    async fn write_by{Clock, Net, Tasks}(
         self: &Self,
         job: &mut async fn(&mut Writer) -> Result<(), HttpError>,
     ) -> Result<(), HttpError> {
@@ -284,13 +297,6 @@ impl Connection {
         }
         self.writing.try_send(writer.move()).drop()
         result
-    }
-
-    async fn in_time<T>{Tasks}(
-        self: &Self,
-        job: &mut async fn() -> Result<T, HttpError>,
-    ) -> Result<T, HttpError> {
-        Tasks.timeout(self.end.message_limits().piece_time, job).await()
     }
 
     /// How many bytes of the body are to be read yet, where that is known.
@@ -309,12 +315,12 @@ impl Connection {
     }
 
     /// Writes more of the body.
-    pub async fn write{Net, Tasks}(self: &Self, bytes: &[u8]) -> Result<(), HttpError> {
+    pub async fn write{Clock, Net, Tasks}(self: &Self, bytes: &[u8]) -> Result<(), HttpError> {
         self.write_by(async |writer| writer.write(&self.transport, bytes).await()).await()
     }
 
     /// Writes the end of the message.
-    pub async fn finish{Net, Tasks}(
+    pub async fn finish{Clock, Net, Tasks}(
         self: &Self,
         trailers: Option<&Headers>,
     ) -> Result<(), HttpError> {

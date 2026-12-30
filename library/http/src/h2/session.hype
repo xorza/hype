@@ -312,6 +312,16 @@ impl Session {
         self.end is None && !self.is_ending
     }
 
+    /// Whether the other end has no room to send a whole frame of a body, until some of what came is read.
+    pub fn is_held_up(self: &Self) -> bool {
+        self.inbound.left < i64.wrapping_from(PAYLOAD_MAX)
+    }
+
+    /// Whether one request has it.
+    pub fn is_alone(self: &Self) -> bool {
+        self.count == 1
+    }
+
     /// Whether no request has it.
     fn is_unused(self: &Self) -> bool {
         self.count == 0

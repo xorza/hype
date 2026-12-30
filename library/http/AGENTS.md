@@ -80,6 +80,9 @@ A `Client` keeps `Http`s in a `Pool`, and `serve` runs a task for each connectio
 
 ## HTTPS
 
+- **The bodies of a connection come and go at 240 bytes a second at the least, from the fifth second on**, by the numbers of [Kestrel](https://github.com/dotnet/aspnetcore/blob/v9.0.0/src/Servers/Kestrel/Core/src/KestrelServerLimits.cs), as a byte now and then would else hold a connection for as long as its client likes. It is measured over all requests of the connection, and only while a handler waits for the client, so what the handler takes does not count. Nor does the wait for a body that has no room, as another handler has not read its own.
+  - Refused: to hold a client to it. A program picks its servers, and an answer may tell of things as they happen.
+  - Cost: a server whose clients send as things happen sets `body_rate_min` to 0.
 - **A handshake may take 10 s at either end**, as [Go's client](https://pkg.go.dev/net/http#pkg-variables) and [Kestrel](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.server.kestrel.https.httpsconnectionadapteroptions.handshaketimeout) have it. It runs in the task of its connection, so one that says nothing holds up nobody else, and takes one of the places.
 - **A server says by TLS that no more comes only behind an answer that is whole**, so a body that goes to the end of the connection and was cut [is seen to be](https://www.rfc-editor.org/rfc/rfc9112#section-9.8). A client takes such a body with no word of its end as `CutOff`.
 

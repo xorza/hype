@@ -56,6 +56,9 @@ export struct ServerLimits {
     export head_time: Duration = Duration.from_s(30),
     /// A connection with no request for so long is closed.
     export quiet_time: Duration = Duration.from_s(75),
+    /// How many bytes a second the bodies of a connection have to come and to go at the least, counted from the fifth second on that
+    /// their handlers wait for the client. 0 is any rate, for a server whose clients send a body as things happen.
+    export body_rate_min: u32 = 240,
     /// For the requests that are there once the server is to stop.
     export grace_time: Duration = Duration.from_s(30),
     /// How much is read of a body that its handler left, so that the answer comes through and the connection is of use again.

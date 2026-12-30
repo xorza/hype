@@ -1,0 +1,171 @@
+//! How long this end waits for the other to send, or to take what is sent.
+
+use core.cmp.{max, min}
+use core.panic.assert
+use core.sync.Mutex
+use error.HttpError
+use std.clock.{Clock, Duration, Instant}
+use std.net.net_error.NetError
+use std.tasks.Tasks
+
+/// How long it is waited before a rate is asked for, as by
+/// [Kestrel](https://github.com/dotnet/aspnetcore/blob/v9.0.0/src/Servers/Kestrel/Core/src/KestrelServerLimits.cs).
+comptime GRACE: Duration = Duration.from_s(5)
+
+/// How long this end waits for what goes one way over a connection: for each piece so long, and for all of them no longer than they
+/// take at the least rate. Time counts only while somebody waits, so not that which a program takes, and once where several wait.
+pub struct Pace {
+    piece_time: Duration,
+    /// Bytes a second, where 0 is any rate.
+    rate_min: u32,
+    measured: Mutex<Measured>,
+}
+
+struct Measured {
+    /// How many bytes there were.
+    count: u64,
+    /// How long it was waited for them, up to where nobody waited last.
+    waited: Duration,
+    waiting_count: usize,
+    /// From when on somebody waits, where one does.
+    since: Instant,
+}
+
+impl Pace {
+    pub fn new(piece_time: Duration, rate_min: u32) -> Pace {
+        Pace(piece_time:, rate_min:, measured: Mutex.new(Measured.new()))
+    }
+
+    /// Forgets what there was, as a message starts and no other goes on.
+    pub fn restart{Clock}(self: &Self) {
+        let now = Clock.now()
+        self.measured.lock(|measured| {
+            measured.count = 0
+            measured.waited = Duration(ns: 0)
+            measured.since = now
+        })
+    }
+
+    /// Notes that so many bytes went over.
+    pub fn count(self: &Self, count: usize) {
+        self.measured.lock(|measured| measured.count += u64.from(count))
+    }
+
+    /// What `job` gives, which waits for the other end, or `TimedOut`. `going` is how many bytes are on their way, where this end
+    /// sends them, for which there is time as for those that went. The job is begun again where its time is up and others have
+    /// brought enough meanwhile.
+    pub async fn wait<T>{Clock, Tasks}(
+        self: &Self,
+        going: usize,
+        job: &mut async fn() -> Result<T, HttpError>,
+    ) -> Result<T, HttpError> {
+        let start = Clock.now()
+        self.measured.lock(|measured| measured.begin(start))
+        let result = self.wait_from(start, min(going, GOING_MAX), job).await()
+        let end = Clock.now()
+        self.measured.lock(|measured| measured.end(end))
+        result
+    }
+
+    async fn wait_from<T>{Clock, Tasks}(
+        self: &Self,
+        start: Instant,
+        going: usize,
+        job: &mut async fn() -> Result<T, HttpError>,
+    ) -> Result<T, HttpError> {
+        loop {
+            // The system has a `TimedOut` of its own, behind which nothing more comes.
+            mut is_stopped = false
+            let result = Tasks.timeout(self.left(start, going, Clock.now()), async || {
+                let result = job().await()
+                is_stopped = (&result) is .Err(error) && *error == HttpError.Net(NetError.Stopped)
+                result
+            }).await()
+            let may_go_on = is_stopped && is_late(&result)
+            if !may_go_on || self.left(start, going, Clock.now()) <= Duration(ns: 0) {
+                return result.move()
+            }
+        }
+    }
+
+    /// How long one who waits from `start` on may do so still.
+    fn left(self: &Self, start: Instant, going: usize, now: Instant) -> Duration {
+        let of_piece = self.piece_time - (now - start)
+        if self.rate_min == 0 {
+            return of_piece
+        }
+        let of_all = self.measured.lock(|measured| {
+            let count = measured.count + u64.from(going)
+            time_for(count, self.rate_min) - measured.waited_by(now)
+        })
+        min(of_piece, of_all)
+    }
+}
+
+/// How many bytes on their way there is time for at most, which is what one write takes of them.
+comptime GOING_MAX = 65_536_usize
+
+pub fn is_late<T>(result: &Result<T, HttpError>) -> bool {
+    result is .Err(error) && *error == HttpError.Net(NetError.TimedOut)
+}
+
+impl Measured {
+    fn new() -> Measured {
+        Measured(count: 0, waited: Duration(ns: 0), waiting_count: 0, since: Instant(ns: 0))
+    }
+
+    fn begin(self: &mut Self, now: Instant) {
+        if self.waiting_count == 0 {
+            self.since = now
+        }
+        self.waiting_count += 1
+    }
+
+    fn end(self: &mut Self, now: Instant) {
+        assert(self.waiting_count > 0)
+        self.waited = self.waited_by(now)
+        self.since = now
+        self.waiting_count -= 1
+    }
+
+    fn waited_by(self: &Self, now: Instant) -> Duration {
+        if self.waiting_count == 0 { self.waited } else { self.waited + (now - self.since) }
+    }
+}
+
+/// How long so many bytes may take in all.
+fn time_for(count: u64, rate_min: u32) -> Duration {
+    let rate = u64.from(rate_min)
+    // Past 31 years nobody waits.
+    let s = i64.wrapping_from(min(count / rate, 1_000_000_000))
+    let ns = i64.wrapping_from(count % rate * 1_000_000_000 / rate)
+    max(GRACE, Duration.from_s(s) + Duration(ns:))
+}
+
+test "bytes may take as long as they do at the least rate, and 5 seconds" {
+    for (count:, ns:) in &[
+        (count: 0_u64, ns: 5_000_000_000_i64),
+        (count: 1200, ns: 5_000_000_000),
+        (count: 1260, ns: 5_250_000_000),
+        (count: 0xffff_ffff_ffff_ffff, ns: 1_000_000_000_062_500_000),
+    ] {
+        assert(time_for(*count, 240) == Duration(ns: *ns))
+    }
+    assert(time_for(0xffff_ffff, 0xffff_ffff) == GRACE)
+}
+
+test "time counts while somebody waits, and once where several do" {
+    mut measured = Measured.new()
+    let at = |s: i64| Instant(ns: s * 1_000_000_000)
+    assert(measured.waited_by(at(9)) == Duration(ns: 0))
+    measured.begin(at(10))
+    assert(measured.waited_by(at(12)) == Duration.from_s(2))
+    measured.begin(at(13))
+    measured.end(at(14))
+    assert(measured.waited_by(at(15)) == Duration.from_s(5))
+    measured.end(at(16))
+    assert(measured.waited_by(at(50)) == Duration.from_s(6))
+    measured.begin(at(60))
+    measured.end(at(61))
+    assert(measured.waited_by(at(70)) == Duration.from_s(7))
+}

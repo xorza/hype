@@ -157,7 +157,7 @@ impl Way {
     }
 
     /// Writes the end of the message.
-    pub async fn finish{Net, Tasks}(
+    pub async fn finish{Clock, Net, Tasks}(
         self: Self,
         trailers: Option<&Headers>,
     ) -> Result<(), HttpError> {

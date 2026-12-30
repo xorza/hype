@@ -1,0 +1,321 @@
+//! How fast the bodies of a server have to go, by HTTP/1.1 and by HTTP/2.
+
+@when(test) module
+
+use client.Client
+use core.alloc.Heap
+use core.marker.{Send, Sync}
+use core.panic.{assert, panic}
+use core.sync.Mutex
+use core.vec.Vec
+use error.HttpError
+use headers.Headers
+use length.Length
+use limits.{ClientLimits, MessageLimits, ServerLimits}
+use method.Method
+use pace.Pace
+use request.Request
+use status.Status
+use std.clock.{Clock, Duration}
+use std.net.Net
+use std.net.net_error.NetError
+use std.random.Random
+use std.tasks.Tasks
+use test_world.{CALM, at_home, served}
+use tls.client_config.ClientConfig
+use tls.server_config.ServerConfig
+use tls_world.{certificate, trust_in_it}
+use transport.Over
+use url.Url
+
+comptime LATE: HttpError = HttpError.Net(NetError.TimedOut)
+
+/// Runs `job` with a client and the address of a server of `handler`, which speaks HTTP/2 where `is_two`.
+fn met{Random, Tasks}(
+    heap: Heap,
+    is_two: bool,
+    limits: ServerLimits,
+    handler: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(Request) + Sync,
+    job: &mut async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(&Client, &Url) + Send,
+) {
+    let trust = trust_in_it(heap)
+    at_home(heap, CALM, if is_two { 443 } else { 80 }, async |listener| {
+        let known = ServerConfig.new{Clock, Random}(heap, certificate(heap))
+        let over = if is_two { Over.Tls(&known) } else { Over.Tcp }
+        served(heap, listener, over, limits, handler, async |_| {
+            let config = ClientConfig.new(heap, &trust)
+            let client = Client.new(heap, &config, ClientLimits())
+            let address = if is_two { "https://a/" } else { "http://a/" }
+            let url = Url.parse(heap, address) catch why { panic("${why}") }
+            job{Clock, Net, Random, Tasks}(&client, &url).await()
+            client.close()
+        }).await()
+    })
+}
+
+/// Sends a body of `count` pieces of 100 bytes, `per_s` of them each second, unless the server ends it before.
+async fn send_slowly{Clock, Net, Random, Tasks}(
+    heap: Heap,
+    client: &Client,
+    url: &Url,
+    per_s: usize,
+    count: usize,
+) {
+    let headers = Headers.new(heap)
+    let length = Length.Known(u64.from(count) * 100)
+    let exchange = client.start(Method.Post, url, &headers, length).await() catch why {
+        panic("${why}")
+    }
+    defer exchange.close()
+    let piece: Array<u8, 100> = Array.filled(0x78)
+    for nth in 0..count {
+        if nth > 0 && nth % per_s == 0 {
+            Tasks.sleep(Duration.from_s(1)).await().drop()
+        }
+        exchange.write(&piece).await() catch _ { return }
+    }
+    exchange.finish().await().drop()
+    exchange.answer().await().drop()
+}
+
+test "a body has to come at the least rate, but for the time that its handler takes" fn{
+    Random,
+    Tasks,
+}(
+    heap: Heap,
+) {
+    let any = ServerLimits(body_rate_min: 0)
+    for (limits:, per_s:, at_once:, pause_s:, by_one:, by_two:) in &[
+        // 100 bytes a second, of 240.
+        (
+            limits: ServerLimits(),
+            per_s: 1_usize,
+            at_once: 1_usize,
+            pause_s: 0_i64,
+            by_one: Err(LATE),
+            by_two: Err(LATE),
+        ),
+        (
+            limits: ServerLimits(),
+            per_s: 3,
+            at_once: 1,
+            pause_s: 0,
+            by_one: Ok(3000_usize),
+            by_two: Ok(3000),
+        ),
+        (limits: any, per_s: 1, at_once: 1, pause_s: 0, by_one: Ok(3000), by_two: Ok(3000)),
+        // All of it is there once it is read.
+        (
+            limits: ServerLimits(),
+            per_s: 1,
+            at_once: 1,
+            pause_s: 40,
+            by_one: Ok(3000),
+            by_two: Ok(3000),
+        ),
+        // Those of one connection count together.
+        (
+            limits: ServerLimits(),
+            per_s: 1,
+            at_once: 3,
+            pause_s: 0,
+            by_one: Err(LATE),
+            by_two: Ok(3000),
+        ),
+    ] {
+        for is_two in &[false, true] {
+            let read: Mutex<Vec<Result<usize, HttpError>>> = Mutex.new(Vec.new(heap))
+            met(
+                heap,
+                *is_two,
+                *limits,
+                async |request| {
+                    Tasks.sleep(Duration.from_s(*pause_s)).await().drop()
+                    let start = Clock.now()
+                    let result = match request.body.read_all(heap, 10_000).await() {
+                        Ok(body) => Ok(body.len()),
+                        Err(error) => {
+                            // 600 bytes have come by then, which may take no longer than those 5 seconds.
+                            let waited = Clock.now() - start
+                            assert(waited >= Duration.from_s(5))
+                            assert(waited < Duration.from_ms(5100))
+                            Err(error)
+                        },
+                    }
+                    read.lock(|read| read.push(result))
+                    request.answer(Status.OK, &[]).await().drop()
+                },
+                async |client, url| {
+                    mut left = *at_once
+                    Tasks.each(
+                        heap,
+                        *at_once,
+                        async || {
+                            if left == 0 {
+                                return None
+                            }
+                            left -= 1
+                            Some(())
+                        },
+                        async |_| send_slowly(heap, client, url, *per_s, 30).await(),
+                    ).await()
+                },
+            )
+            let expected = if *is_two { *by_two } else { *by_one }
+            read.lock(|read| {
+                assert(read.len() == *at_once)
+                for result in &*read {
+                    assert(*result == expected)
+                }
+            })
+        }
+    }
+}
+
+test "an answer has to be taken at the least rate" fn{Random, Tasks}(heap: Heap) {
+    // No piece takes as long as one may.
+    let message = MessageLimits(piece_time: Duration.from_s(100_000))
+    for is_two in &[false, true] {
+        let ended: Mutex<Option<(count: usize, time: Duration)>> = Mutex.new(None)
+        met(
+            heap,
+            *is_two,
+            ServerLimits(message:),
+            async |request| {
+                let reply = request.start(Status.OK, Length.Unknown).await() catch why {
+                    panic("${why}")
+                }
+                defer reply.close()
+                let piece: Array<u8, 1000> = Array.filled(0x78)
+                let start = Clock.now()
+                mut count = 0_usize
+                loop {
+                    reply.write(&piece).await() catch error {
+                        assert(error == LATE)
+                        break
+                    }
+                    count += piece.len()
+                }
+                let time = Clock.now() - start
+                ended.lock(|ended| *ended = Some((count:, time:)))
+            },
+            async |client, url| {
+                let answer = client.get(url).await() catch why { panic("${why}") }
+                defer answer.close()
+                // 20 bytes a second.
+                mut room: Array<u8, 1000> = Array.filled(0)
+                while ended.lock(|ended| *ended is None) {
+                    Tasks.sleep(Duration.from_s(50)).await().drop()
+                    if answer.body.read(&mut room).await() is .Err(_) {
+                        break
+                    }
+                }
+            },
+        )
+        let (count:, time:) = ended.lock(|ended| *ended) else { panic("it was written") }
+        // Those that are on their way count, and so does what frames them, which is less than two of a hundred.
+        let least = i64.wrapping_from(count + 1000) * 1_000_000_000 / 240
+        assert(time.ns >= least)
+        assert(time.ns <= least + least / 50)
+    }
+}
+
+test "what one body brought is no time for the next" fn{Random, Tasks}(heap: Heap) {
+    for is_two in &[false, true] {
+        let read: Mutex<Vec<Result<usize, HttpError>>> = Mutex.new(Vec.new(heap))
+        met(
+            heap,
+            *is_two,
+            ServerLimits(),
+            async |request| {
+                let result = match request.body.read_all(heap, 100_000).await() {
+                    Ok(body) => Ok(body.len()),
+                    Err(error) => Err(error),
+                }
+                read.lock(|read| read.push(result))
+                request.answer(Status.OK, &[]).await().drop()
+            },
+            async |client, url| {
+                send_slowly(heap, client, url, 1000, 1000).await()
+                send_slowly(heap, client, url, 1, 30).await()
+            },
+        )
+        read.lock(|read| assert(read.as_slice() == &[Ok(100_000_usize), Err(LATE)]))
+    }
+}
+
+test "a wait goes on where others brought enough, and not behind a `TimedOut` of the system" fn{
+    Random,
+    Tasks,
+}(
+    heap: Heap,
+) {
+    at_home(heap, CALM, 80, async |_| {
+        let pace = Pace.new(Duration.from_s(60), 240)
+        mut count = 0_usize
+        Tasks.join(
+            async || {
+                let result = pace.wait(0, async || {
+                    count += 1
+                    Tasks.sleep(Duration.from_s(8)).await() catch _ {
+                        fail HttpError.Net(NetError.Stopped)
+                    }
+                    Ok(())
+                }).await()
+                assert(result == Ok(()))
+            },
+            async || {
+                Tasks.sleep(Duration.from_s(3)).await().drop()
+                pace.count(4800)
+            },
+        ).await()
+            .drop()
+        // It is begun again after 5 seconds.
+        assert(count == 2)
+        assert(Clock.now().ns / 1_000_000 == 13_000)
+        count = 0
+        let result: Result<(), HttpError> = pace.wait(0, async || {
+            count += 1
+            fail LATE
+        }).await()
+        assert(result == Err(LATE))
+        assert(count == 1)
+    })
+}
+
+test "a body that another handler holds up is waited for" fn{Random, Tasks}(heap: Heap) {
+    // As much as a connection of HTTP/2 has room for, and more.
+    comptime LONG = 2_000_000_usize
+    let read: Mutex<usize> = Mutex.new(0)
+    met(
+        heap,
+        true,
+        ServerLimits(),
+        async |request| {
+            let is_long = request.length == Some(u64.from(LONG))
+            if is_long {
+                Tasks.sleep(Duration.from_s(40)).await().drop()
+            }
+            let body = request.body.read_all(heap, LONG).await() catch why { panic("${why}") }
+            read.lock(|read| *read += body.len())
+            request.answer(Status.OK, &[]).await().drop()
+        },
+        async |client, url| {
+            let headers = Headers.new(heap)
+            let long = Vec.filled(heap, LONG, 0x78_u8)
+            Tasks.join(
+                async || {
+                    let sent = client.send(Method.Post, url, &headers, long.as_slice()).await()
+                    let answer = sent.move() catch why { panic("${why}") }
+                    answer.close()
+                },
+                async || {
+                    Tasks.sleep(Duration.from_s(1)).await().drop()
+                    send_slowly(heap, client, url, 30, 30).await()
+                },
+            ).await()
+                .drop()
+        },
+    )
+    assert(read.lock(|read| *read) == LONG + 3000)
+}

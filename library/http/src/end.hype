@@ -3,6 +3,7 @@
 use core.marker.Copy
 use core.panic.panic
 use limits.{MessageLimits, ServerLimits}
+use pace.Pace
 use stop.Stop
 
 /// Which of its two ends a connection has here, and what that goes by.
@@ -27,6 +28,16 @@ impl End {
             .Client(_) => panic("a client is asked nothing"),
             .Server(limits:, stop:) => (limits:, stop:),
         }
+    }
+
+    /// How long it waits for the other end, in one direction.
+    pub fn pace(self: Self) -> Pace {
+        let rate_min = match self {
+            // A program picks its servers, and an answer may tell of things as they happen.
+            .Client(_) => 0,
+            .Server(limits:, ..) => limits.body_rate_min,
+        }
+        Pace.new(self.message_limits().piece_time, rate_min)
     }
 
     /// Whether it is one of a server that is to stop.

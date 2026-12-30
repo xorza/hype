@@ -9,16 +9,17 @@ use error.HttpError
 use h1.head.{Version, put_header, put_headers, put_shown}
 use headers.Headers
 use length.Length
-use limits.MessageLimits
 use message.{PACKINGS, PIECE_MAX, ReplyHead, RequestHead}
 use method.Method
+use pace.Pace
+use std.clock.Clock
 use std.net.Net
 use std.tasks.Tasks
 use transport.Transport
 
 /// Who writes has it, one task at a time.
 pub struct Writer {
-    limits: MessageLimits,
+    pace: Pace,
     out: Vec<u8>,
     rest: Rest,
     /// Whether the body is counted and not sent, as that of an answer to a `Head`, and what stands behind it neither.
@@ -40,12 +41,12 @@ enum Rest {
 }
 
 impl Writer {
-    pub fn new(heap: Heap, limits: MessageLimits) -> Writer {
-        Writer(limits:, out: Vec.new(heap), rest: Rest.Nothing, is_silent: false)
+    pub fn new(heap: Heap, pace: Pace) -> Writer {
+        Writer(pace: pace.move(), out: Vec.new(heap), rest: Rest.Nothing, is_silent: false)
     }
 
     /// Writes the start of a request with the first of its body, `PIECE_MAX` bytes at most, all of which goes out at once.
-    pub async fn ask{Net, Tasks}(
+    pub async fn ask{Clock, Net, Tasks}(
         self: &mut Self,
         transport: &Transport,
         head: &RequestHead,
@@ -77,8 +78,9 @@ impl Writer {
     }
 
     /// Says that a request came, so its answer goes out next.
-    pub fn await_answer(self: &mut Self, to: Method, version: Version) {
+    pub fn await_answer{Clock}(self: &mut Self, to: Method, version: Version) {
         self.rest = Rest.Answer(to:, version:)
+        self.pace.restart()
     }
 
     /// Whether the answer that is awaited has not begun.
@@ -87,7 +89,7 @@ impl Writer {
     }
 
     /// Says that the body of the request is read, before the answer.
-    pub async fn go_on{Net, Tasks}(
+    pub async fn go_on{Clock, Net, Tasks}(
         self: &mut Self,
         transport: &Transport,
     ) -> Result<(), HttpError> {
@@ -98,7 +100,7 @@ impl Writer {
 
     /// Writes the start of an answer with the first of its body, `PIECE_MAX` bytes at most, all of which goes out at once. `is_last` tells whether
     /// the connection ends behind it.
-    pub async fn answer{Net, Tasks}(
+    pub async fn answer{Clock, Net, Tasks}(
         self: &mut Self,
         transport: &Transport,
         head: &ReplyHead,
@@ -136,7 +138,7 @@ impl Writer {
     }
 
     /// Writes more of the body.
-    pub async fn write{Net, Tasks}(
+    pub async fn write{Clock, Net, Tasks}(
         self: &mut Self,
         transport: &Transport,
         bytes: &[u8],
@@ -155,13 +157,13 @@ impl Writer {
         if self.is_silent {
             return Ok(())
         }
-        let result = transport.write_all(bytes, &mut 0, self.limits.piece_time).await()
+        let result = transport.write_all(bytes, &mut 0, &self.pace).await()
         self.fail_by(result)
         result
     }
 
     /// Writes the end of the message.
-    pub async fn finish{Net, Tasks}(
+    pub async fn finish{Clock, Net, Tasks}(
         self: &mut Self,
         transport: &Transport,
         trailers: Option<&Headers>,
@@ -232,12 +234,11 @@ impl Writer {
     }
 
     /// Writes what was put.
-    async fn flush{Net, Tasks}(self: &mut Self, transport: &Transport) -> Result<(), HttpError> {
-        let result = transport.write_all(
-            self.out.as_slice(),
-            &mut 0,
-            self.limits.piece_time,
-        ).await()
+    async fn flush{Clock, Net, Tasks}(
+        self: &mut Self,
+        transport: &Transport,
+    ) -> Result<(), HttpError> {
+        let result = transport.write_all(self.out.as_slice(), &mut 0, &self.pace).await()
         self.out.clear()
         self.fail_by(result)
         result

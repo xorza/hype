@@ -52,7 +52,6 @@ A limit exists at each place, and an input gets past it by costing what is not c
 
 | What is counted | What it costs | Then |
 |---|---|---|
-| the time of each piece of a body | one byte each 59 s holds a connection for as long as the client likes, and 10,000 of them close the server | a rate as well, `body_rate_min` |
 | the pixels of a picture | 268 M of them are said to be 1 GiB, and take 3.2 to 8.6 GB | `bytes_max` of all that `read` holds |
 | the files that `extract` makes | `Zip.open` has unpacked every link by then, 39 times the size of the file | the limit goes to `open` |
 
@@ -371,8 +370,6 @@ surface of the GPU, whichever the program lets go of last.
 - **`utf8_error` says what Rust's [`Utf8Error`](https://doc.rust-lang.org/std/str/struct.Utf8Error.html) does.** `Str.from_bytes` stays an `Option`, as most callers need no place.
 - **`remove_all` goes on past what it cannot take away, and gives the first error**, as Go's [`RemoveAll`](https://github.com/golang/go/blob/master/src/os/removeall_at.go).
 - **A connection from a socket to itself is `Refused`**, by the check that Go has in [`selfConnect`](https://github.com/golang/go/blob/master/src/net/tcpsock_posix.go).
-- **`body_rate_min` is 240 bytes a second after 5 seconds**, the numbers of [Kestrel](https://github.com/dotnet/aspnetcore/blob/main/src/Servers/Kestrel/Core/src/KestrelServerLimits.cs), whose limits `http` has
-  already. The time that a handler takes does not count.
 - **`tls` keeps two things that look like mistakes**, as rustls does both: a server prefers P-384 to X25519, and a client that remembers a group sends a key for that one alone.
 - **`Tasks.each` calls a worker for each item.** The cost is one wake an item at the most, beside the system calls of an `accept`.
 
@@ -386,7 +383,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 `client`, `pool`, `headers`, `limits`, `message`, `h1/`, `h2/`
 
-- [ ] **read** `h1/connection.hype:259`, `transport.hype:113`, `h2/mux.hype:266,475`: a body has no time in all (1.2). `body_rate_min`, in both versions.
 - [ ] **read** `headers.hype:217`: what `connection` names stays in the headers, and nobody can tell which it was. Take it out as the head is read, in requests, answers and trailers of HTTP/1.1.
 - [ ] Tests: `server_test.hype:485` counts the answers; secrets dropped for another port and scheme; the listener's errors.
 

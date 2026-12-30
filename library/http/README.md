@@ -34,7 +34,7 @@ client.close{Net}()
   ```
   let exchange = client.start{Clock, Net, Random, Tasks}(Method.Post, &url, &headers, Length.Unknown).await()?
   exchange.write{Clock, Net, Random, Tasks}(piece).await()?
-  exchange.finish{Net, Tasks}().await()?
+  exchange.finish{Clock, Net, Tasks}().await()?
   let head = exchange.answer{Clock, Net, Random, Tasks}().await()?
   let count = exchange.body().read{Clock, Net, Random, Tasks}(&mut room).await()?
   exchange.close{Net}()

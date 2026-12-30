@@ -237,12 +237,12 @@ impl Exchange {
     }
 
     /// Says that the body is over. `BodyLength` where that is not where it was said to be.
-    export async fn finish{Net, Tasks}(self: &Self) -> Result<(), HttpError> {
+    export async fn finish{Clock, Net, Tasks}(self: &Self) -> Result<(), HttpError> {
         self.body.way().finish(None).await()
     }
 
     /// As `finish`, with headers behind the body. It is an error of the program's where the length was known.
-    export async fn finish_with{Net, Tasks}(
+    export async fn finish_with{Clock, Net, Tasks}(
         self: &Self,
         trailers: &Headers,
     ) -> Result<(), HttpError> {

@@ -12,6 +12,7 @@ use headers.Headers
 use length.Length
 use limits.{ClientLimits, ServerLimits}
 use method.Method
+use pace.Pace
 use request.Request
 use status.Status
 use std.channel.Channel
@@ -325,7 +326,10 @@ test "what a write that was stopped has left goes out by a flush" fn{Random, Tas
                     ).await() catch _ { break }
                 }
                 written.send(count).await().drop()
-                assert(transport.write_all(&[], &mut 0, Duration.from_s(1)).await() == Ok(()))
+                assert(
+                    transport.write_all(&[], &mut 0, &Pace.new(Duration.from_s(1), 0)).await() ==
+                        Ok(()),
+                )
                 Tasks.sleep(Duration.from_s(1)).await().drop()
             },
         ).await()
