@@ -7,8 +7,13 @@
 {
    whether a ticket names the key that a server seals with, which is random and is sent
    Memcheck:Cond
-   fun:*cmp.Eq*.eq*
+   fun:*words.is_same
    ...
+   fun:ticketer.AeadTicketer.decrypt
+}
+{
+   whether a ticket is opened: that its key has another name, or its tag is wrong, is the answer
+   Memcheck:Cond
    fun:ticketer.AeadTicketer.decrypt
 }
 {
