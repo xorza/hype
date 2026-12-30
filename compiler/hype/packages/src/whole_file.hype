@@ -53,7 +53,7 @@ export fn write_together{Clock, Fs}(
 ) -> Result<Vec<FileInfo>, Unwritten> {
     let folder = parent(files[0].path.as_str()) else ""
     of(heap, folder, Fs.make_folders(folder))?
-    let scratch = of(heap, folder, make_scratch(heap, folder))?
+    let scratch = of(heap, files[0].path.as_str(), make_scratch(heap, folder))?
     let written = put_together(heap, scratch.as_str(), files)
     Fs.remove_all(heap, scratch.as_str()).drop()
     written.move()

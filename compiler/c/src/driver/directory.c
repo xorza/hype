@@ -1,4 +1,5 @@
 #include "host.h"
+#include <assert.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -121,9 +122,6 @@ void io_reason(Buffer *out, int error) {
     case ENAMETOOLONG:
         write_string(out, "not a valid path");
         break;
-    case EINVAL:
-        write_string(out, "not a valid argument");
-        break;
     default:
         write_string(out, "system error ");
         decimal(out, (unsigned)error);
@@ -187,9 +185,7 @@ static bool make_folders(Arena *arena, const char *folder, FileCounts *counts) {
 WriteError write_file(Arena *arena, const char *path, Text bytes, FileMode mode,
                       FileCounts *counts) {
     const Text name = file_name(path);
-    if (!name.length) {
-        return (WriteError){.path = path, .number = EINVAL};
-    }
+    assert(name.length);
     const size_t end = name_end(path, path_root(path).length, (size_t)(name.data - path));
     if (end) {
         const char *parent = copy_text(arena, (Text){.data = path, .length = end});

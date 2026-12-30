@@ -299,6 +299,22 @@ fn an_executable_is_written_where_it_is_asked_for(asked: Compiler) {
             );
             assert_eq!(run, gave(1, "", &format!("{path}: error: {reason}\n")));
         }
+        let below = [
+            "build",
+            "pong",
+            "--target",
+            target,
+            "--output",
+            "pong/package.hon/x",
+        ];
+        let told = "pong/package.hon: error: the file exists already\n";
+        assert_eq!(asked.run(&above, &below), gave(1, "", told));
+        #[cfg(windows)]
+        {
+            let args = ["build", "pong", "--target", target, "--output", "a?b"];
+            let told = gave(1, "", "a?b: error: not a valid path\n");
+            assert_eq!(asked.run(&above, &args), told);
+        }
         // Nor is the debugger's file there of what is not.
         assert_eq!(names(), before, "{target}");
     }
@@ -314,7 +330,7 @@ fn an_executable_is_written_where_it_is_asked_for(asked: Compiler) {
     assert_eq!(run.end, End::Status(1));
 }
 
-/// The mask says who may run what is built, and what is no file stays what it is.
+/// The mask says who may run what is built, what is no file stays what it is, and what cannot be written leaves nothing.
 #[cfg(unix)]
 fn modes_and_pipes(asked: Compiler, above: &Path, target: &str) {
     use std::os::unix::fs::{FileTypeExt, PermissionsExt};
@@ -338,6 +354,22 @@ fn modes_and_pipes(asked: Compiler, above: &Path, target: &str) {
     let error = gave(1, "", "pipe: error: is no file\n");
     assert_eq!(asked.run(above, &args), error);
     assert!(fs::symlink_metadata(&pipe).unwrap().file_type().is_fifo());
+
+    let kept = above.join("kept");
+    fs::create_dir_all(&kept).unwrap();
+    fs::set_permissions(&kept, fs::Permissions::from_mode(0o555)).unwrap();
+    let args = ["build", "pong", "--target", target, "--output", "kept/game"];
+    let error = gave(1, "", "kept/game: error: permission denied\n");
+    assert_eq!(asked.run(above, &args), error);
+    // A file may have 512 or 1024 bytes, by the shell, and to go past that is an error where its signal is ignored.
+    let script =
+        "trap '' XFSZ && ulimit -f 1 && exec \"$0\" build pong --target \"$1\" --output kept/game";
+    fs::set_permissions(&kept, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut command = Command::new("sh");
+    command.args(["-c", script]).arg(asked.path()).arg(target);
+    let error = gave(1, "", "kept/game: error: system error 27\n");
+    assert_eq!(ended(&mut command, above), error);
+    assert_eq!(fs::read_dir(&kept).unwrap().count(), 0);
 }
 
 fn a_program_runs_from_inside_its_package(asked: Compiler) {
@@ -1414,6 +1446,17 @@ fn what_cannot_be_read_is_told_in_one_order(asked: Compiler) {
     let run = asked.run(&root, &["check", "a/one"]);
     let told = field("a/workspace.hon", "x") + &field("b/workspace.hon", "y");
     assert_eq!(run, gave(1, "", &told));
+
+    // What has no text of its own is told by the system's number.
+    #[cfg(unix)]
+    {
+        let root = SCRATCH.folder(&asked.place("round"), &[]);
+        let manifest = root.join("package.hon");
+        std::os::unix::fs::symlink("package.hon", &manifest).unwrap();
+        let number = fs::read(&manifest).unwrap_err().raw_os_error().unwrap();
+        let told = format!("package.hon: error: system error {number}\n");
+        assert_eq!(asked.run(&root, &["check", "."]), gave(1, "", &told));
+    }
 }
 
 /// A program holds none of its package's tests.

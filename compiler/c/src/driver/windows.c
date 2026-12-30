@@ -89,8 +89,6 @@ bool win_error(DWORD error) {
         break;
     case ERROR_INVALID_NAME:
     case ERROR_BAD_PATHNAME:
-        errno = EINVAL;
-        break;
     case ERROR_FILENAME_EXCED_RANGE:
         errno = ENAMETOOLONG;
         break;
