@@ -254,16 +254,16 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         (callee->kind == N_NAME && equals(spelling(c->syntax, callee->first), "Self"))) {
         g = record->generics;
     }
-    if (record->derived && !record->invalid_fields) {
+    if (declared && record->derived && !record->invalid_fields) {
         infer(g, type, want);
         if (!inferred(g)) {
             check_error(c, n,
                         combine(c->arena, "which fields `",
-                                instance_name(c->arena, record->item->name, g),
+                                instance_name(c->arena, declared->name, g),
                                 "` has is known once each of its arguments is"));
             return wrong_value(c, n);
         }
-        type = record_instance(c->arena, record->item->value.record, g);
+        type = record_instance(c->arena, declared->value.record, g);
         value->type = type;
         record = whole_record(type);
         if (!known_fields(c, n, type)) {
@@ -368,9 +368,10 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         // What is wrong with them, or is left out, may be why nothing states one.
         abandon_arguments(g);
     }
-    if (g.count && (inferred(g) || (!broken && !c->invalid_hint && infer_missing(c, n, g)))) {
+    if (declared && g.count &&
+        (inferred(g) || (!broken && !c->invalid_hint && infer_missing(c, n, g)))) {
         infer_stated(c, n, g, true);
-        value->type = record_instance(c->arena, record->item->value.record, g);
+        value->type = record_instance(c->arena, declared->value.record, g);
         // One that is not known yet is asked of once it is, in `settle_expr`.
         const Type known = resolve_type(c->arena, value->type);
         if (record_if_any(known)) {
@@ -388,7 +389,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     } else if (g.count && broken) {
         value->type = unknown_type();
     }
-    if (named && !variant && inferred(g)) {
+    if (declared && named && !variant && inferred(g)) {
         const Record *instance = record_of(value->type);
         for (size_t i = 0; i < length; i++) {
             const Member *field = &instance->members[i];
@@ -397,7 +398,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
             }
             check_field_visibility(c, value->type, field, span_of(n), IMPLICIT_FIELD);
             if (!field->fallback->function) {
-                collect_defaults(c->checked, record->item->value.record);
+                collect_defaults(c->checked, declared->value.record);
             }
             *tail = constant_instance(c, n, field->fallback->function, g);
             (*tail)->label = field;
