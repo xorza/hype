@@ -92,7 +92,7 @@ pub fn definition(checker: &mut Checker, def: DefId) {
             let _ = comptime_of(checker.names.program, def, at, &[])
         },
         .AssocType => assoc_type(checker, def),
-        .Struct | .Enum | .Trait | .Effect | .TypeName | .Closure => { },
+        .Struct | .Enum | .Trait | .Effect | .EffectSet | .TypeName | .Closure => { },
     }
 }
 

@@ -58,6 +58,8 @@ export enum DefKind {
     /// `type Output`, of a trait, or `type Output = Tile`, of an impl of one.
     AssocType,
     Effect,
+    /// `effect Web = {Clock, Net}`, a name for the effects in it.
+    EffectSet,
     /// A `comptime` binding, of a module or of a body, the default of a field, a marker of the
     /// program's own, or the condition of an `@when` or a `comptime if` or the arm a `comptime match` picks, which have no name: a
     /// value the program computes as it is compiled. One of a body is

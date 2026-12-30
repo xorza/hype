@@ -28,7 +28,7 @@ fn a(f: &fn{Net}(i32)) { f(true) }
 src/main.hype:28:28: error: expected `i32`, found `bool`
 fn a(f: &fn{Net}(i32)) { f(true) }
                            ^^^^
-src/main.hype:29:22: error: this effect is already in the list
+src/main.hype:29:22: error: `Net` is already in the list
 fn b(f: &fn{dyn Net, dyn Net}(i32)) { f(true) }
                      ^^^^^^^
 src/main.hype:29:39: error: `b` does not declare `Net`, which this `fn` uses
@@ -52,7 +52,7 @@ unsafe extern fn g{dyn Net}(x: i32)
 src/main.hype:33:18: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 unsafe extern fn h{Net, Net}(x: i32)
                  ^
-src/main.hype:33:25: error: this effect is already in the list
+src/main.hype:33:25: error: `Net` is already in the list
 unsafe extern fn h{Net, Net}(x: i32)
                         ^^^
 src/main.hype:34:18: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
@@ -82,22 +82,22 @@ src/main.hype:36:13: error: expected `i32`, found `bool`
 src/main.hype:37:2: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
  unsafe { i(true) } }
  ^^^^^^
-src/main.hype:38:13: error: this effect is already in the list
+src/main.hype:38:13: error: `Net` is already in the list
 fn two{Net, Net, Out}(x: i32) { Net.go() 
             ^^^
-src/main.hype:40:15: error: this effect is already in the list
+src/main.hype:40:15: error: `Out` is already in the list
 fn twice{Out, Out, Net}(x: i32) { two(1) 
               ^^^
 src/main.hype:41:6: error: expected `i32`, found `bool`
  two(true) }
      ^^^^
-src/main.hype:42:15: error: this effect is already in the list
+src/main.hype:42:15: error: `Out` is already in the list
 fn mixed{Out, dyn Out, Net}(x: i32) { twice(1) }
               ^^^^^^^
-src/main.hype:43:20: error: this effect is already in the list
+src/main.hype:43:20: error: `Out` is already in the list
 fn mixed2{dyn Out, Out, Net}(x: i32) { twice(1) }
                    ^^^
-src/main.hype:45:11: error: this effect is already in the list
+src/main.hype:45:11: error: `Out` is already in the list
 impl{Out, Out} Net for Held { fn go(self: &Self) { Out.put() } }
           ^^^
 src/main.hype:45:52: error: `Out.put` takes the implementation of `Out` that is in force, and an implementation is passed none: a `with` puts one in force, and a call through a reference to one takes none

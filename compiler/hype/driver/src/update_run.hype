@@ -3,6 +3,7 @@
 
 use add_run.write_formatted
 use core.io_error.IoError
+use loading.Loading
 use manifest.content_hash.ContentHash
 use manifest.manifest_edit.{Moved, with_releases}
 use manifest.release.Origin
@@ -37,10 +38,7 @@ struct Edited {
 /// Moves the dependencies named `labels`, or every one, to the newest versions, in each manifest of the
 /// workspace. One that names a commit, and a pin, stay, which is told. Every text is made before one is
 /// written. Gives whether any is.
-pub fn update{Clock, Env, Fs, Out, Processes}(
-    heap: Heap,
-    labels: &[&Str],
-) -> Result<bool, LoadError> {
+pub fn update{Loading}(heap: Heap, labels: &[&Str]) -> Result<bool, LoadError> {
     mut listing = Listing.read{Fs}(heap, ".")?
     for label in labels {
         let is_known = listing.files.iter().any(|file| listing.has_label(*file, *label))
@@ -73,11 +71,7 @@ pub fn update{Clock, Env, Fs, Out, Processes}(
                 continue
             }
             if hashes.get(repository) is None {
-                let hash = releases.hash{Clock, Env, Fs, Out, Processes}(
-                    repository,
-                    .Tag(latest),
-                    &path,
-                )?
+                let hash = releases.hash{Loading}(repository, .Tag(latest), &path)?
                 hashes.insert(repository.copy(heap), hash).drop()
             }
             let hash = *(hashes.get(repository) else { panic("it is kept") })
@@ -87,12 +81,7 @@ pub fn update{Clock, Env, Fs, Out, Processes}(
                 at: .Tag(latest),
                 hash:,
             )
-            let manifest = listing.release{Clock, Env, Fs, Out, Processes}(
-                heap,
-                &mut releases,
-                &origin,
-                &path,
-            )?
+            let manifest = listing.release{Loading}(heap, &mut releases, &origin, &path)?
             let found = manifest.name().text.as_str()
             if found != name.as_str() {
                 fail .Conflict(

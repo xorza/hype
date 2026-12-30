@@ -6,7 +6,10 @@ use names.{FileNames, def_of, past_modules}
 use sema.program.Program
 use sema.program.def.DefId
 use sema.program.member_key.NodeKey
+use sema.program.package.PackageId
+use sema.program.package_proof.package_of_file
 use sema.program.record.Meaning
+use sema.program.used_effect.effects_of_set
 use source.source_file.FileId
 use source.span.Span
 use syntax.node.NodeId
@@ -45,6 +48,7 @@ pub fn write_functions(
         .Generic(args:, ..) => ast.list(args),
         _ => &[],
     }
+    let package = package_of_file(program, file) else { panic("a file of a package is edited") }
     let .Trait(of) = program.defs[functions[0]].parent else { panic("a trait declares it") }
     let declared = program.sources.ast(program.def_file(of))
     let params = match declared.node(program.defs[of].node) {
@@ -53,6 +57,7 @@ pub fn write_functions(
     }
     mut signature = Signature(
         program:,
+        package:,
         named: Vec.new(heap),
         params:,
         names: FileNames.new(program, program.def_file(of)),
@@ -82,6 +87,8 @@ pub fn write_functions(
 /// What a trait declares, as an `impl` of it writes it in another module.
 struct Signature {
     program: &Program,
+    /// Of the `impl`.
+    package: PackageId,
     /// The items that it names.
     named: Vec<DefId>,
     /// The parameters of the trait, in its file.
@@ -129,7 +136,8 @@ impl Signature {
                 nth = past_modules(ast, &self.names, nth)
                 continue
             }
-            self.name(file, token, meaning)?
+            let is_dyn = nth > first.index() && tokens.kind_at(nth - 1) == .KwDyn
+            self.name(file, token, meaning, if is_dyn { "dyn " } else { "" })?
             if nth < last.index() {
                 let after = tokens.get(TokenId.new(nth + 1)).start
                 let between = &text[at.end()..after]
@@ -140,12 +148,14 @@ impl Signature {
         Ok(())
     }
 
-    /// Writes the name `token`, or what the header has in its place.
+    /// Writes the name `token`, which `form` stands before, or what the header has in its place, or for a set of
+    /// effects of another package, which no other names, each of them.
     fn name(
         self: &mut Self,
         file: FileId,
         token: TokenId,
         meaning: Option<Meaning>,
+        form: &Str,
     ) -> Result<(), String> {
         let program = self.program
         let ast = program.sources.ast(file)
@@ -163,10 +173,26 @@ impl Signature {
                 return Ok(())
             }
             if def_of(program, node) is Some(def) && program.defs[def].parent == .Module {
+                if program.defs[def].kind == .EffectSet && program.package_of(def) != self.package {
+                    self.effects_of(def, form)
+                    return Ok(())
+                }
                 self.named.push(def)
             }
         }
         self.text.append(name)
         Ok(())
+    }
+
+    /// Writes each effect of the set `def`, and `form` before each but the first.
+    fn effects_of(self: &mut Self, def: DefId, form: &Str) {
+        let effects = effects_of_set(self.program, def)
+        for nth in 0..effects.len() {
+            if nth > 0 {
+                self.text.append(", ${form}")
+            }
+            self.text.append(self.program.name(effects[nth]))
+            self.named.push(effects[nth])
+        }
     }
 }

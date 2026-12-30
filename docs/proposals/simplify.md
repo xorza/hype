@@ -12,7 +12,6 @@ An item leaves this file when it lands. A missing number is of one that was refu
    - What is shared between threads asks `A: Alloc + Send + Sync`.
    - An operation of an effect has no type parameters, so it keeps `Heap`, or fills a buffer of its caller's where it can.
    - The other proposals here were written before and name `Heap`. Each takes the rule when its turn comes.
-3. **A module names a set of effects, `effect Web = {Clock, Net, Random, Tasks}`.** 246 of 1,123 signatures and 76 of 561 calls name three effects or more.
 
 ## Less in the language
 
@@ -50,7 +49,6 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 **A rule that refuses what was right before lands in one batch by three steps**, as the bootstrap has to build the compiler at each: the compilers take the new form, the code is written again, and the old form becomes an error.
 
-6. **Effects have a name for several**: 3.
 7. **Compile time**: 20, then 19.
 8. **Effects**: 15.
 9. Two parts that share no source file:
@@ -59,6 +57,8 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
      - Cost: batches 3 to 8 are written into the C compiler as it is laid out today.
 
 ## Found
+
+- **The bootstrap takes a parameter of a `fn` type by value where a name stands for the type.** `comptime Job = fn(i32)` and `fn runs(job: Job)`: Hype says that it has no size of its own, C says nothing.
 
 
 ## Looked at, and to stay

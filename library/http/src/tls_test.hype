@@ -24,9 +24,10 @@ use tls.trust.Trust
 use tls_world.{AT, CERTIFICATE, bytes_of, certificate, its_authorities, trust_in_it}
 use transport.Transport
 use url.Url
+use web.Web
 
 /// Tells who asks: where from, and how many certificates it shows.
-async fn who{Clock, Net, Random, Tasks}(heap: Heap, request: Request) {
+async fn who{Web}(heap: Heap, request: Request) {
     let certificates = request.peer_certificates(heap)
     for shown in &certificates {
         assert(shown.as_slice() == bytes_of(heap, CERTIFICATE).as_slice())
@@ -37,11 +38,7 @@ async fn who{Clock, Net, Random, Tasks}(heap: Heap, request: Request) {
 }
 
 /// What the client gets from `address`.
-async fn got{Clock, Net, Random, Tasks}(
-    heap: Heap,
-    client: &Client,
-    address: &Str,
-) -> Result<String, HttpError> {
+async fn got{Web}(heap: Heap, client: &Client, address: &Str) -> Result<String, HttpError> {
     let url = Url.parse(heap, address) catch why { panic("${why}") }
     let answer = client.send(.Get, &url, &Headers.new(heap), "".as_bytes()).await()?
     let body = answer.body.read_all(heap, 1000).await()
@@ -191,12 +188,12 @@ test "a body that goes to the end of the connection has one where the server say
     })
 }
 
-async fn accepted{Clock, Net, Random, Tasks}(
+async fn accepted{Web}(
     heap: Heap,
     tcp: TcpStream,
     config: &ServerConfig,
 ) -> TlsStream from (tcp, config) {
-    TlsStream.accept{Clock, Net, Random, Tasks}(
+    TlsStream.accept{Web}(
         heap,
         tcp.move(),
         config,
@@ -233,7 +230,7 @@ test "a server says that an answer has ended only where it has" fn{Random, Tasks
                 ] {
                     let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
                     let name = ServerName.parse("a") else { panic("it is one") }
-                    let connected = TlsStream.connect{Clock, Net, Random, Tasks}(
+                    let connected = TlsStream.connect{Web}(
                         heap,
                         tcp.move(),
                         &config,
@@ -344,7 +341,7 @@ test "what a slow client had no room for goes out before the answer has ended" f
             async |_| {
                 let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
                 let name = ServerName.parse("a") else { panic("it is one") }
-                let tls = TlsStream.connect{Clock, Net, Random, Tasks}(
+                let tls = TlsStream.connect{Web}(
                     heap,
                     tcp.move(),
                     &config,

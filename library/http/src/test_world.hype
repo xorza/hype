@@ -14,6 +14,7 @@ use std.random.Random
 use std.tasks.Tasks
 use std.tasks.world.{Weather, World}
 use transport.Over
+use web.Web
 
 /// Where the names `a` and `b` lead to.
 pub comptime HOME: Ip = .V4([192, 0, 2, 1])
@@ -29,7 +30,7 @@ pub fn at_home{Random, Tasks}(
     heap: Heap,
     weather: Weather,
     port: u16,
-    job: &mut async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(&TcpListener) + Send,
+    job: &mut async fn{dyn Web}(&TcpListener) + Send,
 ) {
     let world = World.new(heap, weather)
     for name in &["a", "b"] {
@@ -40,7 +41,7 @@ pub fn at_home{Random, Tasks}(
         with Clock = world.clock() {
             world.run{Random}(async || {
                 let listener = Net.listen(Address.any(port)) catch why { panic("${why}") }
-                job{Clock, Net, Random, Tasks}(&listener).await()
+                job{Web}(&listener).await()
                 listener.move().close{Net}()
             })
         }
@@ -49,13 +50,13 @@ pub fn at_home{Random, Tasks}(
 
 /// Runs `job` while requests are answered by `handler`. The server is to stop once `job` closes what it is given, and where it does not
 /// once it has ended.
-pub async fn served{Clock, Net, Random, Tasks}(
+pub async fn served{Web}(
     heap: Heap,
     listener: &TcpListener,
     over: Over,
     limits: ServerLimits,
-    handler: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(Request) + Sync,
-    job: &mut async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(&Channel<()>) + Send,
+    handler: &async fn{dyn Web}(Request) + Sync,
+    job: &mut async fn{dyn Web}(&Channel<()>) + Send,
 ) {
     let stop = Channel<()>.new(heap, 0)
     let both = Tasks.join(
@@ -68,7 +69,7 @@ pub async fn served{Clock, Net, Random, Tasks}(
             handler,
         ).await(),
         async || {
-            job{Clock, Net, Random, Tasks}(&stop).await()
+            job{Web}(&stop).await()
             stop.close()
         },
     ).await()

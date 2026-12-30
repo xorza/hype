@@ -1,5 +1,6 @@
 //! One run of the compiler over a program.
 
+use loading.Loading
 use package_loader
 use packages.load_error.LoadError
 use packages.package_graph.PackageGraph
@@ -8,11 +9,7 @@ use sema.program.Program
 use sema.program.diagnostics.diagnostics
 use sema.program.package.PackageId
 use source.page.Page
-use std.clock.Clock
-use std.env.Env
 use std.fs.Fs
-use std.out.Out
-use std.process.Processes
 use std.threads.Threads
 use syntax.node.TestKind
 use target.platform.Target
@@ -33,7 +30,7 @@ impl Session {
     }
 
     /// Reads the packages of `graph` that are asked for, and every package they depend on.
-    pub fn load{Clock, Env, Fs, Out, Processes, Threads}(
+    pub fn load{Loading, Threads}(
         self: &mut Self,
         graph: &mut PackageGraph,
     ) -> Result<Vec<PackageId>, LoadError> {

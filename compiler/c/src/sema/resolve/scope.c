@@ -475,6 +475,9 @@ static void collect(LangItems *lang, Package *package, Module *m) {
             item->value.constant = value;
         } else if (n->kind == N_TRAIT || n->kind == N_EFFECT) {
             item->value.trait = declare_trait(arena, item, kind);
+        } else if (n->kind == N_EFFECT_SET) {
+            item->value.set = NEW(arena, EffectSet, 1);
+            *item->value.set = (EffectSet){.state = SET_UNREAD};
         } else if (n->kind == N_STRUCT || n->kind == N_ENUM) {
             Record *record = NEW(arena, Record, 1);
             *record = (Record){.item = item};

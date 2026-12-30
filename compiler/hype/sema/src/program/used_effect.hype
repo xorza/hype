@@ -30,6 +30,15 @@ pub fn is_effect(program: &Program, def: DefId) -> bool {
     program.defs[def].kind == .Effect
 }
 
+/// The effects that the set `def` names, in the order written: none of one in error.
+export fn effects_of_set(program: &Program, def: DefId) -> Vec<DefId> {
+    match program.traits.effect_sets.get(&def) {
+        Some(Ok(effects)) =>
+            program.types.effects[*effects].iter().map(|used| used.def).collect(program.heap),
+        _ => Vec.new(program.heap),
+    }
+}
+
 /// The effect a function is an operation of, as the effect declares it or an impl gives it.
 pub fn operation_of(program: &Program, def: DefId) -> Option<DefId> {
     let owner = match program.defs[def].parent {

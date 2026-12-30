@@ -171,6 +171,7 @@ module.exports = grammar({
         $.enum,
         $.trait,
         $.effect,
+        $.effect_set,
         $.impl,
         $.assoc_type,
         $.extern_let,
@@ -423,6 +424,16 @@ module.exports = grammar({
         "effect",
         field("name", $.name),
         $._item_body,
+      ),
+
+    effect_set: ($) =>
+      seq(
+        optional($._above),
+        visibility(),
+        "effect",
+        field("name", $.name),
+        "=",
+        $._effects,
       ),
 
     impl: ($) =>

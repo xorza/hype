@@ -43,6 +43,9 @@ pub struct Traits {
     pub unheld_fns: Set<DefId>,
     /// The effects of each function that declares any, read with the bounds.
     pub used_effects: Map<DefId, Result<EffectsId, Reported>>,
+    /// The effects of each set of them, `effect Web = {Clock, Net}`, in the order written, read when it is first
+    /// named.
+    pub effect_sets: Map<DefId, Result<EffectsId, Reported>>,
     /// The bound of each effect's implementation by the effect, in `predicates`: what the
     /// value of a `with` is held to.
     pub effect_bounds: Map<DefId, usize>,
@@ -74,6 +77,7 @@ impl Traits {
             misfits: Set.new(heap),
             unheld_fns: Set.new(heap),
             used_effects: Map.new(heap),
+            effect_sets: Map.new(heap),
             effect_bounds: Map.new(heap),
             effect_defaults: Map.new(heap),
             impl_effects: Map.new(heap),

@@ -13,6 +13,7 @@ use std.net.address.Address
 use std.random.Random
 use std.tasks.Tasks
 use way.Way
+use web.Web
 
 /// What a client asks, which is answered through it: whole by `answer`, or piece by piece by `start`. One that is closed with
 /// no answer ends the connection, or its stream of HTTP/2, by which the client knows that there is none.
@@ -88,11 +89,7 @@ impl Request {
         result
     }
 
-    async fn write_whole{Clock, Net, Random, Tasks}(
-        self: &Self,
-        status: Status,
-        body: &[u8],
-    ) -> Result<(), HttpError> {
+    async fn write_whole{Web}(self: &Self, status: Status, body: &[u8]) -> Result<(), HttpError> {
         let way = self.body.way()
         let length = Length.Known(u64.from(body.len()))
         let first = &body[..if body.len() <= PIECE_MAX { body.len() } else { 0 }]
@@ -116,7 +113,7 @@ impl Request {
         Ok(Reply(body: body.move()))
     }
 
-    async fn reply{Clock, Net, Random, Tasks}(
+    async fn reply{Web}(
         self: &Self,
         status: Status,
         length: Length,

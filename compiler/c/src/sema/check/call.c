@@ -682,8 +682,9 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
     if ((head || path.module) && !item_at_path(c->module, root, path)) {
         return failed_call(c, n);
     }
-    if ((head && head->node->kind == N_FN) || (base->kind == N_NAME && path.kind != PATH_BODY &&
-                                               equals(spelling(c->syntax, base->first), "Never"))) {
+    if ((head && (head->node->kind == N_FN || head->node->kind == N_EFFECT_SET)) ||
+        (base->kind == N_NAME && path.kind != PATH_BODY &&
+         equals(spelling(c->syntax, base->first), "Never"))) {
         const char *written = copy_text(c->arena, span_text(c->syntax, span_of(base)));
         check_error(
             c, base,

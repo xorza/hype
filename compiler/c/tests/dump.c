@@ -24,6 +24,7 @@ static const char *const nodes[] = {
     [N_TRAIT] = "Trait",
     [N_ASSOC_TYPE] = "AssocType",
     [N_EFFECT] = "Effect",
+    [N_EFFECT_SET] = "EffectSet",
     [N_IMPL] = "Impl",
     [N_USE] = "Use",
     [N_LET] = "Let",

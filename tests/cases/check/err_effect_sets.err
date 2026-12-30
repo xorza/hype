@@ -1,0 +1,90 @@
+src/main.hype:10:15: error: a set of effects is `local` or `pub`, as another package is told each effect itself
+export effect Public = {Out, Random}
+              ^^^^^^
+src/main.hype:11:8: error: a set names two effects or more, as one has a name already
+effect One = {Out}
+       ^^^
+src/main.hype:12:30: error: `Out` is already in the list
+effect Twice = {Out, Random, Out}
+                             ^^^
+src/main.hype:13:18: error: a set holds effects and no other set
+effect Nested = {Shown, Clock}
+                 ^^^^^
+src/main.hype:14:18: error: a set names its effects alone, as `{Clock, Net}`, and stands after `dyn` where it is used
+effect Tables = {dyn Out, Random}
+                 ^^^^^^^
+src/main.hype:15:22: error: expected an effect
+effect Wrong = {Out, String}
+                     ^^^^^^
+src/main.hype:16:24: error: `Missing` is not declared
+effect Unknown = {Out, Missing}
+                       ^^^^^^^
+src/main.hype:22:19: error: `Out` is already in the list
+fn doubled{Shown, Out}() { }
+                  ^^^
+src/main.hype:23:23: error: `Out` is already in the list
+fn overlapping{Shown, Timed}() { }
+                      ^^^^^
+src/main.hype:28:19: error: `Hidden` is private to its module, and what is `export` names it
+export fn exposed{Inside}() { }
+                  ^^^^^^
+src/main.hype:26:8: note: declared here
+effect Hidden { fn hide(self: &Self) }
+       ^^^^^^
+src/main.hype:32:21: error: `lacks` does not declare `Clock`, which `needs` uses
+fn lacks{Shown}() { needs() }
+                    ^^^^^^^
+src/main.hype:33:39: error: `calls` does not declare `Out`, which this `fn` uses
+fn calls(job: &mut fn{dyn Shown}()) { job{Shown}() }
+                                      ^^^^^^^^^^^^
+src/main.hype:33:39: error: `calls` does not declare `Random`, which this `fn` uses
+fn calls(job: &mut fn{dyn Shown}()) { job{Shown}() }
+                                      ^^^^^^^^^^^^
+src/main.hype:34:53: warning: this call does not use `Random`
+fn partly{Shown, Fs}(job: &mut fn{dyn Out}()) { job{Shown}() }
+                                                    ^^^^^
+src/main.hype:35:29: error: the effect of a `fn` type is a `dyn`, `fn{dyn Shown}()`, as its code is reached through a table
+fn plain_of_fn(job: &mut fn{Shown}()) { }
+                            ^^^^^
+src/main.hype:38:24: error: expected a value
+fn value() { let set = Shown }
+                       ^^^^^
+src/main.hype:39:15: error: expected a type
+fn typed(set: Shown) { }
+              ^^^^^
+src/main.hype:40:15: error: expected a trait
+fn bounded<T: Shown>(value: T) { }
+              ^^^^^
+src/main.hype:41:15: error: expected a function
+fn called() { Shown() }
+              ^^^^^
+src/main.hype:42:15: error: `Shown` has nothing that is named after it, as a module, a struct, an enum, a trait or an effect has
+fn dotted() { Shown.print("") }
+              ^^^^^
+src/main.hype:44:6: error: expected a trait or an effect
+impl Shown for Sink { }
+     ^^^^^
+src/main.hype:45:6: error: expected a type
+impl Shown { }
+     ^^^^^
+src/main.hype:46:19: error: expected an effect
+fn given() { with Shown = Sink() { } }
+                  ^^^^^
+src/main.hype:47:44: error: the function has no parameter `Shown`
+fn borrows{Shown}(text: &Str) -> &Str from Shown { text }
+                                           ^^^^^
+src/main.hype:48:21: error: expected a trait or an effect
+fn behind(set: &dyn Shown) { }
+                    ^^^^^
+src/main.hype:51:1: error: `@must_close` stands on a struct, an enum, a trait or a type parameter
+@must_close
+^^^^^^^^^^^
+src/main.hype:55:1: error: no module is above this one, so `local` is `pub`: write that
+local effect Above = {Clock, Out}
+^^^^^
+src/main.hype:56:8: error: `Marked` is already declared
+effect Marked = {Fs, Out}
+       ^^^^^^
+src/main.hype:52:8: note: the first is here
+effect Marked = {Clock, Out}
+       ^^^^^^

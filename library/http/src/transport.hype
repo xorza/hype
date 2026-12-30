@@ -12,6 +12,7 @@ use tls.client_config.ClientConfig
 use tls.server_config.ServerConfig
 use tls.server_name.ServerName
 use tls.stream.TlsStream
+use web.Web
 
 /// What a connection's bytes go over: of the several there are each is known here, so nothing above is generic.
 @must_close
@@ -34,14 +35,14 @@ comptime H2 = "h2"
 
 impl Transport {
     /// Has the server that `tcp` leads to show that it is `name`. `tcp` is closed where that fails, or takes longer than `time`.
-    pub async fn connect{Clock, Net, Random, Tasks}(
+    pub async fn connect{Web}(
         heap: Heap,
         tcp: TcpStream,
         config: &ClientConfig,
         name: ServerName,
         time: Duration,
     ) -> Result<Transport, HttpError> from (tcp, config) {
-        let stream = TlsStream.connect{Clock, Net, Random, Tasks}(
+        let stream = TlsStream.connect{Web}(
             heap,
             tcp.move(),
             config,
@@ -54,7 +55,7 @@ impl Transport {
 
     /// Agrees with the client that `tcp` leads to on what they speak over. `tcp` is closed where that fails, or takes longer than
     /// `time`.
-    pub async fn accept{Clock, Net, Random, Tasks}(
+    pub async fn accept{Web}(
         heap: Heap,
         tcp: TcpStream,
         over: Over,
@@ -64,13 +65,7 @@ impl Transport {
             .Tcp => return Ok(.Plain(tcp.move())),
             .Tls(config) => config,
         }
-        let stream = TlsStream.accept{Clock, Net, Random, Tasks}(
-            heap,
-            tcp.move(),
-            config,
-            &PROTOCOLS,
-            time,
-        ).await()?
+        let stream = TlsStream.accept{Web}(heap, tcp.move(), config, &PROTOCOLS, time).await()?
         Ok(.Tls(stream.move()))
     }
 

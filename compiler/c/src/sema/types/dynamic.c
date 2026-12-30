@@ -100,7 +100,8 @@ static const char *unavailable(const Module *module, const Node *method) {
     for (const Node *use = child(method, R_EFFECTS); use; use = use->next) {
         // One that is no effect is told of where it is written.
         const Item *effect = read_module_path(module, required(use, R_EFFECT)).item;
-        if (tag_of(use, R_FORM) != V_DYN && effect && effect->node->kind == N_EFFECT) {
+        if (tag_of(use, R_FORM) != V_DYN && effect &&
+            (effect->node->kind == N_EFFECT || effect->node->kind == N_EFFECT_SET)) {
             return "` uses an effect with no `dyn`, compiled for each";
         }
     }

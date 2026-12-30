@@ -4,6 +4,11 @@
 bool is_effect(const Trait *trait);
 bool operation(const Function *f);
 void check_default(Checker *c, Implementation *impl);
+// The set of effects that `use` names, if it is one.
+const Item *set_named(const Module *module, const Node *use);
+// How many effects `uses` names at most, those of a set each.
+size_t effects_named(const Module *module, const Node *uses);
+void read_effect_set(Checker *c, const Item *item);
 void read_effects(Checker *c, Function *f);
 void read_impl_effects(Checker *c, Implementation *impl);
 void no_impl_effects(Checker *c, const Node *impl);

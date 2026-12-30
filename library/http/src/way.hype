@@ -11,8 +11,8 @@ use status.Status
 use std.clock.{Clock, Duration, Instant}
 use std.net.Net
 use std.net.address.Address
-use std.random.Random
 use std.tasks.Tasks
+use web.Web
 
 /// A connection, by the version that its two ends speak.
 @must_close
@@ -48,7 +48,7 @@ impl Http {
     }
 
     /// Waits until it is known how many requests may go over it at once.
-    pub async fn settle{Clock, Net, Random, Tasks}(self: &Self) -> Result<(), HttpError> {
+    pub async fn settle{Web}(self: &Self) -> Result<(), HttpError> {
         match self {
             .One(_) => Ok(()),
             .Two(http) => http.settle().await(),
@@ -65,7 +65,7 @@ impl Http {
 
 impl Way {
     /// Whether the other end is there for a request, as far as was heard of it by now.
-    pub async fn is_open{Clock, Net, Random, Tasks}(self: Self) -> Result<bool, HttpError> {
+    pub async fn is_open{Web}(self: Self) -> Result<bool, HttpError> {
         match self {
             .One(http) => http.is_quiet().await(),
             .Two(http:, ..) => http.is_open().await(),
@@ -73,11 +73,7 @@ impl Way {
     }
 
     /// Sends the start of a request with the first of its body, `PIECE_MAX` bytes at most.
-    pub async fn ask{Clock, Net, Random, Tasks}(
-        self: Self,
-        head: &RequestHead,
-        first: &[u8],
-    ) -> Result<(), HttpError> {
+    pub async fn ask{Web}(self: Self, head: &RequestHead, first: &[u8]) -> Result<(), HttpError> {
         match self {
             .One(http) => http.ask(head, first).await(),
             .Two(http:, place:) => http.ask(place, head, first).await(),
@@ -86,7 +82,7 @@ impl Way {
 
     /// The answer, up to its body. It is waited for while the request goes out, and from then on as long as for a piece of a
     /// body.
-    pub async fn answer{Clock, Net, Random, Tasks}(self: Self) -> Result<AnswerHead, HttpError> {
+    pub async fn answer{Web}(self: Self) -> Result<AnswerHead, HttpError> {
         match self {
             .One(http) => http.answer().await(),
             .Two(http:, place:) => http.answer(place).await(),
@@ -94,7 +90,7 @@ impl Way {
     }
 
     /// Writes the start of the answer with the first of its body, `PIECE_MAX` bytes at most.
-    pub async fn reply{Clock, Net, Random, Tasks}(
+    pub async fn reply{Web}(
         self: Self,
         status: Status,
         headers: &Headers,
@@ -108,10 +104,7 @@ impl Way {
     }
 
     /// Fills `into` from its start with the next of the body, and gives how many bytes that is: 0 at its end.
-    pub async fn read{Clock, Net, Random, Tasks}(
-        self: Self,
-        into: &mut [u8],
-    ) -> Result<usize, HttpError> {
+    pub async fn read{Web}(self: Self, into: &mut [u8]) -> Result<usize, HttpError> {
         match self {
             .One(http) => http.read(into).await(),
             .Two(http:, place:) => http.read(place, into).await(),
@@ -119,7 +112,7 @@ impl Way {
     }
 
     /// Reads what is left of the body, where the connection is of no more use without, up to a bound and for so long.
-    pub async fn skip{Clock, Net, Random, Tasks}(self: Self, bytes_max: usize, time: Duration) {
+    pub async fn skip{Web}(self: Self, bytes_max: usize, time: Duration) {
         match self {
             .One(http) => http.skip(bytes_max, time).await().drop(),
             .Two(..) => (),
@@ -143,10 +136,7 @@ impl Way {
     }
 
     /// Writes more of the body.
-    pub async fn write{Clock, Net, Random, Tasks}(
-        self: Self,
-        bytes: &[u8],
-    ) -> Result<(), HttpError> {
+    pub async fn write{Web}(self: Self, bytes: &[u8]) -> Result<(), HttpError> {
         match self {
             .One(http) => http.write(bytes).await(),
             .Two(http:, place:) => http.write(place, bytes).await(),

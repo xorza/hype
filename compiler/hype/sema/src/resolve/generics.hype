@@ -93,11 +93,6 @@ pub fn generics(resolver: &mut Resolver) {
             _ => (list: NO_NODES, of: .Other),
         }
         generic_list(resolver, list, start, of, .Def(def))
-        match resolver.node(node) {
-            .Fn(used_effects:, linkage: .Own, ..) | .Test(used_effects:, ..) =>
-                effect_params(resolver, used_effects),
-            _ => { },
-        }
         resolver.program.defs.generics[def] = Run.new(
             start,
             resolver.program.defs.generic_params.len(),
@@ -192,33 +187,6 @@ fn generic_list(
         resolver.note_node(name, node)
         resolver.program.defs.generic_params.push(
             GenericParam(name: symbol, kind:, node:, origin: .Written, held: NOT_HELD),
-        )
-    }
-}
-
-/// Pushes a generic parameter for each plain `E` of a function's effects: the type of the
-/// implementation the function is compiled for, which may be the pair of a `dyn`. They
-/// get the order of the effects with the bounds.
-fn effect_params(resolver: &mut Resolver, used_effects: NodeList) {
-    for nth in 0..used_effects.len() {
-        let node = resolver.nth(used_effects, nth)
-        let .UsedEffect(form: .Plain, effect_path: effect_def) = resolver.node(node) else {
-            continue
-        }
-        // As a type prints, and no name a program writes.
-        let name = String.from(
-            resolver.program.heap,
-            "impl ${resolver.token_text(resolver.last_token(effect_def))}",
-        )
-        let name = resolver.program.symbols.intern(&name)
-        resolver.program.defs.generic_params.push(
-            GenericParam(
-                name:,
-                kind: .Ty(default: None, marks: Marks(closing: .Dropped, sizing: .Unsized)),
-                node:,
-                origin: .Effect,
-                held: NOT_HELD,
-            ),
         )
     }
 }

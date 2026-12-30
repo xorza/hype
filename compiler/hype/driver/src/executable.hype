@@ -13,6 +13,7 @@ use ir.verify.Verify
 use link.error.LinkError
 use link.executable.{Output, link}
 use link.linked.Linked
+use loading.Loading
 use metrics.Metrics
 use one_thread.OneThread
 use package_loader.load
@@ -167,7 +168,7 @@ pub fn run{Processes}(heap: Heap, program: &Str, args: &[&Str]) -> Result<u8, Ru
 
 /// The program of the package in the folder `app` of `files`.
 @when(test)
-fn loaded{Clock, Env, Fs, Out, Processes, Threads}(
+fn loaded{Loading, Threads}(
     heap: Heap,
     files: &[(path: &Str, text: &Str)],
 ) -> (program: Program, root: PackageId) {

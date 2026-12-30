@@ -9,13 +9,13 @@ use std.leases.{Lease, Leases}
 use std.monitor.Monitor
 use std.net.{Connector, Net, TcpStream}
 use std.net.net_error.NetError
-use std.random.Random
 use std.tasks.Tasks
 use tls.client_config.ClientConfig
 use tls.server_name.ServerName
 use transport.Transport
 use url.Origin
 use way.{Http, Way}
+use web.Web
 
 /// The connections of a client, each of HTTP/1.1 for one request after another, and each of HTTP/2 for many at once.
 @must_close
@@ -97,7 +97,7 @@ impl Pool {
     }
 
     /// A connection to `origin` with room for a request. Where there are as many as there may be it waits for one.
-    pub async fn connection{Clock, Net, Random, Tasks}(
+    pub async fn connection{Web}(
         self: &Self,
         origin: &Origin,
         choice: Choice,
@@ -224,10 +224,7 @@ impl Pool {
     }
 
     /// Connects, where a place is taken for it, and takes the place 0 of the connection.
-    async fn connect{Clock, Net, Random, Tasks}(
-        self: &Self,
-        origin: &Origin,
-    ) -> Result<Lease<Kept>, HttpError> {
+    async fn connect{Web}(self: &Self, origin: &Origin) -> Result<Lease<Kept>, HttpError> {
         let transport = self.transport(origin).await()?
         let http = if transport.is_of_two(self.heap) {
             let http = Mux.new(
@@ -248,7 +245,7 @@ impl Pool {
         })
     }
 
-    async fn transport{Clock, Net, Random, Tasks}(
+    async fn transport{Web}(
         self: &Self,
         origin: &Origin,
     ) -> Result<Transport, HttpError> from inner(self) {
@@ -268,7 +265,7 @@ impl Pool {
         ).await()
     }
 
-    async fn tcp{Clock, Net, Random, Tasks}(
+    async fn tcp{Web}(
         self: &Self,
         host: &Str,
         port: u16,

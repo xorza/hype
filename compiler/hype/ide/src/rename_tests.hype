@@ -93,6 +93,15 @@ test "a name is changed wherever it stands for the same" fn(heap: Heap) {
             renamed:
                 "struct S { n: u8 }\nfn f<T>(t: &T, other: u8) -> (name: u8) {\n comptime for one in T.fields { one.name.len().drop() }\n (name: other) }\nfn main() { f(&S(n: 1), 2).drop() }\n--\n",
         ),
+        // A set of effects where it is declared and where it is used.
+        (
+            text:
+                "use shapes.Both\nfn f{Bo|th}() { }\nfn g(h: &mut fn{dyn Both}()) { h{shapes.Both}() }\nuse shapes\n",
+            shapes: "effect A { }\neffect B { }\npub effect Both = {A, B}\n",
+            name: "Two",
+            renamed:
+                "use shapes.Two\nfn f{Two}() { }\nfn g(h: &mut fn{dyn Two}()) { h{shapes.Two}() }\nuse shapes\n--\neffect A { }\neffect B { }\npub effect Two = {A, B}\n",
+        ),
         // An item of a trait has one name there and in each impl.
         (
             text:

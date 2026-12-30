@@ -383,6 +383,7 @@ test "each name is shown as what it is" fn(heap: Heap) {
         pub trait Area { type Unit
          fn area(self: &Self) }
         pub effect Log { pub fn add(self: &mut Self) }
+        pub effect Time { }
         @deprecated("no")
         pub fn free() { }
         pub comptime Alias = Point
@@ -413,6 +414,8 @@ test "each name is shown as what it is" fn(heap: Heap) {
         @lang(eq)
         trait Equal { fn eq(self: &Self, other: &Self) -> bool }
         unsafe extern "c" let held: Num
+        effect Two = {Log, shapes.Time}
+        fn two{Two}() { }
     "
     let program = TestProgram(main:, shapes:).checked(heap)
     let source = &program.sources.files()[MAIN]
@@ -451,6 +454,8 @@ test "each name is shown as what it is" fn(heap: Heap) {
         21: Equal=Interface Num=Struct eq=Method+ other=Parameter+
         23: Equal=Interface+ eq=Method+ other=Parameter+
         24: held=Variable+ Num=Struct
+        25: Two=Interface+ Log=Interface shapes=Module Time=Interface
+        26: two=Function+ Two=Interface
     "
     assert(lines.as_str() == expected)
 }

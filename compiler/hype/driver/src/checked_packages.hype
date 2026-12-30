@@ -4,6 +4,7 @@ use built_program.BuiltProgram
 use executable
 use ir.forms.Forms
 use ir.verify.Verify
+use loading.Loading
 use made.{Bodies, Made, Roots}
 use metrics.Metrics
 use package_key.PackageKeys
@@ -20,10 +21,8 @@ use sema.program.limits.RUN
 use sema.program.package.PackageId
 use session.Session
 use std.clock.Clock
-use std.env.Env
 use std.fs.Fs
 use std.out.Out
-use std.process.Processes
 use std.terminal.Terminal
 use std.threads.Threads
 use syntax.node.TestKind
@@ -49,14 +48,14 @@ pub struct CheckedPackages {
 
 impl ReadPackages {
     /// Reads the packages that `graph` was asked for, to check them for `target` and to build `tests` of them.
-    pub fn read{Clock, Env, Fs, Out, Processes, Threads}(
+    pub fn read{Loading, Threads}(
         heap: Heap,
         graph: &mut PackageGraph,
         target: Target,
         tests: Option<TestKind>,
         made: &Made,
     ) -> Result<ReadPackages, LoadError> {
-        let texts = PackageTexts.read{Clock, Env, Fs, Out, Processes}(heap, graph)?
+        let texts = PackageTexts.read{Loading}(heap, graph)?
         let keys = made.keys(graph, &texts, target, tests)
         Ok(ReadPackages(texts: texts.move(), target:, tests:, keys: keys.move()))
     }

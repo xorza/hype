@@ -25,6 +25,7 @@ use std.net.address.Address
 use std.random.Random
 use std.tasks.Tasks
 use transport.Transport
+use web.Web
 
 /// A connection that has several requests at once, each known by its place.
 @must_close
@@ -82,7 +83,7 @@ impl Mux {
     }
 
     /// Waits until it is known how many requests may go out over it.
-    pub async fn settle{Clock, Net, Random, Tasks}(self: &Self) -> Result<(), HttpError> {
+    pub async fn settle{Web}(self: &Self) -> Result<(), HttpError> {
         self.wait(&self.reading_pace, 0, |session| if session.is_settled() {
             Some(Ok(()))
         } else {
@@ -95,7 +96,7 @@ impl Mux {
     }
 
     /// Whether more requests may go out over it, as far as was heard of the other end by now.
-    pub async fn is_open{Clock, Net, Random, Tasks}(self: &Self) -> Result<bool, HttpError> {
+    pub async fn is_open{Web}(self: &Self) -> Result<bool, HttpError> {
         // Where another reads, all that came is known.
         if self.reading.try_receive() is Some(input) {
             mut input = input.move()
@@ -119,7 +120,7 @@ impl Mux {
     }
 
     /// Sends the start of a request with the first of its body.
-    pub async fn ask{Clock, Net, Random, Tasks}(
+    pub async fn ask{Web}(
         self: &Self,
         place: usize,
         head: &RequestHead,
@@ -134,10 +135,7 @@ impl Mux {
 
     /// The answer, up to its body. It is waited for while the request goes out, and from then on, and from each that says that it is
     /// still to come, as long as for a piece of a body.
-    pub async fn answer{Clock, Net, Random, Tasks}(
-        self: &Self,
-        place: usize,
-    ) -> Result<AnswerHead, HttpError> {
+    pub async fn answer{Web}(self: &Self, place: usize) -> Result<AnswerHead, HttpError> {
         loop {
             let before = self.session.look(|session| session.progress(place))
             mut next = |session: &mut Session| match session.answer(place) {
@@ -157,7 +155,7 @@ impl Mux {
 
     /// Answers what comes and hands on each request, until the connection is over. It is, also, once no request came for as long as
     /// one is waited for, or its headers took too long.
-    pub async fn run{Clock, Net, Random, Tasks}(self: &Self) {
+    pub async fn run{Web}(self: &Self) {
         mut input = self.reading.receive().await() catch _ { return }
         Tasks.race(
             async || { self.hear_all(&mut input).await().drop() },
@@ -234,7 +232,7 @@ impl Mux {
     }
 
     /// Writes the start of an answer with the first of its body.
-    pub async fn reply{Clock, Net, Random, Tasks}(
+    pub async fn reply{Web}(
         self: &Self,
         place: usize,
         status: Status,
@@ -252,7 +250,7 @@ impl Mux {
 
     /// Says that no more is written, before it is closed, and waits for so long until the client has read that, as what it did not
     /// read is lost otherwise.
-    pub async fn part{Clock, Net, Random, Tasks}(self: &Self) {
+    pub async fn part{Web}(self: &Self) {
         let (limits:, ..) = self.end.serving()
         let parted: Result<(), HttpError> = Tasks.timeout(limits.unread_time, async || {
             self.flush().await()?
@@ -269,11 +267,7 @@ impl Mux {
     }
 
     /// Fills `into` from its start with the next of the body, and gives how many bytes that is: 0 at its end.
-    pub async fn read{Clock, Net, Random, Tasks}(
-        self: &Self,
-        place: usize,
-        into: &mut [u8],
-    ) -> Result<usize, HttpError> {
+    pub async fn read{Web}(self: &Self, place: usize, into: &mut [u8]) -> Result<usize, HttpError> {
         if self.session.lock(|session| session.tell_to_go_on(place)) {
             self.flush().await()?
         }
@@ -310,11 +304,7 @@ impl Mux {
     }
 
     /// Writes more of the body.
-    pub async fn write{Clock, Net, Random, Tasks}(
-        self: &Self,
-        place: usize,
-        bytes: &[u8],
-    ) -> Result<(), HttpError> {
+    pub async fn write{Web}(self: &Self, place: usize, bytes: &[u8]) -> Result<(), HttpError> {
         mut left = bytes
         while !left.is_empty() {
             self.wait(
@@ -344,7 +334,7 @@ impl Mux {
 
     /// What `take` gives of the session, once it does, as long as the pace is kept. This task reads for all that wait, unless another
     /// does. A connection of which nothing is heard for as long as a piece may take has no more requests.
-    async fn wait<R: Send>{Clock, Net, Random, Tasks}(
+    async fn wait<R: Send>{Web}(
         self: &Self,
         pace: &Pace,
         going: usize,
@@ -361,7 +351,7 @@ impl Mux {
         result
     }
 
-    async fn wait_long<R: Send>{Clock, Net, Random, Tasks}(
+    async fn wait_long<R: Send>{Web}(
         self: &Self,
         take: &mut fn(&mut Session) -> Option<Result<R, HttpError>> + Send,
     ) -> Result<R, HttpError> {
@@ -386,7 +376,7 @@ impl Mux {
 
     /// Reads for all until `take` gives something, by what comes or by what another task does, and writes what is left meanwhile, so
     /// that neither end waits for the other to read.
-    async fn read_until<R: Send>{Clock, Net, Random, Tasks}(
+    async fn read_until<R: Send>{Web}(
         self: &Self,
         input: &mut Input,
         take: &mut fn(&mut Session) -> Option<Result<R, HttpError>> + Send,

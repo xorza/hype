@@ -461,6 +461,15 @@ export enum Node {
         name: TokenId,
         items: NodeList,
     ),
+    /// `effect Web = {Clock, Net}`: a name for several effects.
+    EffectSet(
+        docs: NodeList,
+        attributes: NodeList,
+        when: Option<NodeId>,
+        visibility: Visibility,
+        name: TokenId,
+        used_effects: NodeList,
+    ),
     /// `impl<T> Trait for Type { … }`, or without `Trait for`, and `unsafe impl`. The effects of an
     /// effect's are those that the implementation asks.
     Impl(
@@ -637,6 +646,7 @@ impl Node {
                 .Enum(..) |
                 .Trait(..) |
                 .Effect(..) |
+                .EffectSet(..) |
                 .Impl(..) |
                 .AssocType(..) |
                 .Use(..) |

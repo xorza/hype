@@ -145,7 +145,7 @@ fn member_head(resolver: &mut Resolver, base: NodeId, name: TokenId) -> Head {
 fn item_head(resolver: &Resolver, def: DefId) -> Head {
     match resolver.program.defs[def].kind {
         // A trait and an effect too, so one is told to be no type.
-        .Struct | .Enum | .Trait | .Effect | .TypeName => .Ty,
+        .Struct | .Enum | .Trait | .Effect | .EffectSet | .TypeName => .Ty,
         .Comptime => .Binding(def),
         .Fn | .ExternFn | .ExternLet | .AssocType | .Closure => .Value,
     }

@@ -1,0 +1,59 @@
+//- package.hon
+Package(name: "corpus.err_effect_sets", version: "0.1.0")
+//- src/main.hype
+use std.clock.Clock
+use std.fs.Fs
+use std.out.Out
+use std.random.Random
+
+effect Shown = {Out, Random}
+effect Timed = {Clock, Out}
+
+// A set is of its own package, holds two effects or more, each once, no other set, and nothing else.
+export effect Public = {Out, Random}
+effect One = {Out}
+effect Twice = {Out, Random, Out}
+effect Nested = {Shown, Clock}
+effect Tables = {dyn Out, Random}
+effect Wrong = {Out, String}
+effect Unknown = {Out, Missing}
+
+// One that is wrong is told of where it is declared alone.
+fn of_wrong{Wrong}() { Out.print("") }
+
+// It is its effects written out, so one that two name is there twice.
+fn doubled{Shown, Out}() { }
+fn overlapping{Shown, Timed}() { }
+
+// Each effect is seen as far as who names it.
+effect Hidden { fn hide(self: &Self) }
+effect Inside = {Hidden, Out}
+export fn exposed{Inside}() { }
+
+// A call is held to each, and what lacks one is told which.
+fn needs{Clock, Out}() { }
+fn lacks{Shown}() { needs() }
+fn calls(job: &mut fn{dyn Shown}()) { job{Shown}() }
+fn partly{Shown, Fs}(job: &mut fn{dyn Out}()) { job{Shown}() }
+fn plain_of_fn(job: &mut fn{Shown}()) { }
+
+// It is no value, no type, no bound and no implementation's, and stands where one effect does nowhere.
+fn value() { let set = Shown }
+fn typed(set: Shown) { }
+fn bounded<T: Shown>(value: T) { }
+fn called() { Shown() }
+fn dotted() { Shown.print("") }
+struct Sink { }
+impl Shown for Sink { }
+impl Shown { }
+fn given() { with Shown = Sink() { } }
+fn borrows{Shown}(text: &Str) -> &Str from Shown { text }
+fn behind(set: &dyn Shown) { }
+
+// It takes no marker of a type.
+@must_close
+effect Marked = {Clock, Out}
+
+// Seen as far as its words say, and declared once.
+local effect Above = {Clock, Out}
+effect Marked = {Fs, Out}

@@ -15,7 +15,7 @@ use program.ty.{AssocTy, TyId}
 use program.types.NO_ITEMS
 use program.used_effect.outer_generic_count
 use resolve.Resolver
-use resolve.effect_uses.{effect_bounds, read_uses}
+use resolve.effect_uses.{effect_bounds, effect_sets, read_uses}
 use resolve.scope.Scope
 use resolve.stated_types.{StatedTypes, stated_types}
 use resolve.traits.assoc.{has_unread_bound, stated_bounds}
@@ -45,6 +45,7 @@ pub fn bounds(resolver: &mut Resolver) {
         }
     }
     effect_bounds(resolver)
+    effect_sets(resolver)
     resolver.program.progress = .Reading(.Bounds)
     for def in resolver.program.defs.ids() {
         match resolver.program.defs[def] {
@@ -182,11 +183,10 @@ fn read_bounds(resolver: &mut Resolver, def: DefId, bounds: &mut Vec<Bound>) {
     bounds.push_all(&resolver.program.defs.predicates[inherited.start()..inherited.end()])
     let before = outer_generic_count(resolver.program, def)
     match resolver.node(node) {
-        .Test(used_effects:, ..) =>
-            read_uses(resolver, def, used_effects, before, audience, bounds),
+        .Test(used_effects:, ..) => read_uses(resolver, def, used_effects, audience, bounds),
         .Fn(generics:, used_effects:, ..) => {
             param_bounds(resolver, generics, before, audience, bounds)
-            read_uses(resolver, def, used_effects, before + generics.len(), audience, bounds)
+            read_uses(resolver, def, used_effects, audience, bounds)
         },
         .Trait(generics:, bounds: written, ..) => {
             if written is Some(written) {

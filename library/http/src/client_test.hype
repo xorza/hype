@@ -31,6 +31,7 @@ use tls.trust.Trust
 use tls_world.{certificate, trust_in_it}
 use transport.Over
 use url.Url
+use web.Web
 
 /// Runs `job` with a client whose requests to `a` and `b` come to the server, and gives the result once that has done all it was told
 /// to.
@@ -38,7 +39,7 @@ fn met<R: Send>{Random, Tasks}(
     heap: Heap,
     limits: ClientLimits,
     steps: &[Step],
-    job: &mut async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(&Client) -> R + Send,
+    job: &mut async fn{dyn Web}(&Client) -> R + Send,
 ) -> R {
     let trust = Trust.of(Authorities.new(heap))
     let config = ClientConfig.new(heap, &trust)
@@ -55,7 +56,7 @@ fn met<R: Send>{Random, Tasks}(
             },
             async || {
                 let client = Client.new(heap, &config, limits)
-                let result = job{Clock, Net, Random, Tasks}(&client).await()
+                let result = job{Web}(&client).await()
                 client.move().close()
                 result
             },
@@ -72,7 +73,7 @@ fn url(heap: Heap, text: &Str) -> Url {
 /// What a client made of an answer.
 struct Read { status: u16, headers: Headers, body: Vec<u8>, trailers: Headers }
 
-async fn read{Clock, Net, Random, Tasks}(heap: Heap, answer: Answer) -> Result<Read, HttpError> {
+async fn read{Web}(heap: Heap, answer: Answer) -> Result<Read, HttpError> {
     let body = answer.body.read_all(heap, 1000).await() catch error {
         answer.move().close()
         fail error
@@ -283,22 +284,18 @@ test "an answer longer than it may be is refused" fn{Random, Tasks}(heap: Heap) 
 }
 
 /// What a client gets of an address.
-async fn asked{Clock, Net, Random, Tasks}(
-    heap: Heap,
-    client: &Client,
-    address: &Str,
-) -> Result<Read, HttpError> {
+async fn asked{Web}(heap: Heap, client: &Client, address: &Str) -> Result<Read, HttpError> {
     let answer = client.get(&url(heap, address)).await()?
     read(heap, answer.move()).await()
 }
 
 /// The text of the body that a client gets of an address, or what went wrong.
-async fn text_at{Clock, Net, Random, Tasks}(heap: Heap, client: &Client, address: &Str) -> String {
+async fn text_at{Web}(heap: Heap, client: &Client, address: &Str) -> String {
     text_of(heap, asked(heap, client, address).await())
 }
 
 /// As `text_at`, of what is answered to a body.
-async fn text_to{Clock, Net, Random, Tasks}(
+async fn text_to{Web}(
     heap: Heap,
     client: &Client,
     method: Method,
@@ -765,7 +762,7 @@ test "an answer comes while the body is still written" fn{Random, Tasks}(heap: H
 }
 
 /// Writes a body of two bytes in 70 s.
-async fn write_slowly{Clock, Net, Random, Tasks}(exchange: &Exchange) {
+async fn write_slowly{Web}(exchange: &Exchange) {
     assert(exchange.write("a".as_bytes()).await() == Ok(()))
     Tasks.sleep(Duration.from_s(70)).await().drop()
     assert(exchange.write("b".as_bytes()).await() == Ok(()))
@@ -773,7 +770,7 @@ async fn write_slowly{Clock, Net, Random, Tasks}(exchange: &Exchange) {
 }
 
 /// Has the answer waited for once all is written, or beside that, and gives its status or why there is none.
-pub async fn slowly_asked{Clock, Net, Random, Tasks}(
+pub async fn slowly_asked{Web}(
     heap: Heap,
     client: &Client,
     address: &Str,
@@ -1091,7 +1088,7 @@ test "whatever a server says is an answer or an error" fn{Random, Tasks}(
 }
 
 /// Asks by a body of no known length, and gives what the answer starts with.
-async fn head_of_chunks{Clock, Net, Random, Tasks}(
+async fn head_of_chunks{Web}(
     heap: Heap,
     client: &Client,
     headers: &Headers,
@@ -1109,7 +1106,7 @@ async fn head_of_chunks{Clock, Net, Random, Tasks}(
 }
 
 /// Sends the headers of each answer with the next request.
-async fn pass_on{Clock, Net, Random, Tasks}(heap: Heap, client: &Client) -> Result<(), HttpError> {
+async fn pass_on{Web}(heap: Heap, client: &Client) -> Result<(), HttpError> {
     let url = url(heap, "http://a/")
     let first = client.get(&url).await()?
     assert(first.length == Some(5))
@@ -1257,7 +1254,7 @@ test "what is packed wrongly, cut short, or longer than it may be is an error" f
 }
 
 /// Reads all of a packed body `into.len()` bytes at a time, and once more after its end.
-async fn in_pieces{Clock, Net, Random, Tasks}(
+async fn in_pieces{Web}(
     heap: Heap,
     client: &Client,
     into: &mut [u8],
@@ -1383,7 +1380,7 @@ test "a client asks for what is packed where the program leaves that to it" fn{R
 fn by_port{Random, Tasks}(
     heap: Heap,
     limits: ClientLimits,
-    job: &mut async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(&Client) + Send,
+    job: &mut async fn{dyn Web}(&Client) + Send,
 ) {
     at_home(
         heap,
@@ -1404,7 +1401,7 @@ fn by_port{Random, Tasks}(
                 let trust = Trust.of(Authorities.new(heap))
                 let config = ClientConfig.new(heap, &trust)
                 let client = Client.new(heap, &config, limits)
-                job{Clock, Net, Random, Tasks}(&client).await()
+                job{Web}(&client).await()
                 client.move().close()
             },
         ).await(),

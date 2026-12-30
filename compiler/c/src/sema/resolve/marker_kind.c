@@ -108,7 +108,8 @@ bool takes_marker(MarkerKind kind, const Node *n, const Node *parent) {
     const bool member = n->kind == N_FIELD_DECL || n->kind == N_VARIANT;
     const bool of_adt = parent->kind == N_STRUCT || parent->kind == N_ENUM;
     const bool item = adt || n->kind == N_FN || n->kind == N_TRAIT || n->kind == N_EFFECT ||
-                      n->kind == N_COMPTIME_LET || n->kind == N_EXTERN_LET;
+                      n->kind == N_COMPTIME_LET || n->kind == N_EXTERN_LET ||
+                      n->kind == N_EFFECT_SET;
     const bool of_trait = parent->kind == N_IMPL && child(parent, R_IMPLEMENTED);
     const bool within =
         parent->kind == N_IMPL || parent->kind == N_TRAIT || parent->kind == N_EFFECT;

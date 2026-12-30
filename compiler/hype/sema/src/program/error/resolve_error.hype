@@ -46,7 +46,7 @@ pub enum ResolveError {
     UnseenField(name: Symbol, at: Location, declared: Location, seen: Audience),
     /// A type, trait or effect that `seen` sees, named in what `audience`, which is more, sees.
     /// `at` is the name.
-    SeenByFewer(at: Location, declared: Location, seen: Audience, audience: Audience),
+    SeenByFewer(def: DefId, at: Location, seen: Audience, audience: Audience),
     /// `local` in a module with none above it.
     LocalAtTop(at: Location),
     /// `Self` outside every `impl` block.
@@ -249,8 +249,8 @@ impl ResolveError {
                 let message = String.from(program.heap, "the field `${name}` ${private}")
                 (message: message.move(), location: at)
             },
-            .SeenByFewer(at:, declared:, seen:, audience:) => {
-                notes = note(program, "declared here", declared)
+            .SeenByFewer(def:, at:, seen:, audience:) => {
+                notes = note(program, "declared here", program.def_location(def))
                 let private = private_to(program, seen)
                 let named_by = match audience {
                     .Module => panic("a module's own names whatever it sees"),
@@ -260,7 +260,7 @@ impl ResolveError {
                 }
                 let message = String.from(
                     program.heap,
-                    "`${text_at(program, at)}` ${private}, and ${named_by} names it",
+                    "`${program.name(def)}` ${private}, and ${named_by} names it",
                 )
                 (message: message.move(), location: at)
             },

@@ -18,6 +18,7 @@ use std.tasks.Tasks
 use stop.Stop
 use transport.{Over, Transport}
 use way.Way
+use web.Web
 
 /// How long nobody is accepted where the system has no more room, as some of those there are will end.
 comptime FULL_WAIT: Duration = Duration.from_ms(10)
@@ -37,7 +38,7 @@ export async fn serve{Clock, Net, Random, Tasks}(
     over: Over,
     limits: ServerLimits,
     until: &mut async fn() + Send,
-    handler: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(Request) + Sync,
+    handler: &async fn{dyn Web}(Request) + Sync,
 ) -> Result<(), NetError> {
     let .Tcp(listener) = listener
     let limits = &limits
@@ -106,11 +107,7 @@ export async fn serve{Clock, Net, Random, Tasks}(
 }
 
 /// Answers one request after another of a connection of HTTP/1.1.
-async fn attend{Clock, Net, Random, Tasks}(
-    heap: Heap,
-    http: &Connection,
-    handler: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(Request) + Sync,
-) {
+async fn attend{Web}(heap: Heap, http: &Connection, handler: &async fn{dyn Web}(Request) + Sync) {
     mut is_first = true
     Net.serve{Clock, Random, Tasks}(
         heap,
@@ -127,11 +124,7 @@ async fn attend{Clock, Net, Random, Tasks}(
 }
 
 /// Answers the requests of a connection of HTTP/2, many at once.
-async fn attend_all{Clock, Net, Random, Tasks}(
-    heap: Heap,
-    http: &Mux,
-    handler: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(Request) + Sync,
-) {
+async fn attend_all{Web}(heap: Heap, http: &Mux, handler: &async fn{dyn Web}(Request) + Sync) {
     Tasks.join(
         async || http.run().await(),
         async || Net.serve{Clock, Random, Tasks}(
@@ -149,7 +142,7 @@ async fn attend_all{Clock, Net, Random, Tasks}(
 }
 
 /// The next request, or `None` where none comes that a handler has to answer.
-async fn next{Clock, Net, Random, Tasks}(heap: Heap, http: &Connection) -> Option<Request> {
+async fn next{Web}(heap: Heap, http: &Connection) -> Option<Request> {
     if !http.is_asked().await() {
         return None
     }

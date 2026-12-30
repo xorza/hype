@@ -249,3 +249,21 @@ File
           attributes:
             Attribute
               value: Name unsized
+    EffectSet visibility=Package name=Web
+      docs:
+        Doc /// Several effects by one name.
+      when: When
+        condition: Name LINUX
+      effects:
+        UsedEffect form=Plain
+          effect: Name Clock
+        UsedEffect form=Plain
+          effect: Field name=Net
+            base: Field name=net
+              base: Name std
+    EffectSet visibility=Private name=Lines
+      effects:
+        UsedEffect form=Plain
+          effect: Name Out
+        UsedEffect form=Dyn
+          effect: Name Input

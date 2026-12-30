@@ -68,6 +68,9 @@
 (effect
   name: (name) @type.interface)
 
+(effect_set
+  name: (name) @type.interface)
+
 (assoc_type
   name: (name) @type)
 

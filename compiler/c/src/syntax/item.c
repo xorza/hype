@@ -526,6 +526,11 @@ static Node *type_item(Parser *p, const Token *start, Marks m, Tag visible, Tag 
         problem(p, p->at, ERR_GENERIC_EFFECT);
     }
     Node *types = generics(p);
+    if (k == T_EFFECT && eat(p, T_EQ)) {
+        Node *effects = effect_list(p);
+        return MAKE(p, start, EFFECT_SET, MARKS(m), TAG_OF(VISIBILITY, visible), TOKEN_OF(NAME, id),
+                    LIST_OF(EFFECTS, effects));
+    }
     if (k == T_STRUCT) {
         Node *members = braces(p, member);
         return MAKE(p, start, STRUCT, MARKS(m), TAG_OF(VISIBILITY, visible), TOKEN_OF(NAME, id),

@@ -3,6 +3,7 @@
 use core.path.{join, name, parent}
 use host.host
 use ide.file_kind.FileKind
+use loading.Loading
 use lsp.document.Homed
 use made.Made
 use made.known_proofs.KnownProofs
@@ -20,11 +21,7 @@ use sema.program.trees.KnownFile
 use session.Session
 use source.report.Report
 use source.uri
-use std.clock.Clock
-use std.env.Env
 use std.fs.Fs
-use std.out.Out
-use std.process.Processes
 use std.threads.Threads
 
 /// The one path from the root of what is at `path`, or what it will be of a file that is not written yet.
@@ -104,7 +101,7 @@ pub struct ReadProgram { pub program: Program, pub keys: Option<PackageKeys> }
 
 /// The program of the packages of `folder`, for this machine, and not checked yet. `before` is the one
 /// it was, where there is one.
-pub fn program{Clock, Env, Fs, Out, Processes, Threads}(
+pub fn program{Loading, Threads}(
     heap: Heap,
     folder: &Str,
     before: Option<Program>,
@@ -140,7 +137,7 @@ fn known_texts(heap: Heap, texts: PackageTexts, program: &mut Program) -> Packag
     PackageTexts(packages: packages.move(), modules: known.move())
 }
 
-fn read_program{Clock, Env, Fs, Out, Processes, Threads}(
+fn read_program{Loading, Threads}(
     heap: Heap,
     folder: &Str,
     before: Option<Program>,
@@ -161,7 +158,7 @@ fn read_program{Clock, Env, Fs, Out, Processes, Threads}(
     mut graph = PackageGraph.asked{Fs}(heap, folder, reader)?
     let texts = known_texts(
         heap,
-        PackageTexts.read{Clock, Env, Fs, Out, Processes}(heap, &mut graph)?,
+        PackageTexts.read{Loading}(heap, &mut graph)?,
         &mut session.program,
     )
     let made = match &trusted {

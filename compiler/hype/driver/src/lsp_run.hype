@@ -2,6 +2,7 @@
 
 use editor
 use editor.{ReadProgram, Trusted}
+use loading.Loading
 use lsp.framing.Frames
 use lsp.server.{Server, Work}
 use made.Made
@@ -13,18 +14,15 @@ use packages.package_files
 use packages.reader.Reader
 use packages.streams.tell_report
 use source.report.Report
-use std.clock.Clock
-use std.env.Env
 use std.fs.Fs
 use std.input.In
 use std.out.Out
-use std.process.Processes
 use std.terminal.Terminal
 use std.threads.Threads
 
 /// Answers an editor until it ends, and gives the status of the process. An input that ends, or that no
 /// message can be read from, is an editor that is gone.
-pub fn serve{Clock, Env, Fs, In, Out, Processes, Terminal, Threads}(heap: Heap) -> u8 {
+pub fn serve{In, Loading, Terminal, Threads}(heap: Heap) -> u8 {
     // It is asked for at each read of a program, and stays the same.
     let library = library_hash(heap)
     mut disk = Disk(
@@ -93,7 +91,7 @@ struct Disk {
 }
 
 impl Disk {
-    fn do_work{Clock, Env, Fs, In, Out, Processes, Threads}(
+    fn do_work{In, Loading, Threads}(
         self: &mut Self,
         server: &mut Server,
         work: Work,

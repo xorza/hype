@@ -263,6 +263,8 @@ test "what else is missing is written" fn(heap: Heap) {
         pub effect Far { pub fn go(self: &Self, n: u8) }
         pub fn put{Out}(n: u8) { Out.put(n) }
         pub trait Drawn { fn drawn{Out}(self: &Self) }
+        pub effect Both = {Out, Far}
+        pub trait Sent { fn sent{Both}(self: &Self) }
         pub async fn waited() -> u8 { 1 }
     "
     let cases = [
@@ -290,6 +292,19 @@ test "what else is missing is written" fn(heap: Heap) {
             title: "Write the functions that are left out",
             written:
                 "use core.panic.not_implemented\nuse shapes.Out\nstruct S { }\nimpl Out for S {\n    fn put(self: &mut Self, n: u8) {\n        not_implemented()\n    }\n}\n",
+        ),
+        // A set of effects is named in its package, and each of its effects in another.
+        (
+            text: "use shapes.Sent\nstruct S { }\nimpl ‹Sent for S { }\n",
+            title: "Write the functions that are left out",
+            written:
+                "use core.panic.not_implemented\nuse shapes.{Both, Sent}\nstruct S { }\nimpl Sent for S {\n    fn sent{Both}(self: &Self) {\n        not_implemented()\n    }\n}\n",
+        ),
+        (
+            text: "use other.far.Told\nstruct S { }\nimpl ‹Told for S { }\n",
+            title: "Write the functions that are left out",
+            written:
+                "use core.panic.not_implemented\nuse other.far.{Low, Near, Told}\nstruct S { }\nimpl Told for S {\n    fn tell{dyn Near, dyn Low}(self: &Self, n: u8) {\n        not_implemented()\n    }\n}\n",
         ),
         // The `use` lines stand after what is written.
         (

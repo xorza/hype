@@ -19,7 +19,7 @@ src/main.hype:29:18: error: expected an effect
 src/main.hype:30:14: error: an operation of an effect declares no effect
     fn twice{Fs, Fs}(self: &Self)
              ^^
-src/main.hype:30:18: error: this effect is already in the list
+src/main.hype:30:18: error: `Fs` is already in the list
     fn twice{Fs, Fs}(self: &Self)
                  ^^
 src/main.hype:35:5: error: `copy` does not declare `Out`, which `Out.put` uses
@@ -85,7 +85,7 @@ unsafe extern fn write{dyn Out}()
 src/main.hype:83:24: error: an external function is passed no implementation, and names its effect alone, as `{Out}`
 unsafe extern fn write{dyn Out}()
                        ^^^^^^^
-src/main.hype:85:15: error: this effect is already in the list
+src/main.hype:85:15: error: `Out` is already in the list
 fn twice{Out, dyn Out}() {}
               ^^^^^^^
 src/main.hype:87:20: error: `Fs` is private to its module, and what is `pub` names it

@@ -279,6 +279,8 @@ impl Collector {
             },
             .Effect(attributes:, visibility:, name:, ..) =>
                 (kind: .Effect, name:, visibility:, attributes: Some(attributes)),
+            .EffectSet(attributes:, visibility:, name:, ..) =>
+                (kind: .EffectSet, name:, visibility:, attributes: Some(attributes)),
             .ComptimeLet(attributes:, visibility:, name:, ..) =>
                 (kind: .Comptime, name:, visibility:, attributes: Some(attributes)),
             .ExternLet(attributes:, visibility:, name:, ..) =>

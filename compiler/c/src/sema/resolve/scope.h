@@ -10,6 +10,7 @@ struct Item {
         Function *function;
         Constant *constant;
         Trait *trait;
+        EffectSet *set;
         Record *record;
     } value;
     Item *next;

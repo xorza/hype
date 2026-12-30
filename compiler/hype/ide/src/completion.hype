@@ -309,7 +309,7 @@ impl Offers {
             .Struct => .Struct,
             .Enum => .Enum,
             .Trait => .Trait,
-            .Effect => .Effect,
+            .Effect | .EffectSet => .Effect,
             .Comptime => .Constant,
             .ExternLet => .Variable,
             .TypeName | .AssocType => .TypeName,
@@ -323,7 +323,7 @@ impl Offers {
                 self.last().form = if params.len() == 0 { Form.Empty } else { Form.Call }
             }
             self.declaration(node)
-        } else if ast.node(of.node) is .ComptimeLet(..) | .ExternLet(..) {
+        } else if ast.node(of.node) is .ComptimeLet(..) | .ExternLet(..) | .EffectSet(..) {
             self.declaration(node)
         }
         self.document(node)

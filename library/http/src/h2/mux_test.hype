@@ -29,6 +29,7 @@ use tls.server_name.ServerName
 use tls.stream.TlsStream
 use tls_world.{AT, certificate, trust_in_it}
 use url.Url
+use web.Web
 
 /// One end that says what it is told to.
 @must_close
@@ -43,13 +44,10 @@ comptime ASK = "HEADERS+end ID :method=GET;:scheme=https;:path=/;:authority=a"
 
 impl End {
     /// A client of the server that the name `a` leads to.
-    async fn connected{Clock, Net, Random, Tasks}(
-        heap: Heap,
-        config: &ClientConfig,
-    ) -> End from (Net, config) {
+    async fn connected{Web}(heap: Heap, config: &ClientConfig) -> End from (Net, config) {
         let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
         let name = ServerName.parse("a") else { panic("it is one") }
-        let tls = TlsStream.connect{Clock, Net, Random, Tasks}(
+        let tls = TlsStream.connect{Web}(
             heap,
             tcp.move(),
             config,
@@ -60,7 +58,7 @@ impl End {
         End.new(heap, tls.move(), false)
     }
 
-    async fn accepted{Clock, Net, Random, Tasks}(
+    async fn accepted{Web}(
         heap: Heap,
         listener: &TcpListener,
         config: &ServerConfig,
@@ -70,12 +68,12 @@ impl End {
     }
 
     /// A server of the client that `tcp` leads to.
-    async fn over{Clock, Net, Random, Tasks}(
+    async fn over{Web}(
         heap: Heap,
         tcp: TcpStream,
         config: &ServerConfig,
     ) -> End from (tcp, config) {
-        let tls = TlsStream.accept{Clock, Net, Random, Tasks}(
+        let tls = TlsStream.accept{Web}(
             heap,
             tcp.move(),
             config,
@@ -152,16 +150,11 @@ fn url(heap: Heap, text: &Str) -> Url {
 }
 
 /// What a client gets from `/` of `a`, or why it gets nothing.
-async fn got{Clock, Net, Random, Tasks}(heap: Heap, client: &Client, method: Method) -> String {
+async fn got{Web}(heap: Heap, client: &Client, method: Method) -> String {
     got_of(heap, client, method, "https://a/").await()
 }
 
-async fn got_of{Clock, Net, Random, Tasks}(
-    heap: Heap,
-    client: &Client,
-    method: Method,
-    address: &Str,
-) -> String {
+async fn got_of{Web}(heap: Heap, client: &Client, method: Method, address: &Str) -> String {
     let headers = Headers.new(heap)
     let answer = client.send(method, &url(heap, address), &headers, &[]).await() catch why {
         return String.from(heap, why)
@@ -175,8 +168,8 @@ async fn got_of{Clock, Net, Random, Tasks}(
 fn met{Random, Tasks}(
     heap: Heap,
     limits: ClientLimits,
-    handler: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(Request) + Sync,
-    job: &mut async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(&Client) + Send,
+    handler: &async fn{dyn Web}(Request) + Sync,
+    job: &mut async fn{dyn Web}(&Client) + Send,
 ) {
     let trust = trust_in_it(heap)
     at_home(heap, CALM, 443, async |listener| {
@@ -189,7 +182,7 @@ fn met{Random, Tasks}(
             handler,
             async |_| {
                 let client = Client.new(heap, &config, limits)
-                job{Clock, Net, Random, Tasks}(&client).await()
+                job{Web}(&client).await()
                 client.move().close()
             },
         ).await()
@@ -197,7 +190,7 @@ fn met{Random, Tasks}(
 }
 
 /// Asks so often at once, and gives how many ports the server was asked from.
-async fn ports_of{Clock, Net, Random, Tasks}(heap: Heap, client: &Client, count: usize) -> usize {
+async fn ports_of{Web}(heap: Heap, client: &Client, count: usize) -> usize {
     let ports = Monitor<Vec<String>>.new(Vec.new(heap))
     mut left = count
     Tasks.each(
@@ -356,7 +349,7 @@ test "the headers of a message go on with another, and say nothing of the first"
 }
 
 /// Answers with the body of the request as it comes.
-async fn echo{Clock, Net, Random, Tasks}(request: Request) {
+async fn echo{Web}(request: Request) {
     let reply = request.move().start(Status.OK, .Unknown).await() catch _ { return }
     defer reply.move().close()
     mut room = Array<u8, 5000>.filled(0)
@@ -371,11 +364,7 @@ async fn echo{Clock, Net, Random, Tasks}(request: Request) {
 }
 
 /// Sends so many bytes, each told by its place, and reads them back meanwhile.
-async fn send_and_read{Clock, Net, Random, Tasks}(
-    heap: Heap,
-    client: &Client,
-    length: usize,
-) -> Result<(), HttpError> {
+async fn send_and_read{Web}(heap: Heap, client: &Client, length: usize) -> Result<(), HttpError> {
     let exchange = client.start(
         .Post,
         &url(heap, "https://a/"),
@@ -391,10 +380,7 @@ async fn send_and_read{Clock, Net, Random, Tasks}(
     both.right
 }
 
-async fn write_counted{Clock, Net, Random, Tasks}(
-    exchange: &Exchange,
-    length: usize,
-) -> Result<(), HttpError> {
+async fn write_counted{Web}(exchange: &Exchange, length: usize) -> Result<(), HttpError> {
     mut piece = Array<u8, 7000>.filled(0)
     mut done = 0_usize
     while done < length {
@@ -408,10 +394,7 @@ async fn write_counted{Clock, Net, Random, Tasks}(
     exchange.finish().await()
 }
 
-async fn read_counted{Clock, Net, Random, Tasks}(
-    exchange: &Exchange,
-    length: usize,
-) -> Result<(), HttpError> {
+async fn read_counted{Web}(exchange: &Exchange, length: usize) -> Result<(), HttpError> {
     let _ = exchange.answer().await()?
     mut room = Array<u8, 6000>.filled(0)
     mut done = 0_usize
@@ -576,15 +559,15 @@ comptime ANSWER = "HEADERS ID :status=200\nDATA+end ID hello"
 /// Runs `job` with a client, against `other`.
 fn alone{Random, Tasks}(
     heap: Heap,
-    other: &mut async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(&TcpListener) + Send,
-    job: &mut async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(&Client) + Send,
+    other: &mut async fn{dyn Web}(&TcpListener) + Send,
+    job: &mut async fn{dyn Web}(&Client) + Send,
 ) {
     let trust = trust_in_it(heap)
     at_home(heap, CALM, 443, async |listener| {
         let config = ClientConfig.new(heap, &trust)
-        Tasks.join(async || other{Clock, Net, Random, Tasks}(listener).await(), async || {
+        Tasks.join(async || other{Web}(listener).await(), async || {
             let client = Client.new(heap, &config, ClientLimits())
-            job{Clock, Net, Random, Tasks}(&client).await()
+            job{Web}(&client).await()
             client.move().close()
         }).await()
             .drop()
@@ -832,12 +815,7 @@ test "a request that ends before its headers went out fails, however it ends" fn
 }
 
 /// Asks for `address` once so much time has passed.
-async fn got_after{Clock, Net, Random, Tasks}(
-    heap: Heap,
-    client: &Client,
-    address: &Str,
-    time: Duration,
-) -> String {
+async fn got_after{Web}(heap: Heap, client: &Client, address: &Str, time: Duration) -> String {
     Tasks.sleep(time).await().drop()
     got_of(heap, client, .Get, address).await()
 }

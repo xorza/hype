@@ -7,6 +7,7 @@ use core.mem.replace
 use destination
 use host.host
 use ir.forms.Forms
+use loading.Loading
 use made.{KnownRoot, Made, RootProof, Roots}
 use metrics.Metrics
 use package_key.PackageKeys
@@ -15,7 +16,6 @@ use packages.streams.tell_report
 use sema.program.names.test_name
 use source.report.Report
 use std.clock.Clock
-use std.env.Env
 use std.fs.Fs
 use std.out.Out
 use std.process.Processes
@@ -118,7 +118,7 @@ impl FoundTests {
     /// Reads the packages of `folder` and finds their tests, or their benches, whose name holds `only`, by a check where they
     /// are not known. By `options` a run leaves out those that are known to pass. `None` with anything wrong, or where none
     /// has such a name, which is printed.
-    pub fn find{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
+    pub fn find{Loading, Metrics, Terminal, Threads}(
         heap: Heap,
         folder: &Str,
         only: Option<&Str>,

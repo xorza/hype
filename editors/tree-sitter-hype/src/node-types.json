@@ -3949,6 +3949,10 @@
             "named": true
           },
           {
+            "type": "effect_set",
+            "named": true
+          },
+          {
             "type": "enum",
             "named": true
           },
@@ -3982,6 +3986,80 @@
           },
           {
             "type": "use",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "name",
+            "named": true
+          }
+        ]
+      },
+      "visibility": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "export",
+            "named": false
+          },
+          {
+            "type": "local",
+            "named": false
+          },
+          {
+            "type": "pub",
+            "named": false
+          }
+        ]
+      },
+      "when": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "when",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "effect_set",
+    "named": true,
+    "fields": {
+      "attributes": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "attribute",
+            "named": true
+          }
+        ]
+      },
+      "docs": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "doc",
+            "named": true
+          }
+        ]
+      },
+      "effects": {
+        "multiple": true,
+        "required": true,
+        "types": [
+          {
+            "type": "used_effect",
             "named": true
           }
         ]
@@ -6258,6 +6336,10 @@
             "named": true
           },
           {
+            "type": "effect_set",
+            "named": true
+          },
+          {
             "type": "enum",
             "named": true
           },
@@ -8135,6 +8217,10 @@
           },
           {
             "type": "effect",
+            "named": true
+          },
+          {
+            "type": "effect_set",
             "named": true
           },
           {
@@ -11826,6 +11912,10 @@
           },
           {
             "type": "effect",
+            "named": true
+          },
+          {
+            "type": "effect_set",
             "named": true
           },
           {

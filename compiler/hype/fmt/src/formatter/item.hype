@@ -166,6 +166,12 @@ local fn item(f: &mut Formatter, id: NodeId) {
             type_head(f, docs, attributes, when, visibility, .KwEffect, NO_NODES)
             item_body(f, items)
         },
+        .EffectSet(docs:, attributes:, when:, visibility:, used_effects:, ..) => {
+            type_head(f, docs, attributes, when, visibility, .KwEffect, NO_NODES)
+            f.space()
+            f.word(.Eq)
+            effects(f, used_effects)
+        },
         .Impl(
             docs:,
             attributes:,

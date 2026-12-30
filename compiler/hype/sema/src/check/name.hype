@@ -81,7 +81,7 @@ pub fn named_value(checker: &mut Checker, named: Named, node: NodeId, expect: Ex
                 return checker.error_expr(node)
             },
             .Effect => return reference_to_effect(checker, def, node),
-            .Struct | .Enum | .Trait => { },
+            .Struct | .Enum | .Trait | .EffectSet => { },
             .Comptime => return comptime_value(checker, def, node),
             .ExternLet => return library_variable(checker, def, node),
             .AssocType => panic("an associated type is named after its type"),

@@ -107,7 +107,7 @@ fn kind_of(node: Node) -> NameKind {
         .Struct(..) => .Struct,
         .Enum(..) => .Enum,
         .Variant(..) => .Variant,
-        .Trait(..) | .Effect(..) => .Interface,
+        .Trait(..) | .Effect(..) | .EffectSet(..) => .Interface,
         .AssocType(..) => .TypeName,
         .TypeParam(..) => .TypeParameter,
         .ComptimeLet(..) | .Labeled(..) | .ValueParam(..) => .Constant,

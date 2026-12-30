@@ -4,6 +4,7 @@
 #include "sema/borrowck/same_regions.h"
 #include "sema/check/circle.h"
 #include "sema/check/comptime.h"
+#include "sema/check/effects.h"
 #include "sema/check/inference.h"
 #include "sema/check/reflection.h"
 #include "sema/mir/mir.h"
@@ -39,6 +40,11 @@ static void begin_item(Checker *c, Item *item) {
         begin_record(c, item);
     } else if (item->node->kind == N_TRAIT || item->node->kind == N_EFFECT) {
         define_trait(c, item);
+    }
+}
+static void read_set(Checker *c, Item *item) {
+    if (item->node->kind == N_EFFECT_SET) {
+        read_effect_set(c, item);
     }
 }
 static void read_supertraits(Checker *c, Item *item) {
@@ -156,6 +162,7 @@ bool check_declarations(Checked *checked) {
     // A field can depend on the size of any other type. Read their declarations with
     // names in place of values, then compute each length in the types that need it.
     each_item(checked, begin_item);
+    each_item(checked, read_set);
     each_item(checked, read_supertraits);
     settle_supertraits(c);
     reached(checked, SUPERTRAITS_READ);

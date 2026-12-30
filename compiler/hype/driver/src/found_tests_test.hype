@@ -5,6 +5,7 @@
 use core.io_error.IoError
 use core.path.{join, parent}
 use found_tests.FoundTests
+use loading.Loading
 use made.Made
 use metrics.Metrics
 use packages.whole_file
@@ -42,7 +43,7 @@ fn write{Fs}(heap: Heap, name: &Str, text: &Str) -> Result<(), IoError> {
     whole_file.create{Fs}(&path, text.as_bytes(), .Write)
 }
 
-fn found{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
+fn found{Loading, Metrics, Terminal, Threads}(
     heap: Heap,
     made: &mut Made,
 ) -> FoundTests from static {

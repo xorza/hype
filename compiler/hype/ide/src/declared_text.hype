@@ -17,6 +17,7 @@ pub fn docs_of(node: Node) -> NodeList {
         .Variant(docs:, ..) |
         .Trait(docs:, ..) |
         .Effect(docs:, ..) |
+        .EffectSet(docs:, ..) |
         .Impl(docs:, ..) |
         .AssocType(docs:, ..) |
         .ComptimeLet(docs:, ..) |
@@ -128,6 +129,7 @@ pub fn declaration(heap: Heap, ast: &Ast, text: &Str, node: NodeId, out: &mut St
         },
         .Struct(attributes:, ..) |
         .Enum(attributes:, ..) |
+        .EffectSet(attributes:, ..) |
         .Variant(attributes:, ..) |
         .AssocType(attributes:, ..) |
         .ComptimeLet(attributes:, ..) |

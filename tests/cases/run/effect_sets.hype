@@ -1,0 +1,82 @@
+//- package.hon
+Package(
+    name: "corpus.effect_sets",
+    version: "0.1.0",
+)
+//- src/main.hype
+use shown.{Sinks, told}
+use std.clock.Clock
+use std.out.Out
+
+/// Two effects of the program, which stand here in no order of theirs.
+effect Both = {Count, Out}
+
+pub effect Count {
+    pub fn next(self: &Self) -> i32
+}
+
+struct Fixed { n: i32 }
+
+impl Count for Fixed {
+    fn next(self: &Self) -> i32 {
+        self.n
+    }
+}
+
+fn counted{Both}(name: &Str) {
+    Out.print("${name} ${Count.next()}")
+}
+
+// Beside another, and by a table.
+fn beside{Both, Clock}(name: &Str) {
+    let _ = Clock.now()
+    counted(name)
+}
+
+fn by_table{dyn Both}(name: &Str) {
+    counted(name)
+}
+
+fn generic<T: Show>{Both}(value: T) {
+    Out.print("${value} ${Count.next()}")
+}
+
+trait Told {
+    fn tell{dyn Both}(self: &Self)
+}
+
+impl Told for i32 {
+    fn tell{dyn Both}(self: &Self) {
+        Out.print(self)
+        counted("told")
+    }
+}
+
+comptime Job = fn{dyn Both}(&Str)
+
+fn runs{Sinks}(job: &mut Job) {
+    job{Sinks}("given")
+}
+
+fn main{Clock, Out}() {
+    with Count = Fixed(n: 1) {
+        counted("plain")
+        beside("beside")
+        by_table("table")
+        generic(5_i32)
+        let one: &dyn Told = &7_i32
+        one.tell()
+        runs(|name| counted(name))
+        told("module")
+    }
+}
+//- src/shown.hype
+use main.Count
+use std.out.Out
+
+/// Seen by the modules of the package.
+pub effect Sinks = {Count, Out}
+
+pub fn told{Sinks}(name: &Str) {
+    Out.print("${name} ${Count.next()}")
+}

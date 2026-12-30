@@ -230,7 +230,7 @@ fn ty_of_any_size(
         Ok(.Builtin(.Lang(..))) => panic("the library's items are named as they are"),
         Ok(.Builtin(.ArrayTy)) => unreachable(),
         Ok(.Def(def)) => match resolver.program.defs[def].kind {
-            .Fn | .ExternFn | .ExternLet | .Trait | .Effect | .Comptime =>
+            .Fn | .ExternFn | .ExternLet | .Trait | .Effect | .EffectSet | .Comptime =>
                 not_a_type(resolver, node),
             .Struct | .Enum | .TypeName => unreachable(),
             .Closure => panic("a closure has no name a program writes"),
@@ -1000,8 +1000,7 @@ local fn held_to(resolver: &mut Resolver, audience: Audience, def: DefId, node: 
     let seen = audience_of(resolver.program, def)
     if !is_seen_by(resolver.program, seen, audience) {
         let at = resolver.at(node)
-        let declared = resolver.program.def_location(def)
-        resolver.error(.Resolve(.SeenByFewer(at:, declared:, seen:, audience:))).drop()
+        resolver.error(.Resolve(.SeenByFewer(def:, at:, seen:, audience:))).drop()
     }
 }
 

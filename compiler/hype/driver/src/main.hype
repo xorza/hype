@@ -18,6 +18,7 @@ use host.host
 use ir.forms.Forms
 use ir.program.Functions
 use ir.verify.Verify
+use loading.Loading
 use lsp_run.serve
 use made.{Bodies, Made, Roots}
 use metrics.{Measured, Metrics}
@@ -51,7 +52,7 @@ use update_run.update
 /// The status of a command that failed.
 comptime FAILURE: u8 = 1
 
-fn main{Clock, Env, Fs, In, Out, Processes, Terminal, Threads, Usage}(heap: Heap) -> u8 {
+fn main{In, Loading, Terminal, Threads, Usage}(heap: Heap) -> u8 {
     let asked = Command.from_env{Env, Terminal}(heap, &command.about()) catch stop {
         return stop.tell{Out, Terminal}(heap)
     }
@@ -60,10 +61,7 @@ fn main{Clock, Env, Fs, In, Out, Processes, Terminal, Threads, Usage}(heap: Heap
 
 /// Does what is asked for, tells what it took where that is asked too, and gives the status of the process. All is counted
 /// either way, so there is one compiler and not a second that is measured.
-fn work{Clock, Env, Fs, In, Out, Processes, Terminal, Threads, Usage}(
-    heap: Heap,
-    asked: &Command,
-) -> u8 {
+fn work{In, Loading, Terminal, Threads, Usage}(heap: Heap, asked: &Command) -> u8 {
     let files = CountedFs.new(Fs)
     let measured = Measured.new(heap)
     let status = with Fs = &files { with Metrics = &measured { command_work(heap, asked) } }
@@ -78,10 +76,7 @@ fn work{Clock, Env, Fs, In, Out, Processes, Terminal, Threads, Usage}(
     status
 }
 
-fn command_work{Clock, Env, Fs, In, Metrics, Out, Processes, Terminal, Threads}(
-    heap: Heap,
-    asked: &Command,
-) -> u8 {
+fn command_work{In, Loading, Metrics, Terminal, Threads}(heap: Heap, asked: &Command) -> u8 {
     match asked {
         .Check(asked) => {
             let target = command.target(asked.target) else host()
@@ -167,7 +162,7 @@ fn with_made{Clock, Env, Fs}(heap: Heap, is_kept: bool, work: &mut fn(&mut Made)
 }
 
 /// As `check`, of the files that the standard input gives, of which nothing is kept.
-fn check_given{Clock, Env, Fs, In, Metrics, Out, Processes, Terminal, Threads}(
+fn check_given{In, Loading, Metrics, Terminal, Threads}(
     heap: Heap,
     package: &Str,
     target: Target,
@@ -183,7 +178,7 @@ fn check_given{Clock, Env, Fs, In, Metrics, Out, Processes, Terminal, Threads}(
 
 /// Reads a package, checks it for `target` and prints what there is to tell, then the form of it
 /// asked for where nothing is wrong.
-fn check{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
+fn check{Loading, Metrics, Terminal, Threads}(
     heap: Heap,
     package: &Str,
     target: Target,
@@ -248,7 +243,7 @@ fn check{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
 
 /// Prints what the manifest of the current folder does not allow the packages that it has now. Where they cannot be read, as
 /// where the folder has no `src` yet, nothing is known of that, and the next command tells what is in the way.
-fn tell_missing_grants{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(heap: Heap) {
+fn tell_missing_grants{Loading, Metrics, Terminal, Threads}(heap: Heap) {
     mut graph = PackageGraph.asked{Fs}(heap, ".", .Command) catch _ { return }
     mut made = Made.open(heap)
     if ReadPackages.read(heap, &mut graph, host(), None, &made) is Ok(packages) {
@@ -273,7 +268,7 @@ fn not_read{Out, Terminal}(heap: Heap, error: LoadError) -> u8 {
 
 /// Compiles the program of each package of `folder` that has one to an executable, or the one
 /// program of `folder` to `output`, where that is given.
-fn build{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
+fn build{Loading, Metrics, Terminal, Threads}(
     heap: Heap,
     folder: &Str,
     target: Target,
@@ -287,7 +282,7 @@ fn build{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     }
 }
 
-fn build_programs{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
+fn build_programs{Loading, Metrics, Terminal, Threads}(
     heap: Heap,
     graph: PackageGraph,
     target: Target,
@@ -319,7 +314,7 @@ fn build_programs{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
 
 /// Compiles the program of a package of `graph` to an executable, written to `output`, or where one goes that is
 /// not told, and gives its path. `None` with anything in the way, which is printed.
-fn build_package{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
+fn build_package{Loading, Metrics, Terminal, Threads}(
     heap: Heap,
     graph: &mut PackageGraph,
     node: usize,
@@ -379,7 +374,7 @@ fn build_package{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
 
 /// Builds a package's program where `build` writes it, runs it with `args` and this program's
 /// streams, and gives its status.
-fn run{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
+fn run{Loading, Metrics, Terminal, Threads}(
     heap: Heap,
     folder: &Str,
     args: &[&Str],
@@ -408,7 +403,7 @@ fn run{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
 
 /// Runs the tests of the packages of `folder` whose name holds `only`, but for those that are known to pass. The
 /// status is a failure where one fails, or where none has such a name.
-fn test{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
+fn test{Loading, Metrics, Terminal, Threads}(
     heap: Heap,
     folder: &Str,
     only: Option<&Str>,
@@ -438,7 +433,7 @@ fn test{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
 
 /// Times the benches of the packages of `folder` whose name holds `only`, against those of the older
 /// executable `against`, where one is given. The status is a failure as that of a run of tests.
-fn bench{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
+fn bench{Loading, Metrics, Terminal, Threads}(
     heap: Heap,
     folder: &Str,
     only: Option<&Str>,

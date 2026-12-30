@@ -19,6 +19,7 @@ use tls.client_config.ClientConfig
 use unpacking.PackedBy
 use url.Url
 use way.Way
+use web.Web
 
 /// Whom requests are asked of. It keeps the connections that they went over for those that come after, so a program has one,
 /// and lends it to each task that asks.
@@ -147,7 +148,7 @@ impl Client {
         pool.move().close()
     }
 
-    async fn send_once{Clock, Net, Random, Tasks}(
+    async fn send_once{Web}(
         self: &Self,
         method: Method,
         url: &Url,
@@ -210,7 +211,7 @@ impl Answer {
     }
 
     /// Ends one whose body nobody asked for, and reads a short one that has come, so the connection is kept.
-    async fn leave{Clock, Net, Random, Tasks}(self: Self) {
+    async fn leave{Web}(self: Self) {
         self.body.way().skip(LEFT_MAX, LEFT_TIME).await()
         self.move().close()
     }
@@ -267,7 +268,7 @@ impl Exchange {
 }
 
 /// Asks, and gives the start of the answer.
-async fn ask{Clock, Net, Random, Tasks}(
+async fn ask{Web}(
     heap: Heap,
     way: Way,
     head: &RequestHead,
@@ -307,7 +308,7 @@ async fn ask{Clock, Net, Random, Tasks}(
 }
 
 /// Writes what is left of a body, and its end.
-async fn write_rest{Clock, Net, Random, Tasks}(way: Way, rest: &[u8]) -> Result<(), HttpError> {
+async fn write_rest{Web}(way: Way, rest: &[u8]) -> Result<(), HttpError> {
     way.write(rest).await()?
     way.finish(None).await()
 }

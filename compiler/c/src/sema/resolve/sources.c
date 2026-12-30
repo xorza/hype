@@ -111,7 +111,7 @@ static bool set_source(Checker *c, const Function *f, const Node *source) {
         return true;
     }
     for (const Node *use = child(f->node, R_EFFECTS); use; use = use->next) {
-        if (equals(id, token_text(c->syntax, use->last))) {
+        if (!set_named(c->module, use) && equals(id, token_text(c->syntax, use->last))) {
             // The effect of this name is told of where the list of them is read.
             return false;
         }

@@ -16,7 +16,13 @@ pub enum EffectError {
     /// An effect of a list passed in no way its place takes, as `why` says.
     EffectForm(why: EffectFormWhy, at: Location),
     /// An effect that a list names twice. `at` is the second.
-    EffectTwice(at: Location),
+    EffectTwice(effect_def: DefId, at: Location),
+    /// A set of effects that a package exports. `at` is its name.
+    SetExported(at: Location),
+    /// A set with one effect in it. `at` is its name.
+    SetOfOne(at: Location),
+    /// A set in another, at `at`.
+    SetOfSet(at: Location),
     /// Effects of an `impl` that has none, as `why` says. `at` is the first.
     ImplUses(why: ImplUsesWhy, at: Location),
     /// A function of an effect that every implementation cannot be called with, or one of an
@@ -88,6 +94,10 @@ impl EffectError {
                         program.heap,
                         "a call names the effect that it uses alone, as `{Fs}`",
                     ),
+                    .Set => String.from(
+                        program.heap,
+                        "a set names its effects alone, as `{Clock, Net}`, and stands after `dyn` where it is used",
+                    ),
                     .FnTy(name) => String.from(
                         program.heap,
                         "the effect of a `fn` type is a `dyn`, `fn{dyn ${program.symbols[name]}}()`, as its code is reached through a table",
@@ -95,8 +105,29 @@ impl EffectError {
                 },
                 location: at,
             ),
-            .EffectTwice(at) => (
-                message: String.from(program.heap, "this effect is already in the list"),
+            .EffectTwice(effect_def:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "`${program.name(effect_def)}` is already in the list",
+                ),
+                location: at,
+            ),
+            .SetExported(at) => (
+                message: String.from(
+                    program.heap,
+                    "a set of effects is `local` or `pub`, as another package is told each effect itself",
+                ),
+                location: at,
+            ),
+            .SetOfOne(at) => (
+                message: String.from(
+                    program.heap,
+                    "a set names two effects or more, as one has a name already",
+                ),
+                location: at,
+            ),
+            .SetOfSet(at) => (
+                message: String.from(program.heap, "a set holds effects and no other set"),
                 location: at,
             ),
             .ImplUses(why:, at:) => (
@@ -340,6 +371,8 @@ pub enum EffectFormWhy {
     Impl,
     /// A call says what is used, and not how.
     Call,
+    /// A set says which effects it holds, and not how each is passed.
+    Set,
     /// A `fn` type's, of this name, is no `dyn`.
     FnTy(name: Symbol),
 }

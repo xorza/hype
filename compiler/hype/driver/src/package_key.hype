@@ -3,6 +3,7 @@
 use core.cmp.min
 use core.path.join
 use link.identity.ID_LEN
+use loading.Loading
 use manifest.library.Library
 use manifest.package_option.SetOptions
 use packages.listed_fs.ListedFs
@@ -412,9 +413,7 @@ fn keyed{Clock, Env, Out, Processes, Threads}(
         mut graph = PackageGraph.asked{Fs}(heap, &join(heap, folder, asked), .Command) catch _ {
             panic("each is read")
         }
-        let texts = PackageTexts.read{Clock, Env, Fs, Out, Processes}(heap, &mut graph) catch _ {
-            panic("each is read")
-        }
+        let texts = PackageTexts.read{Loading}(heap, &mut graph) catch _ { panic("each is read") }
         let keys = PackageKeys.of(heap, &graph, &texts, build)
         for (at: nth, item: package) in texts.packages.iter().enumerate() {
             let name = package.name(&graph)

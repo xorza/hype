@@ -173,6 +173,11 @@ typedef struct {
     UsedEffect *items;
     size_t count, direct, passed;
 } Effects;
+// The effects that `effect Web = {Clock, Net}` names, read when it is first named.
+typedef struct {
+    Effects effects;
+    enum { SET_UNREAD, SET_WRONG, SET_READ } state;
+} EffectSet;
 // What a body puts in force by a `with`, and the effects it asks through what it keeps.
 typedef struct Installed Installed;
 struct Installed {

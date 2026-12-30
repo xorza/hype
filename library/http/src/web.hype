@@ -1,0 +1,9 @@
+//! What the connections under a request ask of the system.
+
+use std.clock.Clock
+use std.net.Net
+use std.random.Random
+use std.tasks.Tasks
+
+/// An exported function writes the four, as the package that calls it names each.
+pub effect Web = {Clock, Net, Random, Tasks}

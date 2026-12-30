@@ -1436,7 +1436,10 @@ impl Parser {
                     items:,
                 )
             },
-            .KwEffect => {
+            .KwEffect => if self.eat(.Eq) {
+                let used_effects = self.effect_list()
+                Node.EffectSet(docs:, attributes:, when:, visibility:, name:, used_effects:)
+            } else {
                 let items = self.item_body()
                 Node.Effect(docs:, attributes:, when:, visibility:, name:, items:)
             },

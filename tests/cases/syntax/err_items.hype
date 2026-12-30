@@ -74,3 +74,10 @@ trait Known {
 fn drop() { }
 struct H { drop: i32 }
 fn e(move: i32) { drop() }
+
+// A set of effects names them in braces, and has no parameters.
+effect Empty = {}
+effect Bare = Out
+effect Lone =
+effect Sized<T> = {Out, Fs}
+effect Called = {Out, Fs}()

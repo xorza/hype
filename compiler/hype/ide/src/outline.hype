@@ -73,6 +73,7 @@ impl Outline {
                 self.named(id, docs, ast.first_token(name), .Field, None),
             .Trait(docs:, name:, items:, ..) => self.named(id, docs, name, .Trait, Some(items)),
             .Effect(docs:, name:, items:, ..) => self.named(id, docs, name, .Effect, Some(items)),
+            .EffectSet(docs:, name:, ..) => self.named(id, docs, name, .Effect, None),
             .AssocType(docs:, name:, ..) => self.named(id, docs, name, .AssocType, None),
             .ComptimeLet(docs:, name:, ..) => self.named(id, docs, name, .Constant, None),
             .ExternLet(docs:, name:, ..) => self.named(id, docs, name, .Variable, None),

@@ -13,7 +13,6 @@ use pace.Pace
 use request.Request
 use status.Status
 use std.clock.{Clock, Duration}
-use std.net.Net
 use std.random.Random
 use std.tasks.Tasks
 use test_world.{CALM, at_home, served}
@@ -22,6 +21,7 @@ use tls.server_config.ServerConfig
 use tls_world.{certificate, trust_in_it}
 use transport.Over
 use url.Url
+use web.Web
 
 comptime LATE: HttpError = .Net(.TimedOut)
 
@@ -30,8 +30,8 @@ fn met{Random, Tasks}(
     heap: Heap,
     is_two: bool,
     limits: ServerLimits,
-    handler: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(Request) + Sync,
-    job: &mut async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(&Client, &Url) + Send,
+    handler: &async fn{dyn Web}(Request) + Sync,
+    job: &mut async fn{dyn Web}(&Client, &Url) + Send,
 ) {
     let trust = trust_in_it(heap)
     at_home(heap, CALM, if is_two { 443 } else { 80 }, async |listener| {
@@ -42,20 +42,14 @@ fn met{Random, Tasks}(
             let client = Client.new(heap, &config, ClientLimits())
             let address = if is_two { "https://a/" } else { "http://a/" }
             let url = Url.parse(heap, address) catch why { panic("${why}") }
-            job{Clock, Net, Random, Tasks}(&client, &url).await()
+            job{Web}(&client, &url).await()
             client.move().close()
         }).await()
     })
 }
 
 /// Sends a body of `count` pieces of 100 bytes, `per_s` of them each second, unless the server ends it before.
-async fn send_slowly{Clock, Net, Random, Tasks}(
-    heap: Heap,
-    client: &Client,
-    url: &Url,
-    per_s: usize,
-    count: usize,
-) {
+async fn send_slowly{Web}(heap: Heap, client: &Client, url: &Url, per_s: usize, count: usize) {
     let headers = Headers.new(heap)
     let length = Length.Known(u64.from(count) * 100)
     let exchange = client.start(.Post, url, &headers, length).await() catch why { panic("${why}") }

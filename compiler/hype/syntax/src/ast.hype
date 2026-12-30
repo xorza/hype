@@ -226,6 +226,7 @@ impl Ast {
             .Variant(name:, ..) |
             .Trait(name:, ..) |
             .Effect(name:, ..) |
+            .EffectSet(name:, ..) |
             .AssocType(name:, ..) |
             .ComptimeLet(name:, ..) |
             .ExternLet(name:, ..) |
@@ -248,6 +249,7 @@ impl Ast {
             .ExternLet(visibility:, ..) |
             .Trait(visibility:, ..) |
             .Effect(visibility:, ..) |
+            .EffectSet(visibility:, ..) |
             .ComptimeLet(visibility:, ..) => visibility,
             _ => return None,
         }

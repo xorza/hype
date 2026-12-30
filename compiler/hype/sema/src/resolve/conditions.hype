@@ -78,6 +78,7 @@ fn def_condition(resolver: &mut Resolver, def: DefId) {
         .Enum(when:, ..) |
         .Trait(when:, ..) |
         .Effect(when:, ..) |
+        .EffectSet(when:, ..) |
         .ComptimeLet(when:, ..) |
         .ExternLet(when:, ..) => when,
         _ => None,

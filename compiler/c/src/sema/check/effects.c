@@ -1,6 +1,7 @@
 #include "effects.h"
 #include "inference.h"
 #include "sema/resolve/condition.h"
+#include "sema/resolve/context.h"
 #include "sema/resolve/marker_kind.h"
 #include "sema/types/dynamic.h"
 #include "sema/types/instance.h"
@@ -94,12 +95,57 @@ static void check_operation(Checker *c, const Function *f) {
     }
 }
 
-typedef enum { OF_FUNCTION, OF_EXTERNAL, OF_FN_TYPE, OF_IMPL, OF_CALL } UsesOf;
+typedef enum { OF_FUNCTION, OF_EXTERNAL, OF_FN_TYPE, OF_IMPL, OF_CALL, OF_SET } UsesOf;
+static const char *const dyn_refused[] = {
+    [OF_EXTERNAL] = "an external function is passed no implementation, and names its effect alone, "
+                    "as `{Out}`",
+    [OF_IMPL] = "an implementation is passed no other, and names the effect that it asks alone, as "
+                "`{Fs}`",
+    [OF_CALL] = "a call names the effect that it uses alone, as `{Fs}`",
+    [OF_SET] = "a set names its effects alone, as `{Clock, Net}`, and stands after `dyn` where it "
+               "is used",
+};
+const Item *set_named(const Module *module, const Node *use) {
+    const Item *item = read_module_path(module, required(use, R_EFFECT)).item;
+    return item && item->node->kind == N_EFFECT_SET ? item : NULL;
+}
+size_t effects_named(const Module *module, const Node *uses) {
+    size_t count = 0;
+    for (const Node *use = uses; use; use = use->next) {
+        const Item *set = set_named(module, use);
+        count += set ? node_count(child(set->node, R_EFFECTS)) : 1;
+    }
+    return count;
+}
+// Puts `use` in the one order that every list of effects has.
+static void add_use(Checker *c, Effects *effects, UsedEffect use) {
+    const Trait *trait = use.trait;
+    size_t i = 0;
+    while (i < effects->count && effects->items[i].trait->order < trait->order) {
+        ++i;
+    }
+    if (i < effects->count && effects->items[i].trait == trait) {
+        check_error(c, use.at,
+                    combine(c->arena, "`", trait->item->name, "` is already in the list"));
+        return;
+    }
+    memmove(&effects->items[i + 1], &effects->items[i],
+            sizeof(*effects->items) * (effects->count - i));
+    effects->items[i] = use;
+    effects->count++;
+    if (use.passing != EXTERNAL_EFFECT) {
+        ++effects->passed;
+    }
+    if (use.passing == DIRECT_EFFECT) {
+        ++effects->direct;
+    }
+}
 // Gives whether every effect of the list is one.
 static bool read_uses(Checker *c, const Node *uses, UsesOf of, Effects *effects) {
     bool whole = true;
-    effects->items = NEW(c->arena, UsedEffect, node_count(uses));
+    effects->items = NEW(c->arena, UsedEffect, effects_named(c->module, uses));
     for (const Node *use = uses; use; use = use->next) {
+        const Node *name = required(use, R_EFFECT);
         bool dyn = tag_of(use, R_FORM) == V_DYN;
         const bool passed = of == OF_FUNCTION || of == OF_FN_TYPE;
         if (of == OF_FN_TYPE && !dyn) {
@@ -110,44 +156,60 @@ static bool read_uses(Checker *c, const Node *uses, UsesOf of, Effects *effects)
             dyn = true;
         }
         if (!passed && dyn) {
-            check_error(c, use,
-                        of == OF_IMPL
-                            ? "an implementation is passed no other, and names the effect that it "
-                              "asks alone, as `{Fs}`"
-                        : of == OF_CALL
-                            ? "a call names the effect that it uses alone, as `{Fs}`"
-                            : "an external function is passed no implementation, and names its "
-                              "effect alone, as `{Out}`");
+            check_error(c, use, dyn_refused[of]);
         }
-        Trait *trait = read_bound(c, unknown_type(), required(use, R_EFFECT), EFFECT_ONLY).trait;
-        if (!trait) {
+        UsedEffect one = {.at = use,
+                          .passing = !passed ? EXTERNAL_EFFECT
+                                     : dyn   ? TABLE_EFFECT
+                                             : DIRECT_EFFECT};
+        const Item *set = set_named(c->module, use);
+        if (set && of == OF_SET) {
+            check_error(c, use, "a set holds effects and no other set");
             whole = false;
-            continue;
-        }
-        size_t i = 0;
-        while (i < effects->count && effects->items[i].trait->order < trait->order) {
-            ++i;
-        }
-        if (i < effects->count && effects->items[i].trait == trait) {
-            check_error(c, use, "this effect is already in the list");
-            continue;
-        }
-        memmove(&effects->items[i + 1], &effects->items[i],
-                sizeof(*effects->items) * (effects->count - i));
-        effects->items[i] = (UsedEffect){.trait = trait,
-                                         .at = use,
-                                         .passing = !passed ? EXTERNAL_EFFECT
-                                                    : dyn   ? TABLE_EFFECT
-                                                            : DIRECT_EFFECT};
-        effects->count++;
-        if (passed) {
-            ++effects->passed;
-            if (!dyn) {
-                ++effects->direct;
+        } else if (set) {
+            // Names it, for what brought the name to be read.
+            (void)item_at_path(c->module, name, read_module_path(c->module, name));
+            read_effect_set(c, set);
+            if (set->value.set->state == SET_WRONG) {
+                whole = false;
+                continue;
+            }
+            const Effects *held = &set->value.set->effects;
+            for (size_t i = 0; i < held->count; ++i) {
+                one.trait = held->items[i].trait;
+                check_exposure(c->module, name->last, c->exposure, one.trait->item);
+                add_use(c, effects, one);
+            }
+        } else {
+            one.trait = read_bound(c, unknown_type(), name, EFFECT_ONLY).trait;
+            if (one.trait) {
+                add_use(c, effects, one);
+            } else {
+                whole = false;
             }
         }
     }
     return whole;
+}
+void read_effect_set(Checker *c, const Item *item) {
+    EffectSet *set = item->value.set;
+    if (set->state != SET_UNREAD) {
+        return;
+    }
+    const Tag exposure = exposed_by(item->module, item->node, V_EXPORTED);
+    Checker own =
+        item_context(c->checked, item->module, (Generics){0}, (Reading){.exposure = exposure});
+    const Node *uses = child(item->node, R_EFFECTS);
+    const char *why = exposure == V_EXPORTED
+                          ? "a set of effects is `local` or `pub`, as another package is told each "
+                            "effect itself"
+                      : uses && !uses->next
+                          ? "a set names two effects or more, as one has a name already"
+                          : NULL;
+    if (why) {
+        diagnose(own.syntax, (Problem){.span = item->at->span, .text = why});
+    }
+    set->state = read_uses(&own, uses, OF_SET, &set->effects) ? SET_READ : SET_WRONG;
 }
 
 void read_effects(Checker *c, Function *f) {

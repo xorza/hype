@@ -31,7 +31,7 @@ src/main.hype:31:11: warning: this call does not use `Log`
 src/main.hype:32:11: error: `Nothing` is not declared
     write{Nothing}(1)
           ^^^^^^^
-src/main.hype:33:16: error: this effect is already in the list
+src/main.hype:33:16: error: `Log` is already in the list
     write{Log, Log}(1)
                ^^^
 src/main.hype:34:11: error: expected an effect

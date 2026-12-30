@@ -154,6 +154,21 @@ fn e(move: i32) { drop() }
 err_items.hype:76:19: error: expected an expression, found `drop`
 fn e(move: i32) { drop() }
                   ^^^^
+err_items.hype:79:16: error: `{}` with no effect in it is left out
+effect Empty = {}
+               ^
+err_items.hype:80:15: error: expected `{`, found a name
+effect Bare = Out
+              ^^^
+err_items.hype:82:1: error: expected `{`, found `effect`
+effect Sized<T> = {Out, Fs}
+^^^^^^
+err_items.hype:82:13: error: an effect takes no generic parameters, as its name alone stands for what implements it
+effect Sized<T> = {Out, Fs}
+            ^
+err_items.hype:83:26: error: expected the end of the line, found `(`
+effect Called = {Out, Fs}()
+                         ^
 
 File
   items:
@@ -318,3 +333,18 @@ File
       body: Block
         statements:
           Error drop
+    EffectSet visibility=Private name=Empty
+    EffectSet visibility=Private name=Bare
+    EffectSet visibility=Private name=Lone
+    EffectSet visibility=Private name=Sized
+      effects:
+        UsedEffect form=Plain
+          effect: Name Out
+        UsedEffect form=Plain
+          effect: Name Fs
+    EffectSet visibility=Private name=Called
+      effects:
+        UsedEffect form=Plain
+          effect: Name Out
+        UsedEffect form=Plain
+          effect: Name Fs

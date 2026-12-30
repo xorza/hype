@@ -197,7 +197,7 @@ static size_t declare(Checker *c, Function *f) {
     f->result = child(n, R_RET) ? read_type(c, child(n, R_RET)) : unit_type();
     const Node *params = child(n, R_PARAMS);
     f->arity = node_count(params);
-    f->params = NEW(c->arena, Binding, f->arity + node_count(child(n, R_EFFECTS)));
+    f->params = NEW(c->arena, Binding, f->arity + effects_named(c->module, child(n, R_EFFECTS)));
     for (size_t i = 0; i < f->arity; i++, params = params->next) {
         const Token *token = token_of(params, R_NAME);
         Binding *b = &f->params[i];

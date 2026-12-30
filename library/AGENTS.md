@@ -7,6 +7,7 @@ Packages kept beside the compiler, as the items the compiler finds in `core` and
 - **A program elsewhere names the packages by a commit of this repository**, as the [README](../README.md#use) shows.
 - **A file that is translated names its sources and their commit**, `//! Go <commit>: <path>`, a line for each. `scripts/upstream.py` lists those that the newest release upstream has changed, once a day in CI: the change is carried over, or read and found not to matter, and the line has the newer commit then.
 - **`export` is what a program names, and `pub` what a package's own files share**: `platform`, the pools, `big` and `decimal` export nothing, so no program depends on them.
+- **An `export fn` names each effect, and what the package keeps to itself a set of them**, as `Web` of `http`. A caller of another package writes the names that it reads there, and cannot name the set.
 - **An `export enum` that a system, a protocol or a later feature may extend is `@non_exhaustive`**, as `OpenMode`, `FileKind`, `Streams` and the errors, as Rust's [`ErrorKind`](https://doc.rust-lang.org/std/io/enum.ErrorKind.html). One that stays closed though it looks as if it may grow says why in its comment, as `Ended`, `ChildRead`, `Ip` and `Ordering`; so does `StopError`, as a `_` outside would drop the child that a case gives back.
   - Cost: a `_` arm in each `match` outside.
 - **A private part is tested beside its code**, by a `test`; what a program sees of the library is a case of `tests/cases/run/`, which every compiler is held to and the interpreter runs too.

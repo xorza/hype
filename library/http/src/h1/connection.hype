@@ -17,9 +17,9 @@ use std.clock.{Clock, Duration, Instant}
 use std.monitor.Monitor
 use std.net.Net
 use std.net.address.Address
-use std.random.Random
 use std.tasks.Tasks
 use transport.Transport
+use web.Web
 
 /// A connection that has one message at a time each way. One task may read as another writes.
 ///
@@ -95,7 +95,7 @@ impl Connection {
 
     /// The answer, up to its body. It is waited for while the request goes out, and from then on, and from each that says that it is
     /// still to come, as long as for a piece of a body.
-    pub async fn answer{Clock, Net, Random, Tasks}(self: &Self) -> Result<AnswerHead, HttpError> {
+    pub async fn answer{Web}(self: &Self) -> Result<AnswerHead, HttpError> {
         self.read_by(async |reader| {
             loop {
                 if self.standing.look(|standing| standing.written) == .Going {
@@ -121,7 +121,7 @@ impl Connection {
     }
 
     /// Whether a request starts to come, in the time there is for that, and before the server is to stop.
-    pub async fn is_asked{Clock, Net, Random, Tasks}(self: &Self) -> bool {
+    pub async fn is_asked{Web}(self: &Self) -> bool {
         let (limits:, stop:) = self.end.serving()
         let heard = self.read_by(async |reader| {
             Tasks.timeout(
@@ -137,7 +137,7 @@ impl Connection {
     }
 
     /// The request that starts to come, up to its body.
-    pub async fn request{Clock, Net, Random, Tasks}(self: &Self) -> Result<Asked, HttpError> {
+    pub async fn request{Web}(self: &Self) -> Result<Asked, HttpError> {
         let (limits:, ..) = self.end.serving()
         self.standing.lock(|standing| standing.written = .Going)
         self.pace.restart()
@@ -162,7 +162,7 @@ impl Connection {
     }
 
     /// Writes the start of the answer with the first of its body, `PIECE_MAX` bytes at most.
-    pub async fn reply{Clock, Net, Random, Tasks}(
+    pub async fn reply{Web}(
         self: &Self,
         status: Status,
         headers: &Headers,
@@ -186,7 +186,7 @@ impl Connection {
     }
 
     /// Whether the next request may be read, once the last was handled: what is left of its body is read, where that is little.
-    pub async fn is_ready{Clock, Net, Random, Tasks}(self: &Self) -> bool {
+    pub async fn is_ready{Web}(self: &Self) -> bool {
         let (limits:, ..) = self.end.serving()
         let may_go_on = self.standing.look(|standing| {
             standing.written == .Whole && !standing.is_last && !standing.waits
@@ -195,11 +195,7 @@ impl Connection {
     }
 
     /// Reads what is left of a body that nobody asked for, up to a bound and for so long, and tells whether that was all of it.
-    pub async fn skip{Clock, Net, Random, Tasks}(
-        self: &Self,
-        bytes_max: usize,
-        time: Duration,
-    ) -> bool {
+    pub async fn skip{Web}(self: &Self, bytes_max: usize, time: Duration) -> bool {
         let rest = self.read_by(
             async |reader| Tasks.timeout(
                 time,
@@ -213,7 +209,7 @@ impl Connection {
     /// answer and ends the connection, up to the bounds for a body that nobody asked for, as the answer
     /// [may be lost](https://www.rfc-editor.org/rfc/rfc9112#section-9.6-9) otherwise. After an answer that was not written to its end
     /// nothing is said, which tells the client so.
-    pub async fn part{Clock, Net, Random, Tasks}(self: &Self) {
+    pub async fn part{Web}(self: &Self) {
         let (limits:, ..) = self.end.serving()
         if self.standing.look(|standing| standing.written) != .Whole {
             return
@@ -232,10 +228,7 @@ impl Connection {
     }
 
     /// Fills `into` from its start with the next of the body, and gives how many bytes that is: 0 at its end.
-    pub async fn read{Clock, Net, Random, Tasks}(
-        self: &Self,
-        into: &mut [u8],
-    ) -> Result<usize, HttpError> {
+    pub async fn read{Web}(self: &Self, into: &mut [u8]) -> Result<usize, HttpError> {
         if self.standing.lock(|standing| replace(&mut standing.waits, false)) {
             self.write_by(async |writer| {
                 if writer.awaits_answer() { writer.go_on(&self.transport).await() } else { Ok(()) }
@@ -262,7 +255,7 @@ impl Connection {
     }
 
     /// What `job` gives, which has the turn to read what comes.
-    async fn read_by<T>{Clock, Net, Random, Tasks}(
+    async fn read_by<T>{Web}(
         self: &Self,
         job: &mut async fn(&mut Reader) -> Result<T, HttpError>,
     ) -> Result<T, HttpError> {
@@ -335,7 +328,7 @@ impl Connection {
     }
 
     /// Whether the other end is there and has sent nothing unasked, as far as was heard of it by now.
-    pub async fn is_quiet{Clock, Net, Random, Tasks}(self: &Self) -> Result<bool, HttpError> {
+    pub async fn is_quiet{Web}(self: &Self) -> Result<bool, HttpError> {
         let now = Duration(ns: 0)
         let heard = self.in_turn(
             async |reader| Tasks.timeout(

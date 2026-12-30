@@ -4,6 +4,7 @@ use core.cmp.min
 use core.iter.IntoIterator
 use core.sync.Atomic
 use host.host
+use loading.Loading
 use manifest.library.Library
 use one_thread.OneThread
 use packages.held_library.held_files
@@ -33,12 +34,12 @@ comptime PARSERS_MAX: usize = 64
 
 /// Reads the packages of `graph` that are asked for, and every package they depend on, and gives them to a program.
 /// Gives those that are asked for.
-pub fn load{Clock, Env, Fs, Out, Processes, Threads}(
+pub fn load{Loading, Threads}(
     heap: Heap,
     program: &mut Program,
     graph: &mut PackageGraph,
 ) -> Result<Vec<PackageId>, LoadError> {
-    let texts = PackageTexts.read{Clock, Env, Fs, Out, Processes}(heap, graph)?
+    let texts = PackageTexts.read{Loading}(heap, graph)?
     Ok(give(heap, program, graph, texts.move()))
 }
 

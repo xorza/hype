@@ -158,6 +158,14 @@ trait Marker { }
 effect Net {
     async fn get(self: &mut Self, path: &Str) -> Result<String, NetError>
 }
+effect Web = {Clock, std.net.Net}
+/// Of several lines.
+@when(LINUX)
+pub effect Every = {std.fs.Fs, std.clock.Clock, std.random.Random, std.net.Net, std.out.Out}
+effect Kept = { // the clock
+    Clock,
+    Out,
+}
 pub unsafe trait Alloc: Copy {
     unsafe fn free(self: &Self)
 }

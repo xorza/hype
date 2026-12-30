@@ -132,6 +132,7 @@ let answer = client.get{Web, Fs}(url)?
 
 - **A module names a set of two effects or more**, and the set stands wherever they would, beside others too, `{Web, Fs}`: in a signature, a `fn` type, an `impl`, a test and a call. `{dyn Web}` is each with `dyn`.
   - It is its effects written out: a call is held to each, and an error tells them and not the set.
+  - An effect that two names of a list hold is in it twice, which is an error, as where it is written twice itself.
   - It holds effects and no other set, and is `local` or `pub`, never an `export`. It stands for no value and in no `with`, `from` or manifest.
   - Refused: a set that a library exports, which grows with no word to who names it.
 

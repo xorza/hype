@@ -64,3 +64,12 @@ trait Index<Idx> {
     /// What it is told by.
     @unsized type Key
 }
+
+/// Several effects by one name.
+@when(LINUX)
+pub effect Web = {Clock, std.net.Net}
+
+effect Lines = {
+    Out,
+    dyn Input,
+}

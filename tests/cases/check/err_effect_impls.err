@@ -34,7 +34,7 @@ impl{Fs} Log for Start {
 src/main.hype:86:6: error: an implementation is passed no other, and names the effect that it asks alone, as `{Fs}`
 impl{dyn Fs, Fs, Shape} Log for Forms {
      ^^^^^^
-src/main.hype:86:14: error: this effect is already in the list
+src/main.hype:86:14: error: `Fs` is already in the list
 impl{dyn Fs, Fs, Shape} Log for Forms {
              ^^
 src/main.hype:86:18: error: expected an effect

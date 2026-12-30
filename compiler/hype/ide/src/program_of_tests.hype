@@ -70,4 +70,8 @@ comptime FAR: &Str = "
     @non_exhaustive
     export enum Wide { A, B(n: bool) }
     export struct Pair { export a: bool, export b: bool }
+    export effect Near { fn near(self: &Self) }
+    export effect Low { fn low(self: &Self) }
+    pub effect Both = {Near, Low}
+    export trait Told { fn tell{dyn Both}(self: &Self, n: u8) }
 "

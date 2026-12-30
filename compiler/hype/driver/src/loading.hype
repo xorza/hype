@@ -1,0 +1,9 @@
+//! What reading the packages of a program asks of the system: their files, and Git for those that lie elsewhere.
+
+use std.clock.Clock
+use std.env.Env
+use std.fs.Fs
+use std.out.Out
+use std.process.Processes
+
+pub effect Loading = {Clock, Env, Fs, Out, Processes}

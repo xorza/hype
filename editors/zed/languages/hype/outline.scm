@@ -45,6 +45,11 @@
   "effect" @context
   name: (name) @name) @item
 
+(effect_set
+  ["export" "pub"]? @context
+  "effect" @context
+  name: (name) @name) @item
+
 (impl
   "unsafe"? @context
   "impl" @context

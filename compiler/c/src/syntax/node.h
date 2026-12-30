@@ -24,6 +24,7 @@ typedef enum {
     N_TRAIT,
     N_ASSOC_TYPE,
     N_EFFECT,
+    N_EFFECT_SET,
     N_IMPL,
     N_USE,
     N_LET,

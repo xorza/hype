@@ -185,7 +185,7 @@ fn call_of(
                 return call_function(checker, def, None, instance, args, node, expect)
             },
             .Struct => return struct_value(checker, def, written, args, node, expect),
-            .Enum | .Trait | .Effect => checker.expected(.Function, callee),
+            .Enum | .Trait | .Effect | .EffectSet => checker.expected(.Function, callee),
             .Comptime | .ExternLet => {
                 let place = place(checker, callee, .Anything)
                 return call_fn(checker, place, callee, args, node)
@@ -398,7 +398,7 @@ local fn type_named(
         .Def(def) => return match checker.names.program.defs[def].kind {
             .Struct | .Enum => Ok((before: .Ty(.Adt(def)), stated: written)),
             .Trait => Ok((before: .Trait(def), stated: written)),
-            .Fn | .ExternFn => fail nothing_after_dot(checker, base),
+            .Fn | .ExternFn | .EffectSet => fail nothing_after_dot(checker, base),
             .Closure => panic("a closure has no name a program writes"),
             .Effect => Ok((before: .Effect(def), stated: written)),
             .Comptime | .ExternLet => panic("a constant or a variable before a dot is a value"),
