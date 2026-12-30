@@ -203,7 +203,7 @@ local fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
         SemaError.Check(CheckError.FailOutsideResult(at)),
         at,
     ) else {
-        checker.expr(value, Expect.Ty(checker.error)).drop()
+        checker.expr(value, Expect.Returned(checker.error)).drop()
         return checker.error_expr(node)
     }
     let error = ret.error else { panic("a `Result` holds an error") }

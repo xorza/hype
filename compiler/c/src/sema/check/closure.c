@@ -698,16 +698,15 @@ Type closure_as(Checker *c, const Node *n, Type closure, Type target, TypeKind p
             actual = marked;
         }
     }
-    if (signature_of(actual)->result.kind == UNKNOWN) {
-        return target;
-    }
-    if (signature_of(target)->result.kind == UNKNOWN &&
-        signature_of(target)->arity == signature_of(actual)->arity) {
-        return actual;
-    }
-    if (!accepts_regions(signature_of(actual), signature_of(target)) &&
-        !require_type(c, n, target, actual)) {
-        return target;
+    // How it is passed is asked where what it gives is wrong too.
+    if (signature_of(actual)->result.kind != UNKNOWN) {
+        if (signature_of(target)->result.kind == UNKNOWN &&
+            signature_of(target)->arity == signature_of(actual)->arity) {
+            target = actual;
+        } else if (!accepts_regions(signature_of(actual), signature_of(target)) &&
+                   !require_type(c, n, target, actual)) {
+            return target;
+        }
     }
     if (f->open_env) {
         ask(c, (EnvQuestion){.kind = TAKEN, .closure = f, .node = n, .passing = passing});

@@ -64,6 +64,8 @@ typedef struct {
     bool indirect;
     // A header of an `impl` or a bound.
     bool reading_header;
+    // In an `impl` whose type or trait is wrong, where `Self` says nothing.
+    bool impl_unread;
     // Of the type being read, where it is one that is kept.
     KeptNames *kept;
     struct NamesInType *collect;

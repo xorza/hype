@@ -2,6 +2,7 @@
 #include "sema/check/effects.h"
 #include "sema/check/names.h"
 #include "sema/drive/entry.h"
+#include "sema/types/callable.h"
 #include "traits.h"
 #include <assert.h>
 #include <stdlib.h>
@@ -84,7 +85,7 @@ void read_signature(Checked *checked, Function *f) {
     }
     const size_t named = declare(&c, f);
     f->invalid_signature =
-        f->invalid_signature || before != c.syntax->error_count || f->result.kind == UNKNOWN;
+        f->invalid_signature || before != c.syntax->error_count || holds_unknown(f);
     f->invalid = f->invalid_signature;
     // A name says nothing of what the function takes and gives.
     for (size_t i = 0; i < named; ++i) {

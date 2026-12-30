@@ -82,11 +82,16 @@ bool infer_missing(Checker *c, const Node *n, Generics args) {
     }
     return true;
 }
+static bool failed_value(const Parameter *parameter) {
+    const Variable *v = parameter ? parameter->inferred : NULL;
+    return v && v->assigned.name && v->assigned.kind == UNKNOWN;
+}
 Argument resolve_value(Argument arg) {
     while (arg.symbol && arg.symbol->inferred && arg.symbol->inferred->value.type.kind != UNKNOWN) {
         arg = arg.symbol->inferred->value;
     }
-    return arg;
+    // One that was given up on is of no value, as a type is that was.
+    return failed_value(arg.symbol) ? (Argument){.type = unknown_type()} : arg;
 }
 typedef struct {
     Generics left, right;
@@ -137,7 +142,8 @@ static Argument value_of(Argument arg, const Headers *headers) {
 static bool same_value(Argument a, Argument b, Unification mode) {
     a = value_of(a, mode.headers);
     b = value_of(b, mode.headers);
-    if (a.symbol == b.symbol && a.bits == b.bits) {
+    if (a.type.kind == UNKNOWN || b.type.kind == UNKNOWN ||
+        (a.symbol == b.symbol && a.bits == b.bits)) {
         return true;
     }
     if (a.symbol && a.symbol->inferred) {
@@ -254,10 +260,6 @@ static bool contains(Type type, const Variable *needle, size_t depth, const Head
         }
     }
     return false;
-}
-static bool failed_value(const Parameter *parameter) {
-    const Variable *v = parameter ? parameter->inferred : NULL;
-    return v && v->assigned.name && v->assigned.kind == UNKNOWN;
 }
 bool error_among(Generics args, size_t depth) {
     for (size_t i = 0; i < args.count; i++) {

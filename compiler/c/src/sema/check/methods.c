@@ -314,6 +314,7 @@ static void impl_items(Checker *c, const Node *block) {
         return;
     }
     const bool resolved = methods(c, block, mark);
+    c->impl_unread = !resolved;
     for (const Node *item = child(block, R_ITEMS); item; item = item->next) {
         if (!resolved && of_trait && (item->kind == N_ASSOC_TYPE || item->kind == N_FN) &&
             repeated_member(c, block, item)) {
@@ -352,6 +353,7 @@ static void impl_items(Checker *c, const Node *block) {
                         "an `impl` block of no trait holds functions and `comptime` values alone");
         }
     }
+    c->impl_unread = false;
 }
 static void collect_test(Checker *c, Package *p, const Node *n) {
     place_markers(c->syntax, n, c->module->root);

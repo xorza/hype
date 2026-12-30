@@ -40,6 +40,7 @@ fn s(b: Box<fn()>) { once(b) }
 fn t(held: Crate) { let x: Nope = held }
 fn u(held: Crate) { let x: Option<Nope> = held }
 fn v(held: Crate) -> Result<i32, Crate> { fail held }
+fn u2(held: Crate) -> i32 { fail held }
 fn w(held: Crate) -> Result<Crate, i32> { fail held }
 fn x(held: &Holds) -> Result<Crate, Crate> { fail held.crate }
 fn y(held: Option<Crate>) { let x: i32 = held else 1 }

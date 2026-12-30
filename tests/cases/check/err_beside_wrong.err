@@ -1,0 +1,36 @@
+src/main.hype:8:6: error: `Missing` is not declared
+impl Missing {
+     ^^^^^^^
+src/main.hype:13:18: error: `Missing` is not declared
+impl<T> Make for Missing<T> {
+                 ^^^^^^^
+src/main.hype:19:6: error: `Missing` is not declared
+impl Missing for Pair {
+     ^^^^^^^
+src/main.hype:25:26: error: a value parameter is of an integer type, or a `&Str` of a function
+struct Wrong<comptime N: Missing> { used: usize }
+                         ^^^^^^^
+src/main.hype:27:18: error: the field `used` is missing
+fn a() -> Pair { Buffer(first: 1, second: 2) }
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:27:25: error: `Buffer` has no field `first`
+fn a() -> Pair { Buffer(first: 1, second: 2) }
+                        ^^^^^
+src/main.hype:27:35: error: `Buffer` has no field `second`
+fn a() -> Pair { Buffer(first: 1, second: 2) }
+                                  ^^^^^^
+src/main.hype:35:9: error: `Self` is the type of an `impl` block, and this is in none
+fn n(x: Self) { }
+        ^^^^
+src/main.hype:37:18: error: the field `used` is missing
+fn b() -> Pair { Buffer() }
+                 ^^^^^^^^
+src/main.hype:39:32: error: the field `used` is missing
+fn c(x: bool) { let y = if x { Buffer() } else { Pair(x: 1) } }
+                               ^^^^^^^^
+src/main.hype:47:9: error: `nowhere` is not declared
+        nowhere
+        ^^^^^^^
+src/main.hype:49:19: error: this closure changes what it captured, and is taken as one that changes nothing: `&mut` lends it, as a `&mut fn`
+    let a = apply(&changes)
+                  ^^^^^^^^

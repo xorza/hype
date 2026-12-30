@@ -102,6 +102,9 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
             if (c->generics.count && c->generics.params[0]->node->kind == N_TRAIT) {
                 return c->generics.args[0].type;
             }
+            if (c->impl_unread) {
+                return unknown_type();
+            }
             const Function *within = c->function;
             while (within && within->enclosing) {
                 within = within->enclosing;

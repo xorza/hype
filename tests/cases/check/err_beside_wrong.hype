@@ -1,0 +1,55 @@
+//- package.hon
+Package(name: "corpus.err_beside_wrong")
+//- src/main.hype
+// What stands beside something wrong is told of once, where that is: `Self` in an `impl` of what is
+// not there, an argument that a wrong type or a missing field would state, and what a closure whose
+// value is wrong is passed as.
+trait Make { fn make<P: Into<Self>>(self: &Self, p: P) -> Self }
+
+trait Into<T> { }
+
+impl Missing {
+    fn a(self: &Self, x: Self) -> Self { loop { } }
+    fn b<P: Into<Self>>(x: Self) { let y: Self = x }
+}
+
+impl<T> Make for Missing<T> {
+    fn make<P: Into<Self>>(self: &Self, p: P) -> Self { loop { } }
+}
+
+struct Pair { x: i32 }
+
+impl Missing for Pair {
+    fn make<P: Into<Self>>(self: &Self, p: P) -> Self { loop { } }
+}
+
+struct Buffer<comptime N: usize> { used: usize }
+
+struct Wrong<comptime N: Missing> { used: usize }
+
+fn a() -> Pair { Buffer(first: 1, second: 2) }
+
+fn k<comptime N: usize>(x: &Wrong<N>) { }
+
+fn l(x: &Wrong<8>) { k(x) }
+
+fn m() { k(&Wrong<8>(used: 3)) }
+
+fn n(x: Self) { }
+
+fn b() -> Pair { Buffer() }
+
+fn c(x: bool) { let y = if x { Buffer() } else { Pair(x: 1) } }
+
+fn apply(f: &fn(i32) -> i32) -> i32 { f(1) }
+
+fn passed() {
+    mut total = 0_i32
+    let changes = |x: i32| {
+        total += x
+        nowhere
+    }
+    let a = apply(&changes)
+}
+
+fn main() { }
