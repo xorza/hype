@@ -45,7 +45,7 @@ export effect Tasks {
     async fn block(self: &Self, job: &mut fn() + Send)
 
     /// Waits until `time` has passed.
-    export async fn sleep(self: &Self, time: Duration) -> Result<(), Stopped>
+    export async fn sleep(self: &Self, time: Duration) -> Result<(), WaitError>
 }
 
 /// What a task of `repeat` runs.
@@ -56,61 +56,28 @@ export struct Job { pub closure: Erased }
 @derive(Copy, Eq)
 export enum Until { BothEnd, OneEnds }
 
-/// The error of what waited in a task that was stopped: by the end of a `race` or of a `timeout` around it.
+/// The error of a wait that has none of its own, which whatever has one is made `From`.
 @derive(Copy, Eq)
-export struct Stopped { }
-
-impl Show for Stopped {
-    fn show(self: &Self, out: &mut Writer) {
-        out.write("stopped")
-    }
-}
-
-/// The error of a wait that has none of its own.
-@derive(Copy, Eq)
-@non_exhaustive
 export enum WaitError {
-    /// As `Stopped`.
+    /// The task was stopped, by the end of a `race` or of a `timeout` around the wait.
     Stopped,
-    /// A `timeout` around it was up.
+    /// The time of the `timeout` that gives this was up.
     TimedOut,
 }
 
-impl From<Stopped> for WaitError {
-    fn from(_error: Stopped) -> WaitError {
-        WaitError.Stopped
-    }
-}
-
-impl From<TimedOut> for WaitError {
-    fn from(_error: TimedOut) -> WaitError {
-        WaitError.TimedOut
+/// So what has no error of its own is given a time as it is.
+impl From<WaitError> for WaitError {
+    fn from(error: WaitError) -> WaitError {
+        error
     }
 }
 
 impl Show for WaitError {
     fn show(self: &Self, out: &mut Writer) {
-        match *self {
-            .Stopped => Stopped().show(out),
-            .TimedOut => TimedOut().show(out),
-        }
-    }
-}
-
-/// The error of what a `timeout` cut short.
-@derive(Copy, Eq)
-export struct TimedOut { }
-
-/// So what has no error of its own is given a time as it is.
-impl From<TimedOut> for TimedOut {
-    fn from(value: TimedOut) -> TimedOut {
-        value
-    }
-}
-
-impl Show for TimedOut {
-    fn show(self: &Self, out: &mut Writer) {
-        out.write("the time is up")
+        out.put(match self {
+            .Stopped => "stopped",
+            .TimedOut => "the time is up",
+        })
     }
 }
 
@@ -153,7 +120,7 @@ impl Tasks {
     /// What `job` gives, whose waits are stopped once `time` has passed. An error it gives after that is
     /// `TimedOut`, and what it gives without one is given however late.
     /// With no time `job` goes on until it waits, or has done as much as fits in a turn.
-    export async fn timeout<@must_close T, E: From<TimedOut>>{Tasks}(
+    export async fn timeout<@must_close T, E: From<WaitError>>{Tasks}(
         time: Duration,
         job: &mut async fn() -> Result<T, E>,
     ) -> Result<T, E> {
@@ -162,7 +129,7 @@ impl Tasks {
         let is_late = Tasks.stop_after(time, async || given.put(job().await())).await()
         match result_of(result.move()) {
             Ok(value) => Ok(value.move()),
-            Err(error) => fail if is_late { E.from(TimedOut()) } else { error.move() },
+            Err(error) => fail if is_late { E.from(.TimedOut) } else { error.move() },
         }
     }
 

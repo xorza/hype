@@ -275,7 +275,7 @@ impl Exchange for Scripted {
             .Error(error) => fail error,
             .Silence => {
                 with Tasks = SystemTasks() {
-                    Tasks.sleep(Duration.from_s(1000)).await() catch _ { fail .Stopped }
+                    Tasks.sleep(Duration.from_s(1000)).await()?
                 }
                 panic("nobody waits so long")
             },

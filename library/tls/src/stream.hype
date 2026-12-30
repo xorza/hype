@@ -20,7 +20,7 @@ use std.net.Net
 use std.net.net_error.NetError
 use std.net.stream.{Peer, Stream}
 use std.random.Random
-use std.tasks.{Tasks, TimedOut}
+use std.tasks.{Tasks, WaitError}
 use trust.NETWORK_TIME_MAX
 use vecbuf.ByteQueue
 
@@ -431,9 +431,9 @@ impl From<NetError> for TlsError {
     }
 }
 
-impl From<TimedOut> for TlsError {
-    fn from(_error: TimedOut) -> TlsError {
-        TlsError.Net(.TimedOut)
+impl From<WaitError> for TlsError {
+    fn from(error: WaitError) -> TlsError {
+        TlsError.Net(NetError.from(error))
     }
 }
 

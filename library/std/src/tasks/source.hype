@@ -3,7 +3,7 @@
 use core.marker.Sync
 use core.sync.Mutex
 use net.family.Family
-use tasks.Stopped
+use tasks.WaitError
 use tasks.bell.{Bell, wait_outside}
 use tasks.scheduler.Scheduler
 use tasks.task.{begin, this_task}
@@ -65,7 +65,7 @@ impl Source {
 
     /// Has the task be the one that reads or writes, once each that asked before it is done. `leave` ends
     /// that.
-    pub async unsafe fn enter(source: *mut Source, side: Side) -> Result<(), Stopped> {
+    pub async unsafe fn enter(source: *mut Source, side: Side) -> Result<(), WaitError> {
         let task = this_task().await()
         unsafe { begin(task).await()? }
         mut waiter = Waiter<()>.new(task, None)
@@ -117,7 +117,7 @@ impl Source {
     /// Waits until the system tells of the side the task has, or has told since the last wait: after that
     /// the task asks again. The system tells once that there is something, after it was asked for more than
     /// there was.
-    pub async unsafe fn ready(source: *mut Source, side: Side) -> Result<(), Stopped> {
+    pub async unsafe fn ready(source: *mut Source, side: Side) -> Result<(), WaitError> {
         let task = this_task().await()
         unsafe {
             wait_outside(task, || unsafe {

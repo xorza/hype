@@ -13,7 +13,7 @@ use std.env.Env
 use std.out.Out
 use std.process.{Child, Command, Ended, Processes, Streams}
 use std.signals.{Signals, StopRequest}
-use std.tasks.{Stopped, Tasks, TimedOut}
+use std.tasks.{Tasks, WaitError}
 
 comptime SHORT: Duration = Duration.from_ms(20)
 comptime LONG: Duration = Duration.from_s(5)
@@ -51,8 +51,8 @@ async fn is_asked{Signals, Tasks}(stop: &StopRequest) -> bool {
     Tasks.timeout(LONG, async || waited(stop).await()).await() is Ok(_)
 }
 
-async fn waited{Signals}(stop: &StopRequest) -> Result<(), TimedOut> {
-    stop.wait{Signals}().await() catch _ { fail TimedOut() }
+async fn waited{Signals}(stop: &StopRequest) -> Result<(), WaitError> {
+    stop.wait{Signals}().await()?
     Ok(())
 }
 
@@ -175,8 +175,8 @@ impl Signals for Asks {
         5
     }
 
-    async fn wait(self: &Self, number: usize) -> Result<(), Stopped> {
-        if number == 5 { Ok(()) } else { fail Stopped() }
+    async fn wait(self: &Self, number: usize) -> Result<(), WaitError> {
+        if number == 5 { Ok(()) } else { fail .Stopped }
     }
 
     fn end(self: &Self, number: usize) {

@@ -6,7 +6,7 @@ use erased.Erased
 use intrinsics.{heap_alloc, heap_free, out_of_memory}
 use runtime
 use runtime.Change
-use tasks.Stopped
+use tasks.WaitError
 use tasks.bell.wait_outside
 use tasks.blocking.Request
 use tasks.scheduler.Scheduler
@@ -93,7 +93,7 @@ impl Shown {
         }
     }
 
-    local async unsafe fn next() -> Result<Event, Stopped> {
+    local async unsafe fn next() -> Result<Event, WaitError> {
         let task = this_task().await()
         unsafe {
             if Task.is_of_world(task) {
@@ -117,7 +117,7 @@ impl Shown {
                     return Ok(.Resized(size))
                 }
                 if Task.is_stopped(task) {
-                    fail Stopped()
+                    fail .Stopped
                 }
                 let is_waiting = came.is_waiting()
                 mut given = Came.Nothing

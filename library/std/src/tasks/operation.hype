@@ -5,7 +5,7 @@
 use core.marker.Sync
 use core.target
 use platform.kernel32
-use tasks.Stopped
+use tasks.WaitError
 use tasks.bell.{Bell, wait_outside}
 use tasks.source.Source
 use tasks.task.this_task
@@ -47,7 +47,7 @@ impl Operation {
     }
 
     /// Waits until the system is done with it. A task that is stopped leaves it as it is, for the next that waits.
-    pub async unsafe fn wait(at: *mut Operation) -> Result<(), Stopped> {
+    pub async unsafe fn wait(at: *mut Operation) -> Result<(), WaitError> {
         let task = this_task().await()
         unsafe {
             wait_outside(task, || unsafe {

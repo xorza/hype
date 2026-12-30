@@ -1,7 +1,7 @@
 //! The requests to stop that the system makes.
 
 use signals.Signals
-use tasks.Stopped
+use tasks.WaitError
 use tasks.scheduler.Scheduler
 
 struct SystemSignals { }
@@ -15,7 +15,7 @@ impl Signals for SystemSignals {
         }
     }
 
-    async fn wait(self: &Self, number: usize) -> Result<(), Stopped> {
+    async fn wait(self: &Self, number: usize) -> Result<(), WaitError> {
         unsafe { (*Scheduler.of_program()).requests.wait(number).await() }
     }
 

@@ -7,8 +7,8 @@ Package(
 use std.clock.Duration
 use std.fs.Fs
 use std.net.Net
-use std.net.stream.{Listener, Stream}
 use std.net.net_error.NetError
+use std.net.stream.{Listener, Stream}
 use std.out.Out
 use std.tasks.Tasks
 
@@ -62,7 +62,9 @@ async fn large{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(), N
     mut back: Vec<u8> = Vec.filled(heap, 65_536, 0)
     let stream = Net.connect_at(PATH).await()?
     defer stream.move().close{Net}()
-    tell("at: ${listener.address()}, with ${stream.peer()}, kept: ${stream.keep_alive{Net}(None) is Ok(_)}")
+    tell(
+        "at: ${listener.address()}, with ${stream.peer()}, kept: ${stream.keep_alive{Net}(None) is Ok(_)}",
+    )
     let (left:, right:) = Tasks.join(
         async || echo(listener, there.as_mut_slice()).await(),
         async || Tasks.join(

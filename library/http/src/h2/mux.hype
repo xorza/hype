@@ -188,7 +188,7 @@ impl Mux {
                     None
                 } else {
                     Some(())
-                }).await() catch _ { fail .Net(.Stopped) }
+                }).await()?
                 Ok(())
             }).await()
             changed catch error {

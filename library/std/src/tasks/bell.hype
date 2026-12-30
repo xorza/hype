@@ -2,7 +2,7 @@
 
 use core.ptr.dangling
 use erased.Erased
-use tasks.Stopped
+use tasks.WaitError
 use tasks.run.end_turn
 use tasks.task.{Caller, Task}
 use tasks.waiters.Waited
@@ -43,14 +43,14 @@ impl Bell {
 pub async unsafe fn wait_outside(
     task: *mut Task,
     poll: &mut fn() -> Waited,
-) -> Result<(), Stopped> {
+) -> Result<(), WaitError> {
     unsafe {
         Task.outside(&*task).add(1).drop()
         defer Task.outside(&*task).sub(1).drop()
         loop {
             match poll() {
                 .Done => return Ok(()),
-                .Stopped => fail Stopped(),
+                .Stopped => fail .Stopped,
                 .NotYet => end_turn().await(),
             }
         }

@@ -16,7 +16,7 @@ use net.world_net.WorldNet
 use random.{Random, SeededRandom}
 use random.handed.HandedRandom
 use signals.Signals
-use tasks.{Stopped, Tasks, TimedOut, WaitError, result_of}
+use tasks.{Tasks, WaitError, result_of}
 use tasks.idle.{Idle, Standing}
 use tasks.poller.Poller
 use tasks.scheduler.Scheduler
@@ -290,13 +290,13 @@ test "a turn may end where nothing waits" fn{Tasks}(heap: Heap) {
 test "a time that is up takes none" fn{Random, Tasks}(heap: Heap) {
     let world = World.new(heap, Weather.USUAL)
     let long = Duration.from_s(7_200)
-    let result: Result<(), TimedOut> = world.run(async || {
+    let result: Result<(), WaitError> = world.run(async || {
         Tasks.timeout(HOUR, async || {
-            Tasks.sleep(long).await() catch _ { fail TimedOut() }
+            Tasks.sleep(long).await()?
             Ok(())
         }).await()
     })
-    assert(result is Err(TimedOut()))
+    assert(result is Err(.TimedOut))
     with Clock = world.clock() { assert(Clock.now() == Instant(ns: HOUR.ns)) }
 }
 
@@ -311,12 +311,12 @@ test "what has no time goes on until it waits" fn{Random, Tasks}(heap: Heap) {
                 mut taken = 0_u32
                 mut late = 0_u32
                 for _ in 0..100_u32 {
-                    let cut: Result<u32, TimedOut> = Tasks.timeout(none, async || {
+                    let cut: Result<u32, WaitError> = Tasks.timeout(none, async || {
                         for _ in 0..50_u32 {
                             channel.try_send(1).drop()
-                            taken += channel.receive().await() catch _ { fail TimedOut() }
+                            taken += channel.receive().await() catch _ { fail .TimedOut }
                         }
-                        Ok(channel.receive().await() catch _ { fail TimedOut() })
+                        Ok(channel.receive().await() catch _ { fail .TimedOut })
                     }).await()
                     if cut is Err(_) {
                         late += 1
@@ -340,8 +340,8 @@ impl Signals for Asked {
         0
     }
 
-    async fn wait(self: &Self, _number: usize) -> Result<(), Stopped> {
-        self.requests.receive().await() catch _ { fail Stopped() }
+    async fn wait(self: &Self, _number: usize) -> Result<(), WaitError> {
+        self.requests.receive().await() catch _ { fail .Stopped }
         Ok(())
     }
 
@@ -427,7 +427,7 @@ test "of a timeout in another the first whose time is up ends the job" fn{Random
                 async || {
                     let whole: Result<u32, WaitError> = Tasks.timeout(ms(outer), async || {
                         let part: Result<u32, WaitError> = Tasks.timeout(ms(inner), async || {
-                            Tasks.sleep(ms(job)).await() catch _ { fail .Stopped }
+                            Tasks.sleep(ms(job)).await()?
                             Ok(job)
                         }).await()
                         match part {

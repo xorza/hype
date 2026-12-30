@@ -9,7 +9,7 @@ use std.env.Env
 use std.fs.{File, Fs}
 use std.out.Out
 use std.signals.Signals
-use std.tasks.{Tasks, TimedOut}
+use std.tasks.{Tasks, WaitError}
 use std.terminal.{StandardStream, Terminal}
 use std.terminal.event.Event
 use std.terminal.screen.{Screen, ScreenOptions, Screens}
@@ -89,8 +89,8 @@ async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Re
     Ok(0)
 }
 
-async fn late{Screens}(screen: &mut Screen) -> Result<Event, TimedOut> {
-    Ok(screen.next{Screens}().await() catch _ { fail TimedOut() })
+async fn late{Screens}(screen: &mut Screen) -> Result<Event, WaitError> {
+    Ok(screen.next{Screens}().await()?)
 }
 
 /// At once, as the program may end at any time.

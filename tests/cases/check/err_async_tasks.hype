@@ -8,7 +8,7 @@ use core.arena.Arena
 use core.sync.Mutex
 use std.channel.Channel
 use std.clock.Duration
-use std.tasks.{Tasks, TimedOut}
+use std.tasks.{Tasks, WaitError}
 
 effect Count { fn next(self: &Self) -> u32 }
 
@@ -53,7 +53,7 @@ async fn counted{Count, Tasks}() {
     Tasks.join(async || Count.next(), async || Count.next()).await().drop()
 }
 
-async fn within{Tasks}(arena: &Arena, named: &dyn Named) -> Result<usize, TimedOut> {
+async fn within{Tasks}(arena: &Arena, named: &dyn Named) -> Result<usize, WaitError> {
     let length = Box.new(arena, named.name().len())
     wait().await()
     Ok(*length)

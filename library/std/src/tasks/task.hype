@@ -3,7 +3,7 @@
 use core.ptr.dangling
 use core.sync.{Atomic, AtomicValue}
 use erased.Erased
-use tasks.Stopped
+use tasks.WaitError
 use tasks.group.Group
 use tasks.run.{current_task, end_turn, start_run}
 use tasks.scheduler.{Scheduler, Waits}
@@ -102,10 +102,10 @@ pub async fn this_task() -> *mut Task {
 
 /// Starts what may wait, or may not and so would never end the turn: it ends it once in `BUDGET`. In a task that
 /// is stopped it gives an error at once. `task` is the one that asks.
-pub async unsafe fn begin(task: *mut Task) -> Result<(), Stopped> {
+pub async unsafe fn begin(task: *mut Task) -> Result<(), WaitError> {
     unsafe {
         spend(task).await()
-        if Task.is_stopped(task) { fail Stopped() } else { Ok(()) }
+        if Task.is_stopped(task) { fail .Stopped } else { Ok(()) }
     }
 }
 

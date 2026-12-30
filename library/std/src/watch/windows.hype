@@ -10,7 +10,7 @@ use platform.utf16.write_utf8
 use platform.windows.{
     FILE_FLAG_BACKUP_SEMANTICS, OPEN_EXISTING, SHARE_ALL, error, last_error, new_wide_path,
 }
-use tasks.Stopped
+use tasks.WaitError
 use tasks.operation.Operation
 use tasks.scheduler.Scheduler
 use watch.{Below, WatchError, Where}
@@ -127,7 +127,7 @@ unsafe fn events(watched: *mut Watched) -> *mut u32 {
     unsafe { watched.cast<u8>().add(4096).cast() }
 }
 
-local async unsafe fn wait(number: usize) -> Result<(), Stopped> {
+local async unsafe fn wait(number: usize) -> Result<(), WaitError> {
     unsafe { Operation.wait(&mut (*at(number)).operation).await() }
 }
 

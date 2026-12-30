@@ -5,7 +5,9 @@
 - **`join`, `race`, `timeout` and `blocking` are functions of the effect over its operations**, as `join` and `each` are of `Threads`: a generic operation has no place in the effect's table. An implementation is `std`'s alone, as nobody else can run a `Job`. `join` and `race` are the two ends of one operation for two closures, `both`, which needs no memory.
 - **`timeout` runs its closure in the task it is called in**, and a timer marks what waits in it as stopped. So the closure is not asked to be `Send`, and may use the caller's arena.
   - Refused: a task beside a `sleep`, as a `race`.
-- **`timeout` hands back an `Ok` however late, and an error that comes once the time is up is `TimedOut`**, by the error's `From<TimedOut>`. So one `?` is enough, the value may be must-close, and its own end is told from a stop that came from outside, which stays `Stopped`.
+- **A wait that is stopped or late is one `WaitError`**, so an error of a library's own is made from one type, and a `timeout` around a `sleep` needs no error of its own. It has these two cases for good, so a program that makes its error of one names both.
+  - Refused: `Stopped` and `TimedOut` each a type, by which `sleep` says that it is never late, and every error is made from both.
+- **`timeout` hands back an `Ok` however late, and an error that comes once the time is up is `TimedOut`**, by the error's `From<WaitError>`. So one `?` is enough, the value may be must-close, and its own end is told from a stop that came from outside, which stays `Stopped`.
   - Refused: a late success dropped, as [Tokio's](https://docs.rs/tokio/latest/tokio/time/fn.timeout.html), by which no deadline stands around what opens a socket.
 - **With no time a `timeout` stops its closure as it first waits, and not before**, or once it has done as much as fits in a turn, so a program learns what has come by now, as whether a kept connection was closed. As [Tokio's](https://docs.rs/tokio/latest/tokio/time/fn.timeout.html), which asks the closure before the time.
   - Refused: a timer like any other, by which one in 128 of them ended before it began.

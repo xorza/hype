@@ -1,13 +1,13 @@
 //! What the system tells a program from outside it.
 
-use tasks.{Stopped, WaitError}
+use tasks.WaitError
 
 /// The requests to stop that a program is made: Ctrl-C, a service manager's, and its terminal closed. An
 /// implementation names one who listens by a number of its own, which `StopRequest` alone passes to it.
 export effect Signals {
     fn start(self: &Self) -> usize
 
-    async fn wait(self: &Self, number: usize) -> Result<(), Stopped>
+    async fn wait(self: &Self, number: usize) -> Result<(), WaitError>
 
     fn end(self: &Self, number: usize)
 }

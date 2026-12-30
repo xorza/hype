@@ -3,7 +3,7 @@
 
 use core.sync.{Atomic, Mutex}
 use core.target
-use tasks.Stopped
+use tasks.WaitError
 use tasks.bell.wait_outside
 use tasks.poller.Poller
 use tasks.requests.{linux, macos, windows}
@@ -134,7 +134,7 @@ impl Requests {
     }
 
     /// Waits for a request past the number `last`.
-    pub async unsafe fn wait(self: &Self, last: usize) -> Result<(), Stopped> {
+    pub async unsafe fn wait(self: &Self, last: usize) -> Result<(), WaitError> {
         let task = this_task().await()
         if unsafe { Task.is_of_world(task) } {
             panic(

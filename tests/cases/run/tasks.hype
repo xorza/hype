@@ -11,20 +11,17 @@ use core.sync.Mutex
 use std.clock.{Clock, Duration}
 use std.env.Env
 use std.out.Out
-use std.tasks.{Stopped, Tasks, TimedOut}
+use std.tasks.{Tasks, WaitError}
 
 @derive(Copy, Eq, Show)
 enum Error { Stopped, TimedOut, Own }
 
-impl From<Stopped> for Error {
-    fn from(_value: Stopped) -> Error {
-        Error.Stopped
-    }
-}
-
-impl From<TimedOut> for Error {
-    fn from(_value: TimedOut) -> Error {
-        Error.TimedOut
+impl From<WaitError> for Error {
+    fn from(error: WaitError) -> Error {
+        match error {
+            .Stopped => Error.Stopped,
+            .TimedOut => Error.TimedOut,
+        }
     }
 }
 

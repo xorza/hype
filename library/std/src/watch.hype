@@ -9,7 +9,7 @@ use fs.Seen
 use fs.system.real_path_of
 use platform.files
 use platform.folders.{Names, OpenFolder}
-use tasks.{Stopped, Tasks, TimedOut}
+use tasks.{Tasks, WaitError}
 use tasks.task.{Task, begin, this_task}
 use watch.{linux, macos, windows}
 use watch.tree.Tree
@@ -31,7 +31,7 @@ export effect Watches {
     pub fn forget(self: &Self, number: usize, folder: &Str, place: usize)
 
     /// Waits until there is something to take.
-    async fn wait(self: &Self, number: usize) -> Result<(), Stopped>
+    async fn wait(self: &Self, number: usize) -> Result<(), WaitError>
 
     /// Gives where to look of what came since the last call, by paths below the root with a `/` between the names. After a `wait` that
     /// gave no error it does not wait.
@@ -110,15 +110,12 @@ export enum WatchError {
     Io(error: IoError),
 }
 
-impl From<Stopped> for WatchError {
-    fn from(_error: Stopped) -> WatchError {
-        WatchError.Stopped
-    }
-}
-
-impl From<TimedOut> for WatchError {
-    fn from(_error: TimedOut) -> WatchError {
-        WatchError.TimedOut
+impl From<WaitError> for WatchError {
+    fn from(error: WaitError) -> WatchError {
+        match error {
+            .Stopped => WatchError.Stopped,
+            .TimedOut => WatchError.TimedOut,
+        }
     }
 }
 
@@ -131,8 +128,8 @@ impl From<IoError> for WatchError {
 impl Show for WatchError {
     fn show(self: &Self, out: &mut Writer) {
         match *self {
-            .Stopped => Stopped().show(out),
-            .TimedOut => TimedOut().show(out),
+            .Stopped => WaitError.Stopped.show(out),
+            .TimedOut => WaitError.TimedOut.show(out),
             .NotFound => IoError.NotFound.show(out),
             .Gone => out.put("the folder that was watched is gone"),
             .TooMany => out.put(TOO_MANY),
@@ -322,7 +319,7 @@ impl Watches for SystemWatches {
         }
     }
 
-    async fn wait(self: &Self, number: usize) -> Result<(), Stopped> {
+    async fn wait(self: &Self, number: usize) -> Result<(), WaitError> {
         let task = this_task().await()
         if unsafe { Task.is_of_world(task) } {
             panic(

@@ -244,7 +244,7 @@ test "a wait goes on where others brought enough, and not behind a `TimedOut` of
             async || {
                 let result = pace.wait(0, async || {
                     count += 1
-                    Tasks.sleep(Duration.from_s(8)).await() catch _ { fail .Net(.Stopped) }
+                    Tasks.sleep(Duration.from_s(8)).await()?
                     Ok(())
                 }).await()
                 assert(result == Ok(()))

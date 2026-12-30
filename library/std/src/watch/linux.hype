@@ -10,7 +10,7 @@ use core.{slice, target}
 use intrinsics.syscall
 use platform.linux.number
 use platform.posix
-use tasks.Stopped
+use tasks.WaitError
 use tasks.scheduler.Scheduler
 use tasks.source.Source
 use watch.{WatchError, Where}
@@ -158,7 +158,7 @@ local unsafe fn forget(number: usize, folder: &Str, place: usize) {
     }
 }
 
-local async unsafe fn wait(number: usize) -> Result<(), Stopped> {
+local async unsafe fn wait(number: usize) -> Result<(), WaitError> {
     unsafe {
         let watched = at(number)
         while (*watched).len == 0 {

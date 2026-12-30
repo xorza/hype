@@ -6,7 +6,7 @@ use core.ptr.from_address
 use core.{slice, target}
 use core.sync.Mutex
 use platform.{c, memory, posix}
-use tasks.Stopped
+use tasks.WaitError
 use tasks.bell.{Bell, wait_outside}
 use tasks.task.this_task
 use watch.{Below, WatchError, Where}
@@ -253,7 +253,7 @@ impl Told {
     }
 }
 
-local async unsafe fn wait(number: usize) -> Result<(), Stopped> {
+local async unsafe fn wait(number: usize) -> Result<(), WaitError> {
     let task = this_task().await()
     unsafe {
         let watched = at(number)

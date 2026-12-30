@@ -57,9 +57,9 @@ test "prints and fails" fn{Out}() -> Result<(), &Str> {
 }
 //- src/world/wait.hype
 use std.clock.Duration
-use std.tasks.{Stopped, Tasks}
+use std.tasks.{Tasks, WaitError}
 
-test "waits" async fn{Tasks}() -> Result<(), Stopped> {
+test "waits" async fn{Tasks}() -> Result<(), WaitError> {
     Tasks.sleep(Duration.from_us(1)).await()
 }
 

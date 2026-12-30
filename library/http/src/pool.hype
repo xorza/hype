@@ -109,7 +109,7 @@ impl Pool {
             self.close_stale()
             let turn = self.state.wait(
                 |state| self.turn(state, origin, choice, &mut waited),
-            ).await() catch _ { fail .Net(.Stopped) }
+            ).await()?
             match turn.move() {
                 .Use(lease:, place:) => {
                     let held = Held(lease: lease.move(), state: &self.state, place:, is_worn: true)

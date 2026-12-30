@@ -4,7 +4,7 @@ use core.alloc.Alloc
 use core.marker.{Send, Sync}
 use core.mem.replace
 use core.sync.Mutex
-use tasks.{Stopped, TimedOut}
+use tasks.WaitError
 use tasks.task.{Caller, Task, begin, this_task}
 use tasks.waiters.{Waiter, Waiters, wait_in_line}
 
@@ -23,15 +23,12 @@ export enum ChannelError {
     TimedOut,
 }
 
-impl From<Stopped> for ChannelError {
-    fn from(_error: Stopped) -> ChannelError {
-        ChannelError.Stopped
-    }
-}
-
-impl From<TimedOut> for ChannelError {
-    fn from(_error: TimedOut) -> ChannelError {
-        ChannelError.TimedOut
+impl From<WaitError> for ChannelError {
+    fn from(error: WaitError) -> ChannelError {
+        match error {
+            .Stopped => ChannelError.Stopped,
+            .TimedOut => ChannelError.TimedOut,
+        }
     }
 }
 
@@ -39,8 +36,8 @@ impl Show for ChannelError {
     fn show(self: &Self, out: &mut Writer) {
         match *self {
             .Closed => out.write("the channel is closed"),
-            .Stopped => Stopped().show(out),
-            .TimedOut => TimedOut().show(out),
+            .Stopped => WaitError.Stopped.show(out),
+            .TimedOut => WaitError.TimedOut.show(out),
         }
     }
 }

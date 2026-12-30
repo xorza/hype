@@ -6,7 +6,7 @@ use core.marker.Send
 use core.sync.Atomic
 use erased.Erased
 use platform.threads
-use tasks.{Job, Stopped, Tasks, Until, is_in_main}
+use tasks.{Job, Tasks, Until, WaitError, is_in_main}
 use tasks.bell.wait_outside
 use tasks.blocking.Request
 use tasks.group.Group
@@ -161,7 +161,7 @@ impl Tasks for SystemTasks {
         }
     }
 
-    async fn sleep(self: &Self, time: Duration) -> Result<(), Stopped> {
+    async fn sleep(self: &Self, time: Duration) -> Result<(), WaitError> {
         let task = this_task().await()
         unsafe { begin(task).await()? }
         unsafe {
@@ -172,7 +172,7 @@ impl Tasks for SystemTasks {
             loop {
                 if Task.is_stopped(task) {
                     scheduler.unset(at)
-                    fail Stopped()
+                    fail .Stopped
                 }
                 if !scheduler.is_set(at) {
                     return Ok(())

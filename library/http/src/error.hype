@@ -3,7 +3,7 @@
 use status.Status
 use std.channel.ChannelError
 use std.net.net_error.NetError
-use std.tasks.TimedOut
+use std.tasks.WaitError
 use tls.error.Error
 use tls.stream.TlsError
 use url.UrlError
@@ -128,9 +128,9 @@ impl From<TlsError> for HttpError {
     }
 }
 
-impl From<TimedOut> for HttpError {
-    fn from(_timed_out: TimedOut) -> HttpError {
-        HttpError.Net(.TimedOut)
+impl From<WaitError> for HttpError {
+    fn from(error: WaitError) -> HttpError {
+        HttpError.Net(NetError.from(error))
     }
 }
 

@@ -2,7 +2,7 @@
 //! take the keys.
 
 use core.io_error.IoError
-use tasks.Stopped
+use tasks.WaitError
 use terminal.event.Event
 use terminal.screen.shown.Shown
 
@@ -10,7 +10,7 @@ use terminal.screen.shown.Shown
 export effect Screens {
     fn start(self: &Self, heap: Heap, options: ScreenOptions) -> Result<usize, OpenError>
 
-    async fn next(self: &Self, number: usize) -> Result<Event, Stopped>
+    async fn next(self: &Self, number: usize) -> Result<Event, WaitError>
 
     fn end(self: &Self, number: usize)
 }
@@ -63,7 +63,7 @@ export struct Screen { number: usize, screens: &dyn Screens }
 
 impl Screen {
     /// Waits for the next event. One that is stopped, as by a `timeout`, loses none: the next call gives it.
-    export async fn next{Screens}(self: &mut Self) -> Result<Event, Stopped> {
+    export async fn next{Screens}(self: &mut Self) -> Result<Event, WaitError> {
         self.screens.next(self.number).await()
     }
 
@@ -83,7 +83,7 @@ impl Screens for SystemScreens {
         Ok(0)
     }
 
-    async fn next(self: &Self, _number: usize) -> Result<Event, Stopped> {
+    async fn next(self: &Self, _number: usize) -> Result<Event, WaitError> {
         unsafe { Shown.next().await() }
     }
 

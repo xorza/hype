@@ -1,6 +1,6 @@
 //! Tasks that wait in a line, each served in the order it came.
 
-use tasks.Stopped
+use tasks.WaitError
 use tasks.run.end_turn
 use tasks.task.{Caller, Task}
 
@@ -20,12 +20,12 @@ pub struct Waiter<T> {
 pub enum Waited { Done, Stopped, NotYet }
 
 /// Waits until `poll`, which asks `Waiters.poll` under the lock of the line, says that it is over.
-pub async unsafe fn wait_in_line(poll: &mut fn() -> Waited) -> Result<(), Stopped> {
+pub async unsafe fn wait_in_line(poll: &mut fn() -> Waited) -> Result<(), WaitError> {
     loop {
         unsafe { end_turn().await() }
         match poll() {
             .Done => return Ok(()),
-            .Stopped => fail Stopped(),
+            .Stopped => fail .Stopped,
             .NotYet => { },
         }
     }
