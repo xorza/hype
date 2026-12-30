@@ -1,0 +1,37 @@
+//- package.hon
+Package(
+    name: "corpus.passed_too_large",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
+//- src/main.hype
+use core.marker.Copy
+
+// 64 KiB less than 16 MiB.
+struct Words { of: Array<u64, 2088960> }
+
+// 128 KiB.
+@layout(c)
+@derive(Copy)
+struct Given { of: Array<u64, 16384> }
+
+extern fn first(given: Given) -> u64 { given.of[0] }
+
+// It is given the address, so the caller's local is memory.
+@cold fn word(words: &Words, at: usize) -> u64 { words.of[at] }
+
+// What a function of C is given by value lies in its caller's frame, beside the local.
+@cold
+unsafe fn hand(at: *Words, given: *Given, to: extern fn(Given) -> u64) -> u64 {
+    let words = unsafe { at.read() }
+    word(&words, 1) + unsafe { to(*given) }
+}
+
+fn main() {
+    let one = 7_u64
+    let at: *u64 = &one
+    unsafe {
+        hand(at.cast(), at.cast(), first).drop()
+    }
+}

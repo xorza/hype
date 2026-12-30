@@ -1,10 +1,18 @@
 #include "image.h"
 #include "sema/value/float.h"
+#include <assert.h>
 #include <stdlib.h>
 #include <string.h>
 
 #define BYTES(out, code) append((out), (Text){.data = (code), .length = sizeof(code) - 1})
 
+// A number of an instruction, which most of them extend by its sign.
+static void imm32(Buffer *out, uint64_t value) {
+    if (value > INT32_MAX) {
+        abort();
+    }
+    little(out, value, 4);
+}
 static size_t displacement(Buffer *out) {
     const size_t at = out->length;
     little(out, 0, 4);
@@ -80,14 +88,25 @@ typedef struct Place {
     size_t offset;
 } Place;
 
+static void constant64(Buffer *out, unsigned reg, uint64_t value) {
+    little(out, 0x48U | reg / 8, 1);
+    little(out, 0xb8U | reg % 8, 1);
+    little(out, value, 8);
+}
+// Changes R10 where the distance is more than an instruction holds.
 static void access(Buffer *out, unsigned op, unsigned reg, Place at) {
+    const bool is_far = at.offset + (UINT64_C(1) << 31U) > UINT32_MAX;
+    if (is_far) {
+        assert(reg != R10);
+        constant64(out, R10, at.offset);
+    }
     if (op & after_66) {
         little(out, 0x66, 1);
     }
     if (op & after_f3) {
         little(out, 0xf3, 1);
     }
-    const unsigned rex = (op & wide ? 8U : 0U) | (reg / 8 * 4) | (at.base / 8);
+    const unsigned rex = (op & wide ? 8U : 0U) | (reg / 8 * 4) | (is_far ? 2U : 0U) | (at.base / 8);
     if (rex) {
         little(out, 0x40U | rex, 1);
     }
@@ -95,7 +114,14 @@ static void access(Buffer *out, unsigned op, unsigned reg, Place at) {
         little(out, 0x0f, 1);
     }
     little(out, op & 0xffU, 1);
-    // RBP has no form without a distance.
+    if (is_far) {
+        // [base + r10], and RBP has no form without a distance.
+        const unsigned after_base = at.base == RBP ? 0x44U : 4U;
+        little(out, after_base | (reg % 8 * 8), 1);
+        little(out, 0x10U | (at.base % 8), 1);
+        little(out, 0, at.base == RBP ? 1 : 0);
+        return;
+    }
     const size_t width = !at.offset && at.base != RBP ? 0U : at.offset + 128 < 256 ? 1U : 4U;
     const unsigned mode = width == 4 ? 2U : (unsigned)width;
     little(out, (mode << 6U) | (reg % 8 * 8) | (at.base % 8), 1);
@@ -136,9 +162,15 @@ static Place place(const Emitter *e, size_t slot, const Projection *field) {
     if (field->kind == DEREF_PATH) {
         access(out, wide | mov_in, R11, from);
     } else {
-        access(out, wide | 0x69U, R10, slot_place(e, field->start));
-        little(out, stride_of(field), 4);
+        const size_t stride = stride_of(field);
         take_address(out, R11, from);
+        if (stride > INT32_MAX) {
+            constant64(out, R10, stride);
+            access(out, wide | 0x0fafU, R10, slot_place(e, field->start));
+        } else {
+            access(out, wide | 0x69U, R10, slot_place(e, field->start));
+            imm32(out, stride);
+        }
         BYTES(out, "\x4d\x01\xd3");
     }
     return (Place){.base = R11, .offset = offset};
@@ -211,11 +243,11 @@ static void discriminant(const Emitter *e, Operand value) {
     }
     // Clamp to the holder, then rotate back to declaration order as in variant_index.
     BYTES(out, "\x48\x29\xc8\xb9");
-    little(out, r->variant_count - 1, 4);
+    imm32(out, r->variant_count - 1);
     BYTES(out, "\x48\x39\xc8\x48\x0f\x43\xc1\xb9");
-    little(out, tag.holder + 1, 4);
+    imm32(out, tag.holder + 1);
     BYTES(out, "\x48\x01\xc8\xb9");
-    little(out, r->variant_count, 4);
+    imm32(out, r->variant_count);
     BYTES(out, "\x48\x89\xc2\x48\x29\xca\x48\x0f\x43\xc2");
 }
 static void store(const Emitter *e, size_t slot, const Projection *field, size_t offset,
@@ -528,12 +560,12 @@ static void convert(Emitter *e, const Instruction *i) {
     } else if (to.kind == FLOAT && to.bits == 16) {
         if (from.kind == SIGNED) {
             BYTES(out, "\x48\x8d\x88");
-            little(out, HALF_LIMIT - 1, 4);
+            imm32(out, HALF_LIMIT - 1);
             BYTES(out, "\x48\x81\xf9");
-            little(out, UINT64_C(2) * (HALF_LIMIT - 1), 4);
+            imm32(out, UINT64_C(2) * (HALF_LIMIT - 1));
         } else {
             BYTES(out, "\x48\x3d");
-            little(out, HALF_LIMIT - 1, 4);
+            imm32(out, HALF_LIMIT - 1);
         }
         trap_if(e, i, 0x87, OVERFLOW);
         BYTES(out, "\xf3\x48\x0f\x2a\xc0");
@@ -644,8 +676,12 @@ static void begin_block(Emitter *e, const BasicBlock *block) {
     *start = e->code->length;
 }
 static void forward_copy(Buffer *out, size_t bytes) {
-    BYTES(out, "\xb9");
-    little(out, bytes, 4);
+    if (bytes > INT32_MAX) {
+        constant64(out, RCX, bytes);
+    } else {
+        BYTES(out, "\xb9");
+        imm32(out, bytes);
+    }
     BYTES(out, "\xf3\xa4");
 }
 // Forward, so that a part is read before a later one is written. By words, as a load of 16 bytes
@@ -729,13 +765,13 @@ static void reserve_stack(const Emitter *e, size_t reserve) {
     }
     if (reserve >= 4096) {
         BYTES(e->code, "\x41\xbb");
-        little(e->code, reserve / 4096, 4);
+        imm32(e->code, reserve / 4096);
         BYTES(e->code, "\x48\x81\xec\0\x10\0\0\x85\x04\x24\x41\xff\xcb\x75\xf1");
         reserve %= 4096;
     }
     if (reserve) {
         BYTES(e->code, "\x48\x81\xec");
-        little(e->code, reserve, 4);
+        imm32(e->code, reserve);
         BYTES(e->code, "\x85\x04\x24");
     }
 }
@@ -773,18 +809,14 @@ static void to_stack(Buffer *out, size_t offset) {
 static void external_call(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
     const Function *callee = i->data.call->callee;
-    const size_t first = calls_address(i) ? 1U : 0U;
-    const Operand *args = first ? i->args + first : i->args;
-    const CCall call = c_call(out->arena, x86_target(e), callee, args, i->data.call->arity - first);
+    const bool by_pointer = calls_address(i);
+    const Operand *args = foreign_arguments(i);
+    const CCall call = foreign_layout(out->arena, x86_target(e), i);
     const CArgument result = call.result;
-    size_t bytes = call.frame_size;
-    if (result.by_address && i->dest == SIZE_MAX) {
-        bytes += align_up(result.size, 16);
-    }
-    reserve_stack(e, bytes);
+    reserve_stack(e, call.frame_size);
     if (result.by_address) {
         take_address(out, RAX,
-                     i->dest == SIZE_MAX ? on_stack(call.frame_size) : place(e, i->dest, i->field));
+                     i->dest == SIZE_MAX ? on_stack(result.copy) : place(e, i->dest, i->field));
         to_stack(out, result.offset);
     }
     for (size_t j = 0; j < call.count; ++j) {
@@ -804,16 +836,16 @@ static void external_call(Emitter *e, const Instruction *i) {
         }
         copy_bytes(out, operand_place(e, args[j]), to, arg.size);
     }
-    if (first) {
+    if (by_pointer) {
         load(e, i->args[0]);
         BYTES(out, "\x49\x89\xc3");
     }
     c_inputs(e, &call, TO_REGISTERS);
     if (!e->windows && callee->node && variadic_function(callee)) {
         BYTES(out, "\xb8");
-        little(out, call.floats, 4);
+        imm32(out, call.floats);
     }
-    if (first) {
+    if (by_pointer) {
         BYTES(out, "\x41\xff\xd3");
     } else {
         BYTES(out, "\xe8");
@@ -823,9 +855,9 @@ static void external_call(Emitter *e, const Instruction *i) {
         c_outputs(e, &call, FROM_REGISTERS);
         copy_bytes(out, on_stack(result.offset), place(e, i->dest, i->field), result.size);
     }
-    if (bytes) {
+    if (call.frame_size) {
         BYTES(out, "\x48\x81\xc4");
-        little(out, bytes, 4);
+        imm32(out, call.frame_size);
     }
     jump(e, i->target);
 }
@@ -985,7 +1017,7 @@ static void emit(Emitter *e, const Instruction *i) {
         store(e, i->dest, i->field, 0, 8);
         access(out, wide | mov_in, RAX, after(operand_place(e, i->args[0]), 8));
         BYTES(out, "\x48\x03\x80");
-        little(out, i->data.constant, 4);
+        imm32(out, i->data.constant);
         store(e, i->dest, i->field, 8, 8);
         break;
     case ERASE_TYPE:
@@ -1080,7 +1112,7 @@ static void emit(Emitter *e, const Instruction *i) {
         if (i->data.call->method_slot) {
             access(out, wide | mov_in, RAX, after(operand_place(e, i->args[0]), 8));
             BYTES(out, "\x48\x03\x80");
-            little(out, i->data.call->method_slot * 8, 4);
+            imm32(out, i->data.call->method_slot * 8);
             BYTES(out, "\xff\xd0");
         } else {
             BYTES(out, "\xe8");
@@ -1088,7 +1120,7 @@ static void emit(Emitter *e, const Instruction *i) {
         }
         if (pushed) {
             BYTES(out, "\x48\x81\xc4");
-            little(out, pushed * 8, 4);
+            imm32(out, pushed * 8);
         }
         if (!by_address) {
             store_result(e, i);
@@ -1371,9 +1403,6 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
                 return false;
             }
             continue;
-        }
-        if (f->mir->frame_size > INT32_MAX || f->arity > (INT32_MAX - 24) / 8) {
-            return false;
         }
         e->function = f;
         e->entries[f->index] = image->length;

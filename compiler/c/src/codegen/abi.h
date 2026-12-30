@@ -11,7 +11,8 @@ typedef struct {
     size_t width;
 } CRegister;
 
-// Register arguments have scratch slots so a copy cannot overwrite a live argument.
+// Register arguments have scratch slots so a copy cannot overwrite a live argument. `copy` is where
+// one passed by its address lies, and a result that is given so and goes nowhere.
 typedef struct {
     size_t offset, size;
     bool in_registers, by_address;
@@ -39,7 +40,12 @@ static inline bool fills_register(Type type) {
 }
 
 CCall c_call(Arena *arena, Target target, const Function *f, const Operand *args, size_t count);
+// Of a `foreign_call`.
+CCall foreign_layout(Arena *arena, Target target, const Instruction *i);
 
+static inline const Operand *foreign_arguments(const Instruction *i) {
+    return calls_address(i) ? i->args + 1 : i->args;
+}
 static inline bool foreign_call(const Instruction *i) {
     const Function *f = i->data.call->callee;
     return calls_address(i) || (!i->data.call->method_slot &&

@@ -355,19 +355,13 @@ static void transfer_registers(Arm *a, const CRegister *regs, size_t count, Tran
 }
 static void external_call(Arm *a, const Instruction *i) {
     const Function *callee = i->data.call->callee;
-    const size_t first = calls_address(i) ? 1U : 0U;
-    const Operand *args = first ? i->args + first : i->args;
-    const CCall call_layout =
-        c_call(a->code->arena, arm_target(a), callee, args, i->data.call->arity - first);
+    const Operand *args = foreign_arguments(i);
+    const CCall call_layout = foreign_layout(a->code->arena, arm_target(a), i);
     const CArgument result = call_layout.result;
-    size_t bytes = call_layout.frame_size;
-    if (result.by_address && i->dest == SIZE_MAX) {
-        bytes += align_up(result.size, 16);
-    }
-    reserve_stack(a, bytes);
+    reserve_stack(a, call_layout.frame_size);
     if (result.by_address) {
         if (i->dest == SIZE_MAX) {
-            immediate(a, 12, call_layout.frame_size);
+            immediate(a, 12, result.copy);
             inst(a, 0x8b2c63e9);
         } else {
             address(a, i->dest, i->field);
@@ -396,7 +390,7 @@ static void external_call(Arm *a, const Instruction *i) {
         copy_bytes(a, arg.size);
     }
     transfer_registers(a, call_layout.inputs, call_layout.input_count, TO_REGISTERS);
-    if (first) {
+    if (calls_address(i)) {
         arm_load(a, 16, i->args[0]);
         inst(a, 0xd63f0200);
     } else {
@@ -409,8 +403,8 @@ static void external_call(Arm *a, const Instruction *i) {
         address(a, i->dest, i->field);
         copy_bytes(a, result.size);
     }
-    if (bytes) {
-        immediate(a, 12, bytes);
+    if (call_layout.frame_size) {
+        immediate(a, 12, call_layout.frame_size);
         inst(a, 0x8b2c63ff);
     }
     jump(a, i->target);

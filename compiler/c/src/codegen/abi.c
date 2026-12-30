@@ -197,3 +197,11 @@ CCall c_call(Arena *arena, Target target, const Function *f, const Operand *args
     call.frame_size = align_up(frame, 16);
     return call;
 }
+CCall foreign_layout(Arena *arena, Target target, const Instruction *i) {
+    const size_t count = i->data.call->arity - (calls_address(i) ? 1U : 0U);
+    CCall call = c_call(arena, target, i->data.call->callee, foreign_arguments(i), count);
+    if (call.result.by_address && i->dest == SIZE_MAX) {
+        call.result.copy = slot(&call.frame_size, call.result.size, 16);
+    }
+    return call;
+}

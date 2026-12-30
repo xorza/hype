@@ -325,17 +325,6 @@ The bugs come first, as in the [roadmap](../roadmap.md), each with the piece of 
 [`simplify.md`](../proposals/simplify.md#order), before the language changes. From 9 on the insides are built, after its batch 8, in an order where each finds its code in place.
 A test comes with each bug: a case in `tests/cases/`, which holds both compilers.
 
-## Batch 5: x86-64 past 2 GiB
-
-`codegen/x86.c`, `codegen/image.c`, `compiler/c/tests/encoding_x86.c`
-
-- [ ] **run** `x86.c:99`: `(*vast).last` past 4 GiB is byte 0. `access` takes the distance in `r10` where it does not fit.
-- [ ] **run** `x86.c:646`: `*vast.add(1) = *vast` copies 8 bytes, in the case `run/far_fields` too, where it never runs. `constant(out, RCX, bytes)`.
-- [ ] **read** `x86.c:139`: an index takes the same cut for its stride. The same register.
-- [ ] `imm32` aborts on what does not fit, and takes the place of every bare `little(…, 4)` of a number.
-- [ ] **run** `image.c:291`: 16 MiB given to C by value are outside of the limit, and the program ends with "out of stack". Add what the body's largest call passes.
-- [ ] A case that reads and copies past 4 GiB by addresses alone, as nothing of that size can be had.
-
 ## Batch 6: lowering
 
 `mir/{lower,arms,bounds,constants}.c`

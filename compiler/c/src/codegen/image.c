@@ -253,6 +253,40 @@ void linked_entries(const Checked *checked, size_t *entries, const bool *reachab
         }
     }
 }
+enum { FRAME_LIMIT = 16 * 1024 * 1024 };
+// What a call takes of the stack beside the frame, counted up to the limit.
+static size_t passed_bytes(const Program *p, const Instruction *call) {
+    if (!foreign_call(call)) {
+        // An address or a value for each, the result's address and one to align them.
+        return (call->data.call->arity + 2) * 8;
+    }
+    for (size_t j = 0; j < call->data.call->arity; ++j) {
+        if (layout_of(call->args[j].type).size >= FRAME_LIMIT) {
+            return FRAME_LIMIT;
+        }
+    }
+    if (layout_of(call->data.call->callee->result).size >= FRAME_LIMIT) {
+        return FRAME_LIMIT;
+    }
+    return foreign_layout(p->arena, p->target, call).frame_size;
+}
+static bool holds_too_much(const Program *p, const Function *f) {
+    size_t held = f->mir->frame_size;
+    if (held >= FRAME_LIMIT) {
+        return true;
+    }
+    if (c_function(f)) {
+        held += c_call(p->arena, p->target, f, NULL, f->arity).frame_size;
+    }
+    size_t passed = 0;
+    for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
+        for (const Instruction *i = b->first; i; i = i->next) {
+            const size_t bytes = i->kind == INVOKE ? passed_bytes(p, i) : 0;
+            passed = bytes > passed ? bytes : passed;
+        }
+    }
+    return held + passed >= FRAME_LIMIT;
+}
 typedef enum { STANDALONE, LINKED } Runtime;
 static bool reachable_functions(const Checked *checked, Reached *reached, Runtime mode) {
     bool *seen = reached->seen;
@@ -288,7 +322,7 @@ static bool reachable_functions(const Checked *checked, Reached *reached, Runtim
             }
         }
         const Mir *mir = queue[i]->mir;
-        if (mir && mir->frame_size >= (size_t)16 * 1024 * 1024) {
+        if (mir && holds_too_much(checked->program, queue[i])) {
             refuse(checked->program, queue[i], "`", queue[i]->qualified,
                    "` holds 16 MiB of locals or more");
             return false;

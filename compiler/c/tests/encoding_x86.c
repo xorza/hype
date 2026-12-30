@@ -59,6 +59,10 @@ static void places(Emitter *e) {
     const Projection item_there = {
         .kind = INDEX_PATH, .parent = &target, .start = FAR, .container = numbers};
     const Projection inner = {.kind = FIELD_PATH, .parent = &item_there, .member = &member};
+    const Type vast = array_of(out->arena, primitive("u8"), (Argument){.bits = UINT64_C(1) << 31U});
+    const Projection vast_item = {.kind = INDEX_PATH,
+                                  .start = FAR,
+                                  .container = array_of(out->arena, vast, (Argument){.bits = 2})};
     const Projection range = {.kind = RANGE_PATH, .start = FAR, .end = NEAR};
     const Place near_place = slot_place(e, NEAR);
     // The registers that stand for a place, each of which has a form of its own, and the ends of a
@@ -84,6 +88,26 @@ static void places(Emitter *e) {
     access(out, mov_out, RAX, (Place){.base = RSP, .offset = 0 - (size_t)129});
     IS(e->code,
        "\x89\x84\x24\x7f\xff\xff\xff"); // mov dword ptr [rsp - 129], eax
+    access(out, mov_out, RAX, (Place){.base = RSI, .offset = INT32_MAX});
+    IS(e->code,
+       "\x89\x86\xff\xff\xff\x7f"); // mov dword ptr [rsi + 2^31 - 1], eax
+    access(out, mov_out, RAX, (Place){.base = RSI, .offset = 0 - (UINT64_C(1) << 31U)});
+    IS(e->code,
+       "\x89\x86\x00\x00\x00\x80"); // mov dword ptr [rsi - 2^31], eax
+    // The least and the greatest distance that no instruction holds.
+    access(out, mov_out, RAX, (Place){.base = RSI, .offset = UINT64_C(1) << 31U});
+    IS(e->code,
+       "\x49\xba\x00\x00\x00\x80\x00\x00\x00\x00" // movabs r10, 2^31
+       "\x42\x89\x04\x16");                       // mov dword ptr [rsi + r10], eax
+    access(out, after_66 | mov_in, RCX,
+           (Place){.base = R11, .offset = 0 - (UINT64_C(1) << 31U) - 1});
+    IS(e->code,
+       "\x49\xba\xff\xff\xff\x7f\xff\xff\xff\xff" // movabs r10, -2^31 - 1
+       "\x66\x43\x8b\x0c\x13");                   // mov cx, word ptr [r11 + r10]
+    access(out, wide | mov_out, R11, (Place){.base = RBP, .offset = UINT64_C(1) << 32U});
+    IS(e->code,
+       "\x49\xba\x00\x00\x00\x00\x01\x00\x00\x00" // movabs r10, 2^32
+       "\x4e\x89\x5c\x15\x00");                   // mov qword ptr [rbp + r10], r11
     take_address(out, RSI, (Place){.base = RSI, .offset = 1});
     IS(e->code,
        "\x48\x8d\x76\x01"); // lea rsi, [rsi + 1]
@@ -104,17 +128,24 @@ static void places(Emitter *e) {
        "\x49\x8d\x83\x00\x04\x00\x00"); // lea rax, [r11 + 1024]
     take_address(out, RAX, place(e, NEAR, &item));
     IS(e->code,
-       "\x4c\x69\x95\x00\xf0\xff\xff\x00\x04\x00\x00" // imul r10, qword ptr [rbp - 4096], 1024
        "\x4c\x8d\x9d\x01\xf0\xff\xff"                 // lea r11, [rbp - 4095]
+       "\x4c\x69\x95\x00\xf0\xff\xff\x00\x04\x00\x00" // imul r10, qword ptr [rbp - 4096], 1024
        "\x4d\x01\xd3"                                 // add r11, r10
        "\x49\x8d\x03");                               // lea rax, [r11]
     take_address(out, RAX, place(e, NEAR, &inner));
     IS(e->code,
        "\x4c\x8b\x9d\x01\xf0\xff\xff"                 // mov r11, qword ptr [rbp - 4095]
-       "\x4c\x69\x95\x00\xf0\xff\xff\x00\x04\x00\x00" // imul r10, qword ptr [rbp - 4096], 1024
        "\x4d\x8d\x9b\x00\x04\x00\x00"                 // lea r11, [r11 + 1024]
+       "\x4c\x69\x95\x00\xf0\xff\xff\x00\x04\x00\x00" // imul r10, qword ptr [rbp - 4096], 1024
        "\x4d\x01\xd3"                                 // add r11, r10
        "\x49\x8d\x43\x18");                           // lea rax, [r11 + 24]
+    take_address(out, RAX, place(e, NEAR, &vast_item));
+    IS(e->code,
+       "\x4c\x8d\x9d\x01\xf0\xff\xff"             // lea r11, [rbp - 4095]
+       "\x49\xba\x00\x00\x00\x80\x00\x00\x00\x00" // movabs r10, 2^31
+       "\x4c\x0f\xaf\x95\x00\xf0\xff\xff"         // imul r10, qword ptr [rbp - 4096]
+       "\x4d\x01\xd3"                             // add r11, r10
+       "\x49\x8d\x03");                           // lea rax, [r11]
     load_memory(out, near_place, 0);
     IS(e->code,
        "\x31\xc0"); // xor eax, eax
@@ -172,6 +203,16 @@ static void places(Emitter *e) {
        "\x48\x8d\xbd\x01\xf0\xff\xff" // lea rdi, [rbp - 4095]
        "\xb9\x41\x00\x00\x00"         // mov ecx, 65
        "\xf3\xa4");                   // rep movsb
+    copy_bytes(out, (Place){.base = RSI}, near_place, INT32_MAX);
+    IS(e->code,
+       "\x48\x8d\xbd\x01\xf0\xff\xff" // lea rdi, [rbp - 4095]
+       "\xb9\xff\xff\xff\x7f"         // mov ecx, 2^31 - 1
+       "\xf3\xa4");                   // rep movsb
+    copy_bytes(out, (Place){.base = RSI}, near_place, (UINT64_C(1) << 32U) + 8);
+    IS(e->code,
+       "\x48\x8d\xbd\x01\xf0\xff\xff"             // lea rdi, [rbp - 4095]
+       "\x48\xb9\x08\x00\x00\x00\x01\x00\x00\x00" // movabs rcx, 2^32 + 8
+       "\xf3\xa4");                               // rep movsb
     sequence_length(e, (Operand){.type = numbers, .slot = NEAR});
     IS(e->code,
        "\x48\xb8\x03\x00\x00\x00\x00\x00\x00\x00"); // movabs rax, 3

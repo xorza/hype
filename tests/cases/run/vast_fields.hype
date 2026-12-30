@@ -1,0 +1,47 @@
+//- package.hon
+Package(
+    name: "corpus.vast_fields",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
+//- src/main.hype
+// What lies more than 2^32 bytes from an address, which no instruction of x86-64 holds. Nothing is as large, so
+// the addresses are numbers, and all that is read and written is the end.
+use core.ptr.from_address
+use std.out.Out
+
+// 2^32 bytes before the end, so each is 2^32 + 104.
+struct Long { words: Array<Array<Array<Array<u64, 64>, 64>, 64>, 2048>, end: Array<u64, 13> }
+struct Longs { of: Array<Long, 3> }
+
+@cold
+unsafe fn end_of(long: *mut Long, by: u64) -> u64 {
+    unsafe {
+        let old = (*long).end
+        (*long).end[12] = old[12] + by
+        mut new = (*long).end
+        new[0] = 40
+        (*long).end = new
+        old[0] + (*long).end[0] + (*long).end[12]
+    }
+}
+
+@cold
+unsafe fn end_of_one(longs: *mut Longs, nth: usize) -> u64 {
+    unsafe { (*longs).of[nth].end[12] }
+}
+
+fn main{Out}() {
+    mut end: Array<u64, 13> = Array.filled(2)
+    let at = end.as_mut_slice().as_mut_ptr().address()
+    if from_address<Long>(at.wrapping_sub(0x1_0000_0000)) is Some(long) {
+        // 2 + 40 + (2 + 5)
+        Out.print(unsafe { end_of(long, 5) })
+    }
+    // Two of 2^32 + 104 before it.
+    if from_address<Longs>(at.wrapping_sub(0x3_0000_00d0)) is Some(longs) {
+        // 2 + 5
+        Out.print(unsafe { end_of_one(longs, 2) })
+    }
+}

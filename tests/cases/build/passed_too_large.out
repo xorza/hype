@@ -1,0 +1,5 @@
+--- stderr
+passed_too_large/src/main.hype:18:11: error: `main.hand` holds 16 MiB of locals or more
+unsafe fn hand(at: *Words, given: *Given, to: extern fn(Given) -> u64) -> u64 {
+          ^^^^
+--- status 1
