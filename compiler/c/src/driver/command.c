@@ -447,14 +447,24 @@ static void read_command(Command *command, Line *line) {
     }
 }
 
+static CommandRead bad_usage(Buffer *out, CommandKind about) {
+    write_string(out, "\nfor more: bootstrap-c");
+    if (about != COMMAND_NONE) {
+        write_string(out, " ");
+        write_string(out, commands[about].name);
+    }
+    write_string(out, " --help\n");
+    return BAD_USAGE;
+}
+
 CommandRead command_parse(int argc, char **argv, Command *command, Buffer *out) {
     Line line = {.out = out};
     for (int i = 1; i < argc; ++i) {
         if (!utf8_valid((Text){.data = argv[i], .length = strlen(argv[i])})) {
             write_string(out, "error: argument ");
             decimal(out, (size_t)i);
-            write_string(out, " is not UTF-8\nfor more: bootstrap-c --help\n");
-            return BAD_USAGE;
+            write_string(out, " is not UTF-8");
+            return bad_usage(out, COMMAND_NONE);
         }
     }
     const Option stop = read_line(&line, argc, argv);
@@ -472,13 +482,7 @@ CommandRead command_parse(int argc, char **argv, Command *command, Buffer *out) 
         read_command(command, &line);
     }
     if (out->length) {
-        write_string(out, "\nfor more: bootstrap-c");
-        if (line.error_in != COMMAND_NONE) {
-            write_string(out, " ");
-            write_string(out, commands[line.error_in].name);
-        }
-        write_string(out, " --help\n");
-        return BAD_USAGE;
+        return bad_usage(out, line.error_in);
     }
     if (!line.values[TARGET] && !host_target(&command->target)) {
         write_string(out, "error: this machine is no target: `--target` names one\n");

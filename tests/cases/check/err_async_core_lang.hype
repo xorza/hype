@@ -10,3 +10,6 @@ pub struct Box<@unsized T, A> { pointer: *mut T, alloc: A }
 
 @lang(box_get)
 async fn box_get<@unsized T, A>(of: &Box<T, A>) -> &T { unsafe { &*of.pointer } }
+
+@lang(box_get_mut)
+fn box_get_mut<@unsized T, A>(of: &Box<T, A>) -> &mut T { unsafe { &mut *of.pointer } }

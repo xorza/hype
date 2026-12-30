@@ -2,11 +2,14 @@
 //! seen. The compiler in Hype has every error the bootstrap has.
 
 use std::fs;
+use std::iter::Peekable;
 use std::path::Path;
+use std::str::Chars;
 
 use harness::{Suite, hype_files, repository};
 
 use crate::asked::Compiler;
+use crate::compiler::files_below;
 use crate::texts::{Text, strings};
 
 /// What a file of the compiler starts its tests with, which come after its code.
@@ -28,6 +31,82 @@ const UNSHOWN: [(&str, &str); 3] = [
     ),
 ];
 
+/// Those of the bootstrap.
+const UNSHOWN_IN_C: [(&str, &str); 18] = [
+    (
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><assembly xmlns=\"urn:schemas-microsoft-com:asm.v1\" manifestVersion=\"1.0\"><application><windowsSettings><consoleAllocationPolicy xmlns=\"http://schemas.microsoft.com/SMI/2024/WindowsSettings\">detached</consoleAllocationPolicy></windowsSettings></application></assembly>",
+        "what Windows reads of an executable, and nobody else",
+    ),
+    (
+        "` calls a function with no generated body",
+        "an error of the compiler itself, which no program is known to have",
+    ),
+    (
+        "` wrong and tells of nothing wrong in it: this is an error of its own",
+        "an error of the compiler itself, which no program is known to have",
+    ),
+    (
+        "error: no native implementation for `",
+        "an error of the compiler itself, which no program is known to have",
+    ),
+    (
+        "error: the compiler found `",
+        "an error of the compiler itself, which no program is known to have",
+    ),
+    (
+        "`${` in a string",
+        "what is told of a text ends before the parser, which names it, comes to it",
+    ),
+    (
+        "a string's text",
+        "what is told of a text ends before the parser, which names it, comes to it",
+    ),
+    (
+        "an unknown character",
+        "what is told of a text ends before the parser, which names it, comes to it",
+    ),
+    (
+        "the end of a block of text",
+        "what is told of a text ends before the parser, which names it, comes to it",
+    ),
+    (
+        "the end of a string",
+        "what is told of a text ends before the parser, which names it, comes to it",
+    ),
+    (
+        "error: the program is too large for one executable",
+        "a program of 2 GiB takes longer to write than the suite has",
+    ),
+    (
+        "error: this machine is no target: `--target` names one",
+        "each machine that the tests run on is a target",
+    ),
+    (
+        "given params(",
+        "a part of a symbol, which no executable of the bootstrap names",
+    ),
+    (
+        "given result(",
+        "a part of a symbol, which no executable of the bootstrap names",
+    ),
+    (
+        "the file is 4 GiB or larger",
+        "a file of 4 GiB takes longer to read than the suite has",
+    ),
+    (
+        "the interpreter ran out of allocation identities",
+        "a program that makes 2^32 allocations takes longer than the suite has",
+    ),
+    (
+        "the system does not let the program write its own addresses",
+        "each system that the tests run on does",
+    ),
+    (
+        "a type not known yet",
+        "none of the cases or of their changed copies has it told, and nothing proves that none can",
+    ),
+];
+
 /// Every text a test expects: of the suites, of the tests in Hype, and of these.
 fn expected() -> String {
     let mut all = String::new();
@@ -35,7 +114,10 @@ fn expected() -> String {
         for entry in fs::read_dir(suite.corpus().folder).unwrap() {
             let path = entry.unwrap().path();
             let extension = path.extension();
-            if extension.is_some_and(|it| it == "err" || it == "out") {
+            if extension
+                .and_then(|it| it.to_str())
+                .is_some_and(|it| ["err", "out", "hir", "mir"].contains(&it))
+            {
                 all += &fs::read_to_string(path).unwrap();
             }
         }
@@ -96,5 +178,80 @@ fn each_text_of_an_error_is_shown_by_a_test() {
     let mut known = UNSHOWN.map(|(text, _)| text);
     known.sort_unstable();
     unshown.sort_unstable();
+    assert_eq!(unshown, known);
+}
+
+/// Stands for a byte that a string in C gives by its number.
+const BYTE: char = char::REPLACEMENT_CHARACTER;
+
+/// The strings of a file in C, those that stand beside one another as the one they are, but for the path of an `#include`.
+fn strings_in_c(code: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    // Whether nothing but blanks and comments followed the last string.
+    let mut goes_on = false;
+    for line in code.lines().filter(|line| !line.starts_with("#include")) {
+        let mut chars = line.chars().peekable();
+        while let Some(first) = chars.next() {
+            match first {
+                '/' if chars.peek() == Some(&'/') => break,
+                '"' => {
+                    if !goes_on {
+                        found.push(String::new());
+                    }
+                    read_to(&mut chars, '"', found.last_mut().unwrap());
+                    goes_on = true;
+                }
+                '\'' => {
+                    read_to(&mut chars, '\'', &mut String::new());
+                    goes_on = false;
+                }
+                _ => goes_on = goes_on && first.is_whitespace(),
+            }
+        }
+    }
+    found
+}
+
+/// Appends the text before the next `end` of a literal in C, which is on its line.
+fn read_to(chars: &mut Peekable<Chars<'_>>, end: char, text: &mut String) {
+    loop {
+        match chars.next().expect("a literal ends on its line") {
+            '\\' => match chars.next().unwrap() {
+                'n' => text.push('\n'),
+                't' => text.push('\t'),
+                'r' => text.push('\r'),
+                'x' | '0'..='7' => text.push(BYTE),
+                same @ ('\\' | '"' | '\'') => text.push(same),
+                other => panic!("an escape that is not known: `{other}`"),
+            },
+            char if char == end => return,
+            char => text.push(char),
+        }
+    }
+}
+
+#[test]
+fn the_strings_of_a_file_in_c_are_read() {
+    let code = "#include \"a b.h\"\nf(\"one \" // \"no\"\n  \"two\\n\", '\"', \"\\\"q\\\\\");\n\"x\" y \"z\"";
+    assert_eq!(strings_in_c(code), ["one two\n", "\"q\\", "x", "z"]);
+}
+
+#[test]
+fn each_text_of_the_bootstrap_is_shown_by_a_test() {
+    let blanks_as_one = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let expected = blanks_as_one(&expected());
+    let mut texts = Vec::new();
+    for code in files_below(&repository().join("compiler/c/src")).into_values() {
+        texts.extend(strings_in_c(&String::from_utf8(code).unwrap()));
+    }
+    // One of one word is a name, of an item or a register, and one with bytes is machine code.
+    texts.retain(|text| text.trim().contains(' ') && !text.contains(BYTE));
+    assert!(texts.len() > 1000, "{}", texts.len());
+    let mut unshown: Vec<String> = texts.iter().map(|text| blanks_as_one(text)).collect();
+    unshown.retain(|text| !expected.contains(text));
+    unshown.sort_unstable();
+    unshown.dedup();
+    let mut known = UNSHOWN_IN_C.map(|(text, _)| text);
+    known.sort_unstable();
     assert_eq!(unshown, known);
 }

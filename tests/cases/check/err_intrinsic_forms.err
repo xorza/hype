@@ -13,3 +13,6 @@ extern "c" fn align_of() -> usize
 src/main.hype:7:4: error: the compiler supplies `panic` as `fn panic(message: Fmt) -> Never`
 fn panic(text: &Str) -> Never
    ^^^^^
+src/main.hype:9:4: error: the compiler supplies `from_parts_mut` as `unsafe fn from_parts_mut<T>(pointer: *mut T, len: usize) -> &mut [T]`
+fn from_parts_mut<T>(pointer: *mut T) -> &mut [T]
+   ^^^^^^^^^^^^^^

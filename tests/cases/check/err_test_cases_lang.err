@@ -4,6 +4,9 @@ fn test_cases(name: &Str, count: u32) -> u8 { 0 }
 src/main.hype:7:4: error: `@lang(next_case)` marks an item of another shape: `next_case` is the function `fn next_case(cases: &mut Cases) -> bool`
 fn next_case(cases: &u8) -> bool { false }
    ^^^^^^^^^
-src/main.hype:13:8: error: `Values` is too large: a value has less than 2^63 bytes
+src/main.hype:10:4: error: `@lang(made_value)` marks an item of another shape: `made_value` is the function `fn made_value<T: Made + Show>(heap: Heap, name: &Str, cases: &Cases) -> T`
+fn made_value<T>(name: &Str) -> T { made_value(name) }
+   ^^^^^^^^^^
+src/main.hype:16:8: error: `Values` is too large: a value has less than 2^63 bytes
 struct Values { a: Array<u64, 0x1000_0000_0000_0000> }
        ^^^^^^

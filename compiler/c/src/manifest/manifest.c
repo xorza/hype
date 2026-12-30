@@ -53,7 +53,7 @@ static const char need_members[] =
 static const char wrong_name[] =
     "a package's name is an owner and a package, as `\"mona.game\"`: each a lowercase letter, then "
     "lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`";
-static const char unsupported[] = "the compiler does not check this yet";
+static const char unsupported[] = "`bootstrap-c` takes neither `Git` nor `pins`, which `hype` does";
 
 static void issue(Syntax *s, Span at, const char *text) {
     diagnose(s, (Problem){.span = at, .text = text});

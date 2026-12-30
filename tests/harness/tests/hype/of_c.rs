@@ -282,3 +282,104 @@ fn what_the_compiler_in_hype_alone_has_is_refused() {
         refused(&["check", "--dump", form], " check", &reason);
     }
 }
+
+/// What `hype` takes from elsewhere is left to it.
+#[test]
+fn a_package_that_would_be_fetched_is_refused() {
+    let source =
+        "Git(url: \"https://example.org/a\", name: \"mona.a\", at: Tag(\"v1.0.0\"), hash: \"\")";
+    for (field, column, marked) in [
+        (format!("dependencies: (a: {source})"), 46, source.len()),
+        (String::from("pins: ()"), 34, 2),
+    ] {
+        let manifest = format!("Package(name: \"mona.game\", {field})");
+        let files: [(&str, &[u8]); 2] =
+            [("package.hon", manifest.as_bytes()), ("src/game.hype", b"")];
+        let folder = SCRATCH.folder("of_c_fetched", &files);
+        let says = format!(
+            "package.hon:1:{column}: error: `bootstrap-c` takes neither `Git` nor `pins`, which `hype` does\n\
+             {manifest}\n{}{}\n",
+            " ".repeat(column - 1),
+            "^".repeat(marked)
+        );
+        assert_eq!(Compiler::InC.run(&folder, &["check"]), gave(1, "", &says));
+    }
+}
+
+#[test]
+fn each_help_is_whole() {
+    let folder = SCRATCH.folder("of_c_help", &[]);
+    let of_all = "bootstrap-c 0.1.0
+The C compiler for Hype
+
+Usage: bootstrap-c [options] <command>
+
+Commands:
+  check  Report every error in a package
+  build  Compile a package's program to an executable
+
+Options:
+  -h, --help     Print this text
+      --version  Print the version
+
+A package is a folder with a `package.hon` and a `src`. In the folder of a
+`workspace.hon`, check takes every member and build takes every program.
+";
+    let of_check = "Report every error in a package
+
+Usage: bootstrap-c check [options] [package]
+
+Arguments:
+  [package]  The package's folder: the current one where none is named
+
+Options:
+      --target <arch-os>  What the program is compiled for, as aarch64-linux, or
+                          aarch64-linux-musl where the C library is musl: this
+                          machine where none is named
+  -h, --help              Print this text
+";
+    let of_build = "Compile a package's program to an executable
+
+Usage: bootstrap-c build [options] [package]
+
+Arguments:
+  [package]  The package's folder: the current one where none is named
+
+Options:
+      --target <arch-os>  What the program is compiled for, as aarch64-linux, or
+                          aarch64-linux-musl where the C library is musl: this
+                          machine where none is named
+      --output <path>     Where the executable is written: build/<target>/<name>
+                          in the package's folder, or its workspace's, where
+                          none is named
+  -h, --help              Print this text
+";
+    for (args, help) in [
+        (&["--help"][..], of_all),
+        (&["check", "--help"], of_check),
+        (&["build", "--help"], of_build),
+    ] {
+        assert_eq!(Compiler::InC.run(&folder, args), printed(help), "{args:?}");
+    }
+}
+
+/// Only Linux holds a process to such a limit, and a sanitizer takes more for itself.
+#[test]
+fn no_memory_is_told() {
+    if !HOST.ends_with("-linux") || UNDER_TEST.tool("arena_test").exists() {
+        return;
+    }
+    let folder = SCRATCH.folder(
+        "of_c_memory",
+        &[
+            ("package.hon", b"Package(name: \"mona.game\")"),
+            ("src/game.hype", b""),
+        ],
+    );
+    let mut command = Command::new("sh");
+    command
+        .args(["-c", "ulimit -c 0 && ulimit -d 4096 && exec \"$0\" check"])
+        .arg(Compiler::InC.path());
+    let told = gave(1, "", "error: out of memory\n");
+    assert_eq!(ended(&mut command, &folder), told);
+}

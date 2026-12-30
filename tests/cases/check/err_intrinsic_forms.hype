@@ -8,3 +8,5 @@ extern fn size_of() -> usize { 1 }
 extern "c" fn align_of() -> usize
 @intrinsic
 fn panic(text: &Str) -> Never
+@intrinsic
+fn from_parts_mut<T>(pointer: *mut T) -> &mut [T]
