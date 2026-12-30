@@ -2,6 +2,7 @@
 Package(name: "corpus.effect_functions")
 //- src/main.hype
 // Functions of an effect, declared in its module beside its operations.
+use core.marker.Sync
 use counter.{Count, From}
 
 export effect Log { export fn write(self: &Self, text: &Str) }
@@ -44,10 +45,21 @@ fn quiet() -> i32 {
     with Log = Quiet() { logs("four") }
 }
 
+// What it puts in force answers its own calls, whatever that holds and the call is given.
+effect Around { fn around(self: &Self, f: &fn()) }
+
+struct Holding<T> { value: T }
+
+impl<T: Sync> Around for Holding<T> { fn around(self: &Self, f: &fn()) { f() } }
+
+fn answered<T: Sync>(value: T) {
+    with Around = Holding(value: value.move()) { Around.around(|| { }) }
+}
+
 // One of another module, under the name a `use` gives.
 fn counted{Count}() -> i32 { Count.next_from(From(at: 3)) }
 //- src/counter.hype
-export effect Count { export fn next(self: &mut Self) -> i32 }
+export effect Count { export fn next(self: &Self) -> i32 }
 
 export struct From { export at: i32 }
 

@@ -13,7 +13,7 @@ use borrowck.regions.{PlaceRegions, RegionId}
 use borrowck.sources.Sources
 use collections.bit_set.BitSet
 use collections.id.Run
-use mir.{Local, Mir, Operand, Place, Point}
+use mir.{Local, Mir, Place, Point}
 use mir.lowered.Implementation
 use program.Program
 use program.adt_region.region_count
@@ -173,7 +173,7 @@ fn calls_asking(borrowck: &Borrowck, heap: Heap) -> Vec<Ask> {
         let given = match callee {
             .Item(def:, ..) => if operation_of(program, def) is Some(effect_def) {
                 // What a `with` put in force was held to answer there.
-                if is_in_force(borrowck, mir.operands(args)[0]) {
+                if borrowck.of.lowered.by_name.contains(&mir.blocks[block].node) {
                     continue
                 }
                 // An implementation asks nothing it is given.
@@ -215,12 +215,6 @@ fn calls_asking(borrowck: &Borrowck, heap: Heap) -> Vec<Ask> {
         }
     }
     asks
-}
-
-/// Whether `operand` is what is in force for an effect, by the effect's name.
-fn is_in_force(borrowck: &Borrowck, operand: Operand) -> bool {
-    let place = operand.place() else { return false }
-    borrowck.of.lowered.given.iter().any(|one| one.given is .Effect(_) && one.place == place)
 }
 
 /// Adds what each implementation that the body puts in force asks through what it keeps, and what a

@@ -20,6 +20,8 @@ pub struct Lowered {
     pub given: Vec<Given>,
     /// The values of the body's `with`s.
     pub implementations: Vec<Implementation>,
+    /// The calls of an operation by its effect's name, `Fs.open`, whose `self` is what is in force.
+    pub by_name: Set<NodeId>,
     /// The locals of constants a reference is taken to that end with their statement, as their
     /// types are not `Copy`.
     pub uncopied: Vec<LocalId>,
@@ -187,6 +189,7 @@ test "a read is found by its point and its place" fn(heap: Heap) {
         ),
         given: Vec.new(heap),
         implementations: Vec.new(heap),
+        by_name: Set.new(heap),
         uncopied: Vec.new(heap),
         has_unchosen: false,
     )

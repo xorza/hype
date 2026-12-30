@@ -2,10 +2,13 @@ counter.Count.next_from(from: From, Count: &impl Count) -> i32
   Block: i32
     value: Add: i32
       Call Count.next<impl Count>: i32
-        Implementation: &mut impl Count
-          Binding Count: &impl Count
+        Binding Count: &impl Count
       Field at: i32
         Binding from: From
+main.<Holding<T> as Around>.around(self: &Holding<T>, f: &fn()) -> ()
+  Block: ()
+    value: CallFn: ()
+      Binding f: &fn()
 main.<Quiet as Log>.write(self: &Quiet, text: &Str) -> ()
   Block: ()
 main.Log.both(value: T, first: &Str, second: &Str, Log: &impl Log) -> T
@@ -38,6 +41,26 @@ main.Log.twice(text: &Str, Log: &impl Log) -> ()
       Binding text: &Str
       Binding text: &Str
       Binding Log: &impl Log
+main.answered(value: T) -> ()
+  Block: ()
+    value: Match: ()
+      Arm: ()
+        Binding Around: Holding<T>
+        Block: ()
+          Let Around#1: &Holding<T>
+            Ref: &Holding<T>
+              Binding Around: Holding<T>
+          value: Block: ()
+            value: Call Around.around<Holding<T>>: ()
+              Binding Around#1: &Holding<T>
+              Unsize: &fn()
+                Ref: &main.answered.{closure#0}<T>
+                  Closure: main.answered.{closure#0}<T>
+      Struct: Holding<T>
+        value: Move: T
+          Binding value: T
+main.answered.{closure#0}() -> ()
+  Block: ()
 main.counted(Count: &impl Count) -> i32
   Block: i32
     value: Call Count.next_from<impl Count>: i32

@@ -78,6 +78,7 @@ pub struct Lowerer {
     /// Each place a binding was given, one of a `defer` at each exit it is lowered at.
     local given: Vec<Given>,
     local implementations: Vec<Implementation>,
+    local by_name: Set<NodeId>,
     local uncopied: Vec<LocalId>,
     local branches: Branches,
     local has_unchosen: bool,
@@ -135,6 +136,7 @@ impl Lowerer {
             captured: Vec.new(heap),
             given: Vec.new(heap),
             implementations: Vec.new(heap),
+            by_name: Set.new(heap),
             uncopied: Vec.new(heap),
             branches:,
             has_unchosen: false,
@@ -171,6 +173,7 @@ impl Lowerer {
             captured:,
             given:,
             implementations:,
+            by_name:,
             uncopied:,
             has_unchosen:,
             ..,
@@ -181,6 +184,7 @@ impl Lowerer {
             reads: reads.move(),
             given: given.move(),
             implementations: implementations.move(),
+            by_name: by_name.move(),
             uncopied: uncopied.move(),
             has_unchosen:,
         )

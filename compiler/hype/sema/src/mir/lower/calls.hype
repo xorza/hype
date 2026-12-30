@@ -74,6 +74,11 @@ local fn lower_call(
             let dest = lowerer.place_of(dest, expr)
             lowerer.builder.push(dest, value, node)
         } else {
+            if args.first() is Some(this) &&
+                    hir.tables.exprs[*this] is .Binding(binding) &&
+                    hir.tables.bindings[binding].role is .Effect(_) {
+                lowerer.by_name.insert(node).drop()
+            }
             let dest = lowerer.place_of(dest, expr)
             call_item(lowerer, callee, generics, mark, dest, node)
             lowerer.stop_after_never(expr)
