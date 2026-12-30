@@ -34,11 +34,12 @@ fn no_text_of_a_file_ends_the_server() {
         "foldingRange",
         "formatting",
     ];
-    // The packages of these are not found, so none of their modules is read.
-    const UNREAD: [&str; 3] = [
+    // Which packages these are of is not known, so none of their modules is read.
+    const UNREAD: [&str; 4] = [
         "err_dependencies",
         "err_dependency_ring",
         "err_workspace_nested",
+        "err_workspace_wrong",
     ];
 
     let folders: Vec<PathBuf> = [Suite::Check, Suite::Mir, Suite::Run]
