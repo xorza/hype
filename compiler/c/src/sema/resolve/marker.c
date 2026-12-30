@@ -159,18 +159,8 @@ Expr *marker_call(Checker *c, const Node *n, const Node *callee, const Node *arg
     if (type.kind != UNKNOWN) {
         bool unread = false;
         Constant *value = attached(c, target, type, n, &unread);
-        if (equals(spelling(c->syntax, id), "has")) {
-            Expr *result = make_expr(c, n, LITERAL, primitive("bool"), NULL);
-            result->value.bits = value != NULL;
-            return result;
-        }
-        if (value) {
-            return computed(c, value, n);
-        }
         if (!unread) {
-            check_error(c, n,
-                        combine(c->arena, "there is no marker of the type `", type.name,
-                                "` here: `has` asks whether there is"));
+            return option_value(c, n, type, value ? computed(c, value, n) : NULL, "`attr` gives");
         }
     }
     return make_expr(c, n, LITERAL, unknown_type(), NULL);

@@ -30,8 +30,6 @@ pub enum MarkerError {
     MarkerForm(at: Location),
     /// Two markers of the type `ty` on one field, variant, type or function.
     MarkerTwice(ty: TyId, at: Location, first: Location),
-    /// The marker of the type `ty` asked of a field or a type that has none.
-    NoMarker(ty: TyId, at: Location),
 }
 
 impl MarkerError {
@@ -105,13 +103,6 @@ impl MarkerError {
                     location: at,
                 )
             },
-            .NoMarker(ty:, at:) => (
-                message: String.from(
-                    program.heap,
-                    "there is no marker of the type `${ty_name(program, ty)}` here: `has` asks whether there is",
-                ),
-                location: at,
-            ),
         }
         told(message.move(), location, notes.move())
     }

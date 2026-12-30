@@ -50,7 +50,7 @@ fn fields<T>() {
     comptime for f in T.fields {
         said<f>().drop()
         said<f.type>().drop()
-        said<f.has_default>().drop()
+        said<f.type.is_copy>().drop()
         sized<f.name>().drop()
     }
 }

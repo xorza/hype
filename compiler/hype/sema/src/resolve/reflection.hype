@@ -11,7 +11,7 @@ use program.error.comptime_error.Reflecting
 use program.impl_block.OwnerRef
 use program.local.Local
 use program.names.ty_name
-use program.reflected.{FieldsIn, Reflected, default_of, is_of_type, reflected_symbol}
+use program.reflected.{FieldsIn, Reflected, is_of_type, reflected_symbol}
 use program.reported.Reported
 use program.ty.TyId
 use resolve.Resolver
@@ -153,16 +153,8 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result<Refl
             let found = match read {
                 "name" => Some(Reflected.Text(name_of_field(resolver.program, of, nth))),
                 "type" => Some(.Ty(field_type(resolver, of, nth))),
-                "has_default" | "default" if resolver.program.types[of.ty()] is .Param(..) =>
-                    Some(.OfParam),
-                "has_default" => Some(.Bool(default_of(resolver.program, of, nth) is Some(_))),
-                "default" => match default_of(resolver.program, of, nth) {
-                    Some(def) => Some(.Default(ty: of.ty(), def:)),
-                    None => {
-                        let field = name_of_field(resolver.program, of, nth)
-                        fail resolver.error(.Comptime(.NoDefault(field:, at:)))
-                    },
-                },
+                "default" if resolver.program.types[of.ty()] is .Param(..) => Some(.OfParam),
+                "default" => Some(.Default(of:, nth:)),
                 _ => None,
             }
             (what: .Field, found:)

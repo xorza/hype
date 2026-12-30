@@ -135,18 +135,16 @@ struct Hidden { }
 // What a command line reads of its commands.
 fn help<T>{Out}() {
     comptime for v in T.variants {
-        comptime if v.has<Help>() {
-            comptime help = v.attr<Help>()
-            Out.print("${v.name} ${v.has<Hidden>()} ${help.order}")
+        comptime if v.attr<Help>() is Some(help) {
+            Out.print("${v.name} ${v.attr<Hidden>() is Some(_)} ${help.order}")
         } else {
-            Out.print("${v.name} ${v.has<Hidden>()}")
+            Out.print("${v.name} ${v.attr<Hidden>() is Some(_)}")
         }
         comptime for f in v.fields {
-            comptime if f.has<Range>() {
-                comptime range = f.attr<Range>()
-                Out.print("  ${f.name} ${f.has<Hidden>()} ${range.max}")
+            comptime if f.attr<Range>() is Some(range) {
+                Out.print("  ${f.name} ${f.attr<Hidden>() is Some(_)} ${range.max}")
             } else {
-                Out.print("  ${f.name} ${f.has<Hidden>()} ${f.has<Help>()}")
+                Out.print("  ${f.name} ${f.attr<Hidden>() is Some(_)} ${f.attr<Help>() is Some(_)}")
             }
         }
     }

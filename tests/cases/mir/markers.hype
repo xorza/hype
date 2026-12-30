@@ -49,7 +49,7 @@ impl Marked {
     fn kept() -> i32 {
         mut count: i32 = 0
         comptime for f in Self.fields {
-            if f.has<Of<Own>>() { count += 1 }
+            if f.attr<Of<Own>>() is Some(_) { count += 1 }
         }
         count
     }

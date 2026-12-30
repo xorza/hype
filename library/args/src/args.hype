@@ -40,24 +40,22 @@ export trait Args {
         mut parts = Vec<Part>.new(heap)
         mut commands = Vec<Command>.new(heap)
         comptime for f in Self.fields {
-            comptime if f.has<Sub>() {
+            comptime if f.attr<Sub>() is Some(_) {
                 commands = commands_of<f.type>(heap)
-            } else if f.has<Arg>() {
-                comptime ARG: Arg = f.attr<Arg>()
+            } else if f.attr<Arg>() is Some(arg) {
                 mut fallback: Option<String> = None
-                comptime if f.has_default {
-                    comptime DEFAULT: f.type = f.default
-                    fallback = shown(heap, &DEFAULT)
+                comptime if f.default is Some(default) {
+                    fallback = shown(heap, &default)
                 }
                 let times = times_of<f.type>()
                 parts.push(
                     Part(
-                        name: String.from(heap, "${Typed(name: f.name, given: ARG.name)}"),
-                        told: Told.new(heap, ARG),
-                        kind: kind_of(f.has<Place>(), f.has<Rest>()),
+                        name: String.from(heap, "${Typed(name: f.name, given: arg.name)}"),
+                        told: Told.new(heap, arg),
+                        kind: kind_of(f.attr<Place>() is Some(_), f.attr<Rest>() is Some(_)),
                         times:,
                         fallback: fallback.move(),
-                        is_required: times is .Once && !f.has_default,
+                        is_required: times is .Once && f.default is None,
                     ),
                 )
             }
@@ -70,13 +68,13 @@ export trait Args {
         mut parts = Parts(shape:, line:, level:, at: 0)
         Ok(
             Self(comptime for f in Self.fields {
-                comptime if f.has<Sub>() {
+                comptime if f.attr<Sub>() is Some(_) {
                     f.name: command_of<f.type>(heap, shape, line, level)?,
                 } else {
                     f.name: match field_of<f.type>(heap, &mut parts)? {
                         Some(value) => value.move(),
-                        None => comptime if f.has_default {
-                            f.default
+                        None => comptime if f.default is Some(default) {
+                            default
                         } else {
                             unset<f.type>(heap)
                         },

@@ -70,100 +70,76 @@ src/main.hype:35:7: error: the compiler has no marker `@skip`, and one of the pr
 src/main.hype:37:41: error: `Marked` has no method `B`
 fn invalid_variant() -> Marked { Marked.B(1) }
                                         ^
-src/main.hype:41:22: error: there is no marker of the type `Skip` here: `has` asks whether there is
-        comptime s = v.attr<Skip>()
-                     ^^^^^^^^^^^^^^
-src/main.hype:45:21: note: found in the instance `asks_variants<Asked>`
-fn ask_variants() { asks_variants<Asked>() }
-                    ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:42:51: error: there is no marker of the type `Skip` here: `has` asks whether there is
-        comptime for f in v.fields { comptime s = f.attr<Skip>() }
-                                                  ^^^^^^^^^^^^^^
-src/main.hype:45:21: note: found in the instance `asks_variants<Asked>`
-fn ask_variants() { asks_variants<Asked>() }
-                    ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:52:22: error: there is no marker of the type `Range` here: `has` asks whether there is
-        comptime r = f.attr<Range>()
-                     ^^^^^^^^^^^^^^^
-src/main.hype:60:12: note: found in the instance `asks<Fine>`
+src/main.hype:53:24: error: `Nothing` is not declared
+        let m = f.attr<Nothing>()
+                       ^^^^^^^
+src/main.hype:61:12: note: found in the instance `asks<Fine>`
 fn ask() { asks<Fine>() }
            ^^^^^^^^^^^^
-src/main.hype:53:23: error: `Nothing` is not declared
-        let m = f.has<Nothing>()
-                      ^^^^^^^
-src/main.hype:60:12: note: found in the instance `asks<Fine>`
-fn ask() { asks<Fine>() }
-           ^^^^^^^^^^^^
-src/main.hype:54:17: error: what is known as the program is compiled stands in `< >`: `has<1>()`
-        let n = f.has(1)
-                ^^^^^^^^
-src/main.hype:60:12: note: found in the instance `asks<Fine>`
+src/main.hype:54:17: error: what is known as the program is compiled stands in `< >`: `attr<1>()`
+        let n = f.attr(1)
+                ^^^^^^^^^
+src/main.hype:61:12: note: found in the instance `asks<Fine>`
 fn ask() { asks<Fine>() }
            ^^^^^^^^^^^^
 src/main.hype:55:17: error: expected a value
-        let o = f.has()
+        let o = f.attr()
                 ^
-src/main.hype:60:12: note: found in the instance `asks<Fine>`
+src/main.hype:61:12: note: found in the instance `asks<Fine>`
 fn ask() { asks<Fine>() }
            ^^^^^^^^^^^^
 src/main.hype:56:17: error: expected a value
+        let q = f.has<Range>()
+                ^
+src/main.hype:61:12: note: found in the instance `asks<Fine>`
+fn ask() { asks<Fine>() }
+           ^^^^^^^^^^^^
+src/main.hype:57:17: error: expected a value
         let p = f.other(Range)
                 ^
-src/main.hype:60:12: note: found in the instance `asks<Fine>`
+src/main.hype:61:12: note: found in the instance `asks<Fine>`
 fn ask() { asks<Fine>() }
            ^^^^^^^^^^^^
-src/main.hype:56:25: error: expected a value
+src/main.hype:57:25: error: expected a value
         let p = f.other(Range)
                         ^^^^^
-src/main.hype:60:12: note: found in the instance `asks<Fine>`
+src/main.hype:61:12: note: found in the instance `asks<Fine>`
 fn ask() { asks<Fine>() }
            ^^^^^^^^^^^^
-src/main.hype:58:18: error: there is no marker of the type `Range` here: `has` asks whether there is
-    comptime r = T.attr<Range>()
-                 ^^^^^^^^^^^^^^^
-src/main.hype:60:12: note: found in the instance `asks<Fine>`
-fn ask() { asks<Fine>() }
-           ^^^^^^^^^^^^
-src/main.hype:69:28: error: `Choice` is an enum: which fields a value of it has, its variant says
+src/main.hype:70:28: error: `Choice` is an enum: which fields a value of it has, its variant says
     comptime for f in Self.fields {
                            ^^^^^^
-src/main.hype:82:9: note: found in the instance `Same.same<Choice>`
+src/main.hype:83:9: note: found in the instance `Same.same<Choice>`
 @derive(Same)
         ^^^^
-src/main.hype:70:34: error: `Opaque` has no method `same`
+src/main.hype:71:34: error: `Opaque` has no method `same`
         if !self.field<f.name>().same(&other.field<f.name>()) { return false }
                                  ^^^^
-src/main.hype:80:9: note: found in the instance `Same.same<Bad>`
+src/main.hype:81:9: note: found in the instance `Same.same<Bad>`
 @derive(Same)
         ^^^^
-src/main.hype:88:2: error: expected a type
+src/main.hype:89:2: error: expected a type
 @Str(name)
  ^^^
-src/main.hype:88:6: error: `name` is not declared
+src/main.hype:89:6: error: `name` is not declared
 @Str(name)
      ^^^^
 note: `use core.path.name` brings it
-src/main.hype:96:16: error: `T.attr<Range>()` is known at compile time and never changes: `mut copy = T.attr<Range>()` makes a value that does
-    widen(&mut T.attr<Range>())
-               ^^^^^^^^^^^^^^^
-src/main.hype:102:15: note: found in the instance `changes<Wide>`
+src/main.hype:98:20: error: `range` is known at compile time and never changes: `mut copy = range` makes a value that does
+        widen(&mut range)
+                   ^^^^^
+src/main.hype:104:15: note: found in the instance `changes<Wide>`
 fn change() { changes<Wide>() }
               ^^^^^^^^^^^^^^^
-src/main.hype:97:5: error: `T.attr<Range>()` is known at compile time and never changes: `mut copy = T.attr<Range>()` makes a value that does
-    T.attr<Range>().max = 2
-    ^^^^^^^^^^^^^^^
-src/main.hype:102:15: note: found in the instance `changes<Wide>`
+src/main.hype:99:9: error: `range` is known at compile time and never changes: `mut copy = range` makes a value that does
+        range.max = 2
+        ^^^^^
+src/main.hype:104:15: note: found in the instance `changes<Wide>`
 fn change() { changes<Wide>() }
               ^^^^^^^^^^^^^^^
-src/main.hype:98:45: error: `f.attr<Range>()` is known at compile time and never changes: `mut copy = f.attr<Range>()` makes a value that does
-    comptime for f in T.fields { widen(&mut f.attr<Range>()) }
-                                            ^^^^^^^^^^^^^^^
-src/main.hype:102:15: note: found in the instance `changes<Wide>`
-fn change() { changes<Wide>() }
-              ^^^^^^^^^^^^^^^
-src/main.hype:106:24: error: the field `size` is missing
+src/main.hype:108:24: error: the field `size` is missing
 struct Reads { a: u8, @Other(sise: 1) b: u8, c: u8 }
                        ^^^^^^^^^^^^^^
-src/main.hype:106:30: error: `Other` has no field `sise`
+src/main.hype:108:30: error: `Other` has no field `sise`
 struct Reads { a: u8, @Other(sise: 1) b: u8, c: u8 }
                              ^^^^

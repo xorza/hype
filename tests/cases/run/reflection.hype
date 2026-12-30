@@ -158,7 +158,7 @@ fn are_one<A, B>() -> bool {
     A.id == B.id
 }
 fn is_skipped<T>() -> bool {
-    (T).has<Skipped>()
+    (T).attr<Skipped>() is Some(_)
 }
 struct Skipped { }
 

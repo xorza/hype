@@ -36,16 +36,15 @@ export trait Commands {
         comptime _ = hold(flaw_of_variants<Self>())
         mut commands = Vec<Command>.new(heap)
         comptime for v in Self.variants {
-            comptime if v.has<Arg>() {
-                comptime ARG: Arg = v.attr<Arg>()
+            comptime if v.attr<Arg>() is Some(arg) {
                 mut shape = Shape(parts: Vec.new(heap), commands: Vec.new(heap))
                 comptime for f in v.fields {
                     shape = shape_of<f.type>(heap)
                 }
                 commands.push(
                     Command(
-                        name: String.from(heap, "${Typed(name: v.name, given: ARG.name)}"),
-                        told: Told.new(heap, ARG),
+                        name: String.from(heap, "${Typed(name: v.name, given: arg.name)}"),
+                        told: Told.new(heap, arg),
                         shape: shape.move(),
                     ),
                 )

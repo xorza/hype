@@ -58,7 +58,7 @@ src/main.hype:25:13: error: `usize` is no array or slice, and has no values to i
 src/main.hype:26:23: error: `N` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
     let c: Array<i32, N.foo> = 1
                       ^
-src/main.hype:31:28: error: a field of a type has no `open`: `name`, `type`, `has_default` and `default` are read of one
+src/main.hype:31:28: error: a field of a type has no `open`: `name`, `type` and `default` are read of one
             let a = shapes.open
                            ^^^^
 src/main.hype:32:13: error: expected a value

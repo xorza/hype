@@ -46,19 +46,65 @@ bb0:
 main.Marked.kept
     _0: i32
     _1: i32 count
+    _2: Option<Of<Own>>
+    _3: Of<Own>
+    _4: &Of<Own>
+    _5: u8
+    _6: Option<Of<Own>>
+    _7: u8
 bb0:
     StorageLive(_1)
     _1 = 0_i32
-    switch true [0: bb2, else: bb1]
+    StorageLive(_2)
+    StorageLive(_3)
+    StorageLive(_4)
+    _4 = &const main.Of
+    _3 = *_4
+    _2 = Option<Of<Own>>.Some(value: move _3)
+    _5 = discriminant(_2)
+    switch _5 [0: bb1, else: bb3]
 bb1:
-    _1 = Add(_1, 1_i32)
-    goto bb2
+    drop (_2 as Some).value -> bb2
 bb2:
-    switch false [0: bb4, else: bb3]
+    Deinit(_2)
+    goto bb6
 bb3:
-    _1 = Add(_1, 1_i32)
-    goto bb4
+    drop _2 -> bb4
 bb4:
+    goto bb5
+bb5:
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    goto bb7
+bb6:
+    _1 = Add(_1, 1_i32)
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    goto bb7
+bb7:
+    StorageLive(_6)
+    _6 = Option<Of<Own>>.None
+    _7 = discriminant(_6)
+    switch _7 [0: bb8, else: bb10]
+bb8:
+    drop (_6 as Some).value -> bb9
+bb9:
+    Deinit(_6)
+    goto bb13
+bb10:
+    drop _6 -> bb11
+bb11:
+    goto bb12
+bb12:
+    StorageDead(_6)
+    goto bb14
+bb13:
+    _1 = Add(_1, 1_i32)
+    StorageDead(_6)
+    goto bb14
+bb14:
     _0 = _1
     StorageDead(_1)
     return

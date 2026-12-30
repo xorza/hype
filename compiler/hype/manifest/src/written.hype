@@ -94,8 +94,8 @@ pub trait Fields {
         mut is_whole = true
         comptime for f in Self.fields {
             if &slots.field<f.name>() is .Missing {
-                let given = comptime if f.has_default {
-                    Some(f.default)
+                let given = comptime if f.default is Some(_) {
+                    f.default
                 } else {
                     where_missing<f.type>(reader.heap)
                 }
@@ -124,7 +124,8 @@ pub trait Fields {
     /// Offers the struct, or what may be written in it.
     fn offer_fields(cursor: Cursor, offers: &mut Offers) {
         if cursor.is_here() {
-            offers.add(Self.name, .Fields, Self.attr<About>().text)
+            comptime ABOUT = Self.attr<About>() else { panic("a struct says what it is") }
+            offers.add(Self.name, .Fields, ABOUT.text)
         }
         let (field:, rest:) = (cursor.within(Self.name) else { return })
         comptime for f in Self.fields {
@@ -133,7 +134,8 @@ pub trait Fields {
                     offer<f.type>(rest, offers)
                 }
             } else {
-                offers.add(f.name, .Field, f.attr<About>().text)
+                comptime ABOUT = f.attr<About>() else { panic("a field says what it is") }
+                offers.add(f.name, .Field, ABOUT.text)
             }
         }
     }
@@ -147,7 +149,7 @@ pub trait Fields {
             let .Labeled(name:, ..) = ast.node(*arg) else { continue }
             let at = ast.tokens().span(reader.text, name)
             comptime for f in Self.fields {
-                comptime if f.has<OfRoot>() {
+                comptime if f.attr<OfRoot>() is Some(_) {
                     if reader.text_at(at) == f.name {
                         reader.error(.OfWorkspace(at))
                     }

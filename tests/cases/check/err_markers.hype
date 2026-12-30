@@ -51,11 +51,12 @@ struct Fine { @Range(min: 0, max: 9) a: i32, b: i32 }
 
 fn asks<T>() {
     comptime for f in T.fields {
-        comptime if f.has<Opaque>() { }
+        comptime if f.attr<Opaque>() is None { }
         comptime r = f.attr<Range>()
-        let m = f.has<Nothing>()
-        let n = f.has(1)
-        let o = f.has()
+        let m = f.attr<Nothing>()
+        let n = f.attr(1)
+        let o = f.attr()
+        let q = f.has<Range>()
         let p = f.other(Range)
     }
     comptime r = T.attr<Range>()
@@ -96,11 +97,12 @@ fn primitive_marker() { }
 struct Wide { @Range(min: 2, max: 3) a: i32 }
 fn widen(range: &mut Range) { range.max = 9 }
 fn changes<T>() {
-    widen(&mut T.attr<Range>())
-    T.attr<Range>().max = 2
-    comptime for f in T.fields { widen(&mut f.attr<Range>()) }
-    mut mine = T.attr<Range>()
-    widen(&mut mine)
+    comptime if T.attr<Range>() is Some(range) {
+        widen(&mut range)
+        range.max = 2
+        mut mine = range
+        widen(&mut mine)
+    }
 }
 fn change() { changes<Wide>() }
 
@@ -110,7 +112,7 @@ struct Reads { a: u8, @Other(sise: 1) b: u8, c: u8 }
 trait Filled {
     fn filled() -> Self {
         Self(comptime for f in Self.fields {
-            comptime if f.has<Other>() { f.name: 1 } else { f.name: 2 }
+            comptime if f.attr<Other>() is Some(_) { f.name: 1 } else { f.name: 2 }
         })
     }
 }

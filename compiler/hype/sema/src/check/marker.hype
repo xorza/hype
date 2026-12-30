@@ -5,7 +5,7 @@ use check.call.arguments_alone
 use check.comptime_value.{comptime_of, comptime_value}
 use check.construct.struct_value
 use check.expect.MethodName
-use check.literal.constant
+use check.fallible.option_value
 use check.pattern.constructor
 use check.reflection.Asked
 use check.traits.has_bound_method
@@ -19,17 +19,7 @@ use program.ty.TyId
 use resolve.reflection.reflected
 use resolve.types
 use syntax.node.{NO_NODES, NodeId, NodeList}
-use value.Value
 use value.symbol.Symbol
-
-/// What a body asks of a marker.
-@derive(Copy, Eq)
-enum MarkerRead {
-    /// `f.has<Range>()`.
-    Whether,
-    /// `f.attr<Range>()`.
-    Value,
-}
 
 /// The value of a marker, written at `value`: a struct's, and one with no fields by its name
 /// alone.
@@ -79,9 +69,8 @@ local fn markers(checker: &mut Checker, part: Part) {
     }
 }
 
-/// `base.has<X>()` and `base.attr<X>()`, where `base` is a field or a variant of a type, or a type with no
-/// function of its own or of a bound under the name: whether it has a marker that is an
-/// `X`, and the marker.
+/// `base.attr<X>()`, where `base` is a field or a variant of a type, or a type with no function of its own
+/// or of a bound under the name: an `Option` of its marker that is an `X`.
 local fn marker_read(
     checker: &mut Checker,
     base: NodeId,
@@ -90,10 +79,8 @@ local fn marker_read(
     node: NodeId,
 ) -> Option<ExprId> {
     let MethodName(at: name, written:) = method
-    let read = match checker.names.token_text(name) {
-        "has" => MarkerRead.Whether,
-        "attr" => .Value,
-        _ => return None,
+    if checker.names.token_text(name) != "attr" {
+        return None
     }
     let asked = Asked.of(&checker.names, written, args)?
     let of = reflected(&mut checker.names, base)? catch _ { return Some(checker.error_expr(node)) }
@@ -148,18 +135,8 @@ local fn marker_read(
             Err(_) => return Some(checker.error_expr(node)),
         }
     }
-    Some(match read, found {
-        .Whether, _ => {
-            let holds = Value.Bool(found is Some(_))
-            constant(checker, holds, checker.bool_ty, node)
-        },
-        .Value, Some(marker) => comptime_value(checker, marker, node),
-        .Value, None => {
-            let at = checker.names.at(node)
-            checker.names.error(.Marker(.NoMarker(ty:, at:))).drop()
-            checker.error_expr(node)
-        },
-    })
+    let marker = found.map(|marker| comptime_value(checker, marker, node))
+    Some(option_value(checker, ty, marker, .Attr, node))
 }
 
 /// Whether the struct or the enum `ty` has a function `name` of its own.

@@ -54,8 +54,7 @@ struct Cache { }
 trait Validate {
     fn valid(self: &Self) -> bool {
         comptime for f in Self.fields {
-            comptime if f.has<Range>() {
-                comptime r = f.attr<Range>()
+            comptime if f.attr<Range>() is Some(r) {
                 let v = self.field<f.name>()
                 if v < r.min || v > r.max {
                     return false
@@ -101,20 +100,21 @@ struct Player {
 }
 
 struct Kept<T> { comptime for f in T.fields {
-    comptime if !f.has<Skip>() { @Label(len: 1, first: 2) f.name: f.type }
+    comptime if f.attr<Skip>() is None { @Label(len: 1, first: 2) f.name: f.type }
 } }
 
 fn fields<T>{Out}() {
-    comptime if T.has<Label>() {
-        comptime label = T.attr<Label>()
+    comptime if T.attr<Label>() is Some(label) {
         Out.print("${T.name} ${label.len} ${label.first}")
     } else {
         Out.print("${T.name} has no label")
     }
     comptime for f in T.fields {
-        Out.print(
-            "${f.name} ${f.has<Range>()} ${f.has<Skip>()} ${f.has<Unread>()} ${f.has<Label>()}",
-        )
+        let is_ranged = f.attr<Range>() is Some(_)
+        let is_skipped = f.attr<Skip>() is Some(_)
+        let is_unread = f.attr<Unread>() is Some(_)
+        let is_labeled = f.attr<Label>() is Some(_)
+        Out.print("${f.name} ${is_ranged} ${is_skipped} ${is_unread} ${is_labeled}")
     }
 }
 

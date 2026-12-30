@@ -17,6 +17,16 @@ fn listed(v: Vec<i32>) { }
 
 fn checked(n: i32) { let byte = u8.checked_from(n) }
 
+struct Mark { }
+struct Marked { n: i32 }
+fn read<T>() {
+    comptime for f in T.fields {
+        let default = f.default
+        let mark = f.attr<Mark>()
+    }
+}
+fn reads() { read<Marked>() }
+
 fn ranged(n: i32) { let range = 0..n }
 
 fn matched(text: &Str) -> i32 { match text { "a" => 1, _ => 0 } }

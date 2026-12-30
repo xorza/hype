@@ -122,8 +122,8 @@ export trait Decode {
                 Self(comptime for f in Self.fields {
                     f.name: match slots.field<f.name>().move() {
                         Some(value) => value.move(),
-                        None => comptime if f.has_default {
-                            f.default
+                        None => comptime if f.default is Some(default) {
+                            default
                         } else {
                             of_nothing(from, start, FIELDS.field<f.name>().by(S.names()))?
                         },

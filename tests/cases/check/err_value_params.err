@@ -92,8 +92,8 @@ src/main.hype:66:5: note: found in the instance `fields<P>`
     fields<P>()
     ^^^^^^^^^^^
 src/main.hype:50:14: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
-        said<f.has_default>().drop()
-             ^^^^^^^^^^^^^
+        said<f.type.is_copy>().drop()
+             ^^^^^^^^^^^^^^
 src/main.hype:66:5: note: found in the instance `fields<P>`
     fields<P>()
     ^^^^^^^^^^^

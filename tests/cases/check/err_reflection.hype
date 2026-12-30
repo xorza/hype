@@ -63,7 +63,8 @@ fn defaults<T>() {
         let a: bool = f.default
         comptime D = f.default
         let b = f.default.size
-        let c = f.has_default()
+        let c = f.default()
+        let e = f.has_default
         let d: f.default = 1
     }
 }

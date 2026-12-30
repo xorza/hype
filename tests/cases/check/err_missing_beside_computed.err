@@ -1,4 +1,4 @@
-src/main.hype:5:61: error: a field of a type has no `nope`: `name`, `type`, `has_default` and `default` are read of one
+src/main.hype:5:61: error: a field of a type has no `nope`: `name`, `type` and `default` are read of one
 fn a<T>(x: &T) { let a = Net(comptime for f in T.fields { f.nope: 1 }) }
                                                             ^^^^
 src/main.hype:13:5: note: found in the instance `a<Vec2>`

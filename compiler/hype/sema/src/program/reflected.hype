@@ -37,8 +37,8 @@ pub enum Reflected {
     Index(value: usize),
     /// `T.id`: a value, a `u64` that no other type of the program has.
     Id(ty: TyId),
-    /// `f.default`: a value, that of the default `def` of a field of `ty`.
-    Default(ty: TyId, def: DefId),
+    /// `f.default`: a value, an `Option` of the default of the field at the position `nth` of `of`.
+    Default(of: FieldsIn, nth: usize),
     /// A value that is asked of a type parameter, where a declaration is read: an instance alone has it.
     OfParam,
 }
@@ -91,11 +91,6 @@ pub fn default_of(program: &Program, of: FieldsIn, nth: usize) -> Option<DefId> 
 /// Whether `name` is read of a type after its dot.
 pub fn is_of_type(name: &Str) -> bool {
     name is "name" | "fields" | "variants" | "is_copy" | "is_enum" | "is_number" | "id"
-}
-
-/// Whether `name` is a function that reads the markers of a type, a variant or a field.
-pub fn is_marker_read(name: &Str) -> bool {
-    name == "has" || name == "attr"
 }
 
 impl Reflected {

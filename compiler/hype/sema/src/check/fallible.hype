@@ -22,8 +22,10 @@ use hir.{BindingId, ExprId, PatId}
 use program.def.DefId
 use program.error.SemaError
 use program.error.check_error.{CheckError, FallibleForm, FallibleKind, ToWrap}
+use program.error.lang_error.LangUse
 use program.ty.{Arg, TyId}
 use resolve.adts.enum_variants
+use resolve.lang.lang_def
 use source.location.Location
 use syntax.node.NodeId
 use syntax.power.Power
@@ -154,6 +156,28 @@ local fn variant_of(
         None => NO_RUN,
     }
     checker.push(.Variant(variant:, inits:), fallible.ty, node)
+}
+
+/// The library's `Option` of a `ty`, which what `by` names gives at `node`.
+local fn option_of(checker: &mut Checker, ty: TyId, by: LangUse, node: NodeId) -> Option<Fallible> {
+    let at = checker.names.at(node)
+    let def = lang_def(&mut checker.names, .OptionTy, by, at) catch _ { return None }
+    let args = checker.names.program.types.args.intern(&[.Ty(ty)])
+    let ty = checker.names.intern(.Adt(def:, args:))
+    fallible(checker, ty)
+}
+
+/// `Some(value)`, or `None` where there is none, of an `Option` of a `ty`.
+local fn option_value(
+    checker: &mut Checker,
+    ty: TyId,
+    value: Option<ExprId>,
+    by: LangUse,
+    node: NodeId,
+) -> ExprId {
+    let option = option_of(checker, ty, by, node) else { return checker.error_expr(node) }
+    let variant = if value is None { ABSENT } else { PRESENT }
+    variant_of(checker, option, variant, value, node)
 }
 
 /// `fail value`: the function returns the `Err` of its `Result` that holds `value`.

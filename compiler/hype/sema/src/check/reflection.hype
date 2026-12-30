@@ -6,13 +6,14 @@ use check.captures.capture
 use check.comptime_value.named_constant
 use check.construct.field_position
 use check.expect.{FieldName, FieldsOf, MethodName, WrittenArgs}
+use check.fallible.option_value
 use check.literal.{constant, usize_constant}
 use check.place.field_of
 use hir.{BindingId, ExprId}
 use program.adt.field
 use program.local.Local
 use program.module.ModuleId
-use program.reflected.{FieldsIn, Reflected}
+use program.reflected.{FieldsIn, Reflected, default_of}
 use program.reported.Reported
 use program.ty.TyId
 use resolve.{Resolver, reflection}
@@ -35,9 +36,13 @@ local fn reflected_value(checker: &mut Checker, reflected: Reflected, node: Node
             let id = int_value(U64, id, false) else { panic("a `u64` holds the number of a type") }
             constant(checker, id, u64_ty, node)
         },
-        .Default(ty:, def:) => match checker.kind(ty) {
-            .Adt(args:, ..) => named_constant(checker, def, args, node),
-            _ => panic("a struct's field alone has a default"),
+        .Default(of:, nth:) => {
+            let ty = field_type(&mut checker.names, of, nth)
+            let default = match default_of(checker.names.program, of, nth), checker.kind(of.ty()) {
+                Some(def), .Adt(args:, ..) => Some(named_constant(checker, def, args, node)),
+                _, _ => None,
+            }
+            option_value(checker, ty, default, .Default, node)
         },
         .OfParam =>
             panic("a body that asks what a type parameter is, is read in an instance of it"),
@@ -121,7 +126,7 @@ local fn holds_items(checker: &Checker, inner: NodeId) -> bool {
     }
 }
 
-/// The one argument of a function that the compiler answers, `of` in `base.has<of>()`.
+/// The one argument of a function that the compiler answers, `of` in `base.attr<of>()`.
 @derive(Copy)
 local struct Asked {
     local of: NodeId,

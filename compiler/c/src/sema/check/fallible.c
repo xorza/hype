@@ -118,18 +118,28 @@ const char *wrapped_text(Checker *c, const Node *n, Expr *e, Type want) {
     const char *start = combine(c->arena, "`", wrapper(want), "(");
     return combine(c->arena, start, strchr(text, '\n') ? "…" : text, is_given ? ".move())`" : ")`");
 }
-Expr *checked_conversion(Checker *c, const Node *n, Type to, Expr *value) {
-    const Item *item =
-        require_lang(c->syntax, &c->checked->lang, LI_OPTION, span_of(n), "`checked_from` gives");
+// The library's `Option` of a `type`, which what `gives` names does at `n`: unknown where it is
+// none, which is told.
+static Type option_of(Checker *c, const Node *n, Type type, const char *gives) {
+    const Item *item = require_lang(c->syntax, &c->checked->lang, LI_OPTION, span_of(n), gives);
     if (!item || declared_type(c, item).kind == UNKNOWN ||
         item->value.record->generics.count != 1) {
-        return make_expr(c, n, BLOCK, unknown_type(), NULL);
+        return unknown_type();
     }
     Generics g = fresh_arguments(c->arena, item->value.record->generics);
-    g.args[0].type = to;
+    g.args[0].type = type;
     const Type option = record_instance(c->arena, item->value.record, g);
-    if (!holds(option, LI_OPTION)) {
-        return make_expr(c, n, BLOCK, unknown_type(), NULL);
+    return holds(option, LI_OPTION) ? option : unknown_type();
+}
+Expr *option_value(Checker *c, const Node *n, Type type, Expr *value, const char *gives) {
+    const Type option = option_of(c, n, type, gives);
+    return option.kind == UNKNOWN ? make_expr(c, n, LITERAL, option, NULL)
+                                  : make_variant(c, n, option, value ? 0 : 1, value);
+}
+Expr *checked_conversion(Checker *c, const Node *n, Type to, Expr *value) {
+    const Type option = option_of(c, n, to, "`checked_from` gives");
+    if (option.kind == UNKNOWN) {
+        return make_expr(c, n, BLOCK, option, NULL);
     }
     const Token *name = token_of(required(n, R_CALLEE), R_NAME);
     Binding *b = bind_name(c, name, value->type);

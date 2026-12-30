@@ -98,12 +98,12 @@ bool reflects(Checker *c, const Node *node) {
         for (const Node *child_node = arg->value.node; child_node; child_node = child_node->next) {
             const Node *part = child_node;
             if (node->kind == N_CALL && arg->role == R_CALLEE) {
-                // `T.name()` calls a method. Only the two marker queries can reflect here.
+                // `T.name()` calls a method. Only the query of a marker can reflect here.
                 const Node *called = part->kind == N_GENERIC ? required(part, R_BASE) : part;
                 if (called->kind == N_FIELD) {
                     const Text name = spelling(c->syntax, token_of(called, R_NAME));
-                    if ((equals(name, "attr") || equals(name, "has")) &&
-                        parameter_field(c, called) && !bound_function(c, name)) {
+                    if (equals(name, "attr") && parameter_field(c, called) &&
+                        !bound_function(c, name)) {
                         return true;
                     }
                     const Node *types = called == part ? NULL : child(part, R_ARGS);
@@ -273,21 +273,11 @@ Reflected read_reflected(Checker *c, const Node *n) {
         if (property(c, n, "type")) {
             return (Reflected){.kind = REFLECT_TYPE, .owner = of.part.field->type};
         }
-        if (property(c, n, "has_default")) {
-            return (Reflected){.kind = REFLECT_BOOL,
-                               .part.number = of.part.field->fallback != NULL};
-        }
         if (property(c, n, "default")) {
-            if (of.part.field->fallback) {
-                return (Reflected){.kind = REFLECT_DEFAULT, .owner = type, .part = of.part};
-            }
-            const char *start = combine(c->arena, "the field `", of.part.field->name,
-                                        "` has no default: `has_default` asks whether there is");
-            diagnose(c->syntax, (Problem){.span = token_of(n, R_NAME)->span, .text = start});
-            return (Reflected){.kind = INVALID_REFLECTION};
+            return (Reflected){.kind = REFLECT_DEFAULT, .owner = type, .part = of.part};
         }
         return no_property(c, n, "a field of a type",
-                           "`name`, `type`, `has_default` and `default` are read of one");
+                           "`name`, `type` and `default` are read of one");
     case REFLECT_VARIANT:
         if (property(c, n, "name")) {
             return (Reflected){.kind = REFLECT_TEXT, .part.text = of.part.variant->name};
@@ -451,7 +441,9 @@ Expr *reflected_value(Checker *c, const Node *n) {
         return e;
     }
     case REFLECT_DEFAULT:
-        return field_default(c, n, value);
+        return option_value(c, n, value.part.field->type,
+                            value.part.field->fallback ? field_default(c, n, value) : NULL,
+                            "`default` gives");
     case INVALID_REFLECTION:
         break;
     default:
@@ -481,7 +473,7 @@ static const char *field_argument(Checker *c, const Node *arg) {
 }
 
 // The one argument of `n`, a call of a function that the compiler answers, in `< >`, as `X` in
-// `x.has<X>()`, or in its parentheses, which `known_right` reports.
+// `x.attr<X>()`, or in its parentheses, which `known_right` reports.
 static const Node *asked_for(const Node *n) {
     const Node *callee = required(n, R_CALLEE);
     const Node *types = callee->kind == N_GENERIC ? child(callee, R_ARGS) : NULL;
@@ -571,7 +563,7 @@ Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
     if (!arg) {
         return NULL;
     }
-    if (property(c, callee, "attr") || property(c, callee, "has")) {
+    if (property(c, callee, "attr")) {
         return marker_call(c, n, callee, arg);
     }
     if (!property(c, callee, "field") || base->kind != N_NAME) {

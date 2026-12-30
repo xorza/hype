@@ -25,9 +25,21 @@ fn listed(v: Vec<i32>) { }
 src/main.hype:15:33: error: `checked_from` gives the item marked `@lang(option)`, which no package of the program declares
 fn checked(n: i32) { let byte = u8.checked_from(n) }
                                 ^^^^^^^^^^^^^^^^^^
-src/main.hype:17:33: error: this range is the item marked `@lang(range)`, which no package of the program declares
+src/main.hype:21:23: error: `default` gives the item marked `@lang(option)`, which no package of the program declares
+        let default = f.default
+                      ^^^^^^^^^
+src/main.hype:25:14: note: found in the instance `read<Marked>`
+fn reads() { read<Marked>() }
+             ^^^^^^^^^^^^^^
+src/main.hype:22:20: error: `attr` gives the item marked `@lang(option)`, which no package of the program declares
+        let mark = f.attr<Mark>()
+                   ^^^^^^^^^^^^^^
+src/main.hype:25:14: note: found in the instance `read<Marked>`
+fn reads() { read<Marked>() }
+             ^^^^^^^^^^^^^^
+src/main.hype:27:33: error: this range is the item marked `@lang(range)`, which no package of the program declares
 fn ranged(n: i32) { let range = 0..n }
                                 ^^^^
-src/main.hype:19:46: error: a text is matched by the trait marked `@lang(eq)`, which no package of the program declares
+src/main.hype:29:46: error: a text is matched by the trait marked `@lang(eq)`, which no package of the program declares
 fn matched(text: &Str) -> i32 { match text { "a" => 1, _ => 0 } }
                                              ^^^

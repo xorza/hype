@@ -99,6 +99,8 @@ impl LangError {
                     .Pattern => "a text is matched by the trait",
                     .Name => "this names the item",
                     .Checked => "`checked_from` gives the item",
+                    .Default => "`default` gives the item",
+                    .Attr => "`attr` gives the item",
                     .Range => "this range is the item",
                     .Box => "the value of a `Box` is changed by the item",
                     .Literal => "a literal with a substitution is the item",
@@ -188,6 +190,10 @@ pub enum LangUse {
     Name,
     /// `T.checked_from(x)` gives an `Option`.
     Checked,
+    /// `f.default` gives an `Option`.
+    Default,
+    /// `f.attr<X>()` gives an `Option`.
+    Attr,
     /// `a..b` is a `Range`, and `a..=b` a `RangeInclusive`.
     Range,
     /// The value of a `Box` is changed by it.
