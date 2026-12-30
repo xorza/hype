@@ -21,8 +21,8 @@ test "an archive is written and read on an arena, of entries that lie on the hea
     on_heap.add(&entry, bytes)
     mut writer = TarWriter.new(&arena)
     writer.add(&entry, bytes)
-    let tar: Vec<u8, &Arena> = writer.move().end()
-    assert(tar.as_slice() == on_heap.move().end().as_slice())
+    let tar: Vec<u8, &Arena> = writer.move().finish()
+    assert(tar.as_slice() == on_heap.move().finish().as_slice())
     mut reader = TarReader.new(&arena)
     let step = reader.step(&tar) catch _ { panic("it was written here") }
     let found: &Entry<&Arena> = match &step.part {
@@ -35,7 +35,7 @@ test "an archive is written and read on an arena, of entries that lie on the hea
     for method in &[ZipMethod.Stored, .Deflate(.Default), .Zstd(.Fast)] {
         mut writer = ZipWriter.new(&arena, *method)
         writer.add(&entry, bytes)
-        let packed: Vec<u8, &Arena> = writer.move().end()
+        let packed: Vec<u8, &Arena> = writer.move().finish()
         let zip = Zip.open(&arena, &packed, 10) catch _ { panic("it was written here") }
         assert(zip.find(&entry.name) == Some(0))
         assert(zip.entries()[0].kind is .File)

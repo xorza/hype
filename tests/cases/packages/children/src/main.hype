@@ -324,7 +324,7 @@ fn stopped{Processes}(child: Child) -> Result<Ended, IoError> {
     match child.move().stop{Processes}() {
         Ok(ended) => Ok(ended),
         Err(.Lost(why)) => fail why,
-        Err(.NotKilled(child:, why:)) => {
+        Err(.NotKilled(child:, error: why)) => {
             child.move().wait{Processes}().drop()
             fail why
         },

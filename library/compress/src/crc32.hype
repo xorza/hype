@@ -52,7 +52,7 @@ impl Crc32 {
     }
 
     /// The sum of what was added so far.
-    export fn get(self: &Self) -> u32 {
+    export fn finish(self: &Self) -> u32 {
         !self.state
     }
 }
@@ -77,7 +77,7 @@ test "a sum is that of every other tool, in whatever parts it is made" {
             mut crc = Crc32.new()
             crc.add(&bytes[..cut])
             crc.add(&bytes[cut..*len])
-            assert(crc.get() == *sum)
+            assert(crc.finish() == *sum)
         }
     }
 }

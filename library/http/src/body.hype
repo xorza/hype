@@ -55,18 +55,18 @@ impl Body {
         }
     }
 
-    /// All that comes, `TooLong` where that is more than `length_max` bytes: at once where so much was announced.
+    /// All that comes, `TooLong` where that is more than `bytes_max` bytes: at once where so much was announced.
     export async fn read_all<A: Alloc>{Clock, Net, Random, Tasks}(
         self: &Self,
         alloc: A,
-        length_max: usize,
+        bytes_max: usize,
     ) -> Result<Vec<u8, A>, HttpError> {
         // What it is unpacked to nobody says.
         let left = if self.unpacking is None { self.way().left().await()? } else { None }
         let most = match left {
-            Some(left) if left > u64.from(length_max) => fail .TooLong(.Body),
+            Some(left) if left > u64.from(bytes_max) => fail .TooLong(.Body),
             Some(left) => usize.from(left),
-            None => length_max,
+            None => bytes_max,
         }
         mut bytes = Vec<u8>.new(alloc.move())
         mut length = 0_usize
@@ -86,7 +86,7 @@ impl Body {
                 return Ok(bytes.move())
             }
             length += count
-            if length > length_max {
+            if length > bytes_max {
                 fail .TooLong(.Body)
             }
         }

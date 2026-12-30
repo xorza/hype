@@ -14,7 +14,7 @@ use read_limits.ReadLimits
 export fn read<A: Alloc + Copy>(
     alloc: A,
     bytes: &[u8],
-    limits: &ReadLimits,
+    limits: ReadLimits,
 ) -> Result<Image<A>, ImageError> {
     let File(frame:, is_rgb:, turn:, color:) = File.read(alloc, bytes, limits)?
     let channels = if frame.parts.len() == 1 { Channels.Gray } else { Channels.Rgb }

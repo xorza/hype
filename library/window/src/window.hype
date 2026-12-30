@@ -18,6 +18,7 @@ export struct WindowId { export number: u64 }
 export struct Window { id: WindowId }
 
 /// What a window is opened with.
+@derive(Copy)
 export struct WindowOptions {
     export title: &Str,
     /// The program's name for the system, as `com.example.Editor`, by which it finds the icon and what else it knows of it.

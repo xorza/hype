@@ -129,7 +129,7 @@ impl Hash for Digest {
         }
     }
 
-    fn sum(self: &Self, out: &mut [u8]) {
+    fn finish(self: &Self, out: &mut [u8]) {
         // Make a copy of d so that caller can keep writing and summing.
         mut d0 = self.clone()
         let hash = Secret(value: d0.check_sum())
@@ -174,7 +174,7 @@ export fn sum384(data: &[u8]) -> Array<u8, SIZE384> {
     mut d = Digest.new384()
     d.write(data)
     mut sum = Array<u8, SIZE384>.filled(0)
-    d.sum(&mut sum)
+    d.finish(&mut sum)
     sum
 }
 

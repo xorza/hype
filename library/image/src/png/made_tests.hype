@@ -31,7 +31,7 @@ fn end(heap: Heap, file: &mut Vec<u8>, rows: &[u8]) {
 }
 
 fn read_all(heap: Heap, file: &Vec<u8>) -> Result<Image, ImageError> {
-    read(heap, file, &ReadLimits())
+    read(heap, file, ReadLimits())
 }
 
 fn picture(heap: Heap, file: &Vec<u8>) -> Image {
@@ -50,9 +50,9 @@ test "a file cut anywhere is cut short" fn(heap: Heap) {
     end(heap, &mut file, &[0, 1, 2, 0, 3, 4])
     assert(bytes_of(&picture(heap, &file)) == &[1, 2, 3, 4])
     for len in 1..file.len() {
-        assert(read(heap, &file.as_slice()[..len], &ReadLimits()) is Err(ImageError.CutShort))
+        assert(read(heap, &file.as_slice()[..len], ReadLimits()) is Err(ImageError.CutShort))
     }
-    assert(read(heap, &[], &ReadLimits()) is Err(ImageError.NotThisFormat))
+    assert(read(heap, &[], ReadLimits()) is Err(ImageError.NotThisFormat))
 }
 
 test "each bit counts, and none that is wrong stops the program" fn(heap: Heap) {
@@ -77,7 +77,7 @@ test "each bit counts, and none that is wrong stops the program" fn(heap: Heap) 
             for byte in &[0_u8, 1, 0xff] {
                 file[at] = *byte
                 sum_up(&mut file)
-                match read(heap, &file, &ReadLimits(bytes_max: 100_000)) {
+                match read(heap, &file, ReadLimits(bytes_max: 100_000)) {
                     Ok(image) => assert(image.width() > 0),
                     Err(_) => (),
                 }
@@ -93,7 +93,7 @@ test "whatever comes is an error or is written again" fn(heap: Heap, pick: u8, e
     mut file = SUITE[usize.from(pick) % SUITE.len()].bytes(heap)
     change(&mut file, &edits)
     sum_up(&mut file)
-    let first = read(heap, &file, &ReadLimits(bytes_max: 1 << 20)) catch _ { return }
+    let first = read(heap, &file, ReadLimits(bytes_max: 1 << 20)) catch _ { return }
     let again = picture(heap, &write(heap, &first, .Fast))
     assert(told(heap, &again).as_str() == told(heap, &first).as_str())
 }
@@ -105,7 +105,7 @@ fn sum_up(file: &mut Vec<u8>) {
         let next = chunk.end()
         mut crc = Crc32.new()
         crc.add(&file.as_slice()[at + 4..next - 4])
-        let sum = crc.get()
+        let sum = crc.finish()
         for nth in 0..4_usize {
             file[next - 4 + nth] = u8.wrapping_from(sum >> 24 - u32.from(nth) * 8)
         }
@@ -129,8 +129,8 @@ test "no room is made for what is too large, or cannot be there" fn(heap: Heap) 
         let row_len = 1 + (usize.from(*width) * usize.from(*depth) + 7) / 8
         let rows = Vec<u8>.filled(heap, row_len * usize.from(*height), 0)
         end(heap, &mut file, &rows)
-        assert(read(heap, &file, &ReadLimits(bytes_max: *bytes)) is Ok(_))
-        assert(read(heap, &file, &ReadLimits(bytes_max: *bytes - 1)) is Err(ImageError.TooLarge))
+        assert(read(heap, &file, ReadLimits(bytes_max: *bytes)) is Ok(_))
+        assert(read(heap, &file, ReadLimits(bytes_max: *bytes - 1)) is Err(ImageError.TooLarge))
     }
     mut file = start(heap, 1, 1, 8, GRAY)
     end(heap, &mut file, &[0, 1])
@@ -157,7 +157,7 @@ test "no room is made for what is too large, or cannot be there" fn(heap: Heap) 
         file[25] = *kind
         file[28] = *is_interlaced
         sum_up(&mut file)
-        match read(heap, &file, &ReadLimits(bytes_max: !0)) {
+        match read(heap, &file, ReadLimits(bytes_max: !0)) {
             Ok(_) => panic("it is read"),
             Err(error) => assert(error == *wanted),
         }

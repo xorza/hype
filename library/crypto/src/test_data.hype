@@ -75,26 +75,26 @@ pub fn hold<H: Hash>(heap: Heap, new: H, sums: Sums) {
             at = end
             piece += 1
         }
-        hash.sum(sum)
+        hash.finish(sum)
         all.write(sum)
 
         mut hmac = Hmac.new(new.clone(), &text[..len])
         hmac.write("what a reset forgets".as_bytes())
         hmac.reset()
         hmac.write(&text[len..])
-        hmac.sum(sum)
+        hmac.finish(sum)
         hmacs.write(sum)
         assert(hmac.verify(sum))
         sum[len % sum.len()] ^= 1
         assert(!hmac.verify(sum))
     }
-    all.sum(sum)
+    all.finish(sum)
     assert(hex(heap, sum).as_str() == sums.all)
-    hmacs.sum(sum)
+    hmacs.finish(sum)
     assert(hex(heap, sum).as_str() == sums.hmacs)
 
     all.reset()
-    all.sum(sum)
+    all.finish(sum)
     assert(hex(heap, sum).as_str() == sums.empty)
 }
 
@@ -102,6 +102,6 @@ fn sum_of<H: Hash>(heap: Heap, new: &H, text: &[u8]) -> String {
     mut hash = new.clone()
     hash.write(text)
     mut sum = Vec.filled(heap, new.size(), 0_u8)
-    hash.sum(&mut sum)
+    hash.finish(&mut sum)
     hex(heap, &sum)
 }

@@ -59,16 +59,16 @@ impl Places {
     pub unsafe fn sampler(
         self: &mut Self,
         driver: &dyn Driver,
-        options: &SamplerOptions,
+        options: SamplerOptions,
     ) -> Result<u32, GpuError> {
         for place in 0..self.samplers.len() {
-            if self.samplers[place].options == *options {
+            if self.samplers[place].options == options {
                 return Ok(u32.from(place))
             }
         }
         let handle = unsafe { driver.new_sampler(options)? }
         let place = u32.from(self.samplers.len())
-        self.samplers.push(Sampler(options: *options, handle:))
+        self.samplers.push(Sampler(options:, handle:))
         unsafe { driver.show_sampler(place, handle) }
         Ok(place)
     }

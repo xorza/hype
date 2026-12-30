@@ -158,7 +158,7 @@ impl Keyboard {
         let ToldKey(window:, state:) = (inbox.take_key(scan, state) else { return })
         let modifiers = self.modifiers(message)
         let caps_lock = unsafe { GetKeyState(i32.from(VK_CAPITAL)) } & 1 != 0
-        let level = Level(shift: modifiers.shift, alt_graph: self.has_alt_graph, caps_lock:)
+        let level = Level(shift: modifiers.has_shift, alt_graph: self.has_alt_graph, caps_lock:)
         let is_alt_graph = key == VK_MENU && scan & EXTENDED != 0 && self.has_alt_graph
         let alt_graph = Key.Named(.AltGraph)
         let press = KeyPress(
@@ -181,10 +181,10 @@ impl Keyboard {
         // Of AltGr, whose character is all that it changes.
         let is_plain = !self.has_alt_graph
         Modifiers(
-            shift: held(VK_LSHIFT) || held(VK_RSHIFT),
-            control: is_plain && held(VK_LCONTROL) || held(VK_RCONTROL),
-            alt: held(VK_LMENU) || is_plain && held(VK_RMENU),
-            logo: held(VK_LWIN) || held(VK_RWIN),
+            has_shift: held(VK_LSHIFT) || held(VK_RSHIFT),
+            has_ctrl: is_plain && held(VK_LCONTROL) || held(VK_RCONTROL),
+            has_alt: held(VK_LMENU) || is_plain && held(VK_RMENU),
+            has_super: held(VK_LWIN) || held(VK_RWIN),
         )
     }
 
@@ -194,10 +194,10 @@ impl Keyboard {
         let is_down = |key: u32| unsafe { GetAsyncKeyState(i32.from(key)) < 0 }
         let is_plain = !self.has_alt_graph
         Modifiers(
-            shift: keys & user32.MK_SHIFT != 0,
-            control: keys & user32.MK_CONTROL != 0 && (is_plain || is_down(VK_RCONTROL)),
-            alt: is_down(VK_LMENU) || is_plain && is_down(VK_RMENU),
-            logo: is_down(VK_LWIN) || is_down(VK_RWIN),
+            has_shift: keys & user32.MK_SHIFT != 0,
+            has_ctrl: keys & user32.MK_CONTROL != 0 && (is_plain || is_down(VK_RCONTROL)),
+            has_alt: is_down(VK_LMENU) || is_plain && is_down(VK_RMENU),
+            has_super: is_down(VK_LWIN) || is_down(VK_RWIN),
         )
     }
 
@@ -225,7 +225,7 @@ impl Keyboard {
         }
         let typed = typed else { return }
         let none = KeyMessage(key: 0, scan: 0, state: .Pressed)
-        let Modifiers(control:, alt:, logo:, ..) = self.modifiers(none)
+        let Modifiers(has_ctrl: control, has_alt: alt, has_super: logo, ..) = self.modifiers(none)
         // Enter, Backspace and their like are keys, and a shortcut types nothing.
         if typed.is_control() || control || alt || logo {
             return

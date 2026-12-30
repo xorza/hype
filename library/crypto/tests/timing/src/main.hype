@@ -41,13 +41,13 @@ fn by_hash<H: Hash>(new: H) {
 
     mut hash = new.clone()
     hash.write(&key)
-    hash.sum(out)
+    hash.finish(out)
 
     // One of a block's length and one that is hashed first.
     let long = secret(Array<u8, 200>.filled(1))
     mut hmac = Hmac.new(new.clone(), &long)
     hmac.write(&key)
-    hmac.sum(out)
+    hmac.finish(out)
     assert(!told(hmac.verify(&key)))
 
     hkdf.extract(new.clone(), &key, &key, out)

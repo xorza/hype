@@ -83,20 +83,20 @@ export enum NamedKey {
 /// Which keys are down that change what others do.
 @derive(Copy, Eq, Show)
 export struct Modifiers {
-    export shift: bool = false,
-    export control: bool = false,
-    export alt: bool = false,
+    export has_shift: bool = false,
+    export has_ctrl: bool = false,
+    export has_alt: bool = false,
     /// The one with the system's sign: Command, Windows or Super.
-    export logo: bool = false,
+    export has_super: bool = false,
 }
 
 impl Modifiers {
     /// Whether the key is down that a system's shortcuts are made with: Command on macOS, and Control elsewhere.
     export fn command(self: Self) -> bool {
         comptime match target.os {
-            .Macos => self.logo,
-            .Linux => self.control,
-            .Windows => self.control,
+            .Macos => self.has_super,
+            .Linux => self.has_ctrl,
+            .Windows => self.has_ctrl,
         }
     }
 }

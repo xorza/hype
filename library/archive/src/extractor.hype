@@ -70,7 +70,7 @@ impl Extractor {
     }
 
     /// All was given. Only this makes the links, and tells whether anything is missing.
-    export fn end{Fs}(self: Self) -> Result<(), ExtractError> {
+    export fn finish{Fs}(self: Self) -> Result<(), ExtractError> {
         let Extractor(stream:, file:) = self
         close(file.move())
         let Stream(packing:, is_done:, tar:, ..) = stream.move()

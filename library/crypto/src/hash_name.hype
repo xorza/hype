@@ -68,11 +68,11 @@ impl Hash for NamedDigest {
         }
     }
 
-    fn sum(self: &Self, out: &mut [u8]) {
+    fn finish(self: &Self, out: &mut [u8]) {
         match self {
-            .Sha256(digest) => digest.sum(out),
-            .Sha512(digest) => digest.sum(out),
-            .Sha3(digest) => digest.sum(out),
+            .Sha256(digest) => digest.finish(out),
+            .Sha512(digest) => digest.finish(out),
+            .Sha3(digest) => digest.finish(out),
         }
     }
 
@@ -139,7 +139,7 @@ fn held_to<H: Hash>(name: HashName, expected: H, text: &[u8]) {
     found.write(&text[40..])
     expected.write(text)
     mut sums = Array<u8, 128>.filled(0)
-    found.sum(&mut sums[..name.size()])
-    expected.sum(&mut sums[64..64 + name.size()])
+    found.finish(&mut sums[..name.size()])
+    expected.finish(&mut sums[64..64 + name.size()])
     assert(&sums[..64] == &sums[64..])
 }

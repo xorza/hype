@@ -30,7 +30,7 @@ impl HandshakeHashBuffer {
         mut context = algorithm.start()
         context.write(&self.buffer)
         context.write(extra)
-        context.finish()
+        context.output()
     }
 
     /// We now know what hash function the verify_data will use.
@@ -85,7 +85,7 @@ impl HandshakeHash {
     pub fn hash_given(self: &Self, extra: &[u8]) -> Output {
         mut context = self.context.clone()
         context.write(extra)
-        context.finish()
+        context.output()
     }
 
     pub fn algorithm(self: &Self) -> HashAlgorithm {
@@ -94,7 +94,7 @@ impl HandshakeHash {
 
     /// Get the current hash value.
     pub fn current_hash(self: &Self) -> Output {
-        self.context.finish()
+        self.context.output()
     }
 }
 

@@ -9,11 +9,11 @@ PATIENCE_S = 10
 # As long as nothing more is said, for it to be all.
 QUIET_S = 0.3
 
-NOTHING = "Modifiers(shift: false, control: false, alt: false, logo: false)"
-SHIFT = NOTHING.replace("shift: false", "shift: true")
-CONTROL = NOTHING.replace("control: false", "control: true")
-ALT = NOTHING.replace("alt: false", "alt: true")
-LOGO = NOTHING.replace("logo: false", "logo: true")
+NOTHING = "Modifiers(has_shift: false, has_ctrl: false, has_alt: false, has_super: false)"
+SHIFT = NOTHING.replace("has_shift: false", "has_shift: true")
+CONTROL = NOTHING.replace("has_ctrl: false", "has_ctrl: true")
+ALT = NOTHING.replace("has_alt: false", "has_alt: true")
+LOGO = NOTHING.replace("has_super: false", "has_super: true")
 
 
 def fail(what):

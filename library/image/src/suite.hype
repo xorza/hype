@@ -45,10 +45,10 @@ pub fn change(bytes: &mut Vec<u8>, edits: &[u32]) {
 pub fn hold(
     heap: Heap,
     suite: &[Case],
-    read: &fn(Heap, &[u8], &ReadLimits) -> Result<Image, ImageError>,
+    read: &fn(Heap, &[u8], ReadLimits) -> Result<Image, ImageError>,
 ) {
     for case in suite {
-        let found = match read(heap, &case.bytes(heap), &ReadLimits()) {
+        let found = match read(heap, &case.bytes(heap), ReadLimits()) {
             Ok(image) => told(heap, &image),
             Err(error) => String.from(heap, "${error}"),
         }
@@ -83,6 +83,6 @@ pub fn told(heap: Heap, image: &Image) -> String {
     }
     String.from(
         heap,
-        "${image.width()}x${image.height()}x${image.channels().count()} ${bits} ${sum.get()} ${color}",
+        "${image.width()}x${image.height()}x${image.channels().count()} ${bits} ${sum.finish()} ${color}",
     )
 }

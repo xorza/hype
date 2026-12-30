@@ -22,7 +22,7 @@ fn is_same(a: &Image, b: &Image) -> bool {
 }
 
 fn read_back(heap: Heap, image: &Image, effort: Effort) -> Image {
-    read(heap, &write(heap, image, effort), &ReadLimits()) catch error { panic("${error}") }
+    read(heap, &write(heap, image, effort), ReadLimits()) catch error { panic("${error}") }
 }
 
 /// What is packed, each row with its filter.
@@ -43,7 +43,7 @@ fn raw_of(heap: Heap, image: &Image, effort: Effort) -> Vec<u8> {
 test "every picture of PngSuite is written and read back" fn(heap: Heap) {
     for case in SUITE {
         let file = case.bytes(heap)
-        if read(heap, &file, &ReadLimits()) is Ok(image) {
+        if read(heap, &file, ReadLimits()) is Ok(image) {
             for effort in &EFFORTS {
                 assert(is_same(&read_back(heap, &image, *effort), &image))
             }

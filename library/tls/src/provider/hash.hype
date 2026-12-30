@@ -20,7 +20,7 @@ impl HashAlgorithm {
     pub fn hash(self: Self, data: &[u8]) -> Output {
         mut context = self.start()
         context.write(data)
-        context.finish()
+        context.output()
     }
 
     pub fn output_len(self: Self) -> usize {
@@ -56,9 +56,9 @@ impl Output {
 pub enum HashContext { Sha256(context: sha256.Digest), Sha384(context: sha512.Digest) }
 
 impl HashContext {
-    pub fn finish(self: &Self) -> Output {
+    pub fn output(self: &Self) -> Output {
         mut out = Output.zeros(self.size())
-        self.sum(out.as_mut_slice())
+        self.finish(out.as_mut_slice())
         out
     }
 }
@@ -71,10 +71,10 @@ impl Hash for HashContext {
         }
     }
 
-    fn sum(self: &Self, out: &mut [u8]) {
+    fn finish(self: &Self, out: &mut [u8]) {
         match self {
-            .Sha256(context) => context.sum(out),
-            .Sha384(context) => context.sum(out),
+            .Sha256(context) => context.finish(out),
+            .Sha384(context) => context.finish(out),
         }
     }
 

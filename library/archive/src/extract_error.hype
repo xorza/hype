@@ -9,9 +9,9 @@ export enum ExtractError {
     /// It starts as no format that is read here, or is a zip in pieces, of which the end is read first.
     UnknownFormat,
     /// Of a tar that was packed as a whole, a place is one in what it was before that.
-    Archive(why: ArchiveError),
+    Archive(error: ArchiveError),
     /// The gzip, zstd or xz that a tar is in. A place is one of its bytes.
-    Packing(why: UnpackError),
+    Packing(error: UnpackError),
     /// There are more than `files_max`.
     TooManyFiles,
     /// It gives more than `bytes_max`.
@@ -25,12 +25,12 @@ export enum ExtractError {
     /// Two entries have one name, or two that the disk sees no difference between.
     NameTaken(name: String),
     /// The system refuses what is at this path.
-    File(path: String, why: IoError),
+    File(path: String, error: IoError),
 }
 
 impl ExtractError {
     pub fn of_file(heap: Heap, path: &Str, why: IoError) -> ExtractError {
-        ExtractError.File(path: String.from(heap, path), why:)
+        ExtractError.File(path: String.from(heap, path), error: why)
     }
 }
 

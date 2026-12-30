@@ -37,7 +37,7 @@ impl<H: Hash> Hmac<H> {
             // If key is too big, hash it.
             mut hashed = outer.clone()
             hashed.write(key)
-            hashed.sum(&mut pad[..hashed.size()])
+            hashed.finish(&mut pad[..hashed.size()])
         } else {
             (&mut pad[..key.len()]).copy_from(key)
         }
@@ -57,24 +57,24 @@ impl<H: Hash> Hmac<H> {
     }
 
     /// The authentication code of what was written, into `size` bytes. More may be written after it.
-    export fn sum(self: &Self, out: &mut [u8]) {
+    export fn finish(self: &Self, out: &mut [u8]) {
         mut hashed = Secret(value: Array<u8, SIZE_MAX>.filled(0))
         let hashed = &mut hashed.value[..self.size()]
-        self.inner.sum(hashed)
+        self.inner.finish(hashed)
         mut outer = self.outer.clone()
         outer.write(hashed)
-        outer.sum(out)
+        outer.finish(out)
     }
 
     /// Whether `mac` is the authentication code of what was written. The time does not tell where the two differ.
     export fn verify(self: &Self, mac: &[u8]) -> bool {
         mut expected = Secret(value: Array<u8, SIZE_MAX>.filled(0))
         let expected = &mut expected.value[..self.size()]
-        self.sum(expected)
+        self.finish(expected)
         constant_time_compare(expected, mac)
     }
 
-    /// The bytes `sum` gives.
+    /// The bytes `finish` gives.
     export fn size(self: &Self) -> usize {
         self.outer.size()
     }
@@ -102,7 +102,7 @@ test "what was written to the hash before is no part of a code" {
         mut mac = Hmac.new(hash.move(), &key)
         mac.write("text".as_bytes())
         mut code = Array<u8, 32>.filled(0)
-        mac.sum(&mut code)
+        mac.finish(&mut code)
         code
     }
     assert(of(used.move()) == of(sha256.Digest.new()))

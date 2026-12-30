@@ -39,7 +39,7 @@ export fn extract{Fs}(
         }
         return extract_zip(&zip, heap, folder, limits)
     }
-    Extractor.new(heap, folder, limits)?.add(bytes)?.end()
+    Extractor.new(heap, folder, limits)?.add(bytes)?.finish()
 }
 
 fn extract_zip{Fs}(

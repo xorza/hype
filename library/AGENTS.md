@@ -22,6 +22,8 @@ Packages kept beside the compiler, as the items the compiler finds in `core` and
 - **An effect and its types are in one file and what asks the system for them in another**, `fs.hype` and `fs/system.hype`, so `platform` names the types of the first and is named by the second alone.
 - **A type has a `View` where it is one more way to hold what it gives**, as `Vec` a slice and `String` a text. One that means more, as a key or a signature, is asked for its bytes by name, so a reader sees where they leave it.
 - **An error's text is short, in lower case, with no full stop**, as it follows `error: `.
+- **One thing has one word in every package**: `finish` ends a digest or an encoder and gives what came of it, `bytes_max` is the most bytes that a call takes or gives, and the field of an error that holds another is `error`.
+- **Options and limits are given by value**, a struct that is `Copy` and whose fields have defaults, so a call reads `ReadLimits(bytes_max: 100_000)` and no `&`.
 - **A limit is stated in what it protects**: bytes that are held, bytes that are copied, or time in all, as `ReadLimits` of `image`. An input gets past one that counts something else by costing what is not counted.
 
 ## Its tests and scripts

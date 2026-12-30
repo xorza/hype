@@ -58,10 +58,10 @@ impl Layout {
 
     pub fn modifiers(self: &Self) -> Modifiers {
         Modifiers(
-            shift: self.is_active("Shift\0"),
-            control: self.is_active("Control\0"),
-            alt: self.is_active("Mod1\0"),
-            logo: self.is_active("Mod4\0"),
+            has_shift: self.is_active("Shift\0"),
+            has_ctrl: self.is_active("Control\0"),
+            has_alt: self.is_active("Mod1\0"),
+            has_super: self.is_active("Mod4\0"),
         )
     }
 
@@ -131,7 +131,7 @@ impl Layout {
 
     unsafe fn typed(self: &Self, at: u32, modifiers: Modifiers) -> String {
         // A shortcut types nothing.
-        if modifiers.control || modifiers.alt || modifiers.logo {
+        if modifiers.has_ctrl || modifiers.has_alt || modifiers.has_super {
             return String.new(self.heap)
         }
         let state = self.state

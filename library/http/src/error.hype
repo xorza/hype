@@ -20,7 +20,7 @@ export enum HttpError {
     /// The server has not looked at the request, so it may be sent again.
     NotLookedAt,
     /// What was sent is no message, or one that two programs could read apart.
-    Malformed(why: Malformed),
+    Malformed(error: Malformed),
     /// What was sent is longer than the limit for it.
     TooLong(part: Part),
     /// The program wrote more of a body, or less, than it had said it would, or one where none may be.

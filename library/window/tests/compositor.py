@@ -106,9 +106,9 @@ xkb_keymap {
 )
 # The characters of several keys, in the place of those that the machine has.
 COMPOSE = '<dead_acute> <e> : "é" eacute\n<dead_acute> <dead_acute> : "´" acute\n'
-NO_MODIFIERS = "Modifiers(shift: false, control: false, alt: false, logo: false)"
-WITH_SHIFT = NO_MODIFIERS.replace("shift: false", "shift: true")
-WITH_CONTROL = NO_MODIFIERS.replace("control: false", "control: true")
+NO_MODIFIERS = "Modifiers(has_shift: false, has_ctrl: false, has_alt: false, has_super: false)"
+WITH_SHIFT = NO_MODIFIERS.replace("has_shift: false", "has_shift: true")
+WITH_CONTROL = NO_MODIFIERS.replace("has_ctrl: false", "has_ctrl: true")
 # What a program ends before it goes, by interface.
 ENDED = ("wl_surface", "xdg_surface", "xdg_toplevel", "xdg_wm_base", "wp_viewporter", "wp_viewport", "wl_buffer", "wp_fractional_scale_v1", "wl_seat", "wl_keyboard", "wl_pointer", "wl_touch",
          "wp_cursor_shape_device_v1", "wl_data_device", "wl_data_source", "wl_data_offer", "zwp_text_input_v3", "wl_output", "wl_subsurface", "wl_shm_pool", "zxdg_exported_v2")

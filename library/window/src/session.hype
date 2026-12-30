@@ -18,7 +18,7 @@ export struct Session { pub windows: &mut dyn Windows }
 
 impl Session {
     /// Opens a window, which is seen once something was presented to it.
-    export fn open(self: &mut Self, options: &WindowOptions) -> Result<Window, DesktopError> {
+    export fn open(self: &mut Self, options: WindowOptions) -> Result<Window, DesktopError> {
         Ok(Window.new(self.windows.open(options)?))
     }
 
@@ -123,7 +123,7 @@ impl Windows for Told {
         unreachable()
     }
 
-    fn open(self: &mut Self, _options: &WindowOptions) -> Result<WindowId, DesktopError> {
+    fn open(self: &mut Self, _options: WindowOptions) -> Result<WindowId, DesktopError> {
         unreachable()
     }
 

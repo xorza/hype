@@ -80,7 +80,7 @@ impl Toplevel {
         listener: Listener,
         globals: &Globals,
         display: *mut SharedDisplay,
-        options: &WindowOptions,
+        options: WindowOptions,
     ) -> Toplevel {
         unsafe {
             let surface = globals.compositor().create_surface()

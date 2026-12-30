@@ -66,7 +66,7 @@ impl Adler32 {
     }
 
     /// The sum of what was added so far.
-    export fn get(self: &Self) -> u32 {
+    export fn finish(self: &Self) -> u32 {
         self.b << 16 | self.a
     }
 }
@@ -88,7 +88,7 @@ test "a sum is that of every other tool, in whatever parts it is made" {
             mut adler = Adler32.new()
             adler.add(&bytes[..cut])
             adler.add(&bytes[cut..*len])
-            assert(adler.get() == *sum)
+            assert(adler.finish() == *sum)
         }
     }
 }
@@ -97,5 +97,5 @@ test "the largest bytes do not outgrow the sums" {
     let bytes = Array<u8, 40_000>.filled(255)
     mut adler = Adler32.new()
     adler.add(&bytes)
-    assert(adler.get() == 0x0ab0_acd6)
+    assert(adler.finish() == 0x0ab0_acd6)
 }

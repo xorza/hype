@@ -65,6 +65,7 @@ export enum Where {
     Gone,
 }
 
+@derive(Copy)
 export struct WatchOptions {
     /// Folders of these names are not looked into, however deep they are. One that cannot be read is told as
     /// `Unreadable`, but where it is skipped.
@@ -82,7 +83,7 @@ export enum ChangeKind {
     Removed,
     /// It is a folder, or the file that is watched, and not all that is there can be looked at: the program may not, or a name in the folder
     /// is no text, which is `NotUtf8`. What was told of it before holds as far as is known. It is looked at again as something changes there.
-    Unreadable(why: IoError),
+    Unreadable(error: IoError),
 }
 
 export struct Change {
@@ -173,7 +174,7 @@ impl Watch {
         path: &Str,
         options: WatchOptions,
     ) -> Result<Watch, WatchError> from Watches {
-        Tasks.blocking(|| start(heap, path, &options)).await()
+        Tasks.blocking(|| start(heap, path, options)).await()
     }
 
     /// Waits until something is another than it was last told, and gives each path once, in order. One that is stopped, as by a `timeout`,
@@ -258,7 +259,7 @@ impl Watch {
 fn start{Watches}(
     heap: Heap,
     path: &Str,
-    options: &WatchOptions,
+    options: WatchOptions,
 ) -> Result<Watch, WatchError> from Watches {
     let real = Watches.real_path(heap, path)?
     let real = real.as_str()

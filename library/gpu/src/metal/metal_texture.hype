@@ -144,7 +144,7 @@ pub unsafe fn new_flat_view(
 
 pub unsafe fn new_sampler(
     driver: &MetalDriver,
-    options: &SamplerOptions,
+    options: SamplerOptions,
 ) -> Result<SamplerHandle, GpuError> {
     let set = &driver.methods.descriptor
     let (filter:, between_levels:) = match options.filter {

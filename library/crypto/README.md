@@ -39,7 +39,7 @@ The files, the functions, their names and their order are Go's, but for:
 
 - **Names have Hype's case**, and a type or a function stands in the module of its file: `New224` of `sha256.go` is `sha256.Digest.new224`.
 - **An array where Go takes a slice of one length**, for a key, a nonce, a tag, so a wrong length does not compile, and the error for it is gone.
-- **The caller gives the memory**: `sum(&mut out)` for `Sum(in) []byte`, and nothing here allocates.
+- **The caller gives the memory**: `finish(&mut out)` for `Sum(in) []byte`, and nothing here allocates. It has the name that every digest and encoder of these packages ends by.
 - **A text is sealed and opened in its place**, with its tag beside it, as Hype has no two references to one memory of which one writes. The checks
   that Go makes of such an overlap are gone.
 - **Each part of a key is a `Secret` of `core.mem`, which is wiped as it ends**: a key, a shared secret, a cipher, what a hash holds of its text, and

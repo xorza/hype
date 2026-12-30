@@ -41,7 +41,7 @@ pub fn hmac_sign(hash: HashAlgorithm, key: &SecretBlock, message: &[u8]) -> Outp
     mut hmac = Hmac.new(hash.start(), key.as_slice())
     hmac.write(message)
     mut tag = Output.zeros(hash.output_len())
-    hmac.sum(tag.as_mut_slice())
+    hmac.finish(tag.as_mut_slice())
     tag
 }
 

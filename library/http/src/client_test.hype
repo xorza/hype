@@ -952,16 +952,16 @@ test "a request waits for its turn where each connection is used" fn{Random, Tas
 }
 
 test "a body longer than was asked for is an error" fn{Random, Tasks}(heap: Heap) {
-    for (length_max:, is_read:) in &[
-        (length_max: 3_usize, is_read: true),
-        (length_max: 2, is_read: false),
-        (length_max: 0xffff_ffff_ffff_ffff, is_read: true),
+    for (bytes_max:, is_read:) in &[
+        (bytes_max: 3_usize, is_read: true),
+        (bytes_max: 2, is_read: false),
+        (bytes_max: 0xffff_ffff_ffff_ffff, is_read: true),
     ] {
         met(heap, ClientLimits(), &[.Hear(ASKED), .Say(ONE), .Wait], async |client| {
             let answer = client.get(&url(heap, "http://a/")).await() catch error {
                 panic("${error}")
             }
-            let result = answer.body.read_all(heap, *length_max).await()
+            let result = answer.body.read_all(heap, *bytes_max).await()
             answer.move().close()
             if *is_read { assert(result is Ok(_)) } else { assert(result is Err(.TooLong(.Body))) }
         })
@@ -1001,20 +1001,20 @@ test "a body that is said to be longer than was asked for is refused before it c
 test "a long body is whole, whatever was announced of it" fn{Random, Tasks}(heap: Heap) {
     mut long = Vec.filled(heap, 3_000_000, 0x61_u8)
     long[2_999_999] = 0x62
-    for (head:, length_max:) in &[
-        (head: "HTTP/1.1 200 OK\r\ncontent-length: 3000000\r\n\r\n", length_max: 3_000_000_usize),
+    for (head:, bytes_max:) in &[
+        (head: "HTTP/1.1 200 OK\r\ncontent-length: 3000000\r\n\r\n", bytes_max: 3_000_000_usize),
         (
             head: "HTTP/1.1 200 OK\r\ncontent-length: 3000000\r\n\r\n",
-            length_max: 0xffff_ffff_ffff_ffff,
+            bytes_max: 0xffff_ffff_ffff_ffff,
         ),
-        (head: "HTTP/1.0 200 OK\r\n\r\n", length_max: 3_000_000),
+        (head: "HTTP/1.0 200 OK\r\n\r\n", bytes_max: 3_000_000),
     ] {
         let steps = [Step.Hear(ASKED), .Say(*head), .Send(&long)]
         met(heap, ClientLimits(), &steps, async |client| {
             let answer = client.get(&url(heap, "http://a/")).await() catch error {
                 panic("${error}")
             }
-            let body = answer.body.read_all(heap, *length_max).await()
+            let body = answer.body.read_all(heap, *bytes_max).await()
             assert(&body is .Ok(body) && *body == long)
             answer.move().close()
         })

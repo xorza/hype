@@ -48,7 +48,7 @@ impl PrivateKey {
         mut h = Secret(value: Array<u8, SIZE512>.filled(0))
         mut hs = Digest.new()
         hs.write(seed)
-        hs.sum(&mut h.value)
+        hs.finish(&mut h.value)
 
         let s = Secret(value: Scalar.from_bytes_with_clamping(&h.value[..32]))
         let a = scalar_base_mult(&s.value)
@@ -126,7 +126,7 @@ fn hash_to_scalar(parts: &[&[u8]]) -> Scalar {
         h.write(*part)
     }
     mut digest = Secret(value: Array<u8, SIZE512>.filled(0))
-    h.sum(&mut digest.value)
+    h.finish(&mut digest.value)
     Scalar.from_uniform_bytes(&digest.value)
 }
 

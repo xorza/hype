@@ -445,7 +445,7 @@ impl Windows for LinuxWindows {
         }
     }
 
-    fn open(self: &mut Self, options: &WindowOptions) -> Result<WindowId, DesktopError> {
+    fn open(self: &mut Self, options: WindowOptions) -> Result<WindowId, DesktopError> {
         unsafe {
             let state = &mut *self.state
             let id = WindowId(number: state.window_next)

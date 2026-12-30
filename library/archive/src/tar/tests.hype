@@ -71,7 +71,7 @@ pub fn told(heap: Heap, bytes: &[u8], len: usize) -> String {
 
 fn close(out: &mut String, last: &Option<(count: u64, sum: Adler32, size: u64)>) {
     if last.as_ref() is Some(last) {
-        out.append(" ${last.count} ${last.sum.get():08x}\n")
+        out.append(" ${last.count} ${last.sum.finish():08x}\n")
     }
 }
 
@@ -169,7 +169,7 @@ test "what is written is what was read, and what Python writes" fn(heap: Heap) {
         for (entry:, bytes:) in entries(heap, &bytes).iter() {
             writer.add(entry, bytes)
         }
-        let written = writer.move().end()
+        let written = writer.move().finish()
         assert(told(heap, &written, 1_000).as_str() == case.told)
         if case.name == "Python, pax" {
             // Which has more zeros behind the end.
@@ -209,7 +209,7 @@ test "what is written with nothing said of it" fn(heap: Heap) {
         heap,
         "F- a 315532800.000000000 4 046701c6\nFx run 315532800.000000000 0 00000001\nD- folder 315532800.000000000 0 00000001\nF- ${hundred} 8589934591.000000000 0 00000001\nF- ${hundred}n 8589934592.000000000 0 00000001\nF- n 0.000000001 0 00000001\nF- n -1.999999999 0 00000001\nF- n -7.000000000 0 00000001\nend",
     )
-    assert(told(heap, &writer.move().end(), 1_000).as_str() == wanted.as_str())
+    assert(told(heap, &writer.move().finish(), 1_000).as_str() == wanted.as_str())
 }
 
 /// Whether each head has its sum again, of the blocks that are heads in `right`.
@@ -264,8 +264,8 @@ test "whatever comes in whatever pieces, it is as the whole and is written again
             as_zip.add(entry, bytes)
         }
     }
-    assert(told(heap, &as_tar.move().end(), 1 << 20).as_str() == whole.as_str())
-    let as_zip = as_zip.move().end()
+    assert(told(heap, &as_tar.move().finish(), 1 << 20).as_str() == whole.as_str())
+    let as_zip = as_zip.move().finish()
     let zip = Zip.open(heap, &as_zip, names.len()) catch why { panic("${why}") }
     assert(zip.entries().len() == names.len())
 }

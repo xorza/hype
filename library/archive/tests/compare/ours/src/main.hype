@@ -85,6 +85,6 @@ fn again{Fs}(heap: Heap, bytes: &[u8], as_tar: &Str, as_zip: &Str) -> Result<(),
             zip.add(entry, &value.bytes)
         }
     }
-    write(as_tar, &tar.move().end())?
-    write(as_zip, &zip.move().end())
+    write(as_tar, &tar.move().finish())?
+    write(as_zip, &zip.move().finish())
 }

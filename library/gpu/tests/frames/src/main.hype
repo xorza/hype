@@ -56,9 +56,9 @@ fn main{Desktop, Env, Gpu, Out, Terminal}(heap: Heap) -> Result<u8, Problem> {
 
 /// Draws both until one is closed.
 fn turn{Gpu}(session: &mut Session, device: &Device, is_crossed: bool) -> Result<(), Problem> {
-    let first = session.open(&WindowOptions(title: "First"))?
+    let first = session.open(WindowOptions(title: "First"))?
     defer first.move().close(session)
-    let second = session.open(&WindowOptions(title: "Second"))?
+    let second = session.open(WindowOptions(title: "Second"))?
     defer second.move().close(session)
     mut red = Swapchain.new{Gpu}(device, first.surface(session), .Standard)?
     defer red.move().close{Gpu}()

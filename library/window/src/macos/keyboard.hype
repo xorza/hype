@@ -67,7 +67,7 @@ impl Keyboard {
     ) -> Option<String> {
         let modifiers = modifiers_of(message.flags)
         // A shortcut types nothing.
-        if modifiers.control || modifiers.logo {
+        if modifiers.has_ctrl || modifiers.has_super {
             return None
         }
         let layout = unsafe { Layout.current() }
@@ -119,10 +119,10 @@ fn level_of(flags: usize) -> Level {
 
 pub fn modifiers_of(flags: usize) -> Modifiers {
     Modifiers(
-        shift: flags & app_kit.NSEventModifierFlagShift != 0,
-        control: flags & app_kit.NSEventModifierFlagControl != 0,
-        alt: flags & app_kit.NSEventModifierFlagOption != 0,
-        logo: flags & app_kit.NSEventModifierFlagCommand != 0,
+        has_shift: flags & app_kit.NSEventModifierFlagShift != 0,
+        has_ctrl: flags & app_kit.NSEventModifierFlagControl != 0,
+        has_alt: flags & app_kit.NSEventModifierFlagOption != 0,
+        has_super: flags & app_kit.NSEventModifierFlagCommand != 0,
     )
 }
 

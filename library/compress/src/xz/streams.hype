@@ -316,7 +316,7 @@ impl<A: Alloc + Copy> Streams<A> {
                     for _ in 0..zeros {
                         self.index.sum.add(&[0])
                     }
-                    if self.held.number_at(zeros, 4) != u64.from(self.index.sum.get()) {
+                    if self.held.number_at(zeros, 4) != u64.from(self.index.sum.finish()) {
                         fail .WrongChecksum
                     }
                     self.index.len = self.position(*read) - self.index.begin
@@ -340,7 +340,7 @@ impl<A: Alloc + Copy> Streams<A> {
         }
         mut sum = Crc32.new()
         sum.add(&[self.held.byte(6), self.held.byte(7)])
-        if self.held.number_at(8, 4) != u64.from(sum.get()) {
+        if self.held.number_at(8, 4) != u64.from(sum.finish()) {
             fail .WrongChecksum
         }
         if self.held.byte(6) != 0 {
@@ -363,7 +363,7 @@ impl<A: Alloc + Copy> Streams<A> {
         let head = &head[PAD..PAD + len]
         mut sum = Crc32.new()
         sum.add(&head[..len - 4])
-        if self.held.number_at(len - 4, 4) != u64.from(sum.get()) {
+        if self.held.number_at(len - 4, 4) != u64.from(sum.finish()) {
             fail .WrongChecksum
         }
         let head = &head[..len - 4]
@@ -484,7 +484,7 @@ impl<A: Alloc + Copy> Streams<A> {
         }
         let sum = match self.sum_kind {
             .Nothing => 0,
-            .Crc32 => u64.from(self.block.crc32.get()),
+            .Crc32 => u64.from(self.block.crc32.finish()),
             .Crc64 => self.block.crc64.get(),
         }
         if self.held.number_at(zeros, self.sum_kind.len()) != sum {
@@ -500,7 +500,7 @@ impl<A: Alloc + Copy> Streams<A> {
         let foot = self.held.padded(HEAD_LEN)
         mut sum = Crc32.new()
         sum.add(&foot[PAD + 4..PAD + 10])
-        if self.held.number_at(0, 4) != u64.from(sum.get()) {
+        if self.held.number_at(0, 4) != u64.from(sum.finish()) {
             fail .WrongChecksum
         }
         let kind = match self.sum_kind {

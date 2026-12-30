@@ -51,7 +51,7 @@ fn tar(heap: Heap, lines: &Str) -> Vec<u8> {
         }
         writer.add(&Entry(name: String.from(heap, before), kind: kind.move()), bytes.as_bytes())
     }
-    writer.move().end()
+    writer.move().finish()
 }
 
 /// What stands in the way, in a line.
@@ -146,7 +146,7 @@ fn in_pieces{Fs}(heap: Heap, bytes: &[u8], len: usize, folder: &Str) -> Result<(
         extractor = extractor.move().add(&rest[..len])?
         rest = &rest[len..]
     }
-    extractor.move().end()
+    extractor.move().finish()
 }
 
 fn names{Fs}(heap: Heap, folder: &Str) -> Result<String, IoError> {
@@ -171,7 +171,7 @@ test "a zip is unpacked by each of its methods" fn{Fs}(heap: Heap) -> Result<(),
             "text text text text text text".as_bytes(),
         )
         writer.add(&Entry(name: String.from(heap, "b/run"), is_program: true), &[])
-        let bytes = writer.move().end()
+        let bytes = writer.move().finish()
         let folder = fresh(heap, "zip")
         let folder = folder.as_str()
         assert(extract(heap, &bytes, folder, LIMITS) == Ok(()))
@@ -290,7 +290,7 @@ test "a folder that holds something is left alone" fn{Fs}(heap: Heap) -> Result<
     let again = extract(heap, &bytes, &folder, LIMITS)
     assert(again == Err(.FolderNotEmpty(String.from(heap, "build/extract/full"))))
     let below = extract(heap, &bytes, "build/extract/full/a", LIMITS)
-    assert(below == Err(.File(path: String.from(heap, "build/extract/full/a"), why: .NotAFolder)))
+    assert(below == Err(.File(path: String.from(heap, "build/extract/full/a"), error: .NotAFolder)))
     Fs.remove_all(heap, &folder)
 }
 

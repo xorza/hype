@@ -344,11 +344,11 @@ fn digests() -> (short: Array<u8, 32>, long: Array<u8, 64>) {
     mut short = Array<u8, 32>.filled(0)
     mut hash = sha256.Digest.new()
     hash.write("abc".as_bytes())
-    hash.sum(&mut short)
+    hash.finish(&mut short)
     mut long = Array<u8, 64>.filled(0)
     mut hash = sha512.Digest.new()
     hash.write("abc".as_bytes())
-    hash.sum(&mut long)
+    hash.finish(&mut long)
     (short:, long:)
 }
 

@@ -115,12 +115,12 @@ fn by_hash<H: Hash>(heap: Heap, new: H, asked: &Request) -> Option<Vec<u8>> {
         "hash" => {
             mut hash = new.move()
             hash.write(&asked.bytes(1))
-            hash.sum(&mut out)
+            hash.finish(&mut out)
         },
         "hmac" => {
             mut hmac = Hmac.new(new.move(), &asked.bytes(1))
             hmac.write(&asked.bytes(2))
-            hmac.sum(&mut out)
+            hmac.finish(&mut out)
         },
         "hkdf" => {
             let key = asked.bytes(1)
@@ -142,7 +142,7 @@ fn by_digest<H: Hash>(heap: Heap, new: H, asked: &Request) -> Option<Vec<u8>> {
         mut hash = new.clone()
         hash.write(&asked.bytes(at))
         mut digest = Vec.filled(heap, new.size(), 0_u8)
-        hash.sum(&mut digest)
+        hash.finish(&mut digest)
         digest
     }
     match asked.operation {

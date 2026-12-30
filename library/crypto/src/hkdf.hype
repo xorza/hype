@@ -14,7 +14,7 @@ use test_data.{hex, unhex}
 export fn extract<H: Hash>(hash: H, secret: &[u8], salt: &[u8], out: &mut [u8]) {
     mut extractor = Hmac.new(hash.move(), salt)
     extractor.write(secret)
-    extractor.sum(out)
+    extractor.finish(out)
 }
 
 /// Fills `out` with a key made of `pseudorandom_key` and of `info`, 255 times what `hash` gives at most.
@@ -35,7 +35,7 @@ export fn expand<H: Hash>(hash: H, pseudorandom_key: &[u8], info: &[u8], out: &m
         }
         expander.write(info)
         expander.write(&[counter])
-        expander.sum(buf)
+        expander.finish(buf)
         done += copy(&mut out[done..], buf)
     }
 }

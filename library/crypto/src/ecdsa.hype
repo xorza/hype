@@ -432,7 +432,7 @@ test "the vectors of RFC 6979" fn{Random}(heap: Heap) {
         mut digest = Array<u8, 32>.filled(0)
         mut hash = sha256.Digest.new()
         hash.write(message.as_bytes())
-        hash.sum(&mut digest)
+        hash.finish(&mut digest)
         let found = key.sign_deterministic(.Sha256, &digest)
         assert(hex(heap, found.as_slice()).as_str() == *signature)
 

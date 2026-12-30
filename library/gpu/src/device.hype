@@ -295,7 +295,7 @@ impl Device {
         })
     }
 
-    pub fn sampler(self: &Self, options: &SamplerOptions) -> Result<u32, GpuError> {
+    pub fn sampler(self: &Self, options: SamplerOptions) -> Result<u32, GpuError> {
         let driver = self.driver
         self.places.lock(|places| unsafe { places.sampler(driver, options) })
     }

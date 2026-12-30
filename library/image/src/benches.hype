@@ -42,7 +42,7 @@ fn read_jpeg(heap: Heap, bench: Bench, is_on_its_side: bool) {
         turned.push_all(&ON_ITS_SIDE)
     }
     turned.push_all(&file.as_slice()[2..])
-    bench.move().run(|| jpeg.read(heap, &turned, &ReadLimits()) catch _ { panic("it was written") })
+    bench.move().run(|| jpeg.read(heap, &turned, ReadLimits()) catch _ { panic("it was written") })
 }
 
 bench "a JPEG is read" fn(heap: Heap, bench: Bench) {
@@ -61,7 +61,7 @@ fn read_png(heap: Heap, bench: Bench, is_on_its_side: bool) {
         put_chunk(&mut file, "eXIf", &ON_ITS_SIDE)
         put_chunk(&mut file, "IEND", &[])
     }
-    bench.move().run(|| png.read(heap, &file, &ReadLimits()) catch _ { panic("it was written") })
+    bench.move().run(|| png.read(heap, &file, ReadLimits()) catch _ { panic("it was written") })
 }
 
 bench "a PNG is read" fn(heap: Heap, bench: Bench) {

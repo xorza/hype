@@ -165,7 +165,7 @@ pub trait Driver {
     /// Has shaders find `view` at `place` of the table, to write to it too where `is_written`. None of them uses the place yet.
     unsafe fn show_view(self: &Self, place: u32, view: ViewHandle, is_written: bool)
 
-    unsafe fn new_sampler(self: &Self, options: &SamplerOptions) -> Result<SamplerHandle, GpuError>
+    unsafe fn new_sampler(self: &Self, options: SamplerOptions) -> Result<SamplerHandle, GpuError>
 
     unsafe fn end_sampler(self: &Self, sampler: SamplerHandle)
 

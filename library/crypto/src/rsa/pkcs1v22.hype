@@ -32,7 +32,7 @@ fn mgf1_xor(out: &mut [u8], hash: &mut NamedDigest, seed: &[u8]) {
         hash.reset()
         hash.write(seed)
         hash.write(&counter_bytes)
-        hash.sum(digest)
+        hash.finish(digest)
 
         for byte in &*digest {
             if done == out.len() {
@@ -179,5 +179,5 @@ fn salted(m_hash: &[u8], salt: &[u8], hash: &mut NamedDigest, out: &mut [u8]) {
     hash.write(&Array<u8, 8>.filled(0))
     hash.write(m_hash)
     hash.write(salt)
-    hash.sum(out)
+    hash.finish(out)
 }

@@ -67,7 +67,7 @@ impl<A: Alloc + Copy> TarWriter<A> {
     }
 
     /// The whole, with its end.
-    export fn end(self: Self) -> Vec<u8, A> {
+    export fn finish(self: Self) -> Vec<u8, A> {
         mut out = self.out.move()
         out.resize(out.len() + 2 * BLOCK, 0)
         out.move()

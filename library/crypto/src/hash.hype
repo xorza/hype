@@ -12,12 +12,12 @@ export trait Hash {
     fn write(self: &mut Self, p: &[u8])
 
     /// The hash of what was written, into `size` bytes. More may be written after it.
-    fn sum(self: &Self, out: &mut [u8])
+    fn finish(self: &Self, out: &mut [u8])
 
     /// As if nothing was written.
     fn reset(self: &mut Self)
 
-    /// The bytes `sum` gives.
+    /// The bytes `finish` gives.
     fn size(self: &Self) -> usize
 
     fn block_size(self: &Self) -> usize

@@ -130,7 +130,7 @@ impl<A: Alloc + Copy> Zip<A> {
         }
         mut sum = Crc32.new()
         sum.add(&unpacked)
-        if sum.get() != listed.sum {
+        if sum.finish() != listed.sum {
             fail .WrongChecksum
         }
         Ok(unpacked.move())

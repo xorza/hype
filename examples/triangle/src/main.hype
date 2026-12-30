@@ -57,7 +57,7 @@ fn main{Clock, Desktop, Gpu}(heap: Heap) -> Result<(), Problem> {
 
 /// Draws until the window is closed.
 fn turn{Clock, Gpu}(session: &mut Session, device: &Device) -> Result<(), Problem> {
-    let window = session.open(&WindowOptions(title: "Triangle"))?
+    let window = session.open(WindowOptions(title: "Triangle"))?
     defer window.move().close(session)
     mut swapchain = Swapchain.new{Gpu}(device, window.surface(session), .Standard)?
     defer swapchain.move().close{Gpu}()

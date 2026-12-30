@@ -27,11 +27,7 @@ comptime GROWTH_MAX = 1_032_usize
 comptime PROFILE_MAX = 16_777_216_usize
 
 impl<A: Alloc + Copy> Parts<A> {
-    pub fn of(
-        alloc: A,
-        bytes: &[u8],
-        limits: &ReadLimits,
-    ) -> Result<Parts<A>, ImageError> from bytes {
+    pub fn of(alloc: A, bytes: &[u8], limits: ReadLimits) -> Result<Parts<A>, ImageError> {
         if !bytes.starts_with(SIGNATURE) {
             // What is as far as it goes is cut short.
             fail if !bytes.is_empty() && SIGNATURE.starts_with(bytes) {

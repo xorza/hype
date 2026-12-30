@@ -115,11 +115,11 @@ fn reads_flat{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuError
     let texture = Texture.new(bench.device, options)?
     // The upper row is red and green, the lower one blue and white.
     bench.run(|commands| commands.write_texture(&texture, &Region(), &[RED, GREEN, BLUE, WHITE]))?
-    let nearest = SamplerIndex.new(bench.device, &SamplerOptions(filter: .Nearest))?
-    let linear = SamplerIndex.new(bench.device, &SamplerOptions())?
-    let repeated = SamplerIndex.new(bench.device, &SamplerOptions(filter: .Nearest, wrap: .Repeat))?
-    let mirrored = SamplerIndex.new(bench.device, &SamplerOptions(filter: .Nearest, wrap: .Mirror))?
-    let again = SamplerIndex.new(bench.device, &SamplerOptions(filter: .Nearest))?
+    let nearest = SamplerIndex.new(bench.device, SamplerOptions(filter: .Nearest))?
+    let linear = SamplerIndex.new(bench.device, SamplerOptions())?
+    let repeated = SamplerIndex.new(bench.device, SamplerOptions(filter: .Nearest, wrap: .Repeat))?
+    let mirrored = SamplerIndex.new(bench.device, SamplerOptions(filter: .Nearest, wrap: .Mirror))?
+    let again = SamplerIndex.new(bench.device, SamplerOptions(filter: .Nearest))?
     same("one sampler for all alike", &[again.number], &[nearest.number])
     let index = texture.index()
     let at = |reader: SamplerIndex, x: f32, y: f32| Look(
@@ -165,8 +165,8 @@ fn of_one(label: &Str, shape: Shape) -> TextureOptions {
 
 /// One pixel in each layer, side or depth, which is as red as its number says.
 fn reads_shapes{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuError> {
-    let nearest = SamplerIndex.new(bench.device, &SamplerOptions(filter: .Nearest))?
-    let linear = SamplerIndex.new(bench.device, &SamplerOptions())?
+    let nearest = SamplerIndex.new(bench.device, SamplerOptions(filter: .Nearest))?
+    let linear = SamplerIndex.new(bench.device, SamplerOptions())?
     let layered = Texture.new(bench.device, of_one("layered", .Layers(3)))?
     let cube = Texture.new(bench.device, of_one("cube", .Cube))?
     let volume = Texture.new(bench.device, of_one("volume", .Volume(2)))?
@@ -284,7 +284,7 @@ fn makes_levels{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuErr
         commands.write_texture(&bright, &Region(), &[RED, RED])
         commands.write_texture(&bright, &Region(level: 1), &[BLUE])
     })?
-    let linear = SamplerIndex.new(bench.device, &SamplerOptions())?
+    let linear = SamplerIndex.new(bench.device, SamplerOptions())?
     let at = |level: f32| Look(
         texture: bright.index(),
         reader: linear,
@@ -316,7 +316,7 @@ fn reads_blocks{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuErr
         commands.write_texture(&texture, &Region(size: Some(Pixels(width: 4, height: 4))), &red)
         commands.write_texture(&texture, &Region(left: 4), &blue)
     })?
-    let nearest = SamplerIndex.new(bench.device, &SamplerOptions(filter: .Nearest))?
+    let nearest = SamplerIndex.new(bench.device, SamplerOptions(filter: .Nearest))?
     let at = |x: f32| Look(
         texture: texture.index(),
         reader: nearest,
@@ -339,8 +339,8 @@ fn compares_depths{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), Gpu
         let depth = DepthTarget(picture: texture.picture(0, 0), clear: Some(0.5))
         commands.draw_pass(&Targets(depth: Some(depth)), |_| { })
     })?
-    let less = SamplerIndex.new(bench.device, &SamplerOptions(compare: Some(.Less)))?
-    let greater = SamplerIndex.new(bench.device, &SamplerOptions(compare: Some(.Greater)))?
+    let less = SamplerIndex.new(bench.device, SamplerOptions(compare: Some(.Less)))?
+    let greater = SamplerIndex.new(bench.device, SamplerOptions(compare: Some(.Greater)))?
     let at = |reader: SamplerIndex, depth: f32| Look(
         texture: texture.index(),
         reader:,

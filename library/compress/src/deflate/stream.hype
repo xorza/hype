@@ -173,7 +173,7 @@ impl<A: Alloc + Copy> Stages for Stream<A> {
                     if !self.held.hold(input, read, 2) {
                         return Ok(.MoreInput)
                     }
-                    if self.held.number_at(0, 2) != u64.from(self.crc.get() & 0xffff) {
+                    if self.held.number_at(0, 2) != u64.from(self.crc.finish() & 0xffff) {
                         fail .WrongChecksum
                     }
                     self.stage = .GzipMore(flags)
@@ -222,7 +222,7 @@ impl<A: Alloc + Copy> Stages for Stream<A> {
                     for byte in self.held.first(4) {
                         sum = sum << 8 | u32.from(*byte)
                     }
-                    if sum != self.adler.get() {
+                    if sum != self.adler.finish() {
                         fail .WrongChecksum
                     }
                     self.stage = .End
@@ -231,7 +231,7 @@ impl<A: Alloc + Copy> Stages for Stream<A> {
                     if !self.held.hold(input, read, 4) {
                         return Ok(.MoreInput)
                     }
-                    if self.held.number_at(0, 4) != u64.from(self.crc.get()) {
+                    if self.held.number_at(0, 4) != u64.from(self.crc.finish()) {
                         fail .WrongChecksum
                     }
                     self.stage = .Len

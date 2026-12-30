@@ -27,7 +27,7 @@ impl Packed {
 pub fn adler_of(bytes: &[u8]) -> u32 {
     mut adler = Adler32.new()
     adler.add(bytes)
-    adler.get()
+    adler.finish()
 }
 
 /// What `step` gives that is given at most `len` of the bytes at once.

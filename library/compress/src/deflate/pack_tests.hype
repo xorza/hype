@@ -97,7 +97,7 @@ test "it is as small as what zlib makes, and smaller the more effort it takes" f
     ] {
         mut adler = Adler32.new()
         adler.add(bytes)
-        assert(adler.get() == *sum)
+        assert(adler.finish() == *sum)
         for nth in 0..3_usize {
             let len = Format.Zlib.pack(heap, bytes, EFFORTS[nth]).len()
             // Within one in a hundred of its size.

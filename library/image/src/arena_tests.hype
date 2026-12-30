@@ -14,7 +14,7 @@ test "a picture of the heap is written and read on an arena" fn(heap: Heap) {
 
     let file: Vec<u8, &Arena> = png.write(&arena, &picture, .Default)
     assert(file.as_slice() == png.write(heap, &picture, .Default).as_slice())
-    let back = png.read(&arena, &file, &ReadLimits()) catch _ { panic("it was written here") }
+    let back = png.read(&arena, &file, ReadLimits()) catch _ { panic("it was written here") }
     let Samples.Bits8(samples) = back.samples() else { panic("it has 8 bits") }
     assert(samples.as_slice() == &[10_u8, 20, 30, 40, 50, 60])
     let wide: Image<&Arena> = back.move().into_rgba8(&arena)
@@ -24,8 +24,8 @@ test "a picture of the heap is written and read on an arena" fn(heap: Heap) {
     let file = jpeg.write(&arena, &picture, 90) catch _ { panic("it is small") }
     let on_heap = jpeg.write(heap, &picture, 90) catch _ { panic("it is small") }
     assert(file.as_slice() == on_heap.as_slice())
-    let back = jpeg.read(&arena, &file, &ReadLimits()) catch _ { panic("it was written here") }
-    let same = jpeg.read(heap, &file, &ReadLimits()) catch _ { panic("it was written here") }
+    let back = jpeg.read(&arena, &file, ReadLimits()) catch _ { panic("it was written here") }
+    let same = jpeg.read(heap, &file, ReadLimits()) catch _ { panic("it was written here") }
     let Samples.Bits8(back) = back.samples() else { panic("it has 8 bits") }
     let Samples.Bits8(same) = same.samples() else { panic("it has 8 bits") }
     assert(back.as_slice() == same.as_slice())

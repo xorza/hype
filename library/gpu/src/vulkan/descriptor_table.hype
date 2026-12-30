@@ -145,7 +145,7 @@ impl DescriptorTable {
     }
 }
 
-pub fn sampler_info(options: &SamplerOptions) -> VkSamplerCreateInfo {
+pub fn sampler_info(options: SamplerOptions) -> VkSamplerCreateInfo {
     let (filter:, between_levels:) = match options.filter {
         .Nearest => (
             filter: vulkan.VK_FILTER_NEAREST,

@@ -152,7 +152,7 @@ impl Child {
     /// killed, as it runs for another user by then, is given back.
     export fn stop{Processes}(self: Self) -> Result<Ended, StopError> {
         if self.processes.kill(&self.files) is Err(why) {
-            fail .NotKilled(child: self.move(), why:)
+            fail .NotKilled(child: self.move(), error: why)
         }
         let Child(files:, processes:) = self.move()
         match processes.wait(files.move()) {
@@ -165,9 +165,9 @@ impl Child {
 /// Why `Child.stop` does not say how a child ended. It gains no case: a `_` could not end a child that a case gives back.
 export enum StopError {
     /// It may not be killed, and runs on.
-    NotKilled(child: Child, why: IoError),
+    NotKilled(child: Child, error: IoError),
     /// It was killed, and the system does not say how it ended.
-    Lost(why: IoError),
+    Lost(error: IoError),
 }
 
 /// The file of the program `name`, as a shell finds it: in the first of the folders that `PATH` lists

@@ -134,7 +134,7 @@ test "a window is told of each new place, and of the buttons that it was told of
     mouse.press(id(1), .Forward, true, &mut events)
     assert(mouse.has_buttons())
     mouse.press(id(1), .Other(279), true, &mut events)
-    let shift = Modifiers(shift: true)
+    let shift = Modifiers(has_shift: true)
     mouse.modifiers = shift
     mouse.scroll(id(1), .Notches(x: 0.0, y: 1.0), &mut events)
     mouse.leave(id(2), &mut events)

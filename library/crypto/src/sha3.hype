@@ -149,7 +149,7 @@ impl Hash for Digest {
         }
     }
 
-    fn sum(self: &Self, out: &mut [u8]) {
+    fn finish(self: &Self, out: &mut [u8]) {
         assert(self.state == .Absorbing)
         assert(out.len() == self.output_len)
 
@@ -189,7 +189,7 @@ export fn sum256(data: &[u8]) -> Array<u8, 32> {
     mut d = Digest.new256()
     d.write(data)
     mut sum = Array<u8, 32>.filled(0)
-    d.sum(&mut sum)
+    d.finish(&mut sum)
     sum
 }
 
@@ -198,7 +198,7 @@ export fn sum512(data: &[u8]) -> Array<u8, 64> {
     mut d = Digest.new512()
     d.write(data)
     mut sum = Array<u8, 64>.filled(0)
-    d.sum(&mut sum)
+    d.finish(&mut sum)
     sum
 }
 
@@ -278,7 +278,7 @@ test "a text cut in two has the sum of the whole" fn(heap: Heap) {
                 d.write(&text[..*cut])
                 d.write(&text[*cut..len])
                 mut sum = Array<u8, 32>.filled(0)
-                d.sum(&mut sum)
+                d.finish(&mut sum)
                 assert(sum == whole)
             }
         }

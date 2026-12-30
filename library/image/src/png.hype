@@ -15,7 +15,7 @@ use read_limits.ReadLimits
 export fn read<A: Alloc + Copy>(
     alloc: A,
     bytes: &[u8],
-    limits: &ReadLimits,
+    limits: ReadLimits,
 ) -> Result<Image<A>, ImageError> {
     let parts = Parts.of(alloc, bytes, limits)?
     let header = parts.layout.header

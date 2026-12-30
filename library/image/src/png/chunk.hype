@@ -72,7 +72,7 @@ impl Chunk {
                 at:,
                 kind: ChunkKind.of(&bytes[at + 4..at + 8]),
                 data: &bytes[at + 8..end],
-                is_whole: crc.get() == u32.from_be(&bytes[end..]),
+                is_whole: crc.finish() == u32.from_be(&bytes[end..]),
             ),
         )
     }
@@ -92,7 +92,7 @@ pub fn put_chunk<A: Alloc>(file: &mut Vec<u8, A>, kind: &Str, data: &[u8]) {
     crc.add(data)
     file.push_all(kind.as_bytes())
     file.push_all(data)
-    put_number(file, crc.get())
+    put_number(file, crc.finish())
 }
 
 /// The highest byte first, as every number of a file is.

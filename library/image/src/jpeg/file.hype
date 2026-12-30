@@ -23,7 +23,7 @@ pub struct File<A: Alloc = Heap> {
 struct Reader<A: Alloc = Heap> {
     alloc: A,
     bytes: &[u8],
-    limits: &ReadLimits,
+    limits: ReadLimits,
     frame: Option<Frame<A>>,
     scan_count: u32,
     tables: Tables,
@@ -39,7 +39,7 @@ struct Reader<A: Alloc = Heap> {
 }
 
 impl<A: Alloc + Copy> File<A> {
-    pub fn read(alloc: A, bytes: &[u8], limits: &ReadLimits) -> Result<File<A>, ImageError> {
+    pub fn read(alloc: A, bytes: &[u8], limits: ReadLimits) -> Result<File<A>, ImageError> {
         if !bytes.starts_with(&[0xff, 0xd8]) {
             fail if bytes.len() == 1 && bytes[0] == 0xff {
                 ImageError.CutShort

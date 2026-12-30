@@ -234,10 +234,7 @@ impl Driver for VulkanDriver {
         }
     }
 
-    unsafe fn new_sampler(
-        self: &Self,
-        options: &SamplerOptions,
-    ) -> Result<SamplerHandle, GpuError> {
+    unsafe fn new_sampler(self: &Self, options: SamplerOptions) -> Result<SamplerHandle, GpuError> {
         let info = sampler_info(options)
         mut sampler = VkSampler()
         check(unsafe { (self.commands.vkCreateSampler)(self.handle, &info, None, &mut sampler) })?

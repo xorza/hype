@@ -201,7 +201,7 @@ fn ends_early(held: &[u8], len: usize) -> bool {
             summed = at
             for width in &[4_usize, 8] {
                 if at + 8 + 2 * *width <= held.len() &&
-                        number(held, at + 4, 4) == u64.from(sum.get()) &&
+                        number(held, at + 4, 4) == u64.from(sum.finish()) &&
                         number(held, at + 8, *width) == u64.from(at) &&
                         number(held, at + 8 + *width, *width) == u64.from(at) {
                     return true
@@ -239,7 +239,7 @@ fn name_of(raw: &[u8], beside: Option<&[u8]>) -> Option<&[u8]> from (raw, beside
     }
     mut sum = Crc32.new()
     sum.add(raw)
-    let is_of_raw = beside[0] == 1 && number(beside, 1, 4) == u64.from(sum.get())
+    let is_of_raw = beside[0] == 1 && number(beside, 1, 4) == u64.from(sum.finish())
     let is_folder = name.ends_with("/".as_bytes())
     // One that is UTF-8 by itself is what most take, and both are a folder's or none is.
     if !is_of_raw || Str.from_bytes(raw) is Some(_) || is_folder != raw.ends_with("/".as_bytes()) {

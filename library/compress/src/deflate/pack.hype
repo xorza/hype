@@ -70,7 +70,7 @@ pub fn pack<A: Alloc + Copy>(alloc: A, format: Format, bytes: &[u8], effort: Eff
         .Zlib => {
             mut adler = Adler32.new()
             adler.add(bytes)
-            let sum = adler.get()
+            let sum = adler.finish()
             for at in 0_u32..4 {
                 writer.put(u64.from(sum >> 24 - at * 8 & 0xff), 8)
             }
@@ -78,7 +78,7 @@ pub fn pack<A: Alloc + Copy>(alloc: A, format: Format, bytes: &[u8], effort: Eff
         .Gzip => {
             mut crc = Crc32.new()
             crc.add(bytes)
-            writer.put(u64.from(crc.get()), 32)
+            writer.put(u64.from(crc.finish()), 32)
             writer.put(u64.from(u32.wrapping_from(bytes.len())), 32)
         },
     }

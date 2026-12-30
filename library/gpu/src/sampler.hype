@@ -29,7 +29,7 @@ export struct SamplerIndex { export number: u32 }
 
 impl SamplerIndex {
     /// The one that reads so. It is there for as long as the device, and one for all that ask alike.
-    export fn new(device: &Device, options: &SamplerOptions) -> Result<SamplerIndex, GpuError> {
+    export fn new(device: &Device, options: SamplerOptions) -> Result<SamplerIndex, GpuError> {
         Ok(SamplerIndex(number: device.sampler(options)?))
     }
 }

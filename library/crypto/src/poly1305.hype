@@ -17,7 +17,7 @@ use test_data.{array, hex, unhex}
 /// The size, in bytes, of a poly1305 authenticator.
 pub comptime TAG_SIZE = 16_usize
 
-/// An authentication tag of all data written to it. Nothing is written after the tag was taken, as `sum` takes it.
+/// An authentication tag of all data written to it. Nothing is written after the tag was taken, as `finish` takes it.
 pub struct Mac { state: Secret<MacState>, buffer: Array<u8, TAG_SIZE>, offset: usize }
 
 /// Numbers in saturated 64-bit little-endian limbs. That is, the value of [x0, x1, x2] is
@@ -61,7 +61,7 @@ impl Mac {
     }
 
     /// Flushes the last incomplete chunk from the buffer, if any, and generates the MAC output.
-    pub fn sum(self: Self) -> Array<u8, TAG_SIZE> {
+    pub fn finish(self: Self) -> Array<u8, TAG_SIZE> {
         mut state = self.state.move()
         if self.offset > 0 {
             state.value.update(&self.buffer[..self.offset])
@@ -395,7 +395,7 @@ test "Poly1305 gives the tags of Go's vectors, however a text is cut" fn(heap: H
             mut mac = Mac.new(&key)
             mac.write(&text[..cut])
             mac.write(&text[cut..])
-            assert(hex(heap, &mac.move().sum()).as_str() == vector.tag)
+            assert(hex(heap, &mac.move().finish()).as_str() == vector.tag)
         }
     }
 }

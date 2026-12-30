@@ -49,11 +49,11 @@ impl<H: Hash> HmacDrbg<H> {
                 h.write(*b)
                 len = b.len()
             }
-            h.sum(k)
+            h.finish(k)
 
             h = Hmac.new(hash.clone(), k)
             h.write(&v.value[..size])
-            h.sum(&mut v.value[..size])
+            h.finish(&mut v.value[..size])
         }
 
         HmacDrbg(hash: hash.move(), hk: h.move(), v: v.move())
@@ -70,7 +70,7 @@ impl<H: Hash> HmacDrbg<H> {
             // T = T || V
             self.hk.reset()
             self.hk.write(v)
-            self.hk.sum(v)
+            self.hk.finish(v)
             let n = if out.len() - tlen < size { out.len() - tlen } else { size }
             (&mut out[tlen..tlen + n]).copy_from(&v[..n])
             tlen += n
@@ -82,11 +82,11 @@ impl<H: Hash> HmacDrbg<H> {
         self.hk.write(v)
         self.hk.write(&[0])
         mut k = Secret(value: Array<u8, SIZE_MAX>.filled(0))
-        self.hk.sum(&mut k.value[..size])
+        self.hk.finish(&mut k.value[..size])
         // V = HMAC (K, V)
         self.hk = Hmac.new(self.hash.clone(), &k.value[..size])
         self.hk.write(v)
-        self.hk.sum(v)
+        self.hk.finish(v)
     }
 }
 

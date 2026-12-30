@@ -444,10 +444,7 @@ impl Driver for MetalDriver {
         unsafe { self.show(&self.table.textures, place, object(view.number)) }
     }
 
-    unsafe fn new_sampler(
-        self: &Self,
-        options: &SamplerOptions,
-    ) -> Result<SamplerHandle, GpuError> {
+    unsafe fn new_sampler(self: &Self, options: SamplerOptions) -> Result<SamplerHandle, GpuError> {
         in_pool(|| unsafe { metal_texture.new_sampler(self, options) })
     }
 

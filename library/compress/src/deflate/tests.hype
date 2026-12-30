@@ -119,7 +119,7 @@ fn gzip(heap: Heap, flags: u8, more: &[u8], text: &Str) -> Vec<u8> {
     mut crc = Crc32.new()
     crc.add(text.as_bytes())
     for at in 0_u32..4 {
-        file.push(u8.wrapping_from(crc.get() >> at * 8))
+        file.push(u8.wrapping_from(crc.finish() >> at * 8))
     }
     file.push_all(&[len, 0, 0, 0])
     file.move()
@@ -138,8 +138,8 @@ test "a gzip file has a head of many parts" fn(heap: Heap) {
     head.add(&[0x1f, 0x8b, 8, 0x1f, 1, 2, 3, 4, 0, 255])
     head.add(&more)
     mut summed = Vec<u8>.from_slice(heap, &more)
-    summed.push(u8.wrapping_from(head.get()))
-    summed.push(u8.wrapping_from(head.get() >> 8))
+    summed.push(u8.wrapping_from(head.finish()))
+    summed.push(u8.wrapping_from(head.finish() >> 8))
     let right = gzip(heap, 0x1f, &summed, "text")
     assert(
         Format.Gzip.unpack(heap, &right, 4) is Ok(whole) && whole.as_slice() == "text".as_bytes(),

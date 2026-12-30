@@ -84,7 +84,7 @@ impl<A: Alloc + Copy> ZipWriter<A> {
         let written = Written(
             name: &whole_name,
             method:,
-            sum: sum.get(),
+            sum: sum.finish(),
             packed_len: u64.from(data.len()),
             len: u64.from(held.len()),
             mode:,
@@ -97,7 +97,7 @@ impl<A: Alloc + Copy> ZipWriter<A> {
     }
 
     /// The whole, with its directory.
-    export fn end(self: Self) -> Vec<u8, A> {
+    export fn finish(self: Self) -> Vec<u8, A> {
         mut out = self.out.move()
         let from = u64.from(out.len())
         out.push_all(&self.directory)
