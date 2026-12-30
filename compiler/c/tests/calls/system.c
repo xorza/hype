@@ -4,12 +4,11 @@
 
 enum { FIRST_FILE = 3, FILES_MAX = 1024, READ_MAX = 1024 * 1024 };
 struct FileSlot {
-    enum { SLOT_EMPTY, SLOT_FILE, SLOT_PATH, SLOT_FOLDER } kind;
+    enum { SLOT_EMPTY, SLOT_FILE, SLOT_PATH } kind;
     Arena data;
     union {
         HostFile file;
-        const char *path;
-        OpenFolder folder;
+        OpenPath path;
     } as;
 };
 
@@ -167,6 +166,13 @@ static FileSlot *opened(System *io, uint64_t file) {
     }
     return refused(io) ? NULL : &io->files[slot];
 }
+static void discard(FileSlot *slot) {
+    if (slot->kind == SLOT_FILE) {
+        host_close(slot->as.file);
+    }
+    arena_clear(&slot->data);
+    slot->kind = SLOT_EMPTY;
+}
 uint64_t inspect_path(System *io, const char *path) {
     HostInfo info = {0};
     if (!path_info(io, path, &info)) {
@@ -177,41 +183,52 @@ uint64_t inspect_path(System *io, const char *path) {
         return 0;
     }
     slot->kind = SLOT_PATH;
-    slot->as.path = copy_text(&slot->data, (Text){.data = path, .length = strlen(path)});
+    slot->as.path =
+        (OpenPath){.path = copy_text(&slot->data, (Text){.data = path, .length = strlen(path)})};
     return descriptor(io, slot);
 }
-const char *inspected_path(System *io, uint64_t file) {
-    const FileSlot *slot = opened(io, file);
+static OpenPath *inspected(System *io, uint64_t file) {
+    FileSlot *slot = opened(io, file);
     if (!slot || slot->kind != SLOT_PATH) {
         fail_call(io, IO_BAD_FILE);
         return NULL;
     }
-    return slot->as.path;
+    return &slot->as.path;
 }
-uint64_t read_folder(System *io, const char *path) {
-    if (refused(io)) {
-        return 0;
-    }
-    FileSlot *slot = vacant(io);
-    if (!slot) {
-        return 0;
-    }
-    slot->as.folder = (OpenFolder){0};
-    if (!directory_entries(&slot->data, path, &slot->as.folder.entries)) {
-        path_error(io, path);
-        arena_clear(&slot->data);
-        return 0;
-    }
-    slot->kind = SLOT_FOLDER;
-    return descriptor(io, slot);
+const char *inspected_path(System *io, uint64_t file) {
+    const OpenPath *at = inspected(io, file);
+    return at ? at->path : NULL;
 }
-OpenFolder *opened_folder(System *io, uint64_t file) {
-    FileSlot *slot = opened(io, file);
-    if (!slot || slot->kind != SLOT_FOLDER) {
-        fail_call(io, IO_NOT_FOLDER);
-        return NULL;
+void list_folder(System *io, uint64_t file) {
+    OpenPath *at = inspected(io, file);
+    if (!at) {
+        return;
     }
-    return &slot->as.folder;
+    at->next = 0;
+    at->entries = (Directory){0};
+    if (!directory_entries(&opened(io, file)->data, at->path, &at->entries)) {
+        path_error(io, at->path);
+    }
+}
+uint64_t open_folder(System *io, const char *path) {
+    const uint64_t file = inspect_path(io, path);
+    if (file) {
+        list_folder(io, file);
+        if (refused(io)) {
+            discard(&io->files[file - FIRST_FILE]);
+        }
+    }
+    return file;
+}
+const char *next_name(System *io, uint64_t file) {
+    OpenPath *at = inspected(io, file);
+    return at && at->next < at->entries.count ? at->entries.names[at->next].text : NULL;
+}
+void pass_name(System *io, uint64_t file) {
+    OpenPath *at = inspected(io, file);
+    if (at) {
+        at->next++;
+    }
 }
 uint64_t open_file(System *io, const char *path, OpenMode mode) {
     if (refused(io)) {
@@ -241,7 +258,7 @@ uint64_t posix_open(System *io, const char *path, uint64_t flags, uint64_t mode)
     const uint64_t wanted = flags & ~close_on_exec;
     if (!wanted && (!mac || flags == close_on_exec) &&
         path_kind(&io->scratch, path) == PATH_DIRECTORY) {
-        return read_folder(io, path);
+        return open_folder(io, path);
     }
     if (wanted & ~(create | truncate | append_flag | 1U)) {
         return fail_call(io, IO_INVALID);
@@ -263,24 +280,13 @@ bool file_info(System *io, uint64_t file, HostInfo *info) {
         return false;
     }
     if (slot->kind == SLOT_PATH) {
-        return path_info(io, slot->as.path, info);
-    }
-    if (slot->kind == SLOT_FOLDER) {
-        *info = (HostInfo){.mode = MODE_DIRECTORY};
-        return true;
+        return path_info(io, slot->as.path.path, info);
     }
     if (host_file_info(slot->as.file, info)) {
         return true;
     }
     fail_call(io, failure(errno));
     return false;
-}
-static void discard(FileSlot *slot) {
-    if (slot->kind == SLOT_FILE) {
-        host_close(slot->as.file);
-    }
-    arena_clear(&slot->data);
-    slot->kind = SLOT_EMPTY;
 }
 bool empty_file(System *io, uint64_t file) {
     const FileSlot *slot = opened(io, file);
@@ -313,7 +319,7 @@ static void end_system(System *io) {
 static HostFile handle(System *io, uint64_t file) {
     const FileSlot *slot = opened(io, file);
     if (!slot || slot->kind != SLOT_FILE) {
-        fail_call(io, slot && slot->kind == SLOT_FOLDER ? IO_IS_FOLDER : IO_BAD_FILE);
+        fail_call(io, IO_BAD_FILE);
         return (HostFile){0};
     }
     return slot->as.file;

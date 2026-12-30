@@ -31,7 +31,7 @@ struct State {
     is_called: bool,
 }
 
-/// An action for each of three signals, as `set_action` of either system takes one.
+/// What is done on each of `STOPS`, as `set_action` takes it.
 pub comptime Before = Array<Array<u64, 4>, 3>
 
 impl State {

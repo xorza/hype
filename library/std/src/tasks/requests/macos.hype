@@ -5,23 +5,23 @@
 
 use core.target
 use core.target.Os
-use platform.macos.{SIG_IGN, STOPS, action_of, end_by, set_action, set_handler}
+use platform.macos.end_by
+use platform.posix.{SIG_IGN, STOPS}
+use platform.signals.{action_of, set_action, set_handler}
 use runtime
 use tasks.poller.Poller
 use tasks.requests.Before
 use tasks.scheduler.Scheduler
 
 pub unsafe fn start(poller: &Poller, before: &mut Before) {
-    let entry: extern fn(i32) = requested
-    let at: *extern fn(i32) = &entry
     unsafe {
         for nth in 0..STOPS.len() {
             let signal = STOPS[nth]
             before[nth] = action_of(signal)
             // `nohup` has one ignored, and it stays so.
-            if before[nth][0] != u64.from(SIG_IGN) {
+            if before[nth][0] != SIG_IGN {
                 poller.hear(signal, true)
-                set_handler(signal, at.cast().read())
+                set_handler(signal, requested)
             }
         }
     }
@@ -30,7 +30,7 @@ pub unsafe fn start(poller: &Poller, before: &mut Before) {
 pub unsafe fn stop(poller: &Poller, before: &Before) {
     unsafe {
         for nth in 0..STOPS.len() {
-            if before[nth][0] != u64.from(SIG_IGN) {
+            if before[nth][0] != SIG_IGN {
                 set_action(STOPS[nth], &before[nth])
                 poller.hear(STOPS[nth], false)
             }

@@ -10,9 +10,9 @@ use core.ptr.from_address
 use core.{slice, target}
 use core.target.Os
 use platform.{kernel32, memory}
+use platform.utf16.write_utf8
 use platform.windows.{
-    FILE_FLAG_BACKUP_SEMANTICS, GIVEN_MAX, OPEN_EXISTING, SHARE_ALL, error, give_bytes, last_error,
-    new_given, new_wide_path,
+    FILE_FLAG_BACKUP_SEMANTICS, OPEN_EXISTING, SHARE_ALL, error, last_error, new_wide_path,
 }
 use tasks.Stopped
 use tasks.operation.Operation
@@ -161,7 +161,7 @@ local unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
 
 /// Each a `FILE_NOTIFY_INFORMATION`: how far the next is, or 0, what came, the bytes of the path below the root, and the path.
 unsafe fn tell_all(events: *mut u32, give: &mut fn(&Str, Where)) {
-    mut room = new_given()
+    mut room: Room = Array.filled(0)
     mut event = events
     loop {
         let (next:, what:, units:) = unsafe {
@@ -180,7 +180,7 @@ unsafe fn tell_all(events: *mut u32, give: &mut fn(&Str, Where)) {
 /// The longest path that is told as text.
 comptime UNITS_MAX = 4096_usize
 
-fn tell(units: &mut [u16], what: u32, room: &mut Array<u8, GIVEN_MAX>, give: &mut fn(&Str, Where)) {
+fn tell(units: &mut [u16], what: u32, room: &mut Room, give: &mut fn(&Str, Where)) {
     if units.len() > UNITS_MAX {
         return give("", Where.AllBelow)
     }
@@ -190,18 +190,20 @@ fn tell(units: &mut [u16], what: u32, room: &mut Array<u8, GIVEN_MAX>, give: &mu
         }
     }
     let is_new = what == FILE_ACTION_ADDED || what == FILE_ACTION_RENAMED_NEW_NAME
-    give_bytes(units, room, |bytes| {
-        // One that is no text is an error of the list.
-        let path = Str.from_bytes(bytes) else { return give("", Where.AllBelow) }
-        match start_of_short_name(path) {
-            Some(at) => {
-                let len = if at > 0 { at - 1 } else { 0 }
-                give(&path[..len], Where.AllBelow)
-            },
-            None => give(path, if is_new { Where.AllBelow } else { Where.Itself }),
-        }
-    })
+    let len = write_utf8(units, room.as_mut_slice())
+    // One that is no text is an error of the list.
+    let path = Str.from_bytes(&room.as_slice()[..len]) else { return give("", Where.AllBelow) }
+    match start_of_short_name(path) {
+        Some(at) => {
+            let len = if at > 0 { at - 1 } else { 0 }
+            give(&path[..len], Where.AllBelow)
+        },
+        None => give(path, if is_new { Where.AllBelow } else { Where.Itself }),
+    }
 }
+
+/// Where a path is written as UTF-8.
+comptime Room = Array<u8, 12288>
 
 /// Where the first name starts that may stand for a longer one, as `PROGRA~1` does. The system gives either of a file that has both.
 fn start_of_short_name(path: &Str) -> Option<usize> {

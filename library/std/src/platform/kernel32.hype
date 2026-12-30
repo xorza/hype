@@ -105,9 +105,6 @@ local unsafe extern fn DuplicateHandle(
     inherits: i32,
     options: u32,
 ) -> i32
-local unsafe extern fn FindClose(find: isize) -> i32
-local unsafe extern fn FindFirstFileW(pattern: *u16, found: *mut u8) -> isize
-local unsafe extern fn FindNextFileW(find: isize, found: *mut u8) -> i32
 local unsafe extern fn FlushFileBuffers(file: isize) -> i32
 local unsafe extern fn GetActiveProcessorCount(group: u32) -> u32
 local unsafe extern fn GetCommandLineW() -> *u16
@@ -207,7 +204,6 @@ local unsafe extern fn ReadFile(
     overlapped: usize,
 ) -> i32
 local unsafe extern fn ReleaseSRWLockExclusive(lock: *mut u64)
-local unsafe extern fn RemoveDirectoryW(path: *u16) -> i32
 pub unsafe extern fn SetConsoleMode(console: isize, mode: u32) -> i32
 pub unsafe extern fn SetEvent(event: isize) -> i32
 local unsafe extern fn SetFileAttributesW(path: *u16, attributes: u32) -> i32

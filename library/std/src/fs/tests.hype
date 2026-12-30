@@ -14,7 +14,9 @@ use core.string.String
 use core.target.Os
 use core.vec.Vec
 use fs.{File, FileKind, Fs, OpenMode}
+use platform.contract.Links
 use platform.{files, folders}
+use platform.folders.{Names, OpenFolder}
 use threads.Threads
 use time.Time
 
@@ -281,7 +283,54 @@ test "a link goes, and what it leads to stays" fn{Fs}(heap: Heap) -> Result<(), 
     assert(Fs.info("build/fs-link") == Err(IoError.NotFound))
 }
 
-// More names than one buffer of any system has, and more folders in one another than are held open.
+// What an open folder tells of an entry is what its path does, and so it is when it is read again.
+test "a folder tells what each thing in it is" fn{Fs}(heap: Heap) -> Result<(), IoError> {
+    make_empty(heap, "build/fs-names-of")?
+    Fs.make_folder("build/fs-names-of/folder")?
+    write_text("build/fs-names-of/three", "abc")?
+    write_text("build/fs-names-of/é", "")?
+    let real = Fs.real_path(heap, "build/fs-names-of/folder")?
+    unsafe {
+        folders.make_folder_link("build/fs-names-of/link", real.as_str())?
+        let folder = OpenFolder.open("build/fs-names-of", Links.Itself)?
+        defer folder.close()
+        for _ in 0..2_u8 {
+            mut found = 0_usize
+            mut names = Names.new(folder)
+            while names.next()? is Some(entry) {
+                let name = Str.from_bytes(entry.name) else { panic("each name is a text") }
+                assert(entry.is_folder == (name == "folder"))
+                let at = path.join(heap, "build/fs-names-of", name)
+                assert(folder.look(&entry)? == files.look(at.as_str())?)
+                found += 1
+            }
+            assert(found == 4)
+        }
+    }
+    Fs.remove_all(heap, "build/fs-names-of")
+}
+
+test "a link is a folder where it is to be followed" fn{Fs}(heap: Heap) -> Result<(), IoError> {
+    make_empty(heap, "build/fs-followed")?
+    Fs.make_folder("build/fs-followed/folder")?
+    write_text("build/fs-followed/folder/a", "")?
+    let real = Fs.real_path(heap, "build/fs-followed/folder")?
+    let link = "build/fs-followed/link"
+    unsafe {
+        folders.make_folder_link(link, real.as_str())?
+        assert(OpenFolder.open(link, Links.Itself) is Err(.NotAFolder))
+        OpenFolder.open(link, Links.Followed)?.close()
+        for links in &[Links.Followed, Links.Itself] {
+            assert(OpenFolder.open("build/fs-followed/folder/a", *links) is Err(.NotAFolder))
+            assert(OpenFolder.open("build/fs-followed/none", *links) is Err(.NotFound))
+        }
+    }
+    let names = names_in(heap, link)?
+    assert(names.len() == 1)
+    assert(names[0].as_str() == "a")
+    Fs.remove_all(heap, "build/fs-followed")
+}
+
 test "a new file takes the place of nothing" fn{Clock, Fs}(heap: Heap) -> Result<(), IoError> {
     let folder = "build/fs-new"
     make_empty(heap, folder)?
@@ -376,6 +425,7 @@ test "a file says the time that it is given" fn{Fs}(heap: Heap) -> Result<(), Io
     assert(reader.read_text(heap)?.as_str() == "text")
 }
 
+// More names than one buffer of any system has, and more folders in one another than are held open.
 test "a wide and a deep tree is taken away" fn{Fs}(heap: Heap) -> Result<(), IoError> {
     make_empty(heap, "build/fs-tree")?
     Fs.make_folder("build/fs-tree/wide")?

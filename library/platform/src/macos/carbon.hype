@@ -15,10 +15,6 @@ export unsafe extern "/System/Library/Frameworks/Carbon.framework/Carbon" fn TIS
     source: Id,
     key: Id,
 ) -> Id
-export unsafe extern "/System/Library/Frameworks/Carbon.framework/Carbon" fn TISCreateInputSourceList(
-    properties: Id,
-    has_all: bool,
-) -> Id
 export unsafe extern "/System/Library/Frameworks/Carbon.framework/Carbon" let kTISPropertyUnicodeKeyLayoutData: Id
 export unsafe extern "/System/Library/Frameworks/Carbon.framework/Carbon" let kTISPropertyInputSourceID: Id
 export unsafe extern "/System/Library/Frameworks/Carbon.framework/Carbon" fn LMGetKbdType() -> u8

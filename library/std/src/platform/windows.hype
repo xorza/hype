@@ -9,17 +9,18 @@ use core.cmp.{Ordering, max}
 use core.io_error.IoError
 use core.panic.{assert, panic}
 use core.path.{is_absolute, parent}
-use core.{slice, target}
 use core.string.String
+use core.target
 use core.target.Os
+use core.vec.Vec
 use fs.{File, FileInfo, FileKind, Fs, NotUtf8Name, OpenMode}
 use fs.tests.{make_empty, names_in}
 use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, thread_entry}
-use platform.buffer.{SIZE, new_buffer}
+use platform.buffer.SIZE
 use platform.console_text.{CTRL_Z, give_units, read_console_text}
 use platform.contract.{FAULT_STACK, REAL_PATH_TRIES_MAX, Tried, Wanted, stack_size}
-use platform.{files, kernel32, windows_folder, windows_start}
-use platform.utf16.{Units, Utf8Writer}
+use platform.{kernel32, windows_folder, windows_start}
+use platform.utf16.{Units, push_utf8}
 use platform.windows_command.{WideText, is_batch}
 use platform.windows_path.{
     Marked, is_given_as_it_is, is_marked, is_separator, mark_of, start_of_names, without_mark,
@@ -397,25 +398,25 @@ unsafe fn leads_to_folder(path: &Str, to: &Str) -> Result<bool, IoError> {
 }
 
 /// The folder for what is made for a while, which the system finds by variables of its own.
-local unsafe fn temp_folder(give: &mut fn(&[u8])) -> Result<(), IoError> {
+local unsafe fn temp_folder(into: &mut Vec<u8>) -> Result<(), IoError> {
     // The most that it gives, with its zero.
     mut units: Array<u16, 261> = Array.filled(0)
-    let into = units.as_mut_slice().as_mut_ptr()
-    let len = unsafe { kernel32.GetTempPathW(261, into) }
+    let start = units.as_mut_slice().as_mut_ptr()
+    let len = unsafe { kernel32.GetTempPathW(261, start) }
     if len == 0 {
         fail error(unsafe { last_error() })
     }
     if len > 260 {
         fail IoError.InvalidPath
     }
-    give_bytes(&units.as_slice()[..usize.from(len)], &mut new_given(), give)
+    push_utf8(&units.as_slice()[..usize.from(len)], into)
     Ok(())
 }
 
-local unsafe fn executable(give: &mut fn(&[u8])) -> Result<(), IoError> {
+local unsafe fn executable(into: &mut Vec<u8>) -> Result<(), IoError> {
     mut units: Array<u16, SIZE> = Array.filled(0)
-    let into = units.as_mut_slice().as_mut_ptr()
-    let len = unsafe { kernel32.GetModuleFileNameW(0, into, u32.from(SIZE)) }
+    let start = units.as_mut_slice().as_mut_ptr()
+    let len = unsafe { kernel32.GetModuleFileNameW(0, start, u32.from(SIZE)) }
     if len == 0 {
         fail error(unsafe { last_error() })
     }
@@ -423,7 +424,7 @@ local unsafe fn executable(give: &mut fn(&[u8])) -> Result<(), IoError> {
     if usize.from(len) >= SIZE {
         fail IoError.InvalidPath
     }
-    give_bytes(&units.as_slice()[..usize.from(len)], &mut new_given(), give)
+    push_utf8(&units.as_slice()[..usize.from(len)], into)
     Ok(())
 }
 
@@ -580,86 +581,6 @@ local fn time_of(filetime: u64) -> Time {
     Time.from_unix(s, u32.from(filetime % 10_000_000 * 100))
 }
 
-local unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result<(), IoError> {
-    // Its pattern would be of the root.
-    if path.is_empty() {
-        fail IoError.NotFound
-    }
-    mut pattern = WidePath.as_written(path)
-    let last = pattern.units[pattern.len - 1]
-    // `C:` is the folder the program is in on that drive, and `C:\` its root.
-    let is_drive = pattern.len == 2 && last == 0x3a
-    // After `\\?\` the system does not take two separators for one.
-    if !is_drive && !is_separator(last) {
-        pattern.push(0x5c)
-    }
-    pattern.push(0x2a)
-    // With the `*`, so that a separator at the path's end is no second one.
-    pattern.lengthen()?
-    // A `WIN32_FIND_DATAW`, 592 bytes, the name from the 44th on, with a zero after it.
-    mut buffer = new_buffer()
-    let found = buffer.as_mut_slice().as_mut_ptr()
-    let find = unsafe { kernel32.FindFirstFileW(pattern.start(), found) }
-    if find == -1 {
-        let why = pattern.error(unsafe { last_error() }, Wanted.Folder)
-        // The root of a disk with nothing on it has no `.` either.
-        return if why == IoError.NotFound && unsafe { files.is_folder(path) } == Ok(true) {
-            Ok(())
-        } else {
-            fail why
-        }
-    }
-    unsafe {
-        defer close_find(find)
-        read_found(find, found, give)
-    }
-}
-
-/// Gives each name that `find` finds, of which the first is in `found`, a `WIN32_FIND_DATAW`.
-unsafe fn read_found(find: isize, found: *mut u8, give: &mut fn(&[u8])) -> Result<(), IoError> {
-    mut room = new_given()
-    loop {
-        unsafe {
-            let name: *u16 = found.add(44).cast()
-            mut len = 0_usize
-            while name.add(len).read() != 0 {
-                len += 1
-            }
-            give_bytes(slice.from_parts(name, len), &mut room, give)
-        }
-        if unsafe { kernel32.FindNextFileW(find, found) } == 0 {
-            let code = unsafe { last_error() }
-            return if code == ERROR_NO_MORE_FILES { Ok(()) } else { fail error(code) }
-        }
-    }
-}
-
-unsafe fn close_find(find: isize) {
-    unsafe { kernel32.FindClose(find).drop() }
-}
-
-/// Three bytes a unit at most, of as many units as a buffer has bytes at most.
-pub comptime GIVEN_MAX = 3 * SIZE
-
-/// Room for what `give_bytes` gives, which who has many names makes once for all.
-pub fn new_given() -> Array<u8, GIVEN_MAX> {
-    Array.filled(0)
-}
-
-/// Gives units as UTF-8, written to `room`.
-pub fn give_bytes(units: &[u16], room: &mut Array<u8, GIVEN_MAX>, give: &mut fn(&[u8])) {
-    let start = room.as_mut_slice().as_mut_ptr()
-    assert(units.len() <= room.len() / 3)
-    unsafe {
-        mut writer = Utf8Writer.new(start)
-        for unit in units {
-            writer.put(*unit)
-        }
-        writer.end()
-        give(&room[..writer.len])
-    }
-}
-
 local unsafe fn make_folder(path: &Str) -> Result<(), IoError> {
     mut path = new_wide_path(path)?
     let made = unsafe { kernel32.CreateDirectoryW(path.start(), 0) }
@@ -760,7 +681,7 @@ unsafe fn move_over(from: &mut WidePath, to: &mut WidePath, flags: u32) -> Resul
     }
 }
 
-local unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result<(), IoError> {
+local unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError> {
     for _ in 0..REAL_PATH_TRIES_MAX {
         unsafe {
             let file = open_to_ask(path)?
@@ -782,7 +703,7 @@ local unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result<(), IoErro
                 fail IoError.InvalidPath
             }
             if windows_folder.is_at(handle(file), start) {
-                give_bytes(without_mark(&mut units[..usize.from(len)]), &mut new_given(), give)
+                push_utf8(without_mark(&mut units[..usize.from(len)]), into)
                 return Ok(())
             }
         }

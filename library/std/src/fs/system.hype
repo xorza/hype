@@ -8,6 +8,8 @@ use core.vec.Vec
 use fs.{FileInfo, Fs, NotUtf8Name, OpenMode}
 use lossy.shown
 use platform.{contract, files, folders}
+use platform.contract.Links
+use platform.folders.{Names, OpenFolder}
 use platform.remove_tree.remove_tree
 use time.Time
 
@@ -48,7 +50,9 @@ impl Fs for SystemFs {
     }
 
     fn temp_folder(self: &Self, heap: Heap) -> Result<String, IoError> {
-        given_path(heap, |give| unsafe { files.temp_folder(give) })
+        mut path = Vec.new(heap)
+        unsafe { files.temp_folder(&mut path) }?
+        path_of(path.move())
     }
 
     fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
@@ -66,17 +70,15 @@ impl Fs for SystemFs {
     ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError> {
         mut names: Vec<Result<String, NotUtf8Name>> = Vec.new(heap)
         unsafe {
-            folders.list(path, |name| {
-                match text_of(heap, name) {
-                    Some(name) => {
-                        // The folder itself, and the one above it.
-                        if name.as_str() != "." && name.as_str() != ".." {
-                            names.push(Ok(name.move()))
-                        }
-                    },
-                    None => names.push(Err(NotUtf8Name(shown: shown(heap, name)))),
-                }
-            })?
+            let folder = OpenFolder.open(path, Links.Followed)?
+            defer folder.close()
+            mut entries = Names.new(folder)
+            while entries.next()? is Some(entry) {
+                names.push(match Str.from_bytes(entry.name) {
+                    Some(name) => Ok(String.from(heap, name)),
+                    None => Err(NotUtf8Name(shown: shown(heap, entry.name))),
+                })
+            }
         }
         // Each system has an order of its own.
         names.as_mut_slice().sort()
@@ -124,17 +126,14 @@ impl Fs for SystemFs {
 
 /// As `Fs.real_path` of the system.
 pub fn real_path_of(heap: Heap, path: &Str) -> Result<String, IoError> {
-    given_path(heap, |give| unsafe { files.real_path(path, give) })
+    mut real = Vec.new(heap)
+    unsafe { files.real_path(path, &mut real) }?
+    path_of(real.move())
 }
 
-/// The path that `ask` gives, once.
-pub fn given_path(
-    heap: Heap,
-    ask: &mut fn(&mut fn(&[u8])) -> Result<(), IoError>,
-) -> Result<String, IoError> {
-    mut given: Option<String> = None
-    ask(|path| given = text_of(heap, path))?
-    match given.move() {
+/// A path that the system gave.
+pub fn path_of(bytes: Vec<u8>) -> Result<String, IoError> {
+    match String.from_bytes(bytes.move()) {
         Some(path) => Ok(path.move()),
         None => fail IoError.NotUtf8,
     }
@@ -150,8 +149,4 @@ fn without_separators(whole: &Str) -> &Str {
         len -= 1
     }
     &whole[..len]
-}
-
-fn text_of(heap: Heap, bytes: &[u8]) -> Option<String> {
-    Some(String.from(heap, Str.from_bytes(bytes)?))
 }

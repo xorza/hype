@@ -9,6 +9,7 @@ use platform.contract.FAULT_STACK
 use platform.files.info
 use platform.{linux, macos, windows}
 use platform.memory.{map, unmap}
+use platform.posix.SIG_DFL
 
 /// Makes this thread able to say that its stack is full, with the stack it gives, for `leave_thread`. Where the
 /// system has no pages for one, such a thread ends the program with no word.
@@ -72,7 +73,7 @@ pub unsafe fn is_out_of_stack(info: *mut u8, context: *mut u8) -> bool {
 pub unsafe fn forget_faults() {
     unsafe {
         comptime match target.os {
-            .Linux => linux.on_signal(linux.SIGSEGV, linux.SIG_DFL),
+            .Linux => linux.on_signal(linux.SIGSEGV, SIG_DFL),
             .Macos => macos.forget_faults(),
             .Windows => { },
         }

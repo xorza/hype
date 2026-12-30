@@ -5,6 +5,7 @@ use core.io_error.IoError
 use core.marker.Copy
 use core.target
 use core.target.Os
+use platform.contract.Mode
 use platform.terminal
 use terminal.Size
 use terminal.screen.{OpenError, ScreenOptions, sequences}
@@ -25,9 +26,6 @@ local struct Device {
     local at_size: Array<u64, 4>,
     local is_full: bool,
 }
-
-/// How a terminal goes about what is typed and shown: a `termios`, or the modes of the two sides of a console.
-pub comptime Mode = Array<u64, 9>
 
 @derive(Copy, Eq)
 local enum Came {

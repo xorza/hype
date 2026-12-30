@@ -5,21 +5,11 @@ use core.marker.Copy
 use core.target
 use core.target.Os
 use fs.Seen
-use platform.contract.{Wanted, check_path, is_separator}
+use platform.buffer.{Buffer, new_buffer}
+use platform.contract.{Links, RawEntry, TEXT_MAX, Told, Wanted, check_path, is_separator}
 use platform.files.{is_folder, make_link}
-use platform.{linux, macos, windows, windows_folder}
-
-/// Gives the name of each thing in a folder, in no order, and `.` and `..` where the system does.
-pub unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result<(), IoError> {
-    check_path(path)?
-    unsafe {
-        comptime match target.os {
-            .Linux => linux.list(path, give),
-            .Macos => macos.list(path, give),
-            .Windows => windows.list(path, give),
-        }
-    }
-}
+use platform.{linux, macos, posix_files, windows, windows_folder}
+use platform.posix.CURRENT
 
 pub unsafe fn make_folder(path: &Str) -> Result<(), IoError> {
     check_path(path)?
@@ -44,94 +34,195 @@ pub unsafe fn make_own_folder(path: &Str) -> Result<(), IoError> {
     }
 }
 
-/// Gives each name in a folder that is no link, and what `look` gives of it, but `.` and `..`.
-pub unsafe fn look_into(
-    path: &Str,
-    give: &mut fn(&[u8], Seen) -> Result<(), IoError>,
-) -> Result<(), IoError> {
-    unsafe {
-        let folder = open_top(path)?
-        defer close_folder(folder)
-        comptime match target.os {
-            .Linux => linux.look_into(folder.place, give),
-            .Macos => macos.look_into(folder.place, give),
-            .Windows => windows_folder.look_into(folder.place, give),
-        }
-    }
-}
-
 pub unsafe fn remove_folder(path: &Str) -> Result<(), IoError> {
     check_path(path)?
     unsafe {
         comptime match target.os {
-            .Linux => linux.remove_folder(path),
-            .Macos => macos.remove_folder(path),
+            .Linux | .Macos => posix_files.remove_at(CURRENT, path.as_bytes(), Wanted.Folder),
             .Windows => windows.remove_folder(path),
         }
     }
 }
 
-/// A folder that is held open: a file's number on Linux, a `DIR` on macOS, a handle on Windows.
+/// A folder that is held open, to go on from: a file's number on Linux, a `DIR` on macOS, a handle on Windows.
 @derive(Copy)
 pub struct OpenFolder { place: usize }
 
-/// Opens the folder at a path, to read its names and to go on from. A link at the path's end is `NotAFolder`.
-pub unsafe fn open_top(path: &Str) -> Result<OpenFolder, IoError> {
-    check_path(path)?
-    let place = unsafe {
-        comptime match target.os {
-            .Linux => linux.open_top(path),
-            .Macos => macos.open_top(path),
-            .Windows => windows_folder.open_top(path),
+impl OpenFolder {
+    /// Opens the folder at a path. A link that stands for itself is `NotAFolder`.
+    pub unsafe fn open(path: &Str, links: Links) -> Result<OpenFolder, IoError> {
+        check_path(path)?
+        let place = unsafe {
+            comptime match target.os {
+                .Linux | .Macos => posix_files.open_folder(CURRENT, path.as_bytes(), links),
+                .Windows => windows_folder.open_folder(path, links),
+            }
+        }?
+        Ok(OpenFolder(place:))
+    }
+
+    /// Opens the folder that has a name in this one. A link is `NotAFolder`.
+    pub unsafe fn open_below(self: &Self, name: &[u8]) -> Result<OpenFolder, IoError> {
+        let place = unsafe {
+            comptime match target.os {
+                .Linux | .Macos => posix_files.open_folder(
+                    posix_files.file_of(self.place),
+                    name,
+                    Links.Itself,
+                ),
+                .Windows => windows_folder.open_below(self.place, name),
+            }
+        }?
+        Ok(OpenFolder(place:))
+    }
+
+    /// Takes what has a name in this one out of it. A folder is `IsAFolder` where a file is wanted, and the other way
+    /// round `NotAFolder`.
+    pub unsafe fn remove(self: &Self, name: &[u8], what: Wanted) -> Result<(), IoError> {
+        unsafe {
+            comptime match target.os {
+                .Linux | .Macos => {
+                    posix_files.remove_at(posix_files.file_of(self.place), name, what)
+                },
+                .Windows => windows_folder.remove_below(self.place, name, what),
+            }
         }
-    }?
-    Ok(OpenFolder(place:))
+    }
+
+    /// What an entry of this one is, a link and not what it leads to.
+    pub unsafe fn look(self: &Self, entry: &Entry) -> Result<Seen, IoError> {
+        if entry.told is Some(seen) {
+            return Ok(seen)
+        }
+        unsafe {
+            comptime match target.os {
+                .Linux | .Macos => {
+                    posix_files.look_below(posix_files.file_of(self.place), entry.name)
+                },
+                .Windows => windows_folder.look_below(self.place, entry.name),
+            }
+        }
+    }
+
+    pub unsafe fn close(self: Self) {
+        unsafe {
+            comptime match target.os {
+                .Linux => linux.close(i32.from(self.place)),
+                .Macos => macos.close_folder(self.place),
+                .Windows => windows_folder.close_folder(self.place),
+            }
+        }
+    }
 }
 
-/// As `open_top`, of a name that `read_names` gave of `folder`.
-pub unsafe fn open_below(folder: OpenFolder, name: &[u8]) -> Result<OpenFolder, IoError> {
-    let place = unsafe {
-        comptime match target.os {
-            .Linux => linux.open_below(folder.place, name),
-            .Macos => macos.open_below(folder.place, name),
-            .Windows => windows_folder.open_below(folder.place, name),
-        }
-    }?
-    Ok(OpenFolder(place:))
-}
-
-/// Gives the name of each thing in a folder, in no order, and whether it is a folder and no link, until `give` fails.
-/// A folder that was read is read again from its start where `is_again`. What is taken out of it meanwhile
-/// may keep another name from being given.
-pub unsafe fn read_names(
+/// What an open folder holds, in no order, read a buffer at a time from its start. One that is taken out of it meanwhile may keep
+/// another from being given.
+pub struct Names {
     folder: OpenFolder,
-    is_again: bool,
-    give: &mut fn(&[u8], bool) -> Result<(), IoError>,
-) -> Result<(), IoError> {
-    mut give_name = |name: &[u8], is_folder: bool| give_thing(name, is_folder, give)
-    unsafe {
-        comptime match target.os {
-            .Linux => linux.read_names(folder.place, is_again, &mut give_name),
-            .Macos => macos.read_names(folder.place, is_again, &mut give_name),
-            .Windows => windows_folder.read_names(folder.place, is_again, &mut give_name),
+    is_first: bool,
+    entries: Buffer,
+    /// Where the next entry starts, and where they end.
+    at: usize,
+    len: usize,
+    /// Of Windows, which has no name as UTF-8: the one given last.
+    text: Array<u8, TEXT_MAX>,
+    /// Of Windows: what it tells of each entry.
+    told: Told,
+}
+
+/// What a folder holds, by its name.
+pub struct Entry {
+    pub name: &[u8],
+    /// Whether it is a folder, and no link to one. A disk that does not tell says no.
+    pub is_folder: bool,
+    told: Option<Seen>,
+}
+
+impl Names {
+    /// `folder` has one of these at a time.
+    pub unsafe fn new(folder: OpenFolder) -> Names {
+        Names(
+            folder:,
+            is_first: true,
+            entries: new_buffer(),
+            at: 0,
+            len: 0,
+            text: Array.filled(0),
+            told: Told.KindsAlone,
+        )
+    }
+
+    /// The next entry, but the folder itself and the one around it.
+    pub unsafe fn next(self: &mut Self) -> Result<Option<Entry>, IoError> {
+        mut found = unsafe { self.step() }?
+        while &found is Some(entry) && is_around(self.name_of(entry)) {
+            found = unsafe { self.step() }?
+        }
+        let entry = found.move() else { return Ok(None) }
+        let name = self.name_of(&entry)
+        // What another machine's disk says is its own.
+        if !is_one_name(name) {
+            fail IoError.InvalidPath
+        }
+        Ok(Some(Entry(name:, is_folder: entry.is_folder, told: entry.told)))
+    }
+
+    fn name_of(self: &Self, entry: &RawEntry) -> &[u8] {
+        let all = if target.os == Os.Windows {
+            self.text.as_slice()
+        } else {
+            self.entries.as_slice()
+        }
+        &all[entry.name_at..entry.name_at + entry.name_len]
+    }
+
+    /// The next entry, with where its name starts in all of what holds it.
+    unsafe fn step(self: &mut Self) -> Result<Option<RawEntry>, IoError> {
+        if self.at == self.len {
+            self.at = 0
+            self.len = unsafe { self.read() }?
+            self.is_first = false
+            if self.len == 0 {
+                return Ok(None)
+            }
+        }
+        let entries = &self.entries.as_slice()[self.at..self.len]
+        mut entry = unsafe {
+            comptime match target.os {
+                .Linux => linux.entry_in(entries),
+                .Macos => macos.entry_in(entries),
+                .Windows => windows_folder.entry_in(entries, self.told, &mut self.text),
+            }
+        }
+        if target.os != Os.Windows {
+            entry.name_at += self.at
+        }
+        self.at += entry.len
+        Ok(Some(entry.move()))
+    }
+
+    unsafe fn read(self: &mut Self) -> Result<usize, IoError> {
+        let into = self.entries.as_mut_slice()
+        unsafe {
+            comptime match target.os {
+                .Linux => linux.read_entries(self.folder.place, into, self.is_first),
+                .Macos => macos.read_entries(self.folder.place, into, self.is_first),
+                .Windows => {
+                    windows_folder.read_entries(
+                        self.folder.place,
+                        into,
+                        self.is_first,
+                        &mut self.told,
+                    )
+                },
+            }
         }
     }
 }
 
-/// Gives the name of a thing in a folder, where it is not the folder itself or the one around it.
-fn give_thing(
-    name: &[u8],
-    is_folder: bool,
-    give: &mut fn(&[u8], bool) -> Result<(), IoError>,
-) -> Result<(), IoError> {
-    if name == ".".as_bytes() || name == "..".as_bytes() {
-        return Ok(())
-    }
-    // What another machine's disk says is its own.
-    if !is_one_name(name) {
-        fail IoError.InvalidPath
-    }
-    give(name, is_folder)
+/// Whether a name is that of the folder itself, or of the one around it.
+fn is_around(name: &[u8]) -> bool {
+    name == ".".as_bytes() || name == "..".as_bytes()
 }
 
 /// Whether no system takes a name for more than one, or for none.
@@ -142,28 +233,6 @@ fn is_one_name(name: &[u8]) -> bool {
         }
     }
     !name.is_empty()
-}
-
-/// Takes what has a name in an open folder out of it. A folder is `IsAFolder` where a file is wanted, and the
-/// other way round `NotAFolder`.
-pub unsafe fn remove_below(folder: OpenFolder, name: &[u8], what: Wanted) -> Result<(), IoError> {
-    unsafe {
-        comptime match target.os {
-            .Linux => linux.remove_below(folder.place, name, what),
-            .Macos => macos.remove_below(folder.place, name, what),
-            .Windows => windows_folder.remove_below(folder.place, name, what),
-        }
-    }
-}
-
-pub unsafe fn close_folder(folder: OpenFolder) {
-    unsafe {
-        comptime match target.os {
-            .Linux => linux.close_folder(folder.place),
-            .Macos => macos.close_folder(folder.place),
-            .Windows => windows_folder.close_folder(folder.place),
-        }
-    }
 }
 
 /// As `make_link`, to a folder whose path is from the root, as every account may on each system.

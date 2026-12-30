@@ -1,0 +1,284 @@
+//! The files of Linux and macOS: what both do alike, by calls that each has of its own.
+
+@when(target.os != Os.Windows) module
+
+use core.io_error.IoError
+use core.path.name
+use core.target
+use core.target.Os
+use fs.{FileInfo, FileKind, OpenMode, Seen}
+use platform.{c, linux, macos, posix}
+use platform.contract.{Links, Tried, Wanted}
+use platform.posix.{CURRENT, Stat, of}
+
+comptime O_WRONLY = 0x1_i32
+comptime O_CREAT = of(0x40, 0x200)
+comptime O_EXCL = of(0x80, 0x800)
+comptime O_TRUNC = of(0x200, 0x400)
+comptime O_APPEND = of(0x400, 0x8)
+
+/// Whom a new file is read and written by: everyone, less what the user's mask takes away.
+comptime MODE = 0o666_u16
+/// The same, who may run it too.
+comptime MODE_RUN = 0o777_u16
+
+/// What an `access` asks.
+comptime X_OK = 1_i32
+comptime W_OK = 2_i32
+
+/// `EAGAIN`.
+comptime WOULD_WAIT = of(11, 35)
+/// `ELOOP`.
+comptime IS_A_LINK = of(40, 62)
+/// Of a move that puts nothing in the place of anything, on a disk that has none: `EINVAL`, and `ENOTSUP`.
+comptime NO_SUCH_MOVE = of(22, 45)
+comptime PUT_IN_NO_PLACE = u32.from(of(1, 4))
+
+unsafe fn open_at(folder: i32, path: &[u8], flags: i32, mode: u16) -> Result<i32, IoError> {
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.open_at(folder, path, flags, mode)
+        } else {
+            macos.open_at(folder, path, flags, mode)
+        }
+    }
+}
+
+/// What a path says that starts at an open folder.
+unsafe fn stat_at(folder: i32, path: &[u8], links: Links) -> Result<Stat, IoError> {
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.stat_at(folder, path, links)
+        } else {
+            macos.stat_at(folder, path, links)
+        }
+    }
+}
+
+unsafe fn stat_of(file: i32) -> Result<Stat, IoError> {
+    unsafe {
+        comptime if target.os == Os.Linux { linux.stat_of(file) } else { macos.stat_of(file) }
+    }
+}
+
+/// Whether the program may do to what is at a path what `X_OK` and the like stand for.
+unsafe fn may(path: &Str, how: i32) -> Result<bool, IoError> {
+    let asked = unsafe {
+        comptime if target.os == Os.Linux {
+            linux.access(path, how)
+        } else {
+            macos.access(path, how)
+        }
+    }
+    match asked {
+        Ok(_) => Ok(true),
+        Err(.NoPermission) => Ok(false),
+        Err(why) => fail why,
+    }
+}
+
+local unsafe fn open(path: &Str, mode: OpenMode) -> Result<i32, IoError> {
+    let (flags:, mode:) = match mode {
+        .Read => return unsafe { open_to_read(path) },
+        .Write => (flags: O_TRUNC, mode: MODE),
+        .Append => (flags: O_APPEND, mode: MODE),
+        .WriteProgram => (flags: O_TRUNC, mode: MODE_RUN),
+        .WriteNew => (flags: O_EXCL, mode: MODE),
+        .WriteNewProgram => (flags: O_EXCL, mode: MODE_RUN),
+    }
+    unsafe { open_at(CURRENT, path.as_bytes(), O_WRONLY | O_CREAT | flags, mode) }
+}
+
+/// Opens a file, and no folder, which the system opens too.
+unsafe fn open_to_read(path: &Str) -> Result<i32, IoError> {
+    unsafe {
+        let file = open_at(CURRENT, path.as_bytes(), 0, 0)?
+        let why = match stat_of(file) {
+            Ok(stat) if stat.info.kind != FileKind.Folder => return Ok(file),
+            Ok(_) => IoError.IsAFolder,
+            Err(why) => why,
+        }
+        close(file)
+        fail why
+    }
+}
+
+/// Makes a file and opens it to write, with whom the file at `like` may be read, written and run by.
+local unsafe fn open_like(path: &Str, like: &Str) -> Result<i32, IoError> {
+    unsafe {
+        if !may(like, W_OK)? {
+            fail IoError.NoPermission
+        }
+        let mode = permissions_of(like)?
+        let file = open_at(CURRENT, path.as_bytes(), O_WRONLY | O_CREAT | O_EXCL, mode)?
+        // The user's mask took some away.
+        if set_rights(file, mode) is Err(why) {
+            close(file)
+            fail why
+        }
+        Ok(file)
+    }
+}
+
+unsafe fn set_rights(file: i32, mode: u16) -> Result<(), IoError> {
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.set_rights(file, mode)
+        } else {
+            macos.set_rights(file, mode)
+        }
+    }
+}
+
+/// Who may read, write and run what is at a path, or what a link there leads to.
+local unsafe fn permissions_of(path: &Str) -> Result<u16, IoError> {
+    Ok(unsafe { stat_at(CURRENT, path.as_bytes(), Links.Followed) }?.mode & 0o777)
+}
+
+local unsafe fn info(path: &Str) -> Result<FileInfo, IoError> {
+    Ok(unsafe { stat_at(CURRENT, path.as_bytes(), Links.Followed) }?.info)
+}
+
+local unsafe fn may_run(path: &Str) -> Result<bool, IoError> {
+    unsafe { may(path, X_OK) }
+}
+
+/// What has a name in an open folder, and no link as what it leads to.
+local unsafe fn look_below(folder: i32, name: &[u8]) -> Result<Seen, IoError> {
+    Ok(unsafe { stat_at(folder, name, Links.Itself) }?.seen())
+}
+
+local unsafe fn look(path: &Str) -> Result<Seen, IoError> {
+    let seen = unsafe { look_below(CURRENT, path.as_bytes()) }?
+    // It may have been found by letters of another case.
+    comptime if target.os == Os.Macos {
+        if name(path) is Some(name) && unsafe { !macos.is_named(path, name) } {
+            fail IoError.NotFound
+        }
+    }
+    Ok(seen)
+}
+
+/// Opens a folder whose path starts at another, and gives what `OpenFolder` has of it.
+local unsafe fn open_folder(folder: i32, path: &[u8], links: Links) -> Result<usize, IoError> {
+    let flags = O_DIRECTORY | match links {
+        .Followed => 0,
+        .Itself => O_NOFOLLOW,
+    }
+    let file = match unsafe { open_at(folder, path, flags, 0) } {
+        Err(.Other(code)) if code == IS_A_LINK && links == Links.Itself => fail IoError.NotAFolder,
+        opened => opened?,
+    }
+    comptime if target.os == Os.Linux {
+        Ok(usize.from(file))
+    } else {
+        unsafe { macos.names_of(file) }
+    }
+}
+
+/// The number of a folder that `open_folder` gave.
+local unsafe fn file_of(place: usize) -> i32 {
+    comptime if target.os == Os.Linux { i32.from(place) } else { unsafe { c.dirfd(place) } }
+}
+
+/// Of a folder alone, and of what is no link.
+comptime O_DIRECTORY = of(by_processor(0x4000, 0x10000), 0x100000)
+comptime O_NOFOLLOW = of(by_processor(0x8000, 0x20000), 0x100)
+
+/// A number of Linux that each architecture has its own of.
+fn by_processor(aarch64: i32, x86_64: i32) -> i32 {
+    match target.arch {
+        .Aarch64 => aarch64,
+        .X86_64 => x86_64,
+    }
+}
+
+/// Takes what is at a path that starts at an open folder away. A folder is `IsAFolder` where a file is wanted, which macOS
+/// has one error for with what the program may not do.
+local unsafe fn remove_at(folder: i32, path: &[u8], what: Wanted) -> Result<(), IoError> {
+    unsafe {
+        let removed = comptime if target.os == Os.Linux {
+            linux.unlink_at(folder, path, what)
+        } else {
+            macos.unlink_at(folder, path, what)
+        }
+        if removed == Err(IoError.NoPermission) &&
+                what == Wanted.File &&
+                look_below(folder, path)?.is_folder() {
+            fail IoError.IsAFolder
+        }
+        removed.move()
+    }
+}
+
+local unsafe fn rename_new(from: &Str, to: &Str) -> Result<Tried, IoError> {
+    match unsafe { rename(from, to, PUT_IN_NO_PLACE) } {
+        Ok(_) => Ok(Tried.Moved),
+        Err(.AlreadyExists) => Ok(Tried.Taken),
+        Err(.Other(code)) if code == NO_SUCH_MOVE => Ok(Tried.Unknown),
+        Err(why) => fail why,
+    }
+}
+
+local unsafe fn rename_over(from: &Str, to: &Str) -> Result<(), IoError> {
+    unsafe { rename(from, to, 0) }
+}
+
+unsafe fn rename(from: &Str, to: &Str, flags: u32) -> Result<(), IoError> {
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.rename(from, to, flags)
+        } else {
+            macos.rename(from, to, flags)
+        }
+    }
+}
+
+local unsafe fn read(file: i32, into: &mut [u8]) -> Result<usize, IoError> {
+    loop {
+        let given = unsafe {
+            comptime if target.os == Os.Linux {
+                linux.read(file, into)
+            } else {
+                macos.read(file, into)
+            }
+        }
+        if given != Err(IoError.Other(WOULD_WAIT)) {
+            return given
+        }
+        unsafe { wait_for(file, posix.POLLIN) }?
+    }
+}
+
+local unsafe fn write(file: i32, bytes: &[u8]) -> Result<usize, IoError> {
+    loop {
+        let given = unsafe {
+            comptime if target.os == Os.Linux {
+                linux.write(file, bytes)
+            } else {
+                macos.write(file, bytes)
+            }
+        }
+        if given != Err(IoError.Other(WOULD_WAIT)) {
+            return given
+        }
+        unsafe { wait_for(file, posix.POLLOUT) }?
+    }
+}
+
+/// Waits for a file that another program may have set not to wait.
+unsafe fn wait_for(file: i32, event: u64) -> Result<(), IoError> {
+    mut asked = [posix.pollfd(file, event)]
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.poll(&mut asked, None)
+        } else {
+            while !macos.poll(&mut asked, -1)? { }
+            Ok(())
+        }
+    }
+}
+
+local unsafe fn close(file: i32) {
+    unsafe { comptime if target.os == Os.Linux { linux.close(file) } else { macos.close(file) } }
+}

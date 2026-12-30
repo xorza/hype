@@ -6,6 +6,8 @@ use core.io_error.IoError
 use core.marker.Copy
 use core.{slice, target}
 use core.target.Os
+use fs.Seen
+use platform.buffer.SIZE
 
 /// The most bytes of a path, with a zero that ends it.
 pub comptime PATH_MAX = 4096_usize
@@ -46,6 +48,37 @@ pub enum Tried {
 /// What an operation wants at its path or name. A link is a file, whatever it leads to.
 @derive(Copy, Eq)
 pub enum Wanted { File, Folder }
+
+/// What a path stands for whose last name is a link: what that leads to, or the link.
+@derive(Copy, Eq)
+pub enum Links { Followed, Itself }
+
+/// What a folder of Windows tells of each entry.
+@derive(Copy, Eq)
+pub enum Told {
+    /// Whether it is a folder.
+    KindsAlone,
+    /// All that `Seen` has, of the disk that the folder is on.
+    All(disk: u64),
+}
+
+/// An entry of a folder, as its system says it.
+pub struct RawEntry {
+    /// Whether it is a folder, and no link to one. A disk that does not tell says no.
+    pub is_folder: bool,
+    /// What it is besides, where the folder tells of it.
+    pub told: Option<Seen>,
+    pub name_at: usize,
+    pub name_len: usize,
+    /// How far the next one is from its start.
+    pub len: usize,
+}
+
+/// The most bytes that a name of Windows takes as UTF-8, three for each unit of UTF-16 that a buffer holds. No other has one to be written so.
+pub comptime TEXT_MAX: usize = if target.os == Os.Windows { SIZE / 2 * 3 } else { 0 }
+
+/// How a terminal goes about what is typed and shown: a `termios`, or the modes of the two sides of a console.
+pub comptime Mode = Array<u64, 9>
 
 /// Whether a byte of a path parts two names.
 pub fn is_separator(byte: u8) -> bool {

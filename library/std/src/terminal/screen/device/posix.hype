@@ -7,10 +7,11 @@ use core.target
 use core.target.Os
 use env.Env
 use env.system.SystemEnv
-use platform.{children, files, linux, macos, terminal}
+use platform.{children, files, terminal}
+use platform.signals.{action_of, set_action, set_handler}
 use process.ChildFiles
 use terminal.screen.{OpenError, ScreenOptions}
-use terminal.screen.device.{Came, Device, Mode, REST_NS}
+use terminal.screen.device.{Came, Device, REST_NS}
 
 comptime SIGWINCH = 28_i32
 comptime SIGTTOU = 22_i32
@@ -29,7 +30,7 @@ local unsafe fn find(options: ScreenOptions, last: Option<Device>) -> Result<Dev
         if !has_sequences {
             fail OpenError.NoSequences
         }
-        let before = mode_of(input) catch why { fail OpenError.Io(why) }
+        let before = terminal.mode_of(input) catch why { fail OpenError.Io(why) }
         let (woken:, wakes:) = match last {
             Some(last) => (woken: last.woken, wakes: last.wakes),
             None => {
@@ -61,37 +62,10 @@ unsafe fn first(streams: &[i32]) -> Option<i32> {
     None
 }
 
-unsafe fn mode_of(file: i32) -> Result<Mode, IoError> {
-    unsafe {
-        comptime if target.os == Os.Linux { linux.mode_of(file) } else { macos.mode_of(file) }
-    }
-}
-
-unsafe fn set_mode(file: isize, mode: &Mode) -> Result<(), IoError> {
-    let file = i32.wrapping_from(file)
-    unsafe {
-        comptime if target.os == Os.Linux {
-            linux.set_mode(file, mode)
-        } else {
-            macos.set_mode(file, mode)
-        }
-    }
-}
-
 local unsafe fn change(device: &Device, resized: extern fn(i32)) -> Result<(), IoError> {
-    let raw = comptime if target.os == Os.Linux {
-        linux.raw_mode(&device.before)
-    } else {
-        macos.raw_mode(&device.before)
-    }
-    let at: *extern fn(i32) = &resized
     unsafe {
-        set_mode(device.input, &raw)?
-        comptime if target.os == Os.Linux {
-            linux.set_handler(usize.from(SIGWINCH), at.cast().read())
-        } else {
-            macos.set_handler(SIGWINCH, at.cast().read())
-        }
+        terminal.set_mode(i32.wrapping_from(device.input), &terminal.raw_mode(&device.before))?
+        set_handler(SIGWINCH, resized)
     }
     Ok(())
 }
@@ -103,33 +77,13 @@ local unsafe fn put_back(device: &Device) {
         mut ignored = before
         ignored[0] = 1
         set_action(SIGTTOU, &ignored)
-        set_mode(device.input, &device.before).drop()
+        terminal.set_mode(i32.wrapping_from(device.input), &device.before).drop()
         set_action(SIGTTOU, &before)
     }
 }
 
 local unsafe fn forget(device: &Device) {
     unsafe { set_action(SIGWINCH, &device.at_size) }
-}
-
-unsafe fn action_of(signal: i32) -> Array<u64, 4> {
-    unsafe {
-        comptime if target.os == Os.Linux {
-            linux.action_of(usize.from(signal))
-        } else {
-            macos.action_of(signal)
-        }
-    }
-}
-
-unsafe fn set_action(signal: i32, action: &Array<u64, 4>) {
-    unsafe {
-        comptime if target.os == Os.Linux {
-            linux.set_action(usize.from(signal), action)
-        } else {
-            macos.set_action(signal, action)
-        }
-    }
 }
 
 local unsafe fn wait(device: &Device, into: &mut [u8], is_waiting: bool) -> Came {

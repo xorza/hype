@@ -25,7 +25,6 @@ comptime O_NONBLOCK = 4_i32
 comptime FIONREAD = 0x4004667f_u64
 comptime SIGKILL = 9_i32
 comptime ESRCH = 3_i32
-comptime EINTR = 4_i32
 
 /// Starts a child with three files as its streams, or with this program's.
 local unsafe fn start(
@@ -156,7 +155,7 @@ local unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<Ready,
             },
             None => -1_i64,
         }
-        if poll(asked.as_mut_slice(), i32.from(ms))? {
+        if unsafe { macos.poll(asked.as_mut_slice(), i32.from(ms)) }? {
             return Ok(posix.ready(&asked))
         }
     }
@@ -164,19 +163,8 @@ local unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<Ready,
 
 local unsafe fn is_ready(file: i32) -> Result<bool, IoError> {
     mut asked = [posix.pollfd(file, posix.POLLIN)]
-    while !poll(asked.as_mut_slice(), 0)? { }
+    while !unsafe { macos.poll(asked.as_mut_slice(), 0) }? { }
     Ok(posix.is_said(asked[0]))
-}
-
-/// Waits until one of the files has something to say, or `ms` have passed, at -1 without an end, and gives whether
-/// no signal cut it short.
-fn poll(asked: &mut [u64], ms: i32) -> Result<bool, IoError> {
-    unsafe {
-        if c.poll(asked.as_mut_ptr(), u32.from(asked.len()), ms) >= 0 {
-            return Ok(true)
-        }
-        if *c.__error() != EINTR { fail macos.error() } else { Ok(false) }
-    }
 }
 
 local unsafe fn unread(pipe: i32) -> Result<usize, IoError> {

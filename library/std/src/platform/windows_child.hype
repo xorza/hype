@@ -11,7 +11,7 @@ use core.target
 use core.target.Os
 use platform.buffer.new_buffer
 use platform.child.{Pipe, Ready, Started, whole_ms}
-use platform.{files, kernel32, windows}
+use platform.{kernel32, windows}
 use platform.windows.{
     ERROR_ACCESS_DENIED, ERROR_BROKEN_PIPE, FILE_TYPE_PIPE, GENERIC_WRITE, INFINITE, OPEN_EXISTING,
     SHARE_ALL, WidePath, error, handle, last_error, variable_order,
@@ -127,7 +127,7 @@ fn start_with(
             // One error is of a folder that is not there as well as of what is none.
             if code == ERROR_DIRECTORY {
                 if command.folder is Some(folder) {
-                    files.is_folder(folder)?.drop()
+                    windows.info(folder)?.drop()
                 }
             }
             fail error(code)
@@ -162,11 +162,13 @@ local unsafe fn input_of(bytes: &[u8]) -> Result<i32, IoError> {
         let from = i32.wrapping_from(from)
         let to = i32.wrapping_from(to)
         defer windows.close(to)
-        if files.write(to, bytes) is Err(why) {
-            windows.close(from)
-            fail why
+        let why = match windows.write(to, bytes) {
+            Ok(count) if count == bytes.len() => return Ok(from),
+            Ok(_) => IoError.NoSpace,
+            Err(why) => why,
         }
-        Ok(from)
+        windows.close(from)
+        fail why
     }
 }
 

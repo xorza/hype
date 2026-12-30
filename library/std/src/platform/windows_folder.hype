@@ -7,20 +7,21 @@
 use core.cmp.min
 use core.io_error.IoError
 use core.iter.Iterator
+use core.marker.Copy
 use core.panic.assert
 use core.path.name
 use core.{slice, target}
 use core.target.Os
 use fs.{FileInfo, FileKind, Itself, Seen}
 use platform.buffer.{SIZE, new_buffer}
-use platform.contract.Wanted
-use platform.{folders, kernel32}
-use platform.utf16.Units
+use platform.contract.{Links, RawEntry, TEXT_MAX, Told, Wanted}
+use platform.{kernel32, windows}
+use platform.utf16.{Units, write_utf8}
 use platform.windows.{
     ERROR_ACCESS_DENIED, ERROR_NO_MORE_FILES, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL,
     FILE_ATTRIBUTE_READONLY, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-    GENERIC_WRITE, GIVEN_MAX, OPEN_EXISTING, PATH_MAX, WidePath, error, give_bytes, last_error,
-    new_given, new_wide_path, open_at_last, time_of,
+    GENERIC_WRITE, OPEN_EXISTING, PATH_MAX, WidePath, error, last_error, new_wide_path,
+    open_at_last, time_of,
 }
 
 /// Rights to an open file.
@@ -40,6 +41,7 @@ comptime FILE_BASIC_INFO = 0_u32
 comptime FILE_DISPOSITION_INFO = 4_u32
 comptime FILE_ATTRIBUTE_TAG_INFO = 9_u32
 comptime FILE_ID_BOTH_DIRECTORY_INFO = 10_u32
+comptime FILE_ID_BOTH_DIRECTORY_RESTART_INFO = 11_u32
 comptime FILE_FULL_DIRECTORY_INFO = 14_u32
 comptime FILE_FULL_DIRECTORY_RESTART_INFO = 15_u32
 comptime FILE_DISPOSITION_INFO_EX = 21_u32
@@ -147,15 +149,22 @@ unsafe fn kind_of(file: isize) -> Result<Kind, IoError> {
 
 /// Opens what is at a path, and no link as what it leads to, or gives the system's error.
 unsafe fn open_itself(path: *u16, access: u32) -> Result<isize, u32> {
-    let flags = FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT
+    unsafe { open_by(path, access, Links.Itself) }
+}
+
+unsafe fn open_by(path: *u16, access: u32, links: Links) -> Result<isize, u32> {
+    let flags = FILE_FLAG_BACKUP_SEMANTICS | match links {
+        .Followed => 0,
+        .Itself => FILE_FLAG_OPEN_REPARSE_POINT,
+    }
     let (file:, code:) = unsafe { open_at_last(path, access, OPEN_EXISTING, flags) }
     if file == -1 { fail code } else { Ok(file) }
 }
 
-/// As `open_itself`, of a path of the program's, where an error is told as each system has it.
-unsafe fn open_at(path: &Str, access: u32, wanted: Wanted) -> Result<isize, IoError> {
+/// As `open_by`, of a path of the program's, where an error is told as each system has it.
+unsafe fn open_at(path: &Str, access: u32, wanted: Wanted, links: Links) -> Result<isize, IoError> {
     mut path = new_wide_path(path)?
-    match unsafe { open_itself(path.start(), access) } {
+    match unsafe { open_by(path.start(), access, links) } {
         Ok(file) => Ok(file),
         Err(code) => fail path.error(code, wanted),
     }
@@ -217,8 +226,8 @@ unsafe fn checked_folder(file: isize) -> Result<usize, IoError> {
     fail why
 }
 
-local unsafe fn open_top(path: &Str) -> Result<usize, IoError> {
-    unsafe { checked_folder(open_at(path, READ_FOLDER, Wanted.Folder)?) }
+local unsafe fn open_folder(path: &Str, links: Links) -> Result<usize, IoError> {
+    unsafe { checked_folder(open_at(path, READ_FOLDER, Wanted.Folder, links)?) }
 }
 
 local unsafe fn open_below(folder: usize, name: &[u8]) -> Result<usize, IoError> {
@@ -227,58 +236,81 @@ local unsafe fn open_below(folder: usize, name: &[u8]) -> Result<usize, IoError>
 
 comptime READ_FOLDER: u32 = FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES
 
-local unsafe fn read_names(
+/// Reads what comes next of the names of an open folder, and gives how many bytes of entries that is, 0 at its end. The folder tells all of
+/// each at once, which is a tenth of what it takes to open each, but of a disk that knows no such way. Of a file that somebody has
+/// open to write it tells what was so until then.
+local unsafe fn read_entries(
     folder: usize,
-    is_again: bool,
-    give: &mut fn(&[u8], bool) -> Result<(), IoError>,
-) -> Result<(), IoError> {
-    mut room = new_given()
-    let class = if is_again { FILE_FULL_DIRECTORY_RESTART_INFO } else { FILE_FULL_DIRECTORY_INFO }
-    unsafe {
-        read_entries(folder, class, FILE_FULL_DIRECTORY_INFO, |entry| unsafe {
-            // Each a `FILE_FULL_DIR_INFO`: 64 bytes that both have alike, the tag of a link, and the name.
-            let kind = Kind(attributes: entry.add(14).read(), tag: entry.add(16).read())
-            give_name(entry, 17, &mut room, |name| give(name, kind.is_folder()))
-        })
+    into: &mut [u8],
+    is_first: bool,
+    told: &mut Told,
+) -> Result<usize, IoError> {
+    let folder = isize.wrapping_from(folder)
+    if is_first {
+        *told = match unsafe { seen_of(folder) } {
+            Ok(seen) => Told.All(seen.disk),
+            Err(_) => Told.KindsAlone,
+        }
+    }
+    loop {
+        let class = match *told {
+            .All(_) if is_first => FILE_ID_BOTH_DIRECTORY_RESTART_INFO,
+            .All(_) => FILE_ID_BOTH_DIRECTORY_INFO,
+            .KindsAlone if is_first => FILE_FULL_DIRECTORY_RESTART_INFO,
+            .KindsAlone => FILE_FULL_DIRECTORY_INFO,
+        }
+        let is_read = unsafe {
+            let size = u32.from(into.len())
+            kernel32.GetFileInformationByHandleEx(folder, class, into.as_mut_ptr(), size)
+        }
+        if is_read != 0 {
+            return Ok(into.len())
+        }
+        let code = unsafe { last_error() }
+        if is_first && is_no_way(code) && *told != Told.KindsAlone {
+            *told = Told.KindsAlone
+            continue
+        }
+        // The second is of a disk's root with nothing in it.
+        return if code == ERROR_NO_MORE_FILES || code == ERROR_FILE_NOT_FOUND {
+            Ok(0)
+        } else {
+            fail error(code)
+        }
     }
 }
 
-/// The folder tells of each at once, which is a tenth of what it takes to open each. Of one that somebody has open to write it tells
-/// what was so until then.
-local unsafe fn look_into(
-    folder: usize,
-    give: &mut fn(&[u8], Seen) -> Result<(), IoError>,
-) -> Result<(), IoError> {
-    let class = FILE_ID_BOTH_DIRECTORY_INFO
-    mut room = new_given()
+/// The first of some entries, whose name is written to `text`: a `FILE_ID_BOTH_DIR_INFO` or a `FILE_FULL_DIR_INFO`. They have 64
+/// bytes alike and the tag of a link, and then the one has 28 of a short name, the number of the file and the name, and the other the
+/// name.
+local unsafe fn entry_in(entries: &[u8], told: Told, text: &mut [u8]) -> RawEntry {
     unsafe {
-        let disk = seen_of(isize.wrapping_from(folder))?.disk
-        read_entries(folder, class, class, |entry| unsafe {
-            // Each a `FILE_ID_BOTH_DIR_INFO`: 64 bytes that both have alike, the tag of a link, 28 of a short name, the number of the file
-            // and the name.
-            let kind = Kind(attributes: entry.add(14).read(), tag: entry.add(16).read())
-            let file = two_words(entry, 24)
-            let info = info_of(&kind, two_words(entry, 10), two_words(entry, 6))
-            give_name(entry, 26, &mut room, |name| {
-                if name == ".".as_bytes() || name == "..".as_bytes() {
-                    return Ok(())
-                }
-                // A disk with no such number says 0, or that it does not fit.
-                if file != 0 && file != 0xffff_ffff_ffff_ffff {
-                    return give(name, Seen(info:, disk:, file:))
-                }
-                let there = match unsafe {
-                    open_in(isize.wrapping_from(folder), name, FILE_READ_ATTRIBUTES)
-                } {
-                    Ok(there) => there,
-                    Err(.NotFound) => return Ok(()),
-                    Err(why) => fail why,
-                }
-                let seen = unsafe { seen_of(there) }
-                unsafe { kernel32.CloseHandle(there) }.drop()
-                give(name, seen?)
-            })
-        })
+        let words: *u32 = entries.as_ptr().cast()
+        let next = usize.from(words.read())
+        let kind = Kind(attributes: words.add(14).read(), tag: words.add(16).read())
+        let name: *u16 = words.add(if told == Told.KindsAlone { 17 } else { 26 }).cast()
+        let units = slice.from_parts(name, usize.from(words.add(15).read()) / 2)
+        RawEntry(
+            is_folder: kind.is_folder(),
+            told: match told {
+                .All(disk) => told_of(words, &kind, disk),
+                .KindsAlone => None,
+            },
+            name_at: 0,
+            name_len: write_utf8(units, text),
+            len: if next == 0 { entries.len() } else { next },
+        )
+    }
+}
+
+unsafe fn told_of(entry: *u32, kind: &Kind, disk: u64) -> Option<Seen> {
+    unsafe {
+        let file = two_words(entry, 24)
+        // A disk with no such number says 0, or that it does not fit.
+        if file == 0 || file == 0xffff_ffff_ffff_ffff {
+            return None
+        }
+        Some(Seen(info: info_of(kind, two_words(entry, 10), two_words(entry, 6)), disk:, file:))
     }
 }
 
@@ -287,74 +319,41 @@ unsafe fn two_words(entry: *u32, nth: usize) -> u64 {
     unsafe { u64.from(entry.add(nth).read()) | u64.from(entry.add(nth + 1).read()) << 32 }
 }
 
-/// Gives the name of an entry, which is `nth` words from its start and whose bytes the 16th tells the count of.
-unsafe fn give_name(
-    entry: *u32,
-    nth: usize,
-    room: &mut Array<u8, GIVEN_MAX>,
-    give: &mut fn(&[u8]) -> Result<(), IoError>,
-) -> Result<(), IoError> {
-    let name = unsafe {
-        slice.from_parts(entry.add(nth).cast(), usize.from(entry.add(15).read()) / 2)
-    }
-    mut given: Result<(), IoError> = Ok(())
-    give_bytes(name, room, |name| given = give(name))
-    given
-}
-
-/// Gives each entry of an open folder, asked for by `first` and then by `class`, which starts with how far the next is, or 0.
-unsafe fn read_entries(
-    folder: usize,
-    first: u32,
-    class: u32,
-    give: &mut fn(*u32) -> Result<(), IoError>,
-) -> Result<(), IoError> {
-    let folder = isize.wrapping_from(folder)
-    mut asked = first
-    mut buffer = new_buffer()
-    let start = buffer.as_mut_slice().as_mut_ptr()
-    loop {
-        let is_read = unsafe {
-            kernel32.GetFileInformationByHandleEx(folder, asked, start, u32.from(SIZE))
-        }
-        if is_read == 0 {
-            let code = unsafe { last_error() }
-            // The second is of a disk's root with nothing in it.
-            return if code == ERROR_NO_MORE_FILES || code == ERROR_FILE_NOT_FOUND {
-                Ok(())
-            } else {
-                fail error(code)
-            }
-        }
-        asked = class
-        mut entry = start
-        loop {
-            give(entry.cast())?
-            let next = unsafe { entry.cast<u32>().read() }
-            if next == 0 {
-                break
-            }
-            entry = unsafe { entry.add(usize.from(next)) }
-        }
+local unsafe fn look_below(folder: usize, name: &[u8]) -> Result<Seen, IoError> {
+    unsafe {
+        let file = open_in(isize.wrapping_from(folder), name, FILE_READ_ATTRIBUTES)?
+        defer kernel32.CloseHandle(file).drop()
+        seen_of(file)
     }
 }
 
 local unsafe fn remove_below(folder: usize, name: &[u8], what: Wanted) -> Result<(), IoError> {
-    let folder = isize.wrapping_from(folder)
-    unsafe { remove(what, |access| unsafe { open_in(folder, name, access) }) }
+    unsafe { remove(Target.In(folder: isize.wrapping_from(folder), name:), what) }
 }
 
 local unsafe fn remove_at(path: &Str, what: Wanted) -> Result<(), IoError> {
-    unsafe { remove(what, |access| unsafe { open_at(path, access, what) }) }
+    unsafe { remove(Target.At(path), what) }
 }
 
-/// Takes away what `open` opens, where it is what is wanted.
-unsafe fn remove(
-    what: Wanted,
-    open: &mut fn(u32) -> Result<isize, IoError>,
-) -> Result<(), IoError> {
+/// What is to be taken away.
+@derive(Copy)
+enum Target { At(path: &Str), In(folder: isize, name: &[u8]) }
+
+impl Target {
+    unsafe fn open(self: Self, access: u32, what: Wanted) -> Result<isize, IoError> {
+        unsafe {
+            match self {
+                .At(path) => open_at(path, access, what, Links.Itself),
+                .In(folder:, name:) => open_in(folder, name, access),
+            }
+        }
+    }
+}
+
+/// Takes something away, where it is what is wanted.
+unsafe fn remove(target: Target, what: Wanted) -> Result<(), IoError> {
     unsafe {
-        let file = open(DELETE | FILE_READ_ATTRIBUTES)?
+        let file = target.open(DELETE | FILE_READ_ATTRIBUTES, what)?
         defer kernel32.CloseHandle(file).drop()
         let kind = kind_of(file)?
         match what {
@@ -368,7 +367,7 @@ unsafe fn remove(
         if is_no_way(code) {
             code = remove_once_closed(file)
             if code == ERROR_ACCESS_DENIED && kind.is_marked() {
-                let file = open(DELETE | FILE_WRITE_ATTRIBUTES)?
+                let file = target.open(DELETE | FILE_WRITE_ATTRIBUTES, what)?
                 defer kernel32.CloseHandle(file).drop()
                 code = remove_marked(file, kind.attributes)
             }
@@ -400,7 +399,7 @@ unsafe fn remove_marked(file: isize, attributes: u32) -> u32 {
 local unsafe fn remove_marked_at(path: &Str) -> Result<(), IoError> {
     unsafe {
         let access = DELETE | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES
-        let file = open_at(path, access, Wanted.File)?
+        let file = open_at(path, access, Wanted.File, Links.Itself)?
         defer kernel32.CloseHandle(file).drop()
         assert(remove_once_closed(file) == ERROR_ACCESS_DENIED)
         assert(remove_marked(file, kind_of(file)?.attributes) == 0)
@@ -436,7 +435,7 @@ local fn is_no_way(code: u32) -> bool {
 
 local unsafe fn itself(path: &Str) -> Result<Itself, IoError> {
     unsafe {
-        let file = open_at(path, FILE_READ_ATTRIBUTES, Wanted.File)?
+        let file = open_at(path, FILE_READ_ATTRIBUTES, Wanted.File, Links.Itself)?
         defer kernel32.CloseHandle(file).drop()
         itself_of(file)
     }
@@ -444,7 +443,7 @@ local unsafe fn itself(path: &Str) -> Result<Itself, IoError> {
 
 local unsafe fn look(path: &Str) -> Result<Seen, IoError> {
     unsafe {
-        let file = open_at(path, FILE_READ_ATTRIBUTES, Wanted.File)?
+        let file = open_at(path, FILE_READ_ATTRIBUTES, Wanted.File, Links.Itself)?
         defer kernel32.CloseHandle(file).drop()
         let seen = seen_of(file)?
         if name(path) is Some(name) && !is_named(file, name) {
@@ -471,13 +470,11 @@ unsafe fn is_named(file: isize, name: &Str) -> bool {
         }
         // A `FILE_NAME_INFO`: the bytes of the path below the disk's root, and the path.
         let len = usize.from(into.cast<u32>().read()) / 2
-        mut is_same = false
         let units: *u16 = into.add(4).cast()
-        give_bytes(slice.from_parts(units, len), &mut new_given(), |path| {
-            let start = path.len() - min(path.len(), name.len())
-            is_same = &path[start..] == name.as_bytes()
-        })
-        is_same
+        mut text: Array<u8, TEXT_MAX> = Array.filled(0)
+        let len = write_utf8(slice.from_parts(units, len), text.as_mut_slice())
+        let start = len - min(len, name.len())
+        &text.as_slice()[start..len] == name.as_bytes()
     }
 }
 
@@ -562,7 +559,7 @@ local unsafe fn make_alias(path: &Str) -> Result<(), IoError> {
 @when(test)
 unsafe fn set_link(path: &Str, data: &[u32]) -> Result<(), IoError> {
     unsafe {
-        let file = open_at(path, GENERIC_WRITE, Wanted.Folder)?
+        let file = open_at(path, GENERIC_WRITE, Wanted.Folder, Links.Itself)?
         defer kernel32.CloseHandle(file).drop()
         mut returned = 0_u32
         let len = 8 + (data[1] & 0xffff)
@@ -585,7 +582,7 @@ unsafe fn set_link(path: &Str, data: &[u32]) -> Result<(), IoError> {
 @when(test)
 local unsafe fn make_junction(path: &Str, to: &Str) -> Result<(), IoError> {
     unsafe {
-        folders.make_folder(path)?
+        windows.make_folder(path)?
         // A `REPARSE_DATA_BUFFER` of a mount point: the tag, the length from the 8th byte on, where the path starts and
         // its bytes, the same of the path that is shown, none, and the two, each with a zero after it.
         mut buffer = new_buffer()

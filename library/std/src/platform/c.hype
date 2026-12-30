@@ -52,7 +52,6 @@ local unsafe extern fn mmap(
 local unsafe extern fn munmap(address: usize, size: usize) -> i32
 local unsafe extern fn open(path: *u8, flags: i32, ...) -> i32
 local unsafe extern fn openat(folder: i32, path: *u8, flags: i32, ...) -> i32
-local unsafe extern fn opendir(path: *u8) -> usize
 local unsafe extern fn os_unfair_lock_lock(lock: *mut u32)
 local unsafe extern fn os_unfair_lock_unlock(lock: *mut u32)
 local unsafe extern fn pause() -> i32
@@ -99,10 +98,8 @@ local unsafe extern fn readdir_r(folder: usize, entry: *mut u8, found: *mut usiz
 local unsafe extern fn realpath(path: *u8, into: *mut u8) -> usize
 local unsafe extern fn renamex_np(from: *u8, to: *u8, flags: u32) -> i32
 local unsafe extern fn rewinddir(folder: usize)
-local unsafe extern fn rmdir(path: *u8) -> i32
 local unsafe extern fn sigaction(signal: i32, new: Option<*u64>, old: Option<*mut u64>) -> i32
 local unsafe extern fn sigaltstack(new: *usize, old: usize) -> i32
-local unsafe extern fn signal(signal: i32, action: usize) -> usize
 local unsafe extern fn fstat(file: i32, into: *mut u8) -> i32
 local unsafe extern fn fstatat(folder: i32, path: *u8, into: *mut u8, flags: i32) -> i32
 local unsafe extern fn getattrlist(
@@ -112,12 +109,10 @@ local unsafe extern fn getattrlist(
     size: usize,
     options: u64,
 ) -> i32
-local unsafe extern fn stat(path: *u8, into: *mut u8) -> i32
 local unsafe extern fn sysconf(name: i32) -> isize
 local unsafe extern fn symlink(to: *u8, path: *u8) -> i32
 @when(test)
 local unsafe extern fn umask(mask: u16) -> u16
-local unsafe extern fn unlink(path: *u8) -> i32
 local unsafe extern fn unlinkat(folder: i32, path: *u8, flags: i32) -> i32
 local unsafe extern fn waitpid(process: i32, status: *mut i32, options: i32) -> i32
 local unsafe extern fn tcgetattr(file: i32, mode: *mut u64) -> i32

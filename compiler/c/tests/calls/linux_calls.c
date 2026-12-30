@@ -2,26 +2,25 @@
 #include "calls.h"
 
 static uint64_t linux_open(System *io, const char *path, uint64_t flags, uint64_t mode) {
-    const uint64_t folder = io->program->target.arch == ARCH_AARCH64 ? 0x4000U : 0x10000U;
+    const bool arm = io->program->target.arch == ARCH_AARCH64;
+    const uint64_t folder = arm ? 0x4000U : 0x10000U, no_link = arm ? 0x8000U : 0x20000U;
     flags &= ~UINT64_C(0x80000);
     if (flags == 0x200000U) {
         return inspect_path(io, path);
     }
-    if (flags == folder) {
-        return read_folder(io, path);
+    // No link is told of, as the interpreter sees what one leads to.
+    if ((flags & ~no_link) == folder) {
+        return open_folder(io, path);
     }
     return posix_open(io, path, flags, mode);
 }
-static void statx(System *io, const char *path, Word dest) {
-    HostInfo info = {0};
-    if (path_info(io, path, &info)) {
-        unsigned char bytes[256] = {0};
-        write_bits(bytes + 28, 2, (uint64_t)info.mode);
-        write_bits(bytes + 40, 8, info.size);
-        write_bits(bytes + 112, 8, (uint64_t)info.modified.seconds);
-        write_bits(bytes + 120, 4, info.modified.ns);
-        fill_bytes(io, dest, (Text){.data = (const char *)bytes, .length = sizeof(bytes)});
-    }
+static void statx(System *io, HostInfo info, Word dest) {
+    unsigned char bytes[256] = {0};
+    write_bits(bytes + 28, 2, (uint64_t)info.mode);
+    write_bits(bytes + 40, 8, info.size);
+    write_bits(bytes + 112, 8, (uint64_t)info.modified.seconds);
+    write_bits(bytes + 120, 4, info.modified.ns);
+    fill_bytes(io, dest, (Text){.data = (const char *)bytes, .length = sizeof(bytes)});
 }
 static uint64_t fd_path(System *io, const char *path, Word dest, uint64_t length) {
     static const char prefix[] = "/proc/self/fd/";
@@ -57,13 +56,9 @@ static uint64_t fd_path(System *io, const char *path, Word dest, uint64_t length
     return bytes;
 }
 static uint64_t entries(System *io, uint64_t file, Word dest, uint64_t length) {
-    OpenFolder *folder = opened_folder(io, file);
-    if (!folder) {
-        return 0;
-    }
     Buffer out = {.arena = &io->scratch};
-    while (folder->next < folder->entries.count) {
-        const char *name = folder->entries.names[folder->next].text;
+    const char *name = next_name(io, file);
+    for (; name; name = next_name(io, file)) {
         const size_t bytes = strlen(name);
         const size_t size = (19 + bytes + 1 + 7) & ~(size_t)7;
         if (size > length - out.length) {
@@ -76,11 +71,11 @@ static uint64_t entries(System *io, uint64_t file, Word dest, uint64_t length) {
         repeat(&out, 0, size);
         write_bits((unsigned char *)out.data + offset + 16, 2, size);
         memcpy(out.data + offset + 19, name, bytes);
-        folder->next++;
+        pass_name(io, file);
     }
     if (out.length) {
         fill_bytes(io, dest, (Text){.data = out.data, .length = out.length});
-    } else if (folder->next < folder->entries.count) {
+    } else if (name) {
         fail_call(io, IO_INVALID);
     }
     return out.length;
@@ -121,6 +116,8 @@ bool linux_call(System *io, const Word *args, Word *result) {
         linux_clock(io, number(io, a[0]), a[1]);
     } else if (call == (arm ? 61U : 217U)) {
         result->bits = entries(io, number(io, a[0]), a[1], number(io, a[2]));
+    } else if (call == (arm ? 62U : 8U) && !number(io, a[1]) && !number(io, a[2])) {
+        list_folder(io, number(io, a[0]));
     } else if (call == (arm ? 56U : 257U)) {
         const uint64_t flags = number(io, a[2]), mode = number(io, a[3]);
         result->bits = linux_open(io, path_at(io, a), flags, mode);
@@ -132,10 +129,13 @@ bool linux_call(System *io, const Word *args, Word *result) {
         }
         change_path(io, path_at(io, a), DELETE_FILE);
     } else if (call == (arm ? 291U : 332U)) {
-        // `AT_EMPTY_PATH`, of a file that `real_path` holds open.
+        // `AT_EMPTY_PATH`, of an open file.
         const bool is_open = number(io, a[2]) & 0x1000U;
-        const char *path = is_open ? inspected_path(io, number(io, a[0])) : path_at(io, a);
-        statx(io, path, a[4]);
+        HostInfo info = {0};
+        if (is_open ? file_info(io, number(io, a[0]), &info)
+                    : path_info(io, path_at(io, a), &info)) {
+            statx(io, info, a[4]);
+        }
     } else if (call == (arm ? 78U : 267U)) {
         result->bits = fd_path(io, path_at(io, a), a[2], number(io, a[3]));
     } else {

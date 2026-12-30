@@ -6,19 +6,28 @@ use core.io_error.IoError
 use core.panic.{assert, panic}
 use core.target
 use core.target.Os
-use fs.FileKind
+use fs.{FileInfo, FileKind, Seen}
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.child.Ready
+use platform.contract.RawEntry
 use platform.text_list.TextList
 use process.{ChildFiles, Command, Ended}
 use terminal.Size
 
+/// A number that the two have different ones of.
+local fn of(linux: i32, macos: i32) -> i32 {
+    if target.os == Os.Linux { linux } else { macos }
+}
+
 /// `ENOTEMPTY`.
-comptime NOT_EMPTY: i32 = if target.os == Os.Linux { 39 } else { 66 }
+comptime NOT_EMPTY = of(39, 66)
 /// `ENAMETOOLONG`.
-comptime NAME_TOO_LONG: i32 = if target.os == Os.Linux { 36 } else { 63 }
+comptime NAME_TOO_LONG = of(36, 63)
 /// `EDQUOT`: a person's part of a disk is full.
-comptime QUOTA: i32 = if target.os == Os.Linux { 122 } else { 69 }
+comptime QUOTA = of(122, 69)
+
+/// In place of an open folder: what a path starts at that has no `/` first, the folder that the program is in.
+local comptime CURRENT = of(-100, -2)
 
 /// The error an `errno` stands for.
 pub fn error(code: i32) -> IoError {
@@ -40,17 +49,11 @@ pub fn error(code: i32) -> IoError {
     }
 }
 
-/// What a call says that asks whether something may be done.
-local fn is_allowed<T>(asked: Result<T, IoError>) -> Result<bool, IoError> {
-    match asked {
-        Ok(_) => Ok(true),
-        Err(.NoPermission) => Ok(false),
-        Err(why) => fail why,
-    }
-}
-
-/// The bits of a mode that say who may read, write and run.
-local comptime PERMISSIONS = 0o777_u16
+/// What the system does on a signal by itself, and nothing at all.
+pub comptime SIG_DFL = 0_u64
+pub comptime SIG_IGN = 1_u64
+/// The requests to stop: `SIGHUP`, `SIGINT` and `SIGTERM`.
+pub comptime STOPS = [1_i32, 2, 15]
 
 /// The file that has nothing and keeps nothing, with a zero after it.
 local comptime NOTHING = "/dev/null\0"
@@ -58,6 +61,29 @@ local comptime NOTHING = "/dev/null\0"
 /// Ends the program, as the next file opened would take the number of a standard stream.
 local fn no_stream() -> Never {
     panic("a standard stream is closed, and `/dev/null` does not open")
+}
+
+/// What a system says of a file.
+local struct Stat {
+    local info: FileInfo,
+    /// What it is, and who may read, write and run it.
+    local mode: u16,
+    local disk: u64,
+    local file: u64,
+}
+
+impl Stat {
+    local fn seen(self: &Self) -> Seen {
+        Seen(info: self.info, disk: self.disk, file: self.file)
+    }
+}
+
+/// What a folder says of the entry at the start of some, which has `len` bytes and its name from `name_at` on.
+local fn entry_of(entries: &[u8], kind: u8, name_at: usize, len: usize) -> RawEntry {
+    // `DT_DIR`
+    let is_folder = kind == 4
+    let name_len = until_zero(&entries[name_at..]).len()
+    RawEntry(is_folder:, told: None, name_at:, name_len:, len:)
 }
 
 /// What the mode of a file says that it is, by its highest four bits.

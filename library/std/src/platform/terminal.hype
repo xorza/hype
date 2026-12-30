@@ -3,6 +3,7 @@
 use core.io_error.IoError
 use core.target
 use core.target.Os
+use platform.contract.Mode
 use platform.files.{read, write}
 use platform.{linux, macos, windows}
 use terminal.Size
@@ -56,4 +57,29 @@ pub unsafe fn has_sequences(stream: i32) -> bool {
             terminal_size(stream) is Some(_)
         }
     }
+}
+
+@when(target.os != Os.Windows)
+pub unsafe fn mode_of(file: i32) -> Result<Mode, IoError> {
+    unsafe {
+        comptime if target.os == Os.Linux { linux.mode_of(file) } else { macos.mode_of(file) }
+    }
+}
+
+/// It holds at once: what is left to show does not wait for a terminal that a person has stopped.
+@when(target.os != Os.Windows)
+pub unsafe fn set_mode(file: i32, mode: &Mode) -> Result<(), IoError> {
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.set_mode(file, mode)
+        } else {
+            macos.set_mode(file, mode)
+        }
+    }
+}
+
+/// `mode` as `cfmakeraw` has it, but that a line that is printed still starts at the left. A read gives what there is, a byte or more.
+@when(target.os != Os.Windows)
+pub fn raw_mode(mode: &Mode) -> Mode {
+    comptime if target.os == Os.Linux { linux.raw_mode(mode) } else { macos.raw_mode(mode) }
 }

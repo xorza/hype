@@ -101,19 +101,10 @@ This is the cause of the most bugs. In each row the copies were alike once.
 | `Args` and `Commands` | nothing yet | `Args`, by `Self.is_enum` |
 | 58 functions of `std` for Linux and for macOS | one tries again after a signal, and the other does not; one compares size and time where it means the file | `platform/posix.hype` |
 
-## 1.7 Names and paths come out through closures
+## 1.7 A folder's names say nothing of what they are
 
-A folder's names pass through up to five closures between the system and who asked, and `real_path` is a closure that takes a closure, to give one value. The results
-leave by captured variables. `list` gives names alone, so each caller asks the system about every name again, though the folder had said what it is. Nothing exported tells
-of a link, or reads one, so a walk goes into them.
-
-```
-before                                              after
-remove_tree ─> read_names(|name| …)                 Fs.list, remove_tree, watch
-                 └─> give_name(|bytes| …)             └─ loop over Names.next() -> Entry { name, kind }
-                       └─> read_entries(|entry| …)          one for each system, from an open folder
-Fs.list ─> FindFirstFileW, another way on Windows
-```
+`Fs.list` gives names alone, so each caller asks the system about every name again, though the folder had said what it is. Nothing exported tells of a link, or reads one,
+so a walk goes into them.
 
 ## 1.8 A secret is a plain array that each function must remember to wipe
 
@@ -167,10 +158,6 @@ Fs.list(heap, path)       -> Result<Vec<Result<Entry, NotUtf8Name>>, IoError>
 Fs.info_itself(path)      -> Result<FileInfo, IoError>       // of a link, and not of what it leads to
 Fs.read_link(heap, path)  -> Result<String, IoError>
 File.flush()              -> Result<(), IoError>
-
-// platform: a loop, one for each system
-pub struct Names { … }
-pub unsafe fn next(self: &mut Self) -> Result<Option<(name: &[u8], kind: EntryKind)>, IoError>
 
 // watch.hype
 export enum ChangeKind { Created, Changed, Removed, Unreadable(why: IoError) }
@@ -251,7 +238,7 @@ Device
 ```
 Fs.list, Fs.remove_all, Watch.next
 └─ platform.open_folder(path) -> OpenFolder                       [I/O]
-   └─ Names.next() -> Result<Option<(name, kind)>, IoError>       [I/O, a buffer at a time]
+   └─ Names.next() -> Result<Option<Entry>, IoError>              [I/O, a buffer at a time]
 
 Session.run
 └─ a system's loop: translates what comes into Inbox              [I/O]
@@ -268,7 +255,6 @@ std/net.hype              the effect, Bound, Accepted, Received
 std/net/system.hype       SystemNet, which alone picks a system's way
 std/net/{stream,udp_socket,connector}.hype
 std/log/{lines,line_log}.hype
-std/platform/posix.hype   the logic of Linux and macOS; `linux` and `macos` keep calls, numbers and layouts
 window/inbox.hype         and `win32/` in the files that `macos/` has: view, session_state, win32_windows
 gpu/vulkan/               `VkResult`, which the common error type names today
 ```
@@ -321,7 +307,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 ## Batch 7: `std` files
 
-- [ ] Design `Names` and `Entry` (1.7), and what `posix.hype` takes over. What `linux_child` and `windows_child` ask of `files` they ask of their own system. The new operations of `Fs` come in batch 14.
 - [ ] On Windows a name in an open folder is opened by `NtOpenFile` from its handle on, so `Place`, which clears 128 KB of stack for each name that is removed, and the question where it is go. Why a file is
   refused is asked of `RtlGetLastNtStatus`, if that ends the wait of up to 50 ms. Both entries of `std/src/fs/AGENTS.md` refuse it for an older bootstrap.
 - [ ] **read** `platform/linux.hype:542,536`: `real_path` says `NotFound` of a file that is written meanwhile, or where there is no `/proc`, and `Fs.replace` then destroys a link. Compare the file and not its size, and give what failed.
@@ -335,8 +320,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 - [ ] **read** `platform/windows.hype:891`: `Clock.now` counts sleep on Windows alone. [`QueryUnbiasedInterruptTimePrecise`](https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-queryunbiasedinterrupttimeprecise), in units of 100 ns, and
   whatever Windows waits by for `sleep` and a `timeout` leaves sleep out too. The page names `kernel32.dll` and links by `mincore.lib`: look which has it.
 - [ ] `reading.hype:18`: 100 MB are read in 110 pieces, with up to 128 MB of copies. Start with the size of the file, 64 MiB at the most, and go on to its end.
-- [ ] `terminal/screen/device/posix.hype` branches on the system six times for a number that is wider on one.
-- [ ] Declarations with no caller: `RemoveDirectoryW` in `kernel32.hype:210`, and in `platform` `core_foundation.hype:80` and `carbon.hype:18`.
 
 ## Batch 8: `std` watch
 

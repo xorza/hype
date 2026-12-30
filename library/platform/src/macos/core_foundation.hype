@@ -77,13 +77,6 @@ export unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFo
 export unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFDataGetBytePtr(
     data: Id,
 ) -> *u8
-export unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFArrayGetCount(
-    array: Id,
-) -> isize
-export unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFArrayGetValueAtIndex(
-    array: Id,
-    index: isize,
-) -> Id
 
 export comptime kCFRunLoopBeforeWaiting = 32_usize
 /// Counts since the machine started, in parts of a second that it says elsewhere.

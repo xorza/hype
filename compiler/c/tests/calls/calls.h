@@ -38,10 +38,12 @@ typedef struct {
     Buffer command_line, variables;
 } System;
 
+/* What is open to be asked of and not to be read, and where the listing of a folder has come to. */
 typedef struct {
+    const char *path;
     Directory entries;
     size_t next;
-} OpenFolder;
+} OpenPath;
 typedef enum { MAKE_DIRECTORY, DELETE_FILE } PathOperation;
 
 static inline bool named(External call, const char *name, size_t arity) {
@@ -75,8 +77,12 @@ const char *posix_path(System *io, Word arg);
 const char *real_path(System *io, const char *path);
 uint64_t inspect_path(System *io, const char *path);
 const char *inspected_path(System *io, uint64_t file);
-uint64_t read_folder(System *io, const char *path);
-OpenFolder *opened_folder(System *io, uint64_t file);
+uint64_t open_folder(System *io, const char *path);
+/* Reads the names of an open folder, to be given from the first on. */
+void list_folder(System *io, uint64_t file);
+/* The name that comes next, or none. */
+const char *next_name(System *io, uint64_t file);
+void pass_name(System *io, uint64_t file);
 uint64_t open_file(System *io, const char *path, OpenMode mode);
 uint64_t posix_open(System *io, const char *path, uint64_t flags, uint64_t mode);
 bool change_path(System *io, const char *path, PathOperation op);

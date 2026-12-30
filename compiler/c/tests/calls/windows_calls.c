@@ -152,12 +152,46 @@ static void file_information(System *io, uint64_t file, Word dest) {
     write_bits(bytes + 36, 4, info.size);
     fill_bytes(io, dest, (Text){.data = (const char *)bytes, .length = sizeof(bytes)});
 }
+/* A `FILE_ID_BOTH_DIR_INFO` of the next name of an open folder, or of the first. */
+static void next_entry(System *io, const Word *args, bool first) {
+    const uint64_t file = number(io, args[0]), length = number(io, args[3]);
+    if (first) {
+        list_folder(io, file);
+    }
+    const char *name = next_name(io, file);
+    if (!name) {
+        fail_call(io, IO_NO_MORE);
+        return;
+    }
+    HostInfo info = {0};
+    if (!path_info(io, join(&io->scratch, inspected_path(io, file), name), &info)) {
+        return;
+    }
+    Buffer out = {.arena = &io->scratch};
+    repeat(&out, 0, 104);
+    append_wide(&out, name);
+    if (out.length > length) {
+        fail_call(io, IO_INVALID);
+        return;
+    }
+    unsigned char *bytes = (unsigned char *)out.data;
+    write_bits(bytes + 24, 8, windows_time(info.modified));
+    write_bits(bytes + 40, 8, info.size);
+    write_bits(bytes + 56, 4, attributes(info));
+    write_bits(bytes + 60, 4, out.length - 104);
+    fill_bytes(io, args[2], (Text){.data = out.data, .length = out.length});
+    pass_name(io, file);
+}
 /* A `FILE_STANDARD_INFO`, of a file with one name that is not about to go, or a
  * `FILE_ATTRIBUTE_TAG_INFO`, whose tag is 0, as the interpreter sees what a link leads to. */
 static void asked_information(System *io, const Word *args) {
     const uint64_t what = number(io, args[1]), length = number(io, args[3]);
     const bool standard = what == 1 && length == 24;
     HostInfo info = {0};
+    if (what == 10 || what == 11) {
+        next_entry(io, args, what == 11);
+        return;
+    }
     if (!standard && (what != 9 || length != 8)) {
         fail_call(io, IO_UNKNOWN);
     }
@@ -218,63 +252,17 @@ static uint64_t give_path(System *io, const char *path, Word dest, Word length) 
     fill_bytes(io, dest, (Text){.data = out.data, .length = out.length});
     return out.length / 2 - 1;
 }
-static void find_data(System *io, const char *name, Word dest) {
-    if (!utf8_valid((Text){.data = name, .length = strlen(name)})) {
-        fail_call(io, IO_INVALID);
-        return;
-    }
-    Buffer out = {.arena = &io->scratch};
-    repeat(&out, 0, 44);
-    append_wide(&out, name);
-    repeat(&out, 0, 2);
-    fill_bytes(io, dest, (Text){.data = out.data, .length = out.length});
-}
-static uint64_t find_first(System *io, const Word *args) {
-    char *pattern = wide_path(io, args[0]);
-    if (!pattern) {
-        return 0;
-    }
-    const size_t length = strlen(pattern);
-    if (!length || pattern[length - 1] != '*') {
-        return fail_call(io, IO_INVALID);
-    }
-    pattern[length - 1] = 0;
-    if (length > 1 && pattern[length - 2] == '\\' && (length < 3 || pattern[length - 3] != ':')) {
-        pattern[length - 2] = 0;
-    }
-    if (!*pattern) {
-        return fail_call(io, IO_NOT_FOUND);
-    }
-    const uint64_t file = read_folder(io, pattern);
-    if (file) {
-        find_data(io, ".", args[1]);
-    }
-    return file;
-}
-static void find_next(System *io, const Word *args) {
-    OpenFolder *folder = opened_folder(io, number(io, args[0]));
-    if (!folder) {
-        return;
-    }
-    if (folder->next >= folder->entries.count) {
-        fail_call(io, IO_NO_MORE);
-    } else {
-        find_data(io, folder->entries.names[folder->next++].text, args[1]);
-    }
-}
 static bool windows_bool(System *io, External call, Word *result) {
     const Word *a = call.args;
     result->bits = 1;
     if (named(call, "GetConsoleMode", 2)) {
         fail_call(io, IO_BAD_FILE);
-    } else if (named(call, "CloseHandle", 1) || named(call, "FindClose", 1)) {
+    } else if (named(call, "CloseHandle", 1)) {
         close_file(io, number(io, a[0]));
     } else if (named(call, "CompareStringOrdinal", 5)) {
         result->bits = compare_units(io, a);
     } else if (named(call, "CreateDirectoryW", 2)) {
         change_path(io, wide_path(io, a[0]), MAKE_DIRECTORY);
-    } else if (named(call, "FindNextFileW", 2)) {
-        find_next(io, a);
     } else if (named(call, "GetFileInformationByHandle", 2)) {
         file_information(io, number(io, a[0]), a[1]);
     } else if (named(call, "GetFileInformationByHandleEx", 4)) {
@@ -326,8 +314,6 @@ bool windows_call(System *io, External call, Word *result) {
             result->bits = file <= 2 ? file : fail_call(io, IO_BAD_FILE);
         } else if (named(call, "CreateFileW", 7)) {
             result->bits = create_file(io, a);
-        } else if (named(call, "FindFirstFileW", 2)) {
-            result->bits = find_first(io, a);
         } else {
             return false;
         }

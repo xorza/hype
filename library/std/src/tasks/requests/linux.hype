@@ -4,21 +4,21 @@
 
 use core.target
 use core.target.Os
-use platform.linux.{SIG_IGN, STOPS, action_of, end_by, set_action, set_handler}
+use platform.linux.end_by
+use platform.posix.{SIG_IGN, STOPS}
+use platform.signals.{action_of, set_action, set_handler}
 use runtime
 use tasks.requests.Before
 use tasks.scheduler.Scheduler
 
 pub unsafe fn start(before: &mut Before) {
-    let entry: extern fn(i32) = requested
-    let at: *extern fn(i32) = &entry
     unsafe {
         for nth in 0..STOPS.len() {
             let signal = STOPS[nth]
             before[nth] = action_of(signal)
             // `nohup` has one ignored, and it stays so.
             if before[nth][0] != SIG_IGN {
-                set_handler(signal, at.cast().read())
+                set_handler(signal, requested)
             }
         }
     }
@@ -40,7 +40,7 @@ extern fn requested(signal: i32) {
             Scheduler.request()
         } else {
             runtime.put_back()
-            end_by(usize.from(signal))
+            end_by(signal)
         }
     }
 }

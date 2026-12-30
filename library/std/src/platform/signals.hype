@@ -1,0 +1,43 @@
+//! What Linux and macOS do on a signal, asked one way whichever it is.
+
+@when(target.os != Os.Windows) module
+
+use core.target
+use core.target.Os
+use platform.{linux, macos}
+
+/// A `sigaction` of the one system or of the other. The first word is the function that it calls, `SIG_DFL` or `SIG_IGN`.
+pub comptime Action = Array<u64, 4>
+
+pub unsafe fn action_of(signal: i32) -> Action {
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.action_of(signal)
+        } else {
+            macos.action_of(signal)
+        }
+    }
+}
+
+pub unsafe fn set_action(signal: i32, action: &Action) {
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.set_action(signal, action)
+        } else {
+            macos.set_action(signal, action)
+        }
+    }
+}
+
+/// Has the system call `entry` on a signal.
+pub unsafe fn set_handler(signal: i32, entry: extern fn(i32)) {
+    let at: *extern fn(i32) = &entry
+    let entry: u64 = unsafe { at.cast().read() }
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.set_handler(signal, entry)
+        } else {
+            macos.set_handler(signal, entry)
+        }
+    }
+}
