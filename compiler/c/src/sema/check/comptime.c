@@ -839,5 +839,13 @@ bool associated_argument(Checker *c, const Node *n, Constant **constant) {
         *constant = member_argument(c, n, found.member, found.owner);
         return true;
     }
-    return refuse_member(c, n, &found);
+    if (refuse_member(c, n, &found)) {
+        return true;
+    }
+    if (found.kind == TYPE_OWNER && found.owner.kind == ENUM_TYPE) {
+        // No variant is an argument.
+        no_member_constant(c, n, named_record(found.owner)->item->name);
+        return true;
+    }
+    return false;
 }

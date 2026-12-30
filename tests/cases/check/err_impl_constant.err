@@ -177,6 +177,27 @@ impl<T> Unknown<T> {
 src/main.hype:130:6: error: `Unknown` is not declared
 impl Unknown { comptime LOST = Self.OTHER }
      ^^^^^^^
+src/main.hype:132:16: error: `Some` is the language's name, and a program cannot declare it
+enum Kind<T> { Some(it: T), None }
+               ^^^^
+src/main.hype:132:29: error: `None` is the language's name, and a program cannot declare it
+enum Kind<T> { Some(it: T), None }
+                            ^^^^
+src/main.hype:133:36: error: `Mode` has no `comptime` value `NONE`
+struct Counted { a: Array<u8, Mode.NONE>, b: Array<u8, Mode.Off>, c: Array<u8, Kind<u8>.NONE> }
+                                   ^^^^
+src/main.hype:133:61: error: `Mode` has no `comptime` value `Off`
+struct Counted { a: Array<u8, Mode.NONE>, b: Array<u8, Mode.Off>, c: Array<u8, Kind<u8>.NONE> }
+                                                            ^^^
+src/main.hype:133:89: error: `Kind` has no `comptime` value `NONE`
+struct Counted { a: Array<u8, Mode.NONE>, b: Array<u8, Mode.Off>, c: Array<u8, Kind<u8>.NONE> }
+                                                                                        ^^^^
+src/main.hype:134:31: error: `Mode` has no `comptime` value `NONE`
+fn counted(it: Array<u8, Mode.NONE>) { let a = Grid<u8, Mode.Off>.BYTES }
+                              ^^^^
+src/main.hype:134:62: error: `Mode` has no `comptime` value `Off`
+fn counted(it: Array<u8, Mode.NONE>) { let a = Grid<u8, Mode.Off>.BYTES }
+                                                             ^^^
 src/shapes.hype:10:33: error: `Secret` is private to its module, and what is `pub` names it
     pub comptime SECRET: Option<Secret> = None
                                 ^^^^^^

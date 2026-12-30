@@ -143,6 +143,10 @@ impl<T> Unknown<T> {
 }
 
 impl Unknown { comptime LOST = Self.OTHER }
+// An enum is told of as a struct is, as no variant is an argument.
+enum Kind<T> { Some(it: T), None }
+struct Counted { a: Array<u8, Mode.NONE>, b: Array<u8, Mode.Off>, c: Array<u8, Kind<u8>.NONE> }
+fn counted(it: Array<u8, Mode.NONE>) { let a = Grid<u8, Mode.Off>.BYTES }
 //- src/circle.hype
 // The circle is of `Around.X` of a `Second` and of `CLOSES`, wherever it is entered: `LEADS` only leads to it.
 trait Sized { fn size() -> i32 }
