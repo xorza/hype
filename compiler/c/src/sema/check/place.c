@@ -120,8 +120,8 @@ static Expr *mutable_box(Checker *c, Expr *call) {
 // Whether what is wrong with an expression of the kind leaves how it is changed known: a value of
 // its own is no place, whatever it is made of.
 static bool changed_by_none(ExprKind kind) {
-    return kind == CALL || kind == TUPLE || kind == ARRAY || kind == BORROW || kind == BINARY ||
-           kind == UNARY || kind == BINDING;
+    return kind == CALL || kind == TUPLE || kind == STRUCT || kind == VARIANT || kind == ARRAY ||
+           kind == BORROW || kind == BINARY || kind == UNARY || kind == BINDING;
 }
 // Of `place`, told of at `at`. Past a `&mut`, `indirect`, only that reference is read, so what
 // holds it needs no `mut` and is no place.

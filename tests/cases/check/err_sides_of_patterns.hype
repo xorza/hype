@@ -1,0 +1,31 @@
+//- package.hon
+Package(name: "corpus.err_sides_of_patterns")
+//- src/main.hype
+enum Pick { A(n: i32, s: &Str), B(n: i32), C(n: i64), D }
+comptime LIMIT = 3_i32
+fn sides(p: Pick, q: Pick, r: Pick, s: Pick, t: Pick) {
+    match p {
+        Pick.A(n:, ..) | Pick.B(n) => { },
+        Pick.C(n) | Pick.D => { },
+    }
+    match q {
+        Pick.A(n:, ..) | Pick.C(n) => { },
+        Pick.B(n: a) | Pick.D => { a.drop() },
+    }
+    match r {
+        Pick.A(n:, s:) | Pick.B(n) => { s.len().drop() },
+        Pick.C(mut n) | Pick.D => { },
+    }
+    match s {
+        Pick.A(n: LIMIT, ..) | Pick.B(n) => { n.drop() },
+        Pick.A(n: a, s: a) | Pick.B(a) => { },
+        _ => { },
+    }
+    match t {
+        Pick.A(n: mut a, ..) | Pick.B(a) => { a = 2 },
+        Pick.A(n: a, ..) | Pick.B(mut a) | Pick.C(b) => { },
+        Pick.Nope(a) | Pick.B(a) => { a.drop() },
+        Pick.A(nope: a, ..) | Pick.B(a) => { a.drop() },
+    }
+}
+fn main() { }

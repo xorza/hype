@@ -1,0 +1,83 @@
+//- package.hon
+Package(name: "corpus.err_words_of_loops")
+//- src/main.hype
+fn g1<E>(e: &E) {
+    match e { comptime for v in E.variants { v(a) => { comptime for f in v.fields { let h = a.get<f() } } } }
+}
+fn g2<E>(e: &E) {
+    match e { comptime for v in E.variants { v(a) => { comptime for w in E.variants { comptime for f in w.fields { let h = a.get<f() } } } } }
+}
+fn g3<E>(e: &E) -> E {
+    match e { comptime for v in E.variants { v(a) => v(comptime for f in v.fields { f.name: a.get<f() }) } }
+}
+fn g4<E>(e: &E) {
+    match e { comptime for v in E.variants { v(a) => { let h = a.get<v() } } }
+}
+fn g5<E>(e: &E) {
+    match e { comptime for v in E.variants { v(a) => { let h = a.n < missing() } } }
+}
+fn g6<E>(e: &E) {
+    match e { comptime for v in E.variants { v(a) => { let h = a.n + missing } } }
+}
+fn g7<E>(e: &E) {
+    match e { comptime for v in E.variants { v(a) => { let h = a < 1_i32 } } }
+}
+fn g8<E>(e: &E) {
+    match e { comptime for v in E.variants { v(a) => { let h = missing < a.get } } }
+}
+enum E { V(a: i32), W(a: i32, b: i32), N }
+
+// A loop's word hides what has its name before the loop.
+struct P { a: i32, b: i32 }
+fn binding<T>(x: &T) {
+    let f = 1_i32
+    comptime for f in T.fields {
+        let g = f
+        let h = x.get<f>()
+        let k = f + 1
+    }
+    let z = f
+}
+fn parameter<T>(f: &T) {
+    comptime for f in T.fields { let h = f.get<f>() }
+    f.drop()
+}
+fn within<T>(x: &T) {
+    comptime for f in T.fields { let f = 1_i32
+        let g = f + 1 }
+}
+fn constant<T>(x: &T) {
+    comptime f = 3_i32
+    comptime for f in T.fields { let g = f }
+}
+
+fn main() {
+    let e = E.V(1)
+    g1(&e)
+    g2(&e)
+    g3(&e).drop()
+    g4(&e)
+    g5(&e)
+    g6(&e)
+    g7(&e)
+    g8(&e)
+    let p = P(a: 1, b: 2)
+    binding(&p)
+    parameter(&p)
+    within(&p)
+    constant(&p)
+}
+fn h1<E>(e: &E) {
+    comptime for v in E.variants { let a = v<u8>()
+        let b = v[0]
+        let c = v<u8>
+        comptime for f in v.fields { let a = f<u8>()
+            let b = f[0]
+            let c = f<u8>
+            let d = f(1)
+            let e = f.name()
+            let g = f()()
+        }
+    }
+}
+fn h2() { h1(&E.N) }

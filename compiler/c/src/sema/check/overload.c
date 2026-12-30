@@ -184,7 +184,7 @@ Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
     if (!decl) {
         // An open range only has a meaning once the index operation is known.
         if (index->kind != N_RANGE) {
-            (void)check_as(c, index, unknown_type(), PLACE);
+            check_aside(c, index, unknown_type(), PLACE);
         }
         return call_expr(c, n, NULL, NULL);
     }
@@ -314,8 +314,8 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
     if (!op.name) {
         check_error(c, left->node,
                     combine(c->arena, "this operator does not take `", type.name, "`"));
-        (void)check_as(c, rhs, unknown_type(), PLACE);
-        return make_expr(c, n, CALL, unknown_type(), NULL);
+        left->next = check_as(c, rhs, unknown_type(), PLACE);
+        return make_expr(c, n, CALL, unknown_type(), left);
     }
     Function *decl = operator_decl(c, n, op);
     if (!decl) {

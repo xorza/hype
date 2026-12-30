@@ -1,0 +1,147 @@
+src/main.hype:8:10: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+    (a:, 1) = pair
+         ^
+src/main.hype:9:5: error: this cannot be assigned to
+    (a:, b: a) = pair
+    ^^^^^^^^^^
+src/main.hype:10:10: error: `..` stands for the fields a pattern leaves out, and this is none
+    (a:, ..) = pair
+         ^^
+src/main.hype:11:5: error: this cannot be assigned to
+    Shape.Circle(r) = shape
+    ^^^^^^^^^^^^^^^
+src/main.hype:11:23: error: `Shape` is not copyable: `.move()` gives it away
+    Shape.Circle(r) = shape
+                      ^^^^^
+src/main.hype:12:5: error: expected 1 argument, found 2
+    Shape.Circle(r, ..) = shape
+    ^^^^^^^^^^^^^^^^^^^
+src/main.hype:12:5: error: this cannot be assigned to
+    Shape.Circle(r, ..) = shape
+    ^^^^^^^^^^^^^^^^^^^
+src/main.hype:12:21: error: `..` stands for the fields a pattern leaves out, and this is none
+    Shape.Circle(r, ..) = shape
+                    ^^
+src/main.hype:12:27: error: `Shape` is not copyable: `.move()` gives it away
+    Shape.Circle(r, ..) = shape
+                          ^^^^^
+src/main.hype:13:5: error: the field `h` is missing
+    Shape.Rect(w: 1) = shape
+    ^^^^^^^^^^^^^^^^
+src/main.hype:13:5: error: this cannot be assigned to
+    Shape.Rect(w: 1) = shape
+    ^^^^^^^^^^^^^^^^
+src/main.hype:13:24: error: `Shape` is not copyable: `.move()` gives it away
+    Shape.Rect(w: 1) = shape
+                       ^^^^^
+src/main.hype:14:5: error: this cannot be assigned to
+    Shape.Rect(..) = shape
+    ^^^^^^^^^^^^^^
+src/main.hype:14:16: error: `..` stands for the fields a pattern leaves out, and this is none
+    Shape.Rect(..) = shape
+               ^^
+src/main.hype:14:22: error: `Shape` is not copyable: `.move()` gives it away
+    Shape.Rect(..) = shape
+                     ^^^^^
+src/main.hype:15:5: error: the field `y` is missing
+    Point(x: 1) = point
+    ^^^^^^^^^^^
+src/main.hype:15:5: error: this cannot be assigned to
+    Point(x: 1) = point
+    ^^^^^^^^^^^
+src/main.hype:15:19: error: `Point` is not copyable: `.move()` gives it away
+    Point(x: 1) = point
+                  ^^^^^
+src/main.hype:16:5: error: this cannot be assigned to
+    Shape.Empty = shape
+    ^^^^^^^^^^^
+src/main.hype:16:19: error: `Shape` is not copyable: `.move()` gives it away
+    Shape.Empty = shape
+                  ^^^^^
+src/main.hype:21:20: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let rest = (x: 1, ..)
+                   ^
+src/main.hype:21:23: error: `..` stands for the fields a pattern leaves out, and this is none
+    let rest = (x: 1, ..)
+                      ^^
+src/main.hype:22:30: error: `missing` is not declared
+    let unnamed = (x: 1_i32, missing)
+                             ^^^^^^^
+src/main.hype:22:30: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+    let unnamed = (x: 1_i32, missing)
+                             ^^^^^^^
+src/main.hype:23:28: error: the field `x` is written twice
+    let twice = (x: 1_i32, x: 2_i32)
+                           ^
+src/main.hype:24:17: error: `.Circle` leaves out the enum, as a pattern alone may: a value is written with it, as `Shape.Circle`
+    let short = .Circle(missing, ..)
+                ^^^^^^^
+src/main.hype:24:25: error: `missing` is not declared
+    let short = .Circle(missing, ..)
+                        ^^^^^^^
+src/main.hype:24:34: error: `..` stands for the fields a pattern leaves out, and this is none
+    let short = .Circle(missing, ..)
+                                 ^^
+src/main.hype:25:17: error: `.Circle` leaves out the enum, as a pattern alone may: a value is written with it, as `Shape.Circle`
+    let named = .Circle(x: missing, absent)
+                ^^^^^^^
+src/main.hype:25:28: error: `missing` is not declared
+    let named = .Circle(x: missing, absent)
+                           ^^^^^^^
+src/main.hype:25:37: error: `absent` is not declared
+    let named = .Circle(x: missing, absent)
+                                    ^^^^^^
+src/main.hype:26:19: error: `Missing` is not declared
+    let unknown = Missing(absent, ..)
+                  ^^^^^^^
+src/main.hype:26:27: error: `absent` is not declared
+    let unknown = Missing(absent, ..)
+                          ^^^^^^
+src/main.hype:26:35: error: `..` stands for the fields a pattern leaves out, and this is none
+    let unknown = Missing(absent, ..)
+                                  ^^
+src/main.hype:27:28: error: `Shape` has no method `Missing`
+    let no_variant = Shape.Missing(absent, ..)
+                           ^^^^^^^
+src/main.hype:27:36: error: `absent` is not declared
+    let no_variant = Shape.Missing(absent, ..)
+                                   ^^^^^^
+src/main.hype:27:44: error: `..` stands for the fields a pattern leaves out, and this is none
+    let no_variant = Shape.Missing(absent, ..)
+                                           ^^
+src/main.hype:28:21: error: `Shape.Empty` has no fields, and is written with no `()`
+    let no_fields = Shape.Empty(absent, ..)
+                    ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:28:33: error: `absent` is not declared
+    let no_fields = Shape.Empty(absent, ..)
+                                ^^^^^^
+src/main.hype:28:41: error: `..` stands for the fields a pattern leaves out, and this is none
+    let no_fields = Shape.Empty(absent, ..)
+                                        ^^
+src/main.hype:33:8: error: `Go` is already declared
+    fn Go() -> Missing { Methods.Gone }
+       ^^
+src/main.hype:31:16: note: the first is here
+enum Methods { Go }
+               ^^
+src/main.hype:33:16: error: `Missing` is not declared
+    fn Go() -> Missing { Methods.Gone }
+               ^^^^^^^
+src/main.hype:33:34: error: `Methods` has no variant `Gone`
+    fn Go() -> Missing { Methods.Gone }
+                                 ^^^^
+src/main.hype:39:21: error: `Methods` has no variant `other`
+    let a = Methods.other
+                    ^^^^^
+src/main.hype:40:36: error: `Methods` has no variant `other`
+    let b: &fn() -> i32 = &Methods.other
+                                   ^^^^^
+src/main.hype:46:25: error: expected `Array<u8, 1>`, found an integer
+    let long = [[1_u8], [2, 3][3]]
+                        ^^^^^^^^^
+src/main.hype:47:31: error: expected `Array<u8, 1>`, found `i32`
+    let whole: Array<u8, 1> = [2_i32][0]
+                              ^^^^^^^^^^
+src/main.hype:48:22: error: this number does not fit `u8`
+    let first: u8 = [300, 1][1]
+                     ^^^

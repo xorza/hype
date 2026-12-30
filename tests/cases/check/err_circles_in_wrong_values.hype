@@ -1,0 +1,67 @@
+//- package.hon
+Package(name: "corpus.err_circles_in_wrong_values")
+//- src/main.hype
+use core.mem.size_of
+struct Q { bytes: Array<u8, Q.LEN> }
+impl Q {
+    comptime LEN = size_of < Q()
+}
+struct R { bytes: Array<u8, R.LEN> }
+impl R {
+    comptime LEN = missing < R()
+}
+struct T { bytes: Array<u8, T.LEN> }
+impl T {
+    comptime LEN = { let a = R()
+        1_usize }
+}
+struct U { bytes: Array<u8, U.LEN> }
+impl U {
+    comptime LEN = { let a = missing(U())
+        1_usize }
+}
+struct V { bytes: Array<u8, V.LEN> }
+impl V {
+    comptime LEN = { let a = V()
+        1_usize }
+}
+struct W { bytes: Array<u8, W.LEN> }
+impl W {
+    comptime LEN = (1_usize, W())
+}
+struct X { bytes: Array<u8, X.LEN> }
+impl X {
+    comptime LEN = missing < X(bytes: 1)
+}
+struct Y { bytes: Array<u8, Y.LEN> }
+impl Y {
+    comptime LEN = 1_usize < Y()
+}
+struct Z { bytes: Array<u8, Z.LEN> }
+impl Z {
+    comptime LEN = size_of < Z(bytes: missing)
+}
+
+struct A1 { bytes: Array<u8, A1.LEN> }
+impl A1 {
+    comptime LEN = { mut a = 1_usize
+        a = A1(bytes: 1)
+        a }
+}
+struct B1 { bytes: Array<u8, B1.LEN> }
+impl B1 {
+    comptime LEN = { let x = match 1_u8 { _ => B1() }
+        1 }
+}
+struct C1 { bytes: Array<u8, C1.LEN> }
+impl C1 {
+    comptime LEN = { let a: u8 = C1(bytes: 1)
+        1 }
+}
+struct D1 { bytes: Array<u8, D1.LEN> }
+impl D1 {
+    comptime LEN = { let f = || (1, D1(bytes: 1))
+        1 }
+}
+
+fn main() { }

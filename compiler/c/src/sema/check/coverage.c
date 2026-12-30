@@ -517,6 +517,16 @@ static bool is_reported(const Function *root) {
     return false;
 }
 
+// Whether the body holds a value of a type whose fields are wrong.
+static bool holds_broken(const Expr *e) {
+    for (; e; e = e->next) {
+        if (incomplete_layout(e->type) || holds_broken(e->first)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void check_matches(Checker *c, Function *f, bool reported) {
     for (const Matched *entry = reported ? NULL : f->matched; entry; entry = entry->next) {
         check_cases(c, entry->expr);
@@ -524,11 +534,20 @@ static void check_matches(Checker *c, Function *f, bool reported) {
     f->matched = NULL;
 }
 
-void check_coverage(Checker *c) {
+bool check_coverage(Checker *c) {
     Function *root = c->function;
     const bool reported = is_reported(root);
     check_matches(c, root, reported);
     for (Function *inner = root->first_closure; inner; inner = inner->next_closure) {
         check_matches(c, inner, reported);
     }
+    if (reported || holds_broken(root->body)) {
+        return false;
+    }
+    for (const Function *inner = root->first_closure; inner; inner = inner->next_closure) {
+        if (holds_broken(inner->body)) {
+            return false;
+        }
+    }
+    return true;
 }

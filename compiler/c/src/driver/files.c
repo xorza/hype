@@ -3,9 +3,18 @@
 
 static const char mark[] = "//- ";
 
-// Whether a path lies in the folder of the files on every system.
+// Whether a path names a file in the folder of the files on every system.
 static bool is_within(const char *path) {
-    return *path && *path != '/' && !strstr(path, "..") && !strpbrk(path, "\\:");
+    for (const char *name = path;; ++name) {
+        const size_t length = strcspn(name, "/");
+        if (!length || (length == 1 && *name == '.')) {
+            return false;
+        }
+        name += length;
+        if (!*name) {
+            return !strstr(path, "..") && !strpbrk(path, "\\:");
+        }
+    }
 }
 
 bool split_files(Arena *arena, Text input, GivenFile **out) {

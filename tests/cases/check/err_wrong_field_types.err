@@ -1,0 +1,12 @@
+src/main.hype:1:18: error: `Missing` is not declared
+struct Kept { n: Missing, m: i32 }
+                 ^^^^^^^
+src/main.hype:2:46: error: `Missing` is not declared
+enum Shape { Circle(r: f32), Rect(w: f32, h: Missing), Empty }
+                                             ^^^^^^^
+src/main.hype:6:13: error: `Kept` is not copyable: `.move()` gives it away
+    let a = kept
+            ^^^^
+src/main.hype:7:13: error: `Kept` is not copyable: `.move()` gives it away
+    let b = kept
+            ^^^^

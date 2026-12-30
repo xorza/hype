@@ -376,6 +376,7 @@ fn what_is_no_case_is_refused(asked: Compiler) {
         (b"//- /package.hon\n", unmarked),
         (b"//- ../package.hon\n", unmarked),
         (b"//- C:package.hon\n", unmarked),
+        (b"//- src/main.hype/\n", unmarked),
         (b"//- \n", unmarked),
         (b"//- package.hon\n\xff\n", "not UTF-8"),
     ] {

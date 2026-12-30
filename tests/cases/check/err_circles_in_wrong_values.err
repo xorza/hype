@@ -1,0 +1,168 @@
+src/main.hype:2:29: error: `Q.LEN` needs its own value
+struct Q { bytes: Array<u8, Q.LEN> }
+                            ^^^^^
+src/main.hype:4:14: note: declared here
+    comptime LEN = size_of < Q()
+             ^^^
+src/main.hype:4:20: error: nothing here states the argument of `T`: a call states it in `< >`
+    comptime LEN = size_of < Q()
+                   ^^^^^^^
+src/main.hype:4:20: error: a closure does not implement `Eq`
+    comptime LEN = size_of < Q()
+                   ^^^^^^^^^^^^^
+hype.core/src/cmp.hype:LL:COL: note: required by this bound
+export trait Ord: Eq {
+                  ^^
+src/main.hype:4:20: error: a closure does not implement `Ord`
+    comptime LEN = size_of < Q()
+                   ^^^^^^^^^^^^^
+src/main.hype:4:30: error: expected a closure, found `Q`
+    comptime LEN = size_of < Q()
+                             ^^^
+src/main.hype:4:30: error: the field `bytes` is missing
+    comptime LEN = size_of < Q()
+                             ^^^
+src/main.hype:6:29: error: `R.LEN` needs its own value
+struct R { bytes: Array<u8, R.LEN> }
+                            ^^^^^
+src/main.hype:8:14: note: declared here
+    comptime LEN = missing < R()
+             ^^^
+src/main.hype:8:20: error: `missing` is not declared
+    comptime LEN = missing < R()
+                   ^^^^^^^
+src/main.hype:8:30: error: the field `bytes` is missing
+    comptime LEN = missing < R()
+                             ^^^
+src/main.hype:12:30: error: the field `bytes` is missing
+    comptime LEN = { let a = R()
+                             ^^^
+src/main.hype:15:29: error: `U.LEN` needs its own value
+struct U { bytes: Array<u8, U.LEN> }
+                            ^^^^^
+src/main.hype:17:14: note: declared here
+    comptime LEN = { let a = missing(U())
+             ^^^
+src/main.hype:17:30: error: `missing` is not declared
+    comptime LEN = { let a = missing(U())
+                             ^^^^^^^
+src/main.hype:17:38: error: the field `bytes` is missing
+    comptime LEN = { let a = missing(U())
+                                     ^^^
+src/main.hype:20:29: error: `V.LEN` needs its own value
+struct V { bytes: Array<u8, V.LEN> }
+                            ^^^^^
+src/main.hype:22:14: note: declared here
+    comptime LEN = { let a = V()
+             ^^^
+src/main.hype:22:30: error: the field `bytes` is missing
+    comptime LEN = { let a = V()
+                             ^^^
+src/main.hype:25:29: error: `W.LEN` needs its own value
+struct W { bytes: Array<u8, W.LEN> }
+                            ^^^^^
+src/main.hype:27:14: note: declared here
+    comptime LEN = (1_usize, W())
+             ^^^
+src/main.hype:27:21: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+    comptime LEN = (1_usize, W())
+                    ^^^^^^^
+src/main.hype:27:30: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+    comptime LEN = (1_usize, W())
+                             ^^^
+src/main.hype:27:30: error: the field `bytes` is missing
+    comptime LEN = (1_usize, W())
+                             ^^^
+src/main.hype:29:29: error: `X.LEN` needs its own value
+struct X { bytes: Array<u8, X.LEN> }
+                            ^^^^^
+src/main.hype:31:14: note: declared here
+    comptime LEN = missing < X(bytes: 1)
+             ^^^
+src/main.hype:31:20: error: `missing` is not declared
+    comptime LEN = missing < X(bytes: 1)
+                   ^^^^^^^
+src/main.hype:33:29: error: `Y.LEN` needs its own value
+struct Y { bytes: Array<u8, Y.LEN> }
+                            ^^^^^
+src/main.hype:35:14: note: declared here
+    comptime LEN = 1_usize < Y()
+             ^^^
+src/main.hype:35:30: error: expected `usize`, found `Y`
+    comptime LEN = 1_usize < Y()
+                             ^^^
+src/main.hype:35:30: error: the field `bytes` is missing
+    comptime LEN = 1_usize < Y()
+                             ^^^
+src/main.hype:37:29: error: `Z.LEN` needs its own value
+struct Z { bytes: Array<u8, Z.LEN> }
+                            ^^^^^
+src/main.hype:39:14: note: declared here
+    comptime LEN = size_of < Z(bytes: missing)
+             ^^^
+src/main.hype:39:20: error: nothing here states the argument of `T`: a call states it in `< >`
+    comptime LEN = size_of < Z(bytes: missing)
+                   ^^^^^^^
+src/main.hype:39:20: error: a closure does not implement `Eq`
+    comptime LEN = size_of < Z(bytes: missing)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+hype.core/src/cmp.hype:LL:COL: note: required by this bound
+export trait Ord: Eq {
+                  ^^
+src/main.hype:39:20: error: a closure does not implement `Ord`
+    comptime LEN = size_of < Z(bytes: missing)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:39:30: error: expected a closure, found `Z`
+    comptime LEN = size_of < Z(bytes: missing)
+                             ^^^^^^^^^^^^^^^^^
+src/main.hype:39:39: error: `missing` is not declared
+    comptime LEN = size_of < Z(bytes: missing)
+                                      ^^^^^^^
+src/main.hype:42:30: error: `A1.LEN` needs its own value
+struct A1 { bytes: Array<u8, A1.LEN> }
+                             ^^^^^^
+src/main.hype:44:14: note: declared here
+    comptime LEN = { mut a = 1_usize
+             ^^^
+src/main.hype:45:13: error: expected `usize`, found `A1`
+        a = A1(bytes: 1)
+            ^^^^^^^^^^^^
+src/main.hype:48:30: error: `B1.LEN` needs its own value
+struct B1 { bytes: Array<u8, B1.LEN> }
+                             ^^^^^^
+src/main.hype:50:14: note: declared here
+    comptime LEN = { let x = match 1_u8 { _ => B1() }
+             ^^^
+src/main.hype:50:48: error: the field `bytes` is missing
+    comptime LEN = { let x = match 1_u8 { _ => B1() }
+                                               ^^^^
+src/main.hype:51:9: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+        1 }
+        ^
+src/main.hype:53:30: error: `C1.LEN` needs its own value
+struct C1 { bytes: Array<u8, C1.LEN> }
+                             ^^^^^^
+src/main.hype:55:14: note: declared here
+    comptime LEN = { let a: u8 = C1(bytes: 1)
+             ^^^
+src/main.hype:55:34: error: expected `u8`, found `C1`
+    comptime LEN = { let a: u8 = C1(bytes: 1)
+                                 ^^^^^^^^^^^^
+src/main.hype:56:9: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+        1 }
+        ^
+src/main.hype:58:30: error: `D1.LEN` needs its own value
+struct D1 { bytes: Array<u8, D1.LEN> }
+                             ^^^^^^
+src/main.hype:60:14: note: declared here
+    comptime LEN = { let f = || (1, D1(bytes: 1))
+             ^^^
+src/main.hype:60:34: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+    comptime LEN = { let f = || (1, D1(bytes: 1))
+                                 ^
+src/main.hype:60:37: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+    comptime LEN = { let f = || (1, D1(bytes: 1))
+                                    ^^^^^^^^^^^^
+src/main.hype:61:9: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+        1 }
+        ^

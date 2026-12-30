@@ -16,8 +16,8 @@ Expr *range_value(Checker *c, const Node *n, Type want) {
     if (!item || declared_type(c, item).kind == UNKNOWN) {
         Expr *first = start ? check_as(c, start, unknown_type(), GIVEN) : NULL;
         if (end) {
-            (void)check_as(c, end, first ? first->type : primitive("usize"),
-                           first && first->type.kind == UNKNOWN ? INVALID_HINT : GIVEN);
+            check_aside(c, end, first ? first->type : primitive("usize"),
+                        first && first->type.kind == UNKNOWN ? INVALID_HINT : GIVEN);
         }
         return make_expr(c, n, STRUCT, unknown_type(), NULL);
     }
@@ -201,7 +201,7 @@ static Expr *unlooped(Checker *c, const Node *n) {
     c->frame = &frame;
     Expr *item = make_expr(c, n, LITERAL, unknown_type(), NULL);
     (void)let_pattern(c, n, required(n, R_PATTERN), item, item->type);
-    (void)check_as(c, required(n, R_BODY), unit_type(), DISCARD);
+    check_aside(c, required(n, R_BODY), unit_type(), DISCARD);
     c->frame = frame.outer;
     c->bindings = outer;
     return make_expr(c, n, LOOP, unknown_type(), NULL);

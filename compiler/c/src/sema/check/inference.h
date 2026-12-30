@@ -52,4 +52,5 @@ void delay_requirement(Checker *c, const Node *n, const Bound *goal);
 bool gives_capture_later(const Function *f);
 void settle_numbers(Checker *c, const Variable *mark);
 void cannot_infer(Checker *c, const Node *site, const char *name);
-void settle_body(Checker *c);
+// Whether every type in it is known.
+bool settle_body(Checker *c);

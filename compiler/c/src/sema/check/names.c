@@ -1,4 +1,5 @@
 #include "names.h"
+#include "reflection.h"
 #include <assert.h>
 #include <string.h>
 
@@ -111,12 +112,27 @@ static Binding *lookup(const Checker *c, Chain chain, Binding *b, const char *na
     return NULL;
 }
 
-Binding *local_binding(const Checker *c, const char *name) {
-    return lookup(c, VISIBLE, c->bindings, name, NULL);
+const Turn *turn_of_name(const Checker *c, const char *name) {
+    for (const Turn *turn = c->turn; turn; turn = turn->outer) {
+        if (!strcmp(turn->name, name)) {
+            for (const Binding *b = c->bindings; b && b != turn->bindings; b = b->outer) {
+                if (!strcmp(b->name, name)) {
+                    return NULL;
+                }
+            }
+            return turn;
+        }
+    }
+    return NULL;
 }
 
-const Binding *shadowed_binding(const Checker *c, const Binding *binding) {
-    return lookup(c, VISIBLE, binding->outer, binding->name, binding->at);
+Binding *local_binding(const Checker *c, const char *name) {
+    return turn_of_name(c, name) ? NULL : lookup(c, VISIBLE, c->bindings, name, NULL);
+}
+
+const Binding *shadowed_binding(const Checker *c, const Token *at) {
+    const char *name = token_text(c->syntax, at);
+    return turn_of_name(c, name) ? NULL : lookup(c, VISIBLE, c->bindings, name, at);
 }
 
 void remember_binding(Checker *c, Binding *binding) {

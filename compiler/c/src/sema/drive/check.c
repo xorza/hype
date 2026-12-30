@@ -337,7 +337,7 @@ void check_body(Checked *checked, Function *f) {
                          : f->result.kind == UNKNOWN ? INVALID_RETURNED
                                                      : RETURNED;
     f->body = check_as(c, body, f->result, usage);
-    settle_body(c);
+    const bool is_whole = settle_body(c);
     for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {
         // What one with an error in it captures is not all known.
         if (inner->callable.threads != LOCAL_ONLY && !inner->invalid &&
@@ -346,7 +346,7 @@ void check_body(Checked *checked, Function *f) {
             (void)check_threads(c, inner->node, without_reference(env), inner->callable.threads);
         }
     }
-    if (before != c->syntax->error_count || f->calls_misread) {
+    if (!is_whole || before != c->syntax->error_count || f->calls_misread) {
         f->invalid = true;
     } else if (!f->reflecting && !f->invalid && f->package->built) {
         warn_unread_results(c);

@@ -208,6 +208,8 @@ struct Function {
     Function *caller;
     Function *enclosing, *first_closure, *last_closure, *next_closure;
     size_t closure_count;
+    // The values of the body that are in no part of it, as they are wrong or stand where none does.
+    Expr *aside;
     Type callable;
     // NULL until its borrows are checked, which those of the body around it wait for.
     const struct ClosureFacts *facts;

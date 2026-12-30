@@ -1147,12 +1147,11 @@ static void refuse_fn_of_closure(Checker *c) {
         root_fn->invalid = true;
     }
 }
-void settle_body(Checker *c) {
+bool settle_body(Checker *c) {
     Function *root_fn = c->function;
     if (!root_fn->variables) {
         refuse_fn_of_closure(c);
-        check_coverage(c);
-        return;
+        return check_coverage(c);
     }
     settle_types(c, root_fn);
     settle_numbers(c, NULL);
@@ -1209,5 +1208,5 @@ void settle_body(Checker *c) {
     }
     settle_environments(c);
     refuse_fn_of_closure(c);
-    check_coverage(c);
+    return check_coverage(c);
 }

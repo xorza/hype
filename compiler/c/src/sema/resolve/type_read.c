@@ -63,7 +63,7 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
         return dynamic_type(c, n, outer);
     }
     if (n->kind == N_TUPLE) {
-        return type_of_tuple(c, n, NULL, unknown_type());
+        return tuple_type_name(c, n);
     }
     if (n->kind == N_UNIT) {
         return unit_type();

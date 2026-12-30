@@ -1,0 +1,13 @@
+//- package.hon
+Package(name: "corpus.err_wrong_field_types")
+//- src/main.hype
+struct Kept { n: Missing, m: i32 }
+enum Shape { Circle(r: f32), Rect(w: f32, h: Missing), Empty }
+
+fn covered(shape: &Shape) -> bool { shape is Shape.Circle(_) | Shape.Rect(w: 0.0, ..) }
+fn moved(kept: Kept) {
+    let a = kept
+    let b = kept
+}
+
+fn main() { }

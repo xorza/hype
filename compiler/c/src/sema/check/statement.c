@@ -140,8 +140,8 @@ Expr *let_statement(Checker *c, const Node *n) {
                            .text = "this `else` is for the `None` of an `Option`, as `(x else "
                                    "y)`, and not for what the pattern does not match, which an "
                                    "`if … is` or a `match` tests for"});
-        (void)check_as(c, taken, unknown_type(), PLACE);
-        (void)check_as(c, required(init, R_OTHERWISE), unknown_type(), INVALID_HINT);
+        check_aside(c, taken, unknown_type(), PLACE);
+        check_aside(c, required(init, R_OTHERWISE), unknown_type(), INVALID_HINT);
         return let_pattern(c, n, pat, make_expr(c, init, LITERAL, unknown_type(), NULL),
                            unknown_type());
     }
@@ -215,7 +215,7 @@ Expr *return_expr(Checker *c, const Node *n) {
         diagnose(c->syntax,
                  (Problem){.span = n->first->span, .text = "`return` is outside a function"});
         if (v) {
-            (void)check_as(c, v, unknown_type(), INVALID_HINT);
+            check_aside(c, v, unknown_type(), INVALID_HINT);
         }
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
@@ -247,7 +247,7 @@ Expr *defer_call(Checker *c, const Node *n) {
                  (Problem){.span = call_node->last->span,
                            .text = "`?` cannot leave a deferred call, which runs as its block "
                                    "ends: a call whose error is returned is made before"});
-        (void)check_expr(c, tried, unknown_type());
+        check_aside(c, tried, unknown_type(), GIVEN);
         return make_expr(c, n, DEFER, unit_type(), NULL);
     }
     const bool call = call_node->kind == N_CALL || call_node->kind == N_AWAIT;

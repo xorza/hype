@@ -401,7 +401,7 @@ static void check_value(Checker *c) {
                           : f->result.kind == UNIT ? DISCARD
                                                    : RETURNED;
     f->body = check_as(c, value, f->result, expect);
-    settle_body(c);
+    bool is_whole = settle_body(c);
     if (constant->setting) {
         const OptionSetting *setting = constant->setting;
         Checker from = *c;
@@ -409,7 +409,7 @@ static void check_value(Checker *c) {
         const size_t errors = from.syntax->error_count;
         const Type declared = f->body->type;
         Expr *set = check_as(&from, required(setting->field, R_VALUE), declared, GIVEN);
-        settle_body(&from);
+        is_whole = settle_body(&from) && is_whole;
         if (errors != from.syntax->error_count || set->kind != LITERAL) {
             f->invalid = true;
         } else {
@@ -425,6 +425,7 @@ static void check_value(Checker *c) {
             f->result = f->body->type;
         }
     }
+    f->invalid = f->invalid || !is_whole;
     finish_body(c->checked, f);
     if (before != c->syntax->error_count || f->result.kind == UNKNOWN || f->invalid) {
         f->invalid = true;
@@ -433,6 +434,7 @@ static void check_value(Checker *c) {
     constant->type = f->result;
 }
 
+static bool gives_among(Checker *c, const Expr *items, const Record *record);
 static bool gives_one(Checker *c, const Expr *e, const Record *record) {
     // A field is read of what a reference lends too, whose value stands elsewhere.
     const Type type = e->kind == PROJECT ? without_reference(e->first->type) : e->type;
@@ -441,7 +443,10 @@ static bool gives_one(Checker *c, const Expr *e, const Record *record) {
          holds_by_value(c->arena, e->value.binding->type, record))) {
         return true;
     }
-    for (const Expr *item = e->first; item; item = item->next) {
+    return gives_among(c, e->first, record);
+}
+static bool gives_among(Checker *c, const Expr *items, const Record *record) {
+    for (const Expr *item = items; item; item = item->next) {
         if (gives_one(c, item, record)) {
             return true;
         }
@@ -452,7 +457,8 @@ static bool gives_one(Checker *c, const Expr *e, const Record *record) {
 // fields say how it ends.
 static bool body_holds(Checker *c, const Record *record) {
     if (holds_by_value(c->arena, c->function->result, record) ||
-        (c->function->body && gives_one(c, c->function->body, record))) {
+        (c->function->body && gives_one(c, c->function->body, record)) ||
+        gives_among(c, c->function->aside, record)) {
         return true;
     }
     for (const Function *f = c->function->first_closure; f; f = f->next_closure) {
@@ -461,7 +467,7 @@ static bool body_holds(Checker *c, const Record *record) {
                 return true;
             }
         }
-        if (f->body && gives_one(c, f->body, record)) {
+        if ((f->body && gives_one(c, f->body, record)) || gives_among(c, f->aside, record)) {
             return true;
         }
     }

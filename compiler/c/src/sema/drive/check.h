@@ -116,7 +116,9 @@ Expr *fail_expr(Checker *c, const Node *n);
 Expr *check_condition(Checker *c, const Node *n, bool guarded);
 Span list_span(const Node *items);
 void record_match(Checker *c, Expr *expr);
-void check_coverage(Checker *c);
+// Whether every type in the body is known. One that is not whole has no match taken apart into its
+// cases, and is not lowered.
+bool check_coverage(Checker *c);
 bool expand_patterns(Checker *c, Expr *arm, size_t arity);
 void finish_number(Checker *c, Expr *expr);
 void type_mismatch(Checker *c, const Node *n, Type want, Type actual);
@@ -212,7 +214,7 @@ Type read_array(Checker *c, const Node *n);
 Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect);
 // Whether `n` names a binding or a generic parameter, where one of a type is told of as a value.
 bool stands_for_value(const Checker *c, const Node *n);
-Expr *index_expr(Checker *c, const Node *n, Type want);
+Expr *index_expr(Checker *c, const Node *n);
 bool builtin_operand(Type type);
 void wrong_operand(Checker *c, const Node *n, Type type);
 bool text_equality(Checker *c, const Node *n);
@@ -266,9 +268,12 @@ bool number_method(Builtin op, Type type);
 
 Expr *check_argument(Checker *c, const Node *n, Type type, Expect expect);
 Expr *failed_call(Checker *c, const Node *n);
+// Checks what is written where no value has a place, which the tree of the body leaves out.
+void check_aside(Checker *c, const Node *n, Type want, Expect expect);
 Expr *check_call(Checker *c, const Node *n, Type want);
 
-Type type_of_tuple(Checker *c, const Node *n, Expr *value, Type want);
+Type tuple_type_name(Checker *c, const Node *n);
+Expr *tuple_value(Checker *c, const Node *n, Type want);
 bool known_fields(Checker *c, const Node *at, Type type);
 Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want);
 void self_is_no_struct(Checker *c, const Node *at, Type self);

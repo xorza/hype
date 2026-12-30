@@ -6,15 +6,28 @@
 #include <stdlib.h>
 #include <string.h>
 
+typedef struct SideName SideName;
+// A name that the first side of a `|` binds, and each later one too.
+struct SideName {
+    Binding *binding;
+    // Where the side that is read binds it, once it does.
+    const Token *seen;
+    SideName *next;
+};
+typedef struct Sides Sides;
+// A `|` that is read.
+struct Sides {
+    Sides *outer;
+    SideName *names;
+    // Whether the first side is read, so each other binds what it did.
+    bool are_named;
+};
 typedef struct {
     Checker *c;
     const Binding *outer;
-    // The names that the first side of `|` binds, in a later one.
-    const Binding *first_side;
+    Sides *sides;
     TypeKind via;
-    enum { NO_ALTERNATIVE, FIRST_SIDE, LATER_SIDE } side;
     bool never;
-    Expr *payload;
 } Pattern;
 
 static Expr *read_pattern(Pattern p, const Node *n, Type type);
@@ -38,120 +51,159 @@ static void constant_pattern(Checker *c, Span span, const Module *module, Span d
                                   .note_span = declared,
                                   .note = "declared here"});
 }
-static bool shadows_constant(Checker *c, const Binding *b) {
-    const char *name = b->name;
-    const Span span = b->at->span;
-    const Binding *binding = shadowed_binding(c, b);
+static bool shadows_constant(Checker *c, const Token *at) {
+    const char *name = token_text(c->syntax, at);
+    const Binding *binding = shadowed_binding(c, at);
     if (binding) {
         if (!binding->constant) {
             return false;
         }
-        constant_pattern(c, span, c->module, binding->at->span);
+        constant_pattern(c, at->span, c->module, binding->at->span);
         return true;
     }
     const Parameter *param = parameter_named(c->generics, name);
     if (param && param->node && param->node->kind == N_VALUE_PARAM) {
-        constant_pattern(c, span, c->module, span_of(param->node));
+        constant_pattern(c, at->span, c->module, span_of(param->node));
         return true;
     }
     const Item *item = item_named(c->module, name);
     if (item && item->node && item->node->kind == N_COMPTIME_LET && !type_name(item)) {
-        constant_pattern(c, span, item->module, token_of(item->node, R_NAME)->span);
+        constant_pattern(c, at->span, item->module, token_of(item->node, R_NAME)->span);
         return true;
     }
     return false;
 }
-Binding *pattern_binding(Checker *c, const Node *n, Type type) {
-    Binding *b = bind_local(c, n, type);
-    check_binding_name(c->syntax, b);
-    if (b->invalid_name || shadows_constant(c, b)) {
-        c->bindings = b->outer;
-        c->function->invalid = true;
+static const Token *name_token(const Node *n) {
+    return n->kind == N_MUT_BIND ? token_of(n, R_NAME) : n->first;
+}
+// What a name binds of a part of the type `type`: a reference to it behind one.
+static Type bound_type(Pattern p, const Node *n, Type type) {
+    if (p.via == UNKNOWN || type.kind == UNKNOWN) {
+        return type;
+    }
+    const Type held = reference_to(p.c->arena, p.via, type);
+    if (n->kind == N_MUT_BIND) {
+        diagnose(
+            p.c->syntax,
+            (Problem){.span = name_token(n)->span,
+                      .text = combine(p.c->arena, "the pattern binds this name as a `", held.name,
+                                      "` to a part of what it matches, and takes no `mut` "
+                                      "there")});
+    }
+    return held;
+}
+// Whether another pattern beside this one binds the name at `at`, which is told of.
+static bool bound_beside(Pattern p, const Token *at) {
+    const char *name = token_text(p.c->syntax, at);
+    const Binding *old = find(p.c->bindings, p.outer, name);
+    if (old) {
+        const bool earlier = old->at->span.start < at->span.start;
+        redeclared(p.c->syntax, earlier ? at : old->at, name, earlier ? old->at : at);
+    }
+    return old != NULL;
+}
+// The binding that the first side of a `|` gave the name that `n` binds as one of the type `held`,
+// in a side after it. The innermost such `|` decides what the name is. `*fits` is whether it is
+// one of them.
+static Binding *side_binding(Pattern p, const Node *n, Type held, bool *fits) {
+    Checker *c = p.c;
+    Sides *sides = p.sides;
+    while (sides && !sides->are_named) {
+        sides = sides->outer;
+    }
+    if (!sides) {
         return NULL;
     }
-    if (b->name[0] >= 'A' && b->name[0] <= 'Z') {
-        const char *start =
-            combine(c->arena, "a pattern binds `", b->name, "` to any value: a variant is `.");
-        diagnose(c->syntax, (Problem){.span = b->at->span,
-                                      .text = combine(
-                                          c->arena, start, b->name,
-                                          "`, and a name for a value starts with a small letter")});
-        c->function->invalid = true;
+    const Token *at = name_token(n);
+    const char *name = token_text(c->syntax, at);
+    SideName *first = sides->names;
+    while (first && strcmp(first->binding->name, name) != 0) {
+        first = first->next;
+    }
+    *fits = first && !first->seen;
+    if (!first) {
+        if (held.kind != UNKNOWN) {
+            diagnose(c->syntax, (Problem){.span = at->span,
+                                          .text = combine(c->arena, "this side of `|` binds `",
+                                                          name, "`, and the first does not")});
+        }
+        return NULL;
+    }
+    if (first->seen) {
+        redeclared(c->syntax, at, name, first->seen);
+        return NULL;
+    }
+    first->seen = at;
+    Binding *b = first->binding;
+    if (b->mutable != (n->kind == N_MUT_BIND)) {
+        diagnose(c->syntax, (Problem){.span = at->span,
+                                      .text = combine(c->arena, "the sides of `|` bind `", name,
+                                                      "` as `mut` and not")});
+    }
+    if (b->type.kind == NEVER) {
+        // No value comes by the sides before, so this one says what the name is.
+        b->type = held;
+    } else {
+        (void)require_type(c, n, b->type, held);
     }
     return b;
 }
+static void add_name(Checker *c, Sides *sides, Binding *binding) {
+    SideName **tail = &sides->names;
+    while (*tail) {
+        tail = &(*tail)->next;
+    }
+    *tail = NEW(c->arena, SideName, 1);
+    **tail = (SideName){.binding = binding};
+}
 static Expr *bound(Pattern p, const Node *n, Type type) {
     Checker *c = p.c;
-    const Type held = p.via == UNKNOWN ? type : reference_to(c->arena, p.via, type);
-    Binding *b = p.payload ? bind_local(c, n, held) : pattern_binding(c, n, held);
-    if (!b) {
+    const Token *at = name_token(n);
+    const char *name = token_text(c->syntax, at);
+    if (!check_name(c->syntax, at, name) || shadows_constant(c, at)) {
+        c->function->invalid = true;
         return make_expr(c, n, WILD, unknown_type(), NULL);
     }
-    if (p.payload) {
-        b->payload = p.payload;
-        (void)shadows_constant(c, b);
+    const bool named_as_type = name[0] >= 'A' && name[0] <= 'Z';
+    if (named_as_type) {
+        const char *start =
+            combine(c->arena, "a pattern binds `", name, "` to any value: a variant is `.");
+        diagnose(c->syntax,
+                 (Problem){.span = at->span,
+                           .text = combine(c->arena, start, name,
+                                           "`, and a name for a value starts with a small "
+                                           "letter")});
+        c->function->invalid = true;
     }
-    const Binding *old = find(b->outer, p.outer, b->name);
-    if (old) {
-        const bool earlier = old->at->span.start < b->at->span.start;
-        redeclared(c->syntax, earlier ? b->at : old->at, b->name, earlier ? old->at : b->at);
-    } else if (p.payload) {
-        check_binding_name(c->syntax, b);
+    const Type held = bound_type(p, n, type);
+    bool fits = true;
+    Binding *b = side_binding(p, n, held, &fits);
+    if (!fits) {
+        c->function->invalid = true;
+        return make_expr(c, n, WILD, unknown_type(), NULL);
     }
-    if (p.via != UNKNOWN && b->mutable && type.kind != UNKNOWN) {
-        diagnose(
-            c->syntax,
-            (Problem){.span = b->at->span,
-                      .text = combine(c->arena, "the pattern binds this name as a `", held.name,
-                                      "` to a part of what it matches, and takes no `mut` there")});
+    if (!b) {
+        (void)bound_beside(p, at);
+        b = bind_local(c, n, held);
+    }
+    if (p.sides && !p.sides->are_named) {
+        add_name(c, p.sides, b);
     }
     // One named as a variant was to be one, and says of no other arm that it is never reached.
-    const bool named_as_type = !p.payload && b->name[0] >= 'A' && b->name[0] <= 'Z';
     Expr *e = make_expr(c, n, BOUND, named_as_type ? unknown_type() : type, NULL);
     e->value.binding = b;
     return e;
 }
-static void share_names(Pattern p, Expr *e, Binding *first, const Binding *outer) {
-    if (e->kind == BOUND) {
-        Binding *b = e->value.binding;
-        Binding *other = first;
-        while (other != outer && strcmp(other->name, b->name) != 0) {
-            other = other->outer;
-        }
-        if (other == outer) {
-            if (b->type.kind == UNKNOWN) {
-                return;
-            }
-            check_error(p.c, e->node,
-                        combine(p.c->arena, "this side of `|` binds `", b->name,
-                                "`, and the first does not"));
-            p.c->function->invalid = true;
-            return;
-        }
-        if (other->mutable != b->mutable) {
-            diagnose(p.c->syntax, (Problem){.span = b->at->span,
-                                            .text = combine(p.c->arena, "the sides of `|` bind `",
-                                                            b->name, "` as `mut` and not")});
-        }
-        if (other->type.kind == NEVER) {
-            // No value comes by the sides before, so this one says what the name is.
-            other->type = b->type;
-        } else {
-            (void)require_type(p.c, e->node, other->type, b->type);
-        }
-        e->value.binding = other;
-    }
-    for (Expr *child_expr = e->first; child_expr; child_expr = child_expr->next) {
-        share_names(p, child_expr, first, outer);
-    }
+Binding *pattern_binding(Checker *c, const Node *n, Type type) {
+    const Expr *e = bound((Pattern){.c = c, .outer = c->bindings}, n, type);
+    return e->kind == BOUND ? e->value.binding : NULL;
 }
 static bool either(const Node *n) {
     return n->kind == N_BINARY && tag_of(n, R_OP) == V_BIT_OR;
 }
 static Expr *alternatives(Pattern p, const Node *n, Type type) {
-    if (p.side == NO_ALTERNATIVE) {
-        p.side = FIRST_SIDE;
-    }
+    Sides sides = {.outer = p.sides};
+    p.sides = &sides;
     Checker *c = p.c;
     size_t count = 1;
     for (const Node *op = n; either(op); op = required(op, R_LHS)) {
@@ -164,47 +216,40 @@ static Expr *alternatives(Pattern p, const Node *n, Type type) {
         part = required(part, R_LHS);
     }
     arms[0] = part;
-    Binding *outer = c->bindings, *history = c->history;
-    size_t before = c->syntax->error_count;
-    Expr *e = make_expr(c, n, ALTERNATIVE, type, read_pattern(p, arms[0], type));
-    if (before != c->syntax->error_count || e->first->type.kind == UNKNOWN) {
-        e->type = unknown_type();
-    }
-    p.side = LATER_SIDE;
-    Binding *first = c->bindings, *after = c->history;
-    p.first_side = first;
-    Expr **tail = &e->first->next;
-    for (size_t i = 1; i < count; i++) {
-        c->history = history;
-        c->bindings = outer;
-        before = c->syntax->error_count;
+    Expr *e = make_expr(c, n, ALTERNATIVE, type, NULL);
+    Expr **tail = &e->first;
+    for (size_t i = 0; i < count; i++) {
+        for (SideName *name = sides.names; name; name = name->next) {
+            name->seen = NULL;
+        }
         *tail = read_pattern(p, arms[i], type);
-        if (before != c->syntax->error_count || (*tail)->type.kind == UNKNOWN) {
+        if ((*tail)->type.kind == UNKNOWN) {
             e->type = unknown_type();
         }
-        for (const Binding *b = first; b != outer; b = b->outer) {
-            if (!find(c->bindings, outer, b->name)) {
+        for (const SideName *name = sides.are_named ? sides.names : NULL; name; name = name->next) {
+            if (!name->seen) {
                 check_error(c, arms[i],
-                            combine(c->arena, "the first side of `|` binds `", b->name,
+                            combine(c->arena, "the first side of `|` binds `", name->binding->name,
                                     "`, and this one does not"));
             }
         }
-        share_names(p, *tail, first, outer);
+        sides.are_named = true;
         tail = &(*tail)->next;
     }
-    c->bindings = first;
-    c->history = after;
+    if (sides.outer && !sides.outer->are_named) {
+        for (const SideName *name = sides.names; name; name = name->next) {
+            add_name(c, sides.outer, name->binding);
+        }
+    }
     return e;
 }
-static const Item *pattern_item(Pattern p, const Node *id) {
-    Checker *c = p.c;
+static const Item *pattern_item(Checker *c, const Node *id) {
     const bool is_field = id->kind == N_FIELD;
     const Node *base = is_field ? required(id, R_BASE) : id;
     const Node *head = base->kind == N_GENERIC ? required(base, R_BASE) : base;
     const char *name = token_text(c->syntax, head->first);
     // A value that the body declares hides no type, but what stands before a dot.
-    if (is_field && (read_path(c, head).kind == PATH_BODY ||
-                     (p.first_side && find(p.first_side, p.outer, name)))) {
+    if (is_field && read_path(c, head).kind == PATH_BODY) {
         check_error(c, base, "expected a type");
         return NULL;
     }
@@ -407,6 +452,60 @@ static bool is_pattern(const Node *n) {
         return false;
     }
 }
+// `v(a)`, where `turn` has `v` stand for a variant: `a` is all that this one holds.
+static Expr *payload_pattern(Pattern p, const Node *n, Type type, const Turn *turn) {
+    Checker *c = p.c;
+    ++c->variant_patterns;
+    const Variant *v = turn->value.part.variant;
+    const Node *pat = child(n, R_ARGS);
+    if (!pat || pat->next ||
+        (pat->kind == N_NAME && implicit_variant(spelling(c->syntax, pat->first)) != LI_NONE) ||
+        (pat->kind != N_NAME && pat->kind != N_MUT_BIND && pat->kind != N_WILDCARD)) {
+        check_error(c, n,
+                    "the pattern of a loop's variant takes one name for all it holds, as `v(a)`");
+        return patterns_alone(p, n);
+    }
+    const Token *at = pat->kind == N_WILDCARD ? NULL : name_token(pat);
+    if (at) {
+        if (p.sides) {
+            diagnose(c->syntax,
+                     (Problem){.span = at->span,
+                               .text = combine(c->arena, "`", token_text(c->syntax, at),
+                                               "` stands for all that one variant holds, and the "
+                                               "sides of `|` bind the same names")});
+            return make_expr(c, n, WILD, unknown_type(), NULL);
+        }
+        if (shadows_constant(c, at)) {
+            return make_expr(c, n, WILD, unknown_type(), NULL);
+        }
+        if (!bound_beside(p, at) && !check_name(c->syntax, at, token_text(c->syntax, at))) {
+            at = NULL;
+        }
+    }
+    // No value of `Never` is made, so its parts are of `Never` too.
+    const bool never = type.kind == NEVER;
+    const Type owner = turn->value.owner;
+    const bool fits = never || require_type(c, n, type, owner);
+    Expr *e = make_expr(c, n, VARIANT, fits ? owner : unknown_type(), NULL);
+    e->value.variant = v;
+    Expr **tail = &e->first;
+    if (!v->count && at) {
+        bind_local(c, pat, unit_type())->payload = e;
+    }
+    for (size_t i = 0; i < v->count; ++i) {
+        const Member *field = &record_of(owner)->members[v->start + i];
+        const Type part = never ? type : field->type;
+        Expr *value = make_expr(c, pat, at ? BOUND : WILD, part, NULL);
+        if (at) {
+            value->value.binding = bind_local(c, pat, bound_type(p, pat, part));
+            value->value.binding->payload = e;
+        }
+        value->label = field;
+        *tail = value;
+        tail = &value->next;
+    }
+    return never ? parts_alone(c, e) : e;
+}
 static Expr *read_pattern(Pattern p, const Node *n, Type type) {
     Checker *c = p.c;
     if (n->kind == N_PAREN) {
@@ -461,52 +560,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         return make_expr(c, n, DEREF, of->type.kind == UNKNOWN ? unknown_type() : type, of);
     }
     if (turn) {
-        ++c->variant_patterns;
-        const Variant *v = turn->value.part.variant;
-        const Node *pat = child(n, R_ARGS);
-        if (!pat || pat->next ||
-            (pat->kind == N_NAME && implicit_variant(spelling(c->syntax, pat->first)) != LI_NONE) ||
-            (pat->kind != N_NAME && pat->kind != N_MUT_BIND && pat->kind != N_WILDCARD)) {
-            check_error(
-                c, n, "the pattern of a loop's variant takes one name for all it holds, as `v(a)`");
-            return patterns_alone(p, n);
-        }
-        if (p.side != NO_ALTERNATIVE && pat->kind != N_WILDCARD) {
-            const Token *at = pat->kind == N_NAME ? pat->first : token_of(pat, R_NAME);
-            const char *name = token_text(c->syntax, at);
-            diagnose(c->syntax,
-                     (Problem){.span = at->span,
-                               .text = combine(c->arena, "`", name,
-                                               "` stands for all that one variant holds, and the "
-                                               "sides of `|` bind the same names")});
-            return make_expr(c, n, WILD, type, NULL);
-        }
-        // No value of `Never` is made, so its parts are of `Never` too.
-        const bool never = type.kind == NEVER;
-        const Type owner = turn->value.owner;
-        const bool fits = never || require_type(c, n, type, owner);
-        Expr *e = make_expr(c, n, VARIANT, fits ? owner : unknown_type(), NULL);
-        e->value.variant = v;
-        Expr **tail = &e->first;
-        if (!v->count && pat->kind != N_WILDCARD) {
-            Binding *name = bind_local(c, pat, unit_type());
-            (void)shadows_constant(c, name);
-            check_binding_name(c->syntax, name);
-            name->payload = e;
-        }
-        for (size_t i = 0; i < v->count; ++i) {
-            const Member *field = &record_of(owner)->members[v->start + i];
-            Pattern part = p;
-            if (i) {
-                part.outer = c->bindings;
-            }
-            part.payload = e;
-            Expr *value = read_pattern(part, pat, never ? type : field->type);
-            value->label = field;
-            *tail = value;
-            tail = &value->next;
-        }
-        return never ? parts_alone(c, e) : e;
+        return payload_pattern(p, n, type, turn);
     }
     p.never = type.kind == NEVER;
     if (p.never && (n->kind == N_TUPLE || n->kind == N_UNIT)) {
@@ -556,7 +610,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                     c->function->invalid = true;
                     return patterns_alone(p, n);
                 }
-                const Item *item = pattern_item(p, id);
+                const Item *item = pattern_item(c, id);
                 const bool renamed = type_name(item);
                 if (renamed || (item && item->node->kind == N_STRUCT)) {
                     const Type named =
@@ -639,11 +693,9 @@ void check_parts(Checker *c, const Expr *pattern, const Expr *value) {
         pattern->kind != DEREF) {
         if (pattern->kind == BOUND) {
             const Binding *b = pattern->value.binding;
-            const Token *at = pattern->node->kind == N_MUT_BIND ? token_of(pattern->node, R_NAME)
-                                                                : pattern->node->first;
             // A later side of `|` binds the name of the first.
-            if (b->at == at && !copyable(pattern->type)) {
-                refuse_bound(c, span_of(pattern->node), pattern->type, reach_of(c, value));
+            if (b->at == name_token(pattern->node) && !copyable(b->type)) {
+                refuse_bound(c, b->at->span, b->type, reach_of(c, value));
             }
         }
         for (const Expr *part = pattern->first; part; part = part->next) {

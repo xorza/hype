@@ -60,10 +60,13 @@ Constructor constructor(Checker *c, const Node *n, Type want, Construction use) 
     const Record *record = record_of(type);
     const Variant *variant = record->invalid_fields ? NULL : variant_named(record, name);
     if (!variant) {
-        if (use != PATTERN_CONSTRUCTOR && id->kind == N_FIELD &&
-            ((n->kind == N_CALL && use != MARKER_CONSTRUCTOR) ||
-             associated_item(c->checked, type, name))) {
-            return (Constructor){0};
+        if (use != PATTERN_CONSTRUCTOR && id->kind == N_FIELD) {
+            // A function is no value by its name alone.
+            const Function *own = associated_item(c->checked, type, name);
+            if ((n->kind == N_CALL && use != MARKER_CONSTRUCTOR) ||
+                (own && own->node->kind == N_COMPTIME_LET)) {
+                return (Constructor){0};
+            }
         }
         if (record->invalid_fields) {
             return (Constructor){.type = unknown_type(), .base = base};

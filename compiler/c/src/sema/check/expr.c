@@ -21,6 +21,18 @@ void name_error(Checker *c, const Token *at, const char *reason) {
 Expr *check_expr(Checker *c, const Node *n, Type want) {
     return check_as(c, n, want, GIVEN);
 }
+// Keeps `e` as it is now, for what the body holds is asked of what is wrong in it too.
+static void set_aside(Checker *c, const Expr *e) {
+    if (c->function) {
+        Expr *kept = NEW(c->arena, Expr, 1);
+        *kept = *e;
+        kept->next = c->function->aside;
+        c->function->aside = kept;
+    }
+}
+void check_aside(Checker *c, const Node *n, Type want, Expect expect) {
+    set_aside(c, check_as(c, n, want, expect));
+}
 void mismatch(Checker *c, const Node *n, Type want, const char *found) {
     const char *prefix = combine(c->arena, "expected ", type_phrase(c->arena, want), ", found ");
     check_error(c, n, combine(c->arena, prefix, found, ""));
@@ -115,7 +127,7 @@ bool stands_for_value(const Checker *c, const Node *n) {
     }
     const char *name = token_text(c->syntax, n->first);
     const Parameter *param = parameter_named(c->generics, name);
-    return local_binding(c, name) ||
+    return local_binding(c, name) || turn_named(c, n) ||
            (param && (param->node->kind == N_TYPE_PARAM || param->node->kind == N_VALUE_PARAM));
 }
 // What stands before an index or before types: a value, an item, or what is reported as neither.
@@ -150,10 +162,10 @@ static Base base_of(Checker *c, const Node *base) {
     }
     return (Base){.kind = ITEM_BASE, .item = item};
 }
-static Expr *indexed(Checker *c, const Node *n, Type want) {
+static Expr *indexed(Checker *c, const Node *n) {
     const Base base = base_of(c, required(n, R_BASE));
     if (base.kind == VALUE_BASE) {
-        return index_expr(c, n, want);
+        return index_expr(c, n);
     }
     if (base.kind == ITEM_BASE) {
         check_error(c, n, "types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index");
@@ -433,14 +445,11 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
     case N_ARRAY:
         return array_literal(c, n, want, expect);
     case N_INDEX:
-        return indexed(c, n, want);
+        return indexed(c, n);
     case N_GENERIC:
         return with_types(c, n, want);
-    case N_TUPLE: {
-        Expr *value = make_expr(c, n, TUPLE, unknown_type(), NULL);
-        value->type = type_of_tuple(c, n, value, want);
-        return value;
-    }
+    case N_TUPLE:
+        return tuple_value(c, n, want);
     case N_FIELD:
         return field_value(c, n, want);
     case N_NAME:
@@ -649,6 +658,7 @@ Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
         // A reference is no `Option`, so what the function returns of one is what that holds.
         const bool wraps = expect == RETURNED && same_type(want, result_type(c));
         if (given_other(c, n, e, want, expect)) {
+            set_aside(c, e);
             e->type = unknown_type();
             return e;
         }
@@ -666,6 +676,7 @@ Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
     }
     e = coerce(c, n, e, want);
     if (!require_type(c, at, want, e->type)) {
+        set_aside(c, e);
         e->type = unknown_type();
     }
     return e;

@@ -76,6 +76,10 @@ const char *field_name(Checker *c, const Node *n) {
         }
         return NULL;
     }
+    if (n->kind == N_REST) {
+        rest_outside_pattern(c, n);
+        return NULL;
+    }
     if (n->kind != N_LABELED) {
         check_error(c, n,
                     "each field is written with its name, as `x: 0`, and `x:` is short for `x: x`");
@@ -96,66 +100,96 @@ static int member_order(const void *a, const void *b) {
     }
     return (left->index > right->index) - (left->index < right->index);
 }
-Type type_of_tuple(Checker *c, const Node *n, Expr *value, Type want) {
+// Puts `items` in the order of their names. Whether each is written once.
+static bool sort_fields(Checker *c, Member *items, size_t length) {
+    qsort(items, length, sizeof(Member), member_order);
+    bool is_right = true;
+    for (size_t i = 1; i < length; i++) {
+        if (!strcmp(items[i - 1].name, items[i].name)) {
+            duplicate_field(c, items[i].at->span, items[i].name);
+            is_right = false;
+        }
+    }
+    return is_right;
+}
+// The type of a tuple of `items`: none where that of one is not known.
+static Type tuple_of(Arena *arena, Member *items, size_t length) {
+    for (size_t i = 0; i < length; i++) {
+        if (items[i].type.kind == UNKNOWN) {
+            return unknown_type();
+        }
+    }
+    return tuple_type(arena, items, length);
+}
+Type tuple_type_name(Checker *c, const Node *n) {
+    const Node *fields = child(n, R_FIELDS);
+    Member *items = NEW(c->arena, Member, node_count(fields));
+    size_t length = 0;
+    bool is_right = true;
+    for (const Node *field = fields; field; field = field->next) {
+        const char *name = field_name(c, field);
+        if (name) {
+            items[length] = (Member){.name = name,
+                                     .at = field->first,
+                                     .index = length,
+                                     .type = read_type(c, required(field, R_VALUE))};
+            ++length;
+        } else {
+            is_right = false;
+            if (field->kind == N_COMPTIME) {
+                (void)expand_list(c, field, R_FIELDS);
+            }
+        }
+    }
+    is_right = sort_fields(c, items, length) && is_right;
+    return is_right ? tuple_of(c->arena, items, length) : unknown_type();
+}
+Expr *tuple_value(Checker *c, const Node *n, Type want) {
     const Node *fields = child(n, R_FIELDS);
     const size_t total = node_count(fields);
     Member *items = NEW(c->arena, Member, total);
-    Expr **expressions = value ? (Expr **)NEW(c->arena, Expr *, total) : NULL;
+    Expr **expressions = (Expr **)NEW(c->arena, Expr *, total);
     size_t length = 0;
-    Expr **tail = value ? &value->first : NULL;
+    bool is_right = true;
+    Expr *value = make_expr(c, n, TUPLE, unknown_type(), NULL);
+    Expr **tail = &value->first;
     const bool invalid = c->invalid_hint;
     c->invalid_hint = false;
     for (const Node *field = fields; field; field = field->next) {
         const char *name = field_name(c, field);
         if (!name) {
+            is_right = false;
             if (field->kind == N_COMPTIME) {
                 (void)expand_list(c, field, R_FIELDS);
-            } else if (value && field->kind != N_REST) {
-                (void)check_as(c, field, unknown_type(), INVALID_HINT);
+            } else if (field->kind != N_REST) {
+                check_aside(c, field, unknown_type(), INVALID_HINT);
             }
             continue;
         }
-        Member *m = &items[length];
-        *m = (Member){.name = name, .at = field->first, .index = length};
-        const Node *element = required(field, R_VALUE);
-        if (value) {
-            const Member *hint = want.kind == TUPLE_TYPE ? member_of(want, name) : NULL;
-            Expr *item = check_expr(c, element, hint ? hint->type : unknown_type());
-            expressions[length] = item;
-            // A `Never` fits the type that is stated.
-            const bool fits = hint && item->type.kind == NEVER &&
-                              resolve_type(c->arena, hint->type).kind != INFER_TYPE;
-            m->type = hint && (fits || unresolved_projection(item->type)) ? hint->type : item->type;
-            *tail = item;
-            tail = &item->next;
-        } else {
-            m->type = read_type(c, element);
-        }
-        ++length;
+        const Member *hint = want.kind == TUPLE_TYPE ? member_of(want, name) : NULL;
+        Expr *item = check_expr(c, required(field, R_VALUE), hint ? hint->type : unknown_type());
+        // A `Never` fits the type that is stated.
+        const bool fits = hint && item->type.kind == NEVER &&
+                          resolve_type(c->arena, hint->type).kind != INFER_TYPE;
+        const bool stated = hint && (fits || unresolved_projection(item->type));
+        items[length] = (Member){.name = name,
+                                 .at = field->first,
+                                 .index = length,
+                                 .type = stated ? hint->type : item->type};
+        expressions[length++] = item;
+        *tail = item;
+        tail = &item->next;
     }
     c->invalid_hint = invalid;
-    if (!length) {
-        return unknown_type();
+    if (!sort_fields(c, items, length) || !is_right) {
+        // It is no value that anything else can be wrong with.
+        return make_expr(c, n, BLOCK, unknown_type(), value->first);
     }
-    qsort(items, length, sizeof(Member), member_order);
-    bool valid = total == length;
     for (size_t i = 0; i < length; i++) {
-        Member *m = &items[i];
-        if (i && !strcmp(items[i - 1].name, m->name)) {
-            duplicate_field(c, m->at->span, m->name);
-            valid = false;
-        }
-        if (m->type.kind == UNKNOWN) {
-            valid = false;
-        }
-        if (value) {
-            expressions[m->index]->label = m;
-        }
+        expressions[items[i].index]->label = &items[i];
     }
-    if (!valid) {
-        return unknown_type();
-    }
-    return tuple_type(c->arena, items, length);
+    value->type = tuple_of(c->arena, items, length);
+    return value;
 }
 bool known_fields(Checker *c, const Node *at, Type type) {
     const Record *record = whole_record(type);
@@ -183,6 +217,10 @@ void self_is_no_struct(Checker *c, const Node *at, Type self) {
                         "` here, and names a struct or an enum alone where a value is: the type is "
                         "written itself"));
 }
+// The value at `n` that is told of, with what is written in its parentheses.
+static Expr *wrong_value(Checker *c, const Node *n) {
+    return n->kind == N_CALL ? failed_call(c, n) : make_expr(c, n, LITERAL, unknown_type(), NULL);
+}
 Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     Type type = ctor.type;
     const Variant *variant = ctor.variant;
@@ -192,17 +230,15 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     if (!record) {
         if (type.kind != UNKNOWN) {
             self_is_no_struct(c, ctor.base, type);
-            value->type = unknown_type();
         }
-        return n->kind == N_CALL ? failed_call(c, n) : value;
+        return wrong_value(c, n);
     }
     const Node *callee = ctor.base;
     const size_t start = variant ? variant->start : 0;
     Generics g = fresh_arguments(c->arena, record->generics);
     const Node *at = !variant && n->kind == N_CALL ? n : callee;
     if (!read_arguments(c, at, record->item->name, g, 0, g.count)) {
-        value->type = unknown_type();
-        return n->kind == N_CALL ? failed_call(c, n) : value;
+        return wrong_value(c, n);
     }
     // A marker with no fields may still state the arguments of its type, `@Of<u8>`.
     const Node *written = n->kind == N_GENERIC ? NULL : child(n, R_ARGS);
@@ -213,7 +249,9 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         }
     }
     if (ctor.fields == DECLARED_FIELDS && variant && variant->count == 1 && !arguments(c, n, 1)) {
-        return failed_call(c, n);
+        value->type = unknown_type();
+        value->first = failed_call(c, n)->first;
+        return value;
     }
     if (record != record->item->value.record || callee->kind == N_VARIANT_NAME ||
         (callee->kind == N_NAME && equals(spelling(c->syntax, callee->first), "Self"))) {
@@ -281,7 +319,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         if (!field) {
             named = named && written_field.named;
             if (item->kind != N_REST) {
-                (void)check_as(c, item, unknown_type(), INVALID_HINT);
+                check_aside(c, item, unknown_type(), INVALID_HINT);
             }
             continue;
         }
@@ -291,11 +329,11 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
             duplicate_field(
                 c, arg->kind == N_FIELD_VALUE ? span_of(required(arg, R_NAME)) : arg->first->span,
                 field->name);
-            (void)check_as(c, item, expected, usage);
+            check_aside(c, item, expected, usage);
             continue;
         }
         if (!it.selected) {
-            (void)check_as(c, item, expected, usage);
+            check_aside(c, item, expected, usage);
             continue;
         }
         seen[field->index - start] = it.prefix + 1;
@@ -371,7 +409,7 @@ Expr *constructed_value(Checker *c, const Node *n, Type want) {
                     combine(c->arena, "`.", token_text(c->syntax, token_of(head, R_NAME)),
                             "` leaves out the enum, as a pattern alone may: a value is written "
                             "with it, as `Shape.Circle`"));
-        return make_expr(c, n, VARIANT, unknown_type(), NULL);
+        return wrong_value(c, n);
     }
     const Turn *turn = variant_call(c, n);
     if (turn) {

@@ -1,0 +1,57 @@
+src/main.hype:6:21: error: the first side of `|` binds `n`, and this one does not
+        Pick.C(n) | Pick.D => { },
+                    ^^^^^^
+src/main.hype:9:33: error: expected `i32`, found `i64`
+        Pick.A(n:, ..) | Pick.C(n) => { },
+                                ^
+src/main.hype:10:16: error: a variant of one field is written without its name, as `Some(x)`
+        Pick.B(n: a) | Pick.D => { a.drop() },
+               ^
+src/main.hype:10:24: error: the first side of `|` binds `a`, and this one does not
+        Pick.B(n: a) | Pick.D => { a.drop() },
+                       ^^^^^^
+src/main.hype:13:26: error: the first side of `|` binds `s`, and this one does not
+        Pick.A(n:, s:) | Pick.B(n) => { s.len().drop() },
+                         ^^^^^^^^^
+src/main.hype:14:25: error: the first side of `|` binds `n`, and this one does not
+        Pick.C(mut n) | Pick.D => { },
+                        ^^^^^^
+src/main.hype:17:19: error: `LIMIT` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == LIMIT` does, or give what is bound another name
+        Pick.A(n: LIMIT, ..) | Pick.B(n) => { n.drop() },
+                  ^^^^^
+src/main.hype:2:10: note: declared here
+comptime LIMIT = 3_i32
+         ^^^^^
+src/main.hype:17:39: error: this side of `|` binds `n`, and the first does not
+        Pick.A(n: LIMIT, ..) | Pick.B(n) => { n.drop() },
+                                      ^
+src/main.hype:17:47: error: `n` is not declared
+        Pick.A(n: LIMIT, ..) | Pick.B(n) => { n.drop() },
+                                              ^
+src/main.hype:18:25: error: `a` is already declared
+        Pick.A(n: a, s: a) | Pick.B(a) => { },
+                        ^
+src/main.hype:18:19: note: the first is here
+        Pick.A(n: a, s: a) | Pick.B(a) => { },
+                  ^
+src/main.hype:18:30: error: the first side of `|` binds `a`, and this one does not
+        Pick.A(n: a, s: a) | Pick.B(a) => { },
+                             ^^^^^^^^^
+src/main.hype:22:39: error: the sides of `|` bind `a` as `mut` and not
+        Pick.A(n: mut a, ..) | Pick.B(a) => { a = 2 },
+                                      ^
+src/main.hype:23:39: error: the sides of `|` bind `a` as `mut` and not
+        Pick.A(n: a, ..) | Pick.B(mut a) | Pick.C(b) => { },
+                                      ^
+src/main.hype:23:44: error: the first side of `|` binds `a`, and this one does not
+        Pick.A(n: a, ..) | Pick.B(mut a) | Pick.C(b) => { },
+                                           ^^^^^^^^^
+src/main.hype:23:51: error: this side of `|` binds `b`, and the first does not
+        Pick.A(n: a, ..) | Pick.B(mut a) | Pick.C(b) => { },
+                                                  ^
+src/main.hype:24:14: error: `Pick` has no variant `Nope`
+        Pick.Nope(a) | Pick.B(a) => { a.drop() },
+             ^^^^
+src/main.hype:25:16: error: `Pick.A` has no field `nope`
+        Pick.A(nope: a, ..) | Pick.B(a) => { a.drop() },
+               ^^^^

@@ -101,16 +101,10 @@ Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect) {
     }
     return result;
 }
-Expr *index_expr(Checker *c, const Node *n, Type want) {
+Expr *index_expr(Checker *c, const Node *n) {
     const Node *of = required(n, R_BASE);
     const Node *arg = required(n, R_INDEX);
-    Expr *base = NULL;
-    if (of->kind == N_ARRAY && want.kind != UNKNOWN) {
-        Type array = arg->kind == N_RANGE ? want : slice_of(c->arena, want);
-        base = array_literal(c, of, array, PLACE);
-    } else {
-        base = through_boxes(c, check_as(c, of, unknown_type(), PLACE));
-    }
+    Expr *base = through_boxes(c, check_as(c, of, unknown_type(), PLACE));
     const Type type = base->type;
     if (type.kind == UNKNOWN) {
         return make_expr(c, n, INDEX, unknown_type(), base);

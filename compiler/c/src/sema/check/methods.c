@@ -236,6 +236,8 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
         if (!check_member(c->syntax, n, name)) {
             continue;
         }
+        // Whether nothing else has the name.
+        bool is_free = true;
         if (record && item->node->kind == N_ENUM) {
             const Node *v = child(item->node, R_VARIANTS);
             while (v && !equals(spelling(c->syntax, token_of(v, R_NAME)), name)) {
@@ -243,7 +245,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
             }
             if (v) {
                 redeclared(c->syntax, at, name, token_of(v, R_NAME));
-                continue;
+                is_free = false;
             }
         }
         // Every integer shares one method namespace.
@@ -255,6 +257,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
         }
         if (old) {
             redeclared_in(c->syntax, at, name, old->module->syntax, token_of(old->node, R_NAME));
+            is_free = false;
         }
         Function *f = NEW(c->arena, Function, 1);
         *f = (Function){.name = combine(c->arena, owner_name, ".", name),
@@ -268,7 +271,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
                         .next_method = *head};
         if (n->kind == N_COMPTIME_LET) {
             if (names_type(c, n)) {
-                if (!old) {
+                if (is_free) {
                     *head = f;
                 }
                 continue;
@@ -278,7 +281,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
             f->constant = constant_definition(c, n, at, f->name);
             f->constant->function = f;
         }
-        if (!old) {
+        if (is_free) {
             *head = f;
         }
         if (!brought) {

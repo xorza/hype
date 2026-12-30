@@ -91,11 +91,8 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 ## Found
 
-- The two compilers part on a few programs with one token changed, found by mutating the cases:
-  - `err_patterns`: the place of `mut x`, a binding of an unknown field, a name bound on one side of `|`, what an assignment has on its left, and a moved value of a struct with a wrong field.
-  - `err_variants`: `a.get<f()`. `err_matches`: `export enum Unit { }`, and a column in `[[1_u8], [2,] [3]]`.
-  - `err_values_in_associated_types`: `comptime SIZE = size_of<P()`, where only Hype tells that `N` needs its own value.
-  - A module named `src/main./` is nested too deep for the C compiler alone.
+- The C compiler tells more of a struct with a `comptime` block in which something is wrong than that: what its instances lack, and the same again in each. Hype holds back what hangs on it. Found by mutating `err_derived_types`.
+- A `comptime` that is given a wrong value parts them too, by mutating `err_reflection` and `reflection`: `comptime Of = Tfields`, `for f in Of` with no `comptime`, a struct with a wrong field whose others are private, and a method of an unknown type, of which Hype tells "`{error}` has no method `zero`".
 
 ## Wrong today, whatever is decided
 

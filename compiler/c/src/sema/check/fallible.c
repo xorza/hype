@@ -84,7 +84,7 @@ Expr *fail_expr(Checker *c, const Node *n) {
                       .text = "`fail` returns an error, and what it leaves returns no `Result`"});
     }
     if (!value) {
-        (void)check_as(c, required(n, R_VALUE), unknown_type(), INVALID_HINT);
+        check_aside(c, required(n, R_VALUE), unknown_type(), INVALID_HINT);
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     return make_expr(c, n, RETURN, primitive("Never"), value);
@@ -189,7 +189,7 @@ static Expr *wrong_type(Checker *c, const Node *n, Expr *source) {
     }
     const Node *handler = child(n, n->kind == N_CATCH ? R_HANDLER : R_OTHERWISE);
     if (handler) {
-        (void)check_as(c, handler, unknown_type(), INVALID_HINT);
+        check_aside(c, handler, unknown_type(), INVALID_HINT);
     }
     return make_expr(c, n, BLOCK, unknown_type(), source);
 }

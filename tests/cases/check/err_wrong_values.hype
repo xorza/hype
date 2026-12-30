@@ -1,0 +1,54 @@
+//- package.hon
+Package(name: "corpus.err_wrong_values")
+//- src/main.hype
+struct Point { x: i32, y: i32 }
+enum Shape { Circle(r: i32), Rect(w: i32, h: i32), Empty }
+
+// A construction on the left of `=` is a value, which is no place.
+fn assigned(point: Point, pair: (a: i32, b: i32), shape: Shape) {
+    let a = 1_i32
+    let r = 1_i32
+    (a:, 1) = pair
+    (a:, b: a) = pair
+    (a:, ..) = pair
+    Shape.Circle(r) = shape
+    Shape.Circle(r, ..) = shape
+    Shape.Rect(w: 1) = shape
+    Shape.Rect(..) = shape
+    Point(x: 1) = point
+    Shape.Empty = shape
+}
+
+// What is written in one that is wrong is checked all the same.
+fn values() {
+    let rest = (x: 1, ..)
+    let unnamed = (x: 1_i32, missing)
+    let twice = (x: 1_i32, x: 2_i32)
+    let short = .Circle(missing, ..)
+    let named = .Circle(x: missing, absent)
+    let unknown = Missing(absent, ..)
+    let no_variant = Shape.Missing(absent, ..)
+    let no_fields = Shape.Empty(absent, ..)
+}
+
+enum Methods { Go }
+impl Methods {
+    fn Go() -> Missing { Methods.Gone }
+    fn other() -> i32 { 1 }
+    comptime COUNT = 1_i32
+}
+// A function is no value by its name.
+fn named_functions() {
+    let a = Methods.other
+    let b: &fn() -> i32 = &Methods.other
+    let c = Methods.COUNT
+}
+
+// What is indexed says what it holds by itself.
+fn indexed() {
+    let long = [[1_u8], [2, 3][3]]
+    let whole: Array<u8, 1> = [2_i32][0]
+    let first: u8 = [300, 1][1]
+}
+
+fn main() { }

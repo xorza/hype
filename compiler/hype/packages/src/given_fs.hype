@@ -57,13 +57,14 @@ fn split(heap: Heap, text: &Str) -> Option<Vec<(path: &Str, text: &Str)>> {
     Some(files.move())
 }
 
-/// Whether a path lies in the folder of the files on every system.
+/// Whether a path names a file in the folder of the files on every system.
 fn is_within(path: &Str) -> bool {
-    !path.is_empty() &&
-        !path.starts_with('/') &&
-        !path.contains("..") &&
-        !path.contains('\\') &&
-        !path.contains(':')
+    for name in path.split('/') {
+        if name.is_empty() || name == "." {
+            return false
+        }
+    }
+    !path.contains("..") && !path.contains('\\') && !path.contains(':')
 }
 
 /// The files of `given` in their folder, and outside it those of `disk`. They are only read.
@@ -222,6 +223,10 @@ test "a text holds files where each starts with its path in the folder" fn(heap:
         (text: "\n//- a\n", files: None),
         (text: "//- \n", files: None),
         (text: "//- /a\n", files: None),
+        (text: "//- a/\n", files: None),
+        (text: "//- a//b\n", files: None),
+        (text: "//- ./a\n", files: None),
+        (text: "//- a/./b\n", files: None),
         (text: "//- a\n//- ../a\n", files: None),
         (text: "//- C:a\n", files: None),
         (text: "//- a\\b\n", files: None),

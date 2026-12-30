@@ -511,6 +511,7 @@ void declare_fields(Checker *c, Record *record) {
     }
     if (record->invalid_fields) {
         record->layout = (Layout){.alignment = 1};
+        record->incomplete = true;
         record->state = COMPLETE;
         return;
     }
