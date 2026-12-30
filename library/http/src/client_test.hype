@@ -16,7 +16,7 @@ use core.vec.Vec
 use error.{HttpError, Malformed, Part}
 use headers.Headers
 use length.Length
-use limits.{ClientLimits, MessageLimits, Packing}
+use limits.{ClientLimits, MessageLimits, Packing, ServerLimits}
 use method.Method
 use script.{BAD_CHUNKS, PIECES, Step, follow, mixed}
 use status.Status
@@ -27,10 +27,11 @@ use std.random.Random
 use std.random.handed.HandedRandom
 use std.tasks.Tasks
 use std.tasks.world.Weather
-use test_world.at_home
+use test_world.{CALM, at_home, served}
 use tls.authorities.Authorities
 use tls.client_config.ClientConfig
 use tls.trust.Trust
+use transport.Over
 use url.Url
 
 /// Runs `job` with a client whose requests come to the server, whatever their port, and gives the result once the server has
@@ -1400,4 +1401,55 @@ test "a client asks for what is packed where the program leaves that to it" fn{R
         })
         assert(done == Ok(()))
     }
+}
+
+/// Runs `job` with a client of the limits, against a server that answers after a millisecond, by the port that it is asked from.
+fn by_port{Random, Tasks}(
+    heap: Heap,
+    limits: ClientLimits,
+    job: &mut async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(&Client) + Send,
+) {
+    at_home(
+        heap,
+        CALM,
+        80,
+        async |listener| served(
+            heap,
+            listener,
+            Over.Tcp,
+            ServerLimits(),
+            async |request| {
+                Tasks.sleep(Duration.from_ms(1)).await().drop()
+                let peer = request.peer() else { panic("it came over TCP") }
+                let from = String.from(heap, peer)
+                request.answer(Status.OK, from.as_str().as_bytes()).await().drop()
+            },
+            async |_| {
+                let trust = Trust.of(Authorities.new(heap))
+                let config = ClientConfig.new(heap, &trust)
+                let client = Client.new(heap, &config, limits)
+                job{Clock, Net, Random, Tasks}(&client).await()
+                client.close()
+            },
+        ).await(),
+    )
+}
+
+test "the connection that nobody used for the longest makes room for another" fn{Random, Tasks}(
+    heap: Heap,
+) {
+    by_port(heap, ClientLimits(connection_count_max: 2), async |client| {
+        mut ports: Vec<String> = Vec.new(heap)
+        for address in &["http://a/", "http://b/", "http://a/", "http://192.0.2.1/", "http://a/"] {
+            let answer = client.get(&url(heap, *address)).await() catch why { panic("${why}") }
+            let text = answer.body.read_all(heap, 100).await() catch why { panic("${why}") }
+            answer.close()
+            ports.push(String.from_bytes(text.move()) else { panic("it is a text") })
+            Tasks.sleep(Duration.from_s(1)).await().drop()
+        }
+        assert(ports[2] == ports[0])
+        assert(ports[4] == ports[0])
+        assert(ports[1] != ports[0])
+        assert(ports[3] != ports[1])
+    })
 }

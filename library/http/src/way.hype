@@ -42,6 +42,22 @@ impl Http {
         }
     }
 
+    /// Whether another request may go over it, once those that do have ended.
+    pub fn is_of_use(self: &Self) -> bool {
+        match self {
+            .One(http) => http.is_free(),
+            .Two(http) => !http.is_ending(),
+        }
+    }
+
+    /// Waits until it is known how many requests may go over it at once.
+    pub async fn settle{Clock, Net, Random, Tasks}(self: &Self) -> Result<(), HttpError> {
+        match self {
+            .One(_) => Ok(()),
+            .Two(http) => http.settle().await(),
+        }
+    }
+
     pub fn close{Net}(self: Self) {
         match self.move() {
             .One(http) => http.close(),

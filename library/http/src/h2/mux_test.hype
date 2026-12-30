@@ -24,7 +24,7 @@ use server_test.mirror
 use status.Status
 use std.clock.{Clock, Duration}
 use std.monitor.Monitor
-use std.net.{Net, TcpListener}
+use std.net.{Net, TcpListener, TcpStream}
 use std.net.net_error.NetError
 use std.random.Random
 use std.tasks.Tasks
@@ -73,6 +73,15 @@ impl End {
         config: &ServerConfig,
     ) -> End from (listener, config) {
         let tcp = listener.accept{Net}().await() catch why { panic("${why}") }
+        End.over(heap, tcp.move(), config).await()
+    }
+
+    /// A server of the client that `tcp` leads to.
+    async fn over{Clock, Net, Random, Tasks}(
+        heap: Heap,
+        tcp: TcpStream,
+        config: &ServerConfig,
+    ) -> End from (tcp, config) {
         let tls = TlsStream.accept{Clock, Net, Random, Tasks}(
             heap,
             tcp.move(),
@@ -249,6 +258,75 @@ test "requests share a connection, and wait where there are no more" fn{Random, 
             async |client| assert(ports_of(heap, client, *count).await() == *ports),
         )
     }
+}
+
+test "a server that takes ten at once is asked ten, by those too that came before it said so" fn{
+    Random,
+    Tasks,
+}(
+    heap: Heap,
+) {
+    // None is answered before all of them are there, so they take four connections.
+    let there = Monitor.new(0_usize)
+    alone(
+        heap,
+        async |listener| {
+            let config = ServerConfig.new{Clock, Random}(heap, certificate(heap))
+            mut left = 4_usize
+            Tasks.each(
+                heap,
+                4,
+                async || {
+                    if left == 0 {
+                        return None
+                    }
+                    left -= 1
+                    Some(listener.accept{Net}().await() catch why { panic("${why}") })
+                },
+                async |tcp| {
+                    mut end = End.over(heap, tcp.move(), &config).await()
+                    defer end.close()
+                    end.say("SETTINGS 0 3=10").await()
+                    end.wait_for_requests(10).await()
+                    there.lock(|there| *there += 10)
+                    there.wait(|there| if *there == 40 { Some(()) } else { None }).await().drop()
+                    for nth in 0..10_u32 {
+                        let id = String.from(heap, 2 * nth + 1)
+                        end.say(ANSWER.replace(heap, "ID", id.as_str()).as_str()).await()
+                    }
+                    while end.next().await() is Some(line) {
+                        assert(!line.as_str().starts_with("HEADERS"))
+                    }
+                },
+            ).await()
+        },
+        async |client| {
+            mut left = 40_usize
+            Tasks.each(
+                heap,
+                40,
+                async || {
+                    if left == 0 {
+                        return None
+                    }
+                    left -= 1
+                    Some(())
+                },
+                async |_| {
+                    // It is not sent again, as `send` would.
+                    let exchange = client.start(
+                        Method.Get,
+                        &url(heap, "https://a/"),
+                        &Headers.new(heap),
+                        Length.Known(0),
+                    ).await() catch why { panic("${why}") }
+                    defer exchange.close()
+                    let head = exchange.answer().await() catch why { panic("${why}") }
+                    assert(head.status == Status.OK)
+                },
+            ).await()
+        },
+    )
 }
 
 test "the headers of a message go on with another, and say nothing of the first" fn{Random, Tasks}(

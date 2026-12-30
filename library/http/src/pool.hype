@@ -40,13 +40,15 @@ pub struct Pool {
 struct PoolState {
     /// How many more connections there may be. Those kept, and those that are being made, are not among them.
     free_count: usize,
+    /// How many of those kept are of HTTP/2, which others may use beside those that do.
+    two_count: usize,
     trials: Vec<Trial>,
     /// How many trials there were.
     trial_count: u64,
 }
 
 /// A server of https that a connection is made to of which nobody knows yet whether it is of HTTP/2. Who asks that server too waits
-/// for that, as one connection is enough then.
+/// for that, as one connection is enough then, and at that one until it has said how many requests it takes.
 struct Trial { origin: Origin, id: u64 }
 
 /// A connection and whom it leads to.
@@ -58,6 +60,8 @@ struct Kept { origin: Origin, http: Http }
 enum Turn {
     /// Over one that is there.
     Use(lease: Lease<Kept>, place: usize),
+    /// It looks again once this one of HTTP/2 has said how many requests it takes.
+    Settle(lease: Lease<Kept>),
     /// It makes one, in the place of `idle` where that is there, and others wait for a `trial`.
     Connect(idle: Option<Kept>, trial: Option<u64>),
 }
@@ -84,6 +88,7 @@ impl Pool {
     ) -> Pool from (Net, config) {
         let state = PoolState(
             free_count: limits.connection_count_max,
+            two_count: 0,
             trials: Vec.new(heap),
             trial_count: 0,
         )
@@ -121,15 +126,25 @@ impl Pool {
                     }
                     held.end_for_good()
                 },
+                .Settle(lease) => {
+                    let settled = lease.value().http.settle().await()
+                    give_back(lease.move(), &self.state)
+                    settled?
+                },
                 .Connect(idle:, trial:) => {
                     if idle.move() is Some(kept) {
                         kept.close()
                     }
                     let made = self.connect(origin).await()
-                    let is_made = (&made) is .Ok(_)
+                    let is_of_two = match &made {
+                        .Ok(lease) => Some(lease.value().is_of_two()),
+                        .Err(_) => None,
+                    }
                     self.state.lock(|state| {
-                        if !is_made {
-                            state.free_count += 1
+                        match is_of_two {
+                            Some(true) => state.two_count += 1,
+                            Some(false) => (),
+                            None => state.free_count += 1,
                         }
                         if trial is Some(id) {
                             state.end_trial(id)
@@ -149,10 +164,15 @@ impl Pool {
         choice: Choice,
         waited: &mut Option<u64>,
     ) -> Option<Turn> {
+        // Each answer has all that wait ask again, so one that finds nothing does so at once.
+        if state.free_count == 0 && state.two_count == 0 && self.kept.free_count() == 0 {
+            return None
+        }
         mut has_one = false
         mut has_two = false
         if choice == Choice.Any {
-            mut place = 0_usize
+            // None where the connection is not settled.
+            mut place: Option<usize> = None
             let found = self.kept.find(|kept, count| {
                 if kept.origin != *origin {
                     return false
@@ -160,17 +180,21 @@ impl Pool {
                 match &kept.http {
                     .One(_) => {
                         has_one = true
+                        place = Some(0)
                         count == 0
                     },
                     .Two(http) => {
                         has_two = true
-                        place = http.reserve() else { return false }
-                        true
+                        place = http.reserve()
+                        place is Some(_) || !http.is_settled()
                     },
                 }
             })
             if found.move() is Some(lease) {
-                return Some(Turn.Use(lease: lease.move(), place:))
+                return Some(match place {
+                    Some(place) => Turn.Use(lease: lease.move(), place:),
+                    None => Turn.Settle(lease.move()),
+                })
             }
         }
         // One of HTTP/1.1 is for a request alone, so nobody waits to see what others lead to.
@@ -186,7 +210,11 @@ impl Pool {
             state.free_count -= 1
             None
         } else {
-            Some(self.kept.take(|_| true)?)
+            let kept = self.kept.take(|kept| Some(kept.http.heard_at()))?
+            if kept.is_of_two() {
+                state.two_count -= 1
+            }
+            Some(kept.move())
         }
         let trial = if is_tried && running is None {
             Some(state.begin_trial(origin.copied(self.heap)))
@@ -261,10 +289,12 @@ impl Pool {
     /// Closes those that nobody used for as long as one is kept.
     fn close_stale{Clock, Net}(self: &Self) {
         let now = Clock.now()
-        while self.kept.take(|kept| now - kept.http.heard_at() > self.limits.quiet_time) is
-                Some(kept) {
-            kept.close()
-            self.state.lock(|state| state.free_count += 1)
+        loop {
+            let kept = self.kept.take(|kept| {
+                let heard_at = kept.http.heard_at()
+                (now - heard_at > self.limits.quiet_time).then(|| heard_at)
+            }) else { return }
+            close_kept(kept.move(), &self.state)
         }
     }
 }
@@ -302,38 +332,47 @@ impl Held {
 
     /// Ends the use of it. It is kept where another request can have it.
     pub fn end{Net}(self: Self) {
-        match self.way() {
-            .One(http) => if !http.is_free() { self.lease.retire() },
-            .Two(http:, place:) => {
-                http.leave(place)
-                if http.is_ending() {
-                    self.lease.retire()
-                }
-            },
-        }
-        self.give_back()
+        self.way().leave()
+        let Held(lease:, state:, ..) = self.move()
+        give_back(lease.move(), state)
     }
 
     /// Ends the use of it, and lets no other request have it. Those of HTTP/2 that have it go on.
     fn end_for_good{Net}(self: Self) {
-        self.way().leave()
         self.lease.retire()
-        self.give_back()
-    }
-
-    fn give_back{Net}(self: Self) {
-        let Held(lease:, state:, ..) = self.move()
-        let gone = lease.end()
-        let is_gone = (&gone) is .Some(_)
-        if gone.move() is Some(kept) {
-            kept.close()
-        }
-        // Also where it stays, as there is room in it.
-        state.lock(|state| if is_gone { state.free_count += 1 })
+        self.end()
     }
 }
 
+/// Ends the use of a connection, which is closed once nobody has it where no more requests may go over it.
+fn give_back{Net}(lease: Lease<Kept>, state: &Monitor<PoolState>) {
+    if !lease.value().http.is_of_use() {
+        lease.retire()
+    }
+    match lease.end() {
+        Some(kept) => close_kept(kept.move(), state),
+        // There is room in it for who waits.
+        None => state.lock(|_| ()),
+    }
+}
+
+/// Closes a connection that was taken out of those that are kept, by which there may be another.
+fn close_kept{Net}(kept: Kept, state: &Monitor<PoolState>) {
+    let is_of_two = kept.is_of_two()
+    kept.close()
+    state.lock(|state| {
+        state.free_count += 1
+        if is_of_two {
+            state.two_count -= 1
+        }
+    })
+}
+
 impl Kept {
+    fn is_of_two(self: &Self) -> bool {
+        self.http is .Two(_)
+    }
+
     fn close{Net}(self: Self) {
         let Kept(http:, ..) = self.move()
         http.close()

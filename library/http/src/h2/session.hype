@@ -59,6 +59,8 @@ pub struct Session {
     decoder: Decoder,
     /// What a request is known by to whoever has it is its place among them.
     places: Vec<Option<Stream>>,
+    /// How many of them have a stream.
+    count: usize,
     /// The places of a server's requests that no handler has.
     fresh: Vec<usize>,
     /// The greatest number of a stream that was opened.
@@ -144,6 +146,7 @@ impl Session {
             encoder: Encoder.new(heap),
             decoder: Decoder.new(heap),
             places: Vec.new(heap),
+            count: 0,
             fresh: Vec.new(heap),
             last_id: 0,
             seen_id: 0,
@@ -161,7 +164,7 @@ impl Session {
             inbound: Inbound.new(),
             outbound: WINDOW_AT_FIRST,
             stream_outbound: WINDOW_AT_FIRST,
-            // As most take it to be until the other end says it.
+            // One that says nothing of it has no limit.
             stream_count_max: u32.wrapping_from(STREAM_COUNT_MAX),
             wasted: 0,
             empty_count: 0,
@@ -293,18 +296,7 @@ impl Session {
         if is_unused { Awaited.Request } else { Awaited.Any }
     }
 
-    /// How many streams there are.
-    fn count(self: &Self) -> usize {
-        mut count = 0_usize
-        for place in &self.places {
-            if place is Some(_) {
-                count += 1
-            }
-        }
-        count
-    }
-
-    /// How many of them count for the other end too, and those that were reset, whose handlers go on for nothing.
+    /// How many streams count for the other end too, and those that were reset, whose handlers go on for nothing.
     fn count_going(self: &Self) -> usize {
         mut count = 0_usize
         for place in &self.places {
@@ -322,19 +314,30 @@ impl Session {
 
     /// Whether no request has it.
     fn is_unused(self: &Self) -> bool {
-        self.count() == 0
+        self.count == 0
     }
 
-    /// A place for one more request of this client's, if there is one.
+    /// Whether the other end has said how many requests it takes, or never will.
+    pub fn is_settled(self: &Self) -> bool {
+        self.opening == Opening.Done || !self.is_open()
+    }
+
+    /// A place for one more request of this client's, if there is one. Until the server has said how many it takes that is one, as it
+    /// may refuse the others.
     pub fn reserve(self: &mut Self) -> Option<usize> {
-        let count_max = min(usize.wrapping_from(self.stream_count_max), STREAM_COUNT_MAX)
-        if !self.is_open() || self.count() >= count_max {
+        let count_max = if self.is_settled() {
+            min(usize.wrapping_from(self.stream_count_max), STREAM_COUNT_MAX)
+        } else {
+            1
+        }
+        if !self.is_open() || self.count >= count_max {
             return None
         }
         Some(self.place(Stream.new(self.heap, 0, false, Start.NotYet(0), self.stream_outbound)))
     }
 
     fn place(self: &mut Self, stream: Stream) -> usize {
+        self.count += 1
         for nth in 0..self.places.len() {
             if self.places[nth] is None {
                 self.places[nth] = Some(stream.move())
@@ -541,7 +544,7 @@ impl Session {
         if block.waits_for_itself {
             return self.refuse(id, Code.ProtocolError)
         }
-        let is_full = self.count() >= HELD_COUNT_MAX || self.count_going() >= STREAM_COUNT_MAX
+        let is_full = self.count >= HELD_COUNT_MAX || self.count_going() >= STREAM_COUNT_MAX
         if is_full {
             return self.refuse(id, Code.RefusedStream)
         }
@@ -1193,6 +1196,7 @@ impl Session {
     fn free(self: &mut Self, nth: usize) {
         self.give_back_unread(self.at(nth).unread())
         self.places[nth] = None
+        self.count -= 1
     }
 }
 

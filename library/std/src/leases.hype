@@ -1,6 +1,7 @@
 //! What is kept open and used by several at once.
 
 use core.alloc.{Alloc, Heap}
+use core.cmp.Ord
 use core.marker.{Send, Sync}
 use core.mem.{align_of, size_of}
 use core.panic.{assert, panic}
@@ -10,17 +11,19 @@ use core.vec.Vec
 /// Values that must be closed, as the connections of a client, kept behind a `&` for whoever needs one. A `Lease` is the use
 /// of a value, by one or by several, and it stays where it is until none has one.
 @must_close
-export struct Leases<@must_close T> {
-    heap: Heap,
-    count_max: usize,
+export struct Leases<@must_close T> { heap: Heap, count_max: usize, places: Mutex<Places> }
+
+struct Places {
     /// Each a `Place<T>` in memory of its own, so none moves as the list changes.
-    places: Mutex<Vec<*mut u8>>,
+    list: Vec<*mut u8>,
+    /// How many of them nobody has a lease of.
+    free_count: usize,
 }
 
 /// The use of a value of a `Leases`, which stays until this ends. It only reads and gives a `T`, so it may be taken for one of a
 /// value that lives shorter, and its fields say so.
 @must_close
-export struct Lease<@must_close T> { heap: Heap, places: &Mutex<Vec<*mut u8>>, place: *Place<T> }
+export struct Lease<@must_close T> { heap: Heap, places: &Mutex<Places>, place: *Place<T> }
 
 struct Place<@must_close T> {
     value: T,
@@ -39,7 +42,7 @@ unsafe impl<@must_close T: Send + Sync> Sync for Lease<T> { }
 impl<@must_close T> Leases<T> {
     /// None yet, and `count_max` at the most.
     export fn new(heap: Heap, count_max: usize) -> Leases<T> {
-        Leases(heap:, count_max:, places: Mutex.new(Vec.new(heap)))
+        Leases(heap:, count_max:, places: Mutex.new(Places(list: Vec.new(heap), free_count: 0)))
     }
 
     /// Keeps `value`, and gives the first lease of it, or `value` back where there are as many as there may be.
@@ -47,9 +50,9 @@ impl<@must_close T> Leases<T> {
         let place: *mut Place<T> = self.heap.alloc(size_of<Place<T>>(), align_of<Place<T>>()).cast()
         unsafe { place.write(Place(value: value.move(), holders: 1, is_retired: false)) }
         let has_room = self.places.lock(|places| {
-            let has_room = places.len() < self.count_max
+            let has_room = places.list.len() < self.count_max
             if has_room {
-                places.push(place.cast())
+                places.list.push(place.cast())
             }
             has_room
         })
@@ -65,9 +68,12 @@ impl<@must_close T> Leases<T> {
     /// other sees free. It uses none of these values otherwise.
     export fn find(self: &Self, suits: &mut fn(&T, usize) -> bool) -> Option<Lease<T>> {
         let found: Option<*mut Place<T>> = self.places.lock(|places| unsafe {
-            for place in places.iter() {
+            for place in &places.list {
                 let place: *mut Place<T> = (*place).cast()
                 if !(*place).is_retired && suits(&(*place).value, (*place).holders) {
+                    if (*place).holders == 0 {
+                        places.free_count -= 1
+                    }
                     (*place).holders += 1
                     return Some(place)
                 }
@@ -77,29 +83,45 @@ impl<@must_close T> Leases<T> {
         found.map(|place| unsafe { self.lease(place) })
     }
 
-    /// Takes out the first value that nobody has a lease of and that `suits`.
-    export fn take(self: &Self, suits: &mut fn(&T) -> bool) -> Option<T> {
+    /// Takes out, of the values that nobody has a lease of, the first of the least `key`. One whose `key` is `None` is not taken.
+    export fn take<K: Ord>(self: &Self, key: &mut fn(&T) -> Option<K>) -> Option<T> {
         let found: Option<*mut Place<T>> = self.places.lock(|places| unsafe {
-            for nth in 0..places.len() {
-                let place: *mut Place<T> = places[nth].cast()
-                if (*place).holders == 0 && suits(&(*place).value) {
-                    let _ = places.remove(nth)
-                    return Some(place)
+            mut least: Option<(nth: usize, key: K)> = None
+            for nth in 0..places.list.len() {
+                let place: *mut Place<T> = places.list[nth].cast()
+                if (*place).holders > 0 {
+                    continue
+                }
+                let own = key(&(*place).value) else { continue }
+                if !(&least is Some((key: least, ..)) && *least <= own) {
+                    least = Some((nth:, key: own.move()))
                 }
             }
-            None
+            let nth = match least.move() {
+                Some((nth:, ..)) => nth,
+                None => return None,
+            }
+            let place: *mut Place<T> = places.list[nth].cast()
+            let _ = places.list.remove(nth)
+            places.free_count -= 1
+            Some(place)
         })
         found.map(|place| unsafe { ended(self.heap, place) })
     }
 
+    /// How many values nobody has a lease of, of which `take` takes one where its `key` is some.
+    export fn free_count(self: &Self) -> usize {
+        self.places.lock(|places| places.free_count)
+    }
+
     /// Has `end` end each value.
     export fn close(self: Self, end: &mut fn(T)) {
-        while self.take(|_| true) is Some(value) {
+        while self.take(|_| Some(0_u8)) is Some(value) {
             end(value.move())
         }
         // Each lease borrows from this.
         let Leases(places:, ..) = self.move()
-        assert(places.into_value().is_empty())
+        assert(places.into_value().list.is_empty())
     }
 
     /// The lease was counted among the holders of `place`, one of these.
@@ -125,15 +147,19 @@ impl<@must_close T> Lease<T> {
         let place = place.cast_mut()
         let is_over = places.lock(|places| unsafe {
             (*place).holders -= 1
-            let is_over = (*place).holders == 0 && (*place).is_retired
-            if is_over {
+            if (*place).holders > 0 {
+                return false
+            }
+            if (*place).is_retired {
                 mut nth = 0_usize
-                while places[nth].address() != place.address() {
+                while places.list[nth].address() != place.address() {
                     nth += 1
                 }
-                let _ = places.remove(nth)
+                let _ = places.list.remove(nth)
+            } else {
+                places.free_count += 1
             }
-            is_over
+            (*place).is_retired
         })
         if is_over { Some(unsafe { ended(heap, place) }) } else { None }
     }
@@ -212,6 +238,7 @@ test "one that is retired is given to whoever uses it last" fn(heap: Heap) {
     let doors: Leases<Door> = Leases.new(heap, 2)
     let first = kept(doors.put(Door(number: 1, ended: &ended)))
     let same = doors.find(|_, _| true) else { panic("it is there") }
+    assert(doors.free_count() == 0)
     first.retire()
     if doors.find(|_, _| true) is Some(lease) {
         end_kept(lease.move())
@@ -221,8 +248,14 @@ test "one that is retired is given to whoever uses it last" fn(heap: Heap) {
     let door = same.end() else { panic("nobody else has it") }
     assert(door.number == 1)
     door.end()
-    // Its place is free.
+    // Its place is free, and it is not.
+    assert(doors.free_count() == 0)
     let next = kept(doors.put(Door(number: 2, ended: &ended)))
+    assert(doors.free_count() == 0)
+    end_kept(next.move())
+    assert(doors.free_count() == 1)
+    let next = doors.find(|_, _| true) else { panic("it is there") }
+    assert(doors.free_count() == 0)
     end_kept(next.move())
     doors.close(|door| door.end())
     assert(ended_is(&ended, &[1, 2]))
@@ -234,10 +267,10 @@ test "one that is used is not taken" fn(heap: Heap) {
     let first = kept(doors.put(Door(number: 1, ended: &ended)))
     let second = kept(doors.put(Door(number: 2, ended: &ended)))
     end_kept(second.move())
-    let taken = doors.take(|_| true) else { panic("the second is free") }
+    let taken = doors.take(|door| Some(door.number)) else { panic("the second is free") }
     assert(taken.number == 2)
     taken.end()
-    if doors.take(|_| true) is Some(door) {
+    if doors.take(|door| Some(door.number)) is Some(door) {
         door.end()
         panic("the first is used")
     }
@@ -264,9 +297,9 @@ test "who asks for a value is told how many have it" fn(heap: Heap) {
     end_kept(same.move())
     end_kept(first.move())
     mut count = 0_u32
-    let none = doors.take(|_| {
+    let none: Option<Door> = doors.take(|_| {
         count += 1
-        false
+        if count > 2 { Some(count) } else { None }
     })
     if none.move() is Some(door) {
         door.end()
@@ -274,4 +307,20 @@ test "who asks for a value is told how many have it" fn(heap: Heap) {
     }
     assert(count == 2)
     doors.close(|door| door.end())
+}
+
+test "of those that are free the least is taken, and the first of several" fn(heap: Heap) {
+    let ended = Mutex.new(Vec.new(heap))
+    let doors: Leases<Door> = Leases.new(heap, 5)
+    for number in &[31_u32, 12, 22, 13, 5] {
+        end_kept(kept(doors.put(Door(number: *number, ended: &ended))))
+    }
+    // By the first digit, and 5 not at all.
+    while doors.take(|door| (door.number > 9).then(|| door.number / 10)) is Some(door) {
+        door.end()
+    }
+    assert(ended_is(&ended, &[12, 13, 22, 31]))
+    assert(doors.free_count() == 1)
+    doors.close(|door| door.end())
+    assert(ended_is(&ended, &[12, 13, 22, 31, 5]))
 }

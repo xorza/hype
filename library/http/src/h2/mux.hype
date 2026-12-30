@@ -77,6 +77,15 @@ impl Mux {
         self.session.lock(|session| session.reserve())
     }
 
+    /// Waits until it is known how many requests may go out over it.
+    pub async fn settle{Clock, Net, Random, Tasks}(self: &Self) -> Result<(), HttpError> {
+        self.wait(|session| if session.is_settled() { Some(Ok(())) } else { None }).await()
+    }
+
+    pub fn is_settled(self: &Self) -> bool {
+        self.session.lock(|session| session.is_settled())
+    }
+
     /// Whether more requests may go out over it, as far as was heard of the other end by now.
     pub async fn is_open{Clock, Net, Random, Tasks}(self: &Self) -> Result<bool, HttpError> {
         // Where another reads, all that came is known.
