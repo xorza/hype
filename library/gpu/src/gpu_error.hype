@@ -55,6 +55,9 @@ impl GpuError {
         if code == vulkan.VK_ERROR_OUT_OF_DEVICE_MEMORY ||
                 code == vulkan.VK_ERROR_OUT_OF_HOST_MEMORY {
             GpuError.OutOfMemory
+        } else if code == vulkan.VK_ERROR_INCOMPATIBLE_DRIVER {
+            // The loader is there, and no driver of any GPU is.
+            GpuError.NoDevice
         } else if code == vulkan.VK_ERROR_DEVICE_LOST {
             GpuError.Lost
         } else if code == vulkan.VK_ERROR_SURFACE_LOST_KHR {

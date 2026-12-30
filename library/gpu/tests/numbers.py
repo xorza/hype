@@ -21,6 +21,11 @@ WRONG = {
     "colors in depths": "no pass has colors in `Depth32`, as the pipeline `wrong`",
     "a copy of samples": "`wrong` has several samples, which are not copied: a pass gives their means",
     "means of wide floats": "there are no means of samples in `R32Float`",
+    "elsewhere: a buffer": "what is given is of another device: checked",
+    "elsewhere: a texture": "what is given is of another device: wrong",
+    "elsewhere: a pipeline": "what is given is of another device: wrong",
+    "elsewhere: a compute pipeline": "what is given is of another device: a compute pipeline",
+    "elsewhere: a picture": "what is given is of another device: a picture that a pass draws to",
     "half a number": "a picture in `R32Uint` is cleared to 0.5",
 }
 
@@ -30,8 +35,19 @@ sys.path.insert(0, str(HERE.parents[2] / "tests/peers"))
 import peers
 
 
-def run(*command):
-    return subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace")
+def run(*command, **environment):
+    return subprocess.run(command, env=os.environ | environment, capture_output=True, encoding="utf-8", errors="replace")
+
+
+def finds_no_device(program):
+    """The loader of Linux takes the drivers that a variable names, and the one of Windows not always."""
+    if not sys.platform.startswith("linux"):
+        return True
+    ran = run(program, VK_DRIVER_FILES="/none")
+    if ran.returncode != 0 and "no GPU of this machine has all that is needed" in ran.stderr:
+        return True
+    print(f"with no driver it ended with {ran.returncode}, and says:\n{ran.stderr}")
+    return False
 
 
 def has_room_again(program):
@@ -76,7 +92,7 @@ def main():
         print(f"it ended with {ran.returncode}")
     is_right = ran.returncode == 0 and said == expected
     are_told = [is_told(program, wrong, says) for wrong, says in WRONG.items()]
-    return 0 if is_right and all(are_told) and has_room_again(program) else 1
+    return 0 if is_right and all(are_told) and has_room_again(program) and finds_no_device(program) else 1
 
 
 if __name__ == "__main__":

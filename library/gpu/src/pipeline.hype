@@ -17,7 +17,7 @@ export comptime COLORS_MAX = 8_usize
 
 /// The shaders of a draw, and what the GPU does between and after them.
 export struct DrawPipeline {
-    device: &Device,
+    pub device: &Device,
     pub handle: PipelineHandle,
     pub label: &Str,
     pub formats: Formats,

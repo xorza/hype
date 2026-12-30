@@ -4,6 +4,8 @@ use checks.Bench
 use core.panic.panic
 use gpu.buffer.Buffer
 use gpu.commands.{ColorTarget, Load, Region, Targets}
+use gpu.compute_pipeline.ComputePipeline
+use gpu.device.Device
 use gpu.format.Format
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
@@ -63,7 +65,51 @@ pub fn run{Gpu}(bench: &Bench, name: &Str) -> Result<(), GpuError> {
                 ColorTarget(picture: numbers.picture(0, 0), load: Load.Clear([0.5, 0.0, 0.0, 0.0])),
             )?
         },
+        "elsewhere: a buffer" |
+        "elsewhere: a texture" |
+        "elsewhere: a pipeline" |
+        "elsewhere: a compute pipeline" |
+        "elsewhere: a picture" => {
+            let other = Gpu.open(bench.heap)?
+            defer other.close{Gpu}()
+            use_elsewhere(bench, &other, name)?
+        },
         _ => panic("nothing wrong is `${name}`"),
+    }
+    Ok(())
+}
+
+/// Has the device of `bench` use something of `other`.
+fn use_elsewhere{Gpu}(bench: &Bench, other: &Device, name: &Str) -> Result<(), GpuError> {
+    let there = Bench(heap: bench.heap, device: other, is_whole: false)
+    let own = texture(bench, |_| { })?
+    let target = ColorTarget(picture: own.picture(0, 0), load: Load.Ignore)
+    match name {
+        "elsewhere: a buffer" => {
+            let buffer: Buffer<u32> = there.buffer(1, Memory.Gpu)?
+            bench.run(|commands| commands.write_buffer(&buffer, 0, &[1]))?
+        },
+        "elsewhere: a texture" => {
+            let texture = texture(&there, |_| { })?
+            bench.run(|commands| commands.fill_levels(&texture))?
+        },
+        "elsewhere: a pipeline" => {
+            let pipeline = pipeline(&there, &[Format.Rgba8], |_| { })?
+            bench.run(
+                |commands| commands.draw_pass(
+                    &Targets(colors: &[target]),
+                    |pass| pass.set_pipeline(&pipeline),
+                ),
+            )?
+        },
+        "elsewhere: a compute pipeline" => {
+            let step = ComputePipeline.new(other, unsafe { Shader.new(&shaders.STEP_COMP) })?
+            bench.run(|commands| commands.dispatch(&step, &0_u32, [1, 1, 1]))?
+        },
+        _ => {
+            let texture = texture(&there, |_| { })?
+            clear(bench, ColorTarget(picture: texture.picture(0, 0), load: Load.Ignore))?
+        },
     }
     Ok(())
 }

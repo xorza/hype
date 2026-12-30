@@ -116,6 +116,7 @@ impl DrawPass {
     }
 
     export fn set_pipeline(self: &mut Self, pipeline: &DrawPipeline) {
+        self.device.check_own(pipeline.device.id(), pipeline.label)
         if pipeline.formats != self.formats {
             panic(
                 "the pipeline `${pipeline.label}` draws to pictures of other formats than the pass has",
@@ -155,14 +156,14 @@ impl DrawPass {
         indices: &Buffer<I>,
         draw: IndexedDraw,
     ) {
-        indices.check(usize.from(draw.first), usize.from(draw.indices))
+        indices.check_for(self.device, usize.from(draw.first), usize.from(draw.indices))
         self.prepare(root, Kind.Vertices)
         unsafe { self.driver().draw_indexed(self.recording.commands, indices_of(indices), draw) }
     }
 
     /// As `draw` for each of `list`, whose shaders know which it is by `gl_DrawID`.
     export fn draw_list<R: GpuData>(self: &mut Self, root: &R, list: &DrawList<DrawArguments>) {
-        list.check()
+        list.check(self.device)
         self.prepare(root, Kind.Vertices)
         unsafe { self.device.driver.draw_list(list.places(), self.device, self.recording) }
     }
@@ -174,7 +175,7 @@ impl DrawPass {
         indices: &Buffer<I>,
         list: &DrawList<IndexedDrawArguments>,
     ) {
-        list.check()
+        list.check(self.device)
         self.prepare(root, Kind.Vertices)
         unsafe {
             self.device.driver.draw_indexed_list(
@@ -210,7 +211,7 @@ impl DrawPass {
         groups: &Buffer<DispatchArguments>,
         index: usize,
     ) {
-        groups.check(index, 1)
+        groups.check_for(self.device, index, 1)
         self.prepare(root, Kind.Meshes)
         unsafe { self.driver().draw_meshes_from(self.recording.commands, groups.place_of(index)) }
     }
@@ -235,12 +236,12 @@ fn indices_of<I: Index>(indices: &Buffer<I>) -> Indices {
 }
 
 impl<T: GpuData> DrawList<T> {
-    fn check(self: &Self) {
+    fn check(self: &Self, device: &Device) {
         if self.count_max > DRAWS_MAX {
             panic("a list has ${DRAWS_MAX} draws at most, not ${self.count_max}")
         }
-        self.draws.check(0, usize.from(self.count_max))
-        self.count.check(self.count_at, 1)
+        self.draws.check_for(device, 0, usize.from(self.count_max))
+        self.count.check_for(device, self.count_at, 1)
     }
 
     fn places(self: &Self) -> ListPlaces {

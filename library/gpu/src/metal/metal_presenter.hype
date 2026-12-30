@@ -134,6 +134,7 @@ impl Presenter for MetalPresenter {
             (asked.call)(drawable, asked.name)
         }
         let picture = Picture(
+            device: self.device.id(),
             view: ViewHandle(number: number_of_object(texture)),
             format: self.format,
             size:,

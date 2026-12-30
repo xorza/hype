@@ -432,6 +432,7 @@ impl VulkanSwapchain {
             for (at:, item: handle) in images.iter().enumerate() {
                 let image = Image(
                     picture: Picture(
+                        device: self.device.id(),
                         samples: Samples.One,
                         view: ViewHandle(),
                         format: self.format,

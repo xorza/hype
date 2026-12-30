@@ -7,7 +7,7 @@ use gpu_error.GpuError
 use shader.Shader
 
 /// A shader that is run in groups and draws nothing.
-export struct ComputePipeline { device: &Device, pub handle: PipelineHandle }
+export struct ComputePipeline { pub device: &Device, pub handle: PipelineHandle }
 
 impl ComputePipeline {
     /// Has the driver compile the shader, which may take long, as `DrawPipeline.new` does.

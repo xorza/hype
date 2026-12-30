@@ -249,6 +249,7 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 - **`Secret<T>` is of `core.mem` and not of `crypto`**, as it wipes the bytes of any type, which takes `unsafe` code, and `tls` and every program have the same need. `wipe` takes bytes alone.
 - **What is being composed stays with each system's method of input**, and is not of `Inbox`: each says it in its own words and at its own time, and nothing of it is the same.
 - **ECDSA by a fixed number takes the name of a hash too**, as both paddings of RSA, so a signature names its hash in one way.
+- **`Recording` of `gpu` holds its commands and not its device**, which stands beside it: a struct has one lifetime for its references, so a `DrawPass` could not lend a recording that has one.
 
 ## Declined
 
@@ -256,8 +257,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 ## Batch 11: `window`, `gpu` and `linear`
 
-- [ ] **open** `gpu`: with a loader and no driver, `Refused(-9)` for `NoDevice`; over 16,384 draws of one list on Metal; `examples/cube` while its window is resized on Windows, which takes its size from the picture.
-- [ ] `gpu`: what is of another `Device` is refused. `Recording` holds the device, the commands and the recorder, which go together everywhere. `Perspective` asserts its `aspect`.
 - [ ] `gpu` `buffer.hype:113`: a picture is written a byte at a time, by a call each. Time 33 MB against one copy.
 
 ## Batch 12: `std` log and terminal, and what is left

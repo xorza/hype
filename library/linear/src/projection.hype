@@ -12,7 +12,7 @@ use vec4.Vec4
 export struct Perspective {
     /// The angle between the lowest and the highest that is seen, in radians, above 0 and below half a turn.
     export fov_y: f32,
-    /// The width of the picture over its height.
+    /// The width of the picture over its height, above 0.
     export aspect: f32,
     /// How far ahead the nearest thing is that is seen, above 0. The larger, the more of the depth is left for the rest.
     export near: f32,
@@ -22,6 +22,7 @@ impl Perspective {
     export fn matrix(self: &Self) -> Mat4 {
         assert(self.fov_y > 0.0)
         assert(self.fov_y < 3.1415927)
+        assert(self.aspect > 0.0)
         assert(self.near > 0.0)
         let scale = 1.0 / (self.fov_y * 0.5).tan()
         Mat4.of_columns(

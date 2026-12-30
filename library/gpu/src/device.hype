@@ -1,6 +1,7 @@
 //! A device of the machine, and what all that is made of it shares.
 
 use core.alloc.Heap
+use core.cmp.Eq
 use core.marker.{Copy, Send, Sync}
 use core.mem
 use core.panic.{assert, panic}
@@ -53,6 +54,10 @@ struct Queue {
     failure: Option<GpuError>,
 }
 
+/// Which device something is of. Nothing moves a device that has something left.
+@derive(Copy, Eq)
+pub struct DeviceId { address: usize }
+
 /// Whether room is made of what the GPU is done with by now, or once it is done with all it was asked.
 @derive(Copy)
 enum Wait { No, ForAll }
@@ -76,6 +81,18 @@ impl Device {
     /// Whether it can do what not every device can. A program that asks for it elsewhere panics.
     export fn has(self: &Self, feature: GpuFeature) -> bool {
         self.driver.has(feature)
+    }
+
+    pub fn id(self: &Self) -> DeviceId {
+        let own: *Device = self
+        DeviceId(address: own.address())
+    }
+
+    /// Has a message where what `label` names is of `other`, and not of this one.
+    pub fn check_own(self: &Self, other: DeviceId, label: &Str) {
+        if self.id() != other {
+            panic("what is given is of another device: ${label}")
+        }
     }
 
     pub fn open(heap: Heap) -> Result<Device, GpuError> {

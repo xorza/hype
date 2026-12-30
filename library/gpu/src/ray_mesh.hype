@@ -11,7 +11,7 @@ use memory.Place
 /// What a ray meets: triangles in space of their own, which a `RayScene` puts where they are. It is what
 /// `Commands.build_ray_mesh` last made of it, and nothing before that. Only a device with `GpuFeature.RayQueries` has it.
 export struct RayMesh {
-    device: &Device,
+    pub device: &Device,
     pub handle: RayHandle,
     place: Place,
     pub options: RayMeshOptions,

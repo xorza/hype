@@ -23,7 +23,7 @@ export comptime TEXTURE_LAYERS_MAX = 2048_u32
 /// A picture, or several in one. Shaders read it by its `index`, and a pass draws to a `picture` of it. What it holds at first is
 /// anything. Once it is let go of its memory is used again when the GPU is done with all commands that were begun before.
 export struct Texture {
-    device: &Device,
+    pub device: &Device,
     pub label: &Str,
     pub format: Format,
     size: Pixels,
@@ -175,6 +175,7 @@ impl Texture {
                         let view = device.driver.new_flat_view(self, level, layer)?
                         self.pictures.push(
                             Picture(
+                                device: device.id(),
                                 view:,
                                 format: self.format,
                                 size: self.size_at(level),

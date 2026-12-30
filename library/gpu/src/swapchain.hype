@@ -136,6 +136,7 @@ impl Swapchain {
 
     pub fn submit(self: &mut Self, commands: Commands) -> Result<(), GpuError> {
         let Drawn(number:, is_seen:) = self.drawn else { panic("${NO_PICTURE}") }
+        self.device.check_own(commands.device.id(), "the commands of a frame")
         if commands.frame() is Some(frame) && frame != number {
             panic("the commands draw to another frame than the one they are presented with")
         }

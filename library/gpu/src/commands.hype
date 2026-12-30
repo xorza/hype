@@ -29,7 +29,7 @@ use texture.Texture
 /// them, and several threads record `Commands` of their own at once. Without a submission they do nothing. What fails as they are recorded,
 /// as the memory for what they are given, is told by their submission.
 export struct Commands {
-    device: &Device,
+    pub device: &Device,
     recording: Recording,
     ticket: u64,
     is_submitted: bool,
@@ -210,7 +210,7 @@ impl Commands {
         groups: &Buffer<DispatchArguments>,
         index: usize,
     ) {
-        groups.check(index, 1)
+        groups.check_for(self.device, index, 1)
         self.start_dispatch(pipeline, root)
         unsafe { self.driver().dispatch_from(self.handle(), groups.place_of(index)) }
     }
@@ -237,8 +237,9 @@ impl Commands {
         if part.vertices == 0 || part.triangles == 0 {
             panic("the mesh `${label}` is built of nothing")
         }
-        vertices.check(usize.from(part.first_vertex), usize.from(part.vertices))
-        indices.check(usize.from(part.first_index), usize.from(part.triangles) * 3)
+        self.device.check_own(mesh.device.id(), label)
+        vertices.check_for(self.device, usize.from(part.first_vertex), usize.from(part.vertices))
+        indices.check_for(self.device, usize.from(part.first_index), usize.from(part.triangles) * 3)
         let shape = MeshShape(vertices: part.vertices, triangles: part.triangles, hits:)
         let scratch = self.scratch(&RayShape.Mesh(shape)) else { return }
         let places = RayPlaces(
@@ -263,7 +264,9 @@ impl Commands {
                 "the scene `${label}` has ${instances_max} meshes at most, not ${instances.len()}",
             )
         }
+        self.device.check_own(scene.device.id(), label)
         for instance in instances {
+            self.device.check_own(instance.mesh.device.id(), instance.mesh.options.label)
             if instance.id > RAY_ID_MAX {
                 panic("the scene `${label}` has the id ${instance.id}, more than ${RAY_ID_MAX}")
             }
@@ -305,7 +308,7 @@ impl Commands {
         start: usize,
         items: &[T],
     ) {
-        buffer.check(start, items.len())
+        buffer.check_for(self.device, start, items.len())
         let len = items.len() * T.layout().size
         let from = self.recording.write(
             self.device,
@@ -328,8 +331,8 @@ impl Commands {
         to_start: usize,
         len: usize,
     ) {
-        from.check(from_start, len)
-        to.check(to_start, len)
+        from.check_for(self.device, from_start, len)
+        to.check_for(self.device, to_start, len)
         if len == 0 {
             return
         }
@@ -354,7 +357,7 @@ impl Commands {
         region: &Region,
         items: &[T],
     ) {
-        let (part:, len:) = part_of(texture, region)
+        let (part:, len:) = part_of(self.device, texture, region)
         let given = items.len() * T.layout().size
         if given != len {
             panic("that part of `${texture.label}` has ${len} bytes, not ${given}")
@@ -376,15 +379,16 @@ impl Commands {
         region: &Region,
         buffer: &Buffer<T>,
     ) {
-        let (part:, len:) = part_of(texture, region)
+        let (part:, len:) = part_of(self.device, texture, region)
         let size = T.layout().size
-        buffer.check(0, (len + size - 1) / size)
+        buffer.check_for(self.device, 0, (len + size - 1) / size)
         self.start()
         unsafe { self.driver().read_texture(self.handle(), texture, part, buffer.place) }
     }
 
     /// Makes each level of `texture` after the first of the one before it, each pixel the mean of four.
     export fn fill_levels(self: &mut Self, texture: &Texture) {
+        self.device.check_own(texture.device.id(), texture.label)
         if !texture.format.is_blended() {
             panic(
                 "no level of a texture in `${texture.format}` is made of another, as of `${texture.label}`",
@@ -419,6 +423,7 @@ impl Commands {
     }
 
     fn start_dispatch<R: GpuData>(self: &mut Self, pipeline: &ComputePipeline, root: &R) {
+        self.device.check_own(pipeline.device.id(), "a compute pipeline")
         self.start()
         self.recording.set_root(self.device, root)
         unsafe { self.driver().set_compute_pipeline(self.handle(), pipeline.handle) }
@@ -482,6 +487,7 @@ impl Commands {
 
     /// Takes a picture that a pass draws to, which has to be as large as the others.
     fn add_target(self: &mut Self, picture: &Picture, size: Pixels, samples: Samples) {
+        self.device.check_own(picture.device, "a picture that a pass draws to")
         if picture.size != size {
             panic("the pictures of a pass are of several sizes")
         }
@@ -572,8 +578,9 @@ comptime RAY_INSTANCES_ALIGN = 64_u64
 export comptime GROUPS_MAX = 65_535_u32
 
 /// What is copied for `region`, and how many bytes that is.
-fn part_of(texture: &Texture, region: &Region) -> (part: TexturePart, len: usize) {
+fn part_of(device: &Device, texture: &Texture, region: &Region) -> (part: TexturePart, len: usize) {
     let Region(level:, layer:, left:, top:, size:) = *region
+    device.check_own(texture.device.id(), texture.label)
     if texture.samples != Samples.One {
         panic(
             "`${texture.label}` has several samples, which are not copied: a pass gives their means",

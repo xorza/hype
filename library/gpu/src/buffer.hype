@@ -83,8 +83,14 @@ impl<T: GpuData> Buffer<T> {
         }
     }
 
+    /// As `check`, and where it is not of `device`.
+    pub fn check_for(self: &Self, device: &Device, start: usize, len: usize) {
+        device.check_own(self.device.id(), self.label)
+        self.check(start, len)
+    }
+
     /// Has a message where some of `len` values from the one at `start` on are not there.
-    pub fn check(self: &Self, start: usize, len: usize) {
+    fn check(self: &Self, start: usize, len: usize) {
         if start > self.len || len > self.len - start {
             panic(
                 "the buffer `${self.label}` has ${self.len} values, not ${len} from the one at ${start} on",

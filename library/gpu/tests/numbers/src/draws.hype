@@ -9,7 +9,9 @@ use gpu.buffer.Buffer
 use gpu.commands.{ColorTarget, DepthTarget, DispatchArguments, Load, Region, Targets}
 use gpu.compute_pipeline.ComputePipeline
 use gpu.data.{Address, GpuData}
-use gpu.draw_pass.{Draw, DrawArguments, DrawList, DrawPass, IndexedDraw, IndexedDrawArguments}
+use gpu.draw_pass.{
+    DRAWS_MAX, Draw, DrawArguments, DrawList, DrawPass, IndexedDraw, IndexedDrawArguments,
+}
 use gpu.format.Format
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
@@ -61,6 +63,7 @@ pub fn run{Gpu, Out, Threads}(bench: &Bench) -> Result<(), GpuError> {
     places_and_clips(bench)?
     draws_by_indices(bench)?
     draws_by_lists(bench)?
+    draws_the_longest_list(bench)?
     keeps_the_nearest(bench)?
     projects(bench)?
     blends(bench)?
@@ -256,6 +259,50 @@ fn draws_by_lists{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     // The second count says 3, of which 2 are the most.
     let drawn = bench.pixels(&texture, &Region(), 4, 0_u32)?
     same("as many as the most", drawn.as_slice(), &[RED, BLACK, GREEN, BLACK])
+}
+
+/// Each draw is a point in a pixel of its own, of a color that has its number. The last pixel has none.
+fn draws_the_longest_list{Gpu}(bench: &Bench) -> Result<(), GpuError> {
+    let colors = [Format.Rgba8]
+    let points = pipeline(bench, "a point for each draw", &colors, |options| {
+        options.geometry = vertices(Topology.Points)
+    })?
+    let texture = canvas(bench, 256, 256)?
+    let count = usize.from(DRAWS_MAX)
+    mut rects = Vec.new(bench.heap)
+    mut want = Vec.new(bench.heap)
+    for nth in 0..DRAWS_MAX {
+        let column = nth % 256
+        let row = nth / 256
+        // The lower left corner is the middle of its pixel, and the rows go down.
+        let left = (f32.from(column) + 0.5) / 128.0 - 1.0
+        let bottom = 1.0 - (f32.from(row) + 0.5) / 128.0
+        rects.push(
+            rect(
+                [left, bottom, 1.0, 1.0],
+                [f32.from(column) / 255.0, f32.from(row) / 255.0, 0.0, 1.0],
+            ),
+        )
+        want.push(BLACK + nth)
+    }
+    want.push(BLACK)
+    let point = DrawArguments(vertices: 1, instances: 1, first_vertex: 0, first_instance: 0)
+    let given = Vec.filled(bench.heap, count, point)
+    let draws: Buffer<DrawArguments> = bench.buffer(count, Memory.Gpu)?
+    let counts: Buffer<u32> = bench.buffer(1, Memory.Gpu)?
+    bench.run(|commands| {
+        commands.write_buffer(&draws, 0, given.as_slice())
+        commands.write_buffer(&counts, 0, &[DRAWS_MAX])
+        let target = on_black(&texture)
+        commands.draw_pass(&Targets(colors: &[target]), |pass| {
+            pass.set_pipeline(&points)
+            let rects = pass.give(rects.as_slice())
+            let list = DrawList(draws: &draws, count: &counts, count_max: DRAWS_MAX)
+            pass.draw_list(&Root(rects:), &list)
+        })
+    })?
+    let drawn = bench.pixels(&texture, &Region(), count + 1, 0_u32)?
+    same("the longest list", drawn.as_slice(), want.as_slice())
 }
 
 fn keeps_the_nearest{Gpu}(bench: &Bench) -> Result<(), GpuError> {

@@ -3,12 +3,14 @@
 use core.cmp.Eq
 use core.fmt.Show
 use core.marker.Copy
+use device.DeviceId
 use driver.ViewHandle
 use format.Format
 use platform.surface.Pixels
 
 /// A picture in the memory of the GPU: one that a window shows, or a level of a texture.
 export struct Picture {
+    pub device: DeviceId,
     pub view: ViewHandle,
     pub format: Format,
     pub size: Pixels,

@@ -13,7 +13,7 @@ use ray_mesh.RayMesh
 /// What a shader sends rays through: meshes, each in its place, as `Commands.build_ray_scene` last put them. Only a device with
 /// `GpuFeature.RayQueries` has it.
 export struct RayScene {
-    device: &Device,
+    pub device: &Device,
     pub handle: RayHandle,
     place: Place,
     pub options: RaySceneOptions,
