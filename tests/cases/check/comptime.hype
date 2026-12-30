@@ -26,3 +26,10 @@ fn checked() {
     // The first branch that gives a value states the type of all.
     let count = comptime if false { 1_u8 } else { 2 }
 }
+
+// A name for a `comptime` value is no binding of the body, so another of that name is its first.
+fn renamed() -> usize {
+    comptime count = COUNT + 1
+    let count = count + 1
+    count
+}

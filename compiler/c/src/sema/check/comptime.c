@@ -1,6 +1,7 @@
 #include "comptime.h"
 #include "circle.h"
 #include "inference.h"
+#include "names.h"
 #include "reflection.h"
 #include "sema/drive/instantiate.h"
 #include "sema/drive/reach.h"
@@ -635,8 +636,7 @@ Expr *local_constant(Checker *c, const Node *n) {
         *alias = (Turn){.name = name, .outer = c->turn, .bindings = c->bindings, .value = info};
         c->turn = alias;
     } else {
-        Constant *value = local_value(c, n, id);
-        bind_name(c, id, value->value ? value->type : unknown_type())->constant = value;
+        check_binding_name(c->syntax, bind_constant(c, id, local_value(c, n, id)));
     }
     return make_expr(c, n, LITERAL, unit_type(), NULL);
 }

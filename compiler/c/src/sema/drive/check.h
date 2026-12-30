@@ -101,6 +101,8 @@ Expr *make_expr(Checker *c, const Node *n, ExprKind kind, Type type, Expr *first
 Expr *statements(Checker *c, const Node *n, Expr *first);
 size_t node_count(const Node *nodes);
 Binding *bind_name(Checker *c, const Token *at, Type type);
+// Has the name at `at` stand for `constant` from here on. The body holds no binding for it.
+Binding *bind_constant(Checker *c, const Token *at, Constant *constant);
 void warn_unread_results(Checker *c);
 Binding *bind_local(Checker *c, const Node *pat, Type type);
 bool destructures(Checker *c, const Node *pattern);

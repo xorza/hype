@@ -96,6 +96,10 @@ main.comptime() -> usize
     Eq: bool
       Literal 4: usize
       Literal 4: usize
+main.count() -> usize
+  Add: usize
+    Literal 4: usize
+    Literal 1: usize
 main.if() -> bool
   Eq: bool
     Literal 4: usize
@@ -112,6 +116,14 @@ main.reads() -> i32
         value: Literal 6: i32
       Block: i32
         value: Literal 0: i32
+main.renamed() -> usize
+  Block: usize
+    Literal (): ()
+    Let count: usize
+      Add: usize
+        Literal 5: usize
+        Literal 1: usize
+    value: Binding count: usize
 main.sum(xs: &[i32]) -> i32
   Block: i32
     value: Add: i32

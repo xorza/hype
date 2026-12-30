@@ -47,18 +47,24 @@ static Binding *new_binding(Checker *c, const Token *at, Type type) {
                    .at = at,
                    .type = type,
                    .outer = c->bindings};
-    remember_binding(c, b);
     c->bindings = b;
+    return b;
+}
+Binding *bind_constant(Checker *c, const Token *at, Constant *constant) {
+    Binding *b = new_binding(c, at, constant->value ? constant->type : unknown_type());
+    b->constant = constant;
     return b;
 }
 Binding *bind_name(Checker *c, const Token *at, Type type) {
     Binding *b = new_binding(c, at, type);
+    remember_binding(c, b);
     check_binding_name(c->syntax, b);
     return b;
 }
 Binding *bind_local(Checker *c, const Node *pat, Type type) {
     const Token *at = pat->kind == N_MUT_BIND ? token_of(pat, R_NAME) : pat->first;
     Binding *b = new_binding(c, at, type);
+    remember_binding(c, b);
     b->mutable = pat->kind == N_MUT_BIND;
     b->usage = UNREAD_NAME;
     note_open(c, b);
