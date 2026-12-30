@@ -75,7 +75,7 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 **A rule that refuses what was right before lands in one batch by three steps**, as the bootstrap has to build the compiler at each: the compilers take the new form, the code is written again, and the old form becomes an error.
 
-2. **What is wrong today**: C4 to C8, L1 to L12, and [below](#wrong-today-whatever-is-decided).
+2. **What is wrong today**: C8, L1 to L12, and [below](#wrong-today-whatever-is-decided).
    - The two reviews share no source file, only the harness and the cases, so they may go side by side.
    - C8 ends the C compiler's part: it holds each text of an error in C to a test, those of the next batches too. L12 has the examples of each README checked, so none keeps an old form.
 3. **Packages**: 1, then 17, 16 and 25. They stand on the `Graph` and the `PackageRole` of the driver in C. L6 to L9 come before them, as each edit of `std` rebuilds the compilers from then on.
@@ -91,7 +91,6 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 ## Found
 
-- `sema/resolve/options.c`: an option that a workspace sets is told of again where the declaration of the option is wrong itself.
 - `compiler/hype/packages`: a member that is a link to another member passes `check` and `build`, which the design refuses.
 - `compiler/hype/driver`: `build --output out`, where `out` is a folder, fails and leaves `out.debug`.
 - Both drivers: `--help` and `--version` that cannot be written end with status 1 and no word.

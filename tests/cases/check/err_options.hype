@@ -2,11 +2,12 @@
 Package(
     name: "corpus.err_options",
     options: (audio: false, tracks: 8, bool: true, level: 300_u8),
-    dependencies: (json: Path("json"), again: Path("json"), plain: Path("plain")),
+    dependencies: (json: Path("json"), again: Path("json"), plain: Path("plain"), wrong: Path("wrong")),
     set_options: (
         json: (comments: 1, coments: true, depth_max: 300, strict: true),
         again: (strict: false),
         plain: (any: true),
+        wrong: (size: 1, count: 2_u8),
     ),
 )
 //- src/main.hype
@@ -37,3 +38,7 @@ export fn skip_comment() { }
 //- plain/package.hon
 Package(name: "corpus.plain")
 //- plain/src/lib.hype
+//- wrong/package.hon
+// What is set for one that is wrong itself is of no type, so nothing is told of its own.
+Package(name: "corpus.wrong", options: (size: 0, count: 300_u8))
+//- wrong/src/lib.hype

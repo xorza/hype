@@ -47,3 +47,9 @@ src/options.hype: error: the module `options` is the options that `package.hon` 
 json/package.hon:5:27: error: the options of a dependency are set by the package that is built, or by its workspace: another one takes them as they are
     set_options: (plain: (any: true)),
                           ^^^
+wrong/package.hon:2:47: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+Package(name: "corpus.wrong", options: (size: 0, count: 300_u8))
+                                              ^
+wrong/package.hon:2:57: error: this number does not fit `u8`
+Package(name: "corpus.wrong", options: (size: 0, count: 300_u8))
+                                                        ^^^^^^

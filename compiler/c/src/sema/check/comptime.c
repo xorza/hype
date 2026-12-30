@@ -282,7 +282,9 @@ static void check_value(Checker *c) {
         from.syntax = setting->syntax;
         const size_t errors = from.syntax->error_count;
         const Type declared = f->body->type;
-        Expr *set = check_as(&from, required(setting->field, R_VALUE), declared, GIVEN);
+        const bool is_known = is_whole && before == c->syntax->error_count;
+        Expr *set = check_as(&from, required(setting->field, R_VALUE), declared,
+                             is_known ? GIVEN : INVALID_HINT);
         is_whole = settle_body(&from) && is_whole;
         if (errors != from.syntax->error_count || set->kind != LITERAL) {
             f->invalid = true;
