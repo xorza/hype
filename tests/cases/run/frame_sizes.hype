@@ -1,0 +1,87 @@
+//- package.hon
+Package(
+    name: "corpus.frame_sizes",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
+//- src/main.hype
+// How many bytes a run takes, by what it holds while it waits. A `Large` is lent: its address is given to the run,
+// which keeps the 8 bytes of it only where it is read after a wait.
+use core.alloc.Heap
+use core.box.Box
+use core.marker.Copy
+use std.out.Out
+
+@intrinsic
+unsafe fn start_run(job: &mut async fn())
+
+@intrinsic
+unsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool
+
+@intrinsic
+async unsafe fn end_turn()
+
+@derive(Copy)
+struct Large { words: Array<u64, 5> }
+
+async fn turn() -> u64 {
+    unsafe { end_turn().await() }
+    1
+}
+
+async fn sum(a: u64, b: u64) -> u64 {
+    a + turn().await() + b
+}
+
+async fn read_after(large: Large) -> u64 {
+    large.words[0] + turn().await() + large.words[1]
+}
+
+// The room of the address is in that of the next run, which is given it.
+async fn passed_on(large: Large) -> u64 {
+    read_after(large).await()
+}
+
+// The first word is written where the address was.
+async fn read_before(large: Large) -> u64 {
+    sum(large.words[3], large.words[4]).await()
+}
+
+async fn unread(a: u64, _large: Large) -> u64 {
+    sum(a, a).await()
+}
+
+async fn written_again(mut large: Large, times: u64) -> u64 {
+    mut all = 0_u64
+    for nth in 0..times {
+        large = Large(words: [nth, nth, nth, nth, 10])
+        all += sum(large.words[3], large.words[4]).await()
+    }
+    all
+}
+
+/// Runs a job alone, to its end.
+fn finish(job: &mut async fn()) {
+    unsafe { start_run(job) }
+    mut task = 0_u8
+    while !unsafe { resume(job, &mut task) } { }
+}
+
+fn say{Out}(name: &Str, mut run: Box<async fn() -> u64>) {
+    let at: *mut async fn() -> u64 = &mut *run
+    let size = unsafe { at.size_of_value() }
+    mut given = 0_u64
+    finish(async || given = run().await())
+    Out.print("${name} takes ${size} and gives ${given}")
+}
+
+fn main{Out}(heap: Heap) {
+    let large = Large(words: [1, 2, 3, 4, 5])
+    say("sum", Box.new(heap, async || sum(1, 2).await()))
+    say("read_after", Box.new(heap, async || read_after(large).await()))
+    say("passed_on", Box.new(heap, async || passed_on(large).await()))
+    say("read_before", Box.new(heap, async || read_before(large).await()))
+    say("unread", Box.new(heap, async || unread(8, large).await()))
+    say("written_again", Box.new(heap, async || written_again(large, 3).await()))
+}

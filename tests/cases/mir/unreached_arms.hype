@@ -1,0 +1,48 @@
+//- package.hon
+Package(name: "corpus.unreached_arms")
+//- src/main.hype
+// An arm with a guard after the last one with none is never reached, and nothing comes past a part of a `Never`.
+enum Side { Left, Right, Both(a: i32) }
+
+impl Side {
+    fn width(self: &Self, is_wide: bool) -> i32 {
+        match self {
+            comptime for v in Self.variants {
+                v(_) => 1,
+            }
+            _ if is_wide => 2,
+        }
+    }
+}
+
+fn of_none(value: Never, is_wide: bool) -> i32 {
+    match value {
+        _ => 1,
+        _ if is_wide => 2,
+    }
+}
+
+fn guarded_none(value: Never, is_wide: bool) -> i32 {
+    match value {
+        _ if is_wide => 2,
+    }
+}
+
+fn inside(value: Option<(none: Never, more: i32)>) -> i32 {
+    match value {
+        Some((none:, more: 3)) => 1,
+        Some((none:, more:)) => more,
+        None => 2,
+    }
+}
+
+fn both(value: (one: Never, other: Never)) -> i32 {
+    let (one:, other:) = value
+    match one, other {
+        a, b if false => 1,
+    }
+}
+
+fn main() {
+    Side.Left.width(true).drop()
+}

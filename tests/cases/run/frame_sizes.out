@@ -1,0 +1,7 @@
+sum takes 48 and gives 4
+read_after takes 96 and gives 4
+passed_on takes 144 and gives 4
+read_before takes 104 and gives 10
+unread takes 104 and gives 17
+written_again takes 136 and gives 36
+--- status 0

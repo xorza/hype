@@ -325,17 +325,6 @@ The bugs come first, as in the [roadmap](../roadmap.md), each with the piece of 
 [`simplify.md`](../proposals/simplify.md#order), before the language changes. From 9 on the insides are built, after its batch 8, in an order where each finds its code in place.
 A test comes with each bug: a case in `tests/cases/`, which holds both compilers.
 
-## Batch 6: lowering
-
-`mir/{lower,arms,bounds,constants}.c`
-
-- [ ] `emit` asserts an open block, and `stop_after_never` is the only way to stand where nothing runs. Some 25 checks of `b->block` go.
-- [ ] **run** `arms.c:482`: a `match` whose last arm has a guard and is never reached ends in `assert(next)`, after a `comptime for` and for a `Never`. Find the last arm with no guard first.
-- [ ] **run** `arms.c:46`: a pattern of a `Never` inside of another type leaves blocks that Hype's MIR does not have.
-- [ ] **run** `constants.c`: 40,000 references kept of a comptime value take 3.5 times as long as 20,000. A bit for each word of a block.
-- [ ] **read** `constants.c:98`: a constant that holds no reference walks each relocation of the program.
-- [ ] **open** `drive/frame.c:334`: the frame of an `async fn` may be 8 bytes larger than Hype's, where a large parameter is read before a wait. A dump of both frames settles it.
-
 ## Batch 7: the driver
 
 `driver/`, `manifest/`, `program.h`

@@ -1,0 +1,52 @@
+//- package.hon
+Package(
+    name: "corpus.kept_references",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
+//- src/main.hype
+// The references that a computed value keeps, which a constant that has it inside keeps too. A compiler that
+// looks for each among all is at it for seconds.
+use core.marker.Copy
+use std.out.Out
+
+comptime COUNT: usize = 80_000
+
+comptime NUMBERS: Array<u64, 4> = [1, 2, 3, 4]
+
+comptime EACH: Array<&u64, COUNT> = each()
+
+fn each() -> Array<&u64, COUNT> {
+    mut all: Array<&u64, COUNT> = Array.filled(&NUMBERS[0])
+    for nth in 0..COUNT {
+        all[nth] = &NUMBERS[nth % 4]
+    }
+    all
+}
+
+@derive(Copy)
+struct Named { name: &Str, number: &u64, plain: Array<u8, 3> }
+
+comptime PLAIN: Array<u8, 3> = [5, 6, 7]
+
+comptime ONE = Named(name: "one", number: &NUMBERS[0], plain: PLAIN)
+
+comptime BOTH = [ONE, Named(name: "two", number: EACH[5], plain: PLAIN)]
+
+fn inside() -> &(before: u8, both: Array<Named, 2>, after: &Str) {
+    &(before: 9, both: BOTH, after: "after")
+}
+
+fn main{Out}() {
+    // Twenty thousand times 1 + 2 + 3 + 4.
+    mut sum = 0_u64
+    for number in &EACH {
+        sum += **number
+    }
+    Out.print(sum)
+    let (before:, both:, after:) = inside()
+    Out.print("${before} ${after}")
+    for Named(name:, number:, plain:) in both {
+        Out.print("${name} ${number} ${plain[2]}")
+    }
+}

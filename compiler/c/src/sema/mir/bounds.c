@@ -92,7 +92,7 @@ static void check_range(Builder *b, const Expr *at, Operand base, Operand start,
 // What is evaluated after an index can replace the slice that it was checked in.
 void recheck(Builder *b, Operand target, const Expr *at) {
     const Projection *step = target.field;
-    if (!step || !b->block) {
+    if (!step) {
         return;
     }
     target.field = step->parent;
@@ -132,14 +132,9 @@ Operand indexed(Builder *b, const Expr *e) {
 }
 Operand part_of(Builder *b, const Expr *e, Operand base, Operand start, Operand end) {
     if (e->kind == INDEX) {
-        if (b->block) {
-            Operand length = length_of(b, base, e);
-            check_bound(b, e, V_LT, start, length, INDEX_BOUNDS);
-        }
+        Operand length = length_of(b, base, e);
+        check_bound(b, e, V_LT, start, length, INDEX_BOUNDS);
         return part(b, base, start.slot, SIZE_MAX, e);
-    }
-    if (!b->block) {
-        return base;
     }
     const Type position = primitive("usize");
     Operand length = length_of(b, base, e);

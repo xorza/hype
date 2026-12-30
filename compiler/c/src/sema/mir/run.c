@@ -320,9 +320,12 @@ static void run_body(Run *r, const Mir *source) {
         Operand *home = &r->homes[local->slot];
         if (spot.storage == IN_FRAME) {
             *home = room(r, r->frame, spot.offset, local->type);
-        } else if (spot.storage == INDIRECT_PARAM) {
+        } else if (spot.storage == INDIRECT_PARAM || spot.storage == INDIRECT_ON_STACK) {
             const Type pointer = reference_to(b->arena, MUT_REF, local->type);
-            *home = pointed_to(b->arena, room(r, r->frame, spot.offset, pointer));
+            const Operand at = spot.storage == INDIRECT_PARAM
+                                   ? room(r, r->frame, spot.offset, pointer)
+                                   : temp_slot(r, pointer);
+            *home = pointed_to(b->arena, at);
         } else {
             *home = (Operand){.type = local->type,
                               .slot = add_local(b->arena, b->mir, local->type, local->name)};
@@ -352,7 +355,11 @@ static void run_body(Run *r, const Mir *source) {
     for (size_t j = 1; j <= b->function->arity; ++j) {
         const Spot spot = run->locals[j];
         const Operand home = r->homes[j];
-        if (!home.field) {
+        if (spot.storage == INDIRECT_ON_STACK) {
+            const Type pointer = reference_to(b->arena, MUT_REF, home.type);
+            assign(r, (Operand){.type = pointer, .slot = home.slot},
+                   room(r, r->frame, spot.offset, pointer));
+        } else if (!home.field) {
             assign(r, home, room(r, r->frame, spot.offset, home.type));
         }
     }

@@ -97,12 +97,12 @@ static void store(Checked *checked, const Expr *e, size_t offset) {
         if (size) {
             memcpy(pool->data + offset, pool->data + start, size);
         }
-        for (const Relocation *r = checked->relocations; r; r = r->next) {
-            if (r->offset >= start && r->offset - start < size) {
-                Relocation *copy = relocate(checked, offset + (r->offset - start), r->target,
-                                            r->source, r->layout);
-                copy->addend = r->addend;
-            }
+        const Relocation *r = e->named->references;
+        for (size_t i = 0; i < e->named->reference_count; i++, r = r->next) {
+            assert(r->offset - start < size);
+            Relocation *copy =
+                relocate(checked, offset + (r->offset - start), r->target, r->source, r->layout);
+            copy->addend = r->addend;
         }
     } else if (e->kind == BORROW || e->kind == UNSIZE) {
         const Expr *value = e->kind == UNSIZE ? e->first->first : e->first;
@@ -161,6 +161,8 @@ struct KeptBlock {
     Layout layout;
     size_t start, incoming;
     KeptLink *links;
+    // A bit for each word of the block: whether `links` has it.
+    uint64_t *linked;
     KeptBlock *next, *ready;
 };
 typedef struct Reached Reached;
@@ -179,6 +181,21 @@ typedef struct {
 
 static bool refused(const Retention *keep) {
     return keep->reason || keep->storage->fault;
+}
+static KeptBlock kept_block(Arena *arena, Cells cells, Layout layout, size_t size) {
+    const size_t count = size / 8 / 64 + 1;
+    uint64_t *linked = NEW(arena, uint64_t, count);
+    memset(linked, 0, count * sizeof *linked);
+    return (KeptBlock){.cells = cells, .layout = layout, .linked = linked};
+}
+// Whether the reference at `offset` was kept before, as it is from here on.
+static bool was_linked(const KeptBlock *block, size_t offset) {
+    assert(offset % 8 == 0);
+    uint64_t *bits = &block->linked[offset / 8 / 64];
+    const uint64_t bit = UINT64_C(1) << (offset / 8 % 64);
+    const bool was = *bits & bit;
+    *bits |= bit;
+    return was;
 }
 static bool is_number(Type type) {
     return !reference(type) && !pointer(type) && type.bits;
@@ -248,7 +265,8 @@ static void retain_reference(Retention *keep, KeptBlock *block, size_t offset, T
     KeptBlock *saved = *to.saved;
     if (!saved) {
         saved = NEW(s->arena, KeptBlock, 1);
-        *saved = (KeptBlock){.cells = to.cells, .layout = laid_out(0, 1), .next = keep->blocks};
+        *saved = kept_block(s->arena, to.cells, laid_out(0, 1), to.layout.size);
+        saved->next = keep->blocks;
         *to.saved = saved;
         keep->blocks = saved;
     }
@@ -281,12 +299,9 @@ static void retain_numbers(Retention *keep, Cells at, Type type, size_t count) {
 }
 static void retain_item(Retention *keep, KeptBlock *block, size_t offset, Type type) {
     if (reference(type) || pointer(type)) {
-        for (const KeptLink *link = block->links; link; link = link->next) {
-            if (link->field == offset) {
-                return;
-            }
+        if (!was_linked(block, offset)) {
+            retain_reference(keep, block, offset, type);
         }
-        retain_reference(keep, block, offset, type);
     } else if (type.kind == FUNCTION_TYPE || is_closure(type)) {
         keep->reason =
             "` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does";
@@ -382,7 +397,7 @@ static Expr *keep_value(Checker *c, Storage *s) {
     Constant *constant = c->function->constant;
     Expr *value = make_expr(c, c->function->node, LITERAL, type, NULL);
     const Layout layout = layout_of(type);
-    KeptBlock root = {.cells = s->root, .layout = layout};
+    KeptBlock root = kept_block(s->arena, s->root, layout, layout.size);
     Retention keep = {.storage = s, .blocks = &root};
     if (is_number(type) || type.kind == UNIT) {
         retain_numbers(&keep, s->root, type, 1);
@@ -415,6 +430,11 @@ static Expr *keep_value(Checker *c, Storage *s) {
         return refuse_value(c, &keep);
     }
     constant->offset = root.start;
+    // The root is the last of the blocks, so its references are the last that were added.
+    constant->references = c->checked->relocations;
+    for (const KeptLink *link = root.links; link; link = link->next) {
+        constant->reference_count++;
+    }
     value->kind = GLOBAL;
     value->named = constant;
     return value;

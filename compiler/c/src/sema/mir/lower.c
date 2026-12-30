@@ -14,9 +14,7 @@ void place(Builder *b, BasicBlock *block) {
     b->block = block;
 }
 Instruction *emit(Builder *b, Instruction value) {
-    if (!b->block) {
-        return NULL;
-    }
+    assert(b->block);
     if (value.at) {
         assert(value.at->node);
     }
@@ -53,26 +51,20 @@ void cleanup(Builder *b, const Local *storage, const Expr *defer) {
 size_t local(Builder *b, Type type, const char *name) {
     assert(type.kind != UNKNOWN);
     const size_t slot = add_local(b->arena, b->mir, type, name);
-    if (b->block) {
-        emit(b, (Instruction){.kind = LIVE, .dest = slot});
-        cleanup(b, b->mir->last, NULL);
-    } else if (slot && needs_drop(type)) {
-        cleanup(b, b->mir->last, NULL);
-    }
+    emit(b, (Instruction){.kind = LIVE, .dest = slot});
+    cleanup(b, b->mir->last, NULL);
     return slot;
 }
 void destroy(Builder *b, Operand target, const Expr *end) {
-    if (b->block) {
-        b->mir->has_moves = true;
-        BasicBlock *next = fresh(b);
-        emit(b, (Instruction){.kind = DESTROY,
-                              .args = (Operand[1]){{.type = target.type, .source.use = end}},
-                              .dest = target.slot,
-                              .field = target.field,
-                              .target = next,
-                              .at = target.source.use});
-        place(b, next);
-    }
+    b->mir->has_moves = true;
+    BasicBlock *next = fresh(b);
+    emit(b, (Instruction){.kind = DESTROY,
+                          .args = (Operand[1]){{.type = target.type, .source.use = end}},
+                          .dest = target.slot,
+                          .field = target.field,
+                          .target = next,
+                          .at = target.source.use});
+    place(b, next);
 }
 static void end_local(Builder *b, const Local *l, const Expr *end) {
     if (needs_drop(l->type)) {
@@ -83,7 +75,7 @@ static void end_local(Builder *b, const Local *l, const Expr *end) {
     }
 }
 void unwind(Builder *b, Cleanup *mark, const Expr *end) {
-    while (b->block && b->cleanup != mark) {
+    while (b->cleanup != mark) {
         Cleanup *action = b->cleanup;
         if (!action) {
             abort();
@@ -478,16 +470,11 @@ void conditional(Builder *b, const Expr *test, BasicBlock *no, Cleanup *outer) {
     }
     if (test->kind == BINARY && test->value.op == V_AND) {
         conditional(b, test->first, no, outer);
-        if (b->block) {
-            conditional(b, test->first->next, no, outer);
-        }
+        conditional(b, test->first->next, no, outer);
         return;
     }
     Cleanup *mark = b->cleanup;
     const Operand value = operand(b, test);
-    if (!b->block) {
-        return;
-    }
     BasicBlock *yes = fresh(b);
     Cleanup *temps = b->cleanup;
     BasicBlock *clean = temps != outer ? fresh(b) : no;
@@ -510,25 +497,17 @@ static void branch(Builder *b, const Expr *expr, size_t dest) {
     BasicBlock *no = fresh(b);
     Cleanup *mark = b->cleanup;
     conditional(b, test, no, mark);
-    if (!b->block) {
-        b->cleanup = mark;
-        return;
-    }
     into(b, then, otherwise ? dest : SIZE_MAX);
     unwind(b, mark, expr);
     BasicBlock *join = otherwise ? fresh(b) : no;
-    const bool through = b->block != NULL;
     jump(b, join);
     b->cleanup = mark;
     place(b, no);
     if (otherwise) {
         into(b, otherwise, dest);
         unwind(b, mark, expr);
-        const bool falls = b->block != NULL;
         jump(b, join);
-        if (through || falls) {
-            place(b, join);
-        }
+        place(b, join);
         b->cleanup = mark;
     }
 }
@@ -540,16 +519,10 @@ static void loop_body(Builder *b, const Expr *expr) {
     const Expr *body = expr->first;
     if (expr->kind == WHILE) {
         conditional(b, body, loop.exit, loop.mark);
-        if (!b->block) {
-            b->cleanup = loop.mark;
-            return;
-        }
         body = body->next;
     }
-    if (b->block) {
-        b->loop = &loop;
-        into(b, body, SIZE_MAX);
-    }
+    b->loop = &loop;
+    into(b, body, SIZE_MAX);
     unwind(b, loop.mark, expr);
     jump(b, loop.head);
     b->loop = outer;
@@ -621,9 +594,6 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
             into(b, lhs, dest);
         }
         unwind(b, mark, lhs);
-        if (!b->block) {
-            return;
-        }
         BasicBlock *right = fresh(b), *end = fresh(b);
         emit(b, (Instruction){.kind = SWITCH,
                               .args = (Operand[1]){{.type = expr->type, .slot = dest}},
@@ -814,7 +784,7 @@ static void unsize_box(Builder *b, const Expr *expr, size_t dest) {
 // Writes the `()` of an expression that gives it by no instruction of its own, so that a local has
 // its value on each way to where it is read. The result is read by nothing in the body.
 static void write_unit(Builder *b, const Expr *expr, size_t dest) {
-    if (b->block && dest && dest != SIZE_MAX && expr->type.kind == UNIT) {
+    if (dest && dest != SIZE_MAX && expr->type.kind == UNIT) {
         emit(b, (Instruction){.kind = COPY,
                               .dest = dest,
                               .args = (Operand[1]){{.type = expr->type, .slot = SIZE_MAX}},
@@ -826,7 +796,7 @@ static void lower_block(Builder *b, const Expr *expr, size_t dest) {
     Cleanup *outer = b->cleanup;
     Cleanup *oldest_defer = NULL;
     bool has_tail = false;
-    for (const Expr *stmt = arg; stmt && b->block; stmt = stmt->next) {
+    for (const Expr *stmt = arg; stmt; stmt = stmt->next) {
         has_tail = !expr->value.statements_only && stmt->kind != LET && stmt->kind != UNPACK &&
                    stmt->kind != DEFER;
         if (stmt->kind == DEFER) {
@@ -848,15 +818,9 @@ static void lower_block(Builder *b, const Expr *expr, size_t dest) {
         } else {
             into(b, stmt, stmt->next || expr->value.statements_only ? SIZE_MAX : dest);
         }
-        if (b->block) {
-            unwind(b, mark, stmt);
-        }
+        unwind(b, mark, stmt);
     }
-    if (b->block) {
-        unwind(b, outer, expr);
-    } else {
-        b->cleanup = outer;
-    }
+    unwind(b, outer, expr);
     if (!has_tail) {
         write_unit(b, expr, dest);
     }
@@ -872,9 +836,7 @@ static void lower_drop(Builder *b, const Expr *expr) {
     const size_t slot = local(b, value->type, NULL);
     Cleanup *held = b->cleanup;
     into(b, value, slot);
-    if (b->block) {
-        end_local(b, held->storage, expr);
-    }
+    end_local(b, held->storage, expr);
     Cleanup **at = &b->cleanup;
     while (*at != held) {
         at = &(*at)->outer;
@@ -898,9 +860,6 @@ static void lower_call(Builder *b, const Expr *expr, size_t dest) {
         }
     }
     Operand *args = call_arguments(b, arg, arity, callee->intrinsic);
-    if (!b->block) {
-        return;
-    }
     if (callee->intrinsic != NO_INTRINSIC && lower_primitive(b, expr, dest, args)) {
         const Intrinsic op = callee->intrinsic;
         if (op == ASSERT_TRUE || op == FORGET || op == PTR_DROP || op == PTR_WRITE) {
@@ -1060,9 +1019,6 @@ Operand lend_place(Builder *b, const Expr *borrow, Operand of) {
 void into(Builder *b, const Expr *expr, size_t dest) {
     // What is wrong was told of, and its body is not lowered.
     assert(expr->type.kind != UNKNOWN);
-    if (!b->block) {
-        return;
-    }
     const Expr *arg = expr->first;
     switch (expr->kind) {
     case CHOSEN:
@@ -1232,9 +1188,13 @@ static bool build_body(Function *f, Builder b) {
     *f->mir = (Mir){0};
     b.mir = f->mir;
     b.scratch.memory = arena->memory;
-    local(&b, f->result, NULL);
+    (void)add_local(arena, b.mir, f->result, NULL);
     for (size_t i = 0; i < f->arity; i++) {
-        local(&b, f->params[i].type, f->params[i].name);
+        const Type type = f->params[i].type;
+        (void)add_local(arena, b.mir, type, f->params[i].name);
+        if (needs_drop(type)) {
+            cleanup(&b, b.mir->last, NULL);
+        }
     }
     place(&b, fresh(&b));
     into(&b, f->body, 0);

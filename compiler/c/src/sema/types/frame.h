@@ -5,7 +5,9 @@ enum { ASYNC_STATE_BYTES = 4, GIVEN_BYTES_MAX = 32, SAVED_BYTES_MAX = 64 };
 
 typedef struct {
     size_t offset;
-    enum { ON_STACK, IN_FRAME, SAVED, INDIRECT_PARAM } storage;
+    // A parameter that is lent lies with the caller, and its address at `offset`: for the whole
+    // run, or until the run has read it, which it does first.
+    enum { ON_STACK, IN_FRAME, SAVED, INDIRECT_PARAM, INDIRECT_ON_STACK } storage;
 } Spot;
 
 typedef struct {

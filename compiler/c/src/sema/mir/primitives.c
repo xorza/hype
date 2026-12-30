@@ -76,9 +76,6 @@ bool lower_comparison_assertion(Builder *b, const Expr *call) {
     } else {
         sides = call_arguments(b, left, 2, NO_INTRINSIC);
     }
-    if (!b->block) {
-        return true;
-    }
     if (cond->kind == BINARY) {
         emit(b, (Instruction){.kind = CALCULATE,
                               .data.op = op,

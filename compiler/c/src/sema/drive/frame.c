@@ -333,18 +333,17 @@ static bool place_locals(Frames *frames, Placing *p, Function *f) {
         }
     }
     for (size_t slot = 1; slot <= f->arity; ++slot) {
-        const Spot spot = run->locals[slot];
-        if (spot.storage != INDIRECT_PARAM) {
+        Spot *spot = &run->locals[slot];
+        if (spot->storage != INDIRECT_PARAM) {
             continue;
         }
-        for (size_t i = 0; i < run->wait_count; ++i) {
-            if (held_during(p->held, run, slot, i)) {
-                take(p, (Room){.kind = ROOM_LOCAL,
-                               .index = slot,
-                               .start = spot.offset,
-                               .end = spot.offset + 8});
-                break;
-            }
+        if (p->held->waits_of[slot]) {
+            take(p, (Room){.kind = ROOM_LOCAL,
+                           .index = slot,
+                           .start = spot->offset,
+                           .end = spot->offset + 8});
+        } else {
+            spot->storage = INDIRECT_ON_STACK;
         }
     }
     return true;

@@ -302,7 +302,11 @@ struct Constant {
     struct Circle *circle;
     Type type;
     Expr *value;
+    // Of one that is data of the program, where that is, and the references in it, which follow one
+    // another in the program's.
     size_t offset;
+    const struct Relocation *references;
+    size_t reference_count;
 };
 
 typedef struct {

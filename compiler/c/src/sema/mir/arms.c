@@ -45,7 +45,7 @@ static Operand subject(Builder *b, const Expr *expr) {
 
 static Operand part(Builder *b, Operand value, const Expr *p, size_t index) {
     if (p->type.kind == NEVER) {
-        jump(b, b->block);
+        stop_after_never(b);
         return value;
     }
     const Member *member = &record_of(value.type)->members[field_start(p) + index];
@@ -263,11 +263,9 @@ static void activate(Builder *b, const Name *names, BasicBlock *body) {
 void unpack(Builder *b, const Expr *stmt) {
     const Expr *source = stmt->first->next;
     Subject s = {.value = subject(b, source), .source = source};
-    if (b->block) {
-        BasicBlock *body = fresh(b);
-        choose(b, stmt, (Subjects){.items = &s, .count = 1}, NULL, FINAL, NULL, body);
-        place(b, body);
-    }
+    BasicBlock *body = fresh(b);
+    choose(b, stmt, (Subjects){.items = &s, .count = 1}, NULL, FINAL, NULL, body);
+    place(b, body);
 }
 static bool total_fields(const Expr *pattern) {
     for (const Expr *field = pattern->first; field; field = field->next) {
@@ -342,9 +340,6 @@ static const Expr *rest_of(Arena *arena, const Expr *test) {
 void lower_is(Builder *b, const Expr *expr, BasicBlock *no, Cleanup *outer) {
     const Expr *source = expr->first->next;
     Subject s = {.value = subject(b, source), .source = source};
-    if (!b->block) {
-        return;
-    }
     Name *names = NULL;
     allocate_names(b, &names, expr->value.arm->rows[0], 1);
     BasicBlock *fail = fresh(b), *body = fresh(b);
@@ -431,9 +426,16 @@ static void guarded(Builder *b, const Expr *arm, Subjects values, const Name *na
 void lower_match(Builder *b, const Expr *expr, size_t dest) {
     const size_t count = expr->value.arity;
     const Expr *values = expr->first;
+    // The arms with no guard cover every value, so the last of them matches untested, and none
+    // after it is reached.
+    const Expr *last = NULL;
     bool has_guard = false;
     while (values && values->kind == ARM) {
-        has_guard = has_guard || values->value.arm->guard;
+        if (values->value.arm->guard) {
+            has_guard = true;
+        } else {
+            last = values;
+        }
         values = values->next;
     }
     Subjects sources = {.items = NEW(b->arena, Subject, count), .count = count};
@@ -454,9 +456,6 @@ void lower_match(Builder *b, const Expr *expr, size_t dest) {
         } else {
             item->value = subject(b, source);
         }
-        if (!b->block) {
-            return;
-        }
         if (!item->value.moving) {
             for (const Expr *later = source->next; later; later = later->next) {
                 if (!is_path(later)) {
@@ -469,17 +468,15 @@ void lower_match(Builder *b, const Expr *expr, size_t dest) {
     release(b, sources);
     BasicBlock *join = fresh(b);
     Cleanup *mark = b->cleanup;
-    bool through = false;
     for (const Expr *arm = expr->first; arm != values; arm = arm->next) {
         const Expr *value = arm->first;
         for (size_t i = 0; i < count; ++i) {
             value = value->next;
         }
-        BasicBlock *next = arm->next == values ? NULL : fresh(b), *body = fresh(b);
+        BasicBlock *next = arm == last ? NULL : fresh(b), *body = fresh(b);
         Name *names = NULL;
         allocate_names(b, &names, arm->value.arm->rows[0], count);
         if (arm->value.arm->guard) {
-            assert(next);
             guarded(b, arm, sources, names, next, body);
             value = value->next;
         } else {
@@ -490,15 +487,15 @@ void lower_match(Builder *b, const Expr *expr, size_t dest) {
         into(b, value, dest);
         unwind(b, bound, value);
         unwind(b, mark, arm);
-        if (b->block) {
-            through = true;
-            jump(b, join);
+        jump(b, join);
+        if (!next) {
+            break;
         }
-        if (next) {
-            place(b, next);
-        }
+        place(b, next);
     }
-    if (through) {
-        place(b, join);
+    if (!last) {
+        // Of guarded arms alone, a value of `Never` is what comes here.
+        jump(b, join);
     }
+    place(b, join);
 }
