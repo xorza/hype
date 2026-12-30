@@ -12,9 +12,7 @@ import time
 
 
 class Terminal:
-    def __init__(self, command, input=None, term="xterm-256color"):
-        environment = {name: value for name, value in os.environ.items() if name not in ("NO_COLOR", "FORCE_COLOR", "COLORTERM")}
-        environment["TERM"] = term
+    def __init__(self, command, environment, input=None):
         self.side, other = pty.openpty()
         self.kept = os.dup(other)
         self.resize(80, 24)

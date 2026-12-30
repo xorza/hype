@@ -50,12 +50,15 @@ def pressed(key, *held):
 class Run:
     """The program at a terminal of its own, and what it writes to its file."""
 
-    def __init__(self, program, *args, colors="Palette", **options):
+    def __init__(self, program, *args, colors="Palette", term="xterm-256color", **options):
+        # Of the terminal that this one runs in none says anything of the program's.
+        environment = {name: value for name, value in os.environ.items() if name not in ("NO_COLOR", "FORCE_COLOR", "COLORTERM")}
+        environment["TERM"] = term
         handle, self.told = tempfile.mkstemp()
         os.close(handle)
         self.read_to = 0
         self.lines = []
-        self.terminal = Terminal([program, self.told, *args], **options)
+        self.terminal = Terminal([program, self.told, *args], environment, **options)
         self.expect("80 columns, 24 rows", colors, "80 columns, 24 rows", colors)
 
     def next(self):
@@ -128,6 +131,8 @@ def keys_of_a_terminal(program):
     run.type("\x1b[200~one\rtwo q\x1b[201~", r'Pasted("one\ntwo q")')
     run.type("\x1b[97;6u", pressed("Char('A')", "ctrl"))
     run.type("\x1bz", pressed("Char('z')", "alt"))
+    # As one whose window is not there yet, which nobody could draw in.
+    run.terminal.resize(0, 0)
     run.type("ab", pressed("Char('a')"), "the terminal is open already", pressed("Char('b')"))
     # Its end is late, and it is one key all the same where that is not by more than a hand is. A machine that is busy may
     # hold this program up for longer, and then its end is keys of its own.

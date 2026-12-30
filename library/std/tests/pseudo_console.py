@@ -8,6 +8,7 @@ from ctypes import wintypes
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
 ATTRIBUTE_PSEUDOCONSOLE = 0x20016
+CREATE_UNICODE_ENVIRONMENT = 0x400
 EXTENDED_STARTUPINFO_PRESENT = 0x80000
 STARTF_USESTDHANDLES = 0x100
 WAIT_TIMEOUT = 0x102
@@ -71,7 +72,7 @@ def new_pipe():
 
 
 class Terminal:
-    def __init__(self, command):
+    def __init__(self, command, environment):
         typed, self.hand = new_pipe()
         self.side, shown = new_pipe()
         self.console = ctypes.c_void_p()
@@ -87,8 +88,9 @@ class Terminal:
         start.flags = STARTF_USESTDHANDLES
         self.program = ProcessInformation()
         line = ctypes.create_unicode_buffer(subprocess.list2cmdline(command))
-        flags = EXTENDED_STARTUPINFO_PRESENT
-        sure(kernel32.CreateProcessW(None, line, None, None, False, flags, None, None, ctypes.byref(start), ctypes.byref(self.program)))
+        variables = ctypes.create_unicode_buffer("".join(f"{name}={value}\0" for name, value in environment.items()))
+        flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT
+        sure(kernel32.CreateProcessW(None, line, None, None, False, flags, variables, None, ctypes.byref(start), ctypes.byref(self.program)))
         for handle in (typed, shown, self.program.thread):
             kernel32.CloseHandle(handle)
         self.sent = b""
