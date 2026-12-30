@@ -91,3 +91,22 @@ fn by_i(x: &S<i32>) -> i32 { let f = x.of<u8>
 fn by_j(x: &S<i32>) -> i32 { x.nope<u8>(1) }
 fn by_k(x: &[i32]) -> i32 { x[0].nope<u8>(1) }
 fn main() { }
+
+// What an `impl` declares of a parameter holds for a type that takes more, as `Box` does.
+@must_close
+struct File { fd: i32 }
+
+struct Holds<@unsized @must_close T> { at: *mut T }
+
+impl<T> Holds<T> { fn plain(n: i32) -> i32 { n } }
+
+impl<@must_close T> Holds<T> { fn closed(n: i32) -> i32 { n } }
+
+fn taken_by_impl() {
+    let a = Box<Str>.new(heap(), "a")
+    let b = Holds<File>.plain(1)
+    let c = Holds<Str>.plain(1)
+    let d = Holds<File>.closed(1)
+    let e = Holds<Str>.closed(1)
+    let f = Holds<i32>.plain(1)
+}

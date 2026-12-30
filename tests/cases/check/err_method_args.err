@@ -121,3 +121,21 @@ fn by_j(x: &S<i32>) -> i32 { x.nope<u8>(1) }
 src/main.hype:82:34: error: `i32` has no method `nope`
 fn by_k(x: &[i32]) -> i32 { x[0].nope<u8>(1) }
                                  ^^^^
+src/main.hype:96:13: error: `Str` has no size of its own, and `T` of `Box.new` takes no such type: a parameter marked `@unsized` does
+    let a = Box<Str>.new(heap(), "a")
+            ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:96:26: error: `heap` is not declared
+    let a = Box<Str>.new(heap(), "a")
+                         ^^^^
+src/main.hype:96:34: error: expected `Str`, found `&Str`
+    let a = Box<Str>.new(heap(), "a")
+                                 ^^^
+src/main.hype:97:13: error: `File` is must-close, and `T` of `Holds.plain` takes no must-close type: a parameter marked `@must_close` does
+    let b = Holds<File>.plain(1)
+            ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:98:13: error: `Str` has no size of its own, and `T` of `Holds.plain` takes no such type: a parameter marked `@unsized` does
+    let c = Holds<Str>.plain(1)
+            ^^^^^^^^^^^^^^^^^^^
+src/main.hype:100:13: error: `Str` has no size of its own, and `T` of `Holds.closed` takes no such type: a parameter marked `@unsized` does
+    let e = Holds<Str>.closed(1)
+            ^^^^^^^^^^^^^^^^^^^^

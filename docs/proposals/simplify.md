@@ -70,8 +70,6 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 ## Found
 
-- `Box<[Square]>.new(heap, …)`: `hype` tells that `[Square]` has no size of its own and that the array is no slice, and the C compiler the second alone.
-
 ## Wrong today, whatever is decided
 
 - `.hon` is "a value as it stands in Hype", and leaves the enum of a variant out, which Hype refuses until item 10 lands.

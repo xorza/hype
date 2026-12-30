@@ -768,17 +768,15 @@ bool wrong_argument(Generics args) {
     }
     return false;
 }
-bool check_bounds(Checker *c, const Node *n, const Function *function, Generics args) {
+// Holds each type of `args` that is known to what its parameter of `function` takes: one with no
+// size, or one that is must-close.
+bool check_arguments(Checker *c, const Node *n, const Function *function, Generics args) {
     // The type of an effect's implementation is held where `with` gives it, once for all that use
     // it.
     if (is_effect(function->trait)) {
         return true;
     }
     args.count -= function->effects.direct;
-    // Of one that is wrong, or that nothing states, the rest is not asked.
-    if (wrong_argument(args)) {
-        return true;
-    }
     bool valid = true;
     // One that the call writes was held to its parameter as it was read.
     const Node *callee = n->kind == N_CALL ? required(n, R_CALLEE) : n;
@@ -793,7 +791,8 @@ bool check_bounds(Checker *c, const Node *n, const Function *function, Generics 
         }
         const Parameter *p = args.params[i];
         const Type type = args.args[i].type;
-        if (type.kind == UNKNOWN || type.kind == UNBOUND_INT || type.kind == UNBOUND_FLOAT) {
+        if (type.kind == UNKNOWN || type.open || holds_error(type, 0) || type.kind == UNBOUND_INT ||
+            type.kind == UNBOUND_FLOAT) {
             continue;
         }
         const Node *at = function->impl_count ? n : callee;
@@ -810,7 +809,9 @@ bool check_bounds(Checker *c, const Node *n, const Function *function, Generics 
                     break;
                 }
             }
-            if (is_read) {
+            // The `impl` may take less than the type does, as that of `Box.new`.
+            if (is_read && (p->unsized || !declared->unsized) &&
+                (p->must_close || !declared->must_close)) {
                 continue;
             }
             if (declared && (must_close(type) ? !declared->must_close : !declared->unsized)) {
@@ -828,5 +829,14 @@ bool check_bounds(Checker *c, const Node *n, const Function *function, Generics 
             valid = false;
         }
     }
-    return satisfies_bounds(c, n, args, 0) && valid;
+    return valid;
+}
+bool check_bounds(Checker *c, const Node *n, const Function *function, Generics args) {
+    if (is_effect(function->trait)) {
+        return true;
+    }
+    const bool valid = check_arguments(c, n, function, args);
+    args.count -= function->effects.direct;
+    // Of one that is wrong, or that nothing states, the rest is not asked.
+    return (wrong_argument(args) || satisfies_bounds(c, n, args, 0)) && valid;
 }

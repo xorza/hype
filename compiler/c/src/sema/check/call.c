@@ -206,6 +206,7 @@ static void abandon_passed(const Expr *arg) {
 static void hold_known(Checker *c, const Node *n, const Function *f, Generics g) {
     g = substitute_arguments(c->arena, (Generics){0}, g);
     if (open_arguments(g) || !inferred(g)) {
+        (void)check_arguments(c, n, f, g);
         (void)known_bounds_hold(c, n, stated_by_call(f, g), ALL_BOUNDS);
     } else {
         (void)check_bounds(c, n, f, g);
