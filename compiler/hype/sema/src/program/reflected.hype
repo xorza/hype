@@ -1,5 +1,5 @@
 use program.Program
-use program.adt.{field_symbol, variant_fields, variant_name}
+use program.adt.{field_symbol, is_enum, variant_fields, variant_name, variant_symbol}
 use program.def.DefId
 use program.member_key.MemberKey
 use program.names.ty_name
@@ -27,8 +27,9 @@ pub enum Reflected {
     Field(of: FieldsIn, nth: usize),
     /// `T.variants`, of the type.
     Variants(ty: TyId),
-    /// The variant at the position `nth` of the enum `of`.
-    Variant(of: TyId, nth: usize),
+    /// The `v` of a `comptime for` over `T.variants`: what has its fields, which is the type itself where
+    /// that is a struct or a tuple.
+    Variant(of: FieldsIn),
     /// `T.name`: a value, the text.
     Text(name: Symbol),
     /// `T.is_copy` or `T.is_enum`: a value too.
@@ -44,6 +45,27 @@ pub enum Reflected {
 }
 
 impl FieldsIn {
+    /// The first variant of `ty`.
+    pub fn first_variant(program: &Program, ty: TyId) -> Self {
+        if is_enum(program, ty) { Self.Variant(of: ty, nth: 0) } else { Self.Ty(ty) }
+    }
+
+    /// The place among the variants of its type.
+    pub fn index(self: Self) -> usize {
+        match self {
+            .Ty(_) => 0,
+            .Variant(nth:, ..) => nth,
+        }
+    }
+
+    /// The name that `v.name` is: a struct's or a tuple's is its type's.
+    pub fn variant_symbol(self: Self, program: &mut Program) -> Symbol {
+        match self {
+            .Ty(ty) => name_symbol(program, ty),
+            .Variant(of:, nth:) => variant_symbol(program, of, nth),
+        }
+    }
+
     /// The type that has them: a variant's enum.
     pub fn ty(self: Self) -> TyId {
         match self {
@@ -61,6 +83,12 @@ impl FieldsIn {
             ),
         }
     }
+}
+
+/// The name of `ty` as a text of the program.
+pub fn name_symbol(program: &mut Program, ty: TyId) -> Symbol {
+    let text = String.from(program.heap, ty_name(program, ty))
+    program.symbols.intern(&text)
 }
 
 /// The name of the field at the position `nth` of `of`, whose fields are read.
@@ -99,7 +127,9 @@ impl Reflected {
     pub fn at_turn(self: Self, turn: usize) -> Self {
         match self {
             .Field(of:, ..) => .Field(of:, nth: turn),
-            .Variant(of:, ..) => .Variant(of:, nth: turn),
+            .Variant(.Variant(of:, ..)) => .Variant(.Variant(of:, nth: turn)),
+            // The one that a struct or a tuple has.
+            .Variant(.Ty(ty)) => .Variant(.Ty(ty)),
             _ => panic("a `comptime for` goes through fields or variants"),
         }
     }

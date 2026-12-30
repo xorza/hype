@@ -9,29 +9,20 @@ use words.{WORD, first_marked, word_at}
 @prelude
 export trait Eq {
     fn eq(self: &Self, other: &Self) -> bool {
-        comptime if Self.is_enum {
-            match self {
-                comptime for v in Self.variants {
-                    v(a) => match other {
-                        v(b) => {
-                            comptime for f in v.fields {
-                                if a.field<f.name>() != b.field<f.name>() {
-                                    return false
-                                }
+        match self {
+            comptime for v in Self.variants {
+                v(a) => match other {
+                    v(b) => {
+                        comptime for f in v.fields {
+                            if a.field<f.name>() != b.field<f.name>() {
+                                return false
                             }
-                            true
-                        },
-                        _ => false,
+                        }
+                        true
                     },
-                }
+                    _ => false,
+                },
             }
-        } else {
-            comptime for f in Self.fields {
-                if self.field<f.name>() != other.field<f.name>() {
-                    return false
-                }
-            }
-            true
         }
     }
 
@@ -114,35 +105,27 @@ export enum Ordering { Less, Equal, Greater }
 @prelude
 export trait Ord: Eq {
     fn cmp(self: &Self, other: &Self) -> Ordering {
-        comptime if Self.is_enum {
+        comptime if Self.variants.len() > 1 {
             let order = variant_of(self).cmp(&variant_of(other))
             if order != .Equal {
                 return order
             }
-            match self {
-                comptime for v in Self.variants {
-                    v(a) => match other {
-                        v(b) => {
-                            comptime for f in v.fields {
-                                let order = Ord.cmp(&a.field<f.name>(), &b.field<f.name>())
-                                if order != .Equal {
-                                    return order
-                                }
+        }
+        match self {
+            comptime for v in Self.variants {
+                v(a) => match other {
+                    v(b) => {
+                        comptime for f in v.fields {
+                            let order = Ord.cmp(&a.field<f.name>(), &b.field<f.name>())
+                            if order != .Equal {
+                                return order
                             }
-                            Ordering.Equal
-                        },
-                        _ => unreachable(),
+                        }
+                        Ordering.Equal
                     },
-                }
+                    _ => unreachable(),
+                },
             }
-        } else {
-            comptime for f in Self.fields {
-                let order = Ord.cmp(&self.field<f.name>(), &other.field<f.name>())
-                if order != .Equal {
-                    return order
-                }
-            }
-            Ordering.Equal
         }
     }
 

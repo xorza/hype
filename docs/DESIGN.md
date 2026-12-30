@@ -2008,7 +2008,7 @@ trait Clone {
 | `T.is_copy`, `T.is_enum`, `T.is_number` | what kind it is |
 | `T.id` | a number of its own |
 
-- **`T.variants` holds the variants of an enum, and of a struct or a tuple one**, with the type's name and its fields, so one body serves them all. It holds none for any other type. `T.fields` holds the fields of a struct or a tuple, for a body that is of those alone, and none for a type with no fields; asked of an enum it is an error, as its variant says which fields a value has. Each reads the same in the body of a type with `Self`: `Self.fields`.
+- **`T.variants` holds the variants of an enum, and of a struct or a tuple one**, with the type's name, its markers and its fields, so one body serves them all. `()` is the tuple with no fields. It holds none for any other type. `T.fields` holds the fields of a struct or a tuple, for a body that is of those alone, and none for a type with no fields; asked of an enum it is an error, as its variant says which fields a value has. Each reads the same in the body of a type with `Self`: `Self.fields`.
   - Refused: no variant of a struct, by which each derived function is written twice.
 - **`T.is_enum` tells an enum of one variant from a struct**, where the two are written in different ways, as in a file.
 - **`T.fields.len()`, `v.fields.len()` and `T.variants.len()` count them, and `v.index` is a variant's place among them**, from 0 in the order declared, each a `usize`. An enum whose variants change places has other indices, so what is written to a file takes a number of its own.
@@ -2039,6 +2039,7 @@ trait Clone {
 
 - **`v(a)` as a pattern binds in `a` all the variant holds**, read by `a.field<f.name>()` for each `f` of `v.fields`, and `v(_)` matches the variant whatever it holds. Arms are made for each variant as by Zig's [`inline else`](https://ziglang.org/documentation/0.14.1/#Inline-Switch-Prongs).
   - It binds as the pattern that names every field does: what is copied, moved or lent by one is by the other. `a` alone is no value, and `a.field<f.name>()` is the field itself, through the reference where the pattern binds one.
+  - So `v(a)` of a struct is an error where a field is private to another module, and of one with a destructor where it takes the value apart. `v(_)` is `_` there, and takes any.
 - **`v(...)` is a value of the variant**, with every field named, one alone too, and empty parentheses where it has none.
   - Refused: `Eq` and `Show` of an enum written by the compiler, an exception to a derive being an ordinary trait.
 - **After an arm of a loop's variant, or a whole loop, an arm no value reaches is no error**: `_ => false` after `v(b) => ...` has nothing left in a struct or an enum of one variant and is needed in every other. In a `match` written out it stays one.

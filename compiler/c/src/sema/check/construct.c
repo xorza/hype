@@ -218,7 +218,8 @@ static Expr *wrong_value(Checker *c, const Node *n) {
 Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     Type type = ctor.type;
     const Variant *variant = ctor.variant;
-    Expr *value = make_expr(c, n, variant ? VARIANT : STRUCT, type, NULL);
+    const ExprKind kind = variant ? VARIANT : type.kind == TUPLE_TYPE ? TUPLE : STRUCT;
+    Expr *value = make_expr(c, n, kind, type, NULL);
     value->value.variant = variant;
     const Record *record = whole_record(type);
     if (!record) {
@@ -231,7 +232,9 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     const size_t start = variant ? variant->start : 0;
     Generics g = fresh_arguments(c->arena, record->generics);
     const Node *at = !variant && n->kind == N_CALL ? n : callee;
-    if (!read_arguments(c, at, record->item->name, g, 0, g.count)) {
+    // A tuple is of no declaration.
+    const Item *declared = record->item;
+    if (!read_arguments(c, at, declared ? declared->name : type.name, g, 0, g.count)) {
         return wrong_value(c, n);
     }
     // A marker with no fields may still state the arguments of its type, `@Of<u8>`.
@@ -247,7 +250,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         value->first = failed_call(c, n)->first;
         return value;
     }
-    if (record != record->item->value.record ||
+    if (!declared || record != declared->value.record ||
         (callee->kind == N_NAME && equals(spelling(c->syntax, callee->first), "Self"))) {
         g = record->generics;
     }
@@ -407,12 +410,20 @@ Expr *constructed_value(Checker *c, const Node *n, Type want) {
     const Node *head = n->kind == N_CALL ? required(n, R_CALLEE) : n;
     const Turn *turn = variant_call(c, n);
     if (turn) {
-        return construct(c, n,
-                         (Constructor){.type = turn->value.owner,
-                                       .base = head,
-                                       .variant = turn->value.part.variant,
-                                       .fields = REFLECTED_FIELDS},
-                         want);
+        const Type owner = turn->value.owner;
+        // `()` is the tuple with no fields.
+        const bool empty = owner.kind == UNIT;
+        Expr *value = construct(c, n,
+                                (Constructor){.type = empty ? tuple_type(c->arena, NULL, 0) : owner,
+                                              .base = head,
+                                              .variant = turn->value.part.variant,
+                                              .fields = REFLECTED_FIELDS},
+                                want);
+        if (empty) {
+            value->kind = LITERAL;
+            value->type = owner;
+        }
+        return value;
     }
     const Constructor ctor = constructor(c, n, want, VALUE_CONSTRUCTOR);
     if (ctor.base) {

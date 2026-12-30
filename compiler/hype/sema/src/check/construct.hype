@@ -7,6 +7,7 @@ use check.expect.{Expect, FieldName, FieldsOf, StatedArgs}
 use check.fallible.{ABSENT, refuse_err}
 use check.fit.{could_be, is_same, never_where_unstated}
 use check.generic_args.{declared, forget_args, forget_ty, item_args}
+use check.literal.constant
 use check.offered.among_fields
 use check.pattern.variant_named
 use check.place.place
@@ -26,6 +27,7 @@ use program.deprecated.note_use
 use program.error.{FieldsOwner, SemaError}
 use program.member_key.MemberKey
 use program.missing.{FieldGiven, MissingField}
+use program.reflected.FieldsIn
 use program.reported.Reported
 use program.ty.{ArgsId, InferVar, NO_MARKS, TupleField, TyId}
 use program.types.NO_ARGS
@@ -277,6 +279,22 @@ local fn struct_fields(
     Ok(.Struct(def:, args:))
 }
 
+/// The fields of `of`, a variant that a program reads of a type, as asked at `node`.
+local fn fields_read(
+    checker: &mut Checker,
+    of: FieldsIn,
+    node: NodeId,
+) -> Result<FieldsOf, Reported> {
+    match of {
+        .Variant(of: ty, nth: variant) => Ok(.Variant(ty:, variant:)),
+        .Ty(ty) => match checker.kind(ty) {
+            .Adt(def:, args:) => struct_fields(checker, def, args, node),
+            .Tuple(..) | .Unit => Ok(.Tuple(ty)),
+            _ => panic("an enum, a struct and a tuple have variants"),
+        },
+    }
+}
+
 /// How many fields a struct, a variant or a tuple has: none where they are reported.
 local fn fields_len(checker: &mut Checker, of: FieldsOf) -> Option<usize> {
     match of {
@@ -391,9 +409,13 @@ fn field_found(checker: &mut Checker, of: FieldsOf, name: FieldName) -> Result<u
             )
         },
         .Tuple(ty) => {
-            let .Tuple(fields) = checker.kind(ty) else { panic("a tuple's fields are a tuple's") }
-            let fields = &checker.names.program.types.tuples[fields]
-            let found = fields.iter().position(|field| field.name == symbol)
+            let found = match checker.kind(ty) {
+                .Tuple(fields) => checker.names.program.types.tuples[fields]
+                    .iter()
+                    .position(|field| field.name == symbol),
+                .Unit => None,
+                _ => panic("a tuple's fields are a tuple's"),
+            }
             (found:, owner: .Ty(ty))
         },
     }
@@ -569,18 +591,25 @@ local fn variant_value(
     checker.push(.Variant(variant:, inits:), ty, node)
 }
 
-/// `v(...)`, where `v` stands for the variant at `variant` of the enum `ty`: a value of it,
-/// which sets every field by name, `Some`'s too, and has empty parentheses where there is
-/// none.
+/// `v(...)`, where `v` stands for the variant `of`: a value of it, which sets every field by name,
+/// `Some`'s too, and has empty parentheses where there is none.
 local fn reflected_variant_value(
     checker: &mut Checker,
-    ty: TyId,
-    variant: usize,
+    of: FieldsIn,
     args: NodeList,
     node: NodeId,
 ) -> ExprId {
-    let (inits:, ..) = named_inits(checker, .Variant(ty:, variant:), args, node)
-    checker.push(.Variant(variant:, inits:), ty, node)
+    let fields = fields_read(checker, of, node) catch _ {
+        arguments_alone(checker, args)
+        return checker.error_expr(node)
+    }
+    let (inits:, ..) = named_inits(checker, fields, args, node)
+    let value = match of {
+        .Variant(nth: variant, ..) => Expr.Variant(variant:, inits:),
+        .Ty(ty) if ty == checker.unit => return constant(checker, .Unit, ty, node),
+        .Ty(_) => .Struct(inits),
+    }
+    checker.push(value, of.ty(), node)
 }
 
 /// The `Init`s of a value of a struct or a variant, `of`, each field set once, and

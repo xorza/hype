@@ -108,8 +108,8 @@ fn call_of(
     node: NodeId,
     expect: Expect,
 ) -> ExprId {
-    if variant_of_name(checker, callee) is Some((ty:, nth: variant)) {
-        return reflected_variant_value(checker, ty, variant, args, node)
+    if variant_of_name(checker, callee) is Some(of) {
+        return reflected_variant_value(checker, of, args, node)
     }
     let (callee: dotted, written:) = method_named_at(checker, callee)
     let named = match checker.names.node(dotted) {

@@ -280,10 +280,12 @@ Reflected read_reflected(Checker *c, const Node *n) {
                            "`name`, `type` and `default` are read of one");
     case REFLECT_VARIANT:
         if (property(c, n, "name")) {
-            return (Reflected){.kind = REFLECT_TEXT, .part.text = of.part.variant->name};
+            return (Reflected){.kind = REFLECT_TEXT,
+                               .part.text = of.part.variant ? of.part.variant->name : type.name};
         }
         if (property(c, n, "index")) {
-            return (Reflected){.kind = REFLECT_INDEX, .part.number = of.part.variant->index};
+            return (Reflected){.kind = REFLECT_INDEX,
+                               .part.number = of.part.variant ? of.part.variant->index : 0};
         }
         if (property(c, n, "fields")) {
             return (Reflected){
@@ -311,6 +313,9 @@ Type reflected_type(Checker *c, const Node *n) {
 }
 static size_t list_count(Reflected list) {
     const Record *record = whole_record(list.owner);
+    if (list.kind == REFLECT_VARIANTS && list.owner.kind != ENUM_TYPE) {
+        return list.owner.kind == UNIT || (record && !record->closure);
+    }
     if (!record) {
         return 0;
     }
@@ -357,10 +362,7 @@ Turns turns(Checker *c, const Node *loop) {
             turn->value.kind = REFLECT_FIELD;
             turn->value.part.field = field;
         } else {
-            Variant *variant = NEW(c->arena, Variant, 1);
-            *variant = (Variant){.name = list.owner.name};
             turn->value.kind = REFLECT_VARIANT;
-            turn->value.part.variant = variant;
         }
         return (Turns){.first = turn, .count = 1, .is_known = true};
     }
@@ -386,7 +388,9 @@ Turns turns(Checker *c, const Node *loop) {
             turn->value.part.field = &record_of(list.owner)->members[offset + i];
         } else {
             turn->value.kind = REFLECT_VARIANT;
-            turn->value.part.variant = &record_of(list.owner)->variants[i];
+            if (list.owner.kind == ENUM_TYPE) {
+                turn->value.part.variant = &record_of(list.owner)->variants[i];
+            }
         }
     }
     return (Turns){.first = first, .count = count, .is_known = true};
@@ -499,7 +503,7 @@ bool known_right(Checker *c, const Node *n, const Node *callee) {
 }
 
 static const char *variant_name(Arena *arena, Type owner, const Variant *variant) {
-    return combine(arena, owner.name, ".", variant->name);
+    return variant ? combine(arena, owner.name, ".", variant->name) : owner.name;
 }
 
 static Expr *payload_field(Checker *c, const Node *n, const Expr *payload, const char *name) {

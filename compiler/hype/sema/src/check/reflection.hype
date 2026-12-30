@@ -4,8 +4,8 @@
 use check.Checker
 use check.captures.capture
 use check.comptime_value.named_constant
-use check.construct.field_position
-use check.expect.{FieldName, FieldsOf, MethodName, WrittenArgs}
+use check.construct.{field_position, fields_read}
+use check.expect.{FieldName, MethodName, WrittenArgs}
 use check.fallible.option_value
 use check.literal.{constant, usize_constant}
 use check.place.field_of
@@ -162,11 +162,11 @@ impl Asked {
     }
 }
 
-/// The variant that the name at `node` stands for, a loop's or a `comptime` binding's: its
-/// enum and its position.
-local fn variant_of_name(checker: &mut Checker, node: NodeId) -> Option<(ty: TyId, nth: usize)> {
+/// The variant that the name at `node` stands for, a loop's or a `comptime` binding's: what
+/// has its fields.
+local fn variant_of_name(checker: &mut Checker, node: NodeId) -> Option<FieldsIn> {
     match local_at(checker, node)? {
-        .Reflected(.Variant(of:, nth:)) => Some((ty: of, nth:)),
+        .Reflected(.Variant(of)) => Some(of),
         _ => None,
     }
 }
@@ -235,10 +235,11 @@ local fn payload_field(
     if asked.stands_right(checker, name, node) is Err(_) {
         return Some(checker.error_expr(node))
     }
-    let .Variant(of: ty, nth:) = of else { panic("a pattern binds all that a variant holds") }
-    let fields = FieldsOf.Variant(ty:, variant: nth)
     let found = match known_field_name(checker, asked.of) {
-        Ok(name) => field_position(checker, fields, name),
+        Ok(name) => match fields_read(checker, of, node) {
+            Ok(fields) => field_position(checker, fields, name),
+            Err(reported) => Err(reported),
+        },
         Err(reported) => Err(reported),
     }
     Some(match found {

@@ -100,6 +100,7 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
         tail = &(*tail)->next;
     }
     const Turn *saved = c->turn;
+    Binding *outer = c->bindings;
     const UnrolledList items = expand_list(c, arms, R_ARMS);
     if (needs_ownership) {
         bool *split = NEW(c->arena, bool, arity);
@@ -110,12 +111,15 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
             if (!it.selected) {
                 continue;
             }
+            enter_item(c, &it);
             size_t i = 0;
             for (const Node *pat = child(it.node, R_PATTERNS); pat && i < arity;
                  pat = pat->next, i++) {
                 split[i] = split[i] || destructures(c, pat);
             }
         }
+        c->turn = saved;
+        c->bindings = outer;
         size_t column = 0;
         for (Expr **subject = &values; *subject; subject = &(*subject)->next) {
             assert(column < arity);
@@ -137,7 +141,6 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
     Expr *e = make_expr(c, n, MATCH, given.type, NULL);
     e->value.arity = arity;
     tail = &e->first;
-    Binding *outer = c->bindings;
     bool looped = false;
     LoopFrame unrolled = {.kind = UNROLLED, .outer = c->frame};
     for (Expansion it = items.first; it.node; advance(&it)) {

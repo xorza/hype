@@ -3,15 +3,12 @@
 
 use check.comptime_value.comptime_of
 use program.Program
-use program.adt.{
-    field_count, field_ty_in, is_enum, variant_field_ty_in, variant_fields, variant_symbol,
-}
+use program.adt.{field_count, field_ty_in, is_enum, variant_field_ty_in, variant_fields}
 use program.def.DefId
 use program.error.comptime_error.Reflecting
 use program.impl_block.OwnerRef
 use program.local.Local
-use program.names.ty_name
-use program.reflected.{FieldsIn, Reflected, is_of_type, reflected_symbol}
+use program.reflected.{FieldsIn, Reflected, is_of_type, name_symbol, reflected_symbol}
 use program.reported.Reported
 use program.ty.TyId
 use resolve.Resolver
@@ -126,10 +123,7 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result<Refl
             }
             let kind = resolver.program.types[ty]
             let found = match read {
-                "name" => {
-                    let text = String.from(resolver.program.heap, ty_name(resolver.program, ty))
-                    Some(Reflected.Text(resolver.program.symbols.intern(&text)))
-                },
+                "name" => Some(Reflected.Text(name_symbol(resolver.program, ty))),
                 "fields" => if is_enum(resolver.program, ty) {
                     fail resolver.error(.Comptime(.FieldsOfEnum(ty:, at:)))
                 } else {
@@ -159,16 +153,16 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result<Refl
             }
             (what: .Field, found:)
         },
-        .Variant(of:, nth:) => {
+        .Variant(of) => {
             let found = match read {
                 "name" => Some(
-                    Reflected.Text(match resolver.program.types[of] {
+                    Reflected.Text(match resolver.program.types[of.ty()] {
                         .Param(param) => param.name,
-                        _ => variant_symbol(resolver.program, of, nth),
+                        _ => of.variant_symbol(resolver.program),
                     }),
                 ),
-                "fields" => Some(.Fields(.Variant(of:, nth:))),
-                "index" => Some(.Index(nth)),
+                "fields" => Some(.Fields(of)),
+                "index" => Some(.Index(of.index())),
                 _ => None,
             }
             (what: .Variant, found:)
@@ -229,7 +223,7 @@ pub fn turns(
         },
         Some(Ok(.Variants(of))) => {
             let count = reflected_variant_count(resolver, of)?
-            (first: .Variant(of:, nth: 0), count:)
+            (first: .Variant(FieldsIn.first_variant(resolver.program, of)), count:)
         },
         Some(Err(reported)) => fail reported,
         Some(Ok(_)) | None => {
@@ -327,13 +321,14 @@ fn reflected_field_count(resolver: &mut Resolver, of: FieldsIn) -> Result<usize,
     }
 }
 
-/// How many variants `ty` has: an enum has some.
+/// How many variants `ty` has: a struct and a tuple have one, and what is no enum either has none.
 local fn reflected_variant_count(resolver: &mut Resolver, ty: TyId) -> Result<usize, Reported> {
     match resolver.program.types[ty] {
         .Adt(def:, ..) if resolver.program.defs[def].kind == .Enum => {
             let variants = enum_variants(resolver, def)?
             Ok(variants.end() - variants.start())
         },
+        .Adt(..) | .Tuple(..) | .Unit => Ok(1),
         _ => Ok(0),
     }
 }

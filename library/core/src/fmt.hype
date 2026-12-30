@@ -12,39 +12,27 @@ use float_text
 export trait Show {
     /// Writes the text of the value to `out`.
     fn show(self: &Self, out: &mut Writer) {
-        comptime if Self.is_enum {
-            match self {
-                comptime for v in Self.variants {
-                    v(a) => {
-                        out.put(v.name)
-                        mut is_bare = true
+        match self {
+            comptime for v in Self.variants {
+                v(a) => {
+                    out.put(v.name)
+                    comptime if !Self.is_enum || v.fields.len() != 0 {
+                        out.put("(")
+                        mut is_first = true
                         comptime for f in v.fields {
-                            out.put(if is_bare { "(" } else { ", " })
-                            is_bare = false
-                            comptime if v.fields.len() != 1 {
+                            if !is_first {
+                                out.put(", ")
+                            }
+                            is_first = false
+                            comptime if !Self.is_enum || v.fields.len() != 1 {
                                 out.write("${f.name}: ")
                             }
                             out.show(&a.field<f.name>())
                         }
-                        if !is_bare {
-                            out.put(")")
-                        }
-                    },
-                }
+                        out.put(")")
+                    }
+                },
             }
-        } else {
-            out.put(Self.name)
-            out.put("(")
-            mut is_first = true
-            comptime for f in Self.fields {
-                if !is_first {
-                    out.put(", ")
-                }
-                is_first = false
-                out.write("${f.name}: ")
-                out.show(&self.field<f.name>())
-            }
-            out.put(")")
         }
     }
 }

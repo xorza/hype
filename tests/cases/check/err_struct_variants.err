@@ -1,0 +1,207 @@
+src/main.hype:11:20: error: the field `m` is missing
+        let a: T = v()
+                   ^^^
+src/main.hype:70:5: note: found in the instance `made<Given>`
+    made(Given(m: 1))
+    ^^^^^^^^^^^^^^^^^
+src/main.hype:11:20: error: the field `x` is missing
+        let a: T = v()
+                   ^^^
+src/main.hype:66:5: note: found in the instance `made<Vec2>`
+    made(Vec2(x: 1.0, y: 2.0))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:11:20: error: the field `y` is missing
+        let a: T = v()
+                   ^^^
+src/main.hype:66:5: note: found in the instance `made<Vec2>`
+    made(Vec2(x: 1.0, y: 2.0))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:12:22: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+        let b: T = v(1)
+                     ^
+src/main.hype:66:5: note: found in the instance `made<Vec2>`
+    made(Vec2(x: 1.0, y: 2.0))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:13:20: error: the field `m` is missing
+        let c: T = v(zz: 1)
+                   ^^^^^^^^
+src/main.hype:70:5: note: found in the instance `made<Given>`
+    made(Given(m: 1))
+    ^^^^^^^^^^^^^^^^^
+src/main.hype:13:20: error: the field `x` is missing
+        let c: T = v(zz: 1)
+                   ^^^^^^^^
+src/main.hype:66:5: note: found in the instance `made<Vec2>`
+    made(Vec2(x: 1.0, y: 2.0))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:13:20: error: the field `y` is missing
+        let c: T = v(zz: 1)
+                   ^^^^^^^^
+src/main.hype:66:5: note: found in the instance `made<Vec2>`
+    made(Vec2(x: 1.0, y: 2.0))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:13:22: error: `()` has no field `zz`
+        let c: T = v(zz: 1)
+                     ^^
+src/main.hype:69:5: note: found in the instance `made<()>`
+    made(())
+    ^^^^^^^^
+src/main.hype:13:22: error: `(x: i32)` has no field `zz`
+        let c: T = v(zz: 1)
+                     ^^
+src/main.hype:67:5: note: found in the instance `made<(x: i32)>`
+    made((x: 1_i32))
+    ^^^^^^^^^^^^^^^^
+src/main.hype:13:22: error: `Empty` has no field `zz`
+        let c: T = v(zz: 1)
+                     ^^
+src/main.hype:68:5: note: found in the instance `made<Empty>`
+    made(Empty())
+    ^^^^^^^^^^^^^
+src/main.hype:13:22: error: `Given` has no field `zz`
+        let c: T = v(zz: 1)
+                     ^^
+src/main.hype:70:5: note: found in the instance `made<Given>`
+    made(Given(m: 1))
+    ^^^^^^^^^^^^^^^^^
+src/main.hype:13:22: error: `Vec2` has no field `zz`
+        let c: T = v(zz: 1)
+                     ^^
+src/main.hype:66:5: note: found in the instance `made<Vec2>`
+    made(Vec2(x: 1.0, y: 2.0))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:14:17: error: expected a value
+        let d = v
+                ^
+src/main.hype:66:5: note: found in the instance `made<Vec2>`
+    made(Vec2(x: 1.0, y: 2.0))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:15:19: error: a variant of a type has no `what`: `name`, `index` and `fields` are read of one
+        let e = v.what
+                  ^^^^
+src/main.hype:66:5: note: found in the instance `made<Vec2>`
+    made(Vec2(x: 1.0, y: 2.0))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:20:25: error: `a` is no value: it stands for all that a variant holds, read by `a.field<name>()`
+                let b = a
+                        ^
+src/main.hype:66:5: note: found in the instance `made<Vec2>`
+    made(Vec2(x: 1.0, y: 2.0))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:21:25: error: `a` is no value: it stands for all that a variant holds, read by `a.field<name>()`
+                let c = a.x
+                        ^
+src/main.hype:66:5: note: found in the instance `made<Vec2>`
+    made(Vec2(x: 1.0, y: 2.0))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:22:33: error: `()` has no field `none`
+                let d = a.field<"none">()
+                                ^^^^^^
+src/main.hype:69:5: note: found in the instance `made<()>`
+    made(())
+    ^^^^^^^^
+src/main.hype:22:33: error: `(x: i32)` has no field `none`
+                let d = a.field<"none">()
+                                ^^^^^^
+src/main.hype:67:5: note: found in the instance `made<(x: i32)>`
+    made((x: 1_i32))
+    ^^^^^^^^^^^^^^^^
+src/main.hype:22:33: error: `Empty` has no field `none`
+                let d = a.field<"none">()
+                                ^^^^^^
+src/main.hype:68:5: note: found in the instance `made<Empty>`
+    made(Empty())
+    ^^^^^^^^^^^^^
+src/main.hype:22:33: error: `Given` has no field `none`
+                let d = a.field<"none">()
+                                ^^^^^^
+src/main.hype:70:5: note: found in the instance `made<Given>`
+    made(Given(m: 1))
+    ^^^^^^^^^^^^^^^^^
+src/main.hype:22:33: error: `Vec2` has no field `none`
+                let d = a.field<"none">()
+                                ^^^^^^
+src/main.hype:66:5: note: found in the instance `made<Vec2>`
+    made(Vec2(x: 1.0, y: 2.0))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:28:46: error: the pattern of a loop's variant takes one name for all it holds, as `v(a)`
+    match x { comptime for v in T.variants { v() => { }, v(1) => { }, v(x: a) => { } } }
+                                             ^^^
+src/main.hype:71:5: note: found in the instance `bind<Vec2>`
+    bind(&Vec2(x: 1.0, y: 2.0))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:28:58: error: the pattern of a loop's variant takes one name for all it holds, as `v(a)`
+    match x { comptime for v in T.variants { v() => { }, v(1) => { }, v(x: a) => { } } }
+                                                         ^^^^
+src/main.hype:71:5: note: found in the instance `bind<Vec2>`
+    bind(&Vec2(x: 1.0, y: 2.0))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:28:71: error: the pattern of a loop's variant takes one name for all it holds, as `v(a)`
+    match x { comptime for v in T.variants { v() => { }, v(1) => { }, v(x: a) => { } } }
+                                                                      ^^^^^^^
+src/main.hype:71:5: note: found in the instance `bind<Vec2>`
+    bind(&Vec2(x: 1.0, y: 2.0))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:29:48: error: `a` stands for all that one variant holds, and the sides of `|` bind the same names
+    match x { comptime for v in T.variants { v(a) | _ => { } } }
+                                               ^
+src/main.hype:71:5: note: found in the instance `bind<Vec2>`
+    bind(&Vec2(x: 1.0, y: 2.0))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:30:52: error: the pattern binds this name as a `&f32` to a part of what it matches, and takes no `mut` there
+    match x { comptime for v in T.variants { v(mut a) => { } } }
+                                                   ^
+src/main.hype:71:5: note: found in the instance `bind<Vec2>`
+    bind(&Vec2(x: 1.0, y: 2.0))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:30:52: error: the pattern binds this name as a `&i32` to a part of what it matches, and takes no `mut` there
+    match x { comptime for v in T.variants { v(mut a) => { } } }
+                                                   ^
+src/main.hype:72:5: note: found in the instance `bind<(x: i32)>`
+    bind(&(x: 1_i32))
+    ^^^^^^^^^^^^^^^^^
+src/main.hype:35:56: error: no value reaches this pattern
+    match x { _ => { }, comptime for v in T.variants { v(_) => { } } }
+                                                       ^^^^
+src/main.hype:35:15: note: every value it matches is matched here
+    match x { _ => { }, comptime for v in T.variants { v(_) => { } } }
+              ^
+src/main.hype:73:5: note: found in the instance `cover<Vec2>`
+    cover(&Vec2(x: 1.0, y: 2.0)).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:44:34: error: this `match` does not cover `_`
+fn none<T>(x: &T) -> i32 { match x { comptime for v in T.variants { v(_) => 1 } } }
+                                 ^
+src/main.hype:75:5: note: found in the instance `none<i32>`
+    none(&1_i32).drop()
+    ^^^^^^^^^^^^
+src/main.hype:48:46: error: the field `own` is private to its module
+    match x { comptime for v in T.variants { v(a) => comptime for f in v.fields { let b = a.field<f.name>() } } }
+                                             ^^^^
+src/shapes.hype:1:34: note: declared here
+pub struct Shut { pub open: i32, own: i32 }
+                                 ^^^
+src/main.hype:76:5: note: found in the instance `private<Shut>`
+    private(&shut())
+    ^^^^^^^^^^^^^^^^
+src/main.hype:51:54: error: `own` is private to its module
+    comptime for v in T.variants { return v(open: 1, own: 2) }
+                                                     ^^^
+src/shapes.hype:1:34: note: declared here
+pub struct Shut { pub open: i32, own: i32 }
+                                 ^^^
+src/main.hype:77:5: note: found in the instance `build<Shut>`
+    build<Shut>().drop()
+    ^^^^^^^^^^^^^
+src/main.hype:55:90: error: `x` is must-close, and is neither closed nor passed on here
+fn whole<@must_close T>(x: T) { match x { comptime for v in T.variants { v(_) => { } } } }
+                                                                                         ^
+src/main.hype:64:5: note: found in the instance `whole<Conn>`
+    whole(Conn(id: 1))
+    ^^^^^^^^^^^^^^^^^^
+src/main.hype:56:27: error: `Loud` has a destructor, which runs on the whole value, so no part of it is moved out
+fn apart<T>(x: T) { match x.move() { comptime for v in T.variants { v(a) => { } } } }
+                          ^
+src/main.hype:65:5: note: found in the instance `apart<Loud>`
+    apart(Loud(n: 1))
+    ^^^^^^^^^^^^^^^^^

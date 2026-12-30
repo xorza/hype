@@ -4,8 +4,7 @@ use core.alloc.Alloc
 use core.deque.Deque
 use core.ordered_map.OrderedMap
 use name.{
-    FieldNames, FieldNamesOf, JsonOmit, TypeName, VariantNames, field_names, field_names_of, tag_of,
-    type_name, variant_names,
+    FieldNames, JsonOmit, TypeName, VariantNames, field_names, tag_of, type_name, variant_names,
 }
 use schema.Member
 use shapes.{Shape, Shapes}
@@ -20,55 +19,38 @@ export trait Encode {
 
     /// Writes what the type is made of, for an `encode` that does more than that.
     fn encode_fields<S: Sink>(self: &Self, to: &mut S) {
-        comptime if Self.is_enum {
-            comptime VARIANTS: VariantNames<Self> = variant_names<Self>()
-            comptime TAG: &Str = tag_of<Self>()
-            match self {
-                comptime for v in Self.variants {
-                    v(a) => {
-                        comptime AT: usize = v.index
-                        comptime FIELDS: FieldNamesOf<Self, AT> = field_names_of<Self, AT>()
-                        let name = VARIANTS.field<v.name>()
-                        let names = &FIELDS
-                        let head = VariantHead(
-                            name: &name,
-                            index: AT,
-                            count: v.fields.len(),
-                            tag: TAG,
-                        )
-                        to.variant(&head)
-                        comptime for f in v.fields {
-                            comptime if f.attr<JsonOmit>() is Some(_) {
-                                if !is_omitted<f.type, S>(&a.field<f.name>()) {
-                                    to.field(&names.field<f.name>())
-                                    a.field<f.name>().encode(to)
-                                }
-                            } else {
+        match self {
+            comptime for v in Self.variants {
+                v(a) => {
+                    comptime AT: usize = v.index
+                    comptime FIELDS: FieldNames<Self, AT> = field_names<Self, AT>()
+                    let names = &FIELDS
+                    comptime if Self.is_enum {
+                        comptime HEAD: VariantHead = variant_head<Self, AT>()
+                        to.variant(&HEAD)
+                    } else {
+                        comptime NAME: TypeName = type_name<Self>()
+                        to.fields(NAME.own, v.fields.len())
+                    }
+                    comptime for f in v.fields {
+                        comptime if f.attr<JsonOmit>() is Some(_) {
+                            if !is_omitted<f.type, S>(&a.field<f.name>()) {
                                 to.field(&names.field<f.name>())
                                 a.field<f.name>().encode(to)
                             }
+                        } else {
+                            to.field(&names.field<f.name>())
+                            a.field<f.name>().encode(to)
                         }
-                        to.variant_end(&head)
-                    },
-                }
-            }
-        } else {
-            comptime FIELDS: FieldNames<Self> = field_names<Self>()
-            comptime NAME: TypeName = type_name<Self>()
-            let names = &FIELDS
-            to.fields(NAME.own, Self.fields.len())
-            comptime for f in Self.fields {
-                comptime if f.attr<JsonOmit>() is Some(_) {
-                    if !is_omitted<f.type, S>(&self.field<f.name>()) {
-                        to.field(&names.field<f.name>())
-                        self.field<f.name>().encode(to)
                     }
-                } else {
-                    to.field(&names.field<f.name>())
-                    self.field<f.name>().encode(to)
-                }
+                    comptime if Self.is_enum {
+                        comptime HEAD: VariantHead = variant_head<Self, AT>()
+                        to.variant_end(&HEAD)
+                    } else {
+                        to.fields_end()
+                    }
+                },
             }
-            to.fields_end()
         }
     }
 
@@ -78,12 +60,16 @@ export trait Encode {
         if to.known(Self.id) is Some(known) {
             return known
         }
-        comptime if Self.is_enum {
-            comptime VARIANTS: VariantNames<Self> = variant_names<Self>()
-            let whole = to.start_enum(Self.id, Self.variants.len())
-            comptime for v in Self.variants {
-                comptime AT: usize = v.index
-                comptime FIELDS: FieldNamesOf<Self, AT> = field_names_of<Self, AT>()
+        let whole = comptime if Self.is_enum {
+            to.start_enum(Self.id, Self.variants.len())
+        } else {
+            to.start_struct(Self.id, Self.fields.len())
+        }
+        comptime for v in Self.variants {
+            comptime AT: usize = v.index
+            comptime FIELDS: FieldNames<Self, AT> = field_names<Self, AT>()
+            let fields = comptime if Self.is_enum {
+                comptime VARIANTS: VariantNames<Self> = variant_names<Self>()
                 let fields = to.start_fields(v.fields.len())
                 let at = to.member_at(whole, AT)
                 to.members[at] = Member(
@@ -91,26 +77,14 @@ export trait Encode {
                     was: VARIANTS.field<v.name>().was,
                     of: fields,
                 )
-                mut nth = 0_usize
-                comptime for f in v.fields {
-                    let of = shape_of<f.type, A>(to)
-                    let at = to.member_at(fields, nth)
-                    to.members[at] = Member(
-                        name: FIELDS.field<f.name>().own,
-                        was: FIELDS.field<f.name>().was,
-                        of:,
-                    )
-                    nth += 1
-                }
+                fields
+            } else {
+                whole
             }
-            whole
-        } else {
-            comptime FIELDS: FieldNames<Self> = field_names<Self>()
-            let whole = to.start_struct(Self.id, Self.fields.len())
             mut nth = 0_usize
-            comptime for f in Self.fields {
+            comptime for f in v.fields {
                 let of = shape_of<f.type, A>(to)
-                let at = to.member_at(whole, nth)
+                let at = to.member_at(fields, nth)
                 to.members[at] = Member(
                     name: FIELDS.field<f.name>().own,
                     was: FIELDS.field<f.name>().was,
@@ -118,8 +92,8 @@ export trait Encode {
                 )
                 nth += 1
             }
-            whole
         }
+        whole
     }
 
     /// Whether a value of it is written as an `Option` writes `None`, so that no `Option` holds one.
@@ -141,6 +115,22 @@ export trait Encode {
 /// The shape of a `T`, for the `shape` of a type that goes by one.
 export fn shape_of<T: Encode, A: Alloc>(to: &mut Shapes<A>) -> Shape {
     T.shape(to)
+}
+
+/// What a format is told of the variant of `T` at `N`.
+fn variant_head<T, N: usize>() -> VariantHead {
+    comptime VARIANTS: VariantNames<T> = variant_names<T>()
+    comptime for v in T.variants {
+        comptime if v.index == N {
+            return VariantHead(
+                name: VARIANTS.field<v.name>(),
+                index: N,
+                count: v.fields.len(),
+                tag: tag_of<T>(),
+            )
+        }
+    }
+    panic("a type has the variant that is asked for")
 }
 
 /// Whether a field that is marked with `JsonOmit` has no member in `S`.

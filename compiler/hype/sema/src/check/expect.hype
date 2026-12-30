@@ -76,7 +76,7 @@ pub enum Reach {
 pub enum FieldsOf {
     Struct(def: DefId, args: ArgsId),
     Variant(ty: TyId, variant: usize),
-    /// A tuple, its type.
+    /// A tuple, its type: `()` too, which has none.
     Tuple(ty: TyId),
 }
 

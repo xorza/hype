@@ -124,9 +124,12 @@ static Constant *attached(Checker *c, Reflected target, Type wanted, const Node 
         return NULL;
     }
     const Item *item = named_record(target.owner)->item;
-    const Token *name = target.kind == REFLECT_FIELD     ? target.part.field->at
-                        : target.kind == REFLECT_VARIANT ? target.part.variant->at
-                                                         : item->at;
+    const Token *name = item->at;
+    if (target.kind == REFLECT_FIELD) {
+        name = target.part.field->at;
+    } else if (target.kind == REFLECT_VARIANT && target.part.variant) {
+        name = target.part.variant->at;
+    }
     for (const Marker *m = item->module->scope->markers; m; m = m->next) {
         if (m->owner == name) {
             compute_item(c, m->value->item, at);

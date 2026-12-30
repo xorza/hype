@@ -5,7 +5,7 @@ use name.Name
 
 /// The variant that a value is.
 export struct VariantHead {
-    export name: &Name,
+    export name: Name,
     /// Its place among those of its enum.
     export index: usize,
     /// How many fields it has.

@@ -10,6 +10,12 @@ src/main.hype:13:38: error: `break` does not leave a `comptime for`, which is un
 src/main.hype:120:5: note: found in the instance `jumps<Vec2>`
     jumps<Vec2>()
     ^^^^^^^^^^^^^
+src/main.hype:14:40: error: `continue` does not leave a `comptime for`, which is unrolled as the program is compiled
+        comptime for v in T.variants { continue }
+                                       ^^^^^^^^
+src/main.hype:120:5: note: found in the instance `jumps<Vec2>`
+    jumps<Vec2>()
+    ^^^^^^^^^^^^^
 src/main.hype:17:13: error: `continue` does not leave a `comptime for`, which is unrolled as the program is compiled
             continue
             ^^^^^^^^

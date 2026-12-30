@@ -116,20 +116,16 @@ fn left(word: u64, by: u64) -> u64 {
 @prelude
 export trait Hash {
     fn hash(self: &Self, into: &mut Hasher) {
-        comptime if Self.is_enum {
-            match self {
-                comptime for v in Self.variants {
-                    v(a) => {
+        match self {
+            comptime for v in Self.variants {
+                v(a) => {
+                    comptime if Self.is_enum {
                         into.add(u64.from(v.index))
-                        comptime for f in v.fields {
-                            a.field<f.name>().hash(into)
-                        }
-                    },
-                }
-            }
-        } else {
-            comptime for f in Self.fields {
-                self.field<f.name>().hash(into)
+                    }
+                    comptime for f in v.fields {
+                        a.field<f.name>().hash(into)
+                    }
+                },
             }
         }
     }

@@ -4,8 +4,8 @@ use check.Checker
 use check.before_dot.owner_named
 use check.captures.push_move
 use check.construct.{
-    field_position, field_symbol, field_visible_ty, fields_form, fields_len, has_fields, is_one,
-    positional_arg, positional_field, struct_fields,
+    field_position, field_symbol, field_visible_ty, fields_form, fields_len, fields_read,
+    has_fields, is_one, positional_arg, positional_field, struct_fields,
 }
 use check.expect.{FieldName, FieldsOf, Reach, StatedArgs, WrittenArgs}
 use check.fallible.{PRESENT, fallible}
@@ -211,7 +211,7 @@ fn pattern_of_value(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
         },
         .Tuple(fields) => tuple_pattern(checker, fields, part, node),
         .Call(callee:, args:, ..) => if variant_of_name(checker, callee) is Some(of) {
-            payload_pattern(checker, of.ty, of.nth, args, part, node)
+            payload_pattern(checker, of, args, part, node)
         } else {
             call_pattern(checker, callee, args, part, node) catch _ {
                 patterns_alone(checker, args)
@@ -805,13 +805,11 @@ fn is_foreign(checker: &Checker, def: DefId) -> bool {
     modules[declared].package != modules[checker.names.scope.module].package
 }
 
-/// `v(a)`, where `v` stands for the variant at `variant` of the enum `of`: binds each of
-/// its fields as the pattern written out does, under no name but `a`, which stands for them
-/// all.
+/// `v(a)`, where `v` stands for the variant `of`: binds each of its fields as the pattern written
+/// out does, under no name but `a`, which stands for them all.
 fn payload_pattern(
     checker: &mut Checker,
-    of: TyId,
-    variant: usize,
+    of: FieldsIn,
     args: NodeList,
     part: Part,
     node: NodeId,
@@ -844,16 +842,26 @@ fn payload_pattern(
         }
         bound_beside(checker, token)
     }
-    let ty = pattern_ty(checker, of, part.ty, node)
-    let fields = FieldsIn.Variant(of:, nth: variant)
+    let ty = pattern_ty(checker, of.ty(), part.ty, node)
+    // What is not named is passed over, as by `_`: a struct is not taken apart for it.
+    if bound is None && of is .Ty(_) {
+        return push_pat(checker, .Wild, ty, node)
+    }
+    let fields = fields_read(checker, of, node) catch _ { return wrong_pat(checker, node) }
+    let count = fields_len(checker, fields) else { return wrong_pat(checker, node) }
+    mut is_whole = true
     let first = BindingId.new(checker.body.hir.bindings.len())
     let mark = checker.walk.pat_stack.len()
-    let count = variant_fields(checker.names.program, of, variant).len()
     for nth in 0..count {
+        let symbol = field_symbol(checker, fields, nth)
+        let name = FieldName(symbol:, at: checker.names.at(node), is_written: false)
+        if is_whole && field_visible_ty(checker, fields, nth, name) is Err(_) {
+            is_whole = false
+        }
         let field_ty = if ty == checker.never {
             ty
         } else {
-            field_type(&mut checker.names, fields, nth)
+            field_type(&mut checker.names, of, nth)
         }
         let field = Part(ty: field_ty, lent: part.lent)
         let pat = if bound is Some((token:, mutability:)) {
@@ -867,13 +875,18 @@ fn payload_pattern(
     }
     if bound is Some((token:, ..)) && checker.names.declarable(token) is Ok(_) {
         let name = checker.names.symbol(token)
-        let of = fields
         checker.names.scope.declare_local(name, .Payload(of:, first:, token:))
         checker.names.note_payload(token)
     }
     let fields = checker.body.hir.pat_lists.push(&checker.walk.pat_stack[mark..])
     checker.walk.pat_stack.truncate(mark)
-    push_variant(checker, variant, fields, ty, node)
+    if !is_whole {
+        return wrong_pat(checker, node)
+    }
+    match of {
+        .Variant(nth: variant, ..) => push_variant(checker, variant, fields, ty, node),
+        .Ty(_) => push_pat(checker, .Fields(fields), ty, node),
+    }
 }
 
 /// How a name at `token` binds `part`, and the type it has: a reference to what is behind

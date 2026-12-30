@@ -492,14 +492,26 @@ static Expr *payload_pattern(Pattern p, const Node *n, Type type, const Turn *tu
     const bool never = type.kind == NEVER;
     const Type owner = turn->value.owner;
     const bool fits = never || require_type(c, n, type, owner);
-    Expr *e = make_expr(c, n, VARIANT, fits ? owner : unknown_type(), NULL);
+    if (!v && !at) {
+        // What is not named is passed over, as by `_`: a struct is not taken apart for it.
+        return make_expr(c, n, WILD, never ? type : fits ? owner : unknown_type(), NULL);
+    }
+    const Record *record = whole_record(owner);
+    const size_t start = v ? v->start : 0;
+    const size_t count = v ? v->count : record ? record->count : 0;
+    const ExprKind kind = v ? VARIANT : owner.kind == TUPLE_TYPE ? TUPLE : STRUCT;
+    Expr *e = make_expr(c, n, kind, fits ? owner : unknown_type(), NULL);
     e->value.variant = v;
     Expr **tail = &e->first;
-    if (!v->count && at) {
+    if (!count && at) {
         bind_local(c, pat, unit_type())->payload = e;
     }
-    for (size_t i = 0; i < v->count; ++i) {
-        const Member *field = &record_of(owner)->members[v->start + i];
+    bool seen = true;
+    for (size_t i = 0; i < count; ++i) {
+        const Member *field = &record->members[start + i];
+        if (owner.kind == STRUCT_TYPE && seen) {
+            seen = check_field_visibility(c, owner, field, span_of(n), IMPLICIT_FIELD);
+        }
         const Type part = never ? type : field->type;
         Expr *value = make_expr(c, pat, at ? BOUND : WILD, part, NULL);
         if (at) {
@@ -509,6 +521,9 @@ static Expr *payload_pattern(Pattern p, const Node *n, Type type, const Turn *tu
         value->label = field;
         *tail = value;
         tail = &value->next;
+    }
+    if (!seen) {
+        e->type = unknown_type();
     }
     return never ? parts_alone(c, e) : e;
 }
@@ -721,6 +736,12 @@ bool destructures(Checker *c, const Node *pattern) {
         } else {
             pattern = required(pattern, R_INNER);
         }
+    }
+    const Turn *turn = variant_call(c, pattern);
+    if (turn && !turn->value.part.variant) {
+        // `v(_)` of a struct is `_`.
+        const Node *of = child(pattern, R_ARGS);
+        return !of || of->next || of->kind != N_WILDCARD;
     }
     return pattern->kind == N_CALL || pattern->kind == N_FIELD || pattern->kind == N_VARIANT_NAME ||
            pattern->kind == N_TUPLE || pattern->kind == N_UNIT ||

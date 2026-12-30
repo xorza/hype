@@ -98,7 +98,7 @@ local fn marker_read(
             ty
         },
         .Field(of: fields, ..) => fields.ty(),
-        .Variant(of: ty, ..) => ty,
+        .Variant(of) => of.ty(),
         _ => return None,
     }
     let of = match checker.kind(ty) {
@@ -108,7 +108,7 @@ local fn marker_read(
                 .Field(of: .Ty(ty), nth:) => field(program, ty, nth).node,
                 .Field(of: .Variant(of:, nth: variant), nth:) =>
                     variant_fields(program, of, variant)[nth].node,
-                .Variant(of:, nth:) => variants_of(program, of)[nth].node,
+                .Variant(.Variant(of:, nth:)) => variants_of(program, of)[nth].node,
                 _ => program.defs[def].node,
             }
             Some(NodeKey(file: program.def_file(def), node: declared))

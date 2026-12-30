@@ -335,6 +335,8 @@ static const Expr *rest_of(Arena *arena, const Expr *test) {
 static void choose_or_end(Builder *b, const Expr *test, Subjects of, const Name *names,
                           BasicBlock *body, BasicBlock *no, Cleanup *outer) {
     BasicBlock *fail = fresh(b);
+    // The variant of a loop may be all that a value is.
+    b->may_skip = b->may_skip || test->value.arm->looped;
     choose(b, test, of, names, FINAL, fail, body);
     place(b, fail);
     Cleanup *temps = b->cleanup;
@@ -497,6 +499,8 @@ void lower_match(Builder *b, const Expr *expr, size_t dest) {
             value = value->next;
         }
         BasicBlock *next = arm == last ? NULL : fresh(b), *body = fresh(b);
+        // Nothing may be left for an arm after a loop's.
+        b->may_skip = b->may_skip || arm->value.arm->looped;
         Name *names = NULL;
         allocate_names(b, &names, arm->value.arm->rows[0], count);
         if (arm->value.arm->guard) {

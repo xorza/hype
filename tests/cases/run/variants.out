@@ -21,4 +21,38 @@ Stop false 3
 List false
   of false false
 true false false true
+Pair<i32> true 0 2
+  left: i32
+  right: i32
+1
+(x: i32, y: bool) true 0 2
+  x: i32
+  y: bool
+1
+Nothing true 0 0
+1
+() true 0 0
+1
+0
+0
+true
+false
+true
+true
+1.5 2.5 Pair<f64>
+4.0 6.0 (x: f32, y: f32) ()
+27
+13
+10
+c
+d
+left
+2 true
+Marked false 7
+  n true false
+Pair<u8> false
+  left false 9
+  right false false
+(a: i32) false
+  a false false
 --- status 0

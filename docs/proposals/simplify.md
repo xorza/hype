@@ -17,8 +17,6 @@ An item leaves this file when it lands. A missing number is of one that was refu
 
 15. **Every operation of an effect takes `self: &Self`.** One of 19 effects has another, `Desktop`. Some 430 lines of checks go from both compilers, and 32 of 84 of their cases are written again.
    - **`Desktop.connect` panics in all but the task of `main` on the first thread**, on every system alike, as that is a mistake of the program and no failure of the system. The thread alone does not do: another task may be on it by chance and go on on another. `tasks/task.hype` knows which one stays.
-19. **Reflection has one form of each thing.** `T.variants` of a struct and of a tuple holds one, so the 11 derived functions of the library lose their second body.
-   - The pattern `v(a)` of that one takes the whole value.
 21. **What `hype.crypto` does with a private key runs in `even_timing` by itself.** The two writes of the bit are measured beside an Ed25519 signature on ARM before it lands. The package's README says that a cipher, a MAC and a hash go without.
 
 ## What a program meets first
@@ -52,7 +50,7 @@ An item leaves this file when it lands. A missing number is of one that was refu
 This is the one order of three documents. C9 is batch 9 of the review of the [C compiler](../reviews/bootstrap-c.md#2-plan), L4 that of the [library](../reviews/library.md#2-plan), and a bare number an item of this file.
 
 ```
-                                3 … 8 the language ─┬─> 9a the library: 2, L13, 24, 26, L14, L15, 21, 32
+                                    8 the language ─┬─> 9a the library: 2, L13, 24, 26, L14, L15, 21, 32
                                                   └─> 9b the insides of the C compiler: C9 … C17
 ```
 
@@ -60,7 +58,6 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 **A rule that refuses what was right before lands in one batch by three steps**, as the bootstrap has to build the compiler at each: the compilers take the new form, the code is written again, and the old form becomes an error.
 
-7. **Compile time**: 19.
 8. **Effects**: 15.
 9. Two parts that share no source file:
    - **The library**: 2; L13; 24 and 26 with L14 and L15, whose new functions take an `A: Alloc` from the start; then 21 and the rest of 32.

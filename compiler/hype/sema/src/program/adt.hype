@@ -54,6 +54,8 @@ export fn field_count(program: &Program, ty: TyId) -> usize {
             .Tuple(fields) => program.types.tuples[fields].len(),
             _ => 0,
         },
+        // The tuple with no fields.
+        .Unit => 0,
         _ => {
             let fields = struct_run(program, ty)
             fields.end() - fields.start()

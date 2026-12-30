@@ -7,17 +7,20 @@ use core.mem.size_of
 use core.ordered_map.OrderedMap
 use encode.{has_only_names, hold_key, hold_option}
 use name.{
-    FieldNames, FieldNamesOf, NAMELESS, Names, TypeName, VariantNames, field_names, field_names_of,
-    tag_of, type_name, variant_names,
+    FieldNames, NAMELESS, Names, TypeName, VariantNames, field_names, tag_of, type_name,
+    variant_names,
 }
 use number_bytes.{set_floats32, set_floats64}
 use read_error.ReadError
 use schema.Member
 use shapes.{Shape, Shapes}
-use source.{Source, Tag}
+use source.{Found, Source, Tag}
 
 /// The most room, in bytes, that is made ahead for a list by the length it says it has.
 comptime ROOM_MAX: usize = 1 << 20
+
+/// What is found of a struct, which is its own one variant.
+comptime THE_STRUCT: Found = Found(place: 0, tag_at: None, is_wrapped: false)
 
 /// A type whose values are read: `@derive(Decode)` reads each field of a struct, in any order where they have names, and a variant with
 /// its own. A field that is not there is what its default is, `None` where it is an `Option`, and an error else.
@@ -28,109 +31,57 @@ export trait Decode {
 
     /// Reads what the type is made of, for a `decode` that then holds it to a rule.
     fn decode_fields<S: Source>(from: &mut S) -> Result<Self, ReadError> {
-        comptime if Self.is_enum {
-            comptime TAG: &Str = tag_of<Self>()
-            let start = from.at()
-            let found = from.variant(
-                TAG,
+        let start = from.at()
+        let found = comptime if Self.is_enum {
+            from.variant(
+                tag_of<Self>(),
                 Self.variants.len(),
                 |name| variant_named<Self>(name, S.names()),
             )?
-            let tag = match found.tag_at {
-                Some(at) => Some(Tag(name: TAG, at:)),
-                None => None,
-            }
-            comptime for v in Self.variants {
-                if found.place == v.index {
-                    comptime AT: usize = v.index
-                    comptime FIELDS: FieldNamesOf<Self, AT> = field_names_of<Self, AT>()
-                    let has_fields = from.variant_fields(&found, v.fields.len())?
-                    if S.is_in_order() {
-                        let value = v(comptime for f in v.fields {
-                            f.name: next_field<f.type, S>(from, f.name)?,
-                        })
-                        from.variant_end(&found)?
-                        return Ok(value.move())
-                    }
-                    mut slots = VariantSlots<Self, AT>(comptime for f in v.fields { f.name: None })
-                    while has_fields {
-                        let place = from.next_field(tag, |name| {
-                            mut place = 0_usize
-                            comptime for f in v.fields {
-                                if FIELDS.field<f.name>().is_it(name, S.names()) {
-                                    return Some(place)
-                                }
-                                place += 1
-                            }
-                            None
-                        })?
-                        let place = place else { break }
-                        mut at = 0_usize
-                        comptime for f in v.fields {
-                            if place == at {
-                                fill(
-                                    from,
-                                    FIELDS.field<f.name>().by(S.names()),
-                                    &mut slots.field<f.name>(),
-                                )?
-                            }
-                            at += 1
-                        }
-                    }
-                    from.variant_end(&found)?
-                    return Ok(
-                        v(comptime for f in v.fields {
-                            f.name: slots.field<f.name>().move() else of_nothing(
-                                from,
-                                start,
-                                FIELDS.field<f.name>().by(S.names()),
-                            )?,
-                        }),
-                    )
-                }
-            }
-            panic("a source gives the place of a variant")
         } else {
-            comptime FIELDS: FieldNames<Self> = field_names<Self>()
             comptime NAME: TypeName = type_name<Self>()
-            let start = from.at()
             from.fields(&NAME, Self.fields.len())?
-            if S.is_in_order() {
-                let value = Self(comptime for f in Self.fields {
-                    f.name: next_field<f.type, S>(from, f.name)?,
-                })
-                from.fields_end()?
-                return Ok(value.move())
-            }
-            mut slots = Slots<Self>(comptime for f in Self.fields { f.name: None })
-            loop {
-                let place = from.next_field(None, |name| field_named<Self>(name, S.names()))?
-                let place = place else { break }
-                mut at = 0_usize
-                comptime for f in Self.fields {
-                    if place == at {
-                        fill(
-                            from,
-                            FIELDS.field<f.name>().by(S.names()),
-                            &mut slots.field<f.name>(),
-                        )?
-                    }
-                    at += 1
-                }
-            }
-            Ok(
-                Self(comptime for f in Self.fields {
-                    f.name: match slots.field<f.name>().move() {
-                        Some(value) => value.move(),
-                        None => comptime if f.default is Some(default) {
-                            default
-                        } else {
-                            of_nothing(from, start, FIELDS.field<f.name>().by(S.names()))?
-                        },
-                    },
-                }),
-            )
+            THE_STRUCT
         }
+        comptime for v in Self.variants {
+            if found.place == v.index {
+                comptime AT: usize = v.index
+                comptime FIELDS: FieldNames<Self, AT> = field_names<Self, AT>()
+                let has_fields = comptime if Self.is_enum {
+                    from.variant_fields(&found, v.fields.len())?
+                } else {
+                    true
+                }
+                if S.is_in_order() {
+                    let value = v(comptime for f in v.fields {
+                        f.name: next_field<f.type, S>(from, f.name)?,
+                    })
+                    comptime if Self.is_enum {
+                        from.variant_end(&found)?
+                    } else {
+                        from.fields_end()?
+                    }
+                    return Ok(value.move())
+                }
+                let slots = found_fields<Self, AT, S>(from, found.tag_at, has_fields)?
+                comptime if Self.is_enum {
+                    from.variant_end(&found)?
+                }
+                return Ok(
+                    v(comptime for f in v.fields {
+                        f.name: match slots.field<f.name>().move() {
+                            Some(value) => value.move(),
+                            None => comptime if f.default is Some(default) {
+                                default
+                            } else {
+                                of_nothing(from, start, FIELDS.field<f.name>().by(S.names()))?
+                            },
+                        },
+                    }),
+                )
+            }
+        }
+        panic("a source gives the place of a variant")
     }
 
     /// The items of a list that says it has `len`.
@@ -152,12 +103,16 @@ export trait Decode {
         if to.known(Self.id) is Some(known) {
             return known
         }
-        comptime if Self.is_enum {
-            comptime VARIANTS: VariantNames<Self> = variant_names<Self>()
-            let whole = to.start_enum(Self.id, Self.variants.len())
-            comptime for v in Self.variants {
-                comptime AT: usize = v.index
-                comptime FIELDS: FieldNamesOf<Self, AT> = field_names_of<Self, AT>()
+        let whole = comptime if Self.is_enum {
+            to.start_enum(Self.id, Self.variants.len())
+        } else {
+            to.start_struct(Self.id, Self.fields.len())
+        }
+        comptime for v in Self.variants {
+            comptime AT: usize = v.index
+            comptime FIELDS: FieldNames<Self, AT> = field_names<Self, AT>()
+            let fields = comptime if Self.is_enum {
+                comptime VARIANTS: VariantNames<Self> = variant_names<Self>()
                 let fields = to.start_fields(v.fields.len())
                 let at = to.member_at(whole, AT)
                 to.members[at] = Member(
@@ -165,26 +120,14 @@ export trait Decode {
                     was: VARIANTS.field<v.name>().was,
                     of: fields,
                 )
-                mut nth = 0_usize
-                comptime for f in v.fields {
-                    let of = shape_of<f.type, A>(to)
-                    let at = to.member_at(fields, nth)
-                    to.members[at] = Member(
-                        name: FIELDS.field<f.name>().own,
-                        was: FIELDS.field<f.name>().was,
-                        of:,
-                    )
-                    nth += 1
-                }
+                fields
+            } else {
+                whole
             }
-            whole
-        } else {
-            comptime FIELDS: FieldNames<Self> = field_names<Self>()
-            let whole = to.start_struct(Self.id, Self.fields.len())
             mut nth = 0_usize
-            comptime for f in Self.fields {
+            comptime for f in v.fields {
                 let of = shape_of<f.type, A>(to)
-                let at = to.member_at(whole, nth)
+                let at = to.member_at(fields, nth)
                 to.members[at] = Member(
                     name: FIELDS.field<f.name>().own,
                     was: FIELDS.field<f.name>().was,
@@ -192,8 +135,8 @@ export trait Decode {
                 )
                 nth += 1
             }
-            whole
         }
+        whole
     }
 
     /// What a field of it is of which nothing was written, where it has no default: `None` of an `Option`.
@@ -217,13 +160,56 @@ export fn shape_of<T: Decode, A: Alloc>(to: &mut Shapes<A>) -> Shape {
     T.shape(to)
 }
 
-/// The fields of a struct as they are found.
-struct Slots<T> { comptime for f in T.fields { f.name: Option<f.type> } }
-
-/// Those of its variant at `N`.
-struct VariantSlots<T, N: usize> { comptime for v in T.variants {
+/// The fields of the variant of `T` at `N` as they are found: a struct is the one at 0.
+struct Slots<T, N: usize> { comptime for v in T.variants {
     comptime if v.index == N { comptime for f in v.fields { f.name: Option<f.type> } }
 } }
+
+/// The fields of the variant of `T` at `N`, where any may follow, each told by its name. The tag that
+/// tells the variant stands at `tag_at` among them.
+fn found_fields<T, N: usize, S: Source>(
+    from: &mut S,
+    tag_at: Option<usize>,
+    has_fields: bool,
+) -> Result<Slots<T, N>, ReadError> {
+    comptime TAG: &Str = tag_of<T>()
+    let tag = match tag_at {
+        Some(at) => Some(Tag(name: TAG, at:)),
+        None => None,
+    }
+    comptime FIELDS: FieldNames<T, N> = field_names<T, N>()
+    comptime for v in T.variants {
+        comptime if v.index == N {
+            mut slots = Slots<T, N>(comptime for f in v.fields { f.name: None })
+            while has_fields {
+                let place = from.next_field(tag, |name| {
+                    mut place = 0_usize
+                    comptime for f in v.fields {
+                        if FIELDS.field<f.name>().is_it(name, S.names()) {
+                            return Some(place)
+                        }
+                        place += 1
+                    }
+                    None
+                })?
+                let place = place else { break }
+                mut at = 0_usize
+                comptime for f in v.fields {
+                    if place == at {
+                        fill(
+                            from,
+                            FIELDS.field<f.name>().by(S.names()),
+                            &mut slots.field<f.name>(),
+                        )?
+                    }
+                    at += 1
+                }
+            }
+            return Ok(slots.move())
+        }
+    }
+    panic("a type has the variant that is read")
+}
 
 fn field<T: Decode, S: Source>(from: &mut S, name: &Str) -> Result<T, ReadError> {
     Ok(T.decode(from) catch error { fail error.move().in_field(from.heap(), name) })
@@ -253,18 +239,6 @@ fn of_nothing<T: Decode, S: Source>(from: &S, start: usize, name: &Str) -> Resul
     Ok(T.where_missing(from.heap()) else {
         fail ReadError.new(from.heap(), .Missing, start).in_field(from.heap(), name)
     })
-}
-
-fn field_named<T>(name: &Str, names: Names) -> Option<usize> {
-    comptime FIELDS: FieldNames<T> = field_names<T>()
-    mut place = 0_usize
-    comptime for f in T.fields {
-        if FIELDS.field<f.name>().is_it(name, names) {
-            return Some(place)
-        }
-        place += 1
-    }
-    None
 }
 
 fn variant_named<T>(name: &Str, names: Names) -> Option<usize> {

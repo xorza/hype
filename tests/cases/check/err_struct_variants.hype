@@ -1,0 +1,84 @@
+//- package.hon
+Package(name: "corpus.err_struct_variants")
+//- src/main.hype
+use core.ops.Destroy
+use shapes.{Shut, shut}
+
+struct Vec2 { x: f32, y: f32 }
+struct Empty { }
+struct Given { n: i32 = 2, m: i32 }
+
+// What a struct's variant binds and builds is held to what the struct's own pattern and value are.
+fn made<T>(x: T) {
+    comptime for v in T.variants {
+        let a: T = v()
+        let b: T = v(1)
+        let c: T = v(zz: 1)
+        let d = v
+        let e = v.what
+    }
+    match x {
+        comptime for v in T.variants {
+            v(a) => {
+                let b = a
+                let c = a.x
+                let d = a.field<"none">()
+            },
+        }
+    }
+}
+fn bind<T>(x: &T) {
+    match x { comptime for v in T.variants { v() => { }, v(1) => { }, v(x: a) => { } } }
+    match x { comptime for v in T.variants { v(a) | _ => { } } }
+    match x { comptime for v in T.variants { v(mut a) => { } } }
+}
+// An arm after a loop's may have no value left, and so may the `else` of a `let` and an `is`.
+fn cover<T>(x: &T) -> bool {
+    match x { comptime for v in T.variants { v(_) => { } } _ => { } }
+    match x { _ => { }, comptime for v in T.variants { v(_) => { } } }
+    comptime for v in T.variants {
+        let v(a) = x else { return false }
+        if x is v(b) { return true }
+        let v(c) = x
+    }
+    false
+}
+// `i32` has none, so nothing covers it.
+fn none<T>(x: &T) -> i32 { match x { comptime for v in T.variants { v(_) => 1 } } }
+// The fields of `Shut` are its module's, whose name and count are read all the same.
+fn private<T>(x: &T) {
+    match x { comptime for v in T.variants { v(_) => { } } }
+    match x { comptime for v in T.variants { v(a) => comptime for f in v.fields { let b = a.field<f.name>() } } }
+}
+fn build<T>() -> T {
+    comptime for v in T.variants { return v(open: 1, own: 2) }
+    panic("a struct has one")
+}
+// `v(_)` passes over a struct as `_` does, and `v(a)` takes it apart.
+fn whole<@must_close T>(x: T) { match x { comptime for v in T.variants { v(_) => { } } } }
+fn apart<T>(x: T) { match x.move() { comptime for v in T.variants { v(a) => { } } } }
+struct Loud { n: i32 }
+impl Destroy for Loud { fn destroy(self: &mut Self) { } }
+@must_close
+struct Conn { id: i32 }
+
+fn main() {
+    whole(Loud(n: 1))
+    whole(Conn(id: 1))
+    apart(Loud(n: 1))
+    made(Vec2(x: 1.0, y: 2.0))
+    made((x: 1_i32))
+    made(Empty())
+    made(())
+    made(Given(m: 1))
+    bind(&Vec2(x: 1.0, y: 2.0))
+    bind(&(x: 1_i32))
+    cover(&Vec2(x: 1.0, y: 2.0)).drop()
+    cover(&()).drop()
+    none(&1_i32).drop()
+    private(&shut())
+    build<Shut>().drop()
+}
+//- src/shapes.hype
+pub struct Shut { pub open: i32, own: i32 }
+pub fn shut() -> Shut { Shut(open: 1, own: 2) }

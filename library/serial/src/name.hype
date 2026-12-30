@@ -89,20 +89,15 @@ impl Name {
     }
 }
 
-/// The name of each field of a struct.
-pub struct FieldNames<T> { comptime for f in T.fields { pub f.name: Name } }
-
-impl<T> Copy for FieldNames<T> { }
-
-/// The name of each variant of an enum.
+/// The name of each variant of a type.
 pub struct VariantNames<T> { comptime for v in T.variants { pub v.name: Name } }
 
-/// The name of each field of its variant at `N`.
-pub struct FieldNamesOf<T, N: usize> { comptime for v in T.variants {
+/// The name of each field of its variant at `N`: a struct is the one at 0.
+pub struct FieldNames<T, N: usize> { comptime for v in T.variants {
     comptime if v.index == N { comptime for f in v.fields { pub f.name: Name } }
 } }
 
-impl<T, N: usize> Copy for FieldNamesOf<T, N> { }
+impl<T, N: usize> Copy for FieldNames<T, N> { }
 
 /// What the markers of a field or a variant say of its name.
 @derive(Copy)
@@ -226,31 +221,6 @@ pub fn tag_of<T>() -> &Str {
     comptime if T.attr<JsonTag>() is Some(marker) { marker.name } else { "" }
 }
 
-pub fn field_names<T>() -> FieldNames<T> {
-    comptime SPELLING: Option<Spelling> = spelling_of<T>()
-    let names = FieldNames<T>(comptime for f in T.fields {
-        f.name: {
-            comptime GIVEN: Given = Given(
-                own: f.name,
-                spelling: SPELLING,
-                json: comptime if f.attr<JsonName>() is Some(marker) { marker.name } else { "" },
-                was: comptime if f.attr<Was>() is Some(marker) { marker.name } else { "" },
-            )
-            comptime LEN: usize = GIVEN.json_len()
-            comptime WAS_LEN: usize = GIVEN.json_was_len()
-            comptime JSON: Spelled<LEN> = GIVEN.json()
-            comptime JSON_WAS: Spelled<WAS_LEN> = GIVEN.json_was()
-            GIVEN.name(JSON.as_str(), JSON_WAS.as_str())
-        },
-    })
-    comptime COUNT: usize = T.fields.len()
-    mut all = AllNames<COUNT>.new()
-    comptime for f in T.fields {
-        all = all.move().and(&names.field<f.name>())
-    }
-    names
-}
-
 pub fn variant_names<T>() -> VariantNames<T> {
     comptime SPELLING: Option<Spelling> = spelling_of<T>()
     let names = VariantNames<T>(comptime for v in T.variants {
@@ -276,9 +246,9 @@ pub fn variant_names<T>() -> VariantNames<T> {
     names
 }
 
-pub fn field_names_of<T, N: usize>() -> FieldNamesOf<T, N> {
+pub fn field_names<T, N: usize>() -> FieldNames<T, N> {
     comptime SPELLING: Option<Spelling> = spelling_of<T>()
-    let names = FieldNamesOf<T, N>(comptime for v in T.variants {
+    let names = FieldNames<T, N>(comptime for v in T.variants {
         comptime if v.index == N {
             comptime for f in v.fields {
                 f.name: {

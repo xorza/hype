@@ -19,6 +19,7 @@ typedef struct {
     Type owner;
     union {
         const Member *field;
+        // Of an enum alone: a struct and a tuple are the one that they have.
         const Variant *variant;
         const char *text;
         size_t number;
