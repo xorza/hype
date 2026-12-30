@@ -34,8 +34,17 @@ pub unsafe fn print(stream: i32, bytes: &[u8]) -> Result<(), IoError> {
     }
 }
 
-/// The size of the terminal that a stream is, or `None` where it is none. One that does not know has no columns.
+/// The size of the terminal that a stream is, or `None` where it is none, and where it is one that nobody gave a size.
 pub unsafe fn terminal_size(stream: i32) -> Option<Size> {
+    let size = unsafe { told_size(stream) }?
+    (size.columns > 0 && size.rows > 0).then(|| size)
+}
+
+pub unsafe fn is_terminal(stream: i32) -> bool {
+    unsafe { told_size(stream) is Some(_) }
+}
+
+unsafe fn told_size(stream: i32) -> Option<Size> {
     unsafe {
         comptime match target.os {
             .Linux => linux.terminal_size(stream),
@@ -54,7 +63,7 @@ pub unsafe fn has_sequences(stream: i32) -> bool {
                 None => false,
             }
         } else {
-            terminal_size(stream) is Some(_)
+            is_terminal(stream)
         }
     }
 }

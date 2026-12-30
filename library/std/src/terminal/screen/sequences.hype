@@ -51,6 +51,8 @@ enum Step {
     More,
     /// So many bytes that are no key.
     Nothing(len: usize),
+    /// So many bytes of a sequence that is too long to be known, whose end comes after them.
+    TooLong(len: usize),
     Pressed(len: usize, key: Key, held: Modifiers),
     /// What is pasted comes next.
     Paste(len: usize),
@@ -91,8 +93,9 @@ impl Sequences {
             }
             match step(&self.bytes.as_slice()[self.at..], is_all) {
                 .More => return None,
-                .Nothing(len) => {
-                    self.is_passing = !is_all && len > SEQUENCE_MAX
+                .Nothing(len) => { self.at += len },
+                .TooLong(len) => {
+                    self.is_passing = !is_all
                     self.at += len
                 },
                 .Pressed(len:, key:, held:) => {
@@ -266,6 +269,7 @@ fn with_alt(step: Step) -> Step {
             Step.Pressed(len: len + 1, key:, held:)
         },
         .Nothing(len) => Step.Nothing(len + 1),
+        .TooLong(len) => Step.TooLong(len + 1),
         .Paste(len) => Step.Paste(len + 1),
         .More => Step.More,
     }
@@ -321,8 +325,11 @@ fn sequence(bytes: &[u8], is_all: bool) -> Step {
     while end < bytes.len() && is_inside(bytes[end]) {
         end += 1
     }
-    if end > SEQUENCE_MAX || end == bytes.len() {
-        return if end > SEQUENCE_MAX || is_all { Step.Nothing(end) } else { Step.More }
+    if end > SEQUENCE_MAX {
+        return Step.TooLong(end)
+    }
+    if end == bytes.len() {
+        return if is_all { Step.Nothing(end) } else { Step.More }
     }
     if !is_final(bytes[end]) {
         return Step.Nothing(end)

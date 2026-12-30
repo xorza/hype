@@ -3,7 +3,7 @@
 
 use core.mem.{align_of, size_of}
 use core.panic.assert
-use core.slice.from_parts
+use core.slice.{from_parts, from_parts_mut}
 use intrinsics.{heap_alloc, out_of_memory}
 use platform.utf16.{BACKSLASH, QUOTE, SPACE, Units, Utf8Writer}
 
@@ -18,13 +18,14 @@ impl Texts {
     fn new(count: usize, units: usize) -> Texts {
         let starts: *mut *mut u8 = block(count * size_of<*mut u8>(), align_of<*mut u8>()).cast()
         // Three bytes a unit, and a zero a text.
-        let bytes = block(units * 3 + count, 1)
-        Texts(starts:, count: 0, writer: unsafe { Utf8Writer.new(bytes) })
+        let len = units * 3 + count
+        let bytes = unsafe { from_parts_mut(block(len, 1), len) }
+        Texts(starts:, count: 0, writer: Utf8Writer.new(bytes))
     }
 
     /// A text starts here, one of those there is room for.
     unsafe fn start(self: &mut Self) {
-        unsafe { self.starts.add(self.count).write(self.writer.next) }
+        unsafe { self.starts.add(self.count).write(self.writer.next()) }
     }
 
     /// A unit of it, one of those there is room for.

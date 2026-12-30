@@ -55,7 +55,7 @@ local unsafe fn find(options: ScreenOptions, last: Option<Device>) -> Result<Dev
 /// The first of the standard streams that is a terminal.
 unsafe fn first(streams: &[i32]) -> Option<i32> {
     for stream in streams {
-        if unsafe { terminal.terminal_size(*stream) } is Some(_) {
+        if unsafe { terminal.is_terminal(*stream) } {
             return Some(*stream)
         }
     }

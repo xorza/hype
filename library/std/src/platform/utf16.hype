@@ -73,19 +73,23 @@ impl Iterator for Units {
     }
 }
 
-/// Writes units as UTF-8, from an address on.
+/// Writes units as UTF-8 to `into`, which has room for three bytes of each.
 pub struct Utf8Writer {
-    pub next: *mut u8,
+    into: &mut [u8],
     /// How many bytes it wrote.
-    pub len: usize,
+    pub len: usize = 0,
     /// A unit that is the first of two if the second follows, or 0.
-    first: u16,
+    first: u16 = 0,
 }
 
 impl Utf8Writer {
-    /// There is room from `next` on for three bytes a unit.
-    pub unsafe fn new(next: *mut u8) -> Utf8Writer {
-        Utf8Writer(next:, len: 0, first: 0)
+    pub fn new(into: &mut [u8]) -> Utf8Writer {
+        Utf8Writer(into:)
+    }
+
+    /// Where the next byte goes.
+    pub fn next(self: &mut Self) -> *mut u8 {
+        self.into[self.len..].as_mut_ptr()
     }
 
     pub fn put(self: &mut Self, unit: u16) {
@@ -127,16 +131,8 @@ impl Utf8Writer {
         }
     }
 
-    /// Whether the unit written last is the first of a character's two.
-    pub fn is_inside_character(self: &Self) -> bool {
-        self.first != 0
-    }
-
     fn byte(self: &mut Self, byte: u32) {
-        unsafe {
-            self.next.write(u8.from(byte))
-            self.next = self.next.add(1)
-        }
+        self.into[self.len] = u8.from(byte)
         self.len += 1
     }
 }
@@ -144,7 +140,7 @@ impl Utf8Writer {
 /// Writes units as UTF-8 from the start of `into`, which has room for three bytes of each, and gives how many bytes that is.
 pub fn write_utf8(units: &[u16], into: &mut [u8]) -> usize {
     assert(units.len() <= into.len() / 3)
-    mut writer = unsafe { Utf8Writer.new(into.as_mut_ptr()) }
+    mut writer = Utf8Writer.new(into)
     for unit in units {
         writer.put(*unit)
     }
@@ -166,13 +162,12 @@ test "a text goes to units and back" {
     let text = "aé€😀"
     let expected = [0x61_u16, 0xe9, 0x20ac, 0xd83d, 0xde00]
     mut bytes: Array<u8, 10> = Array.filled(0)
-    mut writer = unsafe { Utf8Writer.new(bytes.as_mut_slice().as_mut_ptr()) }
+    mut writer = Utf8Writer.new(&mut bytes)
     mut units = Units.new(text.as_bytes())
     for unit in &expected {
         assert(units.next() == Some(*unit))
         assert(units.is_inside_character() == (*unit == 0xd83d))
         writer.put(*unit)
-        assert(writer.is_inside_character() == (*unit == 0xd83d))
     }
     assert(units.next() is None)
     writer.end()
@@ -190,7 +185,7 @@ test "units are written after what is there" fn(heap: Heap) {
 
 test "half a pair is three bytes" {
     mut bytes = [0_u8, 0, 0, 0, 0, 0]
-    mut writer = unsafe { Utf8Writer.new(bytes.as_mut_slice().as_mut_ptr()) }
+    mut writer = Utf8Writer.new(&mut bytes)
     // A second with no first, then a first with no second.
     writer.put(0xde00)
     writer.put(0xd83d)

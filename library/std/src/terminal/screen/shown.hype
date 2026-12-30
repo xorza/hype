@@ -2,10 +2,10 @@
 
 use core.alloc.Heap
 use core.mem.{align_of, size_of}
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.sync.Atomic
 use erased.Erased
-use intrinsics.{heap_alloc, out_of_memory}
+use intrinsics.{heap_alloc, heap_free, out_of_memory}
 use runtime
 use runtime.Change
 use tasks.Stopped
@@ -20,6 +20,7 @@ use terminal.screen.{OpenError, ScreenOptions}
 use terminal.screen.device.{Came, Device}
 use terminal.screen.sequences.Sequences
 use thread_start.Call
+use threads.Threads
 
 /// Made for the first `Screen`, and there until the program ends.
 local struct Shown {
@@ -182,8 +183,10 @@ unsafe fn made() -> *mut Shown {
                 bytes: Array.filled(0),
             ),
         )
-        runtime.keep_change(&(*shown).kept)
-        shown
+        let first = runtime.keep_change(&(*shown).kept) else { return shown }
+        // Another thread made one meanwhile.
+        heap_free(room, size_of<Shown>(), align_of<Shown>())
+        (*first).at().cast()
     }
 }
 
@@ -197,4 +200,16 @@ impl Change for Shown {
 
 extern fn resized(_signal: i32) {
     unsafe { Shown.wake() }
+}
+
+test "of two threads that ask first at once both get the one" fn{Threads}() {
+    for _ in 0..100_u32 {
+        // As before anybody asked. What was made is left, as in a program.
+        unsafe { runtime.forget_change() }
+        let (left:, right:) = Threads.join(
+            || unsafe { made() }.address(),
+            || unsafe { made() }.address(),
+        )
+        assert(left == right)
+    }
 }

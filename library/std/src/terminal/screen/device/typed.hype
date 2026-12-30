@@ -1,0 +1,146 @@
+//! What is typed at a console of Windows, by the events that it gives. It asks nothing of the system, so its tests run on any.
+
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use platform.console_text.{is_first, write_characters}
+
+comptime KEY_EVENT = 1_u32
+comptime SIZE_EVENT = 4_u32
+/// The key that is let go as a character that was typed by its number is told, `VK_MENU`.
+comptime ALT = 0x12_u32
+/// How many units there is room for.
+comptime ROOM = 1024_usize
+/// How many bytes `Typed.write` may write.
+pub comptime TEXT_MAX: usize = ROOM * 3
+
+/// An `INPUT_RECORD`: what it is of, and of a key whether it is down, how often and which, its code and its character in halves of a
+/// word, and what is held.
+@derive(Copy)
+pub struct ConsoleEvent { pub words: Array<u32, 5> = [0, 0, 0, 0, 0] }
+
+impl ConsoleEvent {
+    pub fn is_new_size(self: &Self) -> bool {
+        self.words[0] & 0xffff == SIZE_EVENT
+    }
+
+    /// The unit of UTF-16 that it types, and how often.
+    fn unit(self: &Self) -> Option<(unit: u16, count: usize)> {
+        if self.words[0] & 0xffff != KEY_EVENT {
+            return None
+        }
+        let key = self.words[2] >> 16
+        let unit = u16.from(self.words[3] >> 16)
+        if self.words[1] == 0 {
+            return (key == ALT && unit != 0).then(|| (unit:, count: 1_usize))
+        }
+        // Ctrl-Space is a zero of no key, and a key that is only held has a zero too.
+        (unit != 0 || key == 0).then(|| (unit:, count: usize.from(self.words[2] & 0xffff)))
+    }
+}
+
+/// The units that were typed, up to as many as there is room for.
+pub struct Typed { units: Array<u16, ROOM> = Array.filled(0), len: usize = 0 }
+
+impl Typed {
+    pub fn new() -> Typed {
+        Typed()
+    }
+
+    /// Takes what `event` types, and leaves out how often it was repeated where there is no room for it.
+    pub fn take(self: &mut Self, event: &ConsoleEvent) {
+        let (unit:, count:) = event.unit() else { return }
+        for _ in 0..count {
+            if self.len < ROOM {
+                self.units[self.len] = unit
+                self.len += 1
+            }
+        }
+    }
+
+    pub fn is_empty(self: &Self) -> bool {
+        self.len == 0
+    }
+
+    /// Whether the next event may be left for another time: nothing of a character is there without the rest, unless it is all that
+    /// there is room for.
+    pub fn is_full(self: &Self) -> bool {
+        self.len == ROOM || self.len == ROOM - 1 && !self.is_inside_character()
+    }
+
+    /// Whether the last unit is the first half of a character.
+    pub fn is_inside_character(self: &Self) -> bool {
+        self.len > 0 && is_first(self.units[self.len - 1])
+    }
+
+    /// Writes them as UTF-8 to `into`, of `TEXT_MAX` bytes or more, and gives how many bytes they are.
+    pub fn write(self: &Self, into: &mut [u8]) -> usize {
+        write_characters(&self.units[..self.len], into)
+    }
+}
+
+@when(test)
+fn key(is_down: bool, count: u32, code: u32, unit: u16) -> ConsoleEvent {
+    // The event of a key says nothing in the upper half of its first word, where anything may stand.
+    let down = if is_down { 1_u32 } else { 0 }
+    ConsoleEvent(words: [0xabcd_0001, down, count | code << 16, 7 | u32.from(unit) << 16, 0x20])
+}
+
+/// Holds the bytes of `events` to `expected`, in room for no more than there may be.
+@when(test)
+fn types(events: &[ConsoleEvent], expected: &Str) {
+    mut typed = Typed()
+    for event in events {
+        typed.take(event)
+    }
+    mut into: Array<u8, TEXT_MAX> = Array.filled(0xaa)
+    let len = typed.write(&mut into)
+    assert(&into[..len] == expected.as_bytes())
+    assert(into[len..].iter().all(|byte| *byte == 0xaa))
+    assert(typed.is_empty() == expected.is_empty())
+}
+
+test "keys are the characters that they type" {
+    let a = key(true, 1, 0x41, 0x61)
+    types(&[a], "a")
+    // It is let go, and a key held down comes with how often it was repeated.
+    types(&[key(false, 1, 0x41, 0x61)], "")
+    types(&[key(true, 3, 0x41, 0x61)], "aaa")
+    // Shift alone, and Ctrl-Space.
+    types(&[key(true, 1, 0x10, 0)], "")
+    types(&[key(true, 1, 0, 0)], "\0")
+    // A character by its number comes as Alt is let go, and Alt alone is none.
+    types(&[key(true, 1, ALT, 0), key(false, 1, ALT, 0x20ac), key(false, 1, ALT, 0)], "€")
+    // The two halves of one, each an event of its own, and one with no other, before a letter and at the end.
+    types(&[key(true, 1, 0, 0xd83d), key(true, 1, 0, 0xde00)], "😀")
+    types(&[key(true, 1, 0, 0xd83d), a, key(true, 1, 0, 0xde00), a], "\u{fffd}a\u{fffd}a")
+    types(&[a, key(true, 1, 0, 0xd83d)], "a\u{fffd}")
+    // A new size and the mouse type nothing.
+    let size = ConsoleEvent(words: [SIZE_EVENT, 1, 1, 0x61_0000, 0])
+    assert(size.is_new_size())
+    assert(!a.is_new_size())
+    types(&[size, ConsoleEvent(words: [2, 1, 1, 0x61_0000, 0])], "")
+}
+
+test "it is full with whole characters, and takes no more than there is room for" {
+    let euro = key(true, 1, 0, 0x20ac)
+    let half = key(true, 1, 0, 0xd83d)
+    mut typed = Typed()
+    typed.take(&key(true, 1022, 0, 0x20ac))
+    assert(!typed.is_full())
+    mut whole = Typed(units: typed.units, len: typed.len)
+    // The last place is for the other half of what stands before it.
+    whole.take(&euro)
+    assert(whole.is_full())
+    typed.take(&half)
+    assert(typed.is_inside_character())
+    assert(!typed.is_full())
+    typed.take(&half)
+    assert(typed.is_inside_character())
+    assert(typed.is_full())
+    typed.take(&key(true, 0xffff, 0, 0x20ac))
+    mut into: Array<u8, TEXT_MAX> = Array.filled(0)
+    // Each is 3 bytes, a half with no other too.
+    assert(typed.write(&mut into) == 1024 * 3)
+    assert(&into[3063..] == "€\u{fffd}\u{fffd}".as_bytes())
+}

@@ -198,12 +198,22 @@ pub trait Change {
 }
 
 /// Has the program put it back too where it ends by none of its own ways. `kept` is made of a `&dyn Change`, and both stay where they
-/// are until the program has ended.
-pub unsafe fn keep_change(kept: *Erased) {
-    unsafe { atomic_store(program.shared_word(program.CHANGE), u64.from(kept.address())) }
+/// are until the program has ended. A program has one, so where there is one already that stays, and is what this gives.
+pub unsafe fn keep_change(kept: *Erased) -> Option<*mut Erased> {
+    unsafe {
+        let own = u64.from(kept.address())
+        let first = atomic_compare_swap(program.shared_word(program.CHANGE), 0, own)
+        from_address(usize.from(first))
+    }
 }
 
-/// What `keep_change` was given last.
+/// Has nobody have given one yet.
+@when(test)
+pub unsafe fn forget_change() {
+    unsafe { atomic_store(program.shared_word(program.CHANGE), 0) }
+}
+
+/// What `keep_change` was given first.
 pub unsafe fn kept_change() -> Option<*mut Erased> {
     unsafe { from_address(usize.from(atomic_load(program.shared_word(program.CHANGE)))) }
 }

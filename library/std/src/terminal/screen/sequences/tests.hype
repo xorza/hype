@@ -171,6 +171,9 @@ test "what is no key is passed over whole" fn(heap: Heap) {
         "\x1b[55296u",
         "\x1b[99999999999999999999u",
         long,
+        // One byte more than a sequence that is known has, with its end at once and where Alt puts an ESC before.
+        "\x1b[11111111112222222222333333333344444444445555555555666666666677A",
+        "\x1b\x1b[1111111111222222222233333333334444444444555555555566666666667A",
     ] {
         let bytes = String.from(heap, "${*text}x")
         let bytes = bytes.as_str().as_bytes()

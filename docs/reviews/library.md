@@ -256,8 +256,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 ## Batch 12: `std` log and terminal, and what is left
 
-- [ ] **read** `terminal/screen/device/windows.hype:108`: a broken half of a character writes 2 bytes past the buffer of the console, and can block for good. `Utf8Writer` takes a slice, and what turns records into bytes is a file with no system in it, and tests.
-- [ ] **read** `terminal/screen/shown.hype:177`: two threads that open the first `Screen` at once leave the terminal raw. **read** `terminal/screen/sequences.hype:97`: a sequence of 65 bytes eats the next key. **read** `terminal/screen/device.hype`: a size of 0 by 0 reaches the program.
 - [ ] **read** `uuid.hype:43`: past the last time it holds, `by_time` starts again at the first. `base64.hype:119` allocates twice. `Date.parse` gives no place of the mistake: `TextError`, with the time zones.
 - [ ] **read** `core` `path.hype:54`: after `\\?\` a `/` parts no names, and `join` writes one. `Root` says what does. **read** `path.hype:90`: `is_inside("/w/", "/w//a")` is false.
 - [ ] **run** `http` `README.md:20`: its example does not compile, as `client` and `answer` are open at a `?`. Close them by `defer`, and have the gate check the blocks of each README.
