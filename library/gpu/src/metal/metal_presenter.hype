@@ -2,14 +2,13 @@
 
 @when(target.os == Os.Macos) module
 
-use commands.Commands
 use core.cmp.max
 use core.mem.replace
 use core.panic.panic
 use core.target
 use core.target.Os
 use device.Device
-use driver.{Presenter, ViewHandle}
+use driver.{Frame, FrameSync, Presenter, ViewHandle}
 use format.Format
 use gpu_error.{GpuError, Lack}
 use metal.metal_driver.{MetalDriver, in_pool}
@@ -21,10 +20,6 @@ use platform.macos.core_graphics.{CGColorSpaceCreateWithName, CGColorSpaceReleas
 use platform.macos.objective_c.{Id, objc_release, objc_retain}
 use platform.surface.{Pixels, Surface}
 use swapchain.{ColorRange, EXTENDED_FORMAT, NO_PICTURE}
-use texture.{Texture, TextureOptions}
-
-/// How many frames the program is ahead of the GPU at most: one is recorded while the one before is drawn.
-comptime FRAMES_AHEAD = 2_usize
 
 pub struct MetalPresenter {
     device: &Device,
@@ -35,22 +30,12 @@ pub struct MetalPresenter {
     layer: Id,
     format: Format,
     size: Pixels,
-    /// The number of the last submission of each frame that the GPU may still be at.
-    done_at: Array<u64, FRAMES_AHEAD>,
-    /// How many frames were begun, which numbers the one that is being drawn.
-    frames: u64,
     /// What a frame was given and that was not presented yet.
-    acquired: Option<Acquired>,
-    /// Drawn to while the layer has no picture to give.
-    unseen: Option<Texture>,
+    shown: Option<Shown>,
 }
 
-enum Acquired {
-    /// The system's own, which is held until it was presented.
-    Shown(drawable: Id, picture: Picture),
-    /// That of `unseen`.
-    Unseen,
-}
+/// The system's own, which is held until it was presented.
+struct Shown { drawable: Id, picture: Picture }
 
 impl MetalPresenter {
     pub unsafe fn open(
@@ -92,16 +77,9 @@ impl MetalPresenter {
                 layer:,
                 format:,
                 size: Pixels(width: 0, height: 0),
-                done_at: Array.filled(0),
-                frames: 0,
-                acquired: None,
-                unseen: None,
+                shown: None,
             ),
         )
-    }
-
-    fn slot(self: &Self) -> usize {
-        usize.from(self.frames % u64.from(FRAMES_AHEAD))
     }
 
     fn resize(self: &mut Self, size: Pixels) {
@@ -109,7 +87,6 @@ impl MetalPresenter {
             return
         }
         self.size = size
-        self.unseen = None
         let size = CGSize(
             width: f64.from(max(size.width, 1)),
             height: f64.from(max(size.height, 1)),
@@ -129,29 +106,10 @@ impl MetalPresenter {
         })
     }
 
-    /// Has the frame draw to a picture that no window has, as one that nobody sees may have none.
-    fn take_unseen(self: &mut Self) -> Result<(), GpuError> {
-        if self.unseen is None {
-            let options = TextureOptions(
-                label: "a picture that no window has",
-                format: self.format,
-                size: Pixels(width: max(self.size.width, 1), height: max(self.size.height, 1)),
-                is_drawn_to: true,
-            )
-            self.unseen = Some(Texture.new(self.device, options)?)
-        }
-        let frames = self.frames
-        if self.unseen.as_mut() is Some(texture) {
-            texture.set_frame(frames)
-        }
-        self.acquired = Some(Acquired.Unseen)
-        Ok(())
-    }
-
-    /// Lets go of a picture that nobody presents.
-    fn give_back(self: &mut Self) {
-        if replace(&mut self.acquired, None) is Some(.Shown(drawable:, ..)) {
-            unsafe { objc_release(drawable) }
+    /// Lets go of the picture that the frame was given.
+    fn let_go(self: &mut Self) {
+        if replace(&mut self.shown, None) is Some(shown) {
+            unsafe { objc_release(shown.drawable) }
         }
     }
 }
@@ -161,16 +119,15 @@ impl Presenter for MetalPresenter {
         self.format
     }
 
-    fn next(self: &mut Self, size: Pixels) -> Result<(), GpuError> {
-        if self.acquired is Some(_) && self.size == size {
-            return Ok(())
-        }
-        self.give_back()
-        self.device.driver.wait(self.done_at[self.slot()])?
+    fn fits(self: &Self, size: Pixels) -> bool {
+        self.size == size
+    }
+
+    fn next(self: &mut Self, size: Pixels, frame: Frame) -> Result<bool, GpuError> {
         self.resize(size)
         let drawable = self.next_drawable()
         if drawable.number == 0 {
-            return self.take_unseen()
+            return Ok(false)
         }
         let texture = unsafe {
             let asked = (*self.of).methods.layer.texture
@@ -181,55 +138,41 @@ impl Presenter for MetalPresenter {
             format: self.format,
             size:,
             samples: Samples.One,
-            frame: Some(self.frames),
+            frame: Some(frame.number),
         )
-        self.acquired = Some(Acquired.Shown(drawable:, picture: picture.move()))
-        Ok(())
+        self.shown = Some(Shown(drawable:, picture: picture.move()))
+        Ok(true)
     }
 
     fn picture(self: &Self) -> Option<&Picture> {
-        match &self.acquired {
-            Some(.Shown(picture:, ..)) => Some(picture),
-            Some(.Unseen) => {
-                let texture = self.unseen.as_ref()?
-                Some(texture.picture(0, 0))
-            },
-            None => None,
-        }
+        self.shown.as_ref().map(|shown| &shown.picture)
     }
 
-    fn present(self: &mut Self, commands: Commands) -> Result<(), GpuError> {
-        if commands.frame() is Some(frame) && frame != self.frames {
-            panic("the commands draw to another frame than the one they are presented with")
-        }
-        let acquired = replace(&mut self.acquired, None) else { panic("${NO_PICTURE}") }
-        let drawable = match acquired {
-            .Shown(drawable:, ..) => drawable,
-            .Unseen => Id(),
-        }
-        let device = self.device
-        let of = self.of
-        let result = commands.submit_by(
-            |commands, ticket| device.submit(
-                &[commands],
-                Some(ticket),
-                |commands, number| in_pool(|| unsafe {
-                    (*of).submit_drawable(commands, number, drawable)
-                }),
-            ),
-        )
-        unsafe { objc_release(drawable) }
-        let slot = self.slot()
-        self.done_at[slot] = result?
-        self.frames += 1
-        if drawable.number != 0 {
-            self.window.presented()
-        }
+    fn sync(self: &Self) -> FrameSync {
+        let shown = self.shown.as_ref() else { panic("${NO_PICTURE}") }
+        let drawable = number_of_object(shown.drawable)
+        FrameSync(available: drawable, drawn: drawable)
+    }
+
+    fn present(self: &mut Self, _submitted: u64) -> Result<(), GpuError> {
+        let shown = self.shown.as_ref() else { panic("${NO_PICTURE}") }
+        let drawable = shown.drawable
+        in_pool(|| unsafe {
+            let present = (*self.of).methods.layer.present
+            (present.call)(drawable, present.name)
+        })
+        self.let_go()
+        self.window.presented()
         Ok(())
     }
 
+    fn give_back(self: &mut Self) -> Result<Option<u64>, GpuError> {
+        self.let_go()
+        Ok(None)
+    }
+
     fn end(self: &mut Self) {
-        self.give_back()
+        self.let_go()
         // After a loss nothing is left to be waited for, and all is ended the same.
         self.device.wait_idle().drop()
         in_pool(|| unsafe {

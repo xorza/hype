@@ -7,12 +7,12 @@ use core.marker.Copy
 use core.mem.{align_of, size_of}
 use core.panic.{assert, unreachable}
 use data.GpuData
-use device.Device
+use device.{Device, SUBMITTED_MAX}
 use draw_pass.{Draw, DrawArguments, IndexedDraw, IndexedDrawArguments}
 use driver.{
-    BlockHandles, CommandsHandle, Draws, Driver, ImageHandle, ImageNeeds, Indices, ListPlaces,
-    MemoryHandle, MeshShape, PassPart, PipelineHandle, Presenter, RayHandle, RayNeeds, RayPlaces,
-    RayShape, RecorderHandles, SamplerHandle, TexturePart, ViewHandle,
+    BlockHandles, CommandsHandle, Draws, Driver, FrameSync, ImageHandle, ImageNeeds, Indices,
+    ListPlaces, MemoryHandle, MeshShape, PassPart, PipelineHandle, Presenter, RayHandle, RayNeeds,
+    RayPlaces, RayShape, RecorderHandles, SamplerHandle, TexturePart, ViewHandle,
 }
 use gpu_error.{GpuError, check}
 use gpu_feature.GpuFeature
@@ -45,9 +45,6 @@ use vulkan.vulkan_swapchain.VulkanSwapchain
 
 /// For a wait that ends with what it waits for, or with the device.
 pub comptime FOREVER_NS = 0xffff_ffff_ffff_ffff_u64
-
-/// The prelude, the commands of a frame, and those of the swapchain before and after them.
-comptime SUBMITTED_MAX = 4_usize
 
 /// What a device is asked by. It holds nothing that changes, so a copy of it asks the same device.
 @derive(Copy)
@@ -117,8 +114,29 @@ impl Driver for VulkanDriver {
         self: &Self,
         commands: &[CommandsHandle],
         number: u64,
+        sync: &FrameSync,
     ) -> Result<(), GpuError> {
-        unsafe { self.submit_between(commands, number, None, None) }
+        assert(commands.len() <= SUBMITTED_MAX)
+        let waits = at_all_commands(VkSemaphore(handle: sync.available), 0)
+        mut infos: Array<VkCommandBufferSubmitInfo, SUBMITTED_MAX> = Array.filled(
+            VkCommandBufferSubmitInfo(commandBuffer: VkCommandBuffer(), deviceMask: 0),
+        )
+        for at in 0..commands.len() {
+            infos[at].commandBuffer = buffer_of(commands[at])
+        }
+        let signals = [
+            at_all_commands(self.timeline, number),
+            at_all_commands(VkSemaphore(handle: sync.drawn), 0),
+        ]
+        let info = VkSubmitInfo2(
+            waitSemaphoreInfoCount: if sync.available == 0 { 0 } else { 1 },
+            pWaitSemaphoreInfos: at(&waits),
+            commandBufferInfoCount: u32.from(commands.len()),
+            pCommandBufferInfos: Some(infos.as_slice().as_ptr()),
+            signalSemaphoreInfoCount: if sync.drawn == 0 { 1 } else { 2 },
+            pSignalSemaphoreInfos: Some(signals.as_slice().as_ptr()),
+        )
+        check(unsafe { (self.commands.vkQueueSubmit2)(self.queue, 1, at(&info), vulkan.VkFence()) })
     }
 
     unsafe fn new_block(self: &Self, kind: Kind, size: u64) -> Result<BlockHandles, GpuError> {
@@ -697,43 +715,6 @@ impl VulkanDriver {
             (self.commands.vkCreateSemaphore)(self.handle, &info, None, &mut semaphore)
         })?
         semaphore
-    }
-
-    /// As `submit`, once `after` is signaled, and signals `then`.
-    pub unsafe fn submit_between(
-        self: &Self,
-        commands: &[CommandsHandle],
-        number: u64,
-        after: Option<VkSemaphore>,
-        then: Option<VkSemaphore>,
-    ) -> Result<(), GpuError> {
-        assert(commands.len() <= SUBMITTED_MAX)
-        let waits = match after {
-            Some(semaphore) => [at_all_commands(semaphore, 0)],
-            None => [at_all_commands(VkSemaphore(), 0)],
-        }
-        mut infos: Array<VkCommandBufferSubmitInfo, SUBMITTED_MAX> = Array.filled(
-            VkCommandBufferSubmitInfo(commandBuffer: VkCommandBuffer(), deviceMask: 0),
-        )
-        for at in 0..commands.len() {
-            infos[at].commandBuffer = buffer_of(commands[at])
-        }
-        let signals = match then {
-            Some(semaphore) => [
-                at_all_commands(self.timeline, number),
-                at_all_commands(semaphore, 0),
-            ],
-            None => [at_all_commands(self.timeline, number), at_all_commands(VkSemaphore(), 0)],
-        }
-        let info = VkSubmitInfo2(
-            waitSemaphoreInfoCount: if after is Some(_) { 1 } else { 0 },
-            pWaitSemaphoreInfos: Some(waits.as_slice().as_ptr()),
-            commandBufferInfoCount: u32.from(commands.len()),
-            pCommandBufferInfos: Some(infos.as_slice().as_ptr()),
-            signalSemaphoreInfoCount: if then is Some(_) { 2 } else { 1 },
-            pSignalSemaphoreInfos: Some(signals.as_slice().as_ptr()),
-        )
-        check(unsafe { (self.commands.vkQueueSubmit2)(self.queue, 1, at(&info), vulkan.VkFence()) })
     }
 
     unsafe fn set_indices(self: &Self, commands: CommandsHandle, indices: Indices) {

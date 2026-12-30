@@ -2,7 +2,9 @@
 
 use commands.Commands
 use core.alloc.Heap
+use core.panic.panic
 use device.Device
+use driver.FrameSync
 use gpu_error.GpuError
 use platform.surface.{Pixels, Surface}
 use swapchain.{ColorRange, Swapchain}
@@ -53,7 +55,10 @@ impl Gpu for SystemGpu {
     }
 
     fn submit(self: &Self, commands: Commands) -> Result<(), GpuError> {
-        commands.submit()
+        if commands.frame() is Some(_) {
+            panic("the commands draw to a frame, whose `present` submits them")
+        }
+        commands.submit(&FrameSync())?.drop()
     }
 
     fn wait(self: &Self, device: &Device) -> Result<(), GpuError> {

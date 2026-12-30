@@ -1,6 +1,6 @@
 //! What the driver of a system is asked, the same of each: the one thing that tells them apart.
 
-use commands.{Commands, Targets}
+use commands.Targets
 use core.box.Box
 use core.cmp.Eq
 use core.marker.Copy
@@ -124,9 +124,14 @@ pub trait Driver {
     /// Waits for all of them, while nobody submits.
     fn wait_idle(self: &Self) -> Result<(), GpuError>
 
-    /// Has all of `commands` run one after another, after all before them, by which `done` comes to `number`. One thread at a time
-    /// submits.
-    unsafe fn submit(self: &Self, commands: &[CommandsHandle], number: u64) -> Result<(), GpuError>
+    /// Has all of `commands` run one after another, after all before them, by which `done` comes to `number`. Those of `sync` are among
+    /// them. One thread at a time submits.
+    unsafe fn submit(
+        self: &Self,
+        commands: &[CommandsHandle],
+        number: u64,
+        sync: &FrameSync,
+    ) -> Result<(), GpuError>
 
     unsafe fn new_block(self: &Self, kind: Kind, size: u64) -> Result<BlockHandles, GpuError>
 
@@ -372,18 +377,51 @@ pub struct Indices { pub place: BufferPlace, pub size: IndexSize }
 @derive(Copy)
 pub struct ListPlaces { pub draws: BufferPlace, pub count: BufferPlace, pub count_max: u32 }
 
-/// The pictures of a window, one after another, by what its system has for them.
+/// How many frames of a window the program is ahead of the GPU at most: one is recorded while the one before is drawn.
+pub comptime FRAMES_AHEAD = 2_usize
+
+/// One picture of a window.
+@derive(Copy)
+pub struct Frame {
+    /// None of another window of the device has it, and a later one has a higher.
+    pub number: u64,
+    /// Which of `FRAMES_AHEAD` it is. The GPU is done with the last that was the same.
+    pub nth: usize,
+}
+
+/// What the commands of a frame wait for and tell, by the driver's own numbers. 0 is none.
+@derive(Copy)
+pub struct FrameSync {
+    /// What runs right before them, and right after.
+    pub before: CommandsHandle = CommandsHandle(),
+    pub after: CommandsHandle = CommandsHandle(),
+    /// What tells that the system gave the picture, for which they wait.
+    pub available: u64 = 0,
+    /// What is told once they are done, for which the system waits.
+    pub drawn: u64 = 0,
+}
+
+/// The pictures of a window by what its system has for them, one at a time.
 pub trait Presenter {
     fn format(self: &Self) -> Format
 
-    /// Goes on to a picture of `size`, or gives the last one again that was not presented.
-    fn next(self: &mut Self, size: Pixels) -> Result<(), GpuError>
+    /// Whether what `next` gave is what a window of `size` is still to show.
+    fn fits(self: &Self, size: Pixels) -> bool
 
-    /// What `next` went on to, if it was not presented.
+    /// Goes on to a picture of `size`, that of `frame`. False where the window has none now.
+    fn next(self: &mut Self, size: Pixels, frame: Frame) -> Result<bool, GpuError>
+
+    /// What `next` gave, until it is presented or given back.
     fn picture(self: &Self) -> Option<&Picture>
 
-    /// Submits `commands`, and shows the picture once they are done.
-    fn present(self: &mut Self, commands: Commands) -> Result<(), GpuError>
+    /// What the commands that draw to it are submitted with.
+    fn sync(self: &Self) -> FrameSync
+
+    /// Shows the picture once those commands are done, the submission of this number.
+    fn present(self: &mut Self, submitted: u64) -> Result<(), GpuError>
+
+    /// Lets go of a picture that nobody presents, if there is one, and gives the number of the submission that this took, if it did.
+    fn give_back(self: &mut Self) -> Result<Option<u64>, GpuError>
 
     /// Ends all it has, once nothing uses it.
     fn end(self: &mut Self)

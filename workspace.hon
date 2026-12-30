@@ -27,6 +27,7 @@ Workspace(
         platform_layouts: "library/platform/tests/layouts",
         std_terminal: "library/std/tests/terminal",
         window_events: "library/window/tests/events",
+        gpu_frames: "library/gpu/tests/frames",
         gpu_numbers: "library/gpu/tests/numbers",
         collections: "compiler/hype/collections",
         source: "compiler/hype/source",

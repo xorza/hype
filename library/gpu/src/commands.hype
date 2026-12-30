@@ -11,7 +11,8 @@ use data.{Address, GpuData}
 use device.{Device, Garbage}
 use draw_pass.{DrawPass, Index}
 use driver.{
-    CommandsHandle, Draws, Driver, Indices, MeshShape, PassPart, RayPlaces, RayShape, TexturePart,
+    CommandsHandle, Draws, Driver, FrameSync, Indices, MeshShape, PassPart, RayPlaces, RayShape,
+    TexturePart,
 }
 use gpu_error.GpuError
 use memory.{BufferPlace, Memory}
@@ -483,31 +484,12 @@ impl Commands {
         }
     }
 
-    pub fn submit(self: Self) -> Result<(), GpuError> {
-        if self.frame is Some(_) {
-            panic("the commands draw to a frame, whose `present` submits them")
-        }
-        let device = self.device
-        self
-            .submit_by(
-                |commands, ticket| device.submit(
-                    &[commands],
-                    Some(ticket),
-                    |commands, number| unsafe { device.driver.submit(commands, number) },
-                ),
-            )?
-            .drop()
-    }
-
     pub fn frame(self: &Self) -> Option<u64> {
         self.frame
     }
 
-    /// Ends the recording, and calls `submit` with what the device is to run and the ticket of it.
-    pub fn submit_by(
-        self: Self,
-        submit: fn(CommandsHandle, u64) -> Result<u64, GpuError>,
-    ) -> Result<u64, GpuError> {
+    /// Ends the recording and has the device run it, and gives the number of the submission.
+    pub fn submit(self: Self, sync: &FrameSync) -> Result<u64, GpuError> {
         mut commands = self.move()
         let device = commands.device
         if commands.recording.error is Some(error) {
@@ -518,7 +500,7 @@ impl Commands {
             device.driver.show_to_program(handle)
             device.driver.finish(handle)?
         }
-        let number = submit(handle, commands.ticket)?
+        let number = device.submit(Some((handle:, ticket: commands.ticket)), sync)?
         commands.is_submitted = true
         let recorder = mem.replace(&mut commands.recording.recorder, Recorder.none(device))
         device.retire(Garbage.Recorder(recorder.move()))

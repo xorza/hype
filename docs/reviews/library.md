@@ -252,7 +252,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 ## Batch 11: `window`, `gpu` and `linear`
 
-- [ ] **read** `gpu`, `vulkan_swapchain.hype:168`, `metal_presenter.hype:202`: with two windows, commands of one are presented by the other with no panic. `Swapchain` and `FrameSync` (1.9). A test has two.
 - [ ] **read** `gpu`: nothing refuses what a format cannot do: four samples that are copied or resolved from `R32Uint`, a blend of it, a volume of depths. One table, asked by the four constructors.
 - [ ] **read** `gpu` `vulkan/recording.hype:123`: `Clear` writes the bits of a float to a picture of integers.
 - [ ] **read** `gpu` `device.hype:179`, `texture.hype:190`, `memory.hype:199`: memory or the table is said to be full while some could be had. One path: collect; submit and wait; end the empty blocks; take a smaller one. `Pools` takes a trait of two functions, so a test needs no GPU.

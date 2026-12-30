@@ -194,8 +194,9 @@ class Window:
         self.points = (800, 600)
         self.scale = 120
         self.answered = None
-        # The size and scale that what is shown was drawn for.
+        # The size and scale that what is shown was drawn for, and how many pictures were.
         self.shown_as = None
+        self.pictures = 0
 
 
 class Compositor:
@@ -221,7 +222,6 @@ class Compositor:
         # What is kept of what nobody sees any more, where that is None at once given back.
         self.kept = None
         self.subsurfaces = {}
-        self.pictures = 0
         self.commits = 0
         self.pools = {}
         self.buffers = {}
@@ -862,6 +862,41 @@ def play_triangle(compositor, program, said):
     run_until(compositor, program, lambda: compositor.pictures >= drawn + 30, "30 more pictures")
     close(compositor, program)
     expect(said.rest() == "", f"it says:\n{said.rest()}")
+
+
+def play_frames(compositor, program, said):
+    """Two windows whose frames are begun before either is presented."""
+    colors = {"First": bytes((0, 0, 255)), "Second": bytes((255, 0, 0))}
+
+    def drawn(count):
+        return lambda: len(compositor.windows) == 2 and all(it.pictures >= count for it in compositor.windows)
+
+    def check_colors():
+        for window in compositor.windows:
+            rows = compositor.buffers[compositor.surfaces[window.surface].buffer].rows()
+            found = {row[at : at + 3] for row in rows for at in range(0, len(row), 4)}
+            expect(found == {colors[window.title]}, f"{window.title} is of {found}")
+
+    run_until(compositor, program, drawn(10), "10 pictures of each")
+    check_colors()
+    # Another size of one is a chain of its own, and the other goes on.
+    with compositor.of(compositor.windows[1]):
+        compositor.configure((333, 444))
+        run_until(compositor, program, lambda: compositor.shown_as == ((333, 444), 120), "a picture of another size")
+    counts = max(it.pictures for it in compositor.windows)
+    run_until(compositor, program, drawn(counts + 10), "10 more of each")
+    check_colors()
+    close(compositor, program)
+    expect(said.rest() == "", f"it says:\n{said.rest()}")
+
+
+def play_crossed(compositor, program, said):
+    end = time.monotonic() + STEP_S
+    while compositor.receive():
+        expect(time.monotonic() < end, "a frame is presented by another window")
+    expect(program.wait() != 0, "the program ended well, which presents a frame by another window")
+    wanted = "the commands draw to another frame than the one they are presented with"
+    expect(wanted in said.rest(), f"it says:\n{said.rest()}")
 
 
 def check_validation(program):
@@ -1909,8 +1944,8 @@ def run(program_path, script, lacks, is_validated, arguments=(), pads=(), bus=No
             program.wait()
 
 
-def play(events, triangle, folder, without):
-    """`triangle` is `None` where nothing can draw it."""
+def play(events, triangle, folder, without, frames=None):
+    """`triangle` and `frames` are `None` where nothing can draw them."""
     is_validated = "layers" not in without
     try:
         for name, lacks in (
@@ -1920,6 +1955,10 @@ def play(events, triangle, folder, without):
         ) if triangle else ():
             pictures = run(triangle, play_triangle, lacks, is_validated)
             print(f"{name}: {pictures} pictures are as large as the window and hold the triangle")
+        if frames:
+            run(frames, play_frames, set(), is_validated)
+            run(frames, play_crossed, set(), is_validated, ["--crossed"])
+            print("each of two windows has its own frames")
         run(events, play_events, set(), False)
         run(events, play_two, set(), False, ["--two"])
         run(events, play_no_files, set(), False, ["--no-files"])

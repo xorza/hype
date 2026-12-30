@@ -12,13 +12,12 @@ use core.sync.{Atomic, Mutex}
 use core.target
 use core.target.Os
 use core.vec.Vec
-use data.GpuData
 use device.Device
 use draw_pass.{Draw, IndexedDraw}
 use driver.{
-    BlockHandles, CommandsHandle, Draws, Driver, ImageHandle, ImageNeeds, Indices, ListPlaces,
-    MemoryHandle, MeshShape, PassPart, PipelineHandle, Presenter, RayHandle, RayNeeds, RayPlaces,
-    RayShape, RecorderHandles, SamplerHandle, TexturePart, ViewHandle,
+    BlockHandles, CommandsHandle, Draws, Driver, FrameSync, ImageHandle, ImageNeeds, Indices,
+    ListPlaces, MemoryHandle, MeshShape, PassPart, PipelineHandle, Presenter, RayHandle, RayNeeds,
+    RayPlaces, RayShape, RecorderHandles, SamplerHandle, TexturePart, ViewHandle,
 }
 use gpu_error.GpuError
 use gpu_feature.GpuFeature
@@ -311,28 +310,6 @@ impl MetalDriver {
         all.clear()
     }
 
-    /// Has all of `commands` run once the system is done with `drawable`, and that be shown after them, or none where it is 0.
-    pub unsafe fn submit_drawable(
-        self: &Self,
-        commands: &[CommandsHandle],
-        number: u64,
-        drawable: Id,
-    ) -> Result<(), GpuError> {
-        let queue = &self.methods.queue
-        unsafe {
-            if drawable.number == 0 {
-                return self.submit(commands, number)
-            }
-            (queue.waitForDrawable_.call)(self.queue, queue.waitForDrawable_.name, drawable)
-            self.commit(commands)
-            (queue.signalDrawable_.call)(self.queue, queue.signalDrawable_.name, drawable)
-            let present = self.methods.layer.present
-            (present.call)(drawable, present.name)
-            self.signal(number)
-        }
-        Ok(())
-    }
-
     /// The GPU has what is in `set` at hand from now on.
     pub unsafe fn show_to_queue(self: &Self, set: Id) {
         let add = self.methods.queue.addResidencySet_
@@ -400,9 +377,19 @@ impl Driver for MetalDriver {
         self: &Self,
         commands: &[CommandsHandle],
         number: u64,
+        sync: &FrameSync,
     ) -> Result<(), GpuError> {
+        let queue = &self.methods.queue
         in_pool(|| unsafe {
+            if sync.available != 0 {
+                let wait = queue.waitForDrawable_
+                (wait.call)(self.queue, wait.name, Id(number: usize.from(sync.available)))
+            }
             self.commit(commands)
+            if sync.drawn != 0 {
+                let signal = queue.signalDrawable_
+                (signal.call)(self.queue, signal.name, Id(number: usize.from(sync.drawn)))
+            }
             self.signal(number)
         })
         Ok(())

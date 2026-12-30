@@ -2,16 +2,17 @@
 
 use commands.Commands
 use core.box.Box
-use core.cmp.Eq
+use core.cmp.{Eq, max}
 use core.marker.Copy
 use core.panic.panic
 use device.Device
-use driver.Presenter
+use driver.{FRAMES_AHEAD, Frame, FrameSync, Presenter}
 use format.Format
 use gpu.Gpu
 use gpu_error.GpuError
 use picture.Picture
 use platform.surface.{Pixels, Surface}
+use texture.{Texture, TextureOptions}
 
 /// The format of `ColorRange.Extended`, which the standard one is never in.
 pub comptime EXTENDED_FORMAT = Format.Rgba16Float
@@ -21,7 +22,25 @@ pub comptime NO_PICTURE =
 /// The pictures that a window shows. Whoever draws has the pace from the window: presenting waits for nothing, and a picture that
 /// a later one overtakes is not shown.
 @must_close
-export struct Swapchain { presenter: Box<dyn Presenter> }
+export struct Swapchain {
+    device: &Device,
+    presenter: Box<dyn Presenter>,
+    /// The number of the last submission of each frame that the GPU may still be at, and which of them the next one is.
+    done_at: Array<u64, FRAMES_AHEAD>,
+    nth: usize,
+    /// What `next` went on to and that was not presented yet.
+    drawn: Option<Drawn>,
+    /// Drawn to while the window has no picture. So a program needs no word for one that is minimized after it was told to draw.
+    unseen: Option<Texture>,
+}
+
+@derive(Copy)
+struct Drawn {
+    /// Of the frame.
+    number: u64,
+    /// Whether it is the presenter's, and not `unseen`.
+    is_seen: bool,
+}
 
 /// What the colors of a window's pictures may be. They are linear for a shader in both, with the red, green and blue of sRGB.
 @derive(Copy, Eq)
@@ -62,7 +81,12 @@ impl Swapchain {
 
     /// What `next` went on to, which a pass draws to. It holds nothing at first, so no pass keeps what is there.
     export fn picture(self: &Self) -> &Picture {
-        self.presenter.picture() else { panic("${NO_PICTURE}") }
+        let picture = match self.drawn {
+            Some(drawn) if drawn.is_seen => self.presenter.picture(),
+            Some(_) => self.unseen.as_ref().map(|texture| texture.picture(0, 0)),
+            None => None,
+        }
+        picture else { panic("${NO_PICTURE}") }
     }
 
     /// Submits `commands`, and has the window show the picture once they are done.
@@ -80,20 +104,75 @@ impl Swapchain {
         window: Surface,
         range: ColorRange,
     ) -> Result<Swapchain, GpuError> {
-        Swapchain(presenter: unsafe { device.driver.new_presenter(device, window.move(), range)? })
+        Swapchain(
+            device:,
+            presenter: unsafe { device.driver.new_presenter(device, window.move(), range)? },
+            done_at: Array.filled(0),
+            nth: 0,
+            drawn: None,
+            unseen: None,
+        )
     }
 
     pub fn advance(self: &mut Self, size: Pixels) -> Result<(), GpuError> {
-        self.presenter.next(size)
+        if self.drawn is Some(drawn) && drawn.is_seen && self.presenter.fits(size) {
+            return Ok(())
+        }
+        self.drawn = None
+        if self.presenter.give_back()? is Some(submitted) {
+            self.end_frame(submitted)
+        }
+        self.device.driver.wait(self.done_at[self.nth])?
+        let frame = Frame(number: self.device.new_frame(), nth: self.nth)
+        let is_seen = self.presenter.next(size, frame)?
+        if is_seen {
+            self.unseen = None
+        } else {
+            self.take_unseen(size, frame.number)?
+        }
+        self.drawn = Some(Drawn(number: frame.number, is_seen:))
+        Ok(())
     }
 
     pub fn submit(self: &mut Self, commands: Commands) -> Result<(), GpuError> {
-        self.presenter.present(commands.move())
+        let Drawn(number:, is_seen:) = self.drawn else { panic("${NO_PICTURE}") }
+        if commands.frame() is Some(frame) && frame != number {
+            panic("the commands draw to another frame than the one they are presented with")
+        }
+        let sync = if is_seen { self.presenter.sync() } else { FrameSync() }
+        let submitted = commands.submit(&sync)?
+        self.drawn = None
+        self.end_frame(submitted)
+        if is_seen {
+            self.presenter.present(submitted)?
+        }
     }
 
     pub fn end(self: Self) {
         mut swapchain = self.move()
         swapchain.presenter.end()
         let Swapchain(..) = swapchain
+    }
+
+    fn end_frame(self: &mut Self, submitted: u64) {
+        self.done_at[self.nth] = submitted
+        self.nth = (self.nth + 1) % FRAMES_AHEAD
+    }
+
+    fn take_unseen(self: &mut Self, size: Pixels, frame: u64) -> Result<(), GpuError> {
+        let size = Pixels(width: max(size.width, 1), height: max(size.height, 1))
+        let is_there = self.unseen.as_ref() is Some(texture) && texture.size() == size
+        if !is_there {
+            let options = TextureOptions(
+                label: "a picture that no window has",
+                format: self.format(),
+                size:,
+                is_drawn_to: true,
+            )
+            self.unseen = Some(Texture.new(self.device, options)?)
+        }
+        if self.unseen.as_mut() is Some(texture) {
+            texture.set_frame(frame)
+        }
     }
 }

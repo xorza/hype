@@ -1,0 +1,101 @@
+// Has a frame of each of two windows begun before either is presented, and presents the later one first. The first window is red, and the
+// second one blue. With `--crossed` the frame of one is presented by the other, which is a bug that is told.
+use args.about.About
+use args.arg.Arg
+use args.args.Args
+use core.alloc.Heap
+use core.convert.From
+use core.fmt.{Show, Writer}
+use gpu.commands.{ColorTarget, Commands, Load, Targets}
+use gpu.device.Device
+use gpu.gpu.Gpu
+use gpu.gpu_error.GpuError
+use gpu.swapchain.{ColorRange, Swapchain}
+use std.env.Env
+use std.out.Out
+use std.terminal.Terminal
+use window.desktop.Desktop
+use window.desktop_error.DesktopError
+use window.session.Session
+use window.window.WindowOptions
+
+@derive(Args)
+struct Asked { @Arg(help: "Present the frame of one window by the other") crossed: bool }
+
+comptime ABOUT: About = About(name: "frames", version: "0.1.0", says: "Draws two windows at once")
+
+enum Problem { Desktop(error: DesktopError), Gpu(error: GpuError) }
+
+impl From<DesktopError> for Problem {
+    fn from(error: DesktopError) -> Problem {
+        Problem.Desktop(error)
+    }
+}
+
+impl From<GpuError> for Problem {
+    fn from(error: GpuError) -> Problem {
+        Problem.Gpu(error)
+    }
+}
+
+impl Show for Problem {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .Desktop(error) => out.write("${error}"),
+            .Gpu(error) => out.write("${error}"),
+        }
+    }
+}
+
+fn main{Desktop, Env, Gpu, Out, Terminal}(heap: Heap) -> Result<u8, Problem> {
+    let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
+        return stop.tell{Out, Terminal}(heap)
+    }
+    let device = Gpu.open(heap)?
+    defer device.close{Gpu}()
+    Desktop.run(heap, |session| turn(session, &device, asked.crossed))?
+    0
+}
+
+/// Draws both until one is closed.
+fn turn{Gpu}(session: &mut Session, device: &Device, is_crossed: bool) -> Result<(), Problem> {
+    let first = session.open(&WindowOptions(title: "First"))?
+    defer first.close(session)
+    let second = session.open(&WindowOptions(title: "Second"))?
+    defer second.close(session)
+    mut red = Swapchain.new{Gpu}(device, first.surface(session), ColorRange.Standard)?
+    defer red.close{Gpu}()
+    mut blue = Swapchain.new{Gpu}(device, second.surface(session), ColorRange.Standard)?
+    defer blue.close{Gpu}()
+    session.run(|session, event| {
+        match event {
+            .Redraw(_) => {
+                red.next{Gpu}(first.size(session))?
+                blue.next{Gpu}(second.size(session))?
+                let of_red = filled(device, &red, [1.0, 0.0, 0.0, 1.0])?
+                let of_blue = filled(device, &blue, [0.0, 0.0, 1.0, 1.0])?
+                if is_crossed {
+                    blue.present{Gpu}(of_red.move())?
+                } else {
+                    blue.present{Gpu}(of_blue.move())?
+                    red.present{Gpu}(of_red.move())?
+                }
+                first.ask_redraw(session)
+            },
+            .CloseAsked(_) => session.stop(),
+            _ => { },
+        }
+        Ok(())
+    })
+}
+
+fn filled(
+    device: &Device,
+    swapchain: &Swapchain,
+    color: Array<f32, 4>,
+) -> Result<Commands, GpuError> from device {
+    mut commands = Commands.new(device)?
+    let target = ColorTarget(picture: swapchain.picture(), load: Load.Clear(color))
+    commands.draw_pass(&Targets(colors: &[target]), |_pass| { })
+    commands.move()
+}

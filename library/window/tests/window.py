@@ -27,9 +27,12 @@ def main():
     given = peers.Arguments(__doc__).given()
     events = peers.build(given.hype, HERE / "events", given.folder / "events")
     triangle = None
+    more = {}
     if "gpu" not in given.without:
         triangle = peers.build(given.hype, HERE.parents[2] / "examples/triangle", given.folder / "triangle")
-    system.play(events, triangle, given.folder, given.without)
+        if system.__name__ == "compositor":
+            more["frames"] = peers.build(given.hype, HERE.parents[1] / "gpu/tests/frames", given.folder / "frames")
+    system.play(events, triangle, given.folder, given.without, **more)
 
 
 if __name__ == "__main__":

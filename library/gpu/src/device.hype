@@ -4,9 +4,11 @@ use core.alloc.Heap
 use core.marker.{Send, Sync}
 use core.mem
 use core.panic.{assert, panic}
-use core.sync.Mutex
+use core.sync.{Atomic, Mutex}
 use core.vec.Vec
-use driver.{CommandsHandle, Driver, ImageHandle, PipelineHandle, RayHandle, RayShape, ViewHandle}
+use driver.{
+    CommandsHandle, Driver, FrameSync, ImageHandle, PipelineHandle, RayHandle, RayShape, ViewHandle,
+}
 use gpu.Gpu
 use gpu_error.GpuError
 use gpu_feature.GpuFeature
@@ -36,6 +38,8 @@ export struct Device {
     recorders: Mutex<Vec<Recorder>>,
     places: Mutex<Places>,
     memory: Mutex<Pools>,
+    /// How many frames were begun, of all its windows.
+    frames: Atomic<u64>,
 }
 
 /// What makes new textures ready for use, to be run before all that is submitted next. It has a ticket from when the first of them
@@ -79,6 +83,7 @@ impl Device {
             recorders: Mutex.new(Vec.new(heap)),
             places: Mutex.new(Places.new(heap)),
             memory: Mutex.new(Pools.new(heap)),
+            frames: Atomic.new(0),
         )
     }
 
@@ -232,15 +237,12 @@ impl Device {
         self.queue.lock(|_queue| self.driver.wait_idle())
     }
 
-    /// Has `run` submit `commands`, with what has to run before them, and gives the number that this has. `ticket` is of the
-    /// commands among them.
+    /// Has `commands` run, by their ticket, after what has to run before them, and gives the number that this has.
     pub fn submit(
         self: &Self,
-        commands: &[CommandsHandle],
-        ticket: Option<u64>,
-        run: &fn(&[CommandsHandle], u64) -> Result<(), GpuError>,
+        commands: Option<(handle: CommandsHandle, ticket: u64)>,
+        sync: &FrameSync,
     ) -> Result<u64, GpuError> {
-        assert(commands.len() < SUBMITTED_MAX)
         // What waits to be done is bounded, and what is done is used again.
         let before = self.queue.lock(|queue| queue.submitted)
         if before >= SUBMISSIONS_AHEAD {
@@ -251,24 +253,31 @@ impl Device {
             if queue.failure is Some(error) {
                 fail error
             }
-            mut all: Array<CommandsHandle, SUBMITTED_MAX> = Array.filled(CommandsHandle())
-            mut count = 0_usize
             // What was made until now is ready before what may use it.
             let prelude = self.prelude.lock(|prelude| mem.replace(prelude, None))
-            if &prelude is Some(prelude) {
-                all[0] = prelude.recorder.handles.whole
-                count = 1
+            let own = match &prelude {
+                Some(prelude) => prelude.recorder.handles.whole,
+                None => CommandsHandle(),
             }
-            for handle in commands {
-                all[count] = *handle
-                count += 1
+            let asked = match commands {
+                Some((handle:, ..)) => handle,
+                None => CommandsHandle(),
+            }
+            mut all: Array<CommandsHandle, SUBMITTED_MAX> = Array.filled(CommandsHandle())
+            mut count = 0_usize
+            for handle in &[own, sync.before, asked, sync.after] {
+                if handle.number != 0 {
+                    all[count] = *handle
+                    count += 1
+                }
             }
             let number = queue.submitted + 1
-            let ended = match &prelude {
-                Some(prelude) => unsafe { self.driver.finish(prelude.recorder.handles.whole) },
-                None => Ok(()),
+            let ended = if prelude is Some(_) { unsafe { self.driver.finish(own) } } else { Ok(()) }
+            let result = if ended is Err(_) {
+                ended
+            } else {
+                unsafe { self.driver.submit(&all[..count], number, sync) }
             }
-            let result = if ended is Err(_) { ended } else { run(&all[..count], number) }
             if result is Err(error) {
                 if prelude.move() is Some(Prelude(recorder:, ticket:)) {
                     self.give_up(ticket)
@@ -279,7 +288,7 @@ impl Device {
             }
             queue.submitted = number
             self.tickets.lock(move |tickets| {
-                if ticket is Some(ticket) {
+                if commands is Some((ticket:, ..)) {
                     tickets.submit(ticket, number)
                 }
                 if prelude.move() is Some(Prelude(recorder:, ticket:)) {
@@ -289,6 +298,11 @@ impl Device {
             })
             Ok(number)
         })
+    }
+
+    /// The number of a frame of one of its windows, higher than each before.
+    pub fn new_frame(self: &Self) -> u64 {
+        self.frames.add(1) + 1
     }
 
     /// Calls `use_it` while nobody submits.
@@ -343,8 +357,8 @@ impl Device {
 /// How many submissions the program is ahead of the GPU at most.
 comptime SUBMISSIONS_AHEAD = 64_u64
 
-/// The prelude, the commands of a frame, and those that a swapchain has before and after them.
-comptime SUBMITTED_MAX = 4_usize
+/// The prelude, the commands of a frame, and those of its `FrameSync`.
+pub comptime SUBMITTED_MAX = 4_usize
 
 comptime TIMELINE_MAX = 0xffff_ffff_ffff_ffff_u64
 
