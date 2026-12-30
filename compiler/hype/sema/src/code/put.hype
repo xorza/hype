@@ -2,13 +2,20 @@
 
 use code.{Code, Motion}
 use code.reads.{Read, Uses, is_taken_for_another}
+use code.unstated.{OpenNumber, Unstated, unstated}
 use hir.{BindingId, ExprId, Pat, Role}
 use hir.parts.{Part, Turn, parts_of}
 use syntax.node.{Mutability, NodeId}
 use syntax.token.TokenId
 
 /// A `let` that its value may stand for wherever it is read.
-export struct Put { export statement: NodeId, export value: NodeId, export reads: Vec<Read> }
+export struct Put {
+    export statement: NodeId,
+    export value: NodeId,
+    export reads: Vec<Read>,
+    /// The numbers of the value that the `let` alone says the type of.
+    export numbers: Vec<OpenNumber>,
+}
 
 /// That of the `let` that declares the name `token`. `None` where the same things would not happen, as often and in the
 /// same order.
@@ -27,13 +34,17 @@ export fn put(code: &Code, token: TokenId) -> Option<Put> {
         _ => return None,
     }
     // What it lends ends with the `let`, and would end with the statement that reads it.
-    if is_taken_for_another(hir, of) || !code.may_leave(of) {
+    if is_taken_for_another(hir.tables.exprs[of]) || !code.may_leave(of) {
         return None
     }
     let statement = hir.tables.nodes[declared]
     let value = match code.ast().node(statement) {
         .Let(value:, ..) => value,
         _ => return None,
+    }
+    let Unstated(numbers:, is_placed:) = unstated(code, value)
+    if is_placed {
+        return None
     }
     let read_at = Uses.new(code, binding)
     let moved = code.motion(of)
@@ -47,7 +58,7 @@ export fn put(code: &Code, token: TokenId) -> Option<Put> {
     if read_at.exprs.iter().any(|one| is_other(*one)) {
         return None
     }
-    Some(Put(statement:, value:, reads: read_at.reads()))
+    Some(Put(statement:, value:, reads: read_at.reads(), numbers: numbers.move()))
 }
 
 /// The binding that the name `token` declares. `None` where that is one for each turn of a `comptime for`.

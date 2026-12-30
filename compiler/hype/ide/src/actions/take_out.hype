@@ -6,7 +6,7 @@ use actions.selected.Selected
 use actions.type_text.type_text
 use edit.Piece
 use sema.code.Named
-use sema.code.unstated.open_numbers
+use sema.code.unstated.unstated
 use source.location.Location
 use source.span.Span
 use syntax.node.NodeId
@@ -37,7 +37,8 @@ fn value(asked: &Asked) -> Option<Value> {
             return None
         }
         if code.read_named(*node, statement, around.block) is Some(named) {
-            let is_open = !open_numbers(code, *node).is_empty()
+            let left = unstated(code, *node)
+            let is_open = left.is_placed || !left.numbers.is_empty()
             return Some(Value(node: *node, statement:, named:, is_open:))
         }
     }

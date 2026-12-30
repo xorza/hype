@@ -148,6 +148,22 @@ test "a value is taken out into a `let`" fn(heap: Heap) {
             written:
                 "fn f(a: Option<u16>) -> bool {\n    let value: Option<u16> = Some(3)\n    a == value\n}\n",
         ),
+        // Nothing in it says the type, and all of it, and a part of it is of another.
+        (
+            text: "fn f(a: Result<u16, u8>, b: u16) -> bool { a == ‹Ok(b)› }\n",
+            written:
+                "fn f(a: Result<u16, u8>, b: u16) -> bool {\n    let value: Result<u16, u8> = Ok(b)\n    a == value\n}\n",
+        ),
+        (
+            text: "fn f(a: Option<u16>, b: u16) -> bool { a == ‹Some(b)› }\n",
+            written:
+                "fn f(a: Option<u16>, b: u16) -> bool {\n    let value = Some(b)\n    a == value\n}\n",
+        ),
+        (
+            text: "fn g(a: Option<&[u8]>) { }\nfn f(b: &Array<u8, 2>) { g(‹Some(b)›) }\n",
+            written:
+                "fn g(a: Option<&[u8]>) { }\nfn f(b: &Array<u8, 2>) {\n    let value: Option<&[u8]> = Some(b)\n    g(value)\n}\n",
+        ),
         (
             text: "use shapes.{count, few}\nfn f() -> u16 { count(‹few(3)›) }\n",
             written:
@@ -670,6 +686,9 @@ test "the value of a `let` is put where it is read" fn(heap: Heap) {
         "fn f(h: Held) -> Part { let ‹g› = h.move()\n    g.part.move() }\n",
         // What it is read from has another value then.
         "fn f() -> u8 { mut x = 1_u8\n    let ‹a› = x.move()\n    x = 5\n    seen(a) }\n",
+        // The `let` alone states the type of it, or of a part of it.
+        "fn f() -> bool { let ‹b›: Option<u8> = None\n    b is None }\n",
+        "fn f(a: &Array<u8, 2>) -> bool { let ‹b›: Option<&[u8]> = Some(a)\n    b is None }\n",
         // It is given away once.
         "fn f(a: u8) -> u8 { let ‹b› = a.move()\n    b + b }\n",
         // A branch that was not checked reads it.
@@ -701,6 +720,31 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
         (
             text: "fn g(n: u8) -> u8 { n * 2 }\nfn f(a: u8) -> u8 { ‹g›(a) }\n",
             written: "fn g(n: u8) -> u8 { n * 2 }\nfn f(a: u8) -> u8 {\n    a * 2\n}\n",
+        ),
+        // It says its type itself, or a part of it does for the others.
+        (
+            text:
+                "fn g(heap: Heap) -> Vec<u8> { Vec<u8>.new(heap) }\nfn f(heap: Heap) -> Vec<u8> { ‹g›(heap) }\n",
+            written:
+                "fn g(heap: Heap) -> Vec<u8> { Vec<u8>.new(heap) }\nfn f(heap: Heap) -> Vec<u8> {\n    Vec<u8>.new(heap)\n}\n",
+        ),
+        (
+            text:
+                "fn g(n: u8) -> Option<u8> { if n == 1 { None } else { Some(n) } }\nfn f(a: u8) -> Option<u8> { ‹g›(a) }\n",
+            written:
+                "fn g(n: u8) -> Option<u8> { if n == 1 { None } else { Some(n) } }\nfn f(a: u8) -> Option<u8> {\n    if a == 1 { None } else { Some(a) }\n}\n",
+        ),
+        (
+            text:
+                "fn g() -> Option<u8> { Some(1) }\nfn f() { let b = ‹g›()\n    (b is None).drop() }\n",
+            written:
+                "fn g() -> Option<u8> { Some(1) }\nfn f() {\n    let b = Some(1_u8)\n    (b is None).drop()\n}\n",
+        ),
+        // A parameter that alone states the type of what is given.
+        (
+            text: "fn g(n: Option<u8>) -> bool { n is None }\nfn f() -> bool { ‹g›(None) }\n",
+            written:
+                "fn g(n: Option<u8>) -> bool { n is None }\nfn f() -> bool {\n    {\n        let n: Option<u8> = None\n        n is None\n    }\n}\n",
         ),
         (
             text: "fn g(n: u8) -> Option<u8> { Some(n) }\nfn f(a: u8) -> Option<u8> { ‹g›(a) }\n",
@@ -926,6 +970,11 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
         "fn g(n: Option<u8>) -> Option<u8> { let m = n?\n    Some(m) }\nfn f(a: Option<u8>) -> Option<u8> { ‹g›(a) }\n",
         // Its result is made of what it ends with.
         "fn g(n: &Array<u8, 2>) -> &[u8] { n }\nfn f(a: &Array<u8, 2>) -> usize { ‹g›(a).len() }\n",
+        // The place of the call does not state what it needs of it: a part of another type, or none that says it.
+        "fn g(n: &Array<u8, 2>) -> Option<&[u8]> { Some(n) }\nfn f(a: &Array<u8, 2>) { let b = ‹g›(a)\n    (b is None).drop() }\n",
+        "fn g() -> Option<u8> { None }\nfn f() { let b = ‹g›()\n    (b is None).drop() }\n",
+        "fn g(n: u8) -> Result<u8, bool> { Ok(n) }\nfn f(a: u8) { let b = ‹g›(a)\n    (b is Ok(_)).drop() }\n",
+        "fn g(heap: Heap) -> Vec<u8> { Vec.new(heap) }\nfn f(heap: Heap) { let b = ‹g›(heap)\n    b.drop() }\n",
         // A name of it is stated by the call alone.
         "fn g<T>(n: T) -> T { let m: T = n.move()\n    m }\nfn f(a: u8) -> u8 { ‹g›(a) }\n",
         // It names what is private to its module.

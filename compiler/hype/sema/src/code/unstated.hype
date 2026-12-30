@@ -1,7 +1,10 @@
-//! The numbers of a value whose type nothing in it states.
+//! What a value whose type nothing in it states takes from where it stands.
 
 use code.Code
+use code.reads.is_taken_for_another
+use collections.id.items_of
 use hir.{Expr, ExprId}
+use program.adt.{adt_fields, variants}
 use program.def.DefId
 use program.ty.{Arg, TyId}
 use syntax.node.NodeId
@@ -15,12 +18,19 @@ export struct OpenNumber {
     export ty: TyId,
 }
 
-/// Those of the value at `node` that say its type once they say theirs. None where something else in it does.
-export fn open_numbers(code: &Code, node: NodeId) -> Vec<OpenNumber> {
+/// What the value at `node` leaves unstated.
+export struct Unstated {
+    /// Its numbers that say its type once they say theirs. None where something else in it does.
+    export numbers: Vec<OpenNumber>,
+    /// Whether its place says the type of a part of it that nothing in it can, as of a `None`.
+    export is_placed: bool,
+}
+
+export fn unstated(code: &Code, node: NodeId) -> Unstated {
     let heap = code.program.heap
     mut open = Open(code:, numbers: Vec.new(heap), by_node: Vec.new(heap))
-    open.said(node).drop()
-    open.numbers
+    let is_placed = open.said(node) == Said.Place
+    Unstated(numbers: open.numbers.move(), is_placed:)
 }
 
 struct Open {
@@ -36,9 +46,15 @@ enum Said {
     /// It is that of a number with none.
     Nothing,
     Type,
+    /// Something in it takes its type from where the value stands.
+    Place,
     /// It ends before it has a value, which may be of any type.
     NoValue,
 }
+
+/// What a parameter or a field of the declared type `ty` is given.
+@derive(Copy)
+struct Given { ty: TyId, value: ExprId }
 
 impl Open {
     /// Pushes the numbers of `node` where it says nothing, and none elsewhere.
@@ -59,7 +75,6 @@ impl Open {
             .Closure(body: value, ..) |
             .Try(value) |
             .Await(value) |
-            .Field(base: value, ..) |
             .Index(base: value, ..) |
             .Generic(base: value, ..) |
             .FieldValue(value:, ..) |
@@ -71,6 +86,10 @@ impl Open {
             ) => self.alike(&[lhs, rhs]),
             // A comparison is a `bool`, and an assignment has no value.
             .Binary(..) | .Is(..) => Said.Type,
+            .Field(base:, ..) => match self.name(node) {
+                .Type => self.said(base),
+                said => said,
+            },
             .Tuple(values) | .Fields(values) => self.any(ast.list(values)),
             .ArrayLiteral(values) => self.alike(ast.list(values)),
             .Call(callee:, args:, ..) => self.call(node, callee, ast.list(args)),
@@ -81,13 +100,13 @@ impl Open {
             .Range(start: Some(end), ..) | .Range(end: Some(end), ..) => self.said(end),
             .Match(arms:, ..) => self.one_of(ast.list(arms)),
             .Arms(arms) => self.one_of(ast.list(arms)),
-            .Arm(value:, ..) => self.said(value),
+            .Arm(value:, ..) => self.part(value),
             .Block(statements) => match ast.list(statements).last() {
-                Some(last) => self.said(*last),
+                Some(last) => self.part(*last),
                 None => Said.Type,
             },
             .Return(_) | .Break | .Continue | .Fail(_) | .Loop(_) => Said.NoValue,
-            .Name |
+            .Name => self.name(node),
             .Char |
             .True |
             .False |
@@ -161,8 +180,10 @@ impl Open {
     fn any(self: &mut Self, nodes: &[NodeId]) -> Said {
         mut said = Said.Type
         for node in nodes {
-            if self.said(*node) == Said.Nothing {
-                said = Said.Nothing
+            match self.part(*node) {
+                .Place => { said = Said.Place },
+                .Nothing if said != Said.Place => { said = Said.Nothing },
+                _ => { },
             }
         }
         said
@@ -173,7 +194,7 @@ impl Open {
         let start = self.numbers.len()
         mut end = start
         for node in nodes {
-            if self.said(*node) == Said.Type {
+            if self.part(*node) == Said.Type {
                 self.numbers.truncate(start)
                 return Said.Type
             }
@@ -182,7 +203,7 @@ impl Open {
             }
             self.numbers.truncate(end)
         }
-        if end == start { Said.Type } else { Said.Nothing }
+        if end == start { Said.Place } else { Said.Nothing }
     }
 
     /// Values of one type of which one is there, any of which says it. Each number is told, as the others may go.
@@ -190,68 +211,137 @@ impl Open {
         let start = self.numbers.len()
         mut said = Said.NoValue
         for node in nodes {
-            match self.said(*node) {
+            match self.part(*node) {
                 .Nothing => { said = Said.Nothing },
+                .Place if said != Said.Nothing => { said = Said.Place },
                 .Type => {
                     self.numbers.truncate(start)
                     return Said.Type
                 },
-                .NoValue => { },
+                .Place | .NoValue => { },
             }
         }
         said
+    }
+
+    /// What a value says that is a part of another, or one of several: nothing where it is taken there for one
+    /// of another type.
+    fn part(self: &mut Self, node: NodeId) -> Said {
+        if self.is_taken_for_another(node) { Said.Place } else { self.said(node) }
+    }
+
+    fn is_taken_for_another(self: &mut Self, node: NodeId) -> bool {
+        let hir = &self.code.body.hir
+        self.expr_at(self.code.ast().unwrapped(node), |expr| is_taken_for_another(expr)) is Some(_)
+    }
+
+    /// A variant with no fields, written as a name.
+    fn name(self: &mut Self, node: NodeId) -> Said {
+        let hir = &self.code.body.hir
+        let expr = self.expr_at(node, |expr| expr is .Variant(..)) else { return Said.Type }
+        self.made(expr)
     }
 
     fn call(self: &mut Self, node: NodeId, callee: NodeId, args: &[NodeId]) -> Said {
         let code = self.code
         let program = code.program
         let hir = &code.body.hir
+        // What it is of is written.
+        let is_stated = self.is_stated(callee)
         if self.expr_at(node, |expr| expr is .Call(..)) is Some(expr) {
             if program.types[hir.tables.tys[expr]] is .NeverTy {
                 return Said.NoValue
             }
-            // What it is of is written.
-            if code.ast().node(callee) is .Generic(..) {
+            if is_stated {
                 return Said.Type
             }
-            return match hir.tables.exprs[expr] {
-                .Call(callee:, args:, ..) => self.of_call(node, callee, hir.tables.lists.get(args)),
-                _ => Said.Type,
+            let (callee:, given:) = match hir.tables.exprs[expr] {
+                .Call(callee:, args:, ..) => (callee:, given: hir.tables.lists.get(args)),
+                _ => return Said.Type,
             }
+            let signature = match program.defs.signatures[callee] {
+                .Done(Ok(signature)) => signature,
+                _ => return Said.Type,
+            }
+            let params = &program.types.lists[signature.params]
+            mut pairs = Vec<Given>.new(program.heap)
+            for nth in 0..given.len() {
+                pairs.push(Given(ty: params[nth], value: given[nth]))
+            }
+            return self.of_params(node, callee, Some(signature.ret), pairs.as_slice())
         }
         let made = self.expr_at(node, |expr| expr is .Struct(_) | .Variant(..))
-        match program.types[hir.tables.tys[made else { return Said.Type }]] {
-            .Adt(args: of, ..) if !program.types.args[of].is_empty() => self.any(args),
-            _ => Said.Type,
+        if is_stated { Said.Type } else { self.made(made else { return Said.Type }) }
+    }
+
+    /// Whether a callee is written with what it is of, or with what its type is of.
+    fn is_stated(self: &Self, callee: NodeId) -> bool {
+        match self.code.ast().node(callee) {
+            .Generic(..) => true,
+            .Field(base:, ..) => self.is_stated(base),
+            _ => false,
         }
     }
 
-    /// The call of `callee` at `node`, which says no type where its result is of one that no argument says, `given`.
-    fn of_call(self: &mut Self, node: NodeId, callee: DefId, given: &[ExprId]) -> Said {
+    /// A struct or a variant that is made, `expr`.
+    fn made(self: &mut Self, expr: ExprId) -> Said {
         let program = self.code.program
-        let types = &program.types
-        let signature = match program.defs.signatures[callee] {
-            .Done(Ok(signature)) => signature,
+        let tables = &self.code.body.hir.tables
+        let def = match program.types[tables.tys[expr]] {
+            .Adt(def:, args:) if !program.types.args[args].is_empty() => def,
             _ => return Said.Type,
         }
-        let params = &types.lists[signature.params]
+        let (fields:, inits:) = match tables.exprs[expr] {
+            .Variant(variant:, inits:) => (fields: variants(program, def)[variant].fields, inits:),
+            .Struct(inits) => (fields: adt_fields(program, def) else { return Said.Type }, inits:),
+            _ => return Said.Type,
+        }
+        let fields = items_of(program.adts.fields.as_slice(), fields)
+        mut pairs = Vec<Given>.new(program.heap)
+        for init in items_of(tables.inits.as_slice(), inits) {
+            pairs.push(Given(ty: fields[init.field].ty, value: init.value))
+        }
+        self.of_params(tables.nodes[expr], def, None, pairs.as_slice())
+    }
+
+    /// What is made of `given` at `node`, by the generic `def`. It says its type where they say each
+    /// parameter of `def` that `ret` holds, or each there is.
+    fn of_params(
+        self: &mut Self,
+        node: NodeId,
+        def: DefId,
+        ret: Option<TyId>,
+        given: &[Given],
+    ) -> Said {
+        let program = self.code.program
+        let types = &program.types
         let start = self.numbers.len()
         mut said = Vec<(what: Said, end: usize)>.new(program.heap)
         for one in given {
-            let at = self.code.body.hir.tables.nodes[*one]
+            let at = self.code.body.hir.tables.nodes[one.value]
             // What is passed for an effect is written nowhere.
-            let what = if at == node { Said.Type } else { self.said(at) }
+            let what = if at == node {
+                Said.Type
+            } else if types[one.ty] is .Param(_) {
+                self.part(at)
+            } else {
+                self.said(at)
+            }
             said.push((what:, end: self.numbers.len()))
         }
         mut is_open = Vec<bool>.new(program.heap)
         for _ in 0..given.len() {
             is_open.push(false)
         }
-        for param in 0..program.defs.generics[callee].len() {
-            let holds = |nth: usize| types.holds_param(Arg.Ty(params[nth]), param)
-            if !types.holds_param(Arg.Ty(signature.ret), param) ||
-                    (0..given.len()).any(|nth| holds(nth) && said[nth].what == Said.Type) {
+        mut is_placed = false
+        for param in 0..program.defs.generics[def].len() {
+            let holds = |nth: usize| types.holds_param(Arg.Ty(given[nth].ty), param)
+            let says = |what: Said| (0..given.len()).any(|nth| holds(nth) && said[nth].what == what)
+            if ret is Some(ret) && !types.holds_param(Arg.Ty(ret), param) || says(Said.Type) {
                 continue
+            }
+            if !says(Said.Nothing) {
+                is_placed = true
             }
             for nth in 0..given.len() {
                 if holds(nth) && said[nth].what == Said.Nothing {
@@ -272,7 +362,7 @@ impl Open {
         for number in &kept {
             self.numbers.push(*number)
         }
-        if kept.is_empty() { Said.Type } else { Said.Nothing }
+        if is_placed { Said.Place } else if kept.is_empty() { Said.Type } else { Said.Nothing }
     }
 
     /// The expression written at `node` that `is_one` says it is, as the language may add others there.

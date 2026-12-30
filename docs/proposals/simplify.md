@@ -69,8 +69,6 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 ## Found
 
-- **"Write the body where it is called" is offered where the place of the call does not state what the body's end needs of it.** `let b = g()` becomes `let b = None`, which has no type, or `Some(n)` of another type, where `g` ends in a `None` or in `Some(n)` of an array taken as a slice.
-
 ## Wrong today, whatever is decided
 
 - `.hon` is "a value as it stands in Hype", and leaves the enum of a variant out, which Hype refuses until item 10 lands.

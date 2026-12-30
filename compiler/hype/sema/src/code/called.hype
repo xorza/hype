@@ -2,7 +2,7 @@
 
 use code.Code
 use code.reads.{Read, Uses, is_taken_for_another}
-use code.unstated.{OpenNumber, open_numbers}
+use code.unstated.{OpenNumber, Unstated, unstated}
 use hir.{BindingId, ExprId}
 use program.Program
 use program.def.{DefId, DefKind}
@@ -104,6 +104,10 @@ export fn called(code: &Code, node: NodeId) -> Option<Called> {
             moved.push(of.body.hir.tables.nodes[*end])
         }
     }
+    let Unstated(numbers:, is_placed:) = unstated(&of, body)
+    if is_placed {
+        return None
+    }
     // Those for its effects come after what is written.
     let count = (0..of.body.hir.param_count)
         .filter(|nth| of.body.hir.tables.bindings[BindingId.new(*nth)].role is .Named | .Made)
@@ -120,7 +124,7 @@ export fn called(code: &Code, node: NodeId) -> Option<Called> {
             def:,
             args: args.move(),
             moved: moved.move(),
-            numbers: open_numbers(&of, body),
+            numbers: numbers.move(),
             bound: of.body.hir.tables.binding_tokens.as_slice(),
             is_of_one_type:,
         ),
@@ -157,7 +161,8 @@ fn argument(code: &Code, of: &Code, nth: usize, node: NodeId, given: ExprId) -> 
     let binding = BindingId.new(nth)
     let param = of.body.hir.tables.bindings[binding]
     let read_at = Uses.new(of, binding)
-    let is_taken_for_another = is_taken_for_another(hir, given)
+    let Unstated(numbers:, is_placed:) = unstated(code, node)
+    let is_taken_for_another = is_placed || is_taken_for_another(hir.tables.exprs[given])
     let moved = code.motion(given)
     let effects = code.effects_of(given)
     let is_other = |one: ExprId| of.is_given_another(effects.as_slice(), one, None)
@@ -178,7 +183,7 @@ fn argument(code: &Code, of: &Code, nth: usize, node: NodeId, given: ExprId) -> 
             mutability: param.mutability,
             node:,
             meant: meant(code, node, given),
-            numbers: open_numbers(code, node),
+            numbers: numbers.move(),
             is_taken_for_another:,
             reads: read_at.reads(),
             is_free:,
@@ -270,5 +275,5 @@ fn push_ends(code: &Code, expr: ExprId, out: &mut Vec<ExprId>) {
 /// Whether `expr`, which a body ends with, is made of the value written there because it is returned.
 fn is_made_of(code: &Code, expr: ExprId) -> bool {
     let hir = &code.body.hir
-    hir.tables.exprs[expr] is .Chosen(..) || is_taken_for_another(hir, expr)
+    hir.tables.exprs[expr] is .Chosen(..) || is_taken_for_another(hir.tables.exprs[expr])
 }
