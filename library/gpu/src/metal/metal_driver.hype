@@ -630,13 +630,7 @@ impl Driver for MetalDriver {
         }
     }
 
-    unsafe fn set_root(
-        self: &Self,
-        commands: CommandsHandle,
-        root: &[u8],
-        device: &Device,
-        recording: &mut Recording,
-    ) {
+    unsafe fn set_root(self: &Self, root: &[u8], device: &Device, recording: &mut Recording) {
         // Where there is no memory, the recording knows.
         let place = recording.write(
             device,
@@ -645,7 +639,7 @@ impl Driver for MetalDriver {
             |bytes| bytes.copy_from(root),
         ) else { return }
         unsafe {
-            let commands = commands_at(commands)
+            let commands = commands_at(recording.commands)
             commands.root = place.address
             commands.set_address(self, ROOT_AT, place.address)
         }
@@ -705,25 +699,18 @@ impl Driver for MetalDriver {
         }
     }
 
-    unsafe fn draw_list(
-        self: &Self,
-        commands: CommandsHandle,
-        list: ListPlaces,
-        device: &Device,
-        recording: &mut Recording,
-    ) {
-        unsafe { self.draw_any_list(commands, None, list, device, recording) }
+    unsafe fn draw_list(self: &Self, list: ListPlaces, device: &Device, recording: &mut Recording) {
+        unsafe { self.draw_any_list(None, list, device, recording) }
     }
 
     unsafe fn draw_indexed_list(
         self: &Self,
-        commands: CommandsHandle,
         indices: Indices,
         list: ListPlaces,
         device: &Device,
         recording: &mut Recording,
     ) {
-        unsafe { self.draw_any_list(commands, Some(indices), list, device, recording) }
+        unsafe { self.draw_any_list(Some(indices), list, device, recording) }
     }
 
     unsafe fn draw_meshes(self: &Self, commands: CommandsHandle, groups: Array<u32, 3>) {
@@ -944,14 +931,13 @@ impl CopiedPart {
 impl MetalDriver {
     unsafe fn draw_any_list(
         self: &Self,
-        commands: CommandsHandle,
         indices: Option<Indices>,
         list: ListPlaces,
         device: &Device,
         recording: &mut Recording,
     ) {
         unsafe {
-            let commands = commands_at(commands)
+            let commands = commands_at(recording.commands)
             let drawn = indirect_draws.draw_list(commands, self, indices, list, |root| {
                 let address = recording.give(device, &[root]).number
                 if address == 0 { None } else { Some(address) }

@@ -7,7 +7,7 @@ use core.marker.Copy
 use core.panic.panic
 use data.{Address, GpuData}
 use device.Device
-use driver.{CommandsHandle, Driver, Indices, ListPlaces}
+use driver.{Driver, Indices, ListPlaces}
 use pipeline.{DrawPipeline, Formats}
 use platform.surface.Pixels
 use recorder.Recording
@@ -16,7 +16,6 @@ use recorder.Recording
 export struct DrawPass {
     device: &Device,
     recording: &mut Recording,
-    commands: CommandsHandle,
     formats: Formats,
     size: Pixels,
     pipeline: Option<Kind>,
@@ -98,16 +97,15 @@ impl Index for u32 {
 }
 
 impl DrawPass {
-    /// One that draws to all of what is `size` large, by `commands`.
+    /// One that draws to all of what is `size` large.
     pub fn new(
         device: &Device,
         recording: &mut Recording,
-        commands: CommandsHandle,
         formats: Formats,
         size: Pixels,
     ) -> DrawPass from (device, recording) {
-        unsafe { device.driver.set_area(commands, size) }
-        let pass = DrawPass(device:, recording:, commands:, formats:, size:, pipeline: None)
+        unsafe { device.driver.set_area(recording.commands, size) }
+        let pass = DrawPass(device:, recording:, formats:, size:, pipeline: None)
         pass.set_clip(0, 0, size)
         pass.move()
     }
@@ -124,7 +122,7 @@ impl DrawPass {
             )
         }
         self.pipeline = Some(if pipeline.is_of_meshes { Kind.Meshes } else { Kind.Vertices })
-        unsafe { self.driver().set_draw_pipeline(self.commands, pipeline.handle) }
+        unsafe { self.driver().set_draw_pipeline(self.recording.commands, pipeline.handle) }
     }
 
     /// Has what comes next change those pixels alone that are within `size` from the one at `left` and `top`, counted from the upper
@@ -136,7 +134,7 @@ impl DrawPass {
                 size.height > self.size.height - top {
             panic("what a pass is clipped to is not within its pictures")
         }
-        unsafe { self.driver().set_clip(self.commands, left, top, size) }
+        unsafe { self.driver().set_clip(self.recording.commands, left, top, size) }
     }
 
     /// As `Commands.give`.
@@ -147,7 +145,7 @@ impl DrawPass {
     /// Draws by the last pipeline that was set, whose shaders read `root` as their push constants.
     export fn draw<R: GpuData>(self: &mut Self, root: &R, draw: Draw) {
         self.prepare(root, Kind.Vertices)
-        unsafe { self.driver().draw(self.commands, draw) }
+        unsafe { self.driver().draw(self.recording.commands, draw) }
     }
 
     /// As `draw`, where the numbers of the vertices are those in `indices`.
@@ -159,16 +157,14 @@ impl DrawPass {
     ) {
         indices.check(usize.from(draw.first), usize.from(draw.indices))
         self.prepare(root, Kind.Vertices)
-        unsafe { self.driver().draw_indexed(self.commands, indices_of(indices), draw) }
+        unsafe { self.driver().draw_indexed(self.recording.commands, indices_of(indices), draw) }
     }
 
     /// As `draw` for each of `list`, whose shaders know which it is by `gl_DrawID`.
     export fn draw_list<R: GpuData>(self: &mut Self, root: &R, list: &DrawList<DrawArguments>) {
         list.check()
         self.prepare(root, Kind.Vertices)
-        unsafe {
-            self.device.driver.draw_list(self.commands, list.places(), self.device, self.recording)
-        }
+        unsafe { self.device.driver.draw_list(list.places(), self.device, self.recording) }
     }
 
     /// As `draw_indexed` for each of `list`.
@@ -182,7 +178,6 @@ impl DrawPass {
         self.prepare(root, Kind.Vertices)
         unsafe {
             self.device.driver.draw_indexed_list(
-                self.commands,
                 indices_of(indices),
                 list.places(),
                 self.device,
@@ -205,7 +200,7 @@ impl DrawPass {
             panic("a draw has ${MESH_GROUPS_MAX} groups at most, not ${all}")
         }
         self.prepare(root, Kind.Meshes)
-        unsafe { self.driver().draw_meshes(self.commands, groups) }
+        unsafe { self.driver().draw_meshes(self.recording.commands, groups) }
     }
 
     /// As `draw_meshes`, of as many groups as the GPU reads at `index` of `groups`.
@@ -217,7 +212,7 @@ impl DrawPass {
     ) {
         groups.check(index, 1)
         self.prepare(root, Kind.Meshes)
-        unsafe { self.driver().draw_meshes_from(self.commands, groups.place_of(index)) }
+        unsafe { self.driver().draw_meshes_from(self.recording.commands, groups.place_of(index)) }
     }
 
     fn driver(self: &Self) -> &dyn Driver {
@@ -231,7 +226,7 @@ impl DrawPass {
                 "a pipeline of meshes is for `draw_meshes`, and one of vertices for the other draws",
             )
         }
-        self.recording.set_root(self.device, self.commands, root)
+        self.recording.set_root(self.device, root)
     }
 }
 

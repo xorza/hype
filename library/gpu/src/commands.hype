@@ -108,13 +108,14 @@ struct Part { nth: usize, recording: Recording }
 impl Commands {
     export fn new(device: &Device) -> Result<Commands, GpuError> {
         let recorder = device.take_recorder()?
-        if unsafe { device.driver.begin(recorder.handles.whole) } is Err(error) {
+        let commands = recorder.handles.whole
+        if unsafe { device.driver.begin(commands) } is Err(error) {
             unsafe { device.put_back(recorder.move()) }
             fail error
         }
         Commands(
             device:,
-            recording: Recording.new(recorder.move()),
+            recording: Recording.new(recorder.move(), commands),
             ticket: device.begin(),
             is_submitted: false,
             frame: None,
@@ -143,7 +144,7 @@ impl Commands {
     export fn draw_pass(self: &mut Self, targets: &Targets, draw: fn(&mut DrawPass)) {
         let (formats:, size:) = self.begin_pass(targets, Draws.Here)
         let commands = self.handle()
-        mut pass = DrawPass.new(self.device, &mut self.recording, commands, formats, size)
+        mut pass = DrawPass.new(self.device, &mut self.recording, formats, size)
         draw(&mut pass)
         unsafe { self.driver().end_pass(commands, Draws.Here) }
     }
@@ -162,7 +163,8 @@ impl Commands {
         for nth in 0..count {
             match device.take_recorder() {
                 Ok(recorder) => {
-                    parts.push(Part(nth:, recording: Recording.new(recorder.move())))
+                    let commands = recorder.handles.part
+                    parts.push(Part(nth:, recording: Recording.new(recorder.move(), commands)))
                 },
                 Err(error) => self.recording.fail_by(error),
             }
@@ -174,7 +176,7 @@ impl Commands {
             &|part: &mut Part| part.record(device, formats, size, whole, count, draw),
         )
         for part in parts.move() {
-            let Recording(recorder:, error:) = part.move().recording.move()
+            let Recording(recorder:, error:, ..) = part.move().recording.move()
             match error {
                 Some(error) => self.recording.fail_by(error),
                 None => unsafe { self.driver().run_part(self.handle(), recorder.handles.part) },
@@ -396,7 +398,7 @@ impl Commands {
     }
 
     fn handle(self: &Self) -> CommandsHandle {
-        self.recording.recorder.handles.whole
+        self.recording.commands
     }
 
     /// Has what comes next wait, where it is not to overlap with what is before it.
@@ -418,7 +420,7 @@ impl Commands {
 
     fn start_dispatch<R: GpuData>(self: &mut Self, pipeline: &ComputePipeline, root: &R) {
         self.start()
-        self.recording.set_root(self.device, self.handle(), root)
+        self.recording.set_root(self.device, root)
         unsafe { self.driver().set_compute_pipeline(self.handle(), pipeline.handle) }
     }
 
@@ -547,7 +549,7 @@ impl Part {
         count: usize,
         draw: &fn(usize, &mut DrawPass) + Sync,
     ) {
-        let commands = self.recording.recorder.handles.part
+        let commands = self.recording.commands
         if unsafe {
             device.driver.begin_part(commands, &formats, PassPart(whole:, nth: self.nth, count:))
         } is
@@ -555,7 +557,7 @@ impl Part {
             self.recording.fail_by(error)
             return
         }
-        mut pass = DrawPass.new(device, &mut self.recording, commands, formats, size)
+        mut pass = DrawPass.new(device, &mut self.recording, formats, size)
         draw(self.nth, &mut pass)
         if unsafe { device.driver.finish(commands) } is Err(error) {
             self.recording.fail_by(error)

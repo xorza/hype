@@ -460,19 +460,13 @@ impl Driver for VulkanDriver {
         }
     }
 
-    unsafe fn set_root(
-        self: &Self,
-        commands: CommandsHandle,
-        root: &[u8],
-        _device: &Device,
-        _recording: &mut Recording,
-    ) {
+    unsafe fn set_root(self: &Self, root: &[u8], _device: &Device, recording: &mut Recording) {
         if root.is_empty() {
             return
         }
         unsafe {
             (self.commands.vkCmdPushConstants)(
-                buffer_of(commands),
+                buffer_of(recording.commands),
                 self.layout,
                 vulkan.VK_SHADER_STAGE_ALL,
                 0,
@@ -509,14 +503,13 @@ impl Driver for VulkanDriver {
 
     unsafe fn draw_list(
         self: &Self,
-        commands: CommandsHandle,
         list: ListPlaces,
         _device: &Device,
-        _recording: &mut Recording,
+        recording: &mut Recording,
     ) {
         unsafe {
             (self.commands.vkCmdDrawIndirectCount)(
-                buffer_of(commands),
+                buffer_of(recording.commands),
                 VkBuffer(handle: list.draws.buffer.number),
                 list.draws.offset,
                 VkBuffer(handle: list.count.buffer.number),
@@ -529,16 +522,15 @@ impl Driver for VulkanDriver {
 
     unsafe fn draw_indexed_list(
         self: &Self,
-        commands: CommandsHandle,
         indices: Indices,
         list: ListPlaces,
         _device: &Device,
-        _recording: &mut Recording,
+        recording: &mut Recording,
     ) {
         unsafe {
-            self.set_indices(commands, indices)
+            self.set_indices(recording.commands, indices)
             (self.commands.vkCmdDrawIndexedIndirectCount)(
-                buffer_of(commands),
+                buffer_of(recording.commands),
                 VkBuffer(handle: list.draws.buffer.number),
                 list.draws.offset,
                 VkBuffer(handle: list.count.buffer.number),

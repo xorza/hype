@@ -255,15 +255,8 @@ pub trait Driver {
 
     unsafe fn set_compute_pipeline(self: &Self, commands: CommandsHandle, pipeline: PipelineHandle)
 
-    /// Gives the shaders of what comes next these bytes. Where the driver has no place for them, `recording` has, which is of
-    /// `commands`.
-    unsafe fn set_root(
-        self: &Self,
-        commands: CommandsHandle,
-        root: &[u8],
-        device: &Device,
-        recording: &mut Recording,
-    )
+    /// Gives the shaders of what comes next these bytes. Where the driver has no place for them, `recording` has.
+    unsafe fn set_root(self: &Self, root: &[u8], device: &Device, recording: &mut Recording)
 
     unsafe fn draw(self: &Self, commands: CommandsHandle, draw: Draw)
 
@@ -274,18 +267,11 @@ pub trait Driver {
         draw: IndexedDraw,
     )
 
-    /// What the driver writes for it is in `recording`, which is of `commands`.
-    unsafe fn draw_list(
-        self: &Self,
-        commands: CommandsHandle,
-        list: ListPlaces,
-        device: &Device,
-        recording: &mut Recording,
-    )
+    /// What the driver writes for it is in `recording` too.
+    unsafe fn draw_list(self: &Self, list: ListPlaces, device: &Device, recording: &mut Recording)
 
     unsafe fn draw_indexed_list(
         self: &Self,
-        commands: CommandsHandle,
         indices: Indices,
         list: ListPlaces,
         device: &Device,

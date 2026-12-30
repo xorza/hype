@@ -28,7 +28,12 @@ struct Room { place: BufferPlace, size: u64 }
 
 /// What is being recorded. What fails meanwhile is kept, and told as the commands are submitted, so that no draw has a result of
 /// its own.
-pub struct Recording { pub recorder: Recorder, pub error: Option<GpuError> }
+pub struct Recording {
+    pub recorder: Recorder,
+    /// Those of `recorder` that are recorded.
+    pub commands: CommandsHandle,
+    pub error: Option<GpuError>,
+}
 
 impl Recorder {
     pub fn new(device: &Device, handles: RecorderHandles) -> Recorder {
@@ -76,8 +81,8 @@ impl Recorder {
 }
 
 impl Recording {
-    pub fn new(recorder: Recorder) -> Recording {
-        Recording(recorder: recorder.move(), error: None)
+    pub fn new(recorder: Recorder, commands: CommandsHandle) -> Recording {
+        Recording(recorder: recorder.move(), commands:, error: None)
     }
 
     /// Writes `items` to memory that is there until the commands are done, and says where.
@@ -116,17 +121,12 @@ impl Recording {
         Some(place)
     }
 
-    /// Gives the shaders of what comes next in `commands`, which are its own, the bytes of `root`.
-    pub fn set_root<R: GpuData>(
-        self: &mut Self,
-        device: &Device,
-        commands: CommandsHandle,
-        root: &R,
-    ) {
+    /// Gives the shaders of what comes next the bytes of `root`.
+    pub fn set_root<R: GpuData>(self: &mut Self, device: &Device, root: &R) {
         comptime SIZE = root_size<R>()
         mut bytes: Array<u8, SIZE> = Array.filled(0)
         root.write(&mut bytes)
-        unsafe { device.driver.set_root(commands, &bytes, device, self) }
+        unsafe { device.driver.set_root(&bytes, device, self) }
     }
 
     /// Keeps the first error there is.
