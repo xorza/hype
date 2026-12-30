@@ -263,10 +263,9 @@ impl<A: Alloc + Copy> BlockWriter<A> {
                 )
                 let len = self.writer.as_slice().len() - start
                 if nth < 3 {
-                    self.writer.set_bytes(
-                        lens + 2 * nth,
-                        &[u8.wrapping_from(len), u8.wrapping_from(len >> 8)],
-                    )
+                    mut bytes = [0_u8, 0]
+                    u16.wrapping_from(len).put_le(&mut bytes)
+                    self.writer.set_bytes(lens + 2 * nth, &bytes)
                 }
             }
         }
@@ -278,9 +277,9 @@ impl<A: Alloc + Copy> BlockWriter<A> {
         }
         let way = if is_as_before { 3_u64 } else { 2 }
         let said = way | size << 2 | u64.from(count) << 4 | len << 4 + width
-        for nth in 0..head_len {
-            self.writer.set_bytes(head + nth, &[u8.wrapping_from(said >> u64.from(nth) * 8)])
-        }
+        mut bytes = Array<u8, 8>.filled(0)
+        said.put_le(&mut bytes)
+        self.writer.set_bytes(head, &bytes[..head_len])
         !is_as_before
     }
 
@@ -395,7 +394,7 @@ fn low(number: u32, count: u32) -> u64 {
 /// The three bytes before a block.
 pub fn put_head<A: Alloc>(into: &mut Vec<u8, A>, kind: usize, len: usize, is_last: bool) {
     let head = len << 3 | kind << 1 | if is_last { 1 } else { 0 }
-    into.push_all(
-        &[u8.wrapping_from(head), u8.wrapping_from(head >> 8), u8.wrapping_from(head >> 16)],
-    )
+    mut bytes = [0_u8, 0, 0]
+    u24.wrapping_from(head).put_le(&mut bytes)
+    into.push_all(&bytes)
 }

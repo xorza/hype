@@ -1,6 +1,6 @@
 //! What Deflate packed, by [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951): read piece by piece, and written behind what came before.
 
-use copy.{repeat, word_at}
+use copy.repeat
 use core.alloc.Alloc
 use core.cmp.min
 use deflate.codes.{
@@ -444,7 +444,7 @@ struct Ahead { word: u64, count: u64 }
 impl Ahead {
     /// Reads whole bytes, so 56 bits are there at the least, and gives where the next is.
     fn read(self: &mut Self, input: &[u8], at: usize) -> usize {
-        self.word |= word_at(input, at) << (self.count & 63)
+        self.word |= u64.from_le(&input[at..]) << (self.count & 63)
         let next = at.wrapping_add(usize.wrapping_from(63_u64.wrapping_sub(self.count) >> 3))
         self.count |= 56
         next

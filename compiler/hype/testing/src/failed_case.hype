@@ -279,11 +279,7 @@ enum Failure {
 /// The word of an input at a position.
 @when(test)
 fn word(input: &[u8], at: usize) -> u64 {
-    mut word = 0_u64
-    for nth in 0..8_usize {
-        word |= u64.from(input[at * 8 + nth]) << 8 * u64.from(nth)
-    }
-    word
+    u64.from_le(&input[at * 8..])
 }
 
 /// The first number of the values of a try, where it has one.

@@ -1,4 +1,3 @@
-use core.iter.DoubleEndedIterator
 use error.LinkError
 
 /// The bytes of a file, written from its start. Its numbers are `usize`s, which hold every
@@ -12,38 +11,6 @@ export struct File { export bytes: Vec<u8> }
 /// The least multiple of `step` that `value` does not pass.
 pub fn next_multiple(value: usize, step: usize) -> usize {
     (value + step - 1) / step * step
-}
-
-/// Puts a number over four bytes of `bytes`, low byte first.
-export fn put_u32_at(bytes: &mut [u8], at: usize, value: u32) {
-    for nth in 0_usize..4 {
-        bytes[at + nth] = u8.wrapping_from(value >> 8 * u32.from(nth))
-    }
-}
-
-/// Puts a number over two bytes of `bytes`, low byte first.
-pub fn put_u16_at(bytes: &mut [u8], at: usize, value: usize) {
-    assert(value >> 16 == 0)
-    bytes[at] = u8.wrapping_from(value)
-    bytes[at + 1] = u8.wrapping_from(value >> 8)
-}
-
-/// The number in four bytes of `bytes`, low byte first.
-pub fn u32_at(bytes: &[u8], at: usize) -> u32 {
-    let b = &bytes[at..at + 4]
-    u32.from(b[0]) | u32.from(b[1]) << 8 | u32.from(b[2]) << 16 | u32.from(b[3]) << 24
-}
-
-/// Puts a number over eight bytes of `bytes`, low byte first.
-pub fn put_u64_at(bytes: &mut [u8], at: usize, value: usize) {
-    for nth in 0_usize..8 {
-        bytes[at + nth] = u8.wrapping_from(value >> 8 * nth)
-    }
-}
-
-/// The number in eight bytes of `bytes`, low byte first.
-pub fn u64_at(bytes: &[u8], at: usize) -> usize {
-    usize.from(u32_at(bytes, at)) | usize.from(u32_at(bytes, at + 4)) << 32
 }
 
 /// From here on a length of 32 bits has a meaning of its own in DWARF, which nothing else that states one here comes near.
@@ -84,9 +51,9 @@ impl File {
     /// The low `size` bytes of a number, which are all it has.
     fn put(self: &mut Self, value: usize, size: usize) {
         assert(size == 8 || value >> 8 * size == 0)
-        for nth in 0..size {
-            self.bytes.push(u8.wrapping_from(value >> 8 * nth))
-        }
+        mut bytes = Array<u8, 8>.filled(0)
+        value.put_le(&mut bytes)
+        self.bytes.push_all(&bytes[..size])
     }
 
     pub fn put_u16(self: &mut Self, value: usize) {
@@ -103,9 +70,9 @@ impl File {
 
     fn put_be(self: &mut Self, value: usize, size: usize) {
         assert(size == 8 || value >> 8 * size == 0)
-        for nth in (0..size).rev() {
-            self.bytes.push(u8.wrapping_from(value >> 8 * nth))
-        }
+        mut bytes = Array<u8, 8>.filled(0)
+        value.put_be(&mut bytes)
+        self.bytes.push_all(&bytes[8 - size..])
     }
 
     pub fn put_u32_be(self: &mut Self, value: usize) {
@@ -156,7 +123,7 @@ impl File {
     /// Ends what was begun at `start`, whose length does not count its own bytes.
     pub fn end_counted(self: &mut Self, start: usize) -> Result<(), LinkError> {
         let len = joined_len(&[self.len() - start - 4])?
-        put_u32_at(&mut self.bytes, start, u32.from(len))
+        u32.from(len).put_le(&mut self.bytes[start..])
         Ok(())
     }
 
@@ -179,14 +146,14 @@ test "a number is written in its bytes" fn(heap: Heap) {
         0, 0, 1, 2,
     ]
     assert(file.bytes.as_slice() == expected.as_slice())
-    assert(u32_at(&file.bytes, 2) == 0x0304_0506)
-    assert(u64_at(&file.bytes, 6) == 0xffff_ffff_ffff_fffe)
-    put_u64_at(&mut file.bytes, 6, 0x0102_0304_0506_0708)
-    assert(u64_at(&file.bytes, 6) == 0x0102_0304_0506_0708)
+    assert(u32.from_le(&file.bytes[2..]) == 0x0304_0506)
+    assert(usize.from_le(&file.bytes[6..]) == 0xffff_ffff_ffff_fffe)
+    0x0102_0304_0506_0708_usize.put_le(&mut file.bytes[6..])
+    assert(usize.from_le(&file.bytes[6..]) == 0x0102_0304_0506_0708)
     assert(file.bytes[6] == 8)
     assert(file.bytes[13] == 1)
-    put_u32_at(&mut file.bytes, 2, 0xa1b2_c3d4)
-    assert(u32_at(&file.bytes, 2) == 0xa1b2_c3d4)
+    0xa1b2_c3d4_u32.put_le(&mut file.bytes[2..])
+    assert(u32.from_le(&file.bytes[2..]) == 0xa1b2_c3d4)
 }
 
 test "what is counted has its length before it" fn(heap: Heap) {

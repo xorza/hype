@@ -3,7 +3,7 @@
 
 use collections.id.items_of
 use core.cmp.{max, min}
-use file.{File, put_u16_at}
+use file.File
 use fixture.add
 use object.Object
 use parts.Function
@@ -247,7 +247,7 @@ impl Variables {
                     }
                     nth += 1
                 }
-                put_u16_at(&mut self.records.bytes, len_at, end - first)
+                u16.from(end - first).put_le(&mut self.records.bytes[len_at..])
                 end_at(&mut self.records, start)
             }
         }

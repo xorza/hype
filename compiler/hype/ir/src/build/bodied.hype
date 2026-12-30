@@ -18,6 +18,11 @@ local fn call(b: &mut Building, called: InstanceId, args: &[Operand], dest: Plac
             let Halves(high:, low:) = Halves.push(b.out, target.arch, lhs, rhs, b.origin)
             b.write_pair(dest, high, low)
         },
+        Some(.SwapBytes) => {
+            let word = b.scalar(args[0])
+            let swapped = b.push(.SwapBytes(width: .B8, value: word.value), .Word)
+            b.write_scalar(dest, word.scalar, swapped)
+        },
         Some(.HiddenAddress) => {
             let at = b.scalar(args[0]).value
             let at = b.push(.Hidden(at), .Word)

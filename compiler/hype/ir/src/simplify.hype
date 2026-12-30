@@ -378,6 +378,14 @@ fn operator(function: &Function, op: BinOp, ty: IntType, lhs: ValueId, rhs: Valu
         .Rem if is_unsigned => if power_of_two(number) is Some(_) {
             return .Int(op: .BitAnd, ty:, lhs:, rhs: number - 1)
         },
+        // The highest bytes of a word that is turned around are its lowest, turned around.
+        .Shr if is_unsigned && function.insts[lhs].op is .SwapBytes(width: .B8, value:) =>
+            match number {
+                32 => return .Op(.SwapBytes(width: .B4, value:)),
+                48 if bound(function, value) <= 0xffff =>
+                    return .Op(.SwapBytes(width: .B2, value:)),
+                _ => { },
+            },
         _ => { },
     }
     // Two of one operator, each with a constant, are one.

@@ -1,5 +1,4 @@
 use image.SIDE_MAX
-use png.chunk.number
 
 /// What stands in `IHDR`.
 @derive(Copy)
@@ -37,8 +36,8 @@ impl Header {
         if data.len() != 13 {
             return None
         }
-        let width = number(&data[..4])
-        let height = number(&data[4..8])
+        let width = u32.from_be(data)
+        let height = u32.from_be(&data[4..])
         if width == 0 || width > SIDE_MAX || height == 0 || height > SIDE_MAX {
             return None
         }

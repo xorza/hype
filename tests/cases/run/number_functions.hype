@@ -142,9 +142,36 @@ fn digest(count: usize) -> u64 {
 
 comptime DIGEST: u64 = digest(200)
 
+fn bytes{Out}() {
+    let bytes = run([0x81_u8, 0x02, 0x83, 0x04, 0x85, 0x06, 0x87, 0x08, 0x09])
+    Out.print("${u16.from_le(&bytes)} ${u16.from_be(&bytes)}")
+    Out.print("${i16.from_le(&bytes[1..])} ${i16.from_be(&bytes)}")
+    Out.print("${u24.from_le(&bytes)} ${u24.from_be(&bytes)} ${i24.from_be(&bytes)}")
+    Out.print("${u32.from_le(&bytes)} ${u32.from_be(&bytes)} ${i32.from_be(&bytes)}")
+    Out.print("${u64.from_le(&bytes)} ${u64.from_be(&bytes)} ${i64.from_be(&bytes)}")
+    Out.print("${u8.from_be(&bytes)} ${i8.from_le(&bytes)} ${usize.from_be(&bytes)}")
+    mut into = Array<u8, 9>.filled(0xee)
+    run(-2_i16).put_be(&mut into)
+    run(-3_i16).put_le(&mut into[2..])
+    run(-4_i24).put_be(&mut into[4..])
+    Out.print("${into}")
+    run(0x0102_0304_0506_0708_u64).put_be(&mut into)
+    Out.print("${into}")
+    run(-0x0102_0304_i32).put_be(&mut into)
+    run(0x0102_0304_u32).put_le(&mut into[4..])
+    Out.print("${into}")
+    comptime EARLY = {
+        mut made = [0_u8, 0, 0]
+        0x01_0203_u24.put_be(&mut made)
+        (low: u24.from_le(&made), high: i32.from_be(&[0xff, 0xff, 0xff, 0xfe]))
+    }
+    Out.print("${EARLY.low} ${EARLY.high}")
+}
+
 fn main{Out}(heap: Heap) {
     counts()
     floats()
+    bytes()
     library(heap)
     assert(POWER == 80)
     assert(ONES == run(0xf0f0_u16).count_ones())

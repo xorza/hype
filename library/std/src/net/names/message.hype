@@ -106,8 +106,9 @@ impl Question {
 }
 
 fn push(bytes: &mut Vec<u8>, word: u16) {
-    bytes.push(u8.from(word >> 8))
-    bytes.push(u8.from(word & 0xff))
+    mut both = [0_u8, 0]
+    word.put_be(&mut both)
+    bytes.push_all(&both)
 }
 
 /// What `answer` says to `question`, whose addresses go to `into`.
@@ -226,7 +227,7 @@ fn word(bytes: &[u8], at: usize) -> Option<u16> {
     if at + 2 > bytes.len() {
         return None
     }
-    Some(u16.from(bytes[at]) << 8 | u16.from(bytes[at + 1]))
+    Some(u16.from_be(&bytes[at..]))
 }
 
 /// An answer to a question as it was sent, with these flags in its third and fourth byte and records.

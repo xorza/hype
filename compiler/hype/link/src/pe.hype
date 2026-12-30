@@ -18,7 +18,7 @@
 //! [x64 exception handling](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64).
 
 use error.LinkError
-use file.{File, next_multiple, put_u32_at, u32_at}
+use file.{File, next_multiple}
 use fixture.started
 use identity.{DebugFile, ID_LEN, identify}
 use linked.Linked
@@ -433,7 +433,7 @@ pub fn link{Threads}(
     end_section(&mut file)
     assert(file.len() == size)
     let record_at = read_only_at + layout.record_addr - layout.read_only_addr + DEBUG_ENTRY_LEN
-    put_u32_at(&mut file.bytes, record_at - 4, u32.from(record_at))
+    u32.from(record_at).put_le(&mut file.bytes[record_at - 4..])
 
     mut debug = pdb.write(heap, object, &sections)?
     identify(heap, &mut file.bytes, record_at + PDB_MARK.len(), &mut debug)
@@ -461,12 +461,12 @@ test "a program with windows holds what the system reads of it, and another has 
         (at: 48, key: 0, next: 0x48),
     ] {
         assert(bytes[*at + 14] == 1)
-        assert(u32_at(bytes, *at + 16) == *key)
-        assert(u32_at(bytes, *at + 20) == *next)
+        assert(u32.from_le(&bytes[*at + 16..]) == *key)
+        assert(u32.from_le(&bytes[*at + 20..]) == *next)
     }
     // Its bytes are at 72 + 16 from the start of what is at 0x5000.
-    assert(u32_at(bytes, 72) == 0x5058)
-    assert(u32_at(bytes, 76) == 4)
+    assert(u32.from_le(&bytes[72..]) == 0x5058)
+    assert(u32.from_le(&bytes[76..]) == 4)
     assert(&bytes[88..] == "<a/>".as_bytes())
 
     let object = started(heap, &[0x55, 0x48, 0x89, 0xe5], .OfRecord)
@@ -474,7 +474,7 @@ test "a program with windows holds what the system reads of it, and another has 
         let linked = link(heap, &object, "a.exe", *is_windowed) catch _ { panic("it is linked") }
         let file = linked.executable.as_slice()
         // The third directory, behind the headers of 64 and 24 bytes and 112 of the optional one.
-        let addr = u32_at(file, 64 + 24 + 112 + 8 * RESOURCE_DIRECTORY)
+        let addr = u32.from_le(&file[64 + 24 + 112 + 8 * RESOURCE_DIRECTORY..])
         assert((addr != 0) == *is_windowed)
     }
 }

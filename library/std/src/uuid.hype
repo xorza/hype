@@ -36,11 +36,8 @@ impl Uuid {
         // The part of the millisecond, in 4096ths.
         let part = u32.from(ns % 1_000_000 * 4096 / 1_000_000)
         mut bytes = by_chance_alone()
-        for nth in 0..6_usize {
-            bytes[nth] = u8.wrapping_from(ms >> u64.from(40 - nth * 8))
-        }
-        bytes[6] = u8.from(part >> 8)
-        bytes[7] = u8.wrapping_from(part)
+        u48.wrapping_from(ms).put_be(&mut bytes)
+        u16.from(part).put_be(&mut bytes[6..])
         Uuid.of_version(7, bytes)
     }
 

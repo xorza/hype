@@ -6,11 +6,6 @@ use core.simd.Simd
 /// How many bytes have to stand before and after those that are read, of any value, as several are read at a time.
 pub comptime PAD = 32_usize
 
-/// The 8 bytes there, the first one the lowest. 16 have to be there.
-pub fn word_at(bytes: &[u8], at: usize) -> u64 {
-    Simd<u64, 2>.from_bits(Simd<u8, 16>.load(&bytes[at..])).to_array()[0]
-}
-
 /// Copies `len` bytes, and up to 15 more or 16 where it is none.
 @inline
 pub fn put(to: &mut [u8], at: usize, bytes: &[u8], from: usize, len: usize) {
@@ -60,14 +55,6 @@ pub fn repeat(output: &mut [u8], at: usize, len: usize, distance: usize) {
 
 /// How many of 16 bytes are whole turns, by how many there are to a turn.
 comptime STEPS: Array<u8, 16> = [16, 16, 16, 15, 16, 15, 12, 14, 16, 9, 10, 11, 12, 13, 14, 15]
-
-pub fn four_at(bytes: &[u8], at: usize) -> u32 {
-    if bytes.len() - at >= 8 {
-        return Simd<u32, 2>.from_bits(Simd<u8, 8>.load(&bytes[at..])).to_array()[0]
-    }
-    let four = &bytes[at..at + 4]
-    u32.from(four[0]) | u32.from(four[1]) << 8 | u32.from(four[2]) << 16 | u32.from(four[3]) << 24
-}
 
 /// How many bytes are the same at both, up to `len_max`, which are there.
 pub fn same_len(bytes: &[u8], a: usize, b: usize, len_max: usize) -> usize {

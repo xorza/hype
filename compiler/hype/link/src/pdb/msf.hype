@@ -1,6 +1,6 @@
 use core.cmp.min
 use error.LinkError
-use file.{File, next_multiple, u32_at}
+use file.{File, next_multiple}
 
 comptime MAGIC: &Str = "Microsoft C/C++ MSF 7.00\r\n\x1aDS\0\0\0"
 
@@ -134,7 +134,7 @@ fn ends_before(heap: Heap, count: usize, expected: usize) {
     mut streams = Vec<Vec<u8>>.new(heap)
     streams.push(Vec.filled(heap, count * BLOCK_SIZE, 1_u8))
     let file = write(heap, &streams) catch _ { panic("the streams fit a file") }
-    assert(u32_at(&file.bytes, 40) == u32.from(expected))
+    assert(u32.from_le(&file.bytes[40..]) == u32.from(expected))
     assert(file.bytes.len() == expected * BLOCK_SIZE)
     // The header, two maps, the directory's list, and its blocks, each of 1024 numbers.
     let directory = block_count(4 * (2 + count))

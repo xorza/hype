@@ -69,7 +69,8 @@ export enum Op {
     Count(op: UnOp, value: ValueId),
     /// A number without a sign of as many bits, turned to the left by a count from 1 to below them.
     RotateLeft(width: TurnWidth, value: ValueId, by: u32),
-    /// The low bytes of a word in the other order. The word has zeros above them, and so has what this gives.
+    /// The low bytes of a word in the other order, with zeros above them. Of two, the word has zeros above
+    /// them too, as aarch64 turns each two of four around.
     SwapBytes(width: SwapWidth, value: ValueId),
     /// 1 where the test holds, else 0.
     Compare(test: Test),

@@ -10,6 +10,8 @@ export enum BodiedIntrinsic {
     Vector(intrinsic: VectorIntrinsic),
     /// `fn mul_wide(a: u64, b: u64) -> (high: u64, low: u64)` of `core.number`: the product.
     MulWide,
+    /// `fn swap_bytes(word: u64) -> u64` of `core.number`: its bytes in the other order.
+    SwapBytes,
     /// `fn hidden_address(at: *mut u8) -> *mut u8` of `core.mem`: `at`, of which the backend knows nothing,
     /// nor of what is there: whoever reads it may find anything. No safety rests on it.
     HiddenAddress,
@@ -22,6 +24,7 @@ impl BodiedIntrinsic {
     pub fn find(name: &Str) -> Option<Self> {
         Some(match name {
             "mul_wide" => .MulWide,
+            "swap_bytes" => .SwapBytes,
             "hidden_address" => .HiddenAddress,
             "set_even_timing" => .SetEvenTiming,
             _ => match VectorIntrinsic.find(name) {

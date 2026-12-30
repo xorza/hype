@@ -1,7 +1,5 @@
 //! Bits read from the last one back to the first, as zstd has all that its codes give.
 
-use copy.word_at
-
 /// The next bit is the highest of `word` below the `used` ones. What is computed here wraps around: `is_right` tells what was read past the first bit.
 @derive(Copy)
 pub struct BackBits {
@@ -20,7 +18,7 @@ impl BackBits {
             return None
         }
         let used = u64.from(bytes[end - 1].leading_zeros()) + 1
-        Some(BackBits(word: word_at(bytes, end - 8), used:, at: end - 8, start:))
+        Some(BackBits(word: u64.from_le(&bytes[end - 8..]), used:, at: end - 8, start:))
     }
 
     pub fn none() -> BackBits {
@@ -34,7 +32,7 @@ impl BackBits {
             return false
         }
         self.used &= 7
-        self.word = word_at(bytes, self.at)
+        self.word = u64.from_le(&bytes[self.at..])
         true
     }
 

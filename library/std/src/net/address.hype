@@ -193,8 +193,7 @@ fn parse_groups(text: &Str, bytes: &mut Array<u8, 16>) -> Option<usize> {
             return None
         }
         let group = parse_digits(part, 16) catch _ { return None }
-        bytes[count] = u8.from(group >> 8)
-        bytes[count + 1] = u8.from(group & 0xff)
+        u16.from(group).put_be(&mut bytes[count..])
         count += 2
     }
     Some(count)
@@ -242,7 +241,7 @@ fn show_v6(bytes: &Array<u8, 16>, out: &mut Writer) {
 }
 
 fn group(bytes: &Array<u8, 16>, nth: usize) -> u16 {
-    u16.from(bytes[nth * 2]) << 8 | u16.from(bytes[nth * 2 + 1])
+    u16.from_be(&bytes[nth * 2..])
 }
 
 impl Show for Address {
@@ -268,8 +267,7 @@ test "an address is written as RFC 5952 has it" fn(heap: Heap) {
     for (groups:, text:) in &cases {
         mut bytes = Array<u8, 16>.filled(0)
         for nth in 0..8_usize {
-            bytes[nth * 2] = u8.from(groups[nth] >> 8)
-            bytes[nth * 2 + 1] = u8.from(groups[nth] & 0xff)
+            groups[nth].put_be(&mut bytes[nth * 2..])
         }
         let ip = Ip.V6(bytes)
         assert(String.from(heap, "${ip}").as_str() == *text)

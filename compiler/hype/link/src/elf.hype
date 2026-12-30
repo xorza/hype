@@ -19,7 +19,7 @@ use elf.section.{
     Segment, add_name, add_names, put_note, put_sections,
 }
 use error.LinkError
-use file.{File, next_multiple, put_u32_at, u32_at, u64_at}
+use file.{File, next_multiple}
 use fixture.started
 use identity.{DebugFile, identify}
 use linked.Linked
@@ -353,7 +353,7 @@ pub fn link{Threads}(
     // By which gdb holds the debug file that it finds to the executable
     // (https://sourceware.org/gdb/current/onlinedocs/gdb.html/Separate-Debug-Files.html).
     let checksum = crc32.of_file(heap, &debug.bytes)
-    put_u32_at(&mut file.bytes, checksum_at, checksum)
+    checksum.put_le(&mut file.bytes[checksum_at..])
     let DebugFile(bytes:, ..) = debug.move()
     Ok(Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: debug_name.move()))
 }
@@ -371,11 +371,11 @@ fn said_of(heap: Heap, executable: &[u8]) -> Vec<Said> {
         .map(|nth| {
             let at = HEADER_LEN + PROGRAM_HEADER_LEN * nth
             Said(
-                kind: usize.from(u32_at(executable, at)),
-                flags: usize.from(u32_at(executable, at + 4)),
-                offset: u64_at(executable, at + 8),
-                addr: u64_at(executable, at + 16),
-                size: u64_at(executable, at + 32),
+                kind: usize.from(u32.from_le(&executable[at..])),
+                flags: usize.from(u32.from_le(&executable[at + 4..])),
+                offset: usize.from_le(&executable[at + 8..]),
+                addr: usize.from_le(&executable[at + 16..]),
+                size: usize.from_le(&executable[at + 32..]),
             )
         })
         .collect(heap)
@@ -389,7 +389,7 @@ test "a kind of data has a segment of its own where there is any" fn{Threads}(he
     // 64 bytes and three headers of 56, the id of 32, a table of no address of 32, and the code at a multiple of 16.
     let bare = link(heap, &object, target, "a") catch _ { panic("it is linked") }
     let bytes = bare.executable.as_slice()
-    assert(u64_at(bytes, 24) == 304)
+    assert(usize.from_le(&bytes[24..]) == 304)
     let expected = [
         Said(kind: PT_LOAD, flags: PF_R | PF_X, offset: 0, addr: 0, size: 308),
         Said(kind: PT_NOTE, flags: PF_R, offset: 232, addr: 232, size: 32),
@@ -407,7 +407,7 @@ test "a kind of data has a segment of its own where there is any" fn{Threads}(he
     // 64 KiB of its own at the same place in it, and the addresses start one of 4 KiB in the file too.
     let all = link(heap, &object, target, "a") catch _ { panic("it is linked") }
     let bytes = all.executable.as_slice()
-    assert(u64_at(bytes, 24) == 480)
+    assert(usize.from_le(&bytes[24..]) == 480)
     let expected = [
         Said(kind: PT_LOAD, flags: PF_R | PF_X, offset: 0, addr: 0, size: 484),
         Said(kind: PT_LOAD, flags: PF_R, offset: 484, addr: 0x1_01e4, size: 3),
@@ -417,7 +417,7 @@ test "a kind of data has a segment of its own where there is any" fn{Threads}(he
         stack,
     ]
     assert(said_of(heap, bytes).as_slice() == expected.as_slice())
-    assert(u64_at(bytes, 0x1000) == 0x1_01e5)
+    assert(usize.from_le(&bytes[0x1000..]) == 0x1_01e5)
     // Where the table is, what is writable while it is read, and its one word.
     for (nth:, value:) in &[
         (nth: 0_usize, value: 432_usize),
@@ -426,6 +426,6 @@ test "a kind of data has a segment of its own where there is any" fn{Threads}(he
         (nth: 3, value: 1),
         (nth: 4, value: 0x2_1000),
     ] {
-        assert(u64_at(bytes, 432 + 8 * *nth) == *value)
+        assert(usize.from_le(&bytes[432 + 8 * *nth..]) == *value)
     }
 }

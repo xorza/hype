@@ -138,10 +138,10 @@ impl FrameHeader {
     /// What the first bytes say, `HEADER_LENGTH` at least.
     pub fn parse(bytes: &[u8]) -> FrameHeader {
         FrameHeader(
-            length: usize.wrapping_from(number_of(&bytes[..3])),
+            length: usize.from(u24.from_be(bytes)),
             kind: Kind.of(bytes[3]),
             flags: bytes[4],
-            stream: number_of(&bytes[5..9]) & 0x7fff_ffff,
+            stream: u32.from_be(&bytes[5..]) & 0x7fff_ffff,
         )
     }
 
@@ -151,29 +151,18 @@ impl FrameHeader {
 
     pub fn put(self: Self, out: &mut Vec<u8>) {
         assert(self.length <= PAYLOAD_MAX)
-        let length = u32.wrapping_from(self.length)
-        for shift in &[16_u32, 8, 0] {
-            out.push(u8.wrapping_from(length >> *shift))
-        }
+        mut length = [0_u8, 0, 0]
+        u24.from(self.length).put_be(&mut length)
+        out.push_all(&length)
         out.push(self.kind.number())
         out.push(self.flags)
         put_number(out, self.stream)
     }
 }
 
-/// The number that bytes are, four at most, the first highest.
-pub fn number_of(bytes: &[u8]) -> u32 {
-    assert(bytes.len() <= 4)
-    mut number = 0_u32
-    for byte in bytes {
-        number = number << 8 | u32.from(*byte)
-    }
-    number
-}
-
 /// Puts four bytes behind `out`, the highest first.
 pub fn put_number(out: &mut Vec<u8>, number: u32) {
-    for shift in &[24_u32, 16, 8, 0] {
-        out.push(u8.wrapping_from(number >> *shift))
-    }
+    mut bytes = Array<u8, 4>.filled(0)
+    number.put_be(&mut bytes)
+    out.push_all(&bytes)
 }

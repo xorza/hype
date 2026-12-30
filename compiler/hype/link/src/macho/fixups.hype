@@ -1,6 +1,6 @@
 //! The table of the addresses that the loader fills in.
 
-use file.{File, next_multiple, put_u32_at, put_u64_at, u32_at, u64_at}
+use file.{File, next_multiple}
 use macho.commands.{BASE, Loaded, PAGE_SIZE, Part, Segment, put_c_name}
 use macho.libraries.Libraries
 use object.Object
@@ -67,7 +67,7 @@ local fn fixups(
             panic("what the loader fills is in a segment")
         }
         let at = u32.from(file.len() - starts)
-        put_u32_at(&mut file.bytes, of_segments + 4 * segment, at)
+        at.put_le(&mut file.bytes[of_segments + 4 * segment..])
         let page_count = data_const.pages() / PAGE_SIZE
         // This entry's length, the page, how an address is held, where the segment is in
         // the image, nothing for a 32-bit system, and for each page where its first address
@@ -103,8 +103,8 @@ local fn fixups(
     file.put_bytes(&names.bytes)
     let end = next_multiple(file.len(), 8)
     file.pad_to(end)
-    put_u32_at(&mut file.bytes, 8, imports)
-    put_u32_at(&mut file.bytes, 12, symbols)
+    imports.put_le(&mut file.bytes[8..])
+    symbols.put_le(&mut file.bytes[12..])
     file
 }
 
@@ -145,9 +145,9 @@ local fn put_data_const(
         let place = filled[nth]
         let has_next = nth + 1 < filled.len() && filled[nth + 1] / PAGE_SIZE == place / PAGE_SIZE
         let distance = if has_next { (filled[nth + 1] - place) / FIXUP_NEXT_UNIT } else { 0 }
-        let held = u64_at(part, place)
+        let held = usize.from_le(&part[place..])
         let held = if held & FIXUP_BIND == 0 { held - BASE } else { held }
-        put_u64_at(part, place, held | distance << FIXUP_NEXT_BIT)
+        (held | distance << FIXUP_NEXT_BIT).put_le(&mut part[place..])
     }
 }
 
@@ -176,26 +176,26 @@ test "the 2049th import starts a chain of its own" fn(heap: Heap) {
     let bytes = file.bytes.as_slice()
     // The starts are told from 32 on: their number, five of 4 bytes, the fourth of the one with addresses, which
     // begins at 32 + 24.
-    assert(u32_at(bytes, 32) == 5)
-    assert(u32_at(bytes, 44) == 0)
-    assert(u32_at(bytes, 48) == 24)
-    assert(u32_at(bytes, 52) == 0)
+    assert(u32.from_le(&bytes[32..]) == 5)
+    assert(u32.from_le(&bytes[44..]) == 0)
+    assert(u32.from_le(&bytes[48..]) == 24)
+    assert(u32.from_le(&bytes[52..]) == 0)
     // 22 bytes and two for each of two pages, pages of 0x4000 bytes, addresses of the format 6, from 0xc000 on.
-    assert(u32_at(bytes, 56) == 26)
-    assert(u32_at(bytes, 60) == 0x0006_4000)
-    assert(u64_at(bytes, 64) == 0xc000)
+    assert(u32.from_le(&bytes[56..]) == 26)
+    assert(u32.from_le(&bytes[60..]) == 0x0006_4000)
+    assert(usize.from_le(&bytes[64..]) == 0xc000)
     // Two pages, whose first addresses are each at the page's start. The imports follow at a multiple of 4.
-    assert(u32_at(bytes, 76) == 2)
-    assert(u32_at(bytes, 80) == 0)
-    assert(u32_at(bytes, 8) == 84)
+    assert(u32.from_le(&bytes[76..]) == 2)
+    assert(u32.from_le(&bytes[80..]) == 0)
+    assert(u32.from_le(&bytes[8..]) == 84)
 
     mut slots = File.new(heap)
     put_data_const(&mut slots, 2049, &[], 2049 * SLOT_LEN, &filled)
     let bytes = slots.bytes.as_slice()
     // The next is two units of 4 bytes on, and the last of a page has none.
-    assert(u64_at(bytes, 2046 * 8) == 1 << 63 | 2 << 51 | 2046)
-    assert(u64_at(bytes, 2047 * 8) == 1 << 63 | 2047)
-    assert(u64_at(bytes, 2048 * 8) == 1 << 63 | 2048)
+    assert(usize.from_le(&bytes[2046 * 8..]) == 1 << 63 | 2 << 51 | 2046)
+    assert(usize.from_le(&bytes[2047 * 8..]) == 1 << 63 | 2047)
+    assert(usize.from_le(&bytes[2048 * 8..]) == 1 << 63 | 2048)
 }
 
 test "an address on each side of a page's end is in a chain of its own" fn(heap: Heap) {
@@ -211,23 +211,23 @@ test "an address on each side of a page's end is in a chain of its own" fn(heap:
     mut file = File.new(heap)
     file.put_u64(1)
     put_data_const(&mut file, 1, &addresses.bytes, start, &filled)
-    assert(u64_at(&file.bytes, 0) == 1)
+    assert(usize.from_le(&file.bytes) == 1)
     let bytes = &file.bytes[8..]
     // The import, and 0x3ff8 bytes on the next: 4094 units of 4.
-    assert(u64_at(bytes, 0) == 1 << 63 | 4094 << 51)
-    assert(u64_at(bytes, 0x3ff8) == 0x10)
-    assert(u64_at(bytes, 0x4000) == 0x20)
+    assert(usize.from_le(bytes) == 1 << 63 | 4094 << 51)
+    assert(usize.from_le(&bytes[0x3ff8..]) == 0x10)
+    assert(usize.from_le(&bytes[0x4000..]) == 0x20)
 
     // The first pages start at their first byte, and a page with no address says so.
     let both = of_two_pages(heap, &object, &filled)
-    assert(u32_at(&both.bytes, 76) == 2)
-    assert(u32_at(&both.bytes, 80) == 0)
+    assert(u32.from_le(&both.bytes[76..]) == 2)
+    assert(u32.from_le(&both.bytes[80..]) == 0)
     let first = of_two_pages(heap, &object, &filled[..2])
-    assert(u32_at(&first.bytes, 80) == 0xffff)
+    assert(u32.from_le(&first.bytes[80..]) == 0xffff)
     // With no address no segment is told of, and the import follows.
     let none = of_two_pages(heap, &object, &[])
-    assert(u32_at(&none.bytes, 48) == 0)
-    assert(u32_at(&none.bytes, 8) == 56)
+    assert(u32.from_le(&none.bytes[48..]) == 0)
+    assert(u32.from_le(&none.bytes[8..]) == 56)
 }
 
 test "an import's name is found by 23 bits" fn(heap: Heap) {
@@ -240,6 +240,6 @@ test "an import's name is found by 23 bits" fn(heap: Heap) {
     object.add_import(&name, LIB_SYSTEM).drop()
     object.add_import("g", LIB_SYSTEM).drop()
     let file = of_two_pages(heap, &object, &[])
-    assert(u32_at(&file.bytes, 56) == 1 | 1 << 9)
-    assert(u32_at(&file.bytes, 60) == 1 | 0x7f_ffff << 9)
+    assert(u32.from_le(&file.bytes[56..]) == 1 | 1 << 9)
+    assert(u32.from_le(&file.bytes[60..]) == 1 | 0x7f_ffff << 9)
 }

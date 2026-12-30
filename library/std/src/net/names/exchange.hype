@@ -51,8 +51,8 @@ impl SystemExchange {
             readiness.write(source, &sent).await()?
             mut len = [0_u8, 0]
             read_whole(source, &mut len).await()?
-            let len = usize.from(len[0]) << 8 | usize.from(len[1])
-            mut answer = Vec<u8>.filled(self.heap, len, 0)
+            let len = u16.from_be(&len)
+            mut answer = Vec<u8>.filled(self.heap, usize.from(len), 0)
             read_whole(source, &mut answer).await()?
             match message.read_answer(&answer, question, into) {
                 // What it had no room for here is nowhere else.
@@ -99,7 +99,9 @@ fn raw_of(server: Server) -> RawAddress {
 
 /// The two bytes before a message that is sent over TCP.
 fn length_of(message: &[u8]) -> Array<u8, 2> {
-    [u8.from(message.len() >> 8), u8.from(message.len() & 0xff)]
+    mut len = [0_u8, 0]
+    u16.from(message.len()).put_be(&mut len)
+    len
 }
 
 async unsafe fn read_whole(source: *mut Source, into: &mut [u8]) -> Result<(), NetError> {

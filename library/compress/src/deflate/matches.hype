@@ -1,7 +1,7 @@
 //! Where the bytes ahead stood before.
 
 use chains.Chains
-use copy.{four_at, same_len}
+use copy.same_len
 use core.alloc.Alloc
 use core.cmp.min
 use deflate.HISTORY
@@ -47,7 +47,7 @@ impl<A: Alloc + Copy> Matches<A> {
     pub fn learn_to(self: &mut Self, bytes: &[u8], at: usize) {
         let end = min(at, bytes.len() - min(bytes.len(), HASHED - 1))
         while self.chains.known < end {
-            self.learn(four_at(bytes, self.chains.known)).drop()
+            self.learn(u32.from_le(&bytes[self.chains.known..])).drop()
         }
     }
 
@@ -70,7 +70,7 @@ impl<A: Alloc + Copy> Matches<A> {
             return None
         }
         assert(self.chains.known == at)
-        let four = four_at(bytes, at)
+        let four = u32.from_le(&bytes[at..])
         let first = self.learn(four)
         let len_max = min(bytes.len() - at, LEN_MAX)
         // One no longer than this saves too little, however near it is.
@@ -86,13 +86,14 @@ impl<A: Alloc + Copy> Matches<A> {
             return None
         }
         mut places = self.chains.from(first, at)
-        mut end = four_at(bytes, at + len_past - 3)
+        mut end = u32.from_le(&bytes[at + len_past - 3..])
         mut best = Match(len: 0, distance: 0, gain:)
         for _ in 0..search.depth {
             let distance = places.next() else { break }
             let from = at - distance
             // It is looked at whole only where it has the bytes that would make it the longest.
-            if four_at(bytes, from + len_past - 3) == end && four_at(bytes, from) == four {
+            if u32.from_le(&bytes[from + len_past - 3..]) == end &&
+                    u32.from_le(&bytes[from..]) == four {
                 let len = same_len(bytes, from, at, len_max)
                 if len > len_past {
                     for byte in &bytes[at + len_past..at + len] {
@@ -107,7 +108,7 @@ impl<A: Alloc + Copy> Matches<A> {
                     if len >= search.len_enough || len == len_max {
                         break
                     }
-                    end = four_at(bytes, at + len - 3)
+                    end = u32.from_le(&bytes[at + len - 3..])
                 }
             }
         }

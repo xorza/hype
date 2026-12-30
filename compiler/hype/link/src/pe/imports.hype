@@ -1,4 +1,4 @@
-use file.{File, next_multiple, u32_at, u64_at}
+use file.{File, next_multiple}
 use object.Object
 use parts.ImportId
 use pe.section.{BASE, Directory, NO_DIRECTORY}
@@ -109,7 +109,7 @@ test "the tables of the imports are those of each library in turn" fn(heap: Heap
             (nth: 3, name: 0x30aa),
             (nth: 4, name: 0),
         ] {
-            assert(u64_at(bytes, *table + 8 * *nth) == *name)
+            assert(usize.from_le(&bytes[*table + 8 * *nth..]) == *name)
         }
     }
     // Of each: its entries, its name and its slots, and one of zeros at the end.
@@ -124,7 +124,7 @@ test "the tables of the imports are those of each library in turn" fn(heap: Heap
         (at: 132, value: 0),
         (at: 136, value: 0),
     ] {
-        assert(u32_at(bytes, *at) == *value)
+        assert(u32.from_le(&bytes[*at..]) == *value)
     }
     let names = "kernel32.dll\0a.dll\0\0\0\0f\0\0\0hh\0\0\0\0g\0"
     assert(&bytes[140..] == names.as_bytes())

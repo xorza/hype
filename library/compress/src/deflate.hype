@@ -65,9 +65,5 @@ fn len_guessed(format: Format, bytes: &[u8]) -> usize {
     if format != .Gzip || len < 4 {
         return len * 4
     }
-    mut said = 0_usize
-    for at in 0..4_usize {
-        said |= usize.from(bytes[len - 4 + at]) << 8 * at
-    }
-    said
+    usize.from(u32.from_le(&bytes[len - 4..]))
 }

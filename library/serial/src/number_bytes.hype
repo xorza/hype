@@ -16,24 +16,15 @@ pub fn set_floats32(values: &mut [f32], bytes: &[u8]) {
         at += LANES
     }
     for at in whole..values.len() {
-        values[at] = f32_of(u32_at(bytes, at * 4))
+        values[at] = f32_of(u32.from_le(&bytes[at * 4..]))
     }
 }
 
 pub fn set_floats64(values: &mut [f64], bytes: &[u8]) {
     assert(bytes.len() == values.len() * 8)
     for at in 0..values.len() {
-        values[at] = f64_of(u64_at(bytes, at * 8))
+        values[at] = f64_of(u64.from_le(&bytes[at * 8..]))
     }
-}
-
-pub fn u32_at(bytes: &[u8], at: usize) -> u32 {
-    let four = &bytes[at..at + 4]
-    u32.from(four[0]) | u32.from(four[1]) << 8 | u32.from(four[2]) << 16 | u32.from(four[3]) << 24
-}
-
-pub fn u64_at(bytes: &[u8], at: usize) -> u64 {
-    u64.from(u32_at(bytes, at)) | u64.from(u32_at(bytes, at + 4)) << 32
 }
 
 /// How many bytes follow the first of a whole number.
@@ -44,7 +35,7 @@ pub fn more_of(first: u8) -> usize {
 /// The whole number that starts with `first`, and whose other bytes are `more`.
 pub fn number_of(first: u8, more: &[u8]) -> u64 {
     if more.len() == 8 {
-        return u64_at(more, 0)
+        return u64.from_le(more)
     }
     let low = 7 - u64.from(more.len())
     mut value = u64.from(first) & ((1 << low) - 1)

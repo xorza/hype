@@ -4,7 +4,7 @@ use core.float.{f32_of, f64_of}
 use core.mem.replace
 use lists.Lists
 use name.TypeName
-use number_bytes.{more_of, number_of, of_zigzag, u32_at, u64_at}
+use number_bytes.{more_of, number_of, of_zigzag}
 use read_error.{ReadError, ReadErrorKind}
 use source.{Found, Run, Source, Tag}
 
@@ -272,11 +272,11 @@ impl Source for ByteSource {
     }
 
     fn float32(self: &mut Self) -> Result<f32, ReadError> {
-        Ok(f32_of(u32_at(self.take(4)?, 0)))
+        Ok(f32_of(u32.from_le(self.take(4)?)))
     }
 
     fn float64(self: &mut Self) -> Result<f64, ReadError> {
-        Ok(f64_of(u64_at(self.take(8)?, 0)))
+        Ok(f64_of(u64.from_le(self.take(8)?)))
     }
 
     fn character(self: &mut Self) -> Result<char, ReadError> {

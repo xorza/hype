@@ -57,7 +57,7 @@ impl Chunk {
         if bytes.len() - at < AROUND {
             fail .CutShort
         }
-        let len = number(&bytes[at..at + 4])
+        let len = u32.from_be(&bytes[at..])
         if len > 0x7fff_ffff {
             fail .Malformed(at)
         }
@@ -72,7 +72,7 @@ impl Chunk {
                 at:,
                 kind: ChunkKind.of(&bytes[at + 4..at + 8]),
                 data: &bytes[at + 8..end],
-                is_whole: crc.get() == number(&bytes[end..end + 4]),
+                is_whole: crc.get() == u32.from_be(&bytes[end..]),
             ),
         )
     }
@@ -95,17 +95,9 @@ pub fn put_chunk<A: Alloc>(file: &mut Vec<u8, A>, kind: &Str, data: &[u8]) {
     put_number(file, crc.get())
 }
 
-pub fn put_number<A: Alloc>(file: &mut Vec<u8, A>, number: u32) {
-    for nth in 0_u32..4 {
-        file.push(u8.wrapping_from(number >> 24 - nth * 8))
-    }
-}
-
 /// The highest byte first, as every number of a file is.
-pub fn number(bytes: &[u8]) -> u32 {
-    assert(bytes.len() == 4)
-    u32.from(bytes[0]) << 24 |
-        u32.from(bytes[1]) << 16 |
-        u32.from(bytes[2]) << 8 |
-        u32.from(bytes[3])
+pub fn put_number<A: Alloc>(file: &mut Vec<u8, A>, number: u32) {
+    mut bytes = Array<u8, 4>.filled(0)
+    number.put_be(&mut bytes)
+    file.push_all(&bytes)
 }

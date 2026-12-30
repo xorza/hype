@@ -22,7 +22,7 @@
 //! source's version, and the symbols for other images, of which an executable has none.
 
 use error.LinkError
-use file.{File, next_multiple, u32_at}
+use file.{File, next_multiple}
 use fixture.started
 use identity.{DebugFile, identify}
 use linked.Linked
@@ -443,9 +443,9 @@ test "a program says the first macOS it runs on, and no earlier one than each ne
         commands.build_version(*macos)
         let bytes = commands.file.bytes.as_slice()
         // The command and its size, the system, then the first version and that of the SDK.
-        assert(u32_at(bytes, 8) == 1)
-        assert(u32_at(bytes, 12) == *version)
-        assert(u32_at(bytes, 16) == *version)
+        assert(u32.from_le(&bytes[8..]) == 1)
+        assert(u32.from_le(&bytes[12..]) == *version)
+        assert(u32.from_le(&bytes[16..]) == *version)
     }
 }
 
@@ -471,24 +471,24 @@ test "the loader is told of as many segments as there are commands of one" fn{Th
         mut names = Vec<&[u8]>.new(heap)
         mut fixups = 0_usize
         mut at = HEADER_LEN
-        for _ in 0..u32_at(bytes, 16) {
-            let command = u32_at(bytes, at)
+        for _ in 0..u32.from_le(&bytes[16..]) {
+            let command = u32.from_le(&bytes[at..])
             // LC_SEGMENT_64, and its name.
             if command == 0x19 {
                 names.push(&bytes[at + 8..at + 24])
             }
             if usize.from(command) == LC_DYLD_CHAINED_FIXUPS {
-                fixups = usize.from(u32_at(bytes, at + 8))
+                fixups = usize.from(u32.from_le(&bytes[at + 8..]))
             }
-            at += usize.from(u32_at(bytes, at + 4))
+            at += usize.from(u32.from_le(&bytes[at + 4..]))
         }
         assert(names.len() == usize.from(*count))
         // Where the starts are told, their number, then one for each, zero where nothing is filled.
-        let starts = fixups + usize.from(u32_at(bytes, fixups + 4))
-        assert(u32_at(bytes, starts) == *count)
+        let starts = fixups + usize.from(u32.from_le(&bytes[fixups + 4..]))
+        assert(u32.from_le(&bytes[starts..]) == *count)
         for nth in 0..names.len() {
             let is_filled = names[nth].starts_with(DATA_CONST.as_bytes())
-            assert((u32_at(bytes, starts + 4 + 4 * nth) != 0) == is_filled)
+            assert((u32.from_le(&bytes[starts + 4 + 4 * nth..]) != 0) == is_filled)
         }
     }
 }

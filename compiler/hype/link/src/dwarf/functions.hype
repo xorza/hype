@@ -13,7 +13,7 @@ use dwarf.numbers.{
 use dwarf.variables.Variables
 use dwarf.written.Written
 use error.LinkError
-use file.{File, joined_len, put_u32_at, u32_at}
+use file.{File, joined_len}
 use parts.Function
 use placed.Placed
 use row.Scope
@@ -122,8 +122,8 @@ local fn put{Threads}(
                 .Places => unit.places.len(),
             }
             let bytes = unit.entries.bytes.as_mut_slice()
-            let offset = u32_at(bytes, entries + link.at)
-            put_u32_at(bytes, entries + link.at, offset + u32.wrapping_from(first))
+            let offset = u32.from_le(&bytes[entries + link.at..])
+            (offset + u32.wrapping_from(first)).put_le(&mut bytes[entries + link.at..])
         }
         unit.ranges.put_bytes(&written.ranges.bytes)
         unit.places.put_bytes(&written.places.bytes)

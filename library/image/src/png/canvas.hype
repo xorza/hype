@@ -237,7 +237,7 @@ impl Sample for u16 {
 }
 
 fn wide(row: &[u8], nth: usize) -> u16 {
-    u16.from(row[nth * 2]) << 8 | u16.from(row[nth * 2 + 1])
+    u16.from_be(&row[nth * 2..])
 }
 
 /// Which byte goes where for the lower one of each number to be the first.

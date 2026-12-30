@@ -1,7 +1,7 @@
 //! Records: what the symbols, the types and the ids of a PDB are written as.
 
 use core.cmp.min
-use file.{File, next_multiple, put_u16_at}
+use file.{File, next_multiple}
 use pdb.hash.{hash, record_hash}
 use pdb.numbers.NO_STREAM
 
@@ -188,7 +188,7 @@ local fn end_at(file: &mut File, start: usize) {
     let len = file.len() - start
     assert(len % 4 == 0)
     assert(len <= RECORD_LEN_MAX + 2)
-    put_u16_at(&mut file.bytes, start, len - 2)
+    u16.from(len - 2).put_le(&mut file.bytes[start..])
 }
 
 /// As much of a name as a record of `head_len` bytes before it has room for.

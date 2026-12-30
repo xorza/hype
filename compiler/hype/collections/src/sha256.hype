@@ -1,6 +1,5 @@
 //! SHA-256, as [FIPS 180-4](https://csrc.nist.gov/pubs/fips/180-4/upd1/final) states it.
 
-use core.iter.DoubleEndedIterator
 use std.hex
 
 /// The fractional parts of the cube roots of the first 64 primes.
@@ -50,25 +49,16 @@ export fn digest(message: &[u8]) -> Array<u8, DIGEST_LEN> {
     tail[..rest.len()].copy_from(rest)
     tail[rest.len()] = 0x80
     let bit_count = u64.from(message.len()) * 8
-    put_be(bit_count, &mut tail[tail_len - LENGTH_LEN..tail_len])
+    bit_count.put_be(&mut tail[tail_len - LENGTH_LEN..])
     for block in 0..tail_len / BLOCK_LEN {
         let start = block * BLOCK_LEN
         compress(&mut state, &tail[start..start + BLOCK_LEN], &mut schedule)
     }
     mut hash = Array<u8, DIGEST_LEN>.filled(0)
     for nth in 0..state.len() {
-        put_be(u64.from(state[nth]), &mut hash[4 * nth..4 * nth + 4])
+        state[nth].put_be(&mut hash[4 * nth..])
     }
     hash
-}
-
-/// Fills `into` with the last bytes of `number`, the highest first.
-fn put_be(number: u64, into: &mut [u8]) {
-    mut rest = number
-    for nth in (0..into.len()).rev() {
-        into[nth] = u8.wrapping_from(rest)
-        rest = rest >> 8
-    }
 }
 
 fn rotated(word: u32, bits: u32) -> u32 {
@@ -78,12 +68,7 @@ fn rotated(word: u32, bits: u32) -> u32 {
 /// Hashes a block into `state`, over a `schedule` whose words it writes anew.
 fn compress(state: &mut Array<u32, 8>, block: &[u8], schedule: &mut Array<u32, 64>) {
     for nth in 0_usize..16 {
-        // One load, where it is written so.
-        let word = &block[4 * nth..4 * nth + 4]
-        schedule[nth] = u32.from(word[0]) << 24 |
-            u32.from(word[1]) << 16 |
-            u32.from(word[2]) << 8 |
-            u32.from(word[3])
+        schedule[nth] = u32.from_be(&block[4 * nth..])
     }
     for nth in 16_usize..64 {
         let w15 = schedule[nth - 15]

@@ -2,7 +2,6 @@
 
 use code.{Code, Label}
 use core.mem.replace
-use link.file.put_u32_at
 use x86_64.encoding.is_imm32
 use x86_64.inst.{Cond, Inst}
 
@@ -160,7 +159,7 @@ impl Stretches {
                         fits = fits && is_imm32(distance)
                         long_branch(cond).encode(&mut bytes)
                         let at = bytes.len() - DISTANCE_LEN
-                        put_u32_at(&mut bytes, at, u32.wrapping_from(distance))
+                        u32.wrapping_from(distance).put_le(&mut bytes[at..])
                     }
                 },
             }

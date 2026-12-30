@@ -74,14 +74,9 @@ pub fn write_file<A: Alloc + Copy, B: Alloc + Copy>(
         }
         put_segment(&mut file, 0xdb, &[&[u8.from(nth)], &ordered])
     }
-    let size = [
-        8,
-        u8.wrapping_from(image.height() >> 8),
-        u8.wrapping_from(image.height()),
-        u8.wrapping_from(image.width() >> 8),
-        u8.wrapping_from(image.width()),
-        count,
-    ]
+    mut size = [8, 0, 0, 0, 0, count]
+    u16.from(image.height()).put_be(&mut size[1..])
+    u16.from(image.width()).put_be(&mut size[3..])
     let parts = [1_u8, if is_halved { 0x22 } else { 0x11 }, 0, 2, 0x11, 1, 3, 0x11, 1]
     put_segment(&mut file, 0xc0, &[&size, &parts.as_slice()[..usize.from(count) * 3]])
 
@@ -109,8 +104,9 @@ fn put_segment<A: Alloc>(file: &mut Vec<u8, A>, marker: u8, parts: &[&[u8]]) {
     for part in parts {
         len += part.len()
     }
-    let len = u16.from(len)
-    file.push_all(&[0xff, marker, u8.wrapping_from(len >> 8), u8.wrapping_from(len)])
+    mut head = [0xff, marker, 0, 0]
+    u16.from(len).put_be(&mut head[2..])
+    file.push_all(&head)
     for part in parts {
         file.push_all(*part)
     }

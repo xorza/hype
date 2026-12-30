@@ -3,7 +3,7 @@ use compress.deflate.Format
 use core.alloc.Alloc
 use core.cmp.max
 use image_error.ImageError
-use png.chunk.{Chunk, number}
+use png.chunk.Chunk
 use png.header.Header
 use png.layout.Layout
 use read_limits.ReadLimits
@@ -115,9 +115,9 @@ impl<A: Alloc + Copy> Parts<A> {
             .Clear if is_first => self.layout.set_clear(data),
             .Gamma if is_first &&
                     data.len() == 4 &&
-                    number(data) > 0 &&
+                    u32.from_be(data) > 0 &&
                     self.color is Color.Unsaid =>
-                self.color = .Gamma(100_000.0 / f64.from(number(data))),
+                self.color = .Gamma(100_000.0 / f64.from(u32.from_be(data))),
             .Srgb if is_first &&
                     data.len() == 1 &&
                     (self.color is Color.Unsaid || self.color is Color.Gamma(_)) =>

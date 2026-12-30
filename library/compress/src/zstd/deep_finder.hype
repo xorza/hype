@@ -1,10 +1,10 @@
 //! Copies found by a look at several places, and at those from the next two bytes on.
 
 use chains.Chains
-use copy.{four_at, same_len, word_at}
+use copy.same_len
 use core.alloc.Alloc
 use core.cmp.{max, min}
-use zstd.quick_finder.{AHEAD, MULTIPLIER, four_of}
+use zstd.quick_finder.{AHEAD, MULTIPLIER}
 use zstd.steps.Steps
 
 /// The places where each four or five bytes were.
@@ -85,7 +85,8 @@ impl<A: Alloc + Copy> DeepFinder<A> {
             // The distance before the last costs nothing where a copy follows a copy.
             while at < limit && at + 4 <= end {
                 let distance = steps.last[1]
-                if distance > at || four_of(bytes, at - distance) != four_of(bytes, at) {
+                if distance > at ||
+                        u32.from_le(&bytes[at - distance..]) != u32.from_le(&bytes[at..]) {
                     break
                 }
                 let len = same_len(bytes, at - distance, at, end - at)
@@ -111,9 +112,9 @@ impl<A: Alloc + Copy> DeepFinder<A> {
         // Each byte that a copy begins later is a literal more, which takes about as much as a bit and a half beyond what its bytes are worth.
         let late = i64.from(at - best.at) * 4
         let len_max = end - at
-        let four = four_of(bytes, at)
+        let four = u32.from_le(&bytes[at..])
         for distance in &steps.last {
-            if *distance <= at && four_of(bytes, at - *distance) == four {
+            if *distance <= at && u32.from_le(&bytes[at - *distance..]) == four {
                 let len = same_len(bytes, at - *distance, at, len_max)
                 let worth = i64.from(len) * 4 - late
                 if len >= 4 && worth > best.worth {
@@ -132,8 +133,9 @@ impl<A: Alloc + Copy> DeepFinder<A> {
             let from = at - distance
             // It is looked at whole only where it has the bytes that would make it the longest.
             if len_past < len_max &&
-                    four_at(bytes, from + len_past - 3) == four_at(bytes, at + len_past - 3) &&
-                    four_of(bytes, from) == four {
+                    u32.from_le(&bytes[from + len_past - 3..]) ==
+                        u32.from_le(&bytes[at + len_past - 3..]) &&
+                    u32.from_le(&bytes[from..]) == four {
                 let len = same_len(bytes, from, at, len_max)
                 if len > len_past {
                     len_past = len
@@ -157,7 +159,7 @@ impl<A: Alloc + Copy> DeepFinder<A> {
     fn learn(self: &mut Self, bytes: &[u8]) -> u32 {
         self.chains.learn(
             usize.wrapping_from(
-                (word_at(bytes, self.chains.known) << self.past).wrapping_mul(MULTIPLIER) >>
+                (u64.from_le(&bytes[self.chains.known..]) << self.past).wrapping_mul(MULTIPLIER) >>
                     u64.from(64 - self.chains.head_bits),
             ),
         )

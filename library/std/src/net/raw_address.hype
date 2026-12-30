@@ -110,7 +110,7 @@ impl RawAddress {
     /// The address a system wrote.
     local fn address(self: &Self) -> Address {
         let kind = if target.os == .Macos { self.byte(1) } else { self.byte(0) }
-        let port = u16.from(self.byte(2)) << 8 | u16.from(self.byte(3))
+        let port = u16.from_be(&[self.byte(2), self.byte(3)])
         if kind == AF_INET {
             let ip = Ip.V4([self.byte(4), self.byte(5), self.byte(6), self.byte(7)])
             return Address(ip:, port:)

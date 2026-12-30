@@ -309,9 +309,9 @@ fn drawn(heap: Heap, random: SeededRandom, count: usize) -> Vec<u64> {
 }
 
 fn push_word(bytes: &mut Vec<u8>, word: u64) {
-    for nth in 0..8_u64 {
-        bytes.push(u8.wrapping_from(word >> nth * 8))
-    }
+    mut eight = Array<u8, 8>.filled(0)
+    word.put_le(&mut eight)
+    bytes.push_all(&eight)
 }
 
 fn remove_run(numbers: &mut Vec<u64>, start: usize, len: usize) {

@@ -46,12 +46,25 @@ fn mul_wide(a: u64, b: u64) -> (high: u64, low: u64) { (high: a, low: b) }
     (little:, big: u16.from(b[5]) | u16.from(b[4]) << 8)
 }
 
+// The highest bytes of a word that is turned around are its lowest turned around: of two, where nothing is above them.
+@cold fn halves_swapped(a: i32, b: &u16, c: i16) -> (four: u64, two: u64, whole: u64) {
+    (
+        four: swap_bytes(u64.wrapping_from(a)) >> 32,
+        two: swap_bytes(u64.from(*b)) >> 48,
+        whole: swap_bytes(u64.wrapping_from(c)) >> 48,
+    )
+}
+
+@intrinsic
+fn swap_bytes(word: u64) -> u64 { word }
+
 fn main() {
     sums(1, 2).drop()
     narrow(1, 2).drop()
     shifts(1, 2).drop()
     turned(1).drop()
     whole_product(1, 2).drop()
+    halves_swapped(1, &2, 3).drop()
     floats(1.0, 2.0).drop()
     both(true, false).drop()
     wider(1).drop()

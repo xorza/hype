@@ -62,16 +62,11 @@ impl Xxh64 {
         sum = sum.wrapping_add(self.len)
         mut rest = &self.held[..usize.from(self.len % 32)]
         while rest.len() >= 8 {
-            sum = turned(
-                sum ^ round(0, u64.from(four(rest)) | u64.from(four(&rest[4..])) << 32),
-                27,
-            )
-                .wrapping_mul(P1)
-                .wrapping_add(P4)
+            sum = turned(sum ^ round(0, u64.from_le(rest)), 27).wrapping_mul(P1).wrapping_add(P4)
             rest = &rest[8..]
         }
         if rest.len() >= 4 {
-            sum = turned(sum ^ u64.from(four(rest)).wrapping_mul(P1), 23)
+            sum = turned(sum ^ u64.from(u32.from_le(rest)).wrapping_mul(P1), 23)
                 .wrapping_mul(P2)
                 .wrapping_add(P3)
             rest = &rest[4..]
@@ -109,11 +104,4 @@ fn round(lane: u64, word: u64) -> u64 {
 
 fn turned(word: u64, by: u64) -> u64 {
     word << by | word >> 64 - by
-}
-
-fn four(bytes: &[u8]) -> u32 {
-    u32.from(bytes[0]) |
-        u32.from(bytes[1]) << 8 |
-        u32.from(bytes[2]) << 16 |
-        u32.from(bytes[3]) << 24
 }

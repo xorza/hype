@@ -6,7 +6,7 @@ use dwarf.numbers.{
     DW_FORM_UDATA, abbreviation,
 }
 use error.LinkError
-use file.{File, joined_len, put_u32_at}
+use file.{File, joined_len}
 use object.Object
 use types.{Field, Type, Variant}
 
@@ -131,7 +131,7 @@ local fn put(heap: Heap, object: &Object, file: &mut File) -> Result<Vec<usize>,
     joined_len(&[types.file.len()])?.drop()
     for wait in &types.waiting {
         let start = u32.from(starts[wait.ty.index()])
-        put_u32_at(&mut types.file.bytes, wait.at, start)
+        start.put_le(&mut types.file.bytes[wait.at..])
     }
     Ok(starts.move())
 }
@@ -224,7 +224,7 @@ impl Types {
     fn put_variant_types(self: &mut Self, variants: &[Variant], size: usize) {
         for nth in 0..variants.len() {
             let start = u32.wrapping_from(self.file.len())
-            put_u32_at(&mut self.file.bytes, self.held[nth], start)
+            start.put_le(&mut self.file.bytes[self.held[nth]..])
             let Variant(name:, fields:, ..) = variants[nth]
             let object = self.object
             self.put_struct(object.text(name), size, items_of(&object.fields, fields))

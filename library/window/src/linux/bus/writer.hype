@@ -28,9 +28,9 @@ impl Writer {
 
     pub fn number(self: &mut Self, value: u32) {
         self.align(4)
-        for nth in 0_u32..4 {
-            self.bytes.push(u8.wrapping_from(value >> (nth * 8)))
-        }
+        mut bytes = Array<u8, 4>.filled(0)
+        value.put_le(&mut bytes)
+        self.bytes.push_all(&bytes)
     }
 
     pub fn text(self: &mut Self, value: &Str) {
@@ -56,9 +56,7 @@ impl Writer {
 
     pub fn end(self: &mut Self, list: List) {
         let len = u32.from(self.bytes.len() - list.start)
-        for nth in 0_u32..4 {
-            self.bytes[list.len_at + usize.from(nth)] = u8.wrapping_from(len >> (nth * 8))
-        }
+        len.put_le(&mut self.bytes[list.len_at..])
     }
 
     /// The name of an entry of an `a{sv}` and the type of its value, which follows.

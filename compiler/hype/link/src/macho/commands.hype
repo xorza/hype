@@ -1,7 +1,7 @@
 //! What a file starts with: its header and the commands that say where its parts are.
 
 use core.cmp.max
-use file.{File, next_multiple, put_u32_at}
+use file.{File, next_multiple}
 use identity.ID_LEN
 use macho.libraries.Libraries
 use object.Object
@@ -151,7 +151,7 @@ impl Commands {
     fn end(self: &mut Self, start: usize) {
         let end = next_multiple(self.file.len(), 8)
         self.file.pad_to(end)
-        put_u32_at(&mut self.file.bytes, start + 4, u32.from(end - start))
+        u32.from(end - start).put_le(&mut self.file.bytes[start + 4..])
         self.count += 1
     }
 

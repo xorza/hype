@@ -29,11 +29,7 @@ impl Reader {
 
     pub fn number(self: &mut Self) -> Option<u32> {
         self.align(4)?
-        mut value = 0_u32
-        for nth in 0_u32..4 {
-            value |= u32.from(self.byte()?) << (nth * 8)
-        }
-        Some(value)
+        Some(u32.from_le(self.take(4)?))
     }
 
     /// Of a text, a path or a list of bytes.

@@ -100,7 +100,7 @@ impl<A: Alloc + Copy> Stages for Stream<A> {
                     if !self.held.hold(input, read, 2) {
                         return Ok(.MoreInput)
                     }
-                    let head = u32.from(self.held.byte(0)) << 8 | u32.from(self.held.byte(1))
+                    let head = u32.from(u16.from_be(&[self.held.byte(0), self.held.byte(1)]))
                     // Deflate with a history of 32 KiB at the most.
                     if head % 31 != 0 || head >> 8 & 15 != 8 || head >> 12 > 7 {
                         fail MALFORMED

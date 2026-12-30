@@ -1,7 +1,7 @@
 //! The symbols in that of a function: what a debugger shows where it stands in one.
 
 use collections.id.Id
-use file.{File, put_u32_at}
+use file.File
 use object.Object
 use parts.Function
 use pdb.numbers.{S_END, TEXT}
@@ -201,7 +201,7 @@ impl Symbols {
 /// Ends the symbol at `start`, which what follows it was in.
 local fn end_symbol(file: &mut File, start: usize, kind: usize) {
     let end = u32.from(file.len())
-    put_u32_at(&mut file.bytes, start + 8, end)
+    end.put_le(&mut file.bytes[start + 8..])
     file.put_u16(2)
     file.put_u16(kind)
 }

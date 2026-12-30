@@ -1,8 +1,6 @@
 //! [XXH64](https://github.com/Cyan4973/xxHash/blob/dev/doc/xxhash_spec.md#xxh64-algorithm-description) with the seed 0: a hash
 //! that tells apart what differs by accident, and not what someone makes to be alike.
 
-use file.{u32_at, u64_at}
-
 comptime P1 = 0x9e37_79b1_85eb_ca87_u64
 comptime P2 = 0xc2b2_ae3d_27d4_eb4f_u64
 comptime P3 = 0x1656_67b1_9e37_79f9_u64
@@ -42,7 +40,7 @@ pub fn hash(bytes: &[u8]) -> u64 {
         at += 8
     }
     if bytes.len() - at >= 4 {
-        sum = turned(sum ^ u64.from(u32_at(bytes, at)).wrapping_mul(P1), 23)
+        sum = turned(sum ^ u64.from(u32.from_le(&bytes[at..])).wrapping_mul(P1), 23)
             .wrapping_mul(P2)
             .wrapping_add(P3)
         at += 4
@@ -56,7 +54,7 @@ pub fn hash(bytes: &[u8]) -> u64 {
 }
 
 fn word(bytes: &[u8], at: usize) -> u64 {
-    u64.from(u64_at(bytes, at))
+    u64.from_le(&bytes[at..])
 }
 
 fn round(lane: u64, word: u64) -> u64 {

@@ -3,7 +3,7 @@
 use collections.id.items_of
 use core.cmp.max
 use error.LinkError
-use file.{File, next_multiple, put_u32_at, put_u64_at, u32_at}
+use file.{File, next_multiple}
 use object.Object
 use parts.{DatumId, DatumKind}
 use relocation.distance
@@ -113,12 +113,12 @@ pub fn patch_data(
             .DatumDistance(datum) => datum_address(object, layout, addrs, datum),
             .Address(datum:, offset:) => {
                 let target = datum_address(object, layout, addrs, datum) + offset
-                put_u64_at(&mut layout.data_mut(kind).bytes, at, target)
+                target.put_le(&mut layout.data_mut(kind).bytes[at..])
                 continue
             },
         }
         let distance = distance(addrs.data(kind) + start, target, 32)?
-        put_u32_at(&mut layout.data_mut(kind).bytes, at, distance)
+        distance.put_le(&mut layout.data_mut(kind).bytes[at..])
     }
     Ok(())
 }
@@ -157,8 +157,8 @@ impl Placed {
                 .Moved => addrs.moved else { panic("the system moves the addresses") },
             }
             let at = relocation.offset
-            let patched = relocation.kind.patch(u32_at(code, at), addrs.text + at, target)?
-            put_u32_at(code, at, patched)
+            let patched = relocation.kind.patch(u32.from_le(&code[at..]), addrs.text + at, target)?
+            patched.put_le(&mut code[at..])
         }
         Ok(())
     }

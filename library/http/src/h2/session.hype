@@ -8,7 +8,7 @@ use error.{HttpError, Malformed}
 use h2.fields.Fields
 use h2.frame.{
     ACK, Code, END_HEADERS, END_STREAM, FrameHeader, HEADER_LENGTH, Kind, PADDED, PAYLOAD_MAX,
-    PREFACE, PRIORITY, Setting, WINDOW_AT_FIRST, WINDOW_MAX, number_of, put_number,
+    PREFACE, PRIORITY, Setting, WINDOW_AT_FIRST, WINDOW_MAX, put_number,
 }
 use h2.hpack.{Decoder, Encoder}
 use h2.stream.{Inbound, Rest, Stream, WINDOW}
@@ -480,7 +480,7 @@ impl Session {
             if fragment.len() < 5 {
                 fail .FrameSizeError
             }
-            waits_for_itself = number_of(&fragment[..4]) & 0x7fff_ffff == header.stream
+            waits_for_itself = u32.from_be(fragment) & 0x7fff_ffff == header.stream
             fragment = &fragment[5..]
         }
         let block = Block(stream: header.stream, is_over: header.has(END_STREAM), waits_for_itself:)
@@ -632,7 +632,7 @@ impl Session {
     fn take_priority(self: &mut Self, id: u32, payload: &[u8]) -> Result<(), Code> {
         let code = if payload.len() != 5 {
             Code.FrameSizeError
-        } else if number_of(&payload[..4]) & 0x7fff_ffff == id {
+        } else if u32.from_be(payload) & 0x7fff_ffff == id {
             Code.ProtocolError
         } else {
             return self.count_empty()
@@ -658,7 +658,7 @@ impl Session {
             self.resets[at] = 0
         }
         let nth = self.find(id) else { return Ok(()) }
-        let is_refused = number_of(payload) == Code.RefusedStream.number()
+        let is_refused = u32.from_be(payload) == Code.RefusedStream.number()
         let is_first = self.at(nth).failure is None
         self.at_mut(nth).end_by(if is_refused { HttpError.NotLookedAt } else { HttpError.GivenUp })
         if self.role == .Client || !is_first {
@@ -681,8 +681,8 @@ impl Session {
         }
         mut at = 0_usize
         while at < payload.len() {
-            let setting = Setting.of(number_of(&payload[at..at + 2]))
-            self.go_by(setting, number_of(&payload[at + 2..at + 6]))?
+            let setting = Setting.of(u32.from(u16.from_be(&payload[at..])))
+            self.go_by(setting, u32.from_be(&payload[at + 2..]))?
             at += 6
         }
         self.put_header(.Settings, 0, ACK, 0)
@@ -735,7 +735,7 @@ impl Session {
         }
         if self.role == .Client {
             self.is_ending = true
-            let last_id = number_of(&payload[..4]) & 0x7fff_ffff
+            let last_id = u32.from_be(payload) & 0x7fff_ffff
             for place in &mut self.places {
                 if place is Some(stream) && (stream.id == 0 || stream.id > last_id) {
                     stream.end_by(.NotLookedAt)
@@ -749,7 +749,7 @@ impl Session {
         if payload.len() != 4 {
             fail .FrameSizeError
         }
-        let count = i64.from(number_of(payload) & 0x7fff_ffff)
+        let count = i64.from(u32.from_be(payload) & 0x7fff_ffff)
         if id == 0 {
             self.outbound += count
             if self.outbound > WINDOW_MAX {

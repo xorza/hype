@@ -1,6 +1,6 @@
 use collections.id.{Id, Run}
 use ir.name.{Name, TABLE_ROOM, slot_offset}
-use link.file.{File, put_u32_at}
+use link.file.File
 use link.object.{FunctionParts, Object}
 use link.parts.{DatumId, DatumKind, FUNCTION_ALIGN, FunctionId, ImportId}
 use link.relocation.{DataRelocation, DataTarget, Relocation, SymbolRef}
@@ -323,7 +323,7 @@ impl Symbols {
     fn told(self: &mut Self, line: &Str) -> DatumId {
         self.line.clear()
         self.line.resize(LINE_LEN_SIZE, 0)
-        put_u32_at(&mut self.line, 0, u32.from(line.len()))
+        u32.from(line.len()).put_le(&mut self.line)
         self.line.push_all(line.as_bytes())
         self.object.add_datum(&self.line, 1, .ReadOnly)
     }

@@ -87,7 +87,7 @@ fn put_frame_head<A: Alloc>(packed: &mut Vec<u8, A>, len: usize, window_bits: u3
 
 /// The lowest `len` bytes of it, the lowest first.
 fn put_number<A: Alloc>(packed: &mut Vec<u8, A>, number: u64, len: usize) {
-    for nth in 0..len {
-        packed.push(u8.wrapping_from(number >> u64.from(nth) * 8))
-    }
+    mut bytes = Array<u8, 8>.filled(0)
+    number.put_le(&mut bytes)
+    packed.push_all(&bytes[..len])
 }

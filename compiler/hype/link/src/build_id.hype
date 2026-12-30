@@ -2,7 +2,6 @@
 
 use elf.section.PT_NOTE
 use executable.{Output, link}
-use file.{put_u32_at, u32_at}
 use fixture.started
 use identity.ID_LEN
 use macho.commands.LC_UUID
@@ -58,7 +57,7 @@ fn word(start: &[u8], at: usize) -> Result<usize, BuildId> {
     if start.len() < at + 4 {
         fail .Past(at + 4)
     }
-    Ok(usize.from(u32_at(start, at)))
+    Ok(usize.from(u32.from_le(&start[at..])))
 }
 
 fn in_elf(start: &[u8]) -> Result<usize, BuildId> {
@@ -151,11 +150,11 @@ test "what no build of this package began has no id" {
     // One whose first header is of a note that lies past what is there, and one whose note is another.
     mut other = Array<u8, 160>.filled(0)
     other.as_mut_slice()[..4].copy_from(&[0x7f, 0x45, 0x4c, 0x46])
-    put_u32_at(&mut other, 32, 64)
-    put_u32_at(&mut other, 56, 1)
-    put_u32_at(&mut other, 64, 4)
-    put_u32_at(&mut other, 72, 152)
+    64_u32.put_le(&mut other[32..])
+    1_u32.put_le(&mut other[56..])
+    4_u32.put_le(&mut other[64..])
+    152_u32.put_le(&mut other[72..])
     assert(build_id(&other) == .Past(168))
-    put_u32_at(&mut other, 72, 120)
+    120_u32.put_le(&mut other[72..])
     assert(build_id(&other) == .Unknown)
 }

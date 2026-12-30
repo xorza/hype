@@ -9,7 +9,7 @@
 use core.number.Parse
 use h2.frame.{
     ACK, END_HEADERS, END_STREAM, FrameHeader, HEADER_LENGTH, Kind, PADDED, PREFACE, PRIORITY,
-    number_of, put_number,
+    put_number,
 }
 use h2.hpack.{Decoder, Encoder}
 use std.hex
@@ -161,10 +161,10 @@ impl Wire {
             .Settings => for nth in 0..payload.len() / 6 {
                 let setting = &payload[6 * nth..6 * nth + 6]
                 let separator = if nth == 0 { " " } else { ";" }
-                out.append("${separator}${number_of(&setting[..2])}=${number_of(&setting[2..])}")
+                out.append("${separator}${u16.from_be(setting)}=${u32.from_be(&setting[2..])}")
             },
-            .Reset | .WindowUpdate => out.append(" ${number_of(payload)}"),
-            .GoAway => out.append(" ${number_of(&payload[..4])} ${number_of(&payload[4..8])}"),
+            .Reset | .WindowUpdate => out.append(" ${u32.from_be(payload)}"),
+            .GoAway => out.append(" ${u32.from_be(payload)} ${u32.from_be(&payload[4..])}"),
             .Data if payload.len() > 40 => out.append(" *${payload.len()}"),
             _ if payload.is_empty() => (),
             _ => {

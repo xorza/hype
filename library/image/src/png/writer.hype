@@ -97,8 +97,7 @@ fn filtered<A: Alloc + Copy, B: Alloc + Copy>(
             ])
                 .iter()
                 .enumerate() {
-                bytes[at * 2] = u8.wrapping_from(*sample >> 8)
-                bytes[at * 2 + 1] = u8.wrapping_from(*sample)
+                sample.put_be(&mut bytes[at * 2..])
             },
         }
         mut best = FAST

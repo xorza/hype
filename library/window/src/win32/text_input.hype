@@ -166,7 +166,7 @@ unsafe fn units_of(heap: Heap, context: isize, index: u32) -> Vec<u16> {
     let bytes = unsafe { bytes_of(heap, context, index) }
     mut units = Vec.filled(heap, bytes.len() / 2, 0_u16)
     for at in 0..units.len() {
-        units[at] = u16.from(bytes[at * 2]) | u16.from(bytes[at * 2 + 1]) << 8
+        units[at] = u16.from_le(&bytes[at * 2..])
     }
     units.move()
 }

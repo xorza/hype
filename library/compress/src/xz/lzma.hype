@@ -234,10 +234,7 @@ impl<A: Alloc + Copy> Lzma<A> {
         if bytes.len() < 2 * PAD + 5 || bytes[PAD] != 0 {
             return false
         }
-        mut code = 0_u32
-        for nth in 1..5_usize {
-            code = code << 8 | u32.from(bytes[PAD + nth])
-        }
+        let code = u32.from_be(&bytes[PAD + 1..])
         self.bits = Bits(range: 0xffff_ffff, code:, at: PAD + 5)
         true
     }

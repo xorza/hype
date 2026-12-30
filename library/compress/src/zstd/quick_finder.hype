@@ -1,6 +1,6 @@
 //! Copies found by one look at each place: where the same bytes were last.
 
-use copy.{same_len, word_at}
+use copy.same_len
 use core.alloc.Alloc
 use core.cmp.{max, min}
 use zstd.steps.Steps
@@ -64,7 +64,7 @@ impl<A: Alloc + Copy> QuickFinder<A> {
         mut at = max(start, 1)
         mut last = steps.last[0]
         while at < limit {
-            let word = word_at(bytes, at)
+            let word = u64.from_le(&bytes[at..])
             let four = u32.wrapping_from(word)
             let five = usize.wrapping_from(
                 (word << five_past).wrapping_mul(MULTIPLIER) >> (five_shift & 63),
@@ -81,31 +81,31 @@ impl<A: Alloc + Copy> QuickFinder<A> {
             mut len = 0_usize
             // The last distance costs nothing, so it is looked at from the next byte on, where a literal is before it.
             if last <= at &&
-                    four_of(bytes, at.wrapping_add(1).wrapping_sub(last)) ==
+                    u32.from_le(&bytes[at.wrapping_add(1).wrapping_sub(last)..]) ==
                         u32.wrapping_from(word >> 8) {
                 at = at.wrapping_add(1)
                 distance = last
                 len = same_len(bytes, at.wrapping_sub(last), at, end - at)
             } else if TABLES == 2 &&
                     far.wrapping_sub(1) < min(at, window) &&
-                    word_at(bytes, at.wrapping_sub(far)) == word {
+                    u64.from_le(&bytes[at.wrapping_sub(far)..]) == word {
                 distance = far
                 len = same_len(bytes, at.wrapping_sub(far), at, end - at)
             } else if near.wrapping_sub(1) < min(at, window) &&
-                    four_of(bytes, at.wrapping_sub(near)) == four {
+                    u32.from_le(&bytes[at.wrapping_sub(near)..]) == four {
                 distance = near
                 len = same_len(bytes, at.wrapping_sub(near), at, end - at)
                 if TABLES == 2 {
                     // One of eight bytes may begin with the next, and be longer.
                     let next = at.wrapping_add(1)
-                    let word = word_at(bytes, next)
+                    let word = u64.from_le(&bytes[next..])
                     let eight = usize.wrapping_from(
                         word.wrapping_mul(MULTIPLIER) >> (eight_shift & 63),
                     )
                     let far = usize.from(u32.wrapping_from(next).wrapping_sub(eights[eight]))
                     eights[eight] = u32.wrapping_from(next)
                     if far.wrapping_sub(1) < min(at, window) &&
-                            word_at(bytes, next.wrapping_sub(far)) == word {
+                            u64.from_le(&bytes[next.wrapping_sub(far)..]) == word {
                         let longer = same_len(bytes, next.wrapping_sub(far), next, end - next)
                         if longer > len {
                             at = next
@@ -130,7 +130,7 @@ impl<A: Alloc + Copy> QuickFinder<A> {
             if at < limit {
                 // Three places of what was copied are known from then on.
                 for known in &[was + 2, at - 2, at - 1] {
-                    let word = word_at(bytes, *known)
+                    let word = u64.from_le(&bytes[*known..])
                     fives[
                         usize.wrapping_from(
                             (word << five_past).wrapping_mul(MULTIPLIER) >> five_shift,
@@ -147,8 +147,8 @@ impl<A: Alloc + Copy> QuickFinder<A> {
                     if at >= limit || at + 4 > end || distance > at {
                         break
                     }
-                    let word = word_at(bytes, at)
-                    if four_of(bytes, at - distance) != u32.wrapping_from(word) {
+                    let word = u64.from_le(&bytes[at..])
+                    if u32.from_le(&bytes[at - distance..]) != u32.wrapping_from(word) {
                         break
                     }
                     let len = same_len(bytes, at - distance, at, end - at)
@@ -166,11 +166,6 @@ impl<A: Alloc + Copy> QuickFinder<A> {
         }
         steps.push_literals(bytes, from, end)
     }
-}
-
-@inline
-pub fn four_of(bytes: &[u8], at: usize) -> u32 {
-    u32.wrapping_from(word_at(bytes, at))
 }
 
 /// The bytes stand highest in what it multiplies, so that the highest bits of the product are of all of them.

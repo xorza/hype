@@ -30,12 +30,8 @@ impl<A: Alloc + Copy> BitWriter<A> {
         self.count -= 32
         // Whether any byte is 0xff.
         let is_plain = (!word).wrapping_sub(0x0101_0101) & word & 0x8080_8080 == 0
-        let bytes = [
-            u8.wrapping_from(word >> 24),
-            u8.wrapping_from(word >> 16),
-            u8.wrapping_from(word >> 8),
-            u8.wrapping_from(word),
-        ]
+        mut bytes = Array<u8, 4>.filled(0)
+        word.put_be(&mut bytes)
         if is_plain {
             self.file.push_all(&bytes)
             return

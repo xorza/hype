@@ -3,6 +3,8 @@
 use decimal
 use float
 use half.f16_of
+use intrinsics.copy_bytes
+use mem.size_of
 use ops.{Mul, Neg}
 
 /// A value read from the whole of a text. Every number has it, given by the language.
@@ -79,6 +81,89 @@ impl<T: Copy> T {
         comptime _ = assert(T.name == "u64")
         mul_wide(u64.from(self), u64.from(by))
     }
+}
+
+/// A number as the bytes of a format, of a type of 8 bits, 16, 24 and so on.
+@lang(integer)
+impl<T: Copy> T {
+    /// The number whose bytes `bytes` starts with, the lowest first. Fewer than it has are a panic, as
+    /// of an index.
+    export fn from_le(bytes: &[u8]) -> T {
+        read<T>(bytes)
+    }
+
+    /// The number whose bytes `bytes` starts with, the highest first. Fewer than it has are a panic, as
+    /// of an index.
+    export fn from_be(bytes: &[u8]) -> T {
+        turned(read<T>(bytes))
+    }
+
+    /// Writes its bytes to the first of `into`, the lowest first. Fewer than it has are a panic, as of
+    /// an index.
+    export fn put_le(self: Self, into: &mut [u8]) {
+        write(self, into)
+    }
+
+    /// Writes its bytes to the first of `into`, the highest first. Fewer than it has are a panic, as of
+    /// an index.
+    export fn put_be(self: Self, into: &mut [u8]) {
+        write(turned(self), into)
+    }
+}
+
+/// The integer whose bytes `bytes` starts with, the lowest first, as every target has them.
+fn read<T: Copy>(bytes: &[u8]) -> T {
+    comptime COUNT = byte_count(T.name)
+    let bytes = &bytes[..COUNT]
+    // One that is kept in as many bytes is them.
+    comptime if size_of<T>() == COUNT {
+        mut number = T.from(0_u8)
+        let whole: *mut T = &mut number
+        unsafe { copy_bytes(bytes.as_ptr(), whole.cast(), COUNT) }
+        number
+    } else {
+        mut word = 0_u64
+        let whole: *mut u64 = &mut word
+        unsafe { copy_bytes(bytes.as_ptr(), whole.cast(), COUNT) }
+        T.wrapping_from(word)
+    }
+}
+
+/// Writes an integer to the first of `into`, its lowest byte first.
+fn write<T: Copy>(number: T, into: &mut [u8]) {
+    comptime COUNT = byte_count(T.name)
+    let into = &mut into[..COUNT]
+    let whole: *T = &number
+    unsafe { copy_bytes(whole.cast(), into.as_mut_ptr(), COUNT) }
+}
+
+/// The integer of the same bytes in the other order.
+fn turned<T: Copy>(number: T) -> T {
+    comptime COUNT = byte_count(T.name)
+    comptime if COUNT == 1 {
+        number
+    } else {
+        T.wrapping_from(swap_bytes(u64.wrapping_from(number)) >> 64 - 8 * u64.from(COUNT))
+    }
+}
+
+/// How many bytes an integer has, by the name of its type.
+fn byte_count(name: &Str) -> usize {
+    if name == "usize" || name == "isize" {
+        return size_of<usize>()
+    }
+    let bits = parse_digits(&name[1..], 10) catch _ { panic("an integer is named by its bits") }
+    assert(bits % 8 == 0)
+    usize.from(bits / 8)
+}
+
+@intrinsic
+fn swap_bytes(word: u64) -> u64 {
+    mut swapped = 0_u64
+    for nth in 0..8_u64 {
+        swapped = swapped << 8 | word >> 8 * nth & 0xff
+    }
+    swapped
 }
 
 @intrinsic
@@ -309,4 +394,46 @@ test "the largest number of 64 bits is read in each base" {
     // One digit less in front is one that fits.
     assert(parse_digits("18446744073709551609", 10) == Ok(0xffff_ffff_ffff_fff9))
     assert(parse_digits("9999999999999999999", 10) == Ok(9_999_999_999_999_999_999))
+}
+
+test "a number is its bytes in either order" {
+    let bytes = [0x01_u8, 0x82, 0x03, 0x84, 0x05, 0x86, 0x07, 0x88, 0x09]
+    assert(u8.from_le(&bytes) == 0x01)
+    assert(u8.from_be(&bytes) == 0x01)
+    assert(u16.from_le(&bytes) == 0x8201)
+    assert(u16.from_be(&bytes) == 0x0182)
+    assert(u24.from_le(&bytes) == 0x03_8201)
+    assert(u24.from_be(&bytes) == 0x01_8203)
+    assert(u32.from_le(&bytes) == 0x8403_8201)
+    assert(u32.from_be(&bytes) == 0x0182_0384)
+    assert(u56.from_be(&bytes) == 0x01_8203_8405_8607)
+    assert(u64.from_le(&bytes) == 0x8807_8605_8403_8201)
+    assert(u64.from_be(&bytes) == 0x0182_0384_0586_0788)
+    assert(usize.from_le(&bytes) == 0x8807_8605_8403_8201)
+    // The highest bit is the sign's, in a type that is kept in more bytes too.
+    assert(i8.from_le(&bytes[1..]) == -0x7e)
+    assert(i16.from_le(&bytes) == -0x7dff)
+    assert(i24.from_le(&bytes[1..]) == -0x7b_fc7e)
+    assert(i24.from_be(&bytes[1..]) == -0x7d_fc7c)
+    assert(i32.from_be(&bytes[1..]) == -0x7dfc_7bfb)
+    assert(i64.from_le(&bytes) == -0x77f8_79fa_7bfc_7dff)
+
+    // What follows them is left as it is.
+    mut into = Array<u8, 9>.filled(0xee)
+    0x0182_0384_0586_0788_u64.put_be(&mut into)
+    assert(&into == &[0x01, 0x82, 0x03, 0x84, 0x05, 0x86, 0x07, 0x88, 0xee])
+    0x8807_8605_8403_8201_u64.put_le(&mut into)
+    assert(&into == &[0x01, 0x82, 0x03, 0x84, 0x05, 0x86, 0x07, 0x88, 0xee])
+    0x0a0b_0c0d_u32.put_le(&mut into)
+    assert(&into[..5] == &[0x0d, 0x0c, 0x0b, 0x0a, 0x05])
+    0x0a0b_0c0d_u32.put_be(&mut into)
+    assert(&into[..5] == &[0x0a, 0x0b, 0x0c, 0x0d, 0x05])
+    (-2_i24).put_be(&mut into)
+    assert(&into[..4] == &[0xff, 0xff, 0xfe, 0x0d])
+    (-2_i24).put_le(&mut into)
+    assert(&into[..4] == &[0xfe, 0xff, 0xff, 0x0d])
+    0x0102_u16.put_be(&mut into)
+    assert(&into[..3] == &[0x01, 0x02, 0xff])
+    0x0102_u16.put_le(&mut into)
+    assert(&into[..3] == &[0x02, 0x01, 0xff])
 }

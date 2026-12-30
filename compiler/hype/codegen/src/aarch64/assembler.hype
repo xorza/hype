@@ -21,7 +21,6 @@ use ir.function.Function
 use ir.inst
 use ir.inst.{Access, Class, EvenTiming, Op, Test}
 use ir.simplify.constant
-use link.file.put_u32_at
 use link.parts.FUNCTION_ALIGN
 use link.relocation.RelocationKind
 use machine.{
@@ -828,7 +827,7 @@ impl A64Assembler {
             let to = self.code.place(*to)
             let bytes = self.code.bytes.as_mut_slice()
             let (at:, when:) = if *is_far {
-                put_u32_at(bytes, *at, when.negated().branch(2).word())
+                when.negated().branch(2).word().put_le(&mut bytes[*at..])
                 (at: *at + 4, when: When.Always)
             } else {
                 (at: *at, when: *when)
@@ -838,7 +837,7 @@ impl A64Assembler {
             if offset < -reach || offset >= reach {
                 return false
             }
-            put_u32_at(bytes, at, when.branch(offset).word())
+            when.branch(offset).word().put_le(&mut bytes[at..])
         }
         true
     }

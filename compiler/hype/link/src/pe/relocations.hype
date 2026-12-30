@@ -1,4 +1,4 @@
-use file.{File, next_multiple, put_u32_at}
+use file.{File, next_multiple}
 
 /// What a block of the relocation table is of, whatever a section aligns to: a page.
 comptime RELOCATION_PAGE: usize = 0x1000
@@ -24,7 +24,7 @@ local fn relocation_table(heap: Heap, start: usize, places: &[usize]) -> File {
         // To a multiple of 4, by an entry that is of nothing.
         let end = next_multiple(file.len(), 4)
         file.pad_to(end)
-        put_u32_at(&mut file.bytes, block + 4, u32.from(end - block))
+        u32.from(end - block).put_le(&mut file.bytes[block + 4..])
     }
     file
 }
