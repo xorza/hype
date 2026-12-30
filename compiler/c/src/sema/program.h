@@ -50,7 +50,7 @@ typedef struct {
     Package *packages, *core, *first, *last;
     struct Taken *taken;
     size_t package_count;
-    // What `driver/given.c` reads instead of the current folder.
+    // What `driver/files.c` reads instead of the current folder.
     const struct Given *given;
     // What the driver counts of the disk.
     struct FileCounts *files;

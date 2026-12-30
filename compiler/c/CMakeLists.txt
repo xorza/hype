@@ -47,6 +47,7 @@ add_library(compiler OBJECT
     src/codegen/pe.c
     src/driver/directory.c
     src/driver/files.c
+    src/driver/folder.c
     src/driver/given.c
     src/driver/input.c
     src/driver/metrics.c
