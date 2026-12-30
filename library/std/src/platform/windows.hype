@@ -1211,16 +1211,30 @@ test "a program that the loader alone opens may be run" fn{Fs}(heap: Heap) -> Re
     Fs.remove_all(heap, "build/fs-alias")
 }
 
+/// Makes `a`, half of a pair and `b`.
+@when(test)
+local unsafe fn make_odd_name(folder: &Str) -> Result<(), IoError> {
+    mut whole: Array<u8, 256> = Array.filled(0x5f)
+    let len = folder.len()
+    (&mut whole.as_mut_slice()[..len]).copy_from(folder.as_bytes())
+    (&mut whole.as_mut_slice()[len..len + 4]).copy_from("/a_b".as_bytes())
+    let path = Str.from_bytes(&whole.as_slice()[..len + 4]) else { fail IoError.NotUtf8 }
+    mut wide = WidePath.as_written(path)
+    wide.units[wide.len - 2] = 0xd800
+    wide.lengthen()?
+    unsafe {
+        let file = kernel32.CreateFileW(wide.start(), GENERIC_READ, 0, 0, CREATE_NEW, 0, 0)
+        assert(file != -1)
+        kernel32.CloseHandle(file).drop()
+    }
+    Ok(())
+}
+
 test "a name with half of a pair in it is listed as no text and taken away with its folder" fn{Fs}(
     heap: Heap,
 ) -> Result<(), IoError> {
     make_empty(heap, "build/fs-half")?
-    mut wide = WidePath.as_written("build/fs-half/a_b")
-    wide.units[wide.len - 2] = 0xd800
-    wide.lengthen()?
-    let file = unsafe { kernel32.CreateFileW(wide.start(), GENERIC_READ, 0, 0, CREATE_NEW, 0, 0) }
-    assert(file != -1)
-    unsafe { kernel32.CloseHandle(file) }.drop()
+    unsafe { make_odd_name("build/fs-half") }?
     let names = [Err(NotUtf8Name(shown: String.from(heap, "a\u{fffd}\u{fffd}\u{fffd}b")))]
     assert(Fs.list(heap, "build/fs-half")?.as_slice() == names.as_slice())
     Fs.remove_all(heap, "build/fs-half")?

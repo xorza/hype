@@ -51,7 +51,8 @@ export effect Watches {
     /// What is at a path itself, a link and not what it leads to.
     pub fn look(self: &Self, path: &Str) -> Result<Seen, IoError>
 
-    /// Gives each name in a folder, in any order, and what `look` gives of it. One that is no text is an error.
+    /// Gives each name in a folder, in any order, and what `look` gives of it. One that is no text or may not be looked at is left out, and
+    /// the first such error is given after the others.
     pub fn list(self: &Self, path: &Str, give: &mut fn(&Str, Seen)) -> Result<(), IoError>
 
     /// The one path of what is at `path`, from the root of the disk, with no link in it.
@@ -74,20 +75,23 @@ export enum Where {
 }
 
 export struct WatchOptions {
-    /// Folders of these names are not looked into, however deep they are. One that the program may not read is an error, but where it is
-    /// skipped.
+    /// Folders of these names are not looked into, however deep they are. One that cannot be read is told as
+    /// `Unreadable`, but where it is skipped.
     export skip: &[&Str] = &[],
     /// How long nothing has to change before `next` tells of what did. It waits for half a second at most.
     export quiet: Duration = Duration.from_ms(50),
 }
 
-/// What the program was told of last.
+/// What became of a path since the program was told of it last.
 @derive(Copy, Eq, Show)
 export enum ChangeKind {
     Created,
-    /// It holds something else, or is another. A folder is not, as what is in it is told.
+    /// It holds something else, or is another, or can be read again. A folder that could be read is not, as what is in it is told.
     Changed,
     Removed,
+    /// It is a folder, or the file that is watched, and not all that is there can be looked at: the program may not, or a name in the folder
+    /// is no text, which is `NotUtf8`. What was told of it before holds as far as is known. It is looked at again as something changes there.
+    Unreadable(why: IoError),
 }
 
 export struct Change {
@@ -173,7 +177,8 @@ export struct Watch {
 }
 
 impl Watch {
-    /// Watches a file, or a folder and all below it, from here on. It looks at all that is there. A file is watched by its folder, so it
+    /// Watches a file, or a folder and all below it, from here on. It looks at all that is there, and what
+    /// of it cannot be read is told by the first `next`. A file is watched by its folder, so it
     /// may be replaced, or go and come back; and where the path is a link, what that leads to is watched.
     export async fn start{Tasks, Watches}(
         heap: Heap,
@@ -244,10 +249,15 @@ impl Watch {
         mut changes = Vec.new(heap)
         let root = self.path.as_str()
         let is_folder = self.is_folder
-        self.tree.take_changes(|below, kind| {
-            let path = if is_folder { join(heap, root, below) } else { String.from(heap, root) }
-            changes.push(Change(path: path.move(), kind:))
-        })
+        while self.tree.next_change() is Some(change) {
+            let below = change.path.as_str()
+            let path = if is_folder && !below.is_empty() {
+                join(heap, root, below)
+            } else {
+                String.from(heap, root)
+            }
+            changes.push(Change(path: path.move(), kind: change.kind))
+        }
         changes.move()
     }
 
@@ -280,7 +290,11 @@ fn start{Watches}(
         Watches.end(number)
         fail WatchError.NotFound
     }
-    tree.take_changes(|_, _| { })
+    // Where a name alone is no text, the rest is told of.
+    if tree.trouble() is Some(why) && why != IoError.NotUtf8 {
+        Watches.end(number)
+        fail WatchError.Io(why)
+    }
     Ok(
         Watch(
             path: String.from(heap, path),
@@ -301,7 +315,7 @@ impl Watches for SystemWatches {
         unsafe {
             comptime match target.os {
                 .Linux => linux.start(heap, root),
-                .Macos => macos.start(heap, root),
+                .Macos => macos.start(heap, root, below),
                 .Windows => windows.start(root, below),
             }
         }
@@ -359,19 +373,29 @@ impl Watches for SystemWatches {
     }
 
     fn list(self: &Self, path: &Str, give: &mut fn(&Str, Seen)) -> Result<(), IoError> {
+        mut first_error: Option<IoError> = None
         unsafe {
             let folder = OpenFolder.open(path, Links.Itself)?
             defer folder.close()
             mut names = Names.new(folder)
             while names.next()? is Some(entry) {
-                let name = Str.from_bytes(entry.name) else { fail IoError.NotUtf8 }
-                match folder.look(&entry) {
-                    Ok(seen) => give(name, seen),
-                    // It is gone since.
-                    Err(.NotFound) => { },
-                    Err(why) => fail why,
+                let why = match Str.from_bytes(entry.name) {
+                    Some(name) => match folder.look(&entry) {
+                        Ok(seen) => {
+                            give(name, seen)
+                            continue
+                        },
+                        // It is gone since.
+                        Err(.NotFound) => continue,
+                        Err(why) => why,
+                    },
+                    None => IoError.NotUtf8,
                 }
+                first_error = Some(first_error else why)
             }
+        }
+        if first_error is Some(why) {
+            fail why
         }
         Ok(())
     }

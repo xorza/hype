@@ -4,7 +4,7 @@
 
 use core.alloc.Heap
 use core.convert.From
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.ptr.from_address
 use core.{slice, target}
 use core.string.String
@@ -14,7 +14,7 @@ use platform.{c, memory, posix}
 use tasks.Stopped
 use tasks.bell.{Bell, wait_outside}
 use tasks.task.{Caller, this_task}
-use watch.{WatchError, Where}
+use watch.{Below, WatchError, Where}
 
 unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" let kCFTypeArrayCallBacks: u8
 
@@ -92,6 +92,8 @@ struct Watched { root: String, stream: usize, queue: usize, told: Mutex<Told> }
 struct Told {
     bytes: *mut u8,
     len: usize,
+    /// The system tells of all below a folder, whatever is watched.
+    below: Below,
     /// Whether there was no room for something.
     is_lost: bool,
     /// Rung while there is something.
@@ -102,7 +104,7 @@ unsafe fn at(number: usize) -> *mut Watched {
     unsafe { from_address(number) } else { panic("a watch has a number") }
 }
 
-local unsafe fn start(heap: Heap, root: &Str) -> Result<usize, WatchError> {
+local unsafe fn start(heap: Heap, root: &Str, below: Below) -> Result<usize, WatchError> {
     unsafe {
         let path = posix.zero_ended(root.as_bytes())
         // A `struct statfs`, 2168 bytes, the marks from the 64th on.
@@ -121,6 +123,7 @@ local unsafe fn start(heap: Heap, root: &Str) -> Result<usize, WatchError> {
         let told = Told(
             bytes: pages.add(16384),
             len: 0,
+            below:,
             is_lost: false,
             bell: Bell(is_rung: false, task: None),
         )
@@ -226,6 +229,9 @@ impl Told {
         while !below.is_empty() && below[below.len() - 1] == 0x2f {
             below = &below[..below.len() - 1]
         }
+        if self.below == Below.Unwatched && below.contains(&0x2f) {
+            return
+        }
         let is_whole = flags & (IS_LOST | IS_NEW) != 0 &&
             !(below.is_empty() && flags & IS_LOST == 0)
         unsafe { self.put(if is_whole { Where.AllBelow } else { Where.Itself }, below) }
@@ -306,3 +312,35 @@ unsafe fn end_unstarted(watched: *mut Watched) {
 }
 
 extern fn nothing(_context: usize) { }
+
+/// Notes what the system tells of `paths` where `top` is watched, and gives what is kept of it.
+@when(test)
+fn kept_of(heap: Heap, below: Below, paths: &[&Str]) -> String {
+    mut room: Array<u8, 64> = Array.filled(0)
+    mut told = Told(
+        bytes: room.as_mut_slice().as_mut_ptr(),
+        len: 0,
+        below:,
+        is_lost: false,
+        bell: Bell(is_rung: false, task: None),
+    )
+    for path in paths {
+        unsafe { told.add("/top", path.as_bytes(), IS_NEW) }
+    }
+    mut kept = String.new(heap)
+    for byte in &room.as_slice()[..told.len] {
+        kept.append(match *byte {
+            0 => " ",
+            1 => "*",
+            _ => ".",
+        })
+    }
+    kept.move()
+}
+
+test "of one file nothing below its folder is noted" fn(heap: Heap) {
+    let paths = ["/top/ab", "/top/c/d", "/top/e/"]
+    // Each a mark, its bytes and a zero.
+    assert(kept_of(heap, Below.Unwatched, paths.as_slice()).as_str() == "*.. *. ")
+    assert(kept_of(heap, Below.Watched, paths.as_slice()).as_str() == "*.. *... *. ")
+}

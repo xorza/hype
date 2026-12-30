@@ -33,8 +33,8 @@ unsafe extern "kernel32.dll" fn ReadDirectoryChangesW(
 comptime FILE_LIST_DIRECTORY = 1_u32
 comptime FILE_FLAG_OVERLAPPED = 0x4000_0000_u32
 
-/// The names of files and of folders, their sizes, and the times of the last write.
-comptime WANTED = 0x1b_u32
+/// The names of files and of folders, their sizes, the times of the last write, and who may do what, by which a folder can be read again.
+comptime WANTED = 0x11b_u32
 
 comptime FILE_ACTION_ADDED = 1_u32
 comptime FILE_ACTION_RENAMED_NEW_NAME = 5_u32

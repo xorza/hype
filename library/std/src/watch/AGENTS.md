@@ -15,6 +15,11 @@
 - **A hint counts for the name as the disk writes it**, so on a disk that tells no case apart `a` renamed `A` is `Removed` and `Created`, as on another.
 - **A rename is `Removed` and `Created`**, as Parcel's, since the two halves cannot always be paired. A folder that is moved in or out is told with all in it.
 - **A folder is never `Changed`**: what is in it is told. A file in the place of a folder is.
+- **A folder that cannot be read is told as `Unreadable`, and the rest is told on**, as [chokidar](https://github.com/paulmillr/chokidar) goes on after its `error`. It is told once, of the folder and not of each file in it, by the first `next` where it was so at the start, and is `Changed` once it can be read.
+  - A name that is no text is told so too, of the folder that holds it, as no `Str` names the file.
+  - What was known in it stays known until its own path is looked at and nothing is there, or a program that copies the tree would take files away that are there.
+  - Refused: an error of `next`, by which one shut folder ends the watch of all others. That is left for what the system or the program has no more of, as open files, which is no matter of a path.
+  - Cost: a folder that is shut while it is watched is found to be so only as something in it changes.
 - **A tree of 1,000,000 paths at most**, and more is `TooMany`, which on Linux is the limit of the system's watches too and names the settings.
 - **`next` waits for 50 ms of quiet, and for 500 ms at most**, as [Parcel's](https://github.com/parcel-bundler/watcher/blob/master/src/Debounce.hh). A save is several events, and a build that starts at the first reads half of it. The 500 are no option until somebody needs one.
 - **Start, then read**, in this order, or a change between the two is lost.

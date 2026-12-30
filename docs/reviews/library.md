@@ -22,14 +22,13 @@ swapchains of `gpu`.
 
 ## 1.1 Input from outside reaches a panic
 
-A panic is right for a mistake of the program. Here the other end chooses it. Two were reproduced:
+A panic is right for a mistake of the program. Here the other end chooses it. One was reproduced:
 
 | Input | What ends the program |
 |---|---|
 | the JSON `1e999`, asked for as an `f64` | a `catch` that says it cannot be |
-| a watched file that a folder replaces | nothing: the watch never returns, and takes 55 MB more each second |
 
-Each has a small cause of its own. They share one: **no test goes on after an error, and none gives what a reader took to a writer.** Tests turn bits, but each stops
+Such bugs share a cause: **no test goes on after an error, and none gives what a reader took to a writer.** Tests turn bits, but each stops
 at the first `Err`.
 
 ```
@@ -46,10 +45,6 @@ bytes ── step ──> Err ── the test ends        bytes ── step ─�
 The layer that knows why something failed gives one word for several causes, or none. The next layer takes the harmless meaning.
 
 - The resolver on Linux reads `/etc/hosts` as empty where the system has no file left to give. It then asks DNS, and may get **another address**.
-- `Fs.real_path` says `NotFound` of a file that is being written, or where there is no `/proc`. `Fs.replace` takes that for "no file yet", and puts a plain file where a
-  link was.
-- One folder that may not be read ends a whole watch, for good, and the error does not say which.
-- `remove_all` stops at the first file that another program holds, and leaves all the rest.
 - A rename to another disk is `Other(18)` on Linux and macOS and `Other(17)` on Windows, so no program can answer it by a copy.
 
 And an error that does arrive is hard to show. The example in the log's own documentation, `Log.error("not saved", (path:, why: error))`, does not compile, as no
@@ -59,7 +54,6 @@ error implements `Logged`. Eight others print their code: `NotANumber(at: 0)`.
 before                                            after
 hosts file ── any error ──> ""                    hosts file ── NotFound | NoPermission ──> ""
                                                               └─ any other ──> the error of the lookup
-watch ── one path fails ──> Err, again and again  watch ── that path is told as Unreadable(why), and the rest goes on
 rename ── Other(18) | Other(17)                   rename ── IoError.OtherDisk
 ```
 
@@ -158,9 +152,6 @@ Fs.list(heap, path)       -> Result<Vec<Result<Entry, NotUtf8Name>>, IoError>
 Fs.info_itself(path)      -> Result<FileInfo, IoError>       // of a link, and not of what it leads to
 Fs.read_link(heap, path)  -> Result<String, IoError>
 File.flush()              -> Result<(), IoError>
-
-// watch.hype
-export enum ChangeKind { Created, Changed, Removed, Unreadable(why: IoError) }
 ```
 
 ### `window` `Inbox`
@@ -220,10 +211,10 @@ pub struct Secret<T: Copy> { value: T }                      // `Destroy` wipes 
 ### Ownership
 
 ```
-Session                                 Watch
-└─ owns a system's State                └─ owns Tree
-   ├─ owns Inbox                           └─ owns known: path → Known { seen, state }
-   │  └─ owns News, one a window                 state: Plain | Listed(place) | Unread(why)
+Session
+└─ owns a system's State
+   ├─ owns Inbox
+   │  └─ owns News, one a window
    └─ owns Frames: the system's objects
       └─ handle WindowId → Inbox.news
 
@@ -236,10 +227,6 @@ Device
 ### Calls
 
 ```
-Fs.list, Fs.remove_all, Watch.next
-└─ platform.open_folder(path) -> OpenFolder                       [I/O]
-   └─ Names.next() -> Result<Option<Entry>, IoError>              [I/O, a buffer at a time]
-
 Session.run
 └─ a system's loop: translates what comes into Inbox              [I/O]
    └─ Inbox.next() -> Option<Event> ──> the program
@@ -294,13 +281,9 @@ The batches up to 12 mend what is wrong and build the insides. They are part of 
 batch 1 of the [C compiler's review](bootstrap-c.md), whose rule on what outlives what holds for the library too. Each stands alone but for what it names. Those from 13 on change
 what a program names, and come with batch 9 of `simplify.md`. A test comes with each bug: the input is in the item.
 
-## Batch 8: `std` watch
+## Changed
 
-- [ ] Design `Known.state` (1.9), by which a path that cannot be read is told and looked at again, and the rest goes on.
-- [ ] **run** `watch/tree.hype:213`: a watched file that a folder replaces never lets `next` return. Of a watched file only its own folder is listed.
-- [ ] **read** `watch.hype:192`: one folder that may not be read, or one name that is no text, ends the watch for good.
-- [ ] **read** `watch/macos.hype:105`: a watch of one file is woken by all that changes below its folder.
-- [ ] `watch/tree.hype:192`: three copies of each path as it starts, and a map that is thrown away.
+- **What a watch knows of a folder is two options, the system's name for its watch and why it cannot be read**, and no enum of three states: a folder that was read once and is shut since has both.
 
 ## Batch 9: `std` net
 

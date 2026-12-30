@@ -2,7 +2,7 @@
 //
 //     hype run . -- src --skip build -- hype test
 //
-// What changed stands before each run, `~` for what holds something else, `+` for what came and `-` for what went. Ctrl-C ends it.
+// What changed stands before each run, `~` for what holds something else, `+` for what came and `-` for what went, and `!` for what cannot be read. Ctrl-C ends it.
 use args.about.About
 use args.arg.{Arg, Place, Rest}
 use args.args.Args
@@ -71,6 +71,7 @@ async fn main{Clock, Env, Fs, Out, Processes, Signals, Tasks, Terminal, Watches}
                 .Created => "+",
                 .Changed => "~",
                 .Removed => "-",
+                .Unreadable(_) => "!",
             }
             Out.print("${sign} ${change.path}")
         }

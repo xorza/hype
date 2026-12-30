@@ -6,11 +6,14 @@ use channel.Channel
 use clock.{Clock, Duration}
 use core.alloc.Heap
 use core.io_error.IoError
+use core.marker.Copy
 use core.ordered_map.OrderedMap
 use core.panic.{assert, panic}
 use core.path.join
 use core.string.String
 use core.sync.Mutex
+use core.target
+use core.target.Os
 use core.vec.Vec
 use fs.{FileInfo, FileKind, Seen}
 use random.Random
@@ -31,13 +34,45 @@ struct State {
     watched: OrderedMap<String, u64>,
     /// How often a path was looked at.
     looks: usize,
-    is_shut: bool,
+    /// What is wrong with some of the folders.
+    troubles: OrderedMap<String, Trouble>,
     /// Whether a folder tells other sizes than its files have.
     is_stale: bool,
     is_ended: bool,
 }
 
 struct Told { path: String, place: Where }
+
+@derive(Copy)
+enum Trouble {
+    /// Its names are given to nobody.
+    Unlisted,
+    /// What is in it may not be looked at, though its names are given.
+    Shut,
+    /// One of its names is no text.
+    OddName,
+    /// The program has too many open files to look into it.
+    Shortage,
+}
+
+/// The number of "too many open files".
+comptime SHORTAGE = if target.os == Os.Windows { 4_i32 } else { 24 }
+
+impl State {
+    /// Why what is at `path` may not be looked at, by the folders above it.
+    fn trouble_of(self: &Self, path: &Str) -> Result<(), IoError> {
+        for (key: folder, value: trouble) in &self.troubles {
+            if path.strip_prefix(folder.as_str()) is Some(rest) && rest.starts_with("/") {
+                match *trouble {
+                    .Shut => fail IoError.NoPermission,
+                    .Shortage => fail IoError.Other(SHORTAGE),
+                    .Unlisted | .OddName => { },
+                }
+            }
+        }
+        Ok(())
+    }
+}
 
 impl Disk {
     /// One with a folder `top`.
@@ -48,7 +83,7 @@ impl Disk {
             told: Vec.new(heap),
             watched: OrderedMap.new(heap),
             looks: 0,
-            is_shut: false,
+            troubles: OrderedMap.new(heap),
             is_stale: false,
             is_ended: false,
         )
@@ -124,6 +159,9 @@ impl Watches for OnDisk {
         let path = if folder.is_empty() { "top" } else { below.as_str() }
         self.disk.state.lock(|state| {
             let seen = state.files.get(path) else { fail WatchError.NotFound }
+            if state.troubles.get(path) is Some(.Unlisted) {
+                fail WatchError.Io(IoError.NoPermission)
+            }
             let file = seen.file
             state.watched.insert(String.from(self.disk.heap, folder), file).drop()
             Ok(usize.from(file))
@@ -163,9 +201,7 @@ impl Watches for OnDisk {
     fn look(self: &Self, path: &Str) -> Result<Seen, IoError> {
         self.disk.state.lock(|state| {
             state.looks += 1
-            if state.is_shut && path != "top" {
-                fail IoError.NoPermission
-            }
+            state.trouble_of(path)?
             match state.files.get(path) {
                 Some(seen) => Ok(*seen),
                 None => fail IoError.NotFound,
@@ -176,6 +212,9 @@ impl Watches for OnDisk {
     fn list(self: &Self, path: &Str, give: &mut fn(&Str, Seen)) -> Result<(), IoError> {
         let above = join(self.disk.heap, path, "")
         self.disk.state.lock(|state| {
+            // The names are given by then, but not what is there.
+            state.trouble_of(above.as_str())?
+            mut files: Vec<(name: &Str, seen: Seen)> = Vec.new(self.disk.heap)
             for (key: file, value: seen) in &state.files {
                 if file.as_str().strip_prefix(above.as_str()) is Some(name) &&
                         name.find('/') is None {
@@ -183,11 +222,18 @@ impl Watches for OnDisk {
                     if state.is_stale {
                         seen.info.size += 1
                     }
-                    give(name, seen)
+                    files.push((name:, seen:))
                 }
             }
+            // In no order of theirs.
+            while files.pop() is Some((name:, seen:)) {
+                give(name, seen)
+            }
+            if state.troubles.get(path) is Some(.OddName) {
+                fail IoError.NotUtf8
+            }
+            Ok(())
         })
-        Ok(())
     }
 
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
@@ -196,17 +242,17 @@ impl Watches for OnDisk {
     }
 }
 
-/// Each change as a sign, a path and a space.
+/// Each change as a sign, a path, why that cannot be read, and a space.
 pub fn text_of(heap: Heap, changes: &Vec<Change>) -> String {
     mut text = String.new(heap)
     for change in changes {
-        text.append(match change.kind {
-            .Created => "+",
-            .Changed => "~",
-            .Removed => "-",
-        })
-        text.append(change.path.as_str())
-        text.append(" ")
+        let path = change.path.as_str()
+        match change.kind {
+            .Created => text.append("+${path} "),
+            .Changed => text.append("~${path} "),
+            .Removed => text.append("-${path} "),
+            .Unreadable(why) => text.append("!${path} (${why}) "),
+        }
     }
     text.move()
 }
@@ -219,8 +265,8 @@ enum Act {
     Write(path: &Str, size: u64),
     Remove(path: &Str),
     Move(from: &Str, to: &Str),
-    /// Nobody may look at what is below the root, or may again.
-    Shut(is_shut: bool),
+    /// Has something be wrong with a folder, or nothing any more.
+    Trouble(path: &Str, trouble: Option<Trouble>),
     Stale,
     /// Two paths below the root.
     Tell(path: &Str),
@@ -238,7 +284,12 @@ impl Disk {
             .Write(path:, size:) => self.write(path, size),
             .Remove(path) => self.remove(path),
             .Move(from:, to:) => self.move_to(from, to),
-            .Shut(is_shut) => self.state.lock(|state| state.is_shut = is_shut),
+            .Trouble(path:, trouble:) => self.state.lock(|state| {
+                state.troubles.remove(path).drop()
+                if trouble is Some(trouble) {
+                    state.troubles.insert(String.from(self.heap, path), trouble).drop()
+                }
+            }),
             .Stale => self.state.lock(|state| state.is_stale = true),
             .Tell(path) => self.tell(path, Where.Itself),
             .TellBelow(path) => self.tell(path, Where.AllBelow),
@@ -428,8 +479,33 @@ test "a file is watched by its folder" fn{Random, Tasks}(heap: Heap) {
         Step(ms: 200, act: Act.Tell("a")),
         Step(ms: 300, act: Act.File(path: "top/a", size: 0)),
         Step(ms: 300, act: Act.TellBelow("")),
+        // A folder in its place is another, and what is in that is not told.
+        Step(ms: 400, act: Act.Folder("top/a")),
+        Step(ms: 400, act: Act.File(path: "top/a/x", size: 0)),
+        Step(ms: 400, act: Act.TellBelow("a")),
+        Step(ms: 420, act: Act.Write(path: "top/a/x", size: 1)),
+        Step(ms: 420, act: Act.Tell("a/x")),
+        // What is wrong with its folder is told of the file.
+        Step(ms: 500, act: Act.Trouble(path: "top", trouble: Some(Trouble.Shut))),
+        Step(ms: 500, act: Act.Tell("a")),
+        Step(ms: 600, act: Act.Trouble(path: "top", trouble: None)),
+        Step(ms: 600, act: Act.Tell("")),
+        Step(ms: 700, act: Act.Trouble(path: "top", trouble: Some(Trouble.Shut))),
+        Step(ms: 700, act: Act.Remove("top/a")),
+        Step(ms: 700, act: Act.Tell("a")),
+        Step(ms: 800, act: Act.Trouble(path: "top", trouble: None)),
+        Step(ms: 800, act: Act.Tell("")),
     ]
-    let wanted = ["150 ~top/a ", "250 -top/a ", "350 +top/a "]
+    let wanted = [
+        "150 ~top/a ",
+        "250 -top/a ",
+        "350 +top/a ",
+        "450 ~top/a ",
+        "550 !top/a (permission denied) ",
+        "650 ~top/a ",
+        "750 !top/a (permission denied) ",
+        "850 -top/a ",
+    ]
     run(heap, &disk, "top/a", &[], steps.as_slice(), wanted.as_slice())
 }
 
@@ -454,15 +530,77 @@ test "a folder that is gone is told with all in it, and then only that" fn{Rando
     }
 }
 
+test "what cannot be read is told once, and the rest goes on" fn{Random, Tasks}(heap: Heap) {
+    let disk = Disk.new(heap)
+    for folder in &["top/a", "top/a/in", "top/b", "top/c"] {
+        disk.act(&Act.Folder(*folder))
+    }
+    for path in &["top/a/in/y", "top/a/x", "top/b/z", "top/c/v", "top/c/w"] {
+        disk.act(&Act.File(path: *path, size: 0))
+    }
+    disk.act(&Act.Trouble(path: "top/b", trouble: Some(Trouble.Unlisted)))
+    disk.act(&Act.Trouble(path: "top/c", trouble: Some(Trouble.OddName)))
+    let steps = [
+        Step(ms: 100, act: Act.Trouble(path: "top/a", trouble: Some(Trouble.Shut))),
+        Step(ms: 100, act: Act.Remove("top/a/x")),
+        Step(ms: 100, act: Act.Write(path: "top/a/in/y", size: 1)),
+        Step(ms: 100, act: Act.Tell("a/x")),
+        Step(ms: 100, act: Act.File(path: "top/d", size: 0)),
+        Step(ms: 100, act: Act.Tell("d")),
+        // It is told already, and what is listed no more is not gone for that.
+        Step(ms: 200, act: Act.Tell("a/x")),
+        Step(ms: 200, act: Act.TellBelow("")),
+        // Of a folder that does not name all, what is gone and what came is told.
+        Step(ms: 300, act: Act.Remove("top/c/v")),
+        Step(ms: 300, act: Act.File(path: "top/c/u", size: 0)),
+        Step(ms: 300, act: Act.TellBelow("c")),
+        Step(ms: 400, act: Act.Trouble(path: "top/a", trouble: None)),
+        Step(ms: 400, act: Act.Tell("a")),
+        Step(ms: 400, act: Act.Trouble(path: "top/b", trouble: None)),
+        Step(ms: 400, act: Act.Tell("b")),
+        // One that was read is watched on.
+        Step(ms: 500, act: Act.Trouble(path: "top/b", trouble: Some(Trouble.Unlisted))),
+        Step(ms: 500, act: Act.TellBelow("b")),
+        Step(ms: 600, act: Act.Write(path: "top/b/z", size: 1)),
+        Step(ms: 600, act: Act.Tell("b/z")),
+        // Its trouble is another.
+        Step(ms: 700, act: Act.Trouble(path: "top/b", trouble: Some(Trouble.OddName))),
+        Step(ms: 700, act: Act.Tell("b")),
+        Step(ms: 800, act: Act.Remove("top/b/z")),
+        Step(ms: 800, act: Act.Remove("top/b")),
+        Step(ms: 800, act: Act.Tell("b")),
+        // Another folder in the place of one, that nobody may read.
+        Step(ms: 900, act: Act.Remove("top/c/u")),
+        Step(ms: 900, act: Act.Remove("top/c/w")),
+        Step(ms: 900, act: Act.Folder("top/c")),
+        Step(ms: 900, act: Act.Trouble(path: "top/c", trouble: Some(Trouble.Unlisted))),
+        Step(ms: 900, act: Act.TellBelow("c")),
+    ]
+    let wanted = [
+        "50 !top/b (permission denied) !top/c (not UTF-8) ",
+        "150 !top/a (permission denied) +top/d ",
+        "350 +top/c/u -top/c/v ",
+        "450 ~top/a ~top/a/in/y -top/a/x ~top/b +top/b/z ",
+        "550 !top/b (permission denied) ",
+        "650 ~top/b/z ",
+        "750 !top/b (not UTF-8) ",
+        "850 -top/b -top/b/z ",
+        "950 !top/c (permission denied) -top/c/u -top/c/w ",
+    ]
+    run(heap, &disk, "top", &[], steps.as_slice(), wanted.as_slice())
+    assert(disk.watched().as_str() == " a a/in ")
+}
+
 test "after an error the same is looked at again" fn{Random, Tasks}(heap: Heap) {
     let disk = Disk.new(heap)
     let steps = [
         Step(ms: 100, act: Act.File(path: "top/a", size: 0)),
-        Step(ms: 100, act: Act.Shut(true)),
+        Step(ms: 100, act: Act.Trouble(path: "top", trouble: Some(Trouble.Shortage))),
         Step(ms: 100, act: Act.Tell("a")),
-        Step(ms: 170, act: Act.Shut(false)),
+        Step(ms: 170, act: Act.Trouble(path: "top", trouble: None)),
     ]
-    let wanted = ["150 permission denied", "200 +top/a "]
+    let shortage = String.from(heap, "150 system error ${SHORTAGE}")
+    let wanted = [shortage.as_str(), "200 +top/a "]
     run(heap, &disk, "top", &[], steps.as_slice(), wanted.as_slice())
 }
 
@@ -516,8 +654,44 @@ test "more paths than a watch holds are too many, until there are fewer" fn{Watc
         tree.ask("a", Where.Itself).drop()
         assert(tree.compare(Watches, 7) == Ok(()))
         mut told = String.new(heap)
-        tree.take_changes(|path, kind| told.append("${path} ${kind} "))
-        assert(told.as_str() == "b Created c Created ")
+        while tree.next_change() is Some(change) {
+            told.append("${change.path} ${change.kind} ")
+        }
+        assert(told.as_str() == "a Removed b Created c Created ")
+        // As many are held where the root does not name all.
+        disk.act(&Act.Trouble(path: "top", trouble: Some(Trouble.OddName)))
+        tree.ask("", Where.AllBelow).drop()
+        assert(tree.compare(Watches, 7) == Ok(()))
+    }
+}
+
+test "of a root that is gone no trouble is told, and what is told is not looked at again" fn{
+    Watches,
+}(
+    heap: Heap,
+) {
+    let disk = Disk.new(heap)
+    disk.act(&Act.File(path: "top/a", size: 0))
+    with Watches = OnDisk(disk: &disk) {
+        mut tree = Tree.new(heap, "top", None, &[], 100)
+        tree.ask("", Where.AllBelow).drop()
+        assert(tree.compare(Watches, 7) == Ok(()))
+        disk.act(&Act.Trouble(path: "top", trouble: Some(Trouble.Shut)))
+        // The root, `a`, the root to list it, and `a` that it does not name. Then the root and `a` alone.
+        for looks in &[4_usize, 2] {
+            let before = disk.looks()
+            tree.ask("a", Where.Itself).drop()
+            assert(tree.compare(Watches, 7) == Ok(()))
+            assert(disk.looks() - before == *looks)
+        }
+        disk.act(&Act.Remove("top"))
+        tree.ask("", Where.Itself).drop()
+        assert(tree.compare(Watches, 7) == Ok(()))
+        mut told = String.new(heap)
+        while tree.next_change() is Some(change) {
+            told.append("${change.path} ${change.kind} ")
+        }
+        assert(told.as_str() == "a Removed ")
     }
 }
 
@@ -540,7 +714,9 @@ test "where more places are told than are kept, all is looked at" fn{Watches}(he
             assert(disk.looks() - before == *looks)
         }
         mut told = String.new(heap)
-        tree.take_changes(|path, kind| told.append("${path} ${kind}"))
+        while tree.next_change() is Some(change) {
+            told.append("${change.path} ${change.kind}")
+        }
         assert(told.as_str() == "a Created")
     }
 }

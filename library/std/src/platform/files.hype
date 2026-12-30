@@ -247,6 +247,18 @@ pub unsafe fn set_mode_of(path: &Str, mode: usize) {
     }
 }
 
+/// Makes a file in `folder` whose name is no text.
+@when(test && target.os != Os.Macos)
+pub unsafe fn make_odd_name(folder: &Str) -> Result<(), IoError> {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.make_odd_name(folder),
+            .Macos => Ok(()),
+            .Windows => windows.make_odd_name(folder),
+        }
+    }
+}
+
 /// Has what the program makes from here on lack the bits of `mask`.
 @when(test && target.os != Os.Windows)
 pub unsafe fn set_mask(mask: usize) {
@@ -256,6 +268,17 @@ pub unsafe fn set_mask(mask: usize) {
             .Macos => macos.set_mask(mask),
             .Windows => { },
         }
+    }
+}
+
+/// Whether the system gave an error for what it or the program has no more of, as open files or memory, and not for the path it was
+/// asked of.
+pub fn is_shortage(why: IoError) -> bool {
+    comptime match target.os {
+        // `ENOMEM`, `ENFILE` and `EMFILE`.
+        .Linux | .Macos => why is .Other(12 | 23 | 24),
+        // Too many open files, two of too little memory, too few resources, and too little to commit.
+        .Windows => why is .Other(4 | 8 | 14 | 1450 | 1455),
     }
 }
 

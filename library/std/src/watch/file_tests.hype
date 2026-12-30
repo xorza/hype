@@ -11,7 +11,8 @@ use core.target
 use core.target.Os
 use fs.Fs
 use fs.tests.{make_empty, write_text}
-use platform.folders
+use platform.{files, folders}
+use process.{Child, Command, Ended, Processes, Streams}
 use tasks.Tasks
 use watch.{Watch, WatchError, WatchOptions, Watches}
 use watch.tests.text_of
@@ -156,6 +157,83 @@ test "a folder that is taken away is gone" async fn{Clock, Fs, Tasks, Watches}(
     Fs.remove_all(heap, "build/watch/gone")?
     expect(heap, &mut watch, "-build/watch/gone/a ").await()
     expect(heap, &mut watch, "the folder that was watched is gone").await()
+}
+
+/// Has nobody read a folder, or has it be read again.
+fn shut{Processes}(folder: &Str, is_shut: bool) -> Result<(), IoError> {
+    comptime if target.os == Os.Windows {
+        // To everybody, by the number that stands for them in each language.
+        let deny = [folder, "/deny", "*S-1-1-0:(RD)"]
+        let allow = [folder, "/remove:d", "*S-1-1-0"]
+        let args = if is_shut { deny.as_slice() } else { allow.as_slice() }
+        let program = "C:/Windows/System32/icacls.exe"
+        let child = Child.start(&Command(program:, args:, streams: Streams.Read(&[])))?
+        assert(child.wait()? == Ended.Exited(0))
+    } else {
+        unsafe { files.set_mode_of(folder, if is_shut { 0 } else { 0o700 }) }
+    }
+    Ok(())
+}
+
+test "a folder that cannot be read is told of, and again once it can" async fn{
+    Clock,
+    Fs,
+    Processes,
+    Tasks,
+    Watches,
+}(
+    heap: Heap,
+) -> Result<(), IoError> {
+    // A run that failed left it shut.
+    if Fs.info("build/watch/shut/in") is Ok(_) {
+        shut("build/watch/shut/in", false)?
+    }
+    make_empty(heap, "build/watch/shut")?
+    Fs.make_folder("build/watch/shut/in")?
+    write_text("build/watch/shut/in/a", "")?
+    shut("build/watch/shut/in", true)?
+    if Fs.list(heap, "build/watch/shut/in") is Ok(_) {
+        // An administrator may read it still.
+        return shut("build/watch/shut/in", false)
+    }
+    match Watch.start(heap, "build/watch/shut/in", WatchOptions()).await() {
+        Ok(watch) => {
+            watch.close()
+            panic("nobody may read it")
+        },
+        Err(why) => assert(why == WatchError.Io(IoError.NoPermission)),
+    }
+    mut watch = start(heap, "build/watch/shut", &[]).await()
+    defer watch.close()
+    expect(heap, &mut watch, "!build/watch/shut/in (permission denied) ").await()
+    write_text("build/watch/shut/b", "")?
+    expect(heap, &mut watch, "+build/watch/shut/b ").await()
+    shut("build/watch/shut/in", false)?
+    let wanted = "~build/watch/shut/in +build/watch/shut/in/a "
+    expect(heap, &mut watch, wanted).await()
+    write_text("build/watch/shut/in/a", "1")?
+    expect(heap, &mut watch, "~build/watch/shut/in/a ").await()
+}
+
+// macOS makes no such file.
+@when(target.os != Os.Macos)
+test "a name that is no text is told of its folder, and the rest goes on" async fn{
+    Clock,
+    Fs,
+    Tasks,
+    Watches,
+}(
+    heap: Heap,
+) -> Result<(), IoError> {
+    make_empty(heap, "build/watch/odd")?
+    write_text("build/watch/odd/a", "")?
+    unsafe { files.make_odd_name("build/watch/odd") }?
+    mut watch = start(heap, "build/watch/odd", &[]).await()
+    defer watch.close()
+    expect(heap, &mut watch, "!build/watch/odd (not UTF-8) ").await()
+    write_text("build/watch/odd/a", "1")?
+    Fs.make_folder("build/watch/odd/b")?
+    expect(heap, &mut watch, "~build/watch/odd/a +build/watch/odd/b ").await()
 }
 
 test "what is not there or tells nothing is not watched" async fn{Tasks, Watches}(heap: Heap) {

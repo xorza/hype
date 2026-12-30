@@ -264,6 +264,20 @@ local unsafe fn set_mode_of(path: &Str, mode: usize) {
     unsafe { at_path(number(53, 268), path, mode, 0, 0) }.drop()
 }
 
+/// Makes a folder whose name is `a`, a byte that is no text and `b`.
+@when(test)
+local unsafe fn make_odd_name(folder: &Str) -> Result<(), IoError> {
+    mut whole: Array<u8, 256> = Array.filled(0xff)
+    let len = folder.len()
+    (&mut whole.as_mut_slice()[..len]).copy_from(folder.as_bytes())
+    (&mut whole.as_mut_slice()[len..len + 2]).copy_from("/a".as_bytes())
+    whole[len + 3] = 0x62
+    unsafe {
+        let path = Str.from_bytes_unchecked(&whole.as_slice()[..len + 4])
+        at_path(MKDIRAT, path, 0o700, 0, 0)
+    }?.drop()
+}
+
 @when(test)
 local unsafe fn set_mask(mask: usize) {
     unsafe { syscall(number(166, 95), mask, 0, 0, 0, 0, 0) }.drop()
