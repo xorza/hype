@@ -5,7 +5,7 @@ use monitor.Monitor
 use net.Net
 use net.address.{Address, Ip}
 use net.net_error.NetError
-use net.stream.TcpStream
+use net.stream.Stream
 use tasks.Tasks
 
 /// The implementation of `Net` in force where it was made, for who opens connections later and keeps them beside it.
@@ -22,7 +22,7 @@ impl Connector {
         heap: Heap,
         name: &Str,
         port: u16,
-    ) -> Result<TcpStream, NetError> from inner(self) {
+    ) -> Result<Stream, NetError> from inner(self) {
         let ips = self.net.resolve(heap, name).await()?
         let ips = in_turns(heap, &ips)
         connect_first(self.net, heap, &ips, port).await()
@@ -70,7 +70,7 @@ async fn connect_first{Net, Tasks}(
     heap: Heap,
     ips: &[Ip],
     port: u16,
-) -> Result<TcpStream, NetError> from net {
+) -> Result<Stream, NetError> from net {
     let tries = Monitor.new(Tries(won: None, error: None, failed_count: 0))
     mut nth = 0_usize
     Tasks.race(
@@ -125,7 +125,7 @@ async fn connect_first{Net, Tasks}(
         .drop()
     let (won:, error:) = tries.look(|tries| (won: tries.won, error: tries.error))
     if won is Some(won) {
-        return Ok(TcpStream(number: won.number, peer: won.peer, net:))
+        return Ok(Stream(number: won.number, peer: .Tcp(won.peer), net:))
     }
     fail error else .Stopped
 }

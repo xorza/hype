@@ -38,14 +38,15 @@ async fn is_here{Net}(heap: Heap, name: &Str) -> Result<bool, NetError> {
 async fn met{Net, Tasks}(heap: Heap, name: &Str) -> Result<bool, NetError> {
     let listener = Net.listen(Address.local(0))?
     defer listener.move().close{Net}()
-    let near = Net.connect{Tasks}(heap, name, listener.address().port).await()?
+    let at = listener.address() else { panic("it listens at an address") }
+    let near = Net.connect{Tasks}(heap, name, at.port).await()?
     defer near.move().close{Net}()
     let far = listener.accept{Net}().await()?
     defer far.move().close{Net}()
     near.write{Net}(&[7]).await()?
     mut byte = [0_u8]
     let count = far.read{Net}(&mut byte).await()?
-    Ok(count == 1 && byte[0] == 7 && near.peer() == listener.address())
+    Ok(count == 1 && byte[0] == 7 && near.peer() == .Tcp(at))
 }
 
 // One that nobody waits for any more.

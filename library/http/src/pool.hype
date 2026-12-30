@@ -9,8 +9,8 @@ use std.leases.{Lease, Leases}
 use std.monitor.Monitor
 use std.net.Net
 use std.net.connector.Connector
-use std.net.stream.TcpStream
 use std.net.net_error.NetError
+use std.net.stream.Stream
 use std.tasks.Tasks
 use tls.client_config.ClientConfig
 use tls.server_name.ServerName
@@ -271,7 +271,7 @@ impl Pool {
         self: &Self,
         host: &Str,
         port: u16,
-    ) -> Result<TcpStream, NetError> from inner(self) {
+    ) -> Result<Stream, NetError> from inner(self) {
         Tasks.timeout(
             self.limits.connect_time,
             async || self.connector.connect{Net, Tasks}(self.heap, host, port).await(),

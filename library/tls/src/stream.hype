@@ -17,9 +17,8 @@ use state.Traffic
 use std.channel.{Channel, ChannelError}
 use std.clock.{Clock, Duration, Instant}
 use std.net.Net
-use std.net.stream.TcpStream
-use std.net.address.Address
 use std.net.net_error.NetError
+use std.net.stream.{Peer, Stream}
 use std.random.Random
 use std.tasks.{Tasks, TimedOut}
 use trust.NETWORK_TIME_MAX
@@ -29,7 +28,7 @@ use vecbuf.ByteQueue
 /// read while another writes, and of two that read, or write, at once, one waits for the other.
 @must_close
 export struct TlsStream {
-    tcp: TcpStream,
+    stream: Stream,
     core: Mutex<ConnectionCore<Traffic>>,
     /// Where the sessions of a client go.
     sessions: Option<Sessions>,
@@ -52,49 +51,49 @@ export enum TlsError {
 }
 
 impl TlsStream {
-    /// Has the server that `tcp` leads to show that it is `server_name`, by one whom `config` trusts, and agrees with it on
+    /// Has the server that `stream` leads to show that it is `server_name`, by one whom `config` trusts, and agrees with it on
     /// keys. It offers to speak `protocols`, such as `h2` and `http/1.1`, the first of them before the others, and `protocol` tells
-    /// which it is. `tcp` is closed where that fails, or takes longer than `time`.
+    /// which it is. `stream` is closed where that fails, or takes longer than `time`.
     export async fn connect{Clock, Net, Random, Tasks}(
         heap: Heap,
-        tcp: TcpStream,
+        stream: Stream,
         config: &ClientConfig,
         server_name: ServerName,
         protocols: &[&Str],
         time: Duration,
-    ) -> Result<TlsStream, TlsError> from (config, tcp) {
+    ) -> Result<TlsStream, TlsError> from (config, stream) {
         let connection = Connection.client(heap, config, server_name, protocols)
-        TlsStream.over(heap, tcp.move(), connection.move(), time).await()
+        TlsStream.over(heap, stream.move(), connection.move(), time).await()
     }
 
-    /// Shows the client that `tcp` leads to who this server is, by `config`, and agrees with it on keys. The first of `protocols`
-    /// that the client offers is spoken, and one that offers others alone is refused, unless there are none here. `tcp` is closed
+    /// Shows the client that `stream` leads to who this server is, by `config`, and agrees with it on keys. The first of `protocols`
+    /// that the client offers is spoken, and one that offers others alone is refused, unless there are none here. `stream` is closed
     /// where that fails, or takes longer than `time`, as with a client that says nothing.
     export async fn accept{Clock, Net, Random, Tasks}(
         heap: Heap,
-        tcp: TcpStream,
+        stream: Stream,
         config: &ServerConfig,
         protocols: &[&Str],
         time: Duration,
-    ) -> Result<TlsStream, TlsError> from (config, tcp) {
+    ) -> Result<TlsStream, TlsError> from (config, stream) {
         let connection = Connection.server(heap, config, protocols)
-        TlsStream.over(heap, tcp.move(), connection.move(), time).await()
+        TlsStream.over(heap, stream.move(), connection.move(), time).await()
     }
 
     async fn over{Clock, Net, Random, Tasks}(
         heap: Heap,
-        tcp: TcpStream,
+        stream: Stream,
         connection: Connection,
         time: Duration,
-    ) -> Result<TlsStream, TlsError> from (connection, tcp) {
+    ) -> Result<TlsStream, TlsError> from (connection, stream) {
         mut connection = connection.move()
         let since = Clock.now()
         let result = Tasks.timeout(
             time,
-            async || shake_hands(&mut connection, &tcp, since, time).await(),
+            async || shake_hands(&mut connection, &stream, since, time).await(),
         ).await()
         result catch error {
-            tcp.move().close{Net}()
+            stream.move().close{Net}()
             fail error
         }
         let Connection(core:, deframer_buffer:) = connection.move()
@@ -105,7 +104,7 @@ impl TlsStream {
         writing.try_send(ByteQueue.new(heap, DEFAULT_BUFFER_LIMIT)).drop()
         Ok(
             TlsStream(
-                tcp: tcp.move(),
+                stream: stream.move(),
                 core: Mutex.new(core.move()),
                 sessions: sessions.move(),
                 reading: reading.move(),
@@ -114,9 +113,9 @@ impl TlsStream {
         )
     }
 
-    /// The address of the other end.
-    export fn peer(self: &Self) -> Option<Address> {
-        Some(self.tcp.peer())
+    /// Who is at the other end.
+    export fn peer(self: &Self) -> Peer {
+        self.stream.peer()
     }
 
     /// Which sort of handshake there was.
@@ -179,7 +178,7 @@ impl TlsStream {
             // What was handled leaves room: a record has its end within it, and a message whose records take more is refused. It is an
             // error all the same, as the other end chooses what comes.
             let room = buffer.unfilled(in_handshake) else { fail .Tls(.PeerSentOversizedRecord) }
-            let count = self.tcp.read{Net}(room).await()?
+            let count = self.stream.read{Net}(room).await()?
             if count == 0 {
                 fail .CutOff
             }
@@ -247,7 +246,7 @@ impl TlsStream {
     async fn finish_in_turn{Net}(self: &Self, queue: &mut ByteQueue) -> Result<(), TlsError> {
         self.core.lock(|core| core.common_state.send_close_notify(.Finished))
         self.write_in_turn(queue, &[]).await()?
-        self.tcp.finish{Net}()?
+        self.stream.finish{Net}()?
         return Ok(())
     }
 
@@ -266,8 +265,8 @@ impl TlsStream {
 
     /// Ends it. It neither waits nor says so to the other end, to which it is cut off unless `finish` was called.
     export fn close{Net}(self: Self) {
-        let TlsStream(tcp:, ..) = self.move()
-        tcp.move().close{Net}()
+        let TlsStream(stream:, ..) = self.move()
+        stream.move().close{Net}()
     }
 
     /// Seals as many of `bytes` as there is room for, and gives their count. `queue` is empty, and has them then, with what
@@ -308,7 +307,7 @@ impl TlsStream {
             self.seal(queue, &[]).drop()
         }
         while !queue.is_empty() {
-            let count = self.tcp.try_write{Net}(queue.peek()) catch _ { return false }
+            let count = self.stream.try_write{Net}(queue.peek()) catch _ { return false }
             if count == 0 {
                 return false
             }
@@ -319,8 +318,8 @@ impl TlsStream {
 
     /// The connection beneath.
     @when(test)
-    pub fn beneath(self: &Self) -> &TcpStream {
-        &self.tcp
+    pub fn beneath(self: &Self) -> &Stream {
+        &self.stream
     }
 
     /// Goes on as by TLS 1.2, with a key that seals `max_messages`.
@@ -355,7 +354,7 @@ impl TlsStream {
     /// Sends what `queue` has. Where it was stopped `queue` has what was not sent.
     async fn send{Net}(self: &Self, queue: &mut ByteQueue) -> Result<(), NetError> {
         while !queue.is_empty() {
-            let count = self.tcp.write_some{Net}(queue.peek()).await()?
+            let count = self.stream.write_some{Net}(queue.peek()).await()?
             queue.consume(count)
         }
         return Ok(())
@@ -365,14 +364,14 @@ impl TlsStream {
 /// Goes on until both ends agreed on keys, and the other has what it needs to know so. It has `time` from `since` on.
 async fn shake_hands{Clock, Net, Random, Tasks}(
     connection: &mut Connection,
-    tcp: &TcpStream,
+    stream: &Stream,
     since: Instant,
     time: Duration,
 ) -> Result<(), TlsError> {
     loop {
         let result = shake_on(connection, since, time).await()
         while !connection.sendable().is_empty() {
-            let count = tcp.write_some{Net}(connection.sendable()).await() catch error {
+            let count = stream.write_some{Net}(connection.sendable()).await() catch error {
                 // Why the other end is gone is told by what it sent, if that has come.
                 result?
                 fail .Net(error)
@@ -385,7 +384,7 @@ async fn shake_hands{Clock, Net, Random, Tasks}(
         }
         // As in `read_in_turn`.
         let room = connection.room() else { fail .Tls(.PeerSentOversizedRecord) }
-        let count = tcp.read{Net}(room).await()?
+        let count = stream.read{Net}(room).await()?
         if count == 0 {
             fail .CutOff
         }

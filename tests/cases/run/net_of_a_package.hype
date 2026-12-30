@@ -4,11 +4,10 @@ Package(
 )
 //- src/main.hype
 // A network that a package makes, by what the library exports alone.
-use std.net.Net
+use std.net.{Accepted, Bound, Net, Received}
 use std.net.address.{Address, Ip}
 use std.net.keep_alive.KeepAlive
 use std.net.net_error.NetError
-use std.net.{Accepted, Bound, Received}
 use std.out.Out
 
 /// Each socket has a number of its own, and what is read of one is that number.
@@ -24,7 +23,7 @@ impl Net for Numbered {
     }
 
     async fn accept(self: &Self, listener: usize) -> Result<Accepted, NetError> {
-        Ok(Accepted(socket: listener + 10, from: Address.local(70)))
+        Ok(Accepted(socket: listener + 10, peer: .Tcp(Address.local(70))))
     }
 
     async fn connect_tcp(self: &Self, to: Address) -> Result<usize, NetError> {
@@ -32,10 +31,6 @@ impl Net for Numbered {
     }
 
     fn listen_unix(self: &Self, path: &Str) -> Result<usize, NetError> {
-        fail NetError.Refused
-    }
-
-    async fn accept_unix(self: &Self, listener: usize) -> Result<usize, NetError> {
         fail NetError.Refused
     }
 
@@ -92,7 +87,7 @@ async fn main{Out}() -> Result<(), NetError> {
         let stream = listener.accept{Net}().await()?
         defer stream.move().close{Net}()
         stream.read{Net}(&mut byte).await()?.drop()
-        Out.print("${listener.address().port} ${stream.peer().port} ${byte[0]}")
+        Out.print("${listener.address()} ${stream.peer()} ${byte[0]}")
 
         let socket = Net.bind(Address.local(8))?
         defer socket.move().close{Net}()

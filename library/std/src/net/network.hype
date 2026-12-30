@@ -15,6 +15,7 @@ use net.names.addresses.Addresses
 use net.net_error.NetError
 use net.raw_address.RawAddress
 use net.socket.WAITING_MAX
+use net.stream.Peer
 use random.Random
 use tasks.source.Source
 use tasks.timers.NEVER
@@ -348,7 +349,7 @@ impl<A: Alloc + Copy> Network<A> {
     /// Whether the connection is there that a socket asked for, which it is an end of from then on.
     pub fn connected(self: &mut Self, near: usize, now: i64) -> Result<Answer<()>, NetError> {
         let alloc = self.alloc
-        let (is_of_path:, from:, listener:) = match &self.socket(near).kind {
+        let (is_of_path:, peer:, listener:) = match &self.socket(near).kind {
             .Asked(at_ns:, ..) if *at_ns > now => return Ok(.NotBefore(*at_ns)),
             .Asked(to:, ..) => {
                 let to = match to {
@@ -359,10 +360,10 @@ impl<A: Alloc + Copy> Network<A> {
                 match to {
                     .Port(to) => (
                         is_of_path: false,
-                        from: Address(ip: to.ip, port: self.next_port()),
+                        peer: Peer.Tcp(Address(ip: to.ip, port: self.next_port())),
                         listener:,
                     ),
-                    .Path(_) => (is_of_path: true, from: Address.any(0), listener:),
+                    .Path(_) => (is_of_path: true, peer: Peer.Unix, listener:),
                 }
             },
             _ => panic("it asked for a connection"),
@@ -370,7 +371,7 @@ impl<A: Alloc + Copy> Network<A> {
         let far = self.open(.Stream(Stream.new(alloc, near, is_of_path)))
         match &mut self.socket(listener).kind {
             .Listener(waiting:, ..) if waiting.len() < usize.from(WAITING_MAX) =>
-                waiting.push_back(Accepted(socket: far, from:)),
+                waiting.push_back(Accepted(socket: far, peer:)),
             _ => {
                 self.sockets[far] = None
                 fail .Refused

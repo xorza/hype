@@ -12,7 +12,7 @@ use net.names.message.{MESSAGE_MAX, Question, Reply}
 use net.names.servers.Server
 use net.net_error.NetError
 use net.raw_address.RawAddress
-use net.stream.TcpListener
+use net.stream.{Listener, address_of}
 use net.udp_socket.UdpSocket
 use tasks.Tasks
 use tasks.source.Source
@@ -145,7 +145,7 @@ comptime ADDRESS: Array<u8, 16> = [0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 192, 
 
 /// Answers each question over TCP, in two parts, as a network may cut it.
 @when(test)
-async fn answer_each{Net}(heap: Heap, server: &TcpListener) -> Result<(), NetError> {
+async fn answer_each{Net}(heap: Heap, server: &Listener) -> Result<(), NetError> {
     loop {
         let stream = server.accept().await()?
         defer stream.move().close()
@@ -165,9 +165,10 @@ test "a server is asked over UDP, and over TCP where its answer is cut" async fn
 ) -> Result<(), NetError> {
     let whole = Net.listen(Address.local(0))?
     defer whole.move().close()
-    let messages = Net.bind(whole.address())?
+    let at = address_of(&whole)
+    let messages = Net.bind(at)?
     defer messages.move().close()
-    let server = Server(address: whole.address(), scope: 0)
+    let server = Server(address: at, scope: 0)
     // The longest name there is, 253 characters: how long what is asked is takes two bytes.
     mut long = String.new(heap)
     for nth in 1..254_usize {

@@ -22,7 +22,7 @@ use std.channel.Channel
 use std.clock.{Clock, Duration, Instant}
 use std.monitor.Monitor
 use std.net.Net
-use std.net.address.Address
+use std.net.stream.Peer
 use std.random.Random
 use std.tasks.Tasks
 use transport.Transport
@@ -508,7 +508,7 @@ impl Mux {
         }
     }
 
-    pub fn peer(self: &Self) -> Option<Address> {
+    pub fn peer(self: &Self) -> Peer {
         self.transport.peer()
     }
 

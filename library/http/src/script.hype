@@ -5,7 +5,7 @@
 use error.Malformed
 use std.clock.Duration
 use std.net.Net
-use std.net.stream.TcpStream
+use std.net.stream.Stream
 use std.tasks.Tasks
 
 /// What the end does next with the connection it has, or with the next one that is made.
@@ -26,7 +26,7 @@ pub enum Step {
 }
 
 /// Takes the steps of one connection, and gives how many there are.
-pub async fn follow{Net, Tasks}(heap: Heap, tcp: &TcpStream, steps: &[Step]) -> usize {
+pub async fn follow{Net, Tasks}(heap: Heap, tcp: &Stream, steps: &[Step]) -> usize {
     mut done = 0_usize
     mut said = String.new(heap)
     while done < steps.len() {
@@ -119,7 +119,7 @@ pub comptime BAD_CHUNKS: Array<(body: &Str, why: Malformed), 7> = [
 ]
 
 /// The next bytes, fewer only where the connection ended.
-pub async fn heard{Net}(heap: Heap, tcp: &TcpStream, length: usize) -> String {
+pub async fn heard{Net}(heap: Heap, tcp: &Stream, length: usize) -> String {
     mut bytes = Vec.filled(heap, length, 0_u8)
     mut done = 0_usize
     while done < length {

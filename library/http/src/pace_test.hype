@@ -36,7 +36,7 @@ fn met{Random, Tasks}(
     let trust = trust_in_it(heap)
     at_home(heap, CALM, if is_two { 443 } else { 80 }, async |listener| {
         let known = ServerConfig.new{Clock, Random}(heap, certificate(heap))
-        let over = if is_two { Over.Tls(&known) } else { Over.Tcp }
+        let over = if is_two { Over.Tls(&known) } else { Over.Plain }
         served(heap, listener, over, limits, handler, async |_| {
             let config = ClientConfig.new(heap, &trust)
             let client = Client.new(heap, &config, ClientLimits())

@@ -11,7 +11,7 @@ use net.address.{Address, Ip, LOCAL_V4, LOCAL_V6}
 use net.keep_alive.{KeepAlive, Times}
 use net.net_error.NetError
 use net.network.Answer
-use net.stream.{TcpListener, TcpStream}
+use net.stream.{Listener, Stream, address_of}
 use random.{Random, SeededRandom}
 use random.handed.HandedRandom
 use tasks.{Tasks, task}
@@ -63,14 +63,6 @@ impl<A: Alloc + Copy> WorldNet<A> {
         }
     }
 
-    async fn accepted(self: &Self, listener: usize) -> Result<Accepted, NetError> {
-        self.wait_for(
-            listener,
-            .Read,
-            |_| self.world.network(|network| network.accept(listener)),
-        ).await()
-    }
-
     /// Waits until the connection is there that a socket asked for, which is closed where it is not to be had.
     async fn connected(self: &Self, socket: usize) -> Result<usize, NetError> {
         let is_there = self.wait_for(
@@ -119,11 +111,11 @@ impl<A: Alloc + Copy + Send> Net for WorldNet<A> {
     }
 
     async fn accept(self: &Self, listener: usize) -> Result<Accepted, NetError> {
-        self.accepted(listener).await()
-    }
-
-    async fn accept_unix(self: &Self, listener: usize) -> Result<usize, NetError> {
-        Ok(self.accepted(listener).await()?.socket)
+        self.wait_for(
+            listener,
+            .Read,
+            |_| self.world.network(|network| network.accept(listener)),
+        ).await()
     }
 
     async fn connect_tcp(self: &Self, to: Address) -> Result<usize, NetError> {
@@ -227,7 +219,7 @@ impl<A: Alloc + Copy + Send> Net for WorldNet<A> {
 
 /// Reads until the other end writes no more.
 @when(test)
-async fn read_all{Net}(heap: Heap, stream: &TcpStream) -> Result<Vec<u8>, NetError> {
+async fn read_all{Net}(heap: Heap, stream: &Stream) -> Result<Vec<u8>, NetError> {
     mut read = Vec<u8>.new(heap)
     mut room = Array<u8, 5>.filled(0)
     loop {
@@ -241,7 +233,7 @@ async fn read_all{Net}(heap: Heap, stream: &TcpStream) -> Result<Vec<u8>, NetErr
 
 /// Sends back what one connection brings, once all of it is there.
 @when(test)
-async fn answer{Net}(heap: Heap, listener: &TcpListener) -> Result<(), NetError> {
+async fn answer{Net}(heap: Heap, listener: &Listener) -> Result<(), NetError> {
     let stream = listener.accept().await()?
     defer stream.move().close()
     let read = read_all(heap, &stream).await()?
@@ -308,7 +300,8 @@ async fn connected_to{Net, Tasks}(heap: Heap) -> Result<Address, NetError> {
     defer four.move().close()
     let stream = Net.connect(heap, "name", 80).await()?
     defer stream.move().close()
-    Ok(stream.peer())
+    let .Tcp(address) = stream.peer() else { panic("it is over TCP") }
+    Ok(address)
 }
 
 test "the addresses of a name are tried until one answers" fn{Random, Tasks}(heap: Heap) {
@@ -378,9 +371,9 @@ test "an address of IPv4 written as IPv6 is the same one" fn{Random, Tasks}(heap
         world.run(async || {
             for (at:, to:) in &[(at: plain, to: wide), (at: wide, to: plain)] {
                 let listener = Net.listen(*at) catch why { panic("${why}") }
-                assert(listener.address() == plain)
+                assert(listener.address() == Some(plain))
                 let stream = Net.connect_to(*to).await() catch why { panic("${why}") }
-                assert(stream.peer() == plain)
+                assert(stream.peer() == .Tcp(plain))
                 stream.move().close()
                 listener.move().close()
                 let socket = Net.bind(*at) catch why { panic("${why}") }
@@ -582,7 +575,7 @@ test "a name has the addresses it was given" fn{Random, Tasks}(heap: Heap) {
             // Nobody listens at the first, and the second is tried.
             let listener = Net.listen(Address(ip: other, port: 80)) catch why { panic("${why}") }
             let stream = Net.connect(heap, "db.example", 80).await() catch why { panic("${why}") }
-            assert(stream.peer() == Address(ip: other, port: 80))
+            assert(stream.peer() == .Tcp(Address(ip: other, port: 80)))
             stream.move().close()
             assert(error_of(Net.listen(Address.any(80)), |it| it.move().close()) == .AddressInUse)
             listener.move().close()
@@ -594,10 +587,8 @@ test "a name has the addresses it was given" fn{Random, Tasks}(heap: Heap) {
 
 /// The two ends of one connection.
 @when(test)
-async fn pair{Net, Tasks}(
-    listener: &TcpListener,
-) -> (near: TcpStream, far: TcpStream) from (Net, listener) {
-    let to = listener.address()
+async fn pair{Net, Tasks}(listener: &Listener) -> (near: Stream, far: Stream) from (Net, listener) {
+    let to = address_of(listener)
     let (left:, right:) = Tasks.join(
         async move || Net.connect_to(to).await() catch why { panic("${why}") },
         async move || listener.accept().await() catch why { panic("${why}") },
@@ -657,8 +648,8 @@ test "what was written before the end is read after it" fn{Random, Tasks}(heap: 
 @when(test)
 async fn hand_out{Clock, Net, Random, Tasks}(
     heap: Heap,
-    listener: &TcpListener,
-    job: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(TcpStream) + Sync,
+    listener: &Listener,
+    job: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(Stream) + Sync,
 ) {
     mut left = 3_u32
     Net.serve(
@@ -828,6 +819,10 @@ test "a path is taken while who listens there does" fn{Random, Tasks}(heap: Heap
                 async || Net.connect_at("/run/app").await() catch why { panic("${why}") },
                 async || listener.accept().await() catch why { panic("${why}") },
             ).await()
+            assert(listener.address() is None)
+            assert(near.peer() == .Unix)
+            assert(far.peer() == .Unix)
+            assert(near.keep_alive(None) == Ok(()))
             mut room = [0_u8]
             // None over a path is cut, however often it is written to.
             for _ in 0..200_u8 {

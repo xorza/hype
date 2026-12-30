@@ -11,7 +11,7 @@ use message.RequestHead
 use status.Status
 use std.clock.{Clock, Duration, Instant}
 use std.net.Net
-use std.net.address.Address
+use std.net.stream.Peer
 use std.tasks.Tasks
 use web.Web
 
@@ -155,7 +155,7 @@ impl Way {
         }
     }
 
-    pub fn peer(self: Self) -> Option<Address> {
+    pub fn peer(self: Self) -> Peer {
         match self {
             .One(http) => http.peer(),
             .Two(http:, ..) => http.peer(),

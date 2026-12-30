@@ -10,7 +10,7 @@ use method.Method
 use status.Status
 use std.clock.Clock
 use std.net.Net
-use std.net.address.Address
+use std.net.stream.Peer
 use std.random.Random
 use std.tasks.Tasks
 use way.Way
@@ -67,8 +67,8 @@ impl Request {
         Some(parts.after)
     }
 
-    /// The address of the other end, which a proxy is where one passes requests on, or `None` where it has none.
-    export fn peer(self: &Self) -> Option<Address> {
+    /// Who is at the other end, which is a proxy where one passes requests on.
+    export fn peer(self: &Self) -> Peer {
         self.body.way().peer()
     }
 

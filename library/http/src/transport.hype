@@ -6,8 +6,7 @@ use error.HttpError
 use pace.Pace
 use std.clock.{Clock, Duration}
 use std.net.Net
-use std.net.stream.TcpStream
-use std.net.address.Address
+use std.net.stream.{Peer, Stream}
 use std.random.Random
 use std.tasks.Tasks
 use tls.client_config.ClientConfig
@@ -18,14 +17,14 @@ use web.Web
 
 /// What a connection's bytes go over: of the several there are each is known here, so nothing above is generic.
 @must_close
-pub enum Transport { Plain(stream: TcpStream), Tls(stream: TlsStream) }
+pub enum Transport { Plain(stream: Stream), Tls(stream: TlsStream) }
 
 /// What a server speaks HTTP over.
 @non_exhaustive
 @derive(Copy)
 export enum Over {
     /// The connection itself, for `http`.
-    Tcp,
+    Plain,
     /// TLS, for `https`, by the certificates of these settings.
     Tls(config: &ServerConfig),
 }
@@ -36,39 +35,39 @@ comptime PROTOCOLS: Array<&Str, 2> = [H2, "http/1.1"]
 comptime H2 = "h2"
 
 impl Transport {
-    /// Has the server that `tcp` leads to show that it is `name`. `tcp` is closed where that fails, or takes longer than `time`.
+    /// Has the server that `stream` leads to show that it is `name`. `stream` is closed where that fails, or takes longer than `time`.
     pub async fn connect{Web}(
         heap: Heap,
-        tcp: TcpStream,
+        stream: Stream,
         config: &ClientConfig,
         name: ServerName,
         time: Duration,
-    ) -> Result<Transport, HttpError> from (tcp, config) {
-        let stream = TlsStream.connect{Web}(
+    ) -> Result<Transport, HttpError> from (stream, config) {
+        let tls = TlsStream.connect{Web}(
             heap,
-            tcp.move(),
+            stream.move(),
             config,
             name,
             &PROTOCOLS,
             time,
         ).await()?
-        Ok(.Tls(stream.move()))
+        Ok(.Tls(tls.move()))
     }
 
-    /// Agrees with the client that `tcp` leads to on what they speak over. `tcp` is closed where that fails, or takes longer than
+    /// Agrees with the client that `stream` leads to on what they speak over. `stream` is closed where that fails, or takes longer than
     /// `time`.
     pub async fn accept{Web}(
         heap: Heap,
-        tcp: TcpStream,
+        stream: Stream,
         over: Over,
         time: Duration,
-    ) -> Result<Transport, HttpError> from (tcp, over) {
+    ) -> Result<Transport, HttpError> from (stream, over) {
         let config = match over {
-            .Tcp => return Ok(.Plain(tcp.move())),
+            .Plain => return Ok(.Plain(stream.move())),
             .Tls(config) => config,
         }
-        let stream = TlsStream.accept{Web}(heap, tcp.move(), config, &PROTOCOLS, time).await()?
-        Ok(.Tls(stream.move()))
+        let tls = TlsStream.accept{Web}(heap, stream.move(), config, &PROTOCOLS, time).await()?
+        Ok(.Tls(tls.move()))
     }
 
     /// Whether the two ends agreed on HTTP/2, which they do by TLS alone.
@@ -150,9 +149,9 @@ impl Transport {
         Ok(())
     }
 
-    pub fn peer(self: &Self) -> Option<Address> {
+    pub fn peer(self: &Self) -> Peer {
         match self {
-            .Plain(stream) => Some(stream.peer()),
+            .Plain(stream) => stream.peer(),
             .Tls(stream) => stream.peer(),
         }
     }

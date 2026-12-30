@@ -16,11 +16,11 @@ What the package is and what differs from its sources is in its [`README.md`](RE
 - **Whom a program trusts is a value, `Trust.system(heap)?`, which uses `Fs` on every system**, is made once and lent to each connection. On Linux it is the system's list, on macOS and Windows what the program added alone, as those are asked. As [rustls](https://docs.rs/rustls/latest/rustls/struct.RootCertStore.html) has its roots.
   - Refused: read unseen, as Go does, which no signature would say.
 - **What revokes a certificate on Linux is not asked**, as in Go and rustls. macOS and Windows do it themselves.
-- **`TlsStream` keeps its `TcpStream`, is must-close, and has its `read`, `write` and `finish`.** The part that does no input or output is exported too, for a protocol that starts in the clear.
-- **`read` and `write` take `&self`, as a `TcpStream`'s do.** Whoever writes waits for its turn, from the numbering of a record until its last byte is sent, as records arrive in the order of their numbers. An answer that a read owes, as to a change of keys, takes a turn too.
+- **`TlsStream` keeps its `Stream`, is must-close, and has its `read`, `write` and `finish`.** The part that does no input or output is exported too, for a protocol that starts in the clear.
+- **`read` and `write` take `&self`, as a `Stream`'s do.** Whoever writes waits for its turn, from the numbering of a record until its last byte is sent, as records arrive in the order of their numbers. An answer that a read owes, as to a change of keys, takes a turn too.
 - **A read that fails sends why with no wait**, as far as there is room, and where another task has the turn to write that one sends it as it gives the turn back.
   - Refused: the turn waited for, by which a peer that reads nothing holds up who reads.
-- **`TlsStream` has `write_some` too, as `TcpStream` has it.** What it has sealed and not sent stays in it, 64 KiB at most, and whoever writes next sends it first.
+- **`TlsStream` has `write_some` too, as `Stream` has it.** What it has sealed and not sent stays in it, 64 KiB at most, and whoever writes next sends it first.
 - **`finish` takes its turn to write and sends that no more comes, and `close` sends nothing**, as it neither waits nor fails. A connection that ends without the other side's word is an error, not an end, as in rustls, or whoever cuts it shortens what is read.
 - **The part with no input or output stops at the certificate and hands it out**, and goes on with the verdict. macOS and Windows are asked in `Tasks.blocking`, as they may ask the network, which would hold up every other task.
 - **There are ALPN, a server's name, resumption, and certificates of a client.** The sessions lie in the client's settings, of 256 names at most, as rustls'. Left out too: early data, which can be sent again by whoever recorded it, a log of the keys, and compressed certificates.

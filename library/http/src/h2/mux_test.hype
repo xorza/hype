@@ -20,7 +20,7 @@ use status.Status
 use std.clock.{Clock, Duration}
 use std.monitor.Monitor
 use std.net.Net
-use std.net.stream.{TcpListener, TcpStream}
+use std.net.stream.{Listener, Stream}
 use std.random.Random
 use std.tasks.Tasks
 use test_world.{CALM, at_home, served}
@@ -61,7 +61,7 @@ impl End {
 
     async fn accepted{Web}(
         heap: Heap,
-        listener: &TcpListener,
+        listener: &Listener,
         config: &ServerConfig,
     ) -> End from (listener, config) {
         let tcp = listener.accept{Net}().await() catch why { panic("${why}") }
@@ -69,11 +69,7 @@ impl End {
     }
 
     /// A server of the client that `tcp` leads to.
-    async fn over{Web}(
-        heap: Heap,
-        tcp: TcpStream,
-        config: &ServerConfig,
-    ) -> End from (tcp, config) {
+    async fn over{Web}(heap: Heap, tcp: Stream, config: &ServerConfig) -> End from (tcp, config) {
         let tls = TlsStream.accept{Web}(
             heap,
             tcp.move(),
@@ -236,7 +232,7 @@ test "requests share a connection, and wait where there are no more" fn{Random, 
             async |request| {
                 there.lock(|there| *there += 1)
                 there.wait(|there| if *there >= *at_once { Some(()) } else { None }).await().drop()
-                let peer = request.peer() else { panic("it came over TCP") }
+                let .Tcp(peer) = request.peer() else { panic("it came over TCP") }
                 let from = String.from(heap, peer)
                 request.move().answer(Status.OK, from.as_str().as_bytes()).await().drop()
             },
@@ -558,7 +554,7 @@ comptime ANSWER = "HEADERS ID :status=200\nDATA+end ID hello"
 /// Runs `job` with a client, against `other`.
 fn alone{Random, Tasks}(
     heap: Heap,
-    other: &mut async fn{dyn Web}(&TcpListener) + Send,
+    other: &mut async fn{dyn Web}(&Listener) + Send,
     job: &mut async fn{dyn Web}(&Client) + Send,
 ) {
     let trust = trust_in_it(heap)

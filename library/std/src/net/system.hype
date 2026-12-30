@@ -6,14 +6,7 @@ use net.keep_alive.KeepAlive
 use net.net_error.NetError
 use net.raw_address.RawAddress
 use net.socket.source_of
-
-async unsafe fn accept(listener: usize, from: &mut RawAddress) -> Result<usize, NetError> {
-    unsafe {
-        let source = source_of(listener)
-        let stream = readiness.accept(source, from).await()?
-        Ok(stream.address())
-    }
-}
+use net.stream.Peer
 
 struct SystemNet { }
 
@@ -29,16 +22,16 @@ impl Net for SystemNet {
 
     async fn accept(self: &Self, listener: usize) -> Result<Accepted, NetError> {
         mut from = RawAddress.new()
-        let stream = unsafe { accept(listener, &mut from).await()? }
-        Ok(Accepted(socket: stream, from: from.address()))
+        unsafe {
+            let source = source_of(listener)
+            let stream = readiness.accept(source, &mut from).await()?
+            let peer = if (*source).family == .Unix { Peer.Unix } else { Peer.Tcp(from.address()) }
+            Ok(Accepted(socket: stream.address(), peer:))
+        }
     }
 
     fn listen_unix(self: &Self, path: &Str) -> Result<usize, NetError> {
         unsafe { Ok(socket.listen_at_path(path)?.address()) }
-    }
-
-    async fn accept_unix(self: &Self, listener: usize) -> Result<usize, NetError> {
-        unsafe { accept(listener, &mut RawAddress.new()).await() }
     }
 
     async fn connect_unix(self: &Self, path: &Str) -> Result<usize, NetError> {

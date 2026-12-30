@@ -22,8 +22,8 @@ use std.clock.{Clock, Instant}
 use std.env.Env
 use std.fs.{File, Fs}
 use std.net.Net
-use std.net.stream.TcpStream
 use std.net.address.{Address, Ip}
+use std.net.stream.Stream
 use std.out.Out
 use std.random.Random
 use std.time.Time
@@ -437,7 +437,7 @@ fn tell{Out}(quit: Quit) -> u8 {
     quit.status
 }
 
-async fn connected{Net}(port: u16) -> TcpStream from Net {
+async fn connected{Net}(port: u16) -> Stream from Net {
     let v6 = Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
     match Net.connect_to(Address(ip: v6, port:)).await() {
         Ok(stream) => stream.move(),
@@ -476,7 +476,7 @@ async fn exec{Clock, Net, Random}(
 @must_close
 struct Exchange {
     session: Connection,
-    tcp: TcpStream,
+    tcp: Stream,
     /// What is written once it can be.
     pending: Vec<u8>,
     /// Whether the other end is gone.

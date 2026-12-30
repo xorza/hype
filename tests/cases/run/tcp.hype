@@ -7,10 +7,10 @@ Package(
 use core.sync.Atomic
 use std.clock.Duration
 use std.net.Net
-use std.net.stream.{TcpListener, TcpStream}
 use std.net.address.{Address, Ip}
 use std.net.keep_alive.KeepAlive
 use std.net.net_error.NetError
+use std.net.stream.{Listener, Stream}
 use std.out.Out
 use std.tasks.Tasks
 
@@ -22,7 +22,7 @@ fn tell<T: Show>{Out}(line: T) {
 
 // Every byte that comes, summed, and how many: the end is what the other end said is its last.
 async fn read_all{Net}(
-    stream: &TcpStream,
+    stream: &Stream,
     into: &mut [u8],
 ) -> Result<(count: u64, sum: u64), NetError> {
     mut count = 0_u64
@@ -39,7 +39,7 @@ async fn read_all{Net}(
     }
 }
 
-async fn echo{Net}(stream: &TcpStream, into: &mut [u8]) -> Result<(), NetError> {
+async fn echo{Net}(stream: &Stream, into: &mut [u8]) -> Result<(), NetError> {
     loop {
         let len = stream.read{Net}(into).await()?
         if len == 0 {
@@ -49,11 +49,15 @@ async fn echo{Net}(stream: &TcpStream, into: &mut [u8]) -> Result<(), NetError> 
     }
 }
 
+fn address_of(listener: &Listener) -> Address {
+    listener.address() else { panic("it listens at an address") }
+}
+
 // The two ends of one connection.
 async fn pair{Net, Tasks}(
-    listener: &TcpListener,
-) -> Result<(near: TcpStream, far: TcpStream), NetError> from (Net, listener) {
-    let to = listener.address()
+    listener: &Listener,
+) -> Result<(near: Stream, far: Stream), NetError> from (Net, listener) {
+    let to = address_of(listener)
     let (left:, right:) = Tasks.join(
         async move || Net.connect_to(to).await(),
         async move || listener.accept{Net}().await(),
@@ -72,13 +76,13 @@ async fn pair{Net, Tasks}(
     }
 }
 
-async fn write_all{Net}(stream: &TcpStream, bytes: &[u8]) -> Result<(), NetError> {
+async fn write_all{Net}(stream: &Stream, bytes: &[u8]) -> Result<(), NetError> {
     stream.write{Net}(bytes).await()?
     stream.finish{Net}()
 }
 
 // More than the systems keep for a connection goes there and back at once, so each side waits to write.
-async fn large{Net, Tasks, Out}(heap: Heap, listener: &TcpListener) -> Result<(), NetError> {
+async fn large{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(), NetError> {
     let (near:, far:) = pair(listener).await()?
     defer near.move().close{Net}()
     defer far.move().close{Net}()
@@ -100,7 +104,7 @@ async fn large{Net, Tasks, Out}(heap: Heap, listener: &TcpListener) -> Result<()
 }
 
 // What is read after a wait that was stopped is all there, and the stopped one writes to its room no more.
-async fn stopped{Net, Tasks, Out}(listener: &TcpListener) -> Result<(), NetError> {
+async fn stopped{Net, Tasks, Out}(listener: &Listener) -> Result<(), NetError> {
     let (near:, far:) = pair(listener).await()?
     defer near.move().close{Net}()
     defer far.move().close{Net}()
@@ -119,7 +123,7 @@ async fn stopped{Net, Tasks, Out}(listener: &TcpListener) -> Result<(), NetError
     Ok(())
 }
 
-async fn write_last{Net}(stream: &TcpStream, bytes: &[u8]) -> Result<usize, NetError> {
+async fn write_last{Net}(stream: &Stream, bytes: &[u8]) -> Result<usize, NetError> {
     let count = stream.write_some{Net}(bytes).await()?
     stream.finish{Net}()?
     Ok(count)
@@ -127,7 +131,7 @@ async fn write_last{Net}(stream: &TcpStream, bytes: &[u8]) -> Result<usize, NetE
 
 // Writes until the system takes no more, in pieces of which each gives how many went, up to the one that is
 // stopped: that one has written nothing, so what comes is the pieces, and who writes next goes on from there.
-async fn in_pieces{Net, Tasks, Out}(heap: Heap, listener: &TcpListener) -> Result<(), NetError> {
+async fn in_pieces{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(), NetError> {
     let (near:, far:) = pair(listener).await()?
     defer near.move().close{Net}()
     defer far.move().close{Net}()
@@ -164,7 +168,7 @@ async fn in_pieces{Net, Tasks, Out}(heap: Heap, listener: &TcpListener) -> Resul
 }
 
 // The same with a write that waits for nothing: once there is no room it gives 0, and what it said it wrote comes.
-async fn at_once{Net, Tasks, Out}(heap: Heap, listener: &TcpListener) -> Result<(), NetError> {
+async fn at_once{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(), NetError> {
     let (near:, far:) = pair(listener).await()?
     defer near.move().close{Net}()
     defer far.move().close{Net}()
@@ -192,7 +196,7 @@ async fn at_once{Net, Tasks, Out}(heap: Heap, listener: &TcpListener) -> Result<
 async fn raced{Net, Tasks, Out}() -> Result<(), NetError> {
     let listener = Net.listen(Address.local(0))?
     defer listener.move().close{Net}()
-    let to = listener.address()
+    let to = address_of(&listener)
     let (left: near, right: far) = Tasks.race(
         async || Net.connect_to(to).await(),
         async || listener.accept{Net}().await(),
@@ -210,8 +214,8 @@ async fn raced{Net, Tasks, Out}() -> Result<(), NetError> {
     Ok(())
 }
 
-async fn failures{Net, Tasks, Out}(listener: &TcpListener) -> Result<(), NetError> {
-    let again = Net.listen(listener.address())
+async fn failures{Net, Tasks, Out}(listener: &Listener) -> Result<(), NetError> {
+    let again = Net.listen(address_of(listener))
     match again.move() {
         Ok(other) => {
             other.move().close{Net}()
@@ -228,7 +232,7 @@ async fn failures{Net, Tasks, Out}(listener: &TcpListener) -> Result<(), NetErro
         Err(error) => tell("elsewhere: ${error}"),
     }
     let gone = Net.listen(Address.local(0))?
-    let address = gone.address()
+    let address = address_of(&gone)
     gone.move().close{Net}()
     match Net.connect_to(address).await() {
         Ok(stream) => {
@@ -258,13 +262,15 @@ async fn both_kinds{Net, Tasks, Out}() -> Result<(), NetError> {
     let (near:, far:) = pair(&listener).await()?
     defer near.move().close{Net}()
     defer far.move().close{Net}()
-    tell("any: ${near.peer().ip} ${far.peer().ip} ${near.peer().port == listener.address().port}")
+    let .Tcp(there) = near.peer() else { panic("it is over TCP") }
+    let .Tcp(here) = far.peer() else { panic("it is over TCP") }
+    tell("any: ${there.ip} ${here.ip} ${there.port == address_of(&listener).port}")
     Ok(())
 }
 
 comptime SENT = 1000_u32
 
-async fn write_slowly{Net, Tasks}(stream: &TcpStream) -> Result<(), NetError> {
+async fn write_slowly{Net, Tasks}(stream: &Stream) -> Result<(), NetError> {
     Tasks.sleep(SHORT).await().drop()
     for n in 0..SENT {
         stream.write{Net}(&[u8.from(n % 251)]).await()?
@@ -273,9 +279,7 @@ async fn write_slowly{Net, Tasks}(stream: &TcpStream) -> Result<(), NetError> {
     stream.finish{Net}()
 }
 
-async fn read_hurried{Net, Tasks}(
-    stream: &TcpStream,
-) -> Result<(count: u32, stopped: u32), NetError> {
+async fn read_hurried{Net, Tasks}(stream: &Stream) -> Result<(count: u32, stopped: u32), NetError> {
     mut into = [0_u8, 0, 0, 0]
     mut count = 0_u32
     mut stopped = 0_u32
@@ -297,7 +301,7 @@ async fn read_hurried{Net, Tasks}(
 }
 
 // Each read is stopped at about the time that something comes, by another thread or this one: no byte is lost, and none comes twice.
-async fn hurried{Net, Tasks, Out}(listener: &TcpListener) -> Result<(), NetError> {
+async fn hurried{Net, Tasks, Out}(listener: &Listener) -> Result<(), NetError> {
     let (near:, far:) = pair(listener).await()?
     defer near.move().close{Net}()
     defer far.move().close{Net}()
@@ -312,7 +316,7 @@ async fn hurried{Net, Tasks, Out}(listener: &TcpListener) -> Result<(), NetError
 }
 
 // What never waits, as there is something to read each time, does not keep a time from passing.
-async fn busy{Net, Tasks, Out}(listener: &TcpListener) -> Result<(), NetError> {
+async fn busy{Net, Tasks, Out}(listener: &Listener) -> Result<(), NetError> {
     let (near:, far:) = pair(listener).await()?
     defer near.move().close{Net}()
     defer far.move().close{Net}()
@@ -329,7 +333,7 @@ async fn busy{Net, Tasks, Out}(listener: &TcpListener) -> Result<(), NetError> {
 }
 
 // How often the bytes that come are others than the last.
-async fn count_changes{Net}(stream: &TcpStream, into: &mut [u8]) -> Result<u32, NetError> {
+async fn count_changes{Net}(stream: &Stream, into: &mut [u8]) -> Result<u32, NetError> {
     mut changes = 0_u32
     mut last = 0_u8
     loop {
@@ -346,14 +350,14 @@ async fn count_changes{Net}(stream: &TcpStream, into: &mut [u8]) -> Result<u32, 
     }
 }
 
-async fn read_one{Net}(stream: &TcpStream) -> Result<u8, NetError> {
+async fn read_one{Net}(stream: &Stream) -> Result<u8, NetError> {
     mut byte = [0_u8]
     stream.read{Net}(&mut byte).await()?.drop()
     Ok(byte[0])
 }
 
 // Two that write one stream do not mix what they write, and two that read it have a turn each.
-async fn turns{Net, Tasks, Out}(heap: Heap, listener: &TcpListener) -> Result<(), NetError> {
+async fn turns{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(), NetError> {
     let (near:, far:) = pair(listener).await()?
     defer near.move().close{Net}()
     defer far.move().close{Net}()
@@ -390,7 +394,7 @@ comptime CLIENTS = 200_u64
 struct Counts { opened: Atomic<u64>, closed: Atomic<u64>, answers: Atomic<u64> }
 
 // Takes connections, and answers what each sends, until it is stopped.
-async fn serve{Net, Tasks}(heap: Heap, listener: &TcpListener, counts: &Counts) {
+async fn serve{Net, Tasks}(heap: Heap, listener: &Listener, counts: &Counts) {
     Tasks.each(
         heap,
         1000,
@@ -422,7 +426,7 @@ async fn ask{Net}(to: Address, n: u64, counts: &Counts) -> Result<(), NetError> 
 }
 
 async fn answer{Net}(
-    stream: &TcpStream,
+    stream: &Stream,
     sent: &[u8],
     back: &mut Array<u8, 3>,
 ) -> Result<usize, NetError> {
@@ -439,9 +443,9 @@ async fn answer{Net}(
 }
 
 // A server that is stopped while a client's stream is open: it closes each.
-async fn served{Net, Tasks, Out}(heap: Heap, listener: &TcpListener) -> Result<(), NetError> {
+async fn served{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(), NetError> {
     let counts = Counts(opened: Atomic.new(0), closed: Atomic.new(0), answers: Atomic.new(0))
-    let to = listener.address()
+    let to = address_of(listener)
     let silent = Net.connect_to(to).await()?
     defer silent.move().close{Net}()
     mut n = 0_u64
@@ -473,7 +477,7 @@ async fn served{Net, Tasks, Out}(heap: Heap, listener: &TcpListener) -> Result<(
 }
 
 // Whether each system takes the most and the least there is, on both kinds of end.
-async fn kept_alive{Net, Tasks, Out}(listener: &TcpListener) -> Result<(), NetError> {
+async fn kept_alive{Net, Tasks, Out}(listener: &Listener) -> Result<(), NetError> {
     let (near:, far:) = pair(listener).await()?
     defer near.move().close{Net}()
     defer far.move().close{Net}()

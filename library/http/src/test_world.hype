@@ -9,8 +9,8 @@ use server.serve
 use std.channel.Channel
 use std.clock.{Clock, Duration}
 use std.net.Net
-use std.net.stream.TcpListener
 use std.net.address.{Address, Ip}
+use std.net.stream.Listener
 use std.random.Random
 use std.tasks.Tasks
 use std.tasks.world.{Weather, World}
@@ -31,7 +31,7 @@ pub fn at_home{Random, Tasks}(
     heap: Heap,
     weather: Weather,
     port: u16,
-    job: &mut async fn{dyn Web}(&TcpListener) + Send,
+    job: &mut async fn{dyn Web}(&Listener) + Send,
 ) {
     let world = World.new(heap, weather)
     for name in &["a", "b"] {
@@ -53,7 +53,7 @@ pub fn at_home{Random, Tasks}(
 /// once it has ended.
 pub async fn served{Web}(
     heap: Heap,
-    listener: &TcpListener,
+    listener: &Listener,
     over: Over,
     limits: ServerLimits,
     handler: &async fn{dyn Web}(Request) + Sync,
@@ -63,7 +63,7 @@ pub async fn served{Web}(
     let both = Tasks.join(
         async || serve(
             heap,
-            .Tcp(listener),
+            listener,
             over,
             limits,
             async || stop.receive().await().drop(),

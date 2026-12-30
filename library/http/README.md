@@ -65,7 +65,7 @@ let signals = Signals.listen()
 defer signals.move().close{Signals}()
 serve{Clock, Net, Random, Tasks}(
     heap,
-    .Tcp(&listener),
+    &listener,
     .Tls(&config),
     ServerLimits(),
     async || signals.wait{Signals}().await().drop(),
@@ -82,7 +82,8 @@ serve{Clock, Net, Random, Tasks}(
 ).await()?
 ```
 
-- **`Over.Tcp` speaks `http`**, and a program that has both calls `serve` twice, by `Tasks.join`.
+- **`Over.Plain` speaks `http`**, and a program that has both calls `serve` twice, by `Tasks.join`.
+- **The listener is one of `Net.listen` or of `Net.listen_at`**, by which a proxy of the same machine asks over a path, and `request.peer()` says which it was.
 - **It goes on until the closure before the handler ends**, here by a request to stop. Then it takes no more connections, gives the requests that are there 30 s
   to be answered, and returns.
 - **A request is must-close, so none is forgotten**: `request.answer` sends a whole body, `request.start` gives a `Reply` that is written piece by piece, and

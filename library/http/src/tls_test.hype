@@ -12,7 +12,7 @@ use status.Status
 use std.channel.Channel
 use std.clock.{Clock, Duration}
 use std.net.Net
-use std.net.stream.TcpStream
+use std.net.stream.Stream
 use std.random.Random
 use std.tasks.Tasks
 use test_world.{CALM, at_home, served}
@@ -33,7 +33,7 @@ async fn who{Web}(heap: Heap, request: Request) {
     for shown in &certificates {
         assert(shown.as_slice() == bytes_of(heap, CERTIFICATE).as_slice())
     }
-    let peer = request.peer() else { panic("it came over TCP") }
+    let .Tcp(peer) = request.peer() else { panic("it came over TCP") }
     let text = String.from(heap, "${peer} ${certificates.len()}")
     request.move().answer(Status.OK, text.as_str().as_bytes()).await().drop()
 }
@@ -191,7 +191,7 @@ test "a body that goes to the end of the connection has one where the server say
 
 async fn accepted{Web}(
     heap: Heap,
-    tcp: TcpStream,
+    tcp: Stream,
     config: &ServerConfig,
 ) -> TlsStream from (tcp, config) {
     TlsStream.accept{Web}(

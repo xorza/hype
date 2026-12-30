@@ -11,9 +11,9 @@ use args.args.Args
 use std.clock.Duration
 use std.env.Env
 use std.net.Net
-use std.net.stream.{TcpListener, TcpStream}
 use std.net.address.Address
 use std.net.net_error.NetError
+use std.net.stream.{Listener, Stream}
 use std.out.Out
 use std.tasks.Tasks
 use std.terminal.Terminal
@@ -52,7 +52,7 @@ async fn main{Env, Net, Out, Tasks, Terminal}(heap: Heap) -> Result<u8, StartErr
     }
     let address = Address.local(server.port)
     let listener = Net.listen(address) catch error { fail StartError(address:, error:) }
-    Out.print("listening at ${listener.address()}")
+    Out.print("listening at ${listener.address() else address}")
     Tasks.each(heap, CONNECTIONS_MAX, async || next(&listener).await(), async |stream| {
         // It is over with the connection either way.
         echo(heap, &stream).await() catch _ { }
@@ -63,7 +63,7 @@ async fn main{Env, Net, Out, Tasks, Terminal}(heap: Heap) -> Result<u8, StartErr
 }
 
 // The next connection, or `None`, after which the server ends once those it has are done.
-async fn next{Net, Tasks, Out}(listener: &TcpListener) -> Option<TcpStream> {
+async fn next{Net, Tasks, Out}(listener: &Listener) -> Option<Stream> {
     loop {
         match listener.accept{Net}().await() {
             Ok(stream) => return Some(stream.move()),
@@ -78,7 +78,7 @@ async fn next{Net, Tasks, Out}(listener: &TcpListener) -> Option<TcpStream> {
     }
 }
 
-async fn echo{Net, Tasks}(heap: Heap, stream: &TcpStream) -> Result<(), NetError> {
+async fn echo{Net, Tasks}(heap: Heap, stream: &Stream) -> Result<(), NetError> {
     mut room = Vec.filled(heap, 4096, 0_u8)
     loop {
         let echoed: Result<usize, NetError> = Tasks.timeout(QUIET_MAX, async || {

@@ -12,8 +12,8 @@ use request.Request
 use status.Status
 use std.clock.{Clock, Duration}
 use std.net.Net
-use std.net.stream.TcpListener
 use std.net.net_error.NetError
+use std.net.stream.Listener
 use std.random.Random
 use std.tasks.Tasks
 use stop.Stop
@@ -24,24 +24,18 @@ use web.Web
 /// How long nobody is accepted where the system has no more room, as some of those there are will end.
 comptime FULL_WAIT: Duration = Duration.from_ms(10)
 
-/// Where those who ask connect. More sorts may come, as the sockets of Unix.
-@non_exhaustive
-@derive(Copy)
-export enum Listener { Tcp(listener: &TcpListener) }
-
 /// Answers whoever connects to `listener`, and speaks by `over`: `handler` is run with each request, many at once.
 ///
 /// It goes on until `until` ends. Then it takes no more, closes the connections that nobody asks on, and gives the requests that
 /// are there `limits.grace_time` to be answered. It does so too where the listener fails, and gives that error.
 export async fn serve{Clock, Net, Random, Tasks}(
     heap: Heap,
-    listener: Listener,
+    listener: &Listener,
     over: Over,
     limits: ServerLimits,
     until: &mut async fn() + Send,
     handler: &async fn{dyn Web}(Request) + Sync,
 ) -> Result<(), NetError> {
-    let .Tcp(listener) = listener
     let limits = &limits
     let stop = Stop.new(heap)
     let both = Tasks.race(
@@ -57,11 +51,11 @@ export async fn serve{Clock, Net, Random, Tasks}(
                             async || stop.wait().await(),
                         ).await()
                         match both.left {
-                            Ok(tcp) => {
+                            Ok(stream) => {
                                 if !stop.is_on() {
-                                    return Some(tcp.move())
+                                    return Some(stream.move())
                                 }
-                                tcp.move().close{Net}()
+                                stream.move().close{Net}()
                                 return None
                             },
                             Err(.Stopped) => return None,
@@ -75,10 +69,10 @@ export async fn serve{Clock, Net, Random, Tasks}(
                         }
                     }
                 },
-                async |tcp| {
+                async |stream| {
                     let transport = Transport.accept(
                         heap,
-                        tcp.move(),
+                        stream.move(),
                         over,
                         limits.handshake_time,
                     ).await() catch _ { return }

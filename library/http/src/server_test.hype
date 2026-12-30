@@ -16,9 +16,9 @@ use status.Status
 use std.channel.Channel
 use std.clock.{Clock, Duration}
 use std.net.Net
-use std.net.stream.TcpStream
 use std.net.address.Address
 use std.net.net_error.NetError
+use std.net.stream.Stream
 use std.random.Random
 use std.tasks.Tasks
 use std.tasks.world.{Weather, World}
@@ -36,7 +36,7 @@ fn met{Random, Tasks}(
     handler: &async fn{dyn Web}(Request) + Sync,
 ) {
     at_home(heap, CALM, 80, async |listener| {
-        served(heap, listener, .Tcp, limits, handler, async |_| {
+        served(heap, listener, .Plain, limits, handler, async |_| {
             mut done = 0_usize
             while done < steps.len() {
                 let tcp = connected().await()
@@ -47,8 +47,37 @@ fn met{Random, Tasks}(
     })
 }
 
-async fn connected{Net}() -> TcpStream from Net {
+async fn connected{Net}() -> Stream from Net {
     Net.connect_to(Address(ip: HOME, port: 80)).await() catch why { panic("${why}") }
+}
+
+test "a request comes over a path of the machine" fn{Random, Tasks}(heap: Heap) {
+    let world = World.new(heap, AT_ONCE)
+    with Net = world.net() {
+        with Clock = world.clock() {
+            world.run{Random}(async || {
+                let listener = Net.listen_at("/run/app") catch why { panic("${why}") }
+                defer listener.move().close{Net}()
+                served(
+                    heap,
+                    &listener,
+                    .Plain,
+                    ServerLimits(),
+                    async |request| {
+                        assert(request.peer() == .Unix)
+                        request.move().answer(Status.OK, "hello".as_bytes()).await().drop()
+                    },
+                    async |_| {
+                        let stream = Net.connect_at("/run/app").await() catch why {
+                            panic("${why}")
+                        }
+                        defer stream.move().close{Net}()
+                        assert(follow(heap, &stream, &[.Say(ASK), .Hear(HELLO)]).await() == 2)
+                    },
+                ).await()
+            })
+        }
+    }
 }
 
 /// Answers by the path, and fails where the client does.
@@ -502,8 +531,8 @@ test "a listener that fails is asked again where others go on, and else ends the
                         async || {
                             let result = serve(
                                 heap,
-                                .Tcp(&listener),
-                                .Tcp,
+                                &listener,
+                                .Plain,
                                 ServerLimits(),
                                 async || stop.receive().await().drop(),
                                 async |request| by_path(heap, request.move()).await(),
@@ -540,7 +569,7 @@ test "whatever comes, each answer is one and the connection ends" fn{Random, Tas
         served(
             heap,
             listener,
-            .Tcp,
+            .Plain,
             ServerLimits(),
             async |request| {
                 asked.add(1).drop()
@@ -638,7 +667,7 @@ test "a server that is to stop answers those there are, and takes no more" fn{Ra
             served(
                 heap,
                 listener,
-                .Tcp,
+                .Plain,
                 ServerLimits(),
                 async |request| {
                     is_asked.close()
@@ -678,7 +707,7 @@ test "no more connections are open at once than was said" fn{Random, Tasks}(heap
         served(
             heap,
             listener,
-            .Tcp,
+            .Plain,
             ServerLimits(connection_count_max: 2),
             async |request| {
                 let now = count.add(1) + 1

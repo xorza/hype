@@ -458,7 +458,7 @@ impl<S: Handler> ConnectionCore<S> {
 }
 
 /// A TLS connection that does no input or output of its own, for a program that has a protocol before it, or its bytes from
-/// elsewhere than a `TcpStream`; [`TlsStream`] is one over that.
+/// elsewhere than a `Stream`; [`TlsStream`] is one over that.
 ///
 /// A program gives it what was received, by `room` and `received`, has it handled by `process`, and sends what `sendable`
 /// gives, until `is_handshaking` is no more. As `is_certificate_awaited`, by a client, it calls `verify_certificate`, before which

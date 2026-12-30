@@ -555,7 +555,7 @@ test "a redirect to another port or scheme takes no secrets along" fn{Random, Ta
         let seen = Mutex<String>.new(String.new(heap))
         at_home(heap, CALM, 80, async |listener| {
             let known = ServerConfig.new{Clock, Random}(heap, certificate(heap))
-            let over = if *port == 443 { Over.Tls(&known) } else { Over.Tcp }
+            let over = if *port == 443 { Over.Tls(&known) } else { Over.Plain }
             let other = Net.listen(Address.any(*port)) catch why { panic("${why}") }
             defer other.move().close{Net}()
             served(
@@ -572,7 +572,7 @@ test "a redirect to another port or scheme takes no secrets along" fn{Random, Ta
                 async |_| served(
                     heap,
                     listener,
-                    .Tcp,
+                    .Plain,
                     ServerLimits(),
                     async |request| {
                         mut request = request.move()
@@ -1389,11 +1389,11 @@ fn by_port{Random, Tasks}(
         async |listener| served(
             heap,
             listener,
-            .Tcp,
+            .Plain,
             ServerLimits(),
             async |request| {
                 Tasks.sleep(Duration.from_ms(1)).await().drop()
-                let peer = request.peer() else { panic("it came over TCP") }
+                let .Tcp(peer) = request.peer() else { panic("it came over TCP") }
                 let from = String.from(heap, peer)
                 request.move().answer(Status.OK, from.as_str().as_bytes()).await().drop()
             },

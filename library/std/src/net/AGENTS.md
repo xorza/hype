@@ -4,7 +4,7 @@
 
 - **What waits is `async`, with no plain twin, and files stay plain.** No file is waited on with [epoll](https://man7.org/linux/man-pages/man2/epoll_ctl.2.html), so an `async` `Fs` is a pool of threads nobody named, and makes every program that opens a file `async`.
   - Refused: both forms of what waits, a library above them written twice.
-- **`TcpListener`, `TcpStream`, `UdpSocket`, `UnixListener` and `UnixStream` are must-close structs over a number and the `&dyn Net` that made it**, as `File` is over `Fs`. `close` neither waits nor fails, and `stream.finish()` says that no more is written; one whose other end is gone has none to tell, and gives no error, as [tokio](https://github.com/tokio-rs/tokio/blob/tokio-1.48.0/tokio/src/net/tcp/stream.rs)'s `shutdown_std` does. A stream a listener gave is closed before that is.
+- **`Listener`, `Stream` and `UdpSocket` are must-close structs over a number and the `&dyn Net` that made it**, as `File` is over `Fs`. `close` neither waits nor fails, and `stream.finish()` says that no more is written; one whose other end is gone has none to tell, and gives no error, as [tokio](https://github.com/tokio-rs/tokio/blob/tokio-1.48.0/tokio/src/net/tcp/stream.rs)'s `shutdown_std` does. A stream a listener gave is closed before that is.
 - **`read` and `write` take `&self`, so one task reads while another writes.** Two that read one socket at once take turns, in the order they came. `write` writes every byte, and one that was stopped has written some, so the stream is then only closed.
 - **`write_some` waits until the system takes at least one byte and gives how many**, as [Rust's `write`](https://doc.rust-lang.org/std/io/trait.Write.html#tymethod.write). One that is stopped has written nothing, so whoever shares a connection goes on from there.
 - **`try_write` waits for nothing, and gives 0 where there is no room or another task writes**, for a last word that is no reason to wait.
@@ -26,7 +26,7 @@
   - Refused: two values, as [Rust's](https://doc.rust-lang.org/std/net/enum.IpAddr.html#method.to_canonical), whose caller makes one of them where it remembers to.
 - **A connection for which this machine has no address or no port is `Unreachable`**, where systems say the same as of a `bind` to another machine's address, `NotLocal`, which speaks of an address that the caller named.
 - **A small write goes at once, `TCP_NODELAY`**, as Go's, since `write` is given all there is to write.
-- **A `TcpStream` asks after 15 s of silence whether the other end is there, again each 15 s, and gives up after 9**, as [Go](https://pkg.go.dev/net#KeepAliveConfig) has it unasked, so a `read` from a machine that lost its power ends, with `TimedOut` on every system. `stream.keep_alive` changes it or turns it off. Windows 10, version 1709, is [the oldest that has it](https://learn.microsoft.com/en-us/windows/win32/winsock/ipproto-tcp-socket-options).
+- **A `Stream` asks after 15 s of silence whether the other end is there, again each 15 s, and gives up after 9**, as [Go](https://pkg.go.dev/net#KeepAliveConfig) has it unasked, so a `read` from a machine that lost its power ends, with `TimedOut` on every system. `stream.keep_alive` changes it or turns it off. Windows 10, version 1709, is [the oldest that has it](https://learn.microsoft.com/en-us/windows/win32/winsock/ipproto-tcp-socket-options).
   - Cost: four system calls for each connection that is made, and where what was written has not come the system's own bound counts, [13 to 30 minutes](https://man7.org/linux/man-pages/man7/tcp.7.html) on Linux, and `Tasks.timeout` is the way to a shorter one.
 - **A time of a `KeepAlive` is rounded up to a second, and one out of bounds is a panic**, by the bounds of Linux, the narrowest, on every system.
 - **Each `UdpSocket` may send to a whole network**, which systems refuse until a socket asks, as [Go's](https://github.com/golang/go/blob/go1.24.0/src/net/sockopt_linux.go).
@@ -58,9 +58,12 @@
 - **A lookup that is stopped returns at once, and its thread throws the answer away**, as no system ends the call. So what is asked lies in a block of its own, and not in the frame.
 - **A socket takes IPv6 without a scope**, so `Ip.parse` refuses `fe80::1%eth0`, and a link-local address of another machine is not reached. Refused, until a program needs it. The resolver of Linux alone keeps the number of a link beside the address of a server, as routers give such addresses for one, and without it a program there finds no name.
 - **A name nobody answered for is `NetError.NoAnswer`, beside `NameNotFound`**, as trying again helps with the one and not with the other.
-- **`Net.listen_at(path)` and `Net.connect_at(path)` are streams between programs of one machine, on every system**, `UnixListener` and `UnixStream`.
+- **`Net.listen_at(path)` and `Net.connect_at(path)` are streams between programs of one machine, on every system.**
+- **A `Listener` and a `Stream` are one type over the network and over a path**, as Go's [`net.Conn`](https://pkg.go.dev/net#Conn), so `hype.tls` and `hype.http` work over both. `stream.peer()` says who is at the other end, a `Peer`, and a listener at a path has no `address`.
+  - Refused: two types of each, by which every library that takes a stream takes one kind, or a type parameter.
+  - Cost: `keep_alive` does nothing over a path, and who listens on the network asks whether there is an address.
   - Refused: messages over a path, which [Windows does not have](https://devblogs.microsoft.com/commandline/af_unix-comes-to-windows/), and the names of Linux that are no files.
-- **`UnixListener.close` leaves the file**, as [Tokio's](https://docs.rs/tokio/latest/tokio/net/struct.UnixListener.html), since another program may have made it anew.
+- **`Listener.close` leaves the file of a path**, as [Tokio's](https://docs.rs/tokio/latest/tokio/net/struct.UnixListener.html), since another program may have made it anew.
   - Refused: to remove it, as [Go](https://pkg.go.dev/net#UnixListener.SetUnlinkOnClose) does unless told not to.
   - Cost: a program removes what an earlier run left before it listens.
 - **A path nobody listens at is `Refused` whether or not a file is there**, as Windows does not part the two, and so is one where too many wait to be accepted, which Linux alone tells apart.

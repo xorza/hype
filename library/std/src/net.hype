@@ -7,14 +7,14 @@ use net.address.{Address, Ip}
 use net.connector.Connector
 use net.keep_alive.KeepAlive
 use net.net_error.NetError
-use net.stream.{TcpListener, TcpStream, UnixListener, UnixStream}
+use net.stream.{Listener, Peer, Stream}
 use net.udp_socket.UdpSocket
 use random.Random
 use tasks.{Tasks, run_each}
 use tasks.place.Original
 
 /// The sockets of the system. An implementation names an open one by a number of its own, which
-/// `TcpListener` and `TcpStream` alone pass to it. Its operations are `&Self`, so tasks share it.
+/// `Listener`, `Stream` and `UdpSocket` alone pass to it. Its operations are `&Self`, so tasks share it.
 export effect Net {
     pub fn listen_tcp(self: &Self, at: Address) -> Result<Bound, NetError>
 
@@ -25,8 +25,6 @@ export effect Net {
     pub async fn connect_tcp(self: &Self, to: Address) -> Result<usize, NetError>
 
     pub fn listen_unix(self: &Self, path: &Str) -> Result<usize, NetError>
-
-    pub async fn accept_unix(self: &Self, listener: usize) -> Result<usize, NetError>
 
     pub async fn connect_unix(self: &Self, path: &Str) -> Result<usize, NetError>
 
@@ -64,9 +62,9 @@ export effect Net {
 impl Net {
     /// Takes the connections that are made to `at`, from here on. No other has the port meanwhile, at whatever address of this machine, but
     /// on macOS, where one may have it at an address of its own.
-    export fn listen{Net}(at: Address) -> Result<TcpListener, NetError> from Net {
+    export fn listen{Net}(at: Address) -> Result<Listener, NetError> from Net {
         let Bound(socket:, address:) = Net.listen_tcp(at.plain())?
-        Ok(TcpListener(number: socket, address:, net: Net))
+        Ok(Listener(number: socket, address: Some(address), net: Net))
     }
 
     /// A socket that sends messages from `at` and receives those sent there, from here on.
@@ -78,13 +76,13 @@ impl Net {
     /// Takes the connections programs of this machine make to a path, where it makes a file. One that is there
     /// already is `AddressInUse`, also where its listener is gone, so the program removes what it left:
     /// `close` does not, as the file may be another's by then.
-    export fn listen_at{Net}(path: &Str) -> Result<UnixListener, NetError> from Net {
-        Ok(UnixListener(number: Net.listen_unix(path)?, net: Net))
+    export fn listen_at{Net}(path: &Str) -> Result<Listener, NetError> from Net {
+        Ok(Listener(number: Net.listen_unix(path)?, address: None, net: Net))
     }
 
     /// A connection to who listens at a path.
-    export async fn connect_at{Net}(path: &Str) -> Result<UnixStream, NetError> from Net {
-        Ok(UnixStream(number: Net.connect_unix(path).await()?, net: Net))
+    export async fn connect_at{Net}(path: &Str) -> Result<Stream, NetError> from Net {
+        Ok(Stream(number: Net.connect_unix(path).await()?, peer: .Unix, net: Net))
     }
 
     /// A connection to the port of a name, or of an address as a text. The addresses of a name are tried one after
@@ -94,16 +92,16 @@ impl Net {
         heap: Heap,
         name: &Str,
         port: u16,
-    ) -> Result<TcpStream, NetError> from Net {
+    ) -> Result<Stream, NetError> from Net {
         Connector.new().connect(heap, name, port).await()
     }
 
     /// A connection to `to`, once it is there. To an address that is no machine's it is one to this machine,
     /// so what a listener at any address gives as its own can be connected to.
-    export async fn connect_to{Net}(to: Address) -> Result<TcpStream, NetError> from Net {
+    export async fn connect_to{Net}(to: Address) -> Result<Stream, NetError> from Net {
         let to = to.reached()
         let number = Net.connect_tcp(to).await()?
-        Ok(TcpStream(number:, peer: to, net: Net))
+        Ok(Stream(number:, peer: .Tcp(to), net: Net))
     }
 
     /// As `Tasks.each`, for a library that hands what it has opened to its caller, as a server does each request: `job` is the
@@ -129,7 +127,7 @@ export struct Bound { export socket: usize, export address: Address }
 
 /// A connection, and who made it.
 @derive(Copy)
-export struct Accepted { export socket: usize, export from: Address }
+export struct Accepted { export socket: usize, export peer: Peer }
 
 /// A message that came: how long it is, and who sent it.
 @derive(Copy)

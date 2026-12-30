@@ -13,8 +13,8 @@ use server_config.{ClientCertificate, ServerConfig}
 use server_name.ServerName
 use std.clock.{Clock, Duration}
 use std.net.Net
-use std.net.stream.{TcpListener, TcpStream}
 use std.net.address.Address
+use std.net.stream.{Listener, Stream}
 use std.random.Random
 use std.tasks.Tasks
 use std.tasks.world.{Weather, World}
@@ -91,7 +91,7 @@ fn meet_by{Clock, Random, Tasks}(
 
 async fn serve{Clock, Net, Random, Tasks}(
     heap: Heap,
-    tcp: TcpStream,
+    tcp: Stream,
     config: &ServerConfig,
     protocols: &[&Str],
 ) -> Result<Seen, TlsError> {
@@ -105,7 +105,7 @@ async fn serve{Clock, Net, Random, Tasks}(
 
 async fn ask{Clock, Net, Random, Tasks}(
     heap: Heap,
-    tcp: TcpStream,
+    tcp: Stream,
     config: &ClientConfig,
     name: &Str,
     protocols: &[&Str],
@@ -484,7 +484,7 @@ test "what ends with no word of the other end was cut off, in either version" fn
 /// Writes as an end that has no other key does, by a key that seals one record more.
 async fn wear_out{Clock, Net, Random, Tasks}(
     heap: Heap,
-    tcp: TcpStream,
+    tcp: Stream,
     config: &ClientConfig,
 ) -> Result<(), TlsError> {
     let name = some(ServerName.parse("example.com"))
@@ -500,7 +500,7 @@ async fn wear_out{Clock, Net, Random, Tasks}(
 
 async fn read_whole{Clock, Net, Random, Tasks}(
     heap: Heap,
-    tcp: TcpStream,
+    tcp: Stream,
     config: &ServerConfig,
 ) -> Result<String, TlsError> {
     let tls = TlsStream.accept(heap, tcp.move(), config, &[], TIME).await()?
@@ -635,7 +635,7 @@ test "a read that fails waits for no room, and whoever has the turn to write say
 /// Both ends of a connection that agreed on keys.
 async fn connected{Clock, Net, Random, Tasks}(
     heap: Heap,
-    listener: &TcpListener,
+    listener: &Listener,
     client: &ClientConfig,
     server: &ServerConfig,
 ) -> (client: TlsStream, server: TlsStream) from (Net, client, listener, server) {

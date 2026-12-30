@@ -9,8 +9,8 @@ use std.clock.{Clock, Duration}
 use std.env.Env
 use std.fs.Fs
 use std.net.Net
-use std.net.stream.TcpStream
 use std.net.address.Address
+use std.net.stream.Stream
 use std.out.Out
 use std.random.Random
 use std.tasks.Tasks
@@ -60,7 +60,8 @@ async fn main{Clock, Env, Fs, Net, Out, Random, Tasks, Terminal}(heap: Heap) -> 
         panic("cannot listen")
     }
     defer listener.move().close{Net}()
-    Out.print("${listener.address().port}")
+    let address = listener.address() else { panic("it is at an address") }
+    Out.print("${address.port}")
     for _ in 0..asked.count {
         let tcp = listener.accept{Net}().await() catch _ { panic("nobody came") }
         serve(heap, tcp.move(), &config, &protocols, asked.len).await() catch error {
@@ -73,7 +74,7 @@ async fn main{Clock, Env, Fs, Net, Out, Random, Tasks, Terminal}(heap: Heap) -> 
 
 async fn serve{Clock, Net, Out, Random, Tasks}(
     heap: Heap,
-    tcp: TcpStream,
+    tcp: Stream,
     config: &ServerConfig,
     protocols: &[&Str],
     len: usize,

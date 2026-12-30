@@ -66,17 +66,18 @@ async fn main{Clock, Env, Fs, Net, Out, Random, Signals, Tasks, Terminal}(heap: 
     }
     let over = match config.as_ref() {
         Some(config) => Over.Tls(config),
-        None => .Tcp,
+        None => .Plain,
     }
 
     let signals = Signals.listen()
     let listener = Net.listen(Address(ip: .V4([127, 0, 0, 1]), port: 0)) catch why {
         panic("${why}")
     }
-    Out.print("${listener.address().port}")
+    let address = listener.address() else { panic("it is at an address") }
+    Out.print("${address.port}")
     let result = serve{Clock, Net, Random, Tasks}(
         heap,
-        .Tcp(&listener),
+        &listener,
         over,
         ServerLimits(),
         async || signals.wait{Signals}().await().drop(),
@@ -132,7 +133,7 @@ async fn answer{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Resu
         },
         "/who" => {
             let certificates = request.peer_certificates(heap)
-            let peer = request.peer() else { panic("it came over TCP") }
+            let .Tcp(peer) = request.peer() else { panic("it came over TCP") }
             let text = String.from(heap, "${peer.port} ${certificates.len()}\n")
             request
                 .move()
