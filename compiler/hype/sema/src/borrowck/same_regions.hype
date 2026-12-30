@@ -499,7 +499,7 @@ impl Classes {
                 whole.push(*region)
             }
         }
-        whole.as_mut_slice().sort_by(|a, b| a.index().cmp(&b.index()))
+        whole.as_mut_slice().sort_by_key(|it| it.index())
         mut of = Vec<RegionId>.new(heap)
         for region in &whole {
             if of.last() != Some(region) {

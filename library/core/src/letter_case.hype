@@ -225,7 +225,8 @@ pub fn is_same(a: &Str, b: &Str) -> bool {
     }
 }
 
-pub fn is_same_ascii(a: &[u8], b: &[u8]) -> bool {
+/// Whether the bytes are one but for the case of the letters of ASCII, as `Str.eq_ignoring_ascii_case` has it of texts.
+export fn is_same_ascii(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false
     }

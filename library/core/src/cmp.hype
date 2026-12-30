@@ -155,7 +155,7 @@ fn variant_of<T>(value: &T) -> usize {
     }
 }
 
-/// The lesser of the two, the first where they are equal.
+/// The lesser of the two, the first where they are equal. Of two floats it is `a.min(b)`.
 export fn min<T: Ord>(a: T, b: T) -> T {
     if b < a { b.move() } else { a.move() }
 }

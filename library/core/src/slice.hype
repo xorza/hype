@@ -82,6 +82,11 @@ impl<T> [T] {
         sort.sort(self, |a, b| compare(a, b) == .Less)
     }
 
+    /// Puts the values in the order of what `key` gives of each. Those of equal keys stay as they came.
+    export fn sort_by_key<K: Ord>(self: &mut Self, key: &fn(&T) -> K) {
+        sort.sort(self, |a, b| key(a).lt(&key(b)))
+    }
+
     /// How many values at the start `holds` is true for, where it is for none after the first it is
     /// not: in a slice in order, how many are less than some value.
     export fn count_before(self: &Self, holds: &fn(&T) -> bool) -> usize {
@@ -263,6 +268,14 @@ impl<T> DoubleEndedIterator for IterMut<T> {
         // No value is given twice.
         Some(unsafe { &mut *self.items.as_mut_ptr().add(self.end) })
     }
+}
+
+test "values are put in the order of a key, those of one as they came" {
+    mut words = ["bb", "a", "cc", "d", "e", "ff"]
+    words.as_mut_slice().sort_by_key(|word| word.len())
+    assert(words == ["a", "d", "e", "bb", "cc", "ff"])
+    words.as_mut_slice().sort_by_key(|word| 0 - i32.from(word.as_bytes()[0]))
+    assert(words == ["ff", "e", "d", "cc", "bb", "a"])
 }
 
 test "the values are numbers of their own type alone" {

@@ -15,7 +15,7 @@ pub fn leaving(entries: &mut [MadeEntry], limit: u64) -> usize {
     if size <= limit {
         return 0
     }
-    entries.sort_by(|a, b| a.used.cmp(&b.used))
+    entries.sort_by_key(|it| it.used)
     let left = limit - limit / 5
     mut count = 0_usize
     while size > left {

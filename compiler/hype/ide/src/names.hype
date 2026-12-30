@@ -54,7 +54,7 @@ impl FileNames {
                 names.push(*one)
             }
         }
-        names.as_mut_slice().sort_by(|a, b| a.start.cmp(&b.start))
+        names.as_mut_slice().sort_by_key(|it| it.start)
         FileNames(names: names.move())
     }
 

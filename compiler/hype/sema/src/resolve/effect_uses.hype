@@ -185,7 +185,7 @@ local fn read_uses(
             return
         },
     }
-    read.as_mut_slice().sort_by(|a, b| a.used.def.cmp(&b.used.def))
+    read.as_mut_slice().sort_by_key(|it| it.used.def)
     let effects = read.iter().map(|read| read.used).collect(resolver.program.heap)
     let known = resolver.program.types.effects.intern(&effects)
     resolver.program.traits.used_effects.insert(def, Ok(known)).drop()
@@ -226,7 +226,7 @@ local fn read_uses(
 /// The effects of a list, in the one order that every list of them has.
 fn in_order(resolver: &Resolver, read: &[ReadUse]) -> Vec<UsedEffect> {
     mut effects = read.iter().map(|read| read.used).collect(resolver.program.heap)
-    effects.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
+    effects.as_mut_slice().sort_by_key(|it| it.def)
     effects
 }
 

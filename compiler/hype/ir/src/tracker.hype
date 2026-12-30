@@ -236,7 +236,7 @@ impl Tracker {
         }
 
         let out = &mut writer.out
-        writer.lost.as_mut_slice().sort_by(|a, b| a.block.cmp(&b.block))
+        writer.lost.as_mut_slice().sort_by_key(|it| it.block)
         mut lost = 0_usize
         self.marks.clear()
         self.before.clear()

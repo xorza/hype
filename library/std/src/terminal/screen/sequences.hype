@@ -62,10 +62,7 @@ impl Sequences {
 
     /// Takes what came. Each event of it is taken by `next` before more comes, so it holds less than a sequence beside a paste.
     local fn push(self: &mut Self, bytes: &[u8]) {
-        let len = self.bytes.len()
-        let left = len - self.at
-        self.bytes.as_mut_slice().copy_within(self.at..len, 0)
-        self.bytes.truncate(left)
+        self.bytes.remove_range(0..self.at)
         self.at = 0
         self.bytes.push_all(bytes)
     }
@@ -151,9 +148,7 @@ impl Sequences {
             len -= 1
         }
         let text = text_of(self.heap, &bytes[..len])
-        let all = bytes.len()
-        paste.bytes.as_mut_slice().copy_within(len..all, 0)
-        paste.bytes.truncate(all - len)
+        paste.bytes.remove_range(0..len)
         paste.looked = 0
         Some(.Pasted(text.move()))
     }

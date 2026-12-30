@@ -76,9 +76,7 @@ impl Touch {
 
     /// The window is closed, and the compositor says nothing more of a finger that is down in it.
     pub fn forget(self: &mut Self, window: WindowId) {
-        while self.on_bars.iter().position(|it| it.window == window) is Some(at) {
-            self.on_bars.remove(at).drop()
-        }
+        self.on_bars.keep(|it| it.window != window)
     }
 }
 

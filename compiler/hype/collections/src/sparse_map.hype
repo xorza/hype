@@ -115,7 +115,7 @@ fn sorted(heap: Heap, map: &SparseMap<u8, char>) -> Vec<Entry<u8, char>> {
         assert(map.slots[entry.id.index()] == u32.from(nth + 1))
         rows.push(entry)
     }
-    rows.as_mut_slice().sort_by(|a, b| a.id.cmp(&b.id))
+    rows.as_mut_slice().sort_by_key(|it| it.id)
     rows
 }
 

@@ -57,25 +57,6 @@ rename ── Other(18) | Other(17)                   rename ── IoError.Othe
 **One rule for `library/AGENTS.md`**: a caller turns an error into "nothing there" by naming the case, never by `_`. And each exported error is `@non_exhaustive`, has
 `Show` in words, and has `Logged`.
 
-## 1.4 `core` leaves out what every format needs
-
-The same few functions stand in many packages, because `core` has them for itself or not at all.
-
-| What | Where it is written by hand |
-|---|---|
-| a number in a stated order of bytes | some 25 readers, in 9 packages |
-| the ASCII classes of a byte | 7 files, as `core` has them for `char` alone |
-| `keep` and `remove_range` of a list | 5 loops that move the whole tail at each step, and 8 pairs of calls |
-| a list with commas between | some 55 loops |
-
-```
-before: http/h2/frame.hype
-u32.from(bytes[at]) << 24 | u32.from(bytes[at + 1]) << 16 | u32.from(bytes[at + 2]) << 8 | u32.from(bytes[at + 3])
-
-after
-u32.from_be(&bytes[at..])
-```
-
 ## 1.5 The same thing is written twice, and the copies have parted
 
 This is the cause of the most bugs. In each row the copies were alike once.
@@ -100,10 +81,6 @@ Only what crosses from one part to another. The inside of a part is designed as 
 ### `core`
 
 ```
-// vec.hype
-export fn keep(self: &mut Self, holds: &mut fn(&mut T) -> bool)     // one pass, in order
-export fn remove_range(self: &mut Self, range: Range<usize>)
-
 // io_error.hype
 export enum IoError { …, OtherDisk, InUse, Other(code: i32) }
 ```
@@ -236,13 +213,13 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 ## Declined
 
 - **Each pass of what overlaps waits for what came before, on Metal too**, though only the first has a barrier: one holds for [every later encoder of the queue](https://developer.apple.com/documentation/metal/mtl4commandencoder/barrier(afterqueuestages:beforestages:visibilityoptions:)). A dispatch and three passes at once now test it, which fail without the barrier.
+- **`Str.rsplit_once` is not there.** Each of the five who look for the last mark take what is after it, or all where there is none, and `rfind` says that in fewer words.
+- **`core` shows no list with a separator of the caller's.** Of some 55 loops that write a comma between two items, all but three write each item by a function of their own, a name of the program or a text in marks, and what stands between two is one line of them.
 
 ## Batch 13: `core`
 
 From here on with batch 9 of `simplify.md`.
 
-- [ ] The ASCII classes of a `u8`, and `eq_ignoring_ascii_case` of bytes; `keep`, `remove_range` and `sort_by_key` of a list; `rsplit_once`; `reserve` of a map; `min` and `max` of a float by the rule
-  of [`Simd`](../DESIGN.md); a list shown with a separator. Each takes the place of the code that the library writes for it now, but for the translated files.
 - [ ] Floats by unrounded scaling. `Digits.shortest` of `float_text.hype` goes. `decimal.hype` stays for a text of more than 19 digits whose first 19, and those plus one, give two floats; `show_fixed` stays too. `Format`
   gives an `f16` and an `f32` constants of their own, so each is rounded once. The table is a `comptime` value made by `Big`, or is written out if that slows the check of `core`, and a test holds each entry to
   `Big`. Tests: both ways side by side over random digits and powers, the smallest floats, powers of two, and ties.

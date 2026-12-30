@@ -56,14 +56,7 @@ impl<T> Tickets<T> {
 
     /// Ends each ticket that the GPU is done with, as its timeline is at `now`.
     pub fn advance(self: &mut Self, now: u64) {
-        mut at = 0_usize
-        while at < self.live.len() {
-            if self.live[at].done_at is Some(done_at) && done_at <= now {
-                self.live.remove(at).drop()
-            } else {
-                at += 1
-            }
-        }
+        self.live.keep(|it| !(it.done_at is Some(done_at) && done_at <= now))
     }
 
     /// The oldest of what nothing names any more, given away.

@@ -566,7 +566,7 @@ impl Taken {
                 }
             }
         }
-        edits.as_mut_slice().sort_by(|a, b| a.at.start().cmp(&b.at.start()))
+        edits.as_mut_slice().sort_by_key(|it| it.at.start())
         splice(self.file, self.at, edits.move(), out)
     }
 

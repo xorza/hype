@@ -50,7 +50,7 @@ impl FileDialog {
 
 fn is_plain(byte: u8) -> bool {
     let letter = char.from(byte).to_ascii_lower()
-    letter >= 'a' && letter <= 'z' || letter >= '0' && letter <= '9'
+    letter >= 'a' && letter <= 'z' || letter.is_ascii_digit()
 }
 
 test "an extension is of letters and digits" {

@@ -152,9 +152,7 @@ impl Table {
     /// Moves the text of those that are there to the start.
     fn close_up(self: &mut Self) {
         let start = self.entries[self.first].start
-        let end = self.text.len()
-        self.text.as_mut_slice().copy_within(start..end, 0)
-        self.text.truncate(end - start)
+        self.text.remove_range(0..start)
         for nth in 0..self.count {
             let place = (self.first + nth) % ENTRY_COUNT_MAX
             self.entries[place].start -= start

@@ -63,8 +63,7 @@ pub fn is_escaped(bytes: &[u8]) -> bool {
 }
 
 fn is_hex(byte: u8) -> bool {
-    let lower = byte | 0x20
-    0x30 <= byte && byte <= 0x39 || 0x61 <= lower && lower <= 0x66
+    char.from(byte).digit(16) is Some(_)
 }
 
 /// Whether a header's value may have the byte: all but what controls something, and a tab is none of those.

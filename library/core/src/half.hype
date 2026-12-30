@@ -2,6 +2,7 @@
 
 use cmp.max
 use float.{f32_bits, f32_of, f64_bits, f64_of}
+use simd
 
 export fn f16_bits(value: f16) -> u16 {
     let at: *f16 = &value
@@ -23,6 +24,16 @@ impl f16 {
     /// It without its sign.
     export fn abs(self: Self) -> f16 {
         f16_of(f16_bits(self) & 0x7fff)
+    }
+
+    /// The lesser of the two: a NaN where either is one, and `-0.0` is less than `0.0`, as `Simd.min` has it.
+    export fn min(self: Self, other: f16) -> f16 {
+        simd.lesser(self, other)
+    }
+
+    /// The greater of the two, as `min`.
+    export fn max(self: Self, other: f16) -> f16 {
+        simd.greater(self, other)
     }
 
     /// The whole number nearest to it, and of two as near the one further from zero.

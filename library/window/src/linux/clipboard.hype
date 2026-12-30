@@ -137,14 +137,7 @@ impl Clipboard {
             }
             events.push_back(.ClipboardRead(text.move()))
         }
-        mut at = 0_usize
-        while at < self.sendings.len() {
-            if unsafe { self.sendings[at].go_on() } is Some(_) {
-                self.sendings.remove(at).drop()
-            } else {
-                at += 1
-            }
-        }
+        self.sendings.keep(|sending| unsafe { sending.go_on() } is None)
     }
 }
 

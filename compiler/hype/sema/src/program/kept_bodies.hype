@@ -238,9 +238,9 @@ impl BodyRows {
                 packages.push((first: first_of(package), row: *row))
             }
         }
-        packages.as_mut_slice().sort_by(|a, b| a.first.cmp(&b.first))
+        packages.as_mut_slice().sort_by_key(|it| it.first)
         mut bodies = Vec.from_slice(heap, &self.bodies)
-        bodies.as_mut_slice().sort_by(|a, b| a.place.cmp(&b.place))
+        bodies.as_mut_slice().sort_by_key(|it| it.place)
         let head = (COUNTS + packages.len() + 2 * bodies.len() + self.rows.len()) * WORD
         mut bytes = Vec<u8>.new(heap)
         bytes.reserve(head + self.body_bytes.len() + self.row_bytes.len())

@@ -159,7 +159,7 @@ local fn stated_types(
         stated.push(StatedType(item:, ty:, at:))
     }
     result?
-    stated.as_mut_slice().sort_by(|a, b| a.item.index().cmp(&b.item.index()))
+    stated.as_mut_slice().sort_by_key(|it| it.item.index())
     let items = stated.iter().map(|each| each.item).collect(resolver.program.heap)
     let tys = stated.iter().map(|each| each.ty).collect(resolver.program.heap)
     let at = stated.iter().map(|each| each.at).collect(resolver.program.heap)

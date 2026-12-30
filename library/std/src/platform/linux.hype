@@ -626,7 +626,7 @@ fn most_kib(read: &mut fn(&mut [u8]) -> Result<usize, IoError>) -> Option<u64> {
                 } else {
                     0
                 }
-            } else if letter >= '0' && letter <= '9' {
+            } else if letter.is_ascii_digit() {
                 kib = Some((kib else 0) * 10 + u64.from(*byte - 48))
             } else if kib is Some(_) {
                 return kib

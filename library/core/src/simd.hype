@@ -1013,6 +1013,16 @@ fn simd_mul_carryless(a: Simd<u64, 2>, b: Simd<u64, 2>) -> Simd<u64, 2> {
     Simd.of([low, high])
 }
 
+/// `Simd.min` of two numbers.
+pub fn lesser<T: Part>(a: T, b: T) -> T {
+    Simd<T, 2>.filled(a).min(Simd<T, 2>.filled(b)).to_array()[0]
+}
+
+/// `Simd.max` of two numbers.
+pub fn greater<T: Part>(a: T, b: T) -> T {
+    Simd<T, 2>.filled(a).max(Simd<T, 2>.filled(b)).to_array()[0]
+}
+
 test "a round of AES is the one of its standard" {
     // FIPS 197, appendix B: what the first round begins with, after its key was added, and its key.
     let state = [

@@ -1,6 +1,7 @@
 //! Values found by a key.
 
 use alloc.Alloc
+use cmp.max
 use hash.{HashKey, Hasher}
 use intrinsics.random_word
 use iter.{DoubleEndedIterator, IntoIterator}
@@ -76,7 +77,7 @@ impl<K: Hash + Eq, V, A: Alloc + Copy> Map<K, V, A> {
             let entry = self.entry_mut(nth)
             return Some(replace(&mut entry.value, value.move()))
         }
-        mut is_full = !has_room(self.entries.len(), self.places.len()) && self.grow()
+        mut is_full = !has_room(self.entries.len() + 1, self.places.len()) && self.grow()
         let nth = self.entries.len()
         // The number and one more take 32 bits.
         assert(nth < 0xffff_fffe)
@@ -90,6 +91,18 @@ impl<K: Hash + Eq, V, A: Alloc + Copy> Map<K, V, A> {
             self.take_key()
         }
         None
+    }
+
+    /// Holds room for `more` keys past those it has, so as many are put in with none of them moved.
+    export fn reserve(self: &mut Self, more: usize) {
+        self.entries.reserve(more)
+        mut count = self.places.len()
+        while !has_room(self.entries.len() + more, count) {
+            count = twice(count)
+        }
+        if count > self.places.len() && self.put_anew(count) {
+            self.take_key()
+        }
     }
 
     /// Hashes every key anew with a key of the map's own.
@@ -225,7 +238,11 @@ impl<K, V, A: Alloc + Copy> Map<K, V, A> {
                 return false
             }
         }
-        let count = if self.places.is_empty() { PLACES_MIN } else { self.places.len() * 2 }
+        self.put_anew(twice(self.places.len()))
+    }
+
+    /// Puts what the places say in `count` new ones, and says whether a block is full then, of a map with no key.
+    fn put_anew(self: &mut Self, count: usize) -> bool {
         mut places = Vec<u64, A>.filled(self.alloc, count, 0)
         let is_counted = self.key is None && count > BLOCK
         mut taken = Vec<u16, A>.filled(self.alloc, if is_counted { count / BLOCK } else { 0 }, 0)
@@ -276,11 +293,15 @@ fn hash_of<@unsized T: Hash>(value: &T, key: Option<HashKey>) -> u64 {
     hasher.finish()
 }
 
-/// Whether one more than `taken` places may be. A search for a key that is not there
+/// Whether so many of `count` places may be taken. A search for a key that is not there
 /// goes through some 8 of them [then](https://en.wikipedia.org/wiki/Linear_probing#Analysis), and
 /// through 32 where seven in eight are.
 fn has_room(taken: usize, count: usize) -> bool {
-    (taken + 1) * 4 <= count * 3
+    taken * 4 <= count * 3
+}
+
+fn twice(count: usize) -> usize {
+    max(count * 2, PLACES_MIN)
 }
 
 /// Where the search for a hash starts among `count` places: its high bits, the best mixed.

@@ -107,7 +107,7 @@ export fn run{Clock, Out, Processes, Threads}(
     }
     // One after another, in the order of the report, so each has every processor.
     mut failures = failures.move().into_value()
-    failures.as_mut_slice().sort_by(|a, b| a.at.cmp(&b.at))
+    failures.as_mut_slice().sort_by_key(|it| it.at)
     mut left = Duration.from_s(SMALLER_S)
     for (at:, first:) in failures.move() {
         let end = tests[at].case_test(options).find(heap, first.move(), &mut left)

@@ -62,7 +62,7 @@ impl SymbolStreams {
         }
 
         let by_name = symbol_table(heap, &publics)
-        by_address.as_mut_slice().sort_by(|a, b| a.code.cmp(&b.code))
+        by_address.as_mut_slice().sort_by_key(|it| it.code)
         mut stream = File.new(heap)
         // The bytes of the table by name, and of the one by address, then what a linker that
         // changes a program in place would need.

@@ -66,7 +66,7 @@ impl Look {
     /// The button at `place` of a bar that is `width` points wide, or None beside them. The corner is the last button's, so a maximized window is closed
     /// by a pointer that is thrown there.
     pub fn button_at(self: &Self, place: Place, width: i32) -> Option<BarButton> {
-        let from_right = greater(f64.from(width) - MARGIN - place.x, 0.0)
+        let from_right = (f64.from(width) - MARGIN - place.x).max(0.0)
         let nth = (from_right / CELL).floor()
         if nth > 2.0 {
             return None
@@ -88,8 +88,8 @@ impl Look {
                 y: f64.from(BAR_HEIGHT) / 2.0,
             )
             let circle = if self.hovered == Some(button) { colors.hovered } else { colors.button }
-            let from_x = u32.from(greater(((center.x - CELL / 2.0) * scale).floor(), 0.0))
-            let to_x = u32.from(greater(((center.x + CELL / 2.0) * scale).ceil(), 0.0))
+            let from_x = u32.from(((center.x - CELL / 2.0) * scale).floor().max(0.0))
+            let to_x = u32.from(((center.x + CELL / 2.0) * scale).ceil().max(0.0))
             let to_x = min(to_x, size.width)
             for y in 0..size.height {
                 for x in from_x..to_x {
@@ -117,16 +117,16 @@ impl Look {
         match button {
             // Two that cross, of which one is seen in each quarter.
             .Close => {
-                let along = less((x + y) / 2.0, SIGN_REACH)
+                let along = ((x + y) / 2.0).min(SIGN_REACH)
                 ((x - along) * (x - along) + (y - along) * (y - along)).sqrt()
             },
             // A square, and a smaller one for a window that is to be smaller again.
             .Maximize => {
                 let reach = if self.is_maximized { SIGN_REACH - 1.5 } else { SIGN_REACH }
-                (greater(x, y) - reach).abs()
+                (x.max(y) - reach).abs()
             },
             .Minimize => {
-                let beyond = greater(x - SIGN_REACH, 0.0)
+                let beyond = (x - SIGN_REACH).max(0.0)
                 let below = by.y - SIGN_REACH + 1.0
                 (beyond * beyond + below * below).sqrt()
             },
@@ -134,17 +134,9 @@ impl Look {
     }
 }
 
-fn greater(a: f64, b: f64) -> f64 {
-    if a > b { a } else { b }
-}
-
-fn less(a: f64, b: f64) -> f64 {
-    if a < b { a } else { b }
-}
-
 /// How much of a pixel is covered whose middle is `inside` points within a shape.
 fn covered(inside: f64, scale: f64) -> f64 {
-    greater(less(inside * scale + 0.5, 1.0), 0.0)
+    (inside * scale + 0.5).min(1.0).max(0.0)
 }
 
 /// The color that `over` makes of `under`, both of which hide all behind them, where it covers `part` of it.
@@ -173,16 +165,16 @@ pub fn edge_at(place: Place, width: i32, height: i32) -> u32 {
     // Along a side the last of it is the corner's.
     let reach_x = if is_above { CORNER } else { 0.0_f64 }
     let reach_y = if is_beside { CORNER } else { 0.0_f64 }
-    let across = if x < less(reach_x, right / 2.0) {
+    let across = if x < reach_x.min(right / 2.0) {
         wayland_protocol.XDG_TOPLEVEL_RESIZE_EDGE_LEFT
-    } else if x >= right - less(reach_x, right / 2.0) {
+    } else if x >= right - reach_x.min(right / 2.0) {
         wayland_protocol.XDG_TOPLEVEL_RESIZE_EDGE_RIGHT
     } else {
         0
     }
-    let down = if y < less(reach_y, bottom / 2.0) {
+    let down = if y < reach_y.min(bottom / 2.0) {
         wayland_protocol.XDG_TOPLEVEL_RESIZE_EDGE_TOP
-    } else if y >= bottom - less(reach_y, bottom / 2.0) {
+    } else if y >= bottom - reach_y.min(bottom / 2.0) {
         wayland_protocol.XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM
     } else {
         0

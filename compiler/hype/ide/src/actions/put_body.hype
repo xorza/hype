@@ -247,7 +247,7 @@ impl PutBody {
         for number in typed(self.program, self.of, &self.called.numbers) {
             changes.push(number.move())
         }
-        changes.as_mut_slice().sort_by(|a, b| a.at.start().cmp(&b.at.start()))
+        changes.as_mut_slice().sort_by_key(|it| it.at.start())
         Some(written)
     }
 

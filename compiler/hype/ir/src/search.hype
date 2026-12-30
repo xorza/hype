@@ -155,7 +155,7 @@ impl Searcher {
             self.later.push(other)
             other = next.other
         }
-        self.cases.as_mut_slice().sort_by(|a, b| a.word.cmp(&b.word))
+        self.cases.as_mut_slice().sort_by_key(|it| it.word)
         other
     }
 

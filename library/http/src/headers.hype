@@ -1,6 +1,7 @@
 //! The headers of a message, and its trailers.
 
 use core.character.encode
+use core.letter_case.is_same_ascii
 use std.bench.{Bench, hidden}
 use syntax.{is_of_value, is_token, to_lower, trimmed}
 
@@ -32,16 +33,7 @@ pub struct RawHeader { pub name: &[u8], pub value: &[u8] }
 impl RawHeader {
     /// Whether it is of the name, in whatever case.
     fn is_of(self: Self, name: &Str) -> bool {
-        let name = name.as_bytes()
-        if self.name.len() != name.len() {
-            return false
-        }
-        for at in 0..name.len() {
-            if to_lower(name[at]) != to_lower(self.name[at]) {
-                return false
-            }
-        }
-        true
+        is_same_ascii(self.name, name.as_bytes())
     }
 
     /// Whether `add` refuses it as this package writes it.

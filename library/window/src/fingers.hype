@@ -63,9 +63,7 @@ impl Fingers {
 
     /// The window is closed.
     pub fn forget(self: &mut Self, window: WindowId) {
-        while self.list.iter().position(|it| it.window == window) is Some(at) {
-            self.list.remove(at).drop()
-        }
+        self.list.keep(|it| it.window != window)
     }
 }
 

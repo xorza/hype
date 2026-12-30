@@ -86,6 +86,9 @@ What every program has, and which asks the system for nothing. What holds for ea
 - **`parse_digits(text, base)` reads a `u64` in a base from 2 to 36, with no sign**, and `T.checked_from` makes it any other type.
 - **`u32.from_le(bytes)`, `from_be`, `n.put_le(into)` and `put_be` are functions of the integer**, as Rust's [`from_le_bytes`](https://doc.rust-lang.org/std/primitive.u32.html#method.from_le_bytes), and take a slice, as Go's [`binary.BigEndian`](https://pkg.go.dev/encoding/binary#ByteOrder) does, since a format holds its bytes as one. Every integer of whole bytes has them, so the three bytes of a length are a `u24`.
 - **`Str.utf8_error` says what Rust's [`Utf8Error`](https://doc.rust-lang.org/std/str/struct.Utf8Error.html) does**: how many bytes are a text, and how many after those one U+FFFD stands for. `Str.from_bytes` stays an `Option`, as most who call it need no place.
+- **What class of ASCII a byte is of is `char`'s to say**: `char.from(byte).is_ascii_digit()`.
+  - Refused: the same methods on `u8`, a second spelling, and one that a block of one type of integers would have to be allowed for.
+- **`min` and `max` of floats are methods, by the rule of `Simd`**: a NaN where either is one. `cmp.min` takes what is `Ord`, which no float is.
 - **`Writer.write` takes a `Fmt`, not a `T: Show`**: given a `T`, it could keep it, so the borrow check would hold every value to the writer.
 - **A float is written and read with whole numbers of any size, as [Steele and White](https://dl.acm.org/doi/10.1145/93542.93559) do**: exact, with no table and no heap. Of a text's digits 768 are read, and whether one after them is not zero.
   - Refused: [Ryū](https://dl.acm.org/doi/10.1145/3192366.3192369), faster, for ten kilobytes of tables in each program that prints a float, and [Eisel and Lemire's](https://arxiv.org/abs/2101.11408) reading, for as many, with the slow way still beside it.

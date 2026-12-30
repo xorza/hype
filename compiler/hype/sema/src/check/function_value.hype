@@ -224,7 +224,7 @@ fn fn_of(
             },
         })
     }
-    sources.as_mut_slice().sort_by(|a, b| a.param().cmp(&b.param()))
+    sources.as_mut_slice().sort_by_key(|it| it.param())
     let params = program.types.lists.intern(&params)
     let sources = program.types.result_sources.intern(&sources)
     let fn_ty = FnTy(

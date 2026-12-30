@@ -4,12 +4,23 @@ use elementary.{
     exp32, exp64, inverse32, inverse64, log32, log64, pow32, remainder64, trig32, trig64,
 }
 use float.{f32_bits, f32_of, f64_bits, f64_of}
+use simd
 
 @lang
 impl f32 {
     /// It without its sign.
     export fn abs(self: Self) -> f32 {
         f32_of(f32_bits(self) & 0x7fff_ffff)
+    }
+
+    /// The lesser of the two: a NaN where either is one, and `-0.0` is less than `0.0`, as `Simd.min` has it.
+    export fn min(self: Self, other: f32) -> f32 {
+        simd.lesser(self, other)
+    }
+
+    /// The greater of the two, as `min`.
+    export fn max(self: Self, other: f32) -> f32 {
+        simd.greater(self, other)
     }
 
     /// The whole number nearest to it, and of two as near the one further from zero.
@@ -91,6 +102,16 @@ impl f64 {
         f64_of(f64_bits(self) & 0x7fff_ffff_ffff_ffff)
     }
 
+    /// The lesser of the two: a NaN where either is one, and `-0.0` is less than `0.0`, as `Simd.min` has it.
+    export fn min(self: Self, other: f64) -> f64 {
+        simd.lesser(self, other)
+    }
+
+    /// The greater of the two, as `min`.
+    export fn max(self: Self, other: f64) -> f64 {
+        simd.greater(self, other)
+    }
+
     /// The whole number nearest to it, and of two as near the one further from zero.
     export fn round(self: Self) -> f64 {
         // The largest below a half: with a half itself, what is just below one would round up.
@@ -161,4 +182,21 @@ impl f64 {
     export fn atan2(self: Self, x: f64) -> f64 {
         inverse64.atan2(self, x)
     }
+}
+
+test "of two floats the lesser and the greater are by one rule" {
+    let nan = (-1.0_f64).sqrt()
+    assert(1.5_f64.min(-2.0) == -2.0)
+    assert(1.5_f64.max(-2.0) == 1.5)
+    assert(1.0 / 0.0_f64.min(-0.0) < 0.0)
+    assert(1.0 / (-0.0_f64).min(0.0) < 0.0)
+    assert(1.0 / 0.0_f64.max(-0.0) > 0.0)
+    assert(1.0 / (-0.0_f64).max(0.0) > 0.0)
+    for one in &[nan.min(1.0), 1.0_f64.min(nan), nan.max(1.0), 1.0_f64.max(nan)] {
+        assert(*one != *one)
+    }
+    assert(1.5_f32.min(-2.0) == -2.0)
+    assert(1.5_f32.max(-2.0) == 1.5)
+    assert(1.5_f16.min(-2.0) == -2.0)
+    assert(1.5_f16.max(-2.0) == 1.5)
 }

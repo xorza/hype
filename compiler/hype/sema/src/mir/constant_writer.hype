@@ -98,7 +98,7 @@ local fn constant_data(program: &mut Program, hir: &Hir, expr: ExprId) -> Global
         writer.value.move()
     }
     // A struct's fields are written in the order they are set in.
-    value.links.as_mut_slice().sort_by(|a, b| a.at.cmp(&b.at))
+    value.links.as_mut_slice().sort_by_key(|it| it.at)
     program.data.push(None, ty, &value)
 }
 

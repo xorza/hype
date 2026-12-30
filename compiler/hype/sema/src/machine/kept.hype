@@ -84,7 +84,7 @@ impl Kept {
         }
         // Two references to one place find what it refers to twice.
         for part in &mut kept.parts {
-            part.links.as_mut_slice().sort_by(|a, b| a.at.cmp(&b.at))
+            part.links.as_mut_slice().sort_by_key(|it| it.at)
             mut links = Vec<Link>.new(heap)
             for link in &part.links {
                 let is_again = match links.last() {

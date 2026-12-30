@@ -52,7 +52,7 @@ export fn hints(program: &Program, file: FileId, within: Span) -> Vec<Hint> {
         let ty = String.from(heap, ty_name(program, holds.ty))
         hints.push(hint(heap, tokens.span(text, token).end(), ty.move()))
     }
-    hints.as_mut_slice().sort_by(|a, b| a.at.cmp(&b.at))
+    hints.as_mut_slice().sort_by_key(|it| it.at)
     hints
 }
 

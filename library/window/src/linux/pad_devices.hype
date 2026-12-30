@@ -46,14 +46,13 @@ impl PadDevices {
 
     /// Reads what there is, of a gamepad before what comes in its place.
     pub fn go_on(self: &mut Self, pads: &mut Pads, events: &mut Deque<Event>) {
-        mut nth = 0_usize
-        while nth < self.open.len() {
-            if self.open[nth].read(pads, events) {
-                nth += 1
-            } else {
-                pads.unplug(self.open.remove(nth).id, events)
+        self.open.keep(|device| {
+            let is_there = device.read(pads, events)
+            if !is_there {
+                pads.unplug(device.id, events)
             }
-        }
+            is_there
+        })
         self.read_folder(pads, events)
     }
 

@@ -213,7 +213,7 @@ pub fn flaw_of_variants<T>() -> Option<Flaw> {
 /// Whether an `Arg` may give it: also none.
 fn is_name(name: &Str) -> bool {
     for (at:, item: c) in name.chars().enumerate() {
-        if !(c >= 'a' && c <= 'z' || at > 0 && (c >= '0' && c <= '9' || c == '-')) {
+        if !(c >= 'a' && c <= 'z' || at > 0 && (c.is_ascii_digit() || c == '-')) {
             return false
         }
     }

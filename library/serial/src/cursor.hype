@@ -158,5 +158,5 @@ fn is_space(byte: u8) -> bool {
 }
 
 pub fn is_digit(byte: u8) -> bool {
-    byte >= 0x30 && byte <= 0x39
+    char.from(byte).is_ascii_digit()
 }

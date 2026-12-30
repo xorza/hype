@@ -39,7 +39,7 @@ export fn folds(heap: Heap, file: &SourceFile, tokens: &Tokens) -> Vec<Fold> {
     add(run, &mut all)
     add_brackets(heap, file, tokens, &mut all)
     // Stable, so of two that start on a line that of the `use` lines is before that of its brackets.
-    all.as_mut_slice().sort_by(|a, b| a.first.cmp(&b.first))
+    all.as_mut_slice().sort_by_key(|it| it.first)
     mut folds = Vec<Fold>.new(heap)
     mut used_end = 0_usize
     for fold in &all {

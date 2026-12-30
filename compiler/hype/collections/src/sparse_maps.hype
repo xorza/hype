@@ -128,7 +128,7 @@ fn map(heap: Heap, rows: &[Entry<u8, u8>]) -> SparseMap<u8, u8> {
 @when(test)
 fn holds(heap: Heap, maps: &SparseMaps<u8, u8>, nth: usize, rows: &[Entry<u8, u8>]) -> bool {
     mut found = Vec.from_slice(heap, maps.entries(nth))
-    found.as_mut_slice().sort_by(|a, b| a.id.cmp(&b.id))
+    found.as_mut_slice().sort_by_key(|it| it.id)
     found.as_slice() == rows
 }
 

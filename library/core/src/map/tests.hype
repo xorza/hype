@@ -46,6 +46,29 @@ test "gaps are closed in place" fn(heap: Heap) {
     assert(nth == 400)
 }
 
+test "a map asks once for the room of as many as it is told of" fn(heap: Heap) {
+    // With the one before them 6 of 8 places, one more, 12 of 16, one more, and as near a block of places.
+    for count in &[0_u64, 5, 6, 11, 12, 383, 384, 5000] {
+        let counted = Counted(heap:, asked: Atomic.new(0))
+        mut map = Map<u64, u64, &Counted>.new(&counted)
+        map.insert(1_000_000, 1).drop()
+        map.reserve(usize.from(*count))
+        let asked = counted.asked.load()
+        for key in 0..*count {
+            map.insert(key, key * 7).drop()
+        }
+        assert(counted.asked.load() == asked)
+        // Room that is there is not asked for again.
+        map.reserve(0)
+        assert(counted.asked.load() == asked)
+        assert(map.len() == usize.from(*count) + 1)
+        assert(map.get(&1_000_000_u64) == Some(&1))
+        for key in 0..*count {
+            assert(map.get(&key) == Some(&(key * 7)))
+        }
+    }
+}
+
 test "those that go through a map know how many are left" fn(heap: Heap) {
     mut map = Map<u64, u64>.new(heap)
     for key in 0..6_u64 {

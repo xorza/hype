@@ -120,9 +120,7 @@ impl Connection {
     }
 
     fn forget_given(self: &mut Self) {
-        let len = self.came.len()
-        self.came.as_mut_slice().copy_within(self.given..len, 0)
-        self.came.truncate(len - self.given)
+        self.came.remove_range(0..self.given)
         self.given = 0
     }
 

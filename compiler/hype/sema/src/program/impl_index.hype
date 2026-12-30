@@ -86,7 +86,7 @@ impl ImplIndex {
     /// Of `rows`, each a block and the trait of its header, those of one trait in order.
     pub fn of(program: &Program, mut rows: Vec<(def: DefId, block: ImplId)>) -> ImplIndex {
         let heap = program.heap
-        rows.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
+        rows.as_mut_slice().sort_by_key(|it| it.def)
         mut kept = BitSet<ImplBlock>.new(heap, program.defs.impls.len())
         mut keys = Interner<Key>.new(heap)
         mut key_of = Vec<usize>.new(heap)

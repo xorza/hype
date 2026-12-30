@@ -561,14 +561,9 @@ impl<A: Alloc + Copy> Network<A> {
     fn remove(self: &mut Self, socket: usize) {
         self.sockets[socket] = None
         // Another may have its place before these come.
-        mut nth = 0_usize
-        while nth < self.sent.len() {
-            let to = match &self.sent[nth] {
-                .Asked(socket) => *socket,
-                .Piece(to:, ..) | .Message(to:, ..) => *to,
-            }
-            if to == socket { self.sent.remove(nth).drop() } else { nth += 1 }
-        }
+        self.sent.keep(|sent| match sent {
+            .Asked(to) | .Piece(to:, ..) | .Message(to:, ..) => *to != socket,
+        })
     }
 
     /// Has the tasks that wait at a socket look again.

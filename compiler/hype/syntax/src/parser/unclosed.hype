@@ -148,7 +148,7 @@ impl Unclosed {
         found.lost.as_mut_slice().sort_by(|a, b| {
             if a.item == b.item { a.brace.cmp(&b.brace) } else { a.item.cmp(&b.item) }
         })
-        found.cuts.as_mut_slice().sort_by(|a, b| a.item.cmp(&b.item))
+        found.cuts.as_mut_slice().sort_by_key(|it| it.item)
         found
     }
 }

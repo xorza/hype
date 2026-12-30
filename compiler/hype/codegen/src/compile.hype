@@ -71,9 +71,10 @@ fn object_of<M: Machine + Send>{Threads}(
         verify:,
     )
     mut writers: Vec<Writer<M>> = write_all(heap, job, &functions)
+    mut places = Map<Item, (writer: usize, index: usize)>.new(heap)
+    places.reserve(functions.list.len())
     // The object is as large as what they wrote, and the functions are read no more.
     functions.drop()
-    mut places = Map<Item, (writer: usize, index: usize)>.new(heap)
     for writer in 0..writers.len() {
         let functions = writers[writer].functions.as_slice()
         for index in 0..functions.len() {

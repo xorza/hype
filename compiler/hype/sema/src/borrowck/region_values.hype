@@ -171,7 +171,7 @@ impl Solver {
 
     /// Adds the runs gathered to the buffer, those that overlap or touch as one.
     fn join_gathered(self: &mut Self) -> Run {
-        self.gathered.as_mut_slice().sort_by(|a, b| a.start().cmp(&b.start()))
+        self.gathered.as_mut_slice().sort_by_key(|it| it.start())
         let runs = &mut self.values.runs
         let start = runs.len()
         for run in &self.gathered {

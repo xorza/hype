@@ -114,9 +114,7 @@ impl End {
                 if self.bytes.len() >= end {
                     self.has_preface = false
                     let line = self.wire.lines(&self.bytes[..end])
-                    let left = self.bytes.len() - end
-                    self.bytes.as_mut_slice().copy_within(end..end + left, 0)
-                    self.bytes.truncate(left)
+                    self.bytes.remove_range(0..end)
                     return Some(line.move())
                 }
             }

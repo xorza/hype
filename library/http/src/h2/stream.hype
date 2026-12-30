@@ -154,9 +154,7 @@ impl Stream {
             self.read = 0
         } else if self.read >= self.unread() {
             // Each byte that is moved stands for one that was read.
-            let count = self.unread()
-            self.body.as_mut_slice().copy_within(self.read..self.read + count, 0)
-            self.body.truncate(count)
+            self.body.remove_range(0..self.read)
             self.read = 0
         }
         self.body.push_all(bytes)

@@ -98,7 +98,7 @@ local fn named_sources(
         }
         named.push((source:, node: written))
     }
-    named.as_mut_slice().sort_by(|a, b| a.source.param().cmp(&b.source.param()))
+    named.as_mut_slice().sort_by_key(|it| it.source.param())
     let sources = named.iter().map(|each| each.source).collect(resolver.program.heap)
     let nodes = named.iter().map(|each| each.node).collect(resolver.program.heap)
     let sources = resolver.program.types.result_sources.intern(&sources)

@@ -59,7 +59,7 @@ pub fn mut_of(program: &Program, file: FileId, name: Span) -> Option<(at: Span, 
     if after == ast.first_token(pattern) && tokens.kind_at(word + 1) == .Dot {
         return None
     }
-    names.as_mut_slice().sort_by(|a, b| a.start.cmp(&b.start))
+    names.as_mut_slice().sort_by_key(|it| it.start)
     mut done = tokens.get(after).start
     mut put = String.new(heap)
     for (start:, is_wanted:) in &names {

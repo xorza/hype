@@ -141,6 +141,40 @@ impl<T, A: Alloc> Vec<T, A> {
         }
     }
 
+    /// Ends the values of `range`, and moves those after it back to where it starts.
+    export fn remove_range(self: &mut Self, range: Range<usize>) {
+        assert(range.start <= range.end)
+        assert(range.end <= self.len)
+        unsafe {
+            for at in range.start..range.end {
+                self.start.add(at).read().drop()
+            }
+            let after = self.start.add(range.end)
+            copy_values_down(after, self.start.add(range.start), self.len - range.end)
+        }
+        self.len -= range.end - range.start
+    }
+
+    /// Ends each value that `holds` is false for, which it is asked of each in turn. Those that stay
+    /// keep their order.
+    export fn keep(self: &mut Self, holds: &mut fn(&mut T) -> bool) {
+        mut kept = 0_usize
+        for at in 0..self.len {
+            unsafe {
+                let place = self.start.add(at)
+                if !holds(&mut *place) {
+                    place.read().drop()
+                    continue
+                }
+                if kept < at {
+                    self.start.add(kept).write(place.read())
+                }
+                kept += 1
+            }
+        }
+        self.len = kept
+    }
+
     export fn first(self: &Self) -> Option<&T> {
         self.as_slice().first()
     }
@@ -477,6 +511,44 @@ test "a list of a slice has room for no more than a push would give" fn(heap: He
     list.clear()
     list.push_all(&values)
     assert(list.room == room)
+}
+
+test "a list ends what lies in a range and what is not to be kept, and those alone" fn(heap: Heap) {
+    for (start:, end:, left:) in &[
+        (start: 0_usize, end: 0_usize, left: "abcde"),
+        (start: 5, end: 5, left: "abcde"),
+        (start: 0, end: 2, left: "cde"),
+        (start: 1, end: 4, left: "ae"),
+        (start: 3, end: 5, left: "abc"),
+        (start: 0, end: 5, left: ""),
+    ] {
+        mut letters = Vec<Box<u8>>.new(heap)
+        for letter in "abcde".as_bytes() {
+            letters.push(Box.new(heap, *letter))
+        }
+        letters.remove_range(*start..*end)
+        assert(letters.iter().map(|letter| **letter).collect(heap).as_slice() == (*left).as_bytes())
+    }
+    // Each of the 32 ways to keep some of five: a bit for each.
+    for wanted in 0..32_u32 {
+        mut numbers = Vec<Box<u32>>.new(heap)
+        for number in 0..5_u32 {
+            numbers.push(Box.new(heap, number))
+        }
+        mut asked = 0_u32
+        numbers.keep(|number| {
+            assert(**number == asked)
+            asked += 1
+            **number += 10
+            wanted >> (**number - 10) & 1 == 1
+        })
+        assert(asked == 5)
+        let expected = (0..5_u32)
+            .filter(|number| wanted >> *number & 1 == 1)
+            .map(|it| it + 10)
+            .collect(heap)
+        assert(numbers.iter().map(|it| **it).collect(heap) == expected)
+    }
 }
 
 test "a list is filled anew in the memory it has" fn(heap: Heap) {

@@ -161,15 +161,15 @@ impl IndirectDraws {
             return
         }
         unsafe {
-            mut at = 0_usize
-            while at < self.rooms.len() {
-                if self.rooms[at].count > KEPT_MAX {
-                    metal_memory.end_allocation(driver, self.rooms.remove(at).commands)
+            self.rooms.keep(|room| {
+                let is_kept = room.count <= KEPT_MAX
+                if is_kept {
+                    room.is_used = false
                 } else {
-                    self.rooms[at].is_used = false
-                    at += 1
+                    metal_memory.end_allocation(driver, room.commands)
                 }
-            }
+                is_kept
+            })
             let reset = driver.methods.commands.reset
             if self.allocator.number != 0 {
                 (reset.call)(self.allocator, reset.name)
