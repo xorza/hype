@@ -11,6 +11,9 @@ use std.out.Out
 
 comptime Tiles = Vec<(id: TileId, tile: Tile)>
 comptime Area = &fn(i64, i64) -> i64
+// Held by value too, as `fn(i64) -> i64` is where it is written out.
+comptime Once = fn(i64) -> i64
+struct Kept { once: Once }
 
 fn total(tiles: &Tiles) -> i64 {
     mut total = 0_i64
@@ -24,6 +27,10 @@ fn apply(area: Area) -> i64 {
     area(6, 7)
 }
 
+fn run(once: Once) -> i64 {
+    once(20)
+}
+
 fn main{Out}(heap: Heap) {
     mut tiles = Tiles.new(heap)
     tiles.push((id: TileId(index: 2), tile: Tile(weight: 10)))
@@ -33,6 +40,9 @@ fn main{Out}(heap: Heap) {
     Out.print(TileId.last().index)
     let TileId(index:, ..) = Id<Tile>(index: 9)
     Out.print(index)
+    Out.print(run(|n| n + index))
+    let kept = Kept(once: |n| n * 2)
+    Out.print((kept.once)(5))
 }
 //- ids/package.hon
 Package(

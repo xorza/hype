@@ -243,9 +243,10 @@ fn ty_of_any_size(
 }
 
 /// `ty` written at `node`, whose value stands as `behind` says: one of no size its type
-/// states stands behind an address alone.
+/// states stands behind an address alone, but a `fn`, which is held by value too.
 fn stands(resolver: &mut Resolver, ty: TyId, behind: Behind, node: NodeId) -> TyId {
-    if behind == .Nothing && is_unsized(resolver.program, ty) {
+    let is_held = resolver.program.types[ty] is .Fn(..) || !is_unsized(resolver.program, ty)
+    if behind == .Nothing && !is_held {
         let at = resolver.at(node)
         refuse_misplaced(resolver.program, Misplaced(ty:, fault: .UnsizedValue, at:))
         return resolver.intern(.Error)

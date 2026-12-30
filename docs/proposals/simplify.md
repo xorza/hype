@@ -56,11 +56,6 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
    - **The insides of the C compiler**: C9 to C17, which keep what it does. They come this late as batches 3 to 8 delete some of what they move and split.
      - Cost: batches 3 to 8 are written into the C compiler as it is laid out today.
 
-## Found
-
-- **The bootstrap takes a parameter of a `fn` type by value where a name stands for the type.** `comptime Job = fn(i32)` and `fn runs(job: Job)`: Hype says that it has no size of its own, C says nothing.
-
-
 ## Looked at, and to stay
 
 - **`.await()`**: no rule needs it, but it alone shows where a task may stop.
