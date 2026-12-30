@@ -34,4 +34,23 @@ fn alone<T>(t: &T) {
 // A field of a type with no size is one all the same.
 fn unsized(x: Slots<(a: Str)>) -> &Str { x.a.value }
 
-fn main() { alone(&V(x: 1)) }
+// Which fields a struct has is not known where one of them has no name, nor which variants an enum has.
+struct Unnamed { a.b: i32, c: u8 }
+enum Twice { A, B, B }
+struct Refs<T> { comptime for f in T.fields { f.name: &f.type } }
+fn of_unnamed(refs: Refs<Unnamed>, c: &u8) {
+    let a = refs.a
+    let b = Refs<Unnamed>(c:, d: 1)
+}
+fn count<T>() -> usize {
+    mut n = 0_usize
+    comptime for f in T.fields { n += f.name.len() }
+    comptime for v in T.variants { n += v.name.len() }
+    n + T.fields.len()
+}
+
+fn main() {
+    alone(&V(x: 1))
+    count<Unnamed>().drop()
+    count<Twice>().drop()
+}

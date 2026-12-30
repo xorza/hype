@@ -223,6 +223,11 @@ Reflected read_reflected(Checker *c, const Node *n) {
         if (property(c, n, "name")) {
             return (Reflected){.kind = REFLECT_TEXT, .part.text = type.name};
         }
+        if ((property(c, n, "fields") || property(c, n, "variants")) && record_if_any(type) &&
+            whole_record(type)->invalid_fields) {
+            // Which it has is not known, as one of them is wrong, which is told of.
+            return (Reflected){.kind = INVALID_REFLECTION};
+        }
         if (property(c, n, "fields")) {
             if (type.kind == ENUM_TYPE) {
                 diagnose(
