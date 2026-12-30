@@ -59,3 +59,4 @@ ooms - results with errors
 force Ok() and Some() return form or return at the end
 std - optional
 f80?
+ndim arrays
