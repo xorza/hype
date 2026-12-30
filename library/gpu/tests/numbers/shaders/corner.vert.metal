@@ -13,12 +13,12 @@ struct Corner {
     float4 color [[flat]];
 };
 
-float4x4 matrix(constant packed_float4* columns) { return float4x4(columns[0], columns[1], columns[2], columns[3]); }
+float4x4 of_columns(constant packed_float4* columns) { return float4x4(columns[0], columns[1], columns[2], columns[3]); }
 
 [[vertex]] Corner main0(constant Root& root [[buffer(0)]]) {
     float3x3 turn = float3x3(root.turn[0], root.turn[1], root.turn[2]);
     Corner corner;
-    corner.place = matrix(root.clip) * float4(turn * float3(root.at), 1);
+    corner.place = of_columns(root.clip) * float4(turn * float3(root.at), 1);
     corner.color = float4(0, 1, 0, 1);
     return corner;
 }
