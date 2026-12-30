@@ -6,9 +6,9 @@ use core.marker.Copy
 use core.mem
 use core.string.String
 use core.vec.Vec
-use entry.{Entry, EntryKind, without_end}
+use entry.{Entry, EntryKind, text_of, without_end}
 use std.time.Time
-use tar.extended.{Extended, text_of}
+use tar.extended.Extended
 use tar.head.{BLOCK, Head, More, filling_of}
 
 /// Reads a tar that comes piece by piece, as it is and not packed. It takes the ways of POSIX, of GNU and what was before both.
@@ -38,6 +38,8 @@ enum Doing {
     /// The first of two blocks of zeros was there.
     HalfEnd,
     End,
+    /// What was wrong. What comes behind it may be of a file as well as a head, so nothing is read there.
+    Failed(why: ArchiveError),
 }
 
 /// What a `TarReader` made of the next bytes.
@@ -75,13 +77,13 @@ impl TarReader {
         )
     }
 
-    /// What is next in `input`. After an error there is nothing more.
+    /// What is next in `input`. After an error each call gives that error.
     export fn step(self: &mut Self, input: &[u8]) -> Result<TarStep, ArchiveError> from input {
         mut read = 0_usize
-        let part = match self.part(input, &mut read) {
-            Err(.Malformed(_)) => fail ArchiveError.Malformed(self.at),
-            Err(why) => fail why,
-            Ok(part) => part.move(),
+        let part = self.part(input, &mut read) catch why {
+            let why = if why is .Malformed(_) { ArchiveError.Malformed(self.at) } else { why }
+            self.doing = Doing.Failed(why)
+            fail why
         }
         Ok(TarStep(read:, part: part.move()))
     }
@@ -170,6 +172,7 @@ impl TarReader {
                     }
                     return Ok(TarPart.End)
                 },
+                .Failed(why) => fail why,
             }
         }
     }
@@ -208,7 +211,7 @@ impl TarReader {
             if !is_zeros(&bytes[end..]) {
                 fail ArchiveError.Malformed(0)
             }
-            let text = Some(text_of(self.heap, &bytes[..end])?)
+            let text = Some(text_of(self.heap, &bytes[..end], 0)?)
             if more is .Name {
                 said.name = text.move()
             } else {
@@ -242,7 +245,7 @@ impl TarReader {
         let size = size else head.size
         mut name = match name.move() {
             Some(name) => name.move(),
-            None => text_of(self.heap, head.name.as_slice())?,
+            None => text_of(self.heap, head.name.as_slice(), 0)?,
         }
         let kind: EntryKind = match head.kind {
             .Folder => EntryKind.Folder,
@@ -251,7 +254,7 @@ impl TarReader {
             .Link | .SameAs => {
                 let to = match link.move() {
                     Some(link) => link.move(),
-                    None => text_of(self.heap, head.link.as_slice())?,
+                    None => text_of(self.heap, head.link.as_slice(), 0)?,
                 }
                 if head.kind is .Link {
                     EntryKind.Link(to.move())
@@ -276,8 +279,8 @@ impl TarReader {
         Ok(
             Entry(
                 name: name.move(),
+                is_program: head.is_program && kind is .File | .SameAs(_),
                 kind: kind.move(),
-                is_program: head.is_program && head.kind is .File | .Old | .SameAs,
                 modified: modified else Time.from_unix(head.modified_s, 0),
                 size:,
             ),

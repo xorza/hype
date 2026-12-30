@@ -5,18 +5,21 @@ use compress.adler32.Adler32
 use core.alloc.Heap
 use core.cmp.min
 use core.panic.{assert, panic}
+use core.set.Set
 use core.string.String
 use core.vec.Vec
 use entry.{Entry, EntryKind}
 use std.time.Time
-use suite.{Case, show}
+use suite.{Case, change, show}
 use tar.head.{Head, Kind, More}
 use tar.test_data.{MADE, PROGRAMS}
 use tar_reader.TarReader
 use tar_writer.{TarWriter, lines_of}
+use zip.Zip
+use zip_writer.{ZipMethod, ZipWriter}
 
 /// A line for each entry, with the sum of its bytes, and how it ends, where at most `len` bytes are given at once.
-fn told(heap: Heap, bytes: &[u8], len: usize) -> String {
+pub fn told(heap: Heap, bytes: &[u8], len: usize) -> String {
     mut out = String.new(heap)
     mut reader = TarReader.new(heap)
     mut rest = bytes
@@ -34,6 +37,9 @@ fn told(heap: Heap, bytes: &[u8], len: usize) -> String {
                 .Unsupported(.EntryKind) => out.append("EntryKind"),
                 .Unsupported(.SparseFile) => out.append("SparseFile"),
                 .Unsupported(_) => panic("a tar has no such thing"),
+            }
+            for again in &[rest, "".as_bytes(), rest] {
+                assert(reader.step(*again) is Err(other) && other == why)
             }
             return out.move()
         }
@@ -211,4 +217,62 @@ test "what is written with nothing said of it" fn(heap: Heap) {
         "F- a 315532800.000000000 4 046701c6\nFx run 315532800.000000000 0 00000001\nD- folder 315532800.000000000 0 00000001\nF- ${hundred} 8589934591.000000000 0 00000001\nF- ${hundred}n 8589934592.000000000 0 00000001\nF- n 0.000000001 0 00000001\nF- n -1.999999999 0 00000001\nF- n -7.000000000 0 00000001\nend",
     )
     assert(told(heap, writer.end().as_slice(), 1_000).as_str() == wanted.as_str())
+}
+
+/// Whether each head has its sum again, of the blocks that are heads in `right`.
+fn sum_again(heap: Heap, right: &[u8], bytes: &mut [u8]) {
+    for nth in 0..bytes.len() / 512 {
+        let at = nth * 512
+        if Head.read(heap, &right[at..at + 512]) is None {
+            continue
+        }
+        mut sum = 8 * 0x20_u32
+        for place in 0..512_usize {
+            sum += if place >= 148 && place < 156 { 0 } else { u32.from(bytes[at + place]) }
+        }
+        for place in 0..6_usize {
+            bytes[at + 148 + place] = 0x30 + u8.from(sum >> 15 - u32.wrapping_from(place) * 3 & 7)
+        }
+        bytes[at + 154] = 0
+        bytes[at + 155] = 0x20
+    }
+}
+
+@cases(1_000)
+test "whatever comes in whatever pieces, it is as the whole and is written again" fn(
+    heap: Heap,
+    pick: u8,
+    edits: Vec<u32>,
+    size: u16,
+) {
+    let at = usize.from(pick) % (PROGRAMS.len() + MADE.len())
+    let case = if at < MADE.len() { &MADE[at] } else { &PROGRAMS[at - MADE.len()] }
+    let right = case.bytes(heap)
+    // The longest have nothing more that these have not.
+    let right = &right.as_slice()[..min(right.len(), 20 * 512)]
+    mut bytes = Vec.from_slice(heap, right)
+    change(&mut bytes, edits.as_slice())
+    sum_again(heap, right, bytes.as_mut_slice())
+    let bytes = bytes.as_slice()
+
+    let whole = told(heap, bytes, 1 << 20)
+    assert(told(heap, bytes, usize.from(size) % 700 + 1).as_str() == whole.as_str())
+    if !whole.as_str().ends_with("end") {
+        return
+    }
+    let read = entries(heap, bytes)
+    mut as_tar = TarWriter.new(heap)
+    mut as_zip = ZipWriter.new(heap, ZipMethod.Stored)
+    mut names: Set<String> = Set.new(heap)
+    for (entry:, bytes:) in read.iter() {
+        as_tar.add(entry, bytes.as_slice())
+        // A zip has each name once, and nothing that is the same as another.
+        if !(entry.kind is .SameAs(_)) && names.insert(String.from(heap, entry.name.as_str())) {
+            as_zip.add(entry, bytes.as_slice())
+        }
+    }
+    assert(told(heap, as_tar.end().as_slice(), 1 << 20).as_str() == whole.as_str())
+    let as_zip = as_zip.end()
+    let zip = Zip.open(heap, as_zip.as_slice(), names.len()) catch why { panic("${why}") }
+    assert(zip.entries().len() == names.len())
 }

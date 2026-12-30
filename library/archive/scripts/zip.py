@@ -143,7 +143,9 @@ class Part:
         self.packed = {0: lambda: data, 8: lambda: deflated(data), 93: lambda: zstd.compress(data)}.get(method, lambda: data)() if packed is None else packed
         # Midnight as 1980 begins.
         said = {"version": 20, "flags": 0, "method": method, "time": 0, "date": 1 << 5 | 1, "sum": zlib.crc32(data), "packed_len": len(self.packed), "len": len(data)}
-        self.behind, self.at, self.more = behind, at, more
+        # With `None` they are right.
+        self.behind = globals()["behind"](data) if behind is None else behind
+        self.at, self.more = at, more
         self.head_name = (head or {}).get("name", self.name)
         self.head_extra = extra if head_extra is None else head_extra
         self.listed_extra = extra if listed_extra is None else listed_extra
@@ -210,6 +212,10 @@ UTF8 = "ä".encode()
 OLD = b"\x84"
 TWO = 46 + 1 + 30 + 1 + 4
 FULL = archive(Part())
+# Behind each mark one of the three is another one than of what stands before it, and the last goes on past the end.
+NEARLY = b"text" + behind(b"text", total=1)
+NEARLY += behind(NEARLY, packed=NEARLY[1:])
+NEARLY += b"PK\7\x08" + struct.pack("<III", zlib.crc32(NEARLY), len(NEARLY), 1) + b"PK\7\x08"
 
 # What each gives, or what is wrong. Of one file named "a" that holds "text", the head is of 31 bytes, and the directory is at 35.
 MADE = {
@@ -226,7 +232,7 @@ MADE = {
     "something before the directory": (archive(Part(), last=b"\0"), "Malformed 0"),
     "something and no file": (archive(first=b"\0"), "Malformed 0"),
     "something in the directory": (archive(Part(), junk=b"\0"), "Malformed 82"),
-    "a file more than is said": (archive(Part(), Part("b"), count=1), "Malformed 164"),
+    "a file more than is said": (archive(Part(), Part("b"), count=1), "Malformed 117"),
     "a file less than is said": (archive(Part(), count=2), "Malformed 82"),
     "a directory in another order": (archive(Part(), Part("b"), order=[1, 0]), a("b") + A + "end"),
     "a directory elsewhere": (archive(Part(), tail=lambda count, size, at: end(count, size, at - 1)), "Malformed 82"),
@@ -255,6 +261,16 @@ MADE = {
     "another size behind the bytes": (archive(Part(head=OPEN, listed=SHUT, behind=behind(b"text", packed=b"t"))), "Malformed 0"),
     "another mark behind the bytes": (archive(Part(head=OPEN, listed=SHUT, behind=b"PK\7\7" + behind(b"text", False))), "Malformed 0"),
     "sizes behind the bytes that are not there": (archive(Part(head=OPEN, listed=SHUT)), "Malformed 0"),
+    # Who reads it from the front takes the first four bytes for "a", and finds a file "b" that is not listed.
+    "sizes behind the bytes and in them": (archive(Part(data=b"text" + behind(b"text") + Part("b").before() + b"text", head=OPEN, listed=SHUT, behind=None)), "Malformed 0"),
+    "sizes behind the bytes and wide ones in them": (archive(Part(data=b"text" + behind(b"text", True, "<IQQ") + Part("b").before() + b"text", head=OPEN, listed=SHUT, behind=None)), "Malformed 0"),
+    "sizes behind the bytes and in them of nothing": (archive(Part(data=behind(b"") + b"text", head=OPEN, listed=SHUT, behind=None)), "Malformed 0"),
+    "sizes behind the bytes and in them behind others": (archive(Part(data=NEARLY + behind(NEARLY), head=OPEN, listed=SHUT, behind=None)), "Malformed 0"),
+    "sizes behind the bytes and others in them": (
+        archive(Part(data=NEARLY, head=OPEN, listed=SHUT, behind=None)),
+        a(data=NEARLY) + "end",
+    ),
+    "sizes before the bytes, and in them": (archive(Part(data=b"text" + behind(b"text"))), a(data=b"text" + behind(b"text")) + "end"),
     "wide numbers": (
         archive(Part(head={"packed_len": FAR, "len": FAR}, listed={"packed_len": FAR, "len": FAR, "from": FAR}, head_extra=extra(wide(4, 4)), listed_extra=extra(wide(4, 4, 0)))),
         A + "end",
@@ -296,6 +312,8 @@ MADE = {
     "a second name of another name": (archive(Part(OLD, extra=extra((0x7075, b"\1\0\0\0\0" + UTF8)))), "Malformed 46"),
     "a second name that is the first": (archive(Part(extra=extra((0x7075, b"\1" + struct.pack("<I", zlib.crc32(b"a")) + b"a")))), A + "end"),
     "a second name where the first will do": (archive(Part(extra=extra((0x7075, b"\1" + struct.pack("<I", zlib.crc32(b"a")) + b"b")))), "Malformed 45"),
+    "a second name that is a folder's": (archive(Part(OLD, extra=extra((0x7075, b"\1" + struct.pack("<I", zlib.crc32(OLD)) + b"x/")))), "Malformed 46"),
+    "a second name of a folder that is a file's": (archive(Part(OLD + b"/", b"", extra=extra((0x7075, b"\1" + struct.pack("<I", zlib.crc32(OLD + b"/")) + b"x")))), "Malformed 42"),
     "no name": (archive(Part("")), "Malformed 0"),
     "a name with a zero": (archive(Part("a\0b")), "Malformed 0"),
     "more that fills up with zeros": (archive(Part(head_extra=b"\0\0\0")), A + "end"),
@@ -310,6 +328,8 @@ MADE = {
     "a folder by a file's name": (archive(Part(data=b"", listed={"mode": 0o040755})), "Malformed 31"),
     "a file by a folder's name": (archive(Part("b/", b"", listed={"mode": 0o100644})), a("b", b"", kind="D-") + "end"),
     "a link": (archive(Part(data=b"../b", listed={"mode": 0o120777})), a("a -> ../b", b"", kind="L-") + "end"),
+    "a link that leads nowhere": (archive(Part(data=b"", listed={"mode": 0o120777})), "Malformed 0"),
+    "a link with a zero": (archive(Part(data=b"a\0b", listed={"mode": 0o120777})), "Malformed 0"),
     "a link that is long": (archive(Part(data=b"b" * 4097, listed={"mode": 0o120777})), "Malformed 0"),
     "a link that is no text": (archive(Part(data=b"\xff", listed={"mode": 0o120777})), "NameCoding"),
     "a device": (archive(Part(listed={"mode": 0o020644})), "EntryKind"),

@@ -20,6 +20,9 @@ pub comptime LISTED_LEN: usize = 46
 comptime LOCKED: u64 = 0x2041
 comptime IS_BEHIND: u64 = 8
 
+/// How long the text of a link may be, which is as long as a path that a system takes.
+pub comptime LINK_MAX: usize = 4096
+
 @derive(Copy)
 pub enum Packing { Stored, Deflate, Zstd }
 
@@ -161,6 +164,9 @@ impl Listed {
         if !is_open && !is_known || !self.is_behind(bytes, end, to) {
             fail wrong
         }
+        if self.packing is .Stored && ends_early(&bytes[data..to], end - data) {
+            fail wrong
+        }
         Ok(data)
     }
 
@@ -182,6 +188,30 @@ impl Listed {
         let len = number(bytes, from + 4 + width, width)
         sum == u64.from(self.sum) && packed_len == self.packed_len && len == self.len
     }
+}
+
+/// Whether who reads a stored file from its front, up to sizes that fit it, would end before its `len` bytes do and take what is left for other files.
+fn ends_early(held: &[u8], len: usize) -> bool {
+    mut sum = Crc32.new()
+    mut summed = 0_usize
+    mut at = 0_usize
+    while (&held[at..len]).position(&0x50) is Some(next) {
+        at += next
+        if is_at(held, at, BEHIND) {
+            sum.add(&held[summed..at])
+            summed = at
+            for width in &[4_usize, 8] {
+                if at + 8 + 2 * *width <= held.len() &&
+                        number(held, at + 4, 4) == u64.from(sum.get()) &&
+                        number(held, at + 8, *width) == u64.from(at) &&
+                        number(held, at + 8 + *width, *width) == u64.from(at) {
+                    return true
+                }
+            }
+        }
+        at += 1
+    }
+    false
 }
 
 /// The numbers of eight bytes, of which each is taken by one of four that is all ones.
@@ -211,8 +241,9 @@ fn name_of(raw: &[u8], beside: Option<&[u8]>) -> Option<&[u8]> from (raw, beside
     mut sum = Crc32.new()
     sum.add(raw)
     let is_of_raw = beside[0] == 1 && number(beside, 1, 4) == u64.from(sum.get())
-    // One that is UTF-8 by itself is what most take.
-    if !is_of_raw || Str.from_bytes(raw) is Some(_) {
+    let is_folder = name.ends_with("/".as_bytes())
+    // One that is UTF-8 by itself is what most take, and both are a folder's or none is.
+    if !is_of_raw || Str.from_bytes(raw) is Some(_) || is_folder != raw.ends_with("/".as_bytes()) {
         return None
     }
     Some(name)

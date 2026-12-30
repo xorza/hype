@@ -1,5 +1,6 @@
 //! Unpacks an archive into a folder.
 
+use archive_error.ArchiveError
 use core.alloc.Heap
 use core.marker.Copy
 use core.vec.Vec
@@ -33,7 +34,14 @@ export fn extract{Fs}(
 ) -> Result<(), ExtractError> {
     // The head of a file, or the end where there is none.
     if bytes.starts_with(&[0x50, 0x4b, 3, 4]) || bytes.starts_with(&[0x50, 0x4b, 5, 6]) {
-        return extract_zip(&Zip.open(heap, bytes)?, heap, folder, limits)
+        let zip = Zip.open(heap, bytes, limits.files_max) catch why {
+            fail if why == ArchiveError.TooLarge {
+                ExtractError.TooManyFiles
+            } else {
+                ExtractError.Archive(why)
+            }
+        }
+        return extract_zip(&zip, heap, folder, limits)
     }
     Extractor.new(heap, folder, limits)?.add(bytes)?.end()
 }

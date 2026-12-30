@@ -199,6 +199,8 @@ test "a zip is unpacked by each of its methods" fn{Fs}(heap: Heap) -> Result<(),
         for (files_max:, bytes_max:, expected:) in &[
             (files_max: 4_usize, bytes_max: 29_u64, expected: Ok(())),
             (files_max: 3, bytes_max: 29, expected: Err(ExtractError.TooManyFiles)),
+            // Which its end says already.
+            (files_max: 2, bytes_max: 29, expected: Err(ExtractError.TooManyFiles)),
             (files_max: 4, bytes_max: 28, expected: Err(ExtractError.TooManyBytes)),
         ] {
             let folder = fresh(heap, "zip")
@@ -347,6 +349,7 @@ test "nothing leads out of the folder" fn{Fs}(heap: Heap) -> Result<(), IoError>
         (lines: "f a\ns a>a", expected: "taken a"),
         (lines: "d a\nd a\nd ./a/", expected: "done"),
         (lines: "d .\nf ./a", expected: "done"),
+        (lines: "d über\nf über/ä/文/a", expected: "done"),
     ] {
         expect(heap, "out", *lines, *expected)?
     }

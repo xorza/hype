@@ -5,13 +5,16 @@ Files in one file, in safe code.
 - **One package for all formats**, as `Entry` is of each. It is not a part of `hype.compress`: that is bytes to bytes, and most of what is decided here is what a hostile name may do.
 - **All of it but `extract` and `Extractor` goes from memory to memory.** Those two have the effect `Fs`, which a program allows by `allow_effects: (Fs: ["hype.archive"])` in its manifest. `TarReader` takes what comes piece by piece, so a tar of any size is read. A zip is read from its end, so it is in memory as a whole.
 - **What two programs would read as two archives is an error**, where one of them would have to be right. By such, a program that checks an archive and one that unpacks it [see other files](../../docs/research/2026-12-26-sqlite-watch-folders-archives.md#archives).
-- **A name is UTF-8.** Another one is an error, as the file does not say in which coding it is.
+- **A name, and where a link leads, is UTF-8 of one byte or more with no zero**, made by `text_of` alone. Another one is an error, as the file does not say in which coding it is.
 - **Of the rights, only whether it is a program is kept**, and the time. Owners, `setuid` and what others may write are not.
 - **What is written is the same bytes each time**: the time is 1980-01-01 unless the program states one, as a zip has none before, and there is no name of a user.
   - Refused: the clock, by which no build is made twice alike.
 
+- **It is held to the other programs both ways**, by trees of made names in `tests/compare.py`, which CI runs, and by a test that changes the samples and writes again what is still read.
+
 ## tar
 
+- **A `TarReader` that failed stays failed**: behind an error the next bytes may be those of a file, and are never read as a head.
 - **`ustar`, `pax`, GNU's long names and what was before them are read.** A file of which only parts are there, a device and what one program alone knows are `Unsupported`.
 - **A file's name and size are said by one function**, `TarReader.entry`, by what was said last before its head, and all else asks it. [CVE-2025-62518](https://nvd.nist.gov/vuln/detail/CVE-2025-62518) was a size taken from the head while another one was stated before it.
 - **What is an error though many take it**: the same thing said twice of one file by two heads, a folder or a link that has a size, a name by GNU with a zero in it or none behind it, one block of zeros and then a file, something other than zeros behind the end, and no end.
@@ -25,6 +28,9 @@ By the [format of PKWARE](https://pkware.cachefly.net/webdocs/casestudies/APPNOT
 
 - **The directory at the end is the truth, and the rest is held to it as the zip is opened**: each head has the same name, method, sizes and sum, no two files overlap, no name stands twice, and nothing stands before, between or behind. So [who reads it from the front](https://blog.pypi.org/posts/2025-08-07-wheel-archive-confusion-attacks/) sees the same files, and [a bomb of files that overlap](https://www.bamsoftware.com/hacks/zipbomb/) is none.
   - Cost: a zip with a program before it, as one that unpacks itself, one with zeros behind it, as `bsdtar` writes to a pipe, and an Android package with a signature between are refused.
+- **A stored file with its sizes behind it holds no other sizes that fit it.** Who reads from the front, as `bsdtar` from a pipe, ends at the first that do, and takes the rest for files that are not listed.
+  - Refused: to refuse every stored file with its sizes behind it, which some programs write.
+- **`open` takes `files_max`**, as each entry may be a link, whose text is unpacked to give it.
 - **A file is named by where it is in the directory**, `zip.read(heap, nth, bytes_max)`, and `find` gives that of a name.
 - **Stored, Deflate and zstd are read.** Another method, a password and a zip in several parts are `Unsupported`, for the whole zip, so that nobody unpacks half of one. xz, which a zip may have too, waits for one that has it.
 - **A name without the mark that it is UTF-8 is taken for it where it can be.** Else the one that Info-ZIP has beside it counts. Where that one differs from a first name that can be read, the file has two names, which is an error.

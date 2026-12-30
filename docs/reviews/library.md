@@ -14,7 +14,7 @@ Each bug says how it is known:
 The library's core is sound: no memory error was found in the collections, no wrong result in the arithmetic, the codecs or the numbers, no way out of a
 folder by an archive, and no request smuggled past `http`. What is wrong stands at the edges.
 
-**The worst is that input from outside can end a program**, as a folder named `über` in an archive does. Behind the rest are eight causes, each with a structure that removes it.
+**The worst is that input from outside can end a program**, as the JSON `1e999` does. Behind the rest are eight causes, each with a structure that removes it.
 
 What changes, in short: a reader that failed stays failed, and a shared test feeds every reader broken input. Errors keep what the system said. `core` gets the
 few functions that every format writes by hand. What stands twice gets one owner, above all the state of a window and the
@@ -22,11 +22,10 @@ swapchains of `gpu`.
 
 ## 1.1 Input from outside reaches a panic
 
-A panic is right for a mistake of the program. Here the other end chooses it. Three were reproduced:
+A panic is right for a mistake of the program. Here the other end chooses it. Two were reproduced:
 
 | Input | What ends the program |
 |---|---|
-| an archive with a folder `über` | a text cut inside a character |
 | the JSON `1e999`, asked for as an `f64` | a `catch` that says it cannot be |
 | a watched file that a folder replaces | nothing: the watch never returns, and takes 55 MB more each second |
 
@@ -39,10 +38,8 @@ bytes ── step ──> Err ── the test ends        bytes ── step ─�
                                                     └─ Ok(value) ── each writer ──> Ok | Err, never a panic
 ```
 
-- **A reader that gives pieces keeps its error.** Its state is `Reading`, `AtEnd` or `Failed(why)`, and a call after an error gives the same one. `Unpacker` of
-  `compress` has it, and `TarReader` has it from then on.
 - **Each package that reads a format has a test `whatever comes`.** It turns bytes and lengths, cuts the input into pieces, goes on for some calls after an error,
-  and gives what was read to each writer. Such a test finds the zip on which both writers panic (batch 4). `compress` has one.
+  and gives what was read to each writer. `compress` and `archive` have one, and their readers in pieces keep an error for good.
 
 ## 1.2 A limit counts something other than the cost
 
@@ -51,7 +48,6 @@ A limit exists at each place, and an input gets past it by costing what is not c
 | What is counted | What it costs | Then |
 |---|---|---|
 | the pixels of a picture | 268 M of them are said to be 1 GiB, and take 3.2 to 8.6 GB | `bytes_max` of all that `read` holds |
-| the files that `extract` makes | `Zip.open` has unpacked every link by then, 39 times the size of the file | the limit goes to `open` |
 
 **A limit is stated in what it protects**: bytes held, bytes copied, or time in all.
 
@@ -368,16 +364,6 @@ surface of the GPU, whichever the program lets go of last.
 The batches up to 12 mend what is wrong and build the insides. They are part of batch 2 of [`simplify.md`](../proposals/simplify.md#order), before the language changes and after
 batch 1 of the [C compiler's review](bootstrap-c.md), whose rule on what outlives what holds for the library too. Each stands alone but for what it names. Those from 13 on change
 what a program names, and come with batch 9 of `simplify.md`. A test comes with each bug: the input is in the item.
-
-## Batch 4: `archive`
-
-- [ ] **run** `extract/tree.hype:165`: a folder whose name starts outside ASCII ends the program. Walk the names between the `/`.
-- [ ] **run** `zip/listed.hype:144`: a stored file whose sizes stand behind it can hide another, which `bsdtar` lists from a pipe and `unzip -l` does not. Refuse one that holds such a mark that fits, as front and back must show the same files.
-- [ ] **read** `zip/listed.hype:89`, `zip.hype:75`: a zip may give a file `x/`, or a link to nothing or with a zero byte, on which both writers panic. `text_of` of `tar/extended` goes to `entry.hype` as the only way to a name.
-- [ ] **read** `tar_reader.hype:191`: after an error it reads the content of a file as heads, the fault of [CVE-2025-62518](https://nvd.nist.gov/vuln/detail/CVE-2025-62518). By `Failed(why)`.
-- [ ] **read** `zip.hype:33`: links are unpacked before any limit is asked (1.2). `Zip.open` takes `files_max`.
-- [ ] **read** `tar_reader.hype:280`: a folder of an old tar is said to be a program.
-- [ ] A test `whatever comes` for tar and zip, with each writer behind it. `tests/` with a tree of made names, packed by `tar`, `bsdtar` and Python and compared after `extract`.
 
 ## Batch 5: `image`
 

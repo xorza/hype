@@ -211,6 +211,7 @@ MADE = {
     "GNU's head has no second part": (file("b", magic=b"ustar  \0", prefix=b"14000000000") + END, of("b") + "end"),
     "a head from before POSIX": (file("b", magic=b"", prefix=b"x", kind=b"\0") + END, of("b") + "end"),
     "a folder from before POSIX": (head("b//", magic=b"", kind=b"\0") + END, of("b", b"", kind="D-") + "end"),
+    "a folder from before POSIX that all may enter": (head("b/", magic=b"", kind=b"\0", mode=b"0000755") + END, of("b", b"", kind="D-") + "end"),
     "a file from before POSIX by a folder's name": (file("b/", magic=b"", kind=b"\0") + END, "malformed 0"),
     "a file by a folder's name": (head("b/") + END, "malformed 0"),
     "a file of the kind 7": (file(kind=b"7") + END, A + "end"),

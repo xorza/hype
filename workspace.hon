@@ -22,6 +22,7 @@ Workspace(
         http_client: "library/http/tests/connect/client",
         http_server: "library/http/tests/connect/server",
         compress_compare: "library/compress/tests/compare/ours",
+        archive_compare: "library/archive/tests/compare/ours",
         core_elementary: "library/core/tests/elementary",
         platform_layouts: "library/platform/tests/layouts",
         std_terminal: "library/std/tests/terminal",
@@ -54,6 +55,7 @@ Workspace(
         kernels: "tests/kernels",
         hon: "tests/hon",
     ),
+    allow_effects: (Fs: ["hype.archive"]),
     // `--metrics` of the compiler tells what its heap gave.
     set_options: (std: (counts_heap: true)),
 )

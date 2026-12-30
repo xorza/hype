@@ -9,6 +9,7 @@ use core.set.Set
 use core.string.String
 use core.vec.Vec
 use entry.{Entry, without_end}
+use zip.listed.LINK_MAX
 use zip.written.{Written, write_end}
 
 /// How the files of a zip are packed. One that would not be shorter is stored.
@@ -43,7 +44,8 @@ impl ZipWriter {
     }
 
     /// Puts a file of these bytes behind the others. A folder and a link have none, and a zip has nothing that is the same as another. A name is of one
-    /// byte or more, up to 65,534, with no zero, stands in it once, and only a folder's may end with a `/`. A time is kept to the second from 1901 to 2038, and
+    /// byte or more, up to 65,534, with no zero, stands in it once, and only a folder's may end with a `/`. Where a link leads is of one byte or more, up to
+    /// 4,096, with no zero. A time is kept to the second from 1901 to 2038, and
     /// to two of them from 1980 to 2107.
     export fn add(self: &mut Self, entry: &Entry, bytes: &[u8]) {
         assert(entry.kind is .File || bytes.is_empty())
@@ -58,7 +60,12 @@ impl ZipWriter {
         let (held:, mode:) = match &entry.kind {
             .File => (held: bytes, mode: if entry.is_program { 0o100755_u64 } else { 0o100644 }),
             .Folder => (held: bytes, mode: 0o040755),
-            .Link(to) => (held: to.as_str().as_bytes(), mode: 0o120777),
+            .Link(to) => {
+                assert(!to.is_empty())
+                assert(to.len() <= LINK_MAX)
+                assert(!to.as_str().contains('\0'))
+                (held: to.as_str().as_bytes(), mode: 0o120777)
+            },
             .SameAs(_) => panic("a zip has no file that is the same as another"),
         }
         let packed = match self.method {

@@ -1,3 +1,5 @@
+use archive_error.{ArchiveError, Unsupported}
+use core.alloc.Heap
 use core.fmt.Show
 use core.iter.Iterator
 use core.string.String
@@ -24,6 +26,16 @@ export enum EntryKind {
     Link(to: String),
     /// The same file as the earlier one of this name.
     SameAs(name: String),
+}
+
+/// The text of a name, or of where a link leads: of one byte or more, with no zero. Nothing else makes one of what an archive holds, and `at` is
+/// the place that is wrong where it is none.
+pub fn text_of(heap: Heap, bytes: &[u8], at: u64) -> Result<String, ArchiveError> {
+    if bytes.is_empty() || bytes.contains(&0) {
+        fail ArchiveError.Malformed(at)
+    }
+    let text = Str.from_bytes(bytes) else { fail ArchiveError.Unsupported(Unsupported.NameCoding) }
+    Ok(String.from(heap, text))
 }
 
 /// A folder's name without the `/` at its end, but for that of the root.

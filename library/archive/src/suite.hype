@@ -29,6 +29,33 @@ impl Case {
     }
 }
 
+/// What `bytes` are with some of them changed, by numbers of which each says a place, a change and a byte.
+pub fn change(bytes: &mut Vec<u8>, edits: &[u32]) {
+    for edit in edits {
+        if bytes.is_empty() {
+            return
+        }
+        let at = usize.from(*edit >> 11) % bytes.len()
+        let byte = u8.wrapping_from(*edit)
+        match *edit >> 8 & 7 {
+            0 => bytes[at] = 0xff,
+            1 => bytes[at] = 0,
+            2 => bytes[at] = 0x2f,
+            3 => bytes[at] = byte,
+            4 => bytes[at] ^= 1 << byte % 8,
+            // What stands there everywhere, as a name does in two places.
+            _ => {
+                let old = bytes[at]
+                for each in bytes.as_mut_slice() {
+                    if *each == old {
+                        *each = byte
+                    }
+                }
+            },
+        }
+    }
+}
+
 /// The start of the line of an entry, up to its time.
 pub fn show(out: &mut String, entry: &Entry) {
     let kind = match entry.kind {

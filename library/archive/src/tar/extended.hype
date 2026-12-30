@@ -4,6 +4,7 @@ use archive_error.{ArchiveError, Unsupported}
 use core.alloc.Heap
 use core.string.String
 use core.vec.Vec
+use entry.text_of
 use std.time.Time
 
 /// What of a file is said beside its head, and wins over it.
@@ -28,9 +29,9 @@ impl Extended {
             let (key:, value:, len:) = line_of(rest) else { fail ArchiveError.Malformed(0) }
             rest = &rest[len..]
             if key == "path".as_bytes() {
-                it.name = Some(text_of(heap, value)?)
+                it.name = Some(text_of(heap, value, 0)?)
             } else if key == "linkpath".as_bytes() {
-                it.link = Some(text_of(heap, value)?)
+                it.link = Some(text_of(heap, value, 0)?)
             } else if key == "size".as_bytes() {
                 it.size = Some(digits_of(value) else { fail ArchiveError.Malformed(0) })
             } else if key == "mtime".as_bytes() {
@@ -67,15 +68,6 @@ impl Extended {
         let times = self.modified is Some(_) && other.modified is Some(_)
         names || links || sizes || times
     }
-}
-
-/// A name, or where a link leads.
-pub fn text_of(heap: Heap, bytes: &[u8]) -> Result<String, ArchiveError> {
-    if bytes.is_empty() || bytes.contains(&0) {
-        fail ArchiveError.Malformed(0)
-    }
-    let text = Str.from_bytes(bytes) else { fail ArchiveError.Unsupported(Unsupported.NameCoding) }
-    Ok(String.from(heap, text))
 }
 
 /// Puts a line behind `out`, which starts with how long it is, these digits too.

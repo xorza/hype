@@ -50,14 +50,14 @@ pub comptime PROGRAMS: &[Case] = &[
     Case(
         name: "bsdtar",
         packed:
-            "H4sIAAAAAAAC/wvwZmYRYQCBVYz54QxIgJVBgaGkKDVVv7SCm4GRBSQEJkJDeBnYGT4Gp4Jwp5JBdgDYCA4gRDeCC2ZEam5BSSUhc5gZArzZOUBSTFD9RJick5mXWkzI5Nyru3OfOIi4OtYvniFQ8eOl2uFIZyYWni0/q7lnJl3ce43xYs3Xf7/+Veiur5+/fv/68+u/H5///fyF2oj3h8vkv/0uuNNeKP+s1uL9YdcZK7e45Vxxy/viViDiXmSy3mR9XfyscBRoDoLyrGelkaA1GO7Wn/lsLhw2Q+Hh+/1wtuPnBZUXbDLkTPjz2c5CuJdsMueZ+M9SPzv52cuFi0FcO1S495zJfJN4dDjpU0LXCp1Vm06cWqTdvUHn1CaP04t0u3foXLOfmPGXuYtfy27DjwePmHv4jewurOjtTH41w2ZZP2cK10yXZRM7U7Rm+iybzJnqNTNk2dTO1KyZMcumc6Z1zUxZNrMzbdXMnGWzOdNPzSxZNrcz/dXMmmXzOTO4ZrUsW9iZoTWrZ9lizkyvWVOWLe3MzJo1Z9lyzqyuWUuWrezMWjVrzbLVnNmnZm1ZtrYz+9WsPcvWc+ZwzT6ybGNnjtbsM8s2c+Z6zb7y7fSt/6Bk0H2yqHk9IwNDFh++ZMABSwZFpXmEEkFw2BX/U2cu65974OV77kT4CY+zJ08+ZwKnucor9uLiQD2iiDTHgWmZCMyy9KLD2w7PT1V4Nq1dr6SihJDFp/VPeugGnfDU1fTU1WIDW7jasmIuP1AtL9xCWA48sKQsgBnIBmFOpESeTcgWYAgEeDMyiTDjys0ScPZbRxCJPW+zMjCCTIQZhRzoTPC8hzBqSaMzzCjseRyHecjRi2reXJh52HM2DvOQY5AD2auNS5gYcCcRdNOgsY4cPSIorhNkZiAuDaCZjD16ESb/X9jEzIAnsuHGsbKBBNiA8BEw+M6AzGEAAMHK42bEBQAA",
+            "H4sIAAAAAAAC/wvwZmYRYQCBVYz54QxIgJVBgaGkKDVVv7SCm4GRBSQEJkJDeBnYGT4Gp4Lwzbkm2QFgIziAEN0ILpgRqbkFJZWEzGFmCPBm5wBJMUH1E2FyTmZeajEhk3Ov7s594iDi6li/eIZAxY+XaocjnZlYeLb8rOaemXRx7zXGizVf//36V6G7vn7++v3rz6//fnz+9/MXaiPeHy6T//a74E57ofyzWov3h11nrNzilnPFLe+LW4GIe5HJepP1dfGzwlGgOQjKs56VRoLWYLhbf+azuXDYDIWH7/fD2Y6fF1ResMmQM+HPZzsL4V6yyZxn4j9L/ezkZy8XLgZx7VDh3nMm803i0eGkTwldK3RWbTpxapF29wadU5s8Ti/S7d6hc81+YsZf5i5+LbsNPx48Yu7hN7K7sKK3M/nVDJtl/ZwpXDNdlk3sTNGa6bNsMmeq18yQZVM7U7NmxiybzpnWNTNl2czOtFUzc5bN5kw/NbNk2dzO9Fcza5bN58zgmtWybGFnhtasnmWLOTO9Zk1ZtrQzM2vWnGXLObO6Zi1ZtrIza9WsNctWc2afmrVl2drO7Fez9ixbz5nDNfvIso2dOVqzzyzbzJnrNfvKt9O3/oOSQffJoub1jAwMWXz4kgEHLBkUleYRSgTBYVf8T525rH/ugZfvuRPhJzzOnjz5nAmc5iqv2IuLA/WIItIcB6ZlIjDL0osObzs8P1Xh2bR2vZKKEkIWn9Y/6aEbdMJTV9NTV4sNbOFqy4q5/EC1vHALYTnwwJKyAGYgG4Q5kRJ5NiFbgCEQ4M3IJMKMKzdLwNlvHUEk9rzNysAIMhFmFHKgM8HzHsKoJY3OMKOw53Ec5iFHL6p5c2HmYc/ZOMxDjkEOZK82LmFiwJ1E0E2Dxjpy9IiguE6QmYG4NIBmMvboRZj8f2ETMwOeyIYbx8oGEmADwkfA4DsDMocBAKMXGa/EBQAA",
         told:
             "D- tree 1700000000.000000000 0 00000001\nF- tree/empty 1700000000.000000000 0 00000001\nF- tree/lines 1700000000.000000000 3690 c80151c9\nFx tree/run 1700000000.000000000 21 4507069e\nF- tree/größe 文.txt 1700000000.000000000 13 24780546\nL- tree/link -> run 1700000000.000000000 0 00000001\nend",
     ),
     Case(
         name: "bsdtar, stored",
         packed:
-            "H4sIAAAAAAAC/43Yv08TYRzH8aeWH7UGZSjR8dRd7nO/bzLGkaWJGicHNYdFKjXlIDASB2PcXYwxJky6O5uw6O5f4ODm4F+gfQilx72fWiFt4En53gvu6PvuumvNuY6xHx8bg/um8jFvPFMOi2J1Z++CaczZpeOne3eXzKL5faewj1fX/M3uaETbtBwj2uMRxbPn5f7sOYut6k//x9z+xlaxPWuufZHne4N176G3vtEv2scLqi8E9YWwvhDVF+L6QlJfSOsLWX0hB4xUWAWsoBW4glcAC2KBLJgDmAP+fWEOYA5gDmAOYA5gDmAOYA5hDmEOeVDAHMIcwhzCHMIcwhzCHMEcwRzBHPFIhjmCOYI5gjmCOYI5hjmGOYY5hjnmvx/MMcwxzDHMMcwJzAnMCcwJzAnMCd8zYE5gTmBOYE5hTmFOYU5hTmFOYU75RgdzCnMKcwZzBnMGcwZzBnMGcwZzxndnmDOYc5hzmHOYc5hzmHOYc5hzmHMmxdEURsVnVXxmxWdXfIbFZ1l8psVnW3zGxafelUTqHVF0VNGRRUcXHWF0lNGRRrZRjKMCR9GpZx/FQIqFFBMpNlKMpFhJMZNiJxU6TkioZyrFVoqxFGsp5lLspRhMsZhiMhU5zqeoZzXFbIrdFMMpllNMp9hOMZ5iPRU7TgepZ0DFgooJFRsqRlSsqJhRsaNiSJU4zmapZ0vFmIo1FXMq9lQMqlhUMaliU5U6TsapZ1bFrophFcsqplVsqxhXsa5iXpU5riWoZ2HFxIqNFSMrVlbMrNhZMbRiaZU7LoWqensF+/rb8MXTi8bYx/Qr2Nb4Cna4szXr+vX61dVHG1ur27128bg38HpFvz843tT+95uXV0Y/sTK5WG5xU53xpp4Mjz4fvS+8n29e3ij3ylmbHZS9Yuj1i7Ishtt2c5/yvXdLo1cunWxuctvgy+Futzn62j7OV67NN2dtY/Tbd9ca5zrNabcgrpx+/euWfXbfkJg3DTvRjmo3p90ymIw6PLg9HuW+MTFlXnXXnp33djzPfUNiyrzq/mtVf9WDB5fM9MOjPu1kn1d3T+eM7ut42qwjoDK5ukvO7t7J5D8f0mXzj519Om5+wS4sjD5/NIw5WLbf/QXXoeP3eRIAAA==",
+            "H4sIAAAAAAAC/43Yv08TYRzH8aeWH7UGZSjR8Yy73Od+32SMI0sTNU4Oag6LVGrKQWAkDg7uLoYYEybdnU1YdHdxdXBz8C/QPoTS495PrZA28KR87wV39H133bXmXMfYjw+NwQNT+Zg3nimHRbG6s3fJNObs0snT/XtLZtH8vlvYx/fDaLM7GtE2LceI9nhE8fxFuT97zmKr+tP/Mbe/sVVsz5prX+T53mDde+Stb/SL9smC6gtBfSGsL0T1hbi+kNQX0vpCVl/IASMVVgEraAWu4BXAglggC+YA5oB/X5gDmAOYA5gDmAOYA5gDmEOYQ5hDHhQwhzCHMIcwhzCHMIcwRzBHMEcwRzySYY5gjmCOYI5gjmCOYY5hjmGOYY757wdzDHMMcwxzDHMCcwJzAnMCcwJzwvcMmBOYE5gTmFOYU5hTmFOYU5hTmFO+0cGcwpzCnMGcwZzBnMGcwZzBnMGc8d0Z5gzmHOYc5hzmHOYc5hzmHOYc5pxJcTSFUfFZFZ9Z8dkVn2HxWRafafHZFp9x8al3JZF6RxQdVXRk0dFFRxgdZXSkkW0U46jAUXTq2UcxkGIhxUSKjRQjKVZSzKTYSYWOExLqmUqxlWIsxVqKuRR7KQZTLKaYTEWO8ynqWU0xm2I3xXCK5RTTKbZTjKdYT8WO00HqGVCxoGJCxYaKERUrKmZU7KgYUiWOs1nq2VIxpmJNxZyKPRWDKhZVTKrYVKWOk3HqmVWxq2JYxbKKaRXbKsZVrKuYV2WOawnqWVgxsWJjxciKlRUzK3ZWDK1YWuWOS6Gq3l7Bvv46fPnssjH2Mf0KtjW+gh3ubM26fr1xffXxxtbqdq9dPOkNvF7R7w9ONrX/7dbVldFPrEwullvcVGe8qafD40/H7wrv55tXN8u9ctZmB2WvGHr9oiyL4bbd3Md873Bp9Mql081Nbht8PtrtNkdf28fFyrX55qxtjH777lrjQqc57RbEtbOvf922z+4bEvOmYSfaUe3mtFsGk1FHB3fGo9w3JqbMq+7a8/Pejue5b0hMmVfdf63qr3rw8IqZfnjUp53u8+ru6ZzTfRlPm3UEVCZXd8n53TuZ/Od9umz+sbPPxs0v2IWF0eePhjEHy/a7v82W7Sl5EgAA",
         told:
             "D- tree 1700000000.000000000 0 00000001\nF- tree/empty 1700000000.000000000 0 00000001\nF- tree/lines 1700000000.000000000 3690 c80151c9\nFx tree/run 1700000000.000000000 21 4507069e\nF- tree/größe 文.txt 1700000000.000000000 13 24780546\nL- tree/link -> run 1700000000.000000000 0 00000001\nend",
     ),
@@ -143,7 +143,7 @@ pub comptime MADE: &[Case] = &[
         name: "a file more than is said",
         packed:
             "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGYE4sSS1IqSALxKkiBKGJnsmXErgoEljSAykXjlyiAbArxZ2RjAUowMcUDaDSwJAM38AaC6AAAA",
-        told: "Malformed 164",
+        told: "Malformed 117",
     ),
     Case(
         name: "a file less than is said",
@@ -306,6 +306,42 @@ pub comptime MADE: &[Case] = &[
         packed:
             "H4sIAAAAAAAC/wvwZmYRYeBgAAFFBmTACMSJJakVJQHejEz2zAhFx5d3W7MAWSxQRTCwpBFEJgZ4s7JB9DMy6ANpZbAkADjFm75oAAAA",
         told: "Malformed 0",
+    ),
+    Case(
+        name: "sizes behind the bytes and in them",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYeBgAAFFBmTACMSJJakVJQHe7BzHl3dbswAFQDgArIUBqgVZBqQlCaYl7vqM3eZAAXOwFkYme2aEPchyjEh2LmkEkYkB3qxsECcwMugD6TSwJADsroaDqwAAAA==",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "sizes behind the bytes and wide ones in them",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYeBgAAFFBmTACMSJJakVJQHe7BzHl3dbs0AlYHQAWCsDVCtMBQtUaxJMa17+Ck17oIA9WAsjkz0zwj5kOUYku5c0gsjEAG9WNohTGBn0gXQeWBIAP7Eq37MAAAA=",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "sizes behind the bytes and in them of nothing",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYeBgAAFFBmTACMSJAd7sHMiCJakVJSCx2beeKogA+SAc4M3IZM+MMARZjhFJ75JGBoiRrGwQ8xkZ9IG0M1gSAP6TzieIAAAA",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "sizes behind the bytes and in them behind others",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYeBgAAFFBmTACMSJJakVJQHe7BwgDgsUg/hSYTmJwkC2CJQfKG0orwLVBOKDcMn7PDYLIN8CKiY6+cl3DyDbA8xnZLJnRliMLMeI5IgljSAyMcCblQ3iJkYGfSBdDpYEAKX+PtS8AAAA",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "sizes behind the bytes and others in them",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYeBgAAFFBmTACMSJJakVJQHe7BwgDgsUg/hSYTmJwkC2CJQfKG0orwLVBOKDcMn7PDYLIN8CLMbIZM+MsAhZjhHJ0iWNIDIxwJuVDeIGRgZ9IJ0OlgQA6MADyqwAAAA=",
+        told: "F- a 315532800.000000000 56 e09c06bc\nend",
+    ),
+    Case(
+        name: "sizes before the bytes, and in them",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYYbGkZbQDwQZgTixJLUipIAb3aO48u7rVmAAiAc4M3IZM+MWxMMLGkEkYkB3qxsDGApRgZ9IG0MlgQAUWKZz3gAAAA=",
+        told: "F- a 315532800.000000000 20 432804ac\nend",
     ),
     Case(
         name: "wide numbers",
@@ -536,6 +572,18 @@ pub comptime MADE: &[Case] = &[
         told: "Malformed 45",
     ),
     Case(
+        name: "a second name that is a folder's",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsEGZk4GZoKS1gZ2DcsuK6RYV+SWpFSYA3I5M9M271MLCkEUQi6w7wZmVjAKtiZLAC0npgdQA5D2snfgAAAA==",
+        told: "Malformed 46",
+    ),
+    Case(
+        name: "a second name of a folder that is a file's",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARQZkwMTAxdCiX1rAxsD4suj51ooAb0Yme2bcamFgSSOIRNXJygYSYwRCKyCtBVYHAMGEbK16AAAA",
+        told: "Malformed 42",
+    ),
+    Case(
         name: "no name",
         packed:
             "H4sIAAAAAAAC/wvwZmYRYYAARYbjy7utWYAsFqhISWpFSYA3I5M9M241MLCkEUQGeLOygWhGINQD0kpgOQDtOxW7ZgAAAA==",
@@ -617,6 +665,18 @@ pub comptime MADE: &[Case] = &[
         packed:
             "H4sIAAAAAAAC/wvwZmYRYYAARYZHIbcesQBZIMwIxIl6evpJAd6MTPbMuBXBwP+FIDIxwJuVjQEsxcigD6SVwZIAYHtnYWgAAAA=",
         told: "L- a -> ../b 315532800.000000000 0 00000001\nend",
+    ),
+    Case(
+        name: "a link that leads nowhere",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARQZkwAjEiQHejEz2zLgVwMD/hQwQ5axsEClGBn0gLQ+WBAA2TT4aZAAAAA==",
+        told: "Malformed 0",
+    ),
+    Case(
+        name: "a link with a zero",
+        packed:
+            "H4sIAAAAAAAC/wvwZmYRYYAARYbCiheizEAWCDMCcWIiQ1KANyOTPTNuNTDwfyGITAzwZmVjAEsxMugDaSWwJACDbOJdZwAAAA==",
+        told: "Malformed 0",
     ),
     Case(
         name: "a link that is long",
