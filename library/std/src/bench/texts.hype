@@ -60,6 +60,19 @@ bench "a number of 20 digits is written" fn(heap: Heap, bench: Bench) {
     })
 }
 
+bench "a float of 17 digits is read" fn(bench: Bench) {
+    bench.move().run(|| f64.parse(hidden("0.30000000000000004")))
+}
+
+bench "a float of 17 digits is written" fn(heap: Heap, bench: Bench) {
+    mut text = String.new(heap)
+    bench.move().run(|| {
+        text.clear()
+        text.append("${hidden(0.30000000000000004_f64)}")
+        text.len()
+    })
+}
+
 bench "a map of 100,000 loses every other key" fn(heap: Heap, bench: Bench) {
     bench
         .move()

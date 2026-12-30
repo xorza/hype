@@ -1,11 +1,12 @@
 //! The decimal text of a float: the fewest digits that read back as it, and exactly as many as
-//! asked. By whole numbers of any size, as Steele and White's and Dragon4 do
-//! ([How to Print Floating-Point Numbers Accurately](https://dl.acm.org/doi/10.1145/93542.93559)).
+//! asked, which takes whole numbers of any size.
 
 use big.Big
 use cmp.max
-use float.{f32_bits, f64_bits}
+use float.{f32_bits, f32_of, f64_bits, f64_of}
 use fmt.Fill
+use half.f16_of
+use scaled.{Scale, log10_pow2, log10_pow2_less_quarter}
 
 /// A float taken apart.
 pub enum Parts { Number(is_negative: bool, of: Binary), Infinite(is_negative: bool), NotANumber }
@@ -74,98 +75,88 @@ fn wide(value: u64) -> Big<40> {
 }
 
 /// The digits of a number, `0.d1d2d3 * 10^point`.
-struct Digits { bytes: Array<u8, 20>, len: usize, point: i64 }
+struct Digits {
+    /// The last ones of these, from `start` on.
+    bytes: Array<u8, 20>,
+    start: usize,
+    point: i64,
+}
 
 impl Digits {
+    /// Of `value * 10^power`, which is above zero.
+    fn of(value: u64, power: i64) -> Digits {
+        mut bytes = Array<u8, 20>.filled(0)
+        mut start = bytes.len()
+        mut rest = value
+        while rest > 0 {
+            start -= 1
+            bytes[start] = 0x30 + u8.from(rest % 10)
+            rest /= 10
+        }
+        Digits(bytes:, start:, point: i64.from(bytes.len() - start) + power)
+    }
+
+    fn as_slice(self: &Self) -> &[u8] {
+        &self.bytes[self.start..]
+    }
+
     /// The fewest digits that read back as `of`, which is above zero, the nearest to it of
     /// those, and of two as near the one whose last digit is even: every number nearer to it than
     /// to the floats beside it reads as it, and one halfway where its mantissa is even.
     fn shortest(of: &Binary) -> Digits {
-        // In quarters, the half ways to the floats beside it are whole.
-        let exponent = of.exponent - 2
+        // As 64 bits, the highest of them one. A mantissa has 53 at the most, so the half ways to the floats beside
+        // it are whole too.
+        let zeros = u64.from(of.mantissa.leading_zeros())
+        let value = of.mantissa << zeros
+        let step = 1_u64 << zeros
+        // By so many tens the half ways are from one to ten apart, so of what is between them at the most one ends in a
+        // zero.
+        let power = -if of.is_near_below {
+            log10_pow2_less_quarter(of.exponent)
+        } else {
+            log10_pow2(of.exponent)
+        }
+        let scale = Scale.new(of.exponent - i64.from(zeros), power)
+        let below = scale.of(value - step / if of.is_near_below { 4 } else { 2 })
+        let above = scale.of(value + step / 2)
         let is_even = of.mantissa & 1 == 0
-        mut value = wide(of.mantissa * 4)
-        mut below = wide(if of.is_near_below { 1 } else { 2 })
-        mut above = wide(2)
-        mut unit = wide(1)
-
-        mut point = estimate(of.mantissa * 4 + 2, exponent)
-        if exponent < 0 {
-            unit.multiply_pow2(-exponent)
-        } else {
-            value.multiply_pow2(exponent)
-            below.multiply_pow2(exponent)
-            above.multiply_pow2(exponent)
+        let least = (if is_even { below } else { below.just_above() }).ceil()
+        let most = (if is_even { above } else { above.just_below() }).floor()
+        let shorter = most / 10
+        if shorter * 10 >= least {
+            let (value:, count:) = without_zeros(shorter)
+            return Digits.of(value, count + 1 - power)
         }
-        if point > 0 {
-            unit.multiply_pow10(point)
-        } else {
-            value.multiply_pow10(-point)
-            below.multiply_pow10(-point)
-            above.multiply_pow10(-point)
-        }
-        if reaches(&value, &above, &unit, is_even) {
-            point += 1
-        } else {
-            value.multiply(10)
-            below.multiply(10)
-            above.multiply(10)
-        }
-
-        mut digits = Digits(bytes: Array.filled(0), len: 0, point:)
-        loop {
-            let digit = value.take_digit(&unit)
-            let order = value.compare(&below)
-            let is_low = order < 0 || order == 0 && is_even
-            let is_high = reaches(&value, &above, &unit, is_even)
-            digits.push(digit)
-            if is_low || is_high {
-                value.multiply(2)
-                let half = value.compare(&unit)
-                let is_nearer_up = half > 0 || half == 0 && digit & 1 == 1
-                if is_high && (!is_low || is_nearer_up) {
-                    digits.round_up()
-                }
-                return digits
-            }
-            value.multiply(10)
-            below.multiply(10)
-            above.multiply(10)
-        }
-    }
-
-    fn push(self: &mut Self, digit: u8) {
-        self.bytes[self.len] = 0x30 + digit
-        self.len += 1
-    }
-
-    /// The next number of as many digits, or of fewer where the last become zeros.
-    fn round_up(self: &mut Self) {
-        while self.len > 0 && self.bytes[self.len - 1] == 0x39 {
-            self.len -= 1
-        }
-        if self.len == 0 {
-            self.push(1)
-            self.point += 1
-        } else {
-            self.bytes[self.len - 1] += 1
-        }
+        Digits.of(if least < most { scale.of(value).round() } else { least }, -power)
     }
 }
 
-/// Whether `value + above` is past `unit`, or is it where `is_even`.
-fn reaches(value: &Big<40>, above: &Big<40>, unit: &Big<40>, is_even: bool) -> bool {
-    mut sum = *value
-    sum.add(above)
-    let order = sum.compare(unit)
-    order > 0 || order == 0 && is_even
-}
-
-/// The power of ten just past `mantissa * 2^exponent`, or the one before it.
-fn estimate(mantissa: u64, exponent: i64) -> i64 {
-    let bits = i64.from(64 - (mantissa - 1).leading_zeros())
-    // `2^32 * log10(2)`, rounded down.
-    (bits + exponent) * 1_292_913_986 >> 32
+/// `value`, of 17 digits at the most, without the zeros at its end, and how many those are.
+fn without_zeros(value: u64) -> (value: u64, count: i64) {
+    mut (left:, count:) = (left: value, count: 0_i64)
+    // Most have none.
+    if left % 10 != 0 {
+        return (value:, count: 0)
+    }
+    left /= 10
+    count = 1
+    if left % 100_000_000 == 0 {
+        left /= 100_000_000
+        count += 8
+    }
+    if left % 10_000 == 0 {
+        left /= 10_000
+        count += 4
+    }
+    if left % 100 == 0 {
+        left /= 100
+        count += 2
+    }
+    if left % 10 == 0 {
+        left /= 10
+        count += 1
+    }
+    (value: left, count:)
 }
 
 /// Writes the fewest digits that read back as `of`, at the right of `width`: with a point, or
@@ -177,14 +168,14 @@ pub fn show_shortest(parts: Parts, width: usize, fill: Fill, out: &mut Writer) {
         out.put("0.0")
         return
     }
-    let digits = Digits.shortest(&of)
-    let point = digits.point
+    let shortest = Digits.shortest(&of)
+    let (digits:, point:) = (digits: shortest.as_slice(), point: shortest.point)
     if point < -4 || point > 16 {
         let exponent = point - 1
         let magnitude = exponent.abs()
         // `e`, a `-`, and the exponent's digits.
-        mut len = digits.len + 2 + if exponent < 0 { 1_usize } else { 0 }
-        if digits.len > 1 {
+        mut len = digits.len() + 2 + if exponent < 0 { 1_usize } else { 0 }
+        if digits.len() > 1 {
             len += 1
         }
         if magnitude >= 10 {
@@ -194,29 +185,29 @@ pub fn show_shortest(parts: Parts, width: usize, fill: Fill, out: &mut Writer) {
             len += 1
         }
         show_sign(is_negative, width, len, fill, out)
-        put_ascii(&digits.bytes[..1], out)
-        if digits.len > 1 {
+        put_ascii(&digits[..1], out)
+        if digits.len() > 1 {
             out.put(".")
-            put_ascii(&digits.bytes[1..digits.len], out)
+            put_ascii(&digits[1..], out)
         }
         out.write("e${exponent}")
     } else if point <= 0 {
         let zeros = usize.from(-point)
-        show_sign(is_negative, width, 2 + zeros + digits.len, fill, out)
+        show_sign(is_negative, width, 2 + zeros + digits.len(), fill, out)
         out.put("0.")
         put_zeros(zeros, out)
-        put_ascii(&digits.bytes[..digits.len], out)
+        put_ascii(digits, out)
     } else {
         let whole = usize.from(point)
-        if whole < digits.len {
-            show_sign(is_negative, width, digits.len + 1, fill, out)
-            put_ascii(&digits.bytes[..whole], out)
+        if whole < digits.len() {
+            show_sign(is_negative, width, digits.len() + 1, fill, out)
+            put_ascii(&digits[..whole], out)
             out.put(".")
-            put_ascii(&digits.bytes[whole..digits.len], out)
+            put_ascii(&digits[whole..], out)
         } else {
             show_sign(is_negative, width, whole + 2, fill, out)
-            put_ascii(&digits.bytes[..digits.len], out)
-            put_zeros(whole - digits.len, out)
+            put_ascii(digits, out)
+            put_zeros(whole - digits.len(), out)
             out.put(".0")
         }
     }
@@ -434,11 +425,155 @@ test "a float is taken apart" {
     assert(of_f32(0.0 / 0.0) is .NotANumber)
 }
 
-test "an estimate is the power of ten or the one below" {
-    // 10^2 is past 99 and 10^3 past 100. 100 is taken for 2^7 = 128, whose power is 2.1.
-    assert(estimate(1, 0) == 0)
-    assert(estimate(99, 0) == 2)
-    assert(estimate(100, 0) == 2)
-    assert(estimate(1000, 0) == 3)
-    assert(estimate(1, -1074) == -324)
+/// The digits of a number as `Digits` has them, the first at the start.
+@when(test)
+struct Slow { bytes: Array<u8, 20>, len: usize, point: i64 }
+
+/// What `Digits.shortest` gives, digit by digit and by whole numbers of any size, as Steele and White's and Dragon4 do
+/// ([How to Print Floating-Point Numbers Accurately](https://dl.acm.org/doi/10.1145/93542.93559)).
+@when(test)
+fn shortest(of: &Binary) -> Slow {
+    // In quarters, the half ways to the floats beside it are whole.
+    let exponent = of.exponent - 2
+    let is_even = of.mantissa & 1 == 0
+    mut value = wide(of.mantissa * 4)
+    mut below = wide(if of.is_near_below { 1 } else { 2 })
+    mut above = wide(2)
+    mut unit = wide(1)
+
+    mut point = estimate(of.mantissa * 4 + 2, exponent)
+    if exponent < 0 {
+        unit.multiply_pow2(-exponent)
+    } else {
+        value.multiply_pow2(exponent)
+        below.multiply_pow2(exponent)
+        above.multiply_pow2(exponent)
+    }
+    if point > 0 {
+        unit.multiply_pow10(point)
+    } else {
+        value.multiply_pow10(-point)
+        below.multiply_pow10(-point)
+        above.multiply_pow10(-point)
+    }
+    if reaches(&value, &above, &unit, is_even) {
+        point += 1
+    } else {
+        value.multiply(10)
+        below.multiply(10)
+        above.multiply(10)
+    }
+
+    mut digits = Slow(bytes: Array.filled(0), len: 0, point:)
+    loop {
+        let digit = value.take_digit(&unit)
+        let order = value.compare(&below)
+        let is_low = order < 0 || order == 0 && is_even
+        let is_high = reaches(&value, &above, &unit, is_even)
+        push(&mut digits, digit)
+        if is_low || is_high {
+            value.multiply(2)
+            let half = value.compare(&unit)
+            let is_nearer_up = half > 0 || half == 0 && digit & 1 == 1
+            if is_high && (!is_low || is_nearer_up) {
+                round_up(&mut digits)
+            }
+            return digits
+        }
+        value.multiply(10)
+        below.multiply(10)
+        above.multiply(10)
+    }
+}
+
+@when(test)
+fn push(digits: &mut Slow, digit: u8) {
+    digits.bytes[digits.len] = 0x30 + digit
+    digits.len += 1
+}
+
+/// The next number of as many digits, or of fewer where the last become zeros.
+@when(test)
+fn round_up(digits: &mut Slow) {
+    while digits.len > 0 && digits.bytes[digits.len - 1] == 0x39 {
+        digits.len -= 1
+    }
+    if digits.len == 0 {
+        push(digits, 1)
+        digits.point += 1
+    } else {
+        digits.bytes[digits.len - 1] += 1
+    }
+}
+
+/// Whether `value + above` is past `unit`, or is it where `is_even`.
+@when(test)
+fn reaches(value: &Big<40>, above: &Big<40>, unit: &Big<40>, is_even: bool) -> bool {
+    mut sum = *value
+    sum.add(above)
+    let order = sum.compare(unit)
+    order > 0 || order == 0 && is_even
+}
+
+/// The power of ten just past `mantissa * 2^exponent`, or the one before it.
+@when(test)
+fn estimate(mantissa: u64, exponent: i64) -> i64 {
+    let bits = i64.from(64 - (mantissa - 1).leading_zeros())
+    // `2^32 * log10(2)`, rounded down.
+    (bits + exponent) * 1_292_913_986 >> 32
+}
+
+/// Holds the digits of a number to those of the slow way, and says whether it is one that has digits.
+@when(test)
+fn check(parts: Parts) -> bool {
+    let of = match parts {
+        .Number(of:, ..) if of.mantissa > 0 => of,
+        _ => return false,
+    }
+    let (found:, wanted:) = (found: Digits.shortest(&of), wanted: shortest(&of))
+    assert(found.as_slice() == &wanted.bytes[..wanted.len])
+    assert(found.point == wanted.point)
+    true
+}
+
+test "the digits of each `f16` are the fewest" {
+    mut count = 0_u32
+    for bits in 0..0x8000_u16 {
+        if check(of_f16(f32.from(f16_of(bits)))) {
+            count += 1
+        }
+    }
+    // Each but zero, infinity and the 1023 that are no number.
+    assert(count == 0x7c00 - 1)
+}
+
+test "the digits of a float are the fewest, beside each power of two too" {
+    // The float below a power of two is half as far from it as the one above.
+    for exponent in 0..255_u32 {
+        for fraction in &[0_u32, 1, 2, 0x7f_fffe, 0x7f_ffff] {
+            let is_number = check(of_f32(f32_of(exponent << 23 | *fraction)))
+            assert(is_number == (exponent | *fraction != 0))
+        }
+    }
+    for exponent in 0..2047_u64 {
+        for fraction in &[0_u64, 1, 2, 0xf_ffff_ffff_fffe, 0xf_ffff_ffff_ffff] {
+            let is_number = check(of_f64(f64_of(exponent << 52 | *fraction)))
+            assert(is_number == (exponent | *fraction != 0))
+        }
+    }
+}
+
+test "the digits of floats of any bits are the fewest" {
+    mut state = 3_u64
+    for _ in 0..20_000_u32 {
+        // Knuth's numbers for 64 bits, of which the high ones are mixed best.
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407)
+        check(of_f64(f64_of(state ^ state >> 32))).drop()
+        check(of_f32(f32_of(u32.from(state >> 32)))).drop()
+        // Numbers a person writes: up to five digits, two of them after the point.
+        check(of_f64(f64.from(state >> 48) / 100.0)).drop()
+        check(of_f64(f64.from(state >> 48))).drop()
+    }
 }

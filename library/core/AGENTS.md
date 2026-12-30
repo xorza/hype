@@ -90,8 +90,10 @@ What every program has, and which asks the system for nothing. What holds for ea
   - Refused: the same methods on `u8`, a second spelling, and one that a block of one type of integers would have to be allowed for.
 - **`min` and `max` of floats are methods, by the rule of `Simd`**: a NaN where either is one. `cmp.min` takes what is `Ord`, which no float is.
 - **`Writer.write` takes a `Fmt`, not a `T: Show`**: given a `T`, it could keep it, so the borrow check would hold every value to the writer.
-- **A float is written and read with whole numbers of any size, as [Steele and White](https://dl.acm.org/doi/10.1145/93542.93559) do**: exact, with no table and no heap. Of a text's digits 768 are read, and whether one after them is not zero.
-  - Refused: [Ryū](https://dl.acm.org/doi/10.1145/3192366.3192369), faster, for ten kilobytes of tables in each program that prints a float, and [Eisel and Lemire's](https://arxiv.org/abs/2101.11408) reading, for as many, with the slow way still beside it.
+- **A float is written and read by Russ Cox's [unrounded scaling](https://research.swtch.com/fp)**, as Go has it in [`uscale.go`](https://github.com/golang/go/blob/master/src/internal/strconv/uscale.go): one table of 10,688 bytes serves both. Whole numbers of any size stay for a text whose first 19 digits do not say which float is nearest, and for digits after the point that are asked for. The tests hold both ways to each other, and each power of the table to the exact one.
+  - Refused: a table of 840 bytes from which each power is made, exact for all, at 5.7 ns each; [zmij](https://github.com/vitaut/zmij), as large a table and more code; Clinger's exact case alone, which helps short numbers and no printing.
+  - Refused: the table written out in the source. The check of a program takes as long, 3 ms more than with none, and 700 lines of numbers say less than the 40 that make them.
+  - Cost: ten kilobytes in each program, as a panic may show a float.
 - **The functions of a float are methods here**, as they ask the system for nothing. That each gives the exact result, rounded once, is [the language's](../../docs/DESIGN.md#numbers).
 - **Those of an `f32` are [CORE-MATH](https://core-math.gitlabpages.inria.fr/)'s**, under its MIT license, computed in `f64`.
 - **Those of an `f16` are the `f64`'s, rounded again**, which is the exact result [rounded once for every input](../../docs/research/2026-12-25-f16.md#is-it-rounded-once), all 65,536 of each held by a test.

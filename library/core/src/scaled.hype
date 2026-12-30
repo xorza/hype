@@ -1,0 +1,241 @@
+//! A number times powers of two and of ten, as far as it says how the exact one is rounded: Russ Cox's
+//! [unrounded scaling](https://research.swtch.com/fp), by one or two multiplications and a table of the powers
+//! of ten. That each is right is [shown there](https://research.swtch.com/fp-proof) of numbers of 64 bits at the
+//! most and of powers of ten from -400 to 400.
+
+use big.Big
+use number.mul_wide
+
+/// The first power of ten that makes a float of a number of 19 digits: by one less, all of them are less than half
+/// the smallest float.
+pub comptime POWER_MIN = -343_i64
+/// The last, by which the smallest float is a digit.
+comptime POWER_MAX = 324_i64
+comptime POWER_COUNT = usize.from(POWER_MAX - POWER_MIN + 1)
+
+/// 128 bits, the highest of them one, that are `high * 2^64 - low`: so `high` alone is above by less than one.
+@derive(Copy)
+struct Power { high: u64, low: u64 }
+
+/// For each power of ten its first 128 bits, rounded up.
+comptime POWERS: Array<Power, POWER_COUNT> = powers()
+
+/// Two rows, each a power of ten and what times ten follows it, so that the second starts with 1 itself.
+fn powers() -> Array<Power, POWER_COUNT> {
+    mut all = Array<Power, POWER_COUNT>.filled(Power(high: 0, low: 0))
+    let one = usize.from(-POWER_MIN)
+    let least = Bits(
+        high: 0xbf29_dcab_a82f_deae,
+        middle: 0x7432_ee87_3880_fc33,
+        low: 0x1963_987a_fe44_0baf,
+    )
+    fill(&mut all[..one], least)
+    fill(&mut all[one..], Bits(high: 1 << 63, middle: 0, low: 0))
+    all
+}
+
+/// The first 192 bits of a power of ten, the highest of them one, rounded down.
+@derive(Copy)
+struct Bits { high: u64, middle: u64, low: u64 }
+
+/// What is lost in the 343 steps from the first is far less than what the 192 bits have past the 128 of a `Power`,
+/// so those are rounded up as the exact ones are.
+fn fill(powers: &mut [Power], first: Bits) {
+    mut bits = first
+    for power in &mut *powers {
+        let Bits(high:, middle:, low:) = bits
+        let has_rest = if low != 0 { 1_u64 } else { 0 }
+        *power = Power(
+            high: high + if middle | low != 0 { 1 } else { 0 },
+            low: 0_u64.wrapping_sub(middle).wrapping_sub(has_rest),
+        )
+        // Ten times it is eight times it and a quarter of that, and the eight changes none of its bits.
+        let low_sum = low.wrapping_add(low >> 2 | middle << 62)
+        let low_carry = if low_sum < low { 1_u64 } else { 0 }
+        let middle_part = middle.wrapping_add(middle >> 2 | high << 62)
+        let middle_sum = middle_part.wrapping_add(low_carry)
+        let middle_carry = if middle_part < middle || middle_sum < middle_part { 1_u64 } else { 0 }
+        // A quarter has two zeros at its top, so a carry fits.
+        let high_sum = high.wrapping_add((high >> 2) + middle_carry)
+        bits = if high_sum >= high {
+            Bits(high: high_sum, middle: middle_sum, low: low_sum)
+        } else {
+            // It has one bit more.
+            Bits(
+                high: 1 << 63 | high_sum >> 1,
+                middle: high_sum << 63 | middle_sum >> 1,
+                low: middle_sum << 63 | low_sum >> 1,
+            )
+        }
+    }
+}
+
+/// The whole power of two that is no more than `10^power`, for each of the table.
+pub fn log2_pow10(power: i64) -> i64 {
+    // `2^15 * log2(10)`, rounded down.
+    power * 108_853 >> 15
+}
+
+/// The whole power of ten that is no more than `2^power`, for each exponent of a float.
+pub fn log10_pow2(power: i64) -> i64 {
+    // `2^18 * log10(2)`, rounded down.
+    power * 78_913 >> 18
+}
+
+/// As `log10_pow2`, of three quarters of `2^power`.
+pub fn log10_pow2_less_quarter(power: i64) -> i64 {
+    // `2^21` times `log10(2)` and `log10(4 / 3)`.
+    power * 631_305 - 261_663 >> 21
+}
+
+/// What a number of 64 bits is multiplied with.
+@derive(Copy)
+pub struct Scale { power: Power, shift: i64 }
+
+impl Scale {
+    /// Of `2^exponent * 10^power`, by which the numbers that are scaled come below `2^62`.
+    pub fn new(exponent: i64, power: i64) -> Scale {
+        Scale(
+            power: POWERS[usize.from(power - POWER_MIN)],
+            shift: -(exponent + log2_pow10(power) + 3),
+        )
+    }
+
+    /// `value` scaled.
+    pub fn of(self: &Self, value: u64) -> Unrounded {
+        if self.shift >= 64 {
+            // Less than a quarter.
+            return Unrounded(quarters: if value == 0 { 0 } else { 1 })
+        }
+        let shift = u64.from(self.shift)
+        let (high:, low: middle) = mul_wide(value, self.power.high)
+        if high & (1 << shift) - 1 != 0 {
+            // What is taken away is less than one of `high`.
+            return Unrounded(quarters: high >> shift | 1)
+        }
+        let (high: less, ..) = mul_wide(value, self.power.low)
+        let is_below = middle < less
+        // The power was rounded up, so one of `middle` is what an exact number has too much.
+        let has_rest = middle.wrapping_sub(less) > 1
+        let high = high.wrapping_sub(if is_below { 1 } else { 0 })
+        Unrounded(quarters: high >> shift | if has_rest { 1 } else { 0 })
+    }
+}
+
+/// A number in quarters, rounded down, whose lowest bit is one too where anything was lost. So it says which
+/// whole number is below it, above it and nearest to it.
+@derive(Copy)
+pub struct Unrounded { quarters: u64 }
+
+impl Unrounded {
+    pub fn floor(self: Self) -> u64 {
+        self.quarters >> 2
+    }
+
+    pub fn ceil(self: Self) -> u64 {
+        (self.quarters + 3) >> 2
+    }
+
+    /// The nearest whole number, of two as near the even one.
+    pub fn round(self: Self) -> u64 {
+        (self.quarters + 1 + (self.quarters >> 2 & 1)) >> 2
+    }
+
+    /// The next above whole numbers alone: one that is whole is no more, and any other is between the same two.
+    pub fn just_above(self: Self) -> Self {
+        Unrounded(quarters: self.quarters + 1)
+    }
+
+    /// As `just_above`, the next below.
+    pub fn just_below(self: Self) -> Self {
+        Unrounded(quarters: self.quarters - 1)
+    }
+
+    pub fn half(self: Self) -> Self {
+        Unrounded(quarters: self.quarters >> 1 | self.quarters & 1)
+    }
+}
+
+test "each power of ten is its first 128 bits rounded up" {
+    let whole = |power: Power| {
+        mut bits = Big<40>.new(power.high)
+        bits.multiply_pow2(64)
+        bits.subtract(&Big<40>.new(power.low))
+        bits
+    }
+    for at in 0..POWER_COUNT {
+        let power = i64.from(at) + POWER_MIN
+        let shift = log2_pow10(power) - 127
+        // `bits * 2^shift` is no less than `10^power`, and with one less it is less. Each side times what makes it whole.
+        mut above = whole(POWERS[at])
+        assert(above.bit_len() == 128)
+        mut below = above
+        below.subtract(&Big<40>.new(1))
+        mut exact = Big<40>.new(1)
+        if power >= 0 {
+            exact.multiply_pow10(power)
+        } else {
+            above.multiply_pow10(-power)
+            below.multiply_pow10(-power)
+        }
+        if shift >= 0 {
+            above.multiply_pow2(shift)
+            below.multiply_pow2(shift)
+        } else {
+            exact.multiply_pow2(-shift)
+        }
+        assert(above.compare(&exact) >= 0)
+        assert(below.compare(&exact) < 0)
+    }
+}
+
+test "the powers of ten below those of two are whole numbers rounded down" {
+    // Whether `10^power` is no more than `quarters * 2^(exponent - 2)`.
+    let is_below = |power: i64, quarters: u64, exponent: i64| {
+        mut ten = Big<40>.new(1)
+        mut two = Big<40>.new(quarters)
+        if power >= 0 {
+            ten.multiply_pow10(power)
+        } else {
+            two.multiply_pow10(-power)
+        }
+        if exponent >= 2 {
+            two.multiply_pow2(exponent - 2)
+        } else {
+            ten.multiply_pow2(2 - exponent)
+        }
+        ten.compare(&two) <= 0
+    }
+    // Each exponent of a float's last bit.
+    for exponent in -1074..972_i64 {
+        let power = log10_pow2(exponent)
+        assert(is_below(power, 4, exponent))
+        assert(!is_below(power + 1, 4, exponent))
+        let power = log10_pow2_less_quarter(exponent)
+        assert(is_below(power, 3, exponent))
+        assert(!is_below(power + 1, 3, exponent))
+    }
+}
+
+test "a scaled number says how the exact one is rounded" {
+    // 5, 10 and 15 tenths, and those of two more: `value * 2^60 * 10^-1` with `value` in the highest bits.
+    for (tenths:, floor:, round:, ceil:) in &[
+        (tenths: 5_u64, floor: 0_u64, round: 0_u64, ceil: 1_u64),
+        (tenths: 4, floor: 0, round: 0, ceil: 1),
+        (tenths: 6, floor: 0, round: 1, ceil: 1),
+        (tenths: 10, floor: 1, round: 1, ceil: 1),
+        (tenths: 15, floor: 1, round: 2, ceil: 2),
+        (tenths: 25, floor: 2, round: 2, ceil: 3),
+        (tenths: 26, floor: 2, round: 3, ceil: 3),
+    ] {
+        let zeros = u64.from(tenths.leading_zeros())
+        let scaled = Scale.new(-i64.from(zeros), -1).of(*tenths << zeros)
+        assert(scaled.floor() == *floor)
+        assert(scaled.round() == *round)
+        assert(scaled.ceil() == *ceil)
+        // One that is whole is between two after a step, and no other goes past a whole number.
+        let is_whole = *floor == *ceil
+        assert(scaled.just_above().ceil() == if is_whole { *ceil + 1 } else { *ceil })
+        assert(scaled.just_below().floor() == if is_whole { *floor - 1 } else { *floor })
+    }
+}

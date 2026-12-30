@@ -166,8 +166,9 @@ fn swap_bytes(word: u64) -> u64 {
     swapped
 }
 
+/// What `T.mul_wide` gives, for what an `assert` shows a float by: that one has an `assert` of its own.
 @intrinsic
-fn mul_wide(a: u64, b: u64) -> (high: u64, low: u64) {
+pub fn mul_wide(a: u64, b: u64) -> (high: u64, low: u64) {
     let half = 0xffff_ffff_u64
     let (a_high:, a_low:) = (a_high: a >> 32, a_low: a & half)
     let (b_high:, b_low:) = (b_high: b >> 32, b_low: b & half)

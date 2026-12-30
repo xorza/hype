@@ -184,12 +184,6 @@ surface of the GPU, whichever the program lets go of last.
   - Cost: each call of `serve` has one more argument, and the program bounds what it writes of a flood.
 - **`Pressed` and `Scrolled` have a field `modifiers`**, which is the user's choice, as `KeyPress` has it and Qt's [events](https://doc.qt.io/qt-6/qinputevent.html) do. It is what was held at that moment.
   - Refused: `Session.modifiers()`, which would answer for the last event told and not for now, as events wait in a queue.
-- **A float is read and written by Russ Cox's [unrounded scaling](https://research.swtch.com/fp), with its whole table**, which is the user's choice, as Go has it in
-  [`uscale.go`](https://github.com/golang/go/blob/master/src/internal/strconv/uscale.go). One table of 10,960 bytes serves both, and up to 19 digits need no other way. A prototype in Hype, on the small table refused below, gave what `core` gives
-  today for 400,000 texts and 399,756 floats. It read `0.1` in 17 ns for 226, `0.30000000000000004` in 42 for 434, and found the digits of a float in 13 ns, where a float is printed in 1.5 us.
-  - Refused: 840 bytes from which each power is made, exact for all 685, at 5.7 ns each; [zmij](https://github.com/vitaut/zmij), as large a table and more code; Clinger's exact case alone, which helps
-    short numbers and no printing.
-  - Cost: ten kilobytes in each program that reads or prints a float. This turns round the refusal in `core/AGENTS.md`.
 - **A person's logging out of Windows is told as `CloseAsked`, and is refused until the program has closed its windows**, as on macOS. Unsaved work is lost today, and one act of a person
   means one thing on every system.
   - Cost: Windows shows its screen of the programs that hold it up.
@@ -220,9 +214,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 From here on with batch 9 of `simplify.md`.
 
-- [ ] Floats by unrounded scaling. `Digits.shortest` of `float_text.hype` goes. `decimal.hype` stays for a text of more than 19 digits whose first 19, and those plus one, give two floats; `show_fixed` stays too. `Format`
-  gives an `f16` and an `f32` constants of their own, so each is rounded once. The table is a `comptime` value made by `Big`, or is written out if that slows the check of `core`, and a test holds each entry to
-  `Big`. Tests: both ways side by side over random digits and powers, the smallest floats, powers of two, and ties.
 - [ ] `runs.hype:84`: a walk of a `SideTable` finds its run anew for each value, and `clear` too, from the last. A step that gives whole runs. Time the end of 100,000 values of each container first.
 - [ ] `ordered_map.hype:640`: its iterators cannot go to another thread, as all others can. `map.hype:58`: `len` and `clear` ask for `Hash`. `sync.hype:72`: `Once` holds a `Mutex` and not its own copy of one. The word at a time by which texts are compared is for all bytes.
 

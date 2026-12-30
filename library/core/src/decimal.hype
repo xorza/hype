@@ -1,8 +1,10 @@
-//! The float nearest to a decimal number: by whole numbers of any size, which no table and no
-//! second way stand beside.
+//! The float nearest to a decimal number: by its first 19 digits where they say which that is, and else by
+//! whole numbers of any size.
 
 use big.Big
+use cmp.min
 use number.ParseError
+use scaled.{POWER_MIN, Scale, log2_pow10}
 
 /// How many digits decide which float is nearest: one that is not zero after them says the
 /// number is past the halfway between two, whose digits are
@@ -28,19 +30,26 @@ pub fn read(text: &Str, start: usize, format: &Format) -> Result<u64, ParseError
     if name == "NaN" {
         return Ok(format.infinite | 1_u64 << u64.from(format.mantissa_bits - 2))
     }
-    let number = Decimal.read(text.as_bytes(), start)?
-    number.nearest(format)
+    let bytes = text.as_bytes()
+    let number = Decimal.read(bytes, start)?
+    let nearest = number.nearest(format) else number.exact(bytes, start).nearest(format)
+    if nearest >= format.infinite {
+        fail .OutOfRange
+    }
+    Ok(nearest)
 }
 
-/// A number as it is written, `0.d1d2d3 * 10^point`, where `digits` is `d1d2d3`, `count` of them,
-/// the first not zero.
+/// So many digits are below 2^64, whichever they are.
+comptime FIRST_MAX = 19_i64
+
+/// A number as it is written, `0.d1d2d3 * 10^point`, the first of its digits not zero.
 struct Decimal {
-    /// The largest whole number here is twice `10^1092`, which divides a number of 769 digits just
-    /// above `10^-324`: 3629 bits of these 4096.
-    digits: Big<128>,
+    /// The first digits, `FIRST_MAX` at the most, as a whole number.
+    first: u64,
+    /// How many digits there are.
     count: i64,
     point: i64,
-    /// Whether a digit that is not zero stands after those.
+    /// Whether a digit that is not zero stands after those of `first`.
     has_more: bool,
 }
 
@@ -48,7 +57,7 @@ impl Decimal {
     /// Digits, which a point and digits may follow, and an exponent, from `start` of `text` to
     /// its end.
     fn read(text: &[u8], start: usize) -> Result<Decimal, ParseError> {
-        mut number = Decimal(digits: Big.new(0), count: 0, point: 0, has_more: false)
+        mut number = Decimal(first: 0, count: 0, point: 0, has_more: false)
         mut at = start
         loop {
             let digit = digit_at(text, at) else { break }
@@ -108,22 +117,93 @@ impl Decimal {
         if self.count == 0 && digit == 0 {
             return
         }
-        if self.count < DIGITS_MAX {
-            self.digits.multiply_add(10, u32.from(digit))
-            self.count += 1
+        if self.count < FIRST_MAX {
+            self.first = self.first * 10 + u64.from(digit)
         } else if digit != 0 {
             self.has_more = true
         }
+        self.count += 1
     }
 
+    /// The bits of the float nearest to it, with no sign, where its first digits say which that is.
+    fn nearest(self: &Self, format: &Format) -> Option<u64> {
+        let power = self.point - min(self.count, FIRST_MAX)
+        let found = format.nearest(self.first, power)
+        // It is between the two, so what is nearest to both is to it.
+        if self.has_more && format.nearest(self.first + 1, power) != found {
+            return None
+        }
+        Some(found)
+    }
+
+    /// It with every digit that says which float is nearest, which `text` has from `start` on.
+    fn exact(self: &Self, text: &[u8], start: usize) -> Exact {
+        mut digits = Big<128>.new(0)
+        mut count = 0_i64
+        mut at = start
+        while count < min(self.count, DIGITS_MAX) {
+            if digit_at(text, at) is Some(digit) && (count > 0 || digit != 0) {
+                digits.multiply_add(10, u32.from(digit))
+                count += 1
+            }
+            at += 1
+        }
+        mut has_more = false
+        while count < self.count && !has_more {
+            if digit_at(text, at) is Some(digit) {
+                has_more = digit != 0
+                count += 1
+            }
+            at += 1
+        }
+        Exact(digits:, count: min(self.count, DIGITS_MAX), point: self.point, has_more:)
+    }
+}
+
+impl Format {
+    /// The bits of the float nearest to `digits * 10^power`, of 19 digits at the most, with no sign: of two as near the
+    /// one whose mantissa is even, and `infinite` where it is past the largest.
+    fn nearest(self: &Self, digits: u64, power: i64) -> u64 {
+        // One of 19 digits is less than half the smallest float then.
+        if digits == 0 || power < POWER_MIN {
+            return 0
+        }
+        if power > 308 {
+            return self.infinite
+        }
+        let zeros = i64.from(digits.leading_zeros())
+        // By as many twos it has the bits of a mantissa or one more, and fewer where there is no float so small.
+        let twos = min(-self.exponent_min, self.mantissa_bits - (64 - zeros) - log2_pow10(power))
+        let scaled = Scale.new(twos - zeros, power).of(digits << u64.from(zeros))
+        let is_wide = scaled.round() >> u64.from(self.mantissa_bits) != 0
+        let mantissa = if is_wide { scaled.half().round() } else { scaled.round() }
+        // The mantissa's highest bit, which none of the smallest has, is one more of the exponent.
+        let exponent = u64.from(-self.exponent_min - twos + if is_wide { 1 } else { 0 })
+        min((exponent << u64.from(self.mantissa_bits - 1)) + mantissa, self.infinite)
+    }
+}
+
+/// A number of more digits than one of 64 bits has: `0.d1d2d3 * 10^point`, where `digits` is `d1d2d3`, `count` of them,
+/// the first not zero.
+struct Exact {
+    /// The largest whole number here is twice `10^1092`, which divides a number of 769 digits just
+    /// above `10^-324`: 3629 bits of these 4096.
+    digits: Big<128>,
+    count: i64,
+    point: i64,
+    /// Whether a digit that is not zero stands after those.
+    has_more: bool,
+}
+
+impl Exact {
     /// The bits of the float nearest to it, with no sign.
-    fn nearest(self: &Self, format: &Format) -> Result<u64, ParseError> {
+    fn nearest(self: &Self, format: &Format) -> u64 {
         // Below `10^-324`, less than half the smallest `f64`; or from `10^309` on.
         if self.count == 0 || self.point <= -324 {
-            return Ok(0)
+            return 0
         }
         if self.point > 309 {
-            fail .OutOfRange
+            return format.infinite
         }
 
         // It is `value / unit`.
@@ -155,9 +235,9 @@ impl Decimal {
         // The smallest floats have fewer bits.
         let most = bits - format.exponent_min
         if most < 0 {
-            return Ok(0)
+            return 0
         }
-        let len = if most < format.mantissa_bits { most } else { format.mantissa_bits }
+        let len = min(most, format.mantissa_bits)
         mut mantissa = 0_u64
         for _ in 0..len {
             value.multiply(2)
@@ -176,11 +256,7 @@ impl Decimal {
         // The mantissa's highest bit, which none of the smallest has, is one more of the
         // exponent, and so is a carry past it.
         let exponent = u64.from(most - len)
-        let found = (exponent << u64.from(format.mantissa_bits - 1)) + mantissa
-        if found >= format.infinite {
-            fail .OutOfRange
-        }
-        Ok(found)
+        min((exponent << u64.from(format.mantissa_bits - 1)) + mantissa, format.infinite)
     }
 }
 
@@ -192,4 +268,109 @@ fn digit_at(text: &[u8], at: usize) -> Option<u8> {
 
 fn is_at(text: &[u8], at: usize, byte: u8) -> bool {
     at < text.len() && text[at] == byte
+}
+
+/// The next of a row of numbers with no pattern, by [SplitMix64](https://doi.org/10.1145/2714064.2660195).
+@when(test)
+fn next(state: &mut u64) -> u64 {
+    *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15)
+    let first = (*state ^ *state >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9)
+    let second = (first ^ first >> 27).wrapping_mul(0x94d0_49bb_1331_11eb)
+    second ^ second >> 31
+}
+
+/// The bits of the float nearest to `digits * 10^power`, by whole numbers of any size.
+@when(test)
+fn exact(digits: u64, power: i64, format: &Format) -> u64 {
+    mut count = 0_i64
+    mut rest = digits
+    while rest > 0 {
+        rest /= 10
+        count += 1
+    }
+    let whole = Exact(digits: Big.new(digits), count:, point: count + power, has_more: false)
+    whole.nearest(format)
+}
+
+@when(test)
+fn check(digits: u64, power: i64) {
+    for format in &[F16, F32, F64] {
+        assert(format.nearest(digits, power) == exact(digits, power, format))
+    }
+}
+
+test "19 digits and a power of ten are the float that the exact number is nearest to" {
+    mut state = 1_u64
+    for power in POWER_MIN - 2..312 {
+        check(1, power)
+        check(9_999_999_999_999_999_999, power)
+        // Of 1 to 19 digits.
+        for _ in 0..12_u32 {
+            let most = 10_u64.pow(u32.from(next(&mut state) % 19) + 1)
+            check(next(&mut state) % most, power)
+        }
+    }
+    // The powers that a narrow float has, more closely.
+    for _ in 0..20_000_u32 {
+        let digits = next(&mut state) % 10_u64.pow(u32.from(next(&mut state) % 19) + 1)
+        check(digits, i64.from(next(&mut state) % 80) - 60)
+    }
+}
+
+test "a number halfway between two floats is the even one" {
+    // `(2 * mantissa + 1) * 2^-shift` is `(2 * mantissa + 1) * 5^shift * 10^-shift`, whole numbers of 64 bits.
+    mut state = 2_u64
+    for (format:, bits:) in &[
+        (format: F16, bits: 11_u64),
+        (format: F32, bits: 24),
+        (format: F64, bits: 53),
+    ] {
+        for shift in 1..12_u32 {
+            for _ in 0..200_u32 {
+                let mantissa = 1_u64 << *bits - 1 | next(&mut state) >> 65 - *bits
+                let odd = 2 * mantissa + 1
+                let five = 5_u64.pow(shift)
+                if odd > 9_999_999_999_999_999_998 / five {
+                    continue
+                }
+                for more in 0..3_u64 {
+                    let digits = odd * five - 1 + more
+                    let found = format.nearest(digits, -i64.from(shift))
+                    assert(found == exact(digits, -i64.from(shift), format))
+                    if found < format.infinite {
+                        let wanted = if more == 0 || more == 1 && mantissa & 1 == 0 {
+                            0_u64
+                        } else {
+                            1
+                        }
+                        assert(found & 1 == (mantissa + wanted) & 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "of a text of many digits those after the first 19 are asked where they matter" fn(
+    heap: Heap,
+) {
+    let of = |text: &Str| read(text, 0, &F64)
+    // 2^53 + 1 is halfway between two, and a digit far after it says which.
+    assert(of("9007199254740993") == Ok(0x4340_0000_0000_0000))
+    assert(of("9007199254740993.00000000000000000000") == Ok(0x4340_0000_0000_0000))
+    assert(of("9007199254740993.00000000000000000001") == Ok(0x4340_0000_0000_0001))
+    assert(of("9007199254740992.99999999999999999999") == Ok(0x4340_0000_0000_0000))
+    assert(of("0.0009007199254740993000000000000000001e19") == Ok(0x4340_0000_0000_0001))
+    // Zeros that more digits follow are digits too: 1e20 and one more.
+    assert(of("100000000000000000000") == of("1e20"))
+    assert(of("100000000000000000001") == of("1e20"))
+    assert(of("100000000000000016385") == Ok(0x4415_af1d_78b5_8c41))
+    // From `2^1024 - 2^970` on, halfway from the largest to the next that there would be, a number is out of range.
+    let half =
+        "179769313486231580793728971405303415079934132710037826936173778980444968292764750946649017977587207096330286416692887910946555547851940402630657488671505820681908902000708383676273854845817711531764475730270069855571366959622842914819860834936475292719074168444365510704342711559699508093042880177904174497792"
+    assert(of(half) == Err(.OutOfRange))
+    // One less ends in 497791 and not in 497792.
+    let start = &half[..303]
+    let below = String.from(heap, "${start}497791")
+    assert(of(&below) == Ok(0x7fef_ffff_ffff_ffff))
 }
