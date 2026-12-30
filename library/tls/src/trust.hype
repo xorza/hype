@@ -276,7 +276,7 @@ test "a certificate is for whom it says, or for all where it says nothing" fn(he
     let san = dns_name(heap, "example.com")
     let name = some(ServerName.parse("example.com"))
     let now = Time.from_unix(1_750_000_000, 0)
-    let refused = Err(CertificateError.InvalidPurpose)
+    let refused: Result<(), CertificateError> = Err(CertificateError.InvalidPurpose)
     let none: &[u8] = &[]
     for (usage:, as_server:, as_client:) in &[
         (usage: none, as_server: Ok(()), as_client: Ok(())),

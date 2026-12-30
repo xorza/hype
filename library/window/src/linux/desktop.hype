@@ -28,7 +28,7 @@ use placed.{end_placed, room}
 use platform.linux.{system, wayland, wayland_protocol}
 use platform.linux.system.text
 use platform.linux.wayland.{bind, wl_argument, wl_message}
-use platform.linux.wayland_protocol.{WlDisplay, WlRegistry}
+use platform.linux.wayland_protocol.{WlDisplay, WlOutput, WlRegistry, WlSeat}
 use platform.surface.{Pixels, Surface}
 use pointer.Place
 use system.Alarm
@@ -244,13 +244,13 @@ impl State {
                     let interface = text(interface)
                     if interface == "wl_output" {
                         if version >= OUTPUT_VERSION_MIN {
-                            let object = bind(object, name, version)
+                            let object: WlOutput = bind(object, name, version)
                             self.listener.listen(object)
                             self.monitors.add(object, name)
                         }
                     } else if interface == "wl_seat" {
                         if self.seat is None && version >= SEAT_VERSION_MIN {
-                            let object = bind(object, name, version)
+                            let object: WlSeat = bind(object, name, version)
                             self.seat = Some(Seat.new(self.heap, self.listener, object, name))
                         }
                     } else {
@@ -596,7 +596,7 @@ impl Windows for LinuxWindows {
             let state = &mut *self.state
             let surface = state.window(window).surface
             if !state.has_files() {
-                let paths = Vec.new(state.heap)
+                let paths = Vec<String>.new(state.heap)
                 state.inbox.events.push_back(Event.FilesChosen(window:, paths: paths.move()))
                 return
             }

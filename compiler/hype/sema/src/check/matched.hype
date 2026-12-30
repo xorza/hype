@@ -52,11 +52,11 @@ fn settle_match(checker: &mut Checker, expr: ExprId, looped: Option<usize>) {
         _ => panic("pushed as a `match`"),
     }
     let scrutinees = hir.lists.get(scrutinees)
-    mut tys: Vec<TyId> = Vec.new(checker.heap)
+    mut tys = Vec<TyId>.new(checker.heap)
     for scrutinee in scrutinees {
         tys.push(hir.tys[*scrutinee])
     }
-    mut arms: Vec<Arm> = Vec.new(checker.heap)
+    mut arms = Vec<Arm>.new(checker.heap)
     for nth in list {
         let arm = hir.arms[nth]
         arms.push(Arm(pats: hir.pat_lists.get(arm.pats), is_guarded: arm.guard is Some(_)))
@@ -151,7 +151,7 @@ fn coverage_of(
         lists: &hir.pat_lists,
         exprs: &hir.exprs,
     )
-    mut errors: Vec<PatternError> = Vec.new(checker.heap)
+    mut errors = Vec<PatternError>.new(checker.heap)
     let coverage = usefulness.check(checker.heap, arms, looped, tys, wanted) catch _ {
         errors.push(PatternError.PatternTooComplex(at))
         return (errors: errors.move(), coverage: None)

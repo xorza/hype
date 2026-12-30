@@ -72,7 +72,7 @@ pub fn sources_meant(
     ret: TyId,
     of: ResultOf,
 ) -> Vec<ResultSource> {
-    mut sources = Vec.new(program.heap)
+    mut sources = Vec<ResultSource>.new(program.heap)
     if region_count(program, ret) == 0 {
         return sources
     }

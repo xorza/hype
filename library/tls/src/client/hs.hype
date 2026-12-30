@@ -14,8 +14,8 @@ use core.mem.replace
 use enums.{AlertDescription, CipherSuite, ProtocolVersion}
 use error.{Error, PeerIncompatible, PeerMisbehaved}
 use hash_hs.HandshakeHashBuffer
-use msgs.base.Payload
-use msgs.enums.{Compression, ExtensionType}
+use msgs.base.{NonEmpty, Payload, PayloadU8}
+use msgs.enums.{Compression, ExtensionType, NamedGroup}
 use msgs.handshake.{
     CertificateStatusRequest, ClientExtensions, ClientHelloPayload, ClientSessionTicket,
     ExtensionStruct, HandshakePayload, HelloRandom, HelloRetryRequest, ProtocolName,
@@ -252,7 +252,7 @@ fn emit_client_hello_for_retry{Clock}(
 
     mut exts = ClientExtensions.empty()
     // offer groups which are usable for any offered version
-    mut named_groups = Vec.new(heap)
+    mut named_groups = Vec<NamedGroup>.new(heap)
     for group in &KX_GROUPS {
         named_groups.push(group.name())
     }
@@ -262,7 +262,7 @@ fn emit_client_hello_for_retry{Clock}(
     exts.extended_master_secret_request = Some(())
     exts.certificate_status_request = Some(CertificateStatusRequest.build_ocsp(heap))
     if !common.offered_protocols.is_empty() {
-        mut protocols = Vec.new(heap)
+        mut protocols = Vec<PayloadU8<NonEmpty>>.new(heap)
         for protocol in &common.offered_protocols {
             protocols.push(protocol.clone(heap))
         }
@@ -305,7 +305,7 @@ fn emit_client_hello_for_retry{Clock}(
         _ => { },
     }
 
-    mut cipher_suites = Vec.new(heap)
+    mut cipher_suites = Vec<CipherSuite>.new(heap)
     for one in &TLS13_CIPHER_SUITES {
         cipher_suites.push(one.suite())
     }

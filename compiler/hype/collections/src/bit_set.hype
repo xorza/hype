@@ -116,7 +116,7 @@ fn bit(index: usize) -> u64 {
 test "a set holds what was put in it" fn(heap: Heap) {
     // Either side of a word's edge, and the last row there is.
     let rows = [0_usize, 63, 64, 129]
-    mut set: BitSet<u8> = BitSet.new(heap, 130)
+    mut set = BitSet<u8>.new(heap, 130)
     for row in &rows {
         assert(!set.contains(Id.new(*row)))
         set.insert(Id.new(*row))
@@ -132,7 +132,7 @@ test "a set holds what was put in it" fn(heap: Heap) {
     set.remove(Id.new(63))
     assert(!set.contains(Id.new(63)))
 
-    mut other: BitSet<u8> = BitSet.new(heap, 130)
+    mut other = BitSet<u8>.new(heap, 130)
     other.insert(Id.new(5))
     assert(other.union(&set))
     assert(other.contains(Id.new(5)))
@@ -155,7 +155,7 @@ test "a set holds what was put in it" fn(heap: Heap) {
 
 test "the rows of a part" fn(heap: Heap) {
     // Some either side of a word's edge, and the last there are.
-    mut set: BitSet<u8> = BitSet.new(heap, 130)
+    mut set = BitSet<u8>.new(heap, 130)
     for row in [62_usize, 63, 64, 70, 128, 129].as_slice() {
         set.insert(Id.new(*row))
     }

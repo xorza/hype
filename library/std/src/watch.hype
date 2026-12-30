@@ -239,7 +239,7 @@ impl Watch {
     }
 
     fn take_changes(self: &mut Self, heap: Heap) -> Vec<Change> {
-        mut changes = Vec.new(heap)
+        mut changes = Vec<Change>.new(heap)
         let root = self.path.as_str()
         let is_folder = self.is_folder
         while self.tree.next_change() is Some(change) {

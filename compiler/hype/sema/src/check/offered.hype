@@ -26,6 +26,7 @@ use resolve.signatures.signature
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
 use types.impls.may_have_function
+use value.symbol.Symbol
 
 /// What a function is offered on.
 @derive(Copy, Eq)
@@ -43,10 +44,10 @@ local fn after_dot(checker: &mut Checker, base: NodeId, name: TokenId, node: Nod
         checker.names.program.offer(CursorSlot.Module(module)).drop()
         return checker.error_expr(node)
     }
-    mut fields = Vec.new(checker.heap)
-    mut functions = Vec.new(checker.heap)
-    mut constants = Vec.new(checker.heap)
-    mut variants_of = None
+    mut fields = Vec<OfferedField>.new(checker.heap)
+    mut functions = Vec<OfferedFunction>.new(checker.heap)
+    mut constants = Vec<DefId>.new(checker.heap)
+    mut variants_of: Option<DefId> = None
     match type_before_dot(checker, base) {
         Some(Ok((before: .Param(ty), ..))) => {
             let ty = checker.names.in_instance(ty)
@@ -140,7 +141,7 @@ fn own_functions(
     args: Option<ArgsId>,
     out: &mut Vec<OfferedFunction>,
 ) {
-    mut found: Vec<DefId> = Vec.new(checker.heap)
+    mut found = Vec<DefId>.new(checker.heap)
     for (key:, value: def) in checker.names.program.members.own() {
         let is_function = checker.names.program.defs[*def].kind == DefKind.Fn
         if key.owner != owner || !is_function || !may_call(checker, *def) {
@@ -173,7 +174,7 @@ fn functions_of_trait(
     on: On,
     out: &mut Vec<OfferedFunction>,
 ) {
-    mut found: Vec<DefId> = Vec.new(checker.heap)
+    mut found = Vec<DefId>.new(checker.heap)
     let program = &*checker.names.program
     for def in program.members.items_of(trait_def) {
         if program.defs[*def].kind == DefKind.Fn {
@@ -215,7 +216,7 @@ local fn among_fields(checker: &mut Checker, of: FieldsOf, written: NodeList) {
         return
     }
     mut has_cursor = false
-    mut set = Vec.new(checker.heap)
+    mut set = Vec<Symbol>.new(checker.heap)
     for nth in 0..written.len() {
         let field = checker.names.nth(written, nth)
         let token = match checker.names.node(field) {
@@ -232,9 +233,9 @@ local fn among_fields(checker: &mut Checker, of: FieldsOf, written: NodeList) {
     if !has_cursor {
         return
     }
-    mut fields = Vec.new(checker.heap)
+    mut fields = Vec<OfferedField>.new(checker.heap)
     offer_fields(checker, of, &mut fields)
-    mut left = Vec.new(checker.heap)
+    mut left = Vec<OfferedField>.new(checker.heap)
     for field in &fields {
         if !set.contains(&field.name) {
             left.push(*field)

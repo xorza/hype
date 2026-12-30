@@ -93,7 +93,7 @@ export fn verify(heap: Heap, function: &Function, stage: Stage) -> Result<(), Fa
 /// after the last one's.
 fn blocks_of(heap: Heap, function: &Function, stage: Stage) -> Result<Vec<Option<BlockId>>, Fault> {
     let count = function.insts.len()
-    mut blocks: Vec<Option<BlockId>> = Vec.filled(heap, count, None)
+    mut blocks = Vec<Option<BlockId>>.filled(heap, count, None)
     mut end = 0_usize
     for id in function.blocks.ids() {
         let block = function.blocks[id]

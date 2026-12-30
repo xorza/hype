@@ -265,7 +265,7 @@ test "a pointer moves inside its allocation and to its end" fn(heap: Heap) {
     let (program:, ..) = empty_program(heap)
     mut memory = Memory.new(&program)
     let a = pushed(&mut memory, 16)
-    let past = Err(Undefined.OutOfBounds)
+    let past: Result<Pointer, Undefined> = Err(Undefined.OutOfBounds)
     let cases = [
         (from: 0_u64, bytes: Some(8_u64), step: Step.Forward, to: Some(8_u64)),
         (from: 8, bytes: Some(8), step: Step.Forward, to: Some(16)),
@@ -429,7 +429,7 @@ test "a pointer to what ended reaches nothing in what took its place" fn(heap: H
     assert(memory.read(new, 8) == Ok(7))
 
     // Each way to free wrongly.
-    let mismatch = Err(Undefined.FreeMismatch)
+    let mismatch: Result<(), Undefined> = Err(Undefined.FreeMismatch)
     let inside = Pointer(base: new.base, life: new.life, offset: 8)
     assert(memory.heap_free(new, Layout(size: 4, align: 8)) == mismatch)
     assert(memory.heap_free(new, Layout(size: 8, align: 4)) == mismatch)
@@ -482,7 +482,7 @@ test "a text put after another costs what writing it does" fn(heap: Heap) {
     (mut program:, ..) = empty_program(heap)
     let text = Pointer.into_data(LinkTarget.Text(program.symbols.intern("0123456789")), 0)
     mut memory = Memory.new(&program)
-    mut out = Vec.new(heap)
+    mut out = Vec<u8>.new(heap)
     // 130 bytes are two times 64, beside the step itself, and 2 that the next pays for.
     for _ in 0_u64..13 {
         assert(memory.append_to(text, 10, &mut out) == Ok(()))

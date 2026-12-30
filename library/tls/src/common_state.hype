@@ -7,6 +7,7 @@ use core.mem.replace
 use enums.{AlertDescription, ContentType, HandshakeType, ProtocolVersion}
 use error.{Error, InvalidMessage, PeerMisbehaved, alert_of_certificate}
 use hash_hs.HandshakeHash
+use msgs.base.{NonEmpty, PayloadU8}
 use msgs.codec.Codec
 use msgs.enums.{AlertLevel, KeyUpdateRequest}
 use msgs.handshake.{CertificateChain, HandshakePayload, ProtocolName, protocol_name}
@@ -93,7 +94,7 @@ pub comptime DEFAULT_BUFFER_LIMIT = 64 * 1024_usize
 
 impl CommonState {
     pub fn new(heap: Heap, side: Side, protocols: &[&Str]) -> CommonState {
-        mut offered_protocols = Vec.new(heap)
+        mut offered_protocols = Vec<PayloadU8<NonEmpty>>.new(heap)
         for protocol in protocols {
             offered_protocols.push(protocol_name(heap, *protocol))
         }
@@ -134,7 +135,7 @@ impl CommonState {
 
     /// Copies of the certificates that the peer showed.
     pub fn peer_certificates(self: &Self, heap: Heap) -> Vec<Vec<u8>> {
-        mut copies = Vec.new(heap)
+        mut copies = Vec<Vec<u8>>.new(heap)
         if self.peer_certificates.as_ref() is Some(chain) {
             for certificate in chain {
                 copies.push(Vec.from_slice(heap, certificate.bytes.as_slice()))
@@ -330,7 +331,7 @@ impl CommonState {
 
     pub fn enqueue_key_update_notification(self: &mut Self) {
         let message = PlainMessage.build_key_update(self.heap, KeyUpdateRequest.UpdateNotRequested)
-        mut record = Vec.new(self.heap)
+        mut record = Vec<u8>.new(self.heap)
         self.record_layer.encrypt_outgoing(
             message.typ,
             message.version,

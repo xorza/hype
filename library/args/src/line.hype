@@ -37,7 +37,7 @@ impl Line {
 
     /// The texts of the part `part` below `level` commands, in the order they stand in.
     pub fn texts(self: &Self, heap: Heap, level: usize, part: usize) -> Vec<&Str> from inner(self) {
-        mut texts = Vec.new(heap)
+        mut texts = Vec<&Str>.new(heap)
         for given in self.given.iter() {
             if given.level == level && given.part == part {
                 texts.push(&self.args[given.arg][given.start..])
@@ -172,7 +172,7 @@ impl Reading {
                 }
             }
         }
-        mut known: Vec<&Str> = Vec.new(self.heap)
+        mut known = Vec<&Str>.new(self.heap)
         for level in (0..=self.level()).rev() {
             for (at: _, part:) in root.below(&self.line.commands[..level]).of_kind(Kind.Named) {
                 if !part.told.is_hidden {
@@ -300,7 +300,7 @@ impl Reading {
                 return ()
             }
         }
-        mut known: Vec<&Str> = Vec.new(self.heap)
+        mut known = Vec<&Str>.new(self.heap)
         for command in shape.commands.iter() {
             if !command.told.is_hidden {
                 known.push(command.name.as_str())

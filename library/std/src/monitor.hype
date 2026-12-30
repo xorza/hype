@@ -212,7 +212,7 @@ test "what a wait changes may be what another waits for" fn{Random, Tasks}(heap:
 test "who waits is asked by a change and not by a look" fn{Random, Tasks}(heap: Heap) {
     in_a_world(heap, async || {
         let count = Monitor.new(0_u32)
-        let asked: Atomic<u32> = Atomic.new(0)
+        let asked = Atomic<u32>.new(0)
         let both = Tasks.join(
             async || count.wait(|count| {
                 asked.add(1).drop()
@@ -289,7 +289,7 @@ test "a wait that is stopped takes nothing" async fn{Tasks}() {
 test "a wait whose time is up is told from one that is stopped" fn{Random, Tasks}(heap: Heap) {
     in_a_world(heap, async || {
         let count = Monitor.new(0_u32)
-        let channel: Channel<u32> = Channel.new(heap, 0)
+        let channel = Channel<u32>.new(heap, 0)
         let time = Duration.from_s(1)
         assert(
             Tasks.timeout(time, async || count.wait(take_one).await()).await() ==
@@ -317,7 +317,7 @@ test "a wait whose time is up is told from one that is stopped" fn{Random, Tasks
 }
 
 test "what is not taken at once is given back" fn(heap: Heap) {
-    let channel: Channel<u32> = Channel.new(heap, 1)
+    let channel = Channel<u32>.new(heap, 1)
     assert(channel.try_send(2) == Ok(()))
     assert(channel.try_send(3) == Err(3))
     assert(channel.try_receive() == Some(2))

@@ -11,10 +11,10 @@ local struct RunLine {
 impl RunLine {
     /// Takes what was laid out from `start` on as the line, and the comment that is next in the text.
     local fn take(f: &mut Formatter, start: usize) -> Self {
-        mut ops = Vec.new(f.heap)
+        mut ops = Vec<Op>.new(f.heap)
         f.layout.take_from(start, &mut ops)
         f.trailing()
-        mut trailing = Vec.new(f.heap)
+        mut trailing = Vec<Op>.new(f.heap)
         f.layout.take_from(start, &mut trailing)
         RunLine(ops: ops.move(), trailing: trailing.move())
     }

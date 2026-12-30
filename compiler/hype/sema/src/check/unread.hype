@@ -2,7 +2,7 @@
 
 use check.Checker
 use collections.bit_set.BitSet
-use hir.{Binding, BindingId, Hir, Role}
+use hir.{Binding, BindingId, Expr, Hir, Role}
 use program.lang.LangItem
 use program.warning.{Warning, WarningKind, warn}
 
@@ -10,7 +10,7 @@ use program.warning.{Warning, WarningKind, warn}
 /// is not read by that.
 local fn warn_unread_results(checker: &mut Checker, hir: &Hir) {
     let result = checker.names.program.lang.get(LangItem.ResultTy)
-    mut unread = BitSet.new(checker.heap, hir.tables.bindings.len())
+    mut unread = BitSet<Binding>.new(checker.heap, hir.tables.bindings.len())
     mut is_any = false
     for id in hir.tables.bindings.ids() {
         if id.index() < hir.param_count {
@@ -32,7 +32,7 @@ local fn warn_unread_results(checker: &mut Checker, hir: &Hir) {
             unread.remove(BindingId.new(param))
         }
     }
-    mut assigned = BitSet.new(checker.heap, hir.tables.exprs.len())
+    mut assigned = BitSet<Expr>.new(checker.heap, hir.tables.exprs.len())
     for expr in &hir.tables.exprs {
         if *expr is .Assign(op: None, place:, ..) {
             assigned.insert(place)

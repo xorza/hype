@@ -144,7 +144,7 @@ impl Sought {
 
 local fn traits_of(checker: &mut Checker, ty: TyId, sought: Sought) -> Vec<Candidate> {
     let module_id = checker.names.scope.module
-    mut found: Vec<Candidate> = Vec.new(checker.heap)
+    mut found = Vec<Candidate>.new(checker.heap)
     let bounds = bounds_on(checker, ty)
     let is_in_instance = checker.names.is_in_instance()
     let program = &mut *checker.names.program
@@ -189,7 +189,7 @@ local fn traits_of(checker: &mut Checker, ty: TyId, sought: Sought) -> Vec<Candi
 }
 
 fn all_traits(program: &Program) -> Vec<DefId> {
-    mut found = Vec.new(program.heap)
+    mut found = Vec<DefId>.new(program.heap)
     for def in program.defs.ids() {
         if program.defs[def].kind == DefKind.Trait {
             found.push(def)
@@ -273,7 +273,7 @@ fn differing_arg(program: &Program, def: DefId, args: ArgsId, fitting: &[TyId]) 
 /// The types of the impls that may give `ty` a method `symbol`, as [`may_have_method`] asks it, each with
 /// arguments of its own that nothing states yet.
 fn fitting_impls(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec<TyId> {
-    mut fitting = Vec.new(checker.heap)
+    mut fitting = Vec<TyId>.new(checker.heap)
     if !checker.names.program.types.facts(ty).holds_infer {
         return fitting.move()
     }
@@ -297,8 +297,8 @@ local fn impls_that_may_be(
     def: DefId,
     ty: TyId,
 ) -> Vec<(block: ImplId, own: TyId)> {
-    mut found = Vec.new(checker.heap)
-    mut blocks = Vec.new(checker.heap)
+    mut found = Vec<(block: ImplId, own: TyId)>.new(checker.heap)
+    mut blocks = Vec<ImplId>.new(checker.heap)
     // Its arguments, and what it is, may be told later.
     for row in checker.names.program.solver.impls().of_trait(def) {
         blocks.push(row.block)
@@ -323,7 +323,7 @@ local fn impls_that_may_be(
 /// Arguments of the parameters of the impl `block` that nothing states: `None` where a parameter's
 /// type is an error.
 fn fresh_args(checker: &mut Checker, block: ImplId) -> Option<ArgsId> {
-    mut args = Vec.new(checker.heap)
+    mut args = Vec<Arg>.new(checker.heap)
     let row = checker.names.program.defs.impl_generics[block]
     for nth in row.start()..row.end() {
         let types = &mut checker.names.program.types
@@ -364,7 +364,7 @@ local fn has_bound_method(checker: &mut Checker, ty: TyId, name: Symbol) -> bool
 /// bounded by `IntoIterator` too.
 fn bounds_on(checker: &mut Checker, ty: TyId) -> Vec<TraitRef> {
     let env = checker.names.scope.env
-    mut bounds = Vec.new(checker.heap)
+    mut bounds = Vec<TraitRef>.new(checker.heap)
     if checker.kind(ty) is .Assoc(assoc) {
         assoc_bounds(checker.names.program, assoc, &mut bounds)
     } else if checker.names.is_in_instance() {
@@ -397,7 +397,7 @@ comptime ASSOC_BOUNDS_MAX: usize = 128
 /// instance: those of the traits its function's parameters are bounded by, and of the traits
 /// these associated types are bounded by in turn.
 fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec<TraitRef>) {
-    mut stated = Vec.new(checker.heap)
+    mut stated = Vec<TraitRef>.new(checker.heap)
     for nth in checker.names.scope.env {
         stated.push(checker.names.program.defs.predicates[nth].trait_ref)
     }
@@ -407,7 +407,7 @@ fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec<TraitRef>) {
     while nth < held.len() && left > 0 {
         let next = held[nth]
         let program = &*checker.names.program
-        mut items: Vec<DefId> = Vec.new(checker.heap)
+        mut items = Vec<DefId>.new(checker.heap)
         for item in program.members.items_of(next.def) {
             if program.defs[*item].kind == DefKind.AssocType {
                 items.push(*item)
@@ -419,7 +419,7 @@ fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec<TraitRef>) {
         }
         left -= 1
         for item in items.move() {
-            mut bounds = Vec.new(checker.heap)
+            mut bounds = Vec<TraitRef>.new(checker.heap)
             let assoc = AssocTy(item:, args: next.args)
             assoc_bounds(checker.names.program, assoc, &mut bounds)
             for bound in bounds.move() {
@@ -503,7 +503,7 @@ local fn oblige(checker: &mut Checker, def: DefId, args: ArgsId, node: NodeId) {
     }
     for nth in checker.names.program.defs.bounds[def] {
         let obligation = Obligation(bound: nth, callee: def, args:, node:)
-        mut unmet = None
+        mut unmet: Option<Unmet> = None
         if is_open {
             unmet = unmet_by_any(checker, obligation)
         }
@@ -555,8 +555,8 @@ local fn goal_of(checker: &mut Checker, obligation: Obligation) -> Option<Stated
 /// function states: `T` of `<T, I: Iterator<Item = T>>` is an error where `I` is no `Iterator`, which nothing
 /// tells but the bound. So is one of an effect that is not in force, which no bound of another asks for.
 fn args_beside_stated(checker: &mut Checker, obligation: Obligation) -> Option<ArgsId> {
-    mut is_stated: Vec<bool> = Vec.new(checker.heap)
-    mut args = Vec.new(checker.heap)
+    mut is_stated = Vec<bool>.new(checker.heap)
+    mut args = Vec<Arg>.new(checker.heap)
     for nth in 0..checker.names.program.types.args[obligation.args].len() {
         is_stated.push(false)
         args.push(match checker.names.program.types.args[obligation.args][nth] {

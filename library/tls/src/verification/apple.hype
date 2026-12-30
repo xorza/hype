@@ -98,7 +98,7 @@ pub fn verify_certificate(
     ocsp_response: &[u8],
     now: Time,
 ) -> Result<(), CertificateError> {
-    mut certificates = Vec.new(heap)
+    mut certificates = Vec<Object>.new(heap)
     certificates.push(Object.certificate(end_entity)?)
     for cert in intermediates {
         certificates.push(Object.certificate(*cert)?)
@@ -149,7 +149,7 @@ pub fn verify_certificate(
     // If any extra roots were provided by the user, provide them to the trust
     // evaluation regardless of their system trust settings or status.
     if extra_roots.len() > 0 {
-        mut anchors = Vec.new(heap)
+        mut anchors = Vec<Object>.new(heap)
         for root in extra_roots {
             anchors.push(Object.certificate(*root)?)
         }
@@ -211,7 +211,7 @@ impl Object {
 
     /// The array keeps what is in it.
     fn array(heap: Heap, objects: &[Object]) -> Object {
-        mut values = Vec.new(heap)
+        mut values = Vec<usize>.new(heap)
         for object in objects {
             values.push(object.at.address())
         }

@@ -63,13 +63,13 @@ local fn named_sources(
     if from.is_empty() {
         return Ok(None)
     }
-    mut named: Vec<(source: ResultSource, node: NodeId)> = Vec.new(resolver.program.heap)
+    mut named = Vec<(source: ResultSource, node: NodeId)>.new(resolver.program.heap)
     for nth in 0..from.len() {
         let written = resolver.nth(from, nth)
         let at = resolver.at(written)
         let (node:, names_inner:) = match resolver.node(written) {
             .Static if from.len() == 1 => {
-                let nodes = Vec.new(resolver.program.heap)
+                let nodes = Vec<NodeId>.new(resolver.program.heap)
                 return Ok(Some(NamedSources(sources: NO_SOURCES, nodes: nodes.move())))
             },
             .Static => {
@@ -204,7 +204,7 @@ local fn reports_several(
         return false
     }
     let program = &mut *resolver.program
-    mut sure = Vec.new(program.heap)
+    mut sure = Vec<ResultSource>.new(program.heap)
     for source in &program.types.result_sources[sources] {
         if surely_refers(program, program.types.lists[tys][source.param()]) {
             sure.push(*source)

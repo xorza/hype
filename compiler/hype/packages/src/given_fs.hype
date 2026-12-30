@@ -26,7 +26,7 @@ export fn given_files{Fs, In}(heap: Heap) -> Result<ListedFs, LoadError> {
 
 /// The files that stand in one text. `None` where it is none of such.
 fn split(heap: Heap, text: &Str) -> Option<Vec<(path: &Str, text: &Str)>> {
-    mut files: Vec<(path: &Str, text: &Str)> = Vec.new(heap)
+    mut files = Vec<(path: &Str, text: &Str)>.new(heap)
     mut last: Option<&Str> = None
     // Where the text of the last file starts, and where the line does.
     mut start = 0_usize

@@ -58,9 +58,9 @@ local fn live_runs(
         found: Vec.new(heap),
     )
     // The locals live where each block starts.
-    mut entry: SparseMaps<Local, ()> = SparseMaps.new(heap, block_count, local_count)
+    mut entry = SparseMaps<Local, ()>.new(heap, block_count, local_count)
     let continued = mir.continued(heap)
-    mut next_live: SparseMap<Local, ()> = SparseMap.new(heap, local_count)
+    mut next_live = SparseMap<Local, ()>.new(heap, local_count)
     // Each round but the last adds a local to some block's set, and a block's set holds
     // each local once. What the last one finds is right, as no set changes under it.
     let round_count = block_count * local_count + 1

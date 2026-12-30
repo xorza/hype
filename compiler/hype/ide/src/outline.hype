@@ -162,7 +162,7 @@ impl Outline {
 fn outlines(heap: Heap, ast: &Ast, text: &Str, expected: &Str) {
     let symbols = outline(heap, ast, text)
     mut lines = String.new(heap)
-    mut ends: Vec<usize> = Vec.new(heap)
+    mut ends = Vec<usize>.new(heap)
     for nth in 0..symbols.len() {
         while ends.last() is Some(end) && *end <= nth {
             ends.pop().drop()

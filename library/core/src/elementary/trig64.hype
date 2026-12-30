@@ -167,7 +167,7 @@ impl Quarters {
         // The words before these come to whole circles alone.
         let skipped = if exponent < 34 { 0_i64 } else { (exponent - 2) / 32 }
         // Of 14 words, the lowest first, and the product's two more.
-        mut product: Array<u64, 17> = Array.filled(0)
+        mut product = Array<u64, 17>.filled(0)
         let parts = [mantissa & 0xffff_ffff, mantissa >> 32]
         for first in 0..2_usize {
             mut carry = 0_u64

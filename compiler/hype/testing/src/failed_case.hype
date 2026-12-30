@@ -171,7 +171,7 @@ impl Tries {
     /// Runs the test with each of the numbers, and keeps the end of the first that fails as the least did. Those
     /// after one that fails, or that the system does not run, are killed.
     fn run{Clock, Processes, Threads}(self: &mut Self, heap: Heap, tried: &[Numbers]) -> Tried {
-        let first: Mutex<Option<FirstEnd>> = Mutex.new(None)
+        let first = Mutex<Option<FirstEnd>>.new(None)
         // Those before it are wanted.
         let end = Atomic.new(tried.len())
         let wanted = &end
@@ -445,7 +445,7 @@ test "what is after a try that fails is ended, and what is before it is waited f
 ) {
     let second = Duration.from_s(1)
     let not_run = Tried.Stopped(Stop.NotRun(IoError.NoSpace))
-    let cases: Vec<(numbers: Vec<u64>, tried: Tried)> = Vec.from(
+    let cases = Vec<(numbers: Vec<u64>, tried: Tried)>.from(
         heap,
         [
             (numbers: Vec.from(heap, [0, 1, 3]), tried: Tried.Fails(1)),

@@ -33,7 +33,7 @@ pub fn verify_server_cert(
     now: Time,
     network_time: Duration,
 ) -> Result<(), CertificateError> {
-    mut roots = Vec.new(heap)
+    mut roots = Vec<&[u8]>.new(heap)
     for root in extra_roots {
         roots.push(root.as_slice())
     }

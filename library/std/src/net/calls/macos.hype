@@ -216,7 +216,7 @@ pub fn failure(code: i32) -> Failure {
 
 test "an error of the system is told by what it means" fn() {
     for (code:, error:) in &[
-        (code: 12, error: NetError.OutOfMemory),
+        (code: 12_i32, error: NetError.OutOfMemory),
         (code: 55, error: NetError.OutOfMemory),
         (code: 23, error: NetError.TooManyOpen),
         (code: 24, error: NetError.TooManyOpen),

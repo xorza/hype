@@ -44,7 +44,7 @@ pub struct PlaceRegions { local start: usize, local len: usize }
 
 impl Points {
     local fn new(heap: Heap, mir: &Mir) -> Self {
-        mut starts = Vec.new(heap)
+        mut starts = Vec<usize>.new(heap)
         mut count = 0_usize
         for block in &mir.blocks {
             starts.push(count)
@@ -99,7 +99,7 @@ impl PlaceRegions {
 impl Regions {
     /// The regions of the locals' types, with no constraint.
     local fn new(program: &Program, mir: &Mir) -> Self {
-        mut local_starts = Vec.new(program.heap)
+        mut local_starts = Vec<usize>.new(program.heap)
         mut count = CONSTANT.index() + 1
         for local in &mir.locals {
             local_starts.push(count)

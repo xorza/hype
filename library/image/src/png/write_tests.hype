@@ -57,8 +57,8 @@ test "pictures of every width and kind are read back" fn(heap: Heap) {
     for channels in &[Channels.Gray, Channels.GrayAlpha, Channels.Rgb, Channels.Rgba] {
         for width in 1..40_u32 {
             let count = usize.from(width) * 3 * channels.count()
-            mut narrow: Vec<u8> = Vec.new(heap)
-            mut wide: Vec<u16> = Vec.new(heap)
+            mut narrow = Vec<u8>.new(heap)
+            mut wide = Vec<u16>.new(heap)
             for nth in 0..count {
                 narrow.push(u8.wrapping_from(nth * nth))
                 wide.push(u16.wrapping_from(nth * 2_477))
@@ -75,8 +75,8 @@ test "pictures of every width and kind are read back" fn(heap: Heap) {
 
 test "each row has the filter that leaves the least" fn(heap: Heap) {
     // Twenty pixels, so that some are of a vector and some after it.
-    mut samples: Vec<u8> = Vec.new(heap)
-    mut wanted: Vec<u8> = Vec.new(heap)
+    mut samples = Vec<u8>.new(heap)
+    mut wanted = Vec<u8>.new(heap)
     // One value is 20 * 1 from 0 as it stands, and 1 by the pixel before.
     samples.resize(20, 1)
     wanted.push_all(&[1, 1])
@@ -106,7 +106,7 @@ test "each row has the filter that leaves the least" fn(heap: Heap) {
 }
 
 test "what the colors are is written" fn(heap: Heap) {
-    let icc: Vec<u8> = Vec.from_slice(heap, &[1, 2, 3, 4])
+    let icc = Vec<u8>.from_slice(heap, &[1, 2, 3, 4])
     let coded = Cicp(primaries: 9, transfer: 16, matrix: 0, is_full_range: true)
     mut image = Image.new(1, 1, Channels.Gray, Samples.Bits8(Vec.from_slice(heap, &[7])))
     assert(read_back(heap, &image, Effort.Default).color is Color.Unsaid)

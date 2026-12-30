@@ -269,8 +269,8 @@ fn theirs_of{Random}(
         .Secp256r1 => Curve.P256,
         .Secp384r1 => Curve.P384,
     }
-    mut sent = Vec.new(heap)
-    mut secret = Vec.new(heap)
+    mut sent = Vec<u8>.new(heap)
+    mut secret = Vec<u8>.new(heap)
     mut classical = share
     if group == KxGroup.X25519MlKem768 {
         mut bytes = Array<u8, mlkem.ENCAPSULATION_KEY_SIZE>.filled(0)

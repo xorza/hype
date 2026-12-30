@@ -2,6 +2,7 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/webpki/anchors.rs
 
+use msgs.base.{NonEmpty, PayloadU16}
 use msgs.handshake.DistinguishedName
 use webpki.der
 use webpki.trust_anchor.TrustAnchor
@@ -50,7 +51,7 @@ impl RootCertStore {
 
     /// The names of the roots, each in DER.
     pub fn subjects(self: &Self, heap: Heap) -> Vec<DistinguishedName> {
-        mut subjects = Vec.new(heap)
+        mut subjects = Vec<PayloadU16<NonEmpty>>.new(heap)
         for root in &self.roots {
             let subject = der.sequence(heap, &self.bytes[root.start..root.subject_end])
             subjects.push(DistinguishedName.new(subject.move()))
@@ -61,7 +62,7 @@ impl RootCertStore {
     /// The roots, as webpki takes them.
     pub fn anchors(self: &Self, heap: Heap) -> Vec<TrustAnchor> {
         let bytes = self.bytes.as_slice()
-        mut anchors = Vec.new(heap)
+        mut anchors = Vec<TrustAnchor>.new(heap)
         anchors.reserve(self.roots.len())
         for root in self.roots.iter() {
             mut name_constraints: Option<&[u8]> = None

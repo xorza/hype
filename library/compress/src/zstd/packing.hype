@@ -26,7 +26,7 @@ fn window_bits_of(effort: Effort) -> u32 {
 pub fn pack_frame(heap: Heap, bytes: &[u8], effort: Effort) -> Vec<u8> {
     let window_bits = window_bits_of(effort)
     let window = 1_usize << usize.from(window_bits)
-    mut packed: Vec<u8> = Vec.new(heap)
+    mut packed = Vec<u8>.new(heap)
     put_frame_head(&mut packed, bytes.len(), window_bits)
     // Tables no larger than what stands in them.
     let bits = bits_of(bytes.len())

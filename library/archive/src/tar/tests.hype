@@ -126,7 +126,7 @@ test "a head of which a byte is another one is none" fn(heap: Heap) {
 
 test "a file is as long as its number of 64 bits says" fn(heap: Heap) {
     let size = 5_u64 << 40
-    mut out: Vec<u8> = Vec.new(heap)
+    mut out = Vec<u8>.new(heap)
     let lines = lines_of(heap, "a", "", size, Time.from_unix(0, 0))
     assert(lines.as_slice() == "22 size=5497558138880\n".as_bytes())
     let head = |kind: Kind, size: u64| Head(
@@ -149,7 +149,7 @@ test "a file is as long as its number of 64 bits says" fn(heap: Heap) {
 
 /// All entries, and their bytes.
 fn entries(heap: Heap, bytes: &[u8]) -> Vec<(entry: Entry, bytes: Vec<u8>)> {
-    mut out: Vec<(entry: Entry, bytes: Vec<u8>)> = Vec.new(heap)
+    mut out = Vec<(entry: Entry, bytes: Vec<u8>)>.new(heap)
     mut reader = TarReader.new(heap)
     mut rest = bytes
     loop {
@@ -258,7 +258,7 @@ test "whatever comes in whatever pieces, it is as the whole and is written again
     let read = entries(heap, bytes)
     mut as_tar = TarWriter.new(heap)
     mut as_zip = ZipWriter.new(heap, ZipMethod.Stored)
-    mut names: Set<String> = Set.new(heap)
+    mut names = Set<String>.new(heap)
     for (entry:, bytes:) in read.iter() {
         as_tar.add(entry, bytes.as_slice())
         // A zip has each name once, and nothing that is the same as another.

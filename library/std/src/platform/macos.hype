@@ -486,7 +486,7 @@ local unsafe fn processor_ns() -> i64 {
 
 local unsafe fn memory_max() -> Option<u64> {
     // A `struct rusage`: two times of 16 bytes, and 14 numbers of which `ru_maxrss` is the first, in bytes.
-    mut usage: Array<i64, 18> = Array.filled(0)
+    mut usage = Array<i64, 18>.filled(0)
     let at: *mut Array<i64, 18> = &mut usage
     let given = unsafe { c.getrusage(RUSAGE_SELF, at.cast()) }
     if given == 0 { Some(u64.from(usage[4])) } else { None }
@@ -545,7 +545,7 @@ local unsafe fn processors() -> usize {
 /// `wait_thread` waits for.
 local unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
     // A `pthread_attr_t`, 64 bytes.
-    mut attributes: Array<u64, 8> = Array.filled(0)
+    mut attributes = Array<u64, 8>.filled(0)
     let at: *mut Array<u64, 8> = &mut attributes
     unsafe {
         if c.pthread_attr_init(at.cast()) != 0 {

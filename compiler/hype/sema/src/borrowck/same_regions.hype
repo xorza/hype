@@ -95,7 +95,7 @@ impl<R: Copy> Goal<R> {
     ) -> Self {
         let put = subst_args(program, declared.args, args, Bounds.Open)
         let trait_ref = TraitRef(def: declared.def, args: put)
-        mut given = Vec.new(program.heap)
+        mut given = Vec<ArgRegions<R>>.new(program.heap)
         for nth in 0..program.types.args[put].len() {
             let arg = program.types.args[put][nth]
             let regions = match program.types.args[declared.args][nth], arg {
@@ -125,7 +125,7 @@ fn bound_regions<R: Copy>(
     env: &[ArgRegions<R>],
     unnamed: &mut fn(Unnamed<R>) -> R,
 ) -> Vec<R> {
-    mut regions: Vec<R> = Vec.new(program.heap)
+    mut regions = Vec<R>.new(program.heap)
     declared_regions(program, declared, ty, |region, count| {
         match region {
             .Param(param) => regions.push_all(env[param].regions.as_slice()),
@@ -135,10 +135,10 @@ fn bound_regions<R: Copy>(
                 }
             },
             .Assoc(declared:, ty:) => {
-                mut found = Vec.new(program.heap)
+                mut found = Vec<OfRegion<R>>.new(program.heap)
                 assoc_regions.regions(declared, program, ty, env, 0, &mut found)
                 for position in 0..count {
-                    mut of: Vec<R> = Vec.new(program.heap)
+                    mut of = Vec<R>.new(program.heap)
                     for each in &found {
                         if each.position == position && each.region is Some(region) {
                             of.push(region)
@@ -218,7 +218,7 @@ impl Same {
         let args = program.types.args.intern(args.as_slice())
         let goal = Goal(trait_ref: TraitRef(def: trait_ref.def, args:), args: regions.move())
         classes.join_bound(program, bound, &goal, Told.Here, header.args, env.as_slice())
-        mut goals = Vec.new(heap)
+        mut goals = Vec<OpenGoal>.new(heap)
         goals.push(OpenGoal(goal: goal.move(), told: Told.Here))
         classes.solve(program, 0, &mut goals)
     }
@@ -230,14 +230,14 @@ impl Same {
         let trait_ref = dyn_trait_ref(program, from, dyn_ty)
         mut classes = Classes.new(heap)
         let args = classes.args(program, trait_ref.args)
-        mut stated = Vec.new(heap)
+        mut stated = Vec<ArgRegions<RegionId>>.new(heap)
         for arg in &program.types.args[dyn_ty.args][trait_arg_count(program, dyn_ty)..] {
             stated.push(classes.arg(program, *arg))
         }
         let own = classes.before.len()
         let goal = Goal(trait_ref:, args: args.move())
         classes.join_stated(program, dyn_ty.stated, &goal, stated.as_slice(), Told.Here)
-        mut goals = Vec.new(heap)
+        mut goals = Vec<OpenGoal>.new(heap)
         goals.push(OpenGoal(goal: goal.move(), told: Told.Here))
         classes.solve(program, own, &mut goals)
     }
@@ -285,7 +285,7 @@ impl SameRegions {
         mut classes = Classes.new(program.heap)
         let args = classes.args(program, callee.args)
         let own = classes.before.len()
-        mut goals = Vec.new(program.heap)
+        mut goals = Vec<OpenGoal>.new(program.heap)
         let bounds = program.defs.bounds[callee.def]
         classes.goals(program, bounds, Told.Here, callee.args, args.as_slice(), &mut goals)
         // An operation states no bound of its implementation, its one argument.
@@ -429,7 +429,7 @@ impl Classes {
         }
         let heap = program.heap
         let StatedBound(trait_ref:, stated:) = asked_by(program, bound, args, Bounds.Open)
-        mut regions = Vec.new(heap)
+        mut regions = Vec<ArgRegions<RegionId>>.new(heap)
         for nth in 0..program.types.lists[stated.tys].len() {
             let declared = program.types.lists[bound.stated.tys][nth]
             let ty = program.types.lists[stated.tys][nth]
@@ -463,9 +463,9 @@ impl Classes {
             let any_count = self.any.len()
             let goal = self.goal(program, declared, told, args_of, env)
             let written = &self.any.as_slice()[any_count..]
-            mut args = Vec.new(heap)
+            mut args = Vec<ArgRegions<Option<RegionId>>>.new(heap)
             for arg in &goal.args {
-                mut regions = Vec.new(heap)
+                mut regions = Vec<Option<RegionId>>.new(heap)
                 for region in &arg.regions {
                     let is_written = written.iter().any(|any| any.region == *region)
                     regions.push(if is_written { None } else { Some(*region) })
@@ -496,7 +496,7 @@ impl Classes {
         position: usize,
         of: &[RegionId],
     ) -> RegionId {
-        mut whole: Vec<RegionId> = Vec.new(heap)
+        mut whole = Vec<RegionId>.new(heap)
         for region in of {
             mut is_every = false
             for every in &self.every {
@@ -510,7 +510,7 @@ impl Classes {
             }
         }
         whole.as_mut_slice().sort_by(|a, b| a.index().cmp(&b.index()))
-        mut of: Vec<RegionId> = Vec.new(heap)
+        mut of = Vec<RegionId>.new(heap)
         for region in &whole {
             if of.last() != Some(region) {
                 of.push(*region)
@@ -585,7 +585,7 @@ impl Classes {
         }
         let trait_ref = dyn_trait_ref(program, ty, dyn_ty)
         let trait_args = trait_arg_count(program, dyn_ty)
-        mut args = Vec.new(heap)
+        mut args = Vec<ArgRegions<Option<RegionId>>>.new(heap)
         args.push(ArgRegions.new(heap, own.arg, somes(heap, own.regions.as_slice())))
         // After the `dyn`'s own region.
         mut next = 1_usize
@@ -627,7 +627,7 @@ impl Classes {
             return
         }
         let heap = program.heap
-        mut args = Vec.new(heap)
+        mut args = Vec<ArgRegions<Option<RegionId>>>.new(heap)
         for arg in &goal.args {
             args.push(ArgRegions.new(heap, arg.arg, somes(heap, arg.regions.as_slice())))
         }
@@ -642,7 +642,7 @@ impl Classes {
                     .Ty(ty) => ty,
                     .Value(_) => panic("an associated type is a type"),
                 }
-                mut found = Vec.new(heap)
+                mut found = Vec<OfRegion<Option<RegionId>>>.new(heap)
                 let assoc = AssocTy(item:, args: own)
                 assoc_regions.regions(assoc, program, ty, held.args.as_slice(), 0, &mut found)
                 for OfRegion(position:, region:) in &found {
@@ -713,7 +713,7 @@ impl Classes {
             let header = program.defs.impls[block].header() else {
                 panic("an impl that is found has its header read")
             }
-            mut env: Vec<Option<Vec<RegionId>>> = Vec.new(program.heap)
+            mut env = Vec<Option<Vec<RegionId>>>.new(program.heap)
             for _ in &bindings {
                 env.push(None)
             }
@@ -740,7 +740,7 @@ impl Classes {
                     next = end
                 })
             }
-            mut inner = Vec.new(program.heap)
+            mut inner = Vec<ArgRegions<RegionId>>.new(program.heap)
             for nth in 0..bindings.len() {
                 let regions = replace(&mut env[nth], None) else Vec.new(program.heap)
                 inner.push(ArgRegions.new(program.heap, bindings[nth], regions.move()))
@@ -750,8 +750,8 @@ impl Classes {
             self.goals(program, bounds, told, bindings, inner.as_slice(), goals)
         }
         self.join_every()
-        mut sizes: Vec<usize> = Vec.filled(program.heap, self.before.len(), 0)
-        mut joined = Vec.new(program.heap)
+        mut sizes = Vec<usize>.filled(program.heap, self.before.len(), 0)
+        mut joined = Vec<Joined>.new(program.heap)
         for nth in 0..self.before.len() {
             let region = RegionId.new(nth)
             let first = self.first(region)
@@ -760,7 +760,7 @@ impl Classes {
                 joined.push(Joined(region:, first:))
             }
         }
-        mut constant = Vec.new(program.heap)
+        mut constant = Vec<RegionId>.new(program.heap)
         for nth in 0..own {
             let first = self.first(RegionId.new(nth))
             if self.every
@@ -769,7 +769,7 @@ impl Classes {
                 constant.push(RegionId.new(nth))
             }
         }
-        mut narrow = None
+        mut narrow: Option<TraitRef> = None
         for any in &self.any {
             if any.told == Told.Here && sizes[self.first(any.region).index()] > 1 {
                 narrow = Some(any.bound)

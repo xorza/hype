@@ -127,7 +127,7 @@ local unsafe fn add(number: usize, folder: &Str) -> Result<usize, WatchError> {
         let path = posix.zero_ended(path.as_str().as_bytes())
         let path = path.as_slice().as_ptr().address()
         // A `struct statfs`, 120 bytes, the kind of the file system first.
-        mut words: Array<u64, 16> = Array.filled(0)
+        mut words = Array<u64, 16>.filled(0)
         let into: *mut u64 = words.as_mut_slice().as_mut_ptr()
         let told = syscall(STATFS, path, into.address(), 0, 0, 0, 0)
         if told < 0 {
@@ -187,7 +187,7 @@ local unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
         let id = i32.wrapping_from(watched.words[nth])
         let what = watched.words[nth + 1]
         let words = usize.from(watched.words[nth + 3]) / 4
-        let bytes = watched.words.as_slice()[nth + 4..nth + 4 + words].as_ptr().cast()
+        let bytes: *u8 = watched.words.as_slice()[nth + 4..nth + 4 + words].as_ptr().cast()
         let name = posix.until_zero(unsafe { slice.from_parts(bytes, words * 4) })
         nth += 4 + words
         if what & IN_Q_OVERFLOW != 0 {

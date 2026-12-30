@@ -42,7 +42,7 @@ impl Queue {
 
     /// Takes out those of the document `name`.
     pub fn end_of(self: &mut Self, name: &Str) -> Vec<Question> {
-        mut ended = Vec.new(self.heap)
+        mut ended = Vec<Question>.new(self.heap)
         for question in self.take() {
             if question.asked.name() == Some(name) {
                 ended.push(question.move())

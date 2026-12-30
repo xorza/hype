@@ -66,7 +66,7 @@ unsafe fn is_gone(code: u32) -> bool {
 pub unsafe fn is_open_file_gone(file: isize) -> bool {
     // A `FILE_STANDARD_INFO`: two sizes, how many names it has, and in the byte after those whether it is to go.
     mut words = [0_u64, 0, 0]
-    let into = words.as_mut_slice().as_mut_ptr().cast()
+    let into: *mut u8 = words.as_mut_slice().as_mut_ptr().cast()
     let is_told = unsafe {
         kernel32.GetFileInformationByHandleEx(file, FILE_STANDARD_INFO, into, 24)
     }
@@ -127,7 +127,7 @@ test "a file that another program holds for a moment is moved and removed" fn{Fs
     }
     let held = [other, other, one, inner]
     for nth in 0..held.len() {
-        mut done = Err(IoError.NotFound)
+        mut done: Result<(), IoError> = Err(IoError.NotFound)
         for _ in 0..HOLDS_MAX {
             let file = hold(held[nth], GENERIC_READ, 0)
             let (left:, ..) = Threads.join(
@@ -173,7 +173,7 @@ test "a file that is held for good is neither moved nor removed" fn{Fs}(
         touch(*path, OpenMode.WriteNew)?
     }
     let file = hold(other, GENERIC_READ, 0)
-    let is_held = Err(IoError.Other(i32.from(ERROR_SHARING_VIOLATION)))
+    let is_held: Result<(), IoError> = Err(IoError.Other(i32.from(ERROR_SHARING_VIOLATION)))
     assert(Fs.rename(one, other) == is_held)
     assert(Fs.rename(other, one) == is_held)
     assert(Fs.remove(other) == is_held)
@@ -200,7 +200,7 @@ test "a file that is about to go is none, and its name is free once it is gone" 
         assert(Fs.rename(other, one) == Err(IoError.NoPermission))
         assert(touch(one, OpenMode.WriteNew) == Err(IoError.NoPermission))
         let_go(file, 0)
-        mut done = Err(IoError.NotFound)
+        mut done: Result<(), IoError> = Err(IoError.NotFound)
         for _ in 0..HOLDS_MAX {
             touch(one, OpenMode.WriteNew)?
             let file = let_go_away(one)

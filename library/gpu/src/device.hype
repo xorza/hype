@@ -239,7 +239,7 @@ impl Device {
             if pools.find(kind, size) is Some(place) {
                 return Ok((place:, block: pools.handles(place)))
             }
-            mut refused = None
+            mut refused: Option<BlockSize> = None
             while BlockSize.next(size, refused) is Some(block_size) {
                 match unsafe { driver.new_block(kind, block_size.bytes()) } {
                     Ok(block) => {
@@ -351,7 +351,7 @@ impl Device {
                 Some((handle:, ..)) => handle,
                 None => CommandsHandle(),
             }
-            mut all: Array<CommandsHandle, SUBMITTED_MAX> = Array.filled(CommandsHandle())
+            mut all = Array<CommandsHandle, SUBMITTED_MAX>.filled(CommandsHandle())
             mut count = 0_usize
             for handle in &[own, sync.before, asked, sync.after] {
                 if handle.number != 0 {

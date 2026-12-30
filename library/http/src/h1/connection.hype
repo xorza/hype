@@ -65,9 +65,9 @@ enum Written {
 impl Connection {
     pub fn new(heap: Heap, transport: Transport, end: End) -> Connection from (transport, end) {
         let limits = end.message_limits()
-        let reading = Channel.new(heap, 1)
+        let reading = Channel<Reader>.new(heap, 1)
         reading.try_send(Reader.new(heap, limits)).drop()
-        let writing = Channel.new(heap, 1)
+        let writing = Channel<Writer>.new(heap, 1)
         writing.try_send(Writer.new(heap, end.pace())).drop()
         Connection(
             transport: transport.move(),

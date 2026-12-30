@@ -51,7 +51,7 @@ impl Fs for SystemFs {
     }
 
     fn temp_folder(self: &Self, heap: Heap) -> Result<String, IoError> {
-        mut path = Vec.new(heap)
+        mut path = Vec<u8>.new(heap)
         unsafe { files.temp_folder(&mut path) }?
         path_of(path.move())
     }
@@ -69,7 +69,7 @@ impl Fs for SystemFs {
         heap: Heap,
         path: &Str,
     ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError> {
-        mut names: Vec<Result<String, NotUtf8Name>> = Vec.new(heap)
+        mut names = Vec<Result<String, NotUtf8Name>>.new(heap)
         unsafe {
             let folder = OpenFolder.open(path, Links.Followed)?
             defer folder.close()
@@ -127,7 +127,7 @@ impl Fs for SystemFs {
 
 /// As `Fs.real_path` of the system.
 pub fn real_path_of(heap: Heap, path: &Str) -> Result<String, IoError> {
-    mut real = Vec.new(heap)
+    mut real = Vec<u8>.new(heap)
     unsafe { files.real_path(path, &mut real) }?
     path_of(real.move())
 }

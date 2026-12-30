@@ -135,7 +135,7 @@ local fn stated_types(
     node: NodeId,
     audience: Audience,
 ) -> Result<StatedTypes, Reported> {
-    mut stated: Vec<StatedType> = Vec.new(resolver.program.heap)
+    mut stated = Vec<StatedType>.new(resolver.program.heap)
     mut result: Result<(), Reported> = Ok(())
     let written = match resolver.node(node) {
         .Generic(args:, ..) => args.len(),
@@ -210,7 +210,7 @@ fn item_named(resolver: &mut Resolver, def: DefId, name: TokenId) -> Result<DefI
 /// The traits that the trait `def` states it builds on. The header of an `impl` and a bound may hold a
 /// `dyn`, and are read before those of every trait are, so its declaration says it till then.
 fn built_on(resolver: &mut Resolver, def: DefId) -> Vec<DefId> {
-    mut found = Vec.new(resolver.program.heap)
+    mut found = Vec<DefId>.new(resolver.program.heap)
     if resolver.program.has_read(Read.Supertraits) {
         for nth in own_supertraits(resolver.program, def) {
             found.push(resolver.program.defs.predicates[nth].trait_ref.def)
@@ -223,7 +223,7 @@ fn built_on(resolver: &mut Resolver, def: DefId) -> Vec<DefId> {
             .Trait(bounds: Some(bounds), ..) => bounds,
             _ => return,
         }
-        mut written = Vec.new(resolver.program.heap)
+        mut written = Vec<NodeId>.new(resolver.program.heap)
         bound_list(resolver, bounds, &mut written)
         for bound in written.move() {
             let path = match resolver.node(bound) {

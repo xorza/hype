@@ -198,7 +198,7 @@ test "a block is dominated by those on every way" fn(heap: Heap) {
     // A way down from each block of which another leaves: the nearest above two is that of the walk up.
     let long = 40_usize
     let parts = (0..long).map(|block| [block + 1, long + 1 + block]).collect(heap)
-    mut ways: Vec<&[usize]> = Vec.new(heap)
+    mut ways = Vec<&[usize]>.new(heap)
     for part in &parts {
         ways.push(part)
     }
@@ -243,7 +243,7 @@ test "a block is dominated by those it is not reached without" fn(heap: Heap) {
     for _ in 0..400_usize {
         // A block before each leads to it, and what is left of the ways goes anywhere: back into the
         // middle of a loop too.
-        mut parts: Vec<Array<usize, 2>> = Vec.filled(heap, count, [0, 0])
+        mut parts = Vec<Array<usize, 2>>.filled(heap, count, [0, 0])
         for block in 1..count {
             mut from = random.below(block)
             while parts[from][1] != 0 {
@@ -259,14 +259,14 @@ test "a block is dominated by those it is not reached without" fn(heap: Heap) {
                 }
             }
         }
-        mut ways: Vec<&[usize]> = Vec.new(heap)
+        mut ways = Vec<&[usize]>.new(heap)
         for part in &parts {
             ways.push(part)
         }
         assert(dominators.find(&graph(heap, ways.as_slice())))
         for by in 0..count {
-            mut is_reached: Vec<bool> = Vec.filled(heap, count, false)
-            mut waiting: Vec<usize> = Vec.new(heap)
+            mut is_reached = Vec<bool>.filled(heap, count, false)
+            mut waiting = Vec<usize>.new(heap)
             if by != 0 {
                 waiting.push(0)
             }

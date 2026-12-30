@@ -45,7 +45,7 @@ pub fn mut_of(program: &Program, file: FileId, name: Span) -> Option<(at: Span, 
     let word = word_of(tokens, token)?
     let last = last_covered(tokens, word)
     // Each side of a `|` names what the first binds.
-    mut names: Vec<(start: usize, is_wanted: bool)> = Vec.new(heap)
+    mut names = Vec<(start: usize, is_wanted: bool)>.new(heap)
     for one in names_of(program, file)? {
         let at = tokens.at(one.start).index()
         if one.meaning is .Binding(bound) && word < at && at <= last {

@@ -34,7 +34,7 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Ca
     let trait_args = if program.types.args[args].len() == count {
         args
     } else {
-        let start: Vec<Arg> = Vec.from_slice(program.heap, &program.types.args[args][..count])
+        let start = Vec<Arg>.from_slice(program.heap, &program.types.args[args][..count])
         program.types.args.intern(start.as_slice())
     }
     let goal = TraitRef(def: trait_def, args: trait_args)

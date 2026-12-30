@@ -80,8 +80,8 @@ fn kept_tests{Clock, Fs}(
     known: &[Option<DeclaredTests>],
     made: &Made,
 ) -> (kept: Vec<Option<Kept>>, started: Vec<usize>) {
-    mut kept: Vec<Option<Kept>> = Vec.new(heap)
-    mut started: Vec<usize> = Vec.new(heap)
+    mut kept = Vec<Option<Kept>>.new(heap)
+    mut started = Vec<usize>.new(heap)
     for (at: root, item: node) in graph.roots.iter().enumerate() {
         let output = destination.of_tests(heap, graph, *node, kind, host()) else {
             kept.push(None)
@@ -139,8 +139,8 @@ impl FoundTests {
             tell_report{Out, Terminal}(heap, &error.report(heap))
             return None
         }
-        mut proofs: Vec<Option<RootProof>> = Vec.new(heap)
-        mut known: Vec<Option<DeclaredTests>> = Vec.new(heap)
+        mut proofs = Vec<Option<RootProof>>.new(heap)
+        mut known = Vec<Option<DeclaredTests>>.new(heap)
         for root in made.roots(&read.keys) {
             if root.move() is Some(KnownRoot(proof:, tests:)) {
                 proofs.push(Some(proof.move()))
@@ -180,8 +180,8 @@ impl FoundTests {
             }
             (stage: Stage.Checked(checked.move()), declared: declared.move())
         }
-        mut packages: Vec<PackageTests> = Vec.new(heap)
-        mut of: Vec<FoundPackage> = Vec.new(heap)
+        mut packages = Vec<PackageTests>.new(heap)
+        mut of = Vec<FoundPackage>.new(heap)
         mut left_out = 0_usize
         mut kept = kept.move().into_iter()
         for (at: root, item: declared) in declared.move().into_iter().enumerate() {
@@ -190,7 +190,7 @@ impl FoundTests {
                 panic("a manifest with an error does not pass the check")
             }
             let DeclaredTests(package: name, tests:, ..) = declared.move()
-            mut listed: Vec<PackageTest> = Vec.new(heap)
+            mut listed = Vec<PackageTest>.new(heap)
             for DeclaredTest(name: test_name, runs:, has_effects:, ..) in tests.move() {
                 let package = match &name {
                     Some(name) => Some(name.as_str()),
@@ -376,14 +376,14 @@ fn declared_tests{Out, Terminal}(
     kind: TestKind,
 ) -> Option<Vec<DeclaredTests>> {
     let program = &checked.session.program
-    mut declared: Vec<DeclaredTests> = Vec.new(heap)
+    mut declared = Vec<DeclaredTests>.new(heap)
     mut known = known.move().into_iter()
     for root in &checked.roots {
         if known.next() is Some(Some(tests)) {
             declared.push(tests.move())
             continue
         }
-        mut listed: Vec<DeclaredTest> = Vec.new(heap)
+        mut listed = Vec<DeclaredTest>.new(heap)
         if program.tests(*root) is Some(tests) {
             for test in &tests.tests {
                 let name = String.from(heap, test_name(program, test.def))

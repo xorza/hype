@@ -840,13 +840,13 @@ test "mapping reads the operands in the same order as listing them" fn(heap: Hea
         (op: Op.Given(call: a, nth: 0), reads: one()),
         (op: Op.Syscall(args: run, run: None), reads: of(&[], run)),
     ]
-    mut are_held: Vec<bool> = Vec.filled(heap, variant_of(&Op.Param).count, false)
+    mut are_held = Vec<bool>.filled(heap, variant_of(&Op.Param).count, false)
     for (op:, reads:) in &cases {
         are_held[variant_of(op).at] = true
         let operands = op.operands()
         assert(Vec.from_slice(heap, operands.own()) == reads.own)
         assert(operands.listed == reads.listed)
-        mut mapped = Vec.new(heap)
+        mut mapped = Vec<ValueId>.new(heap)
         assert(
             op.by(|id| {
                 mapped.push(id)

@@ -95,7 +95,7 @@ impl Plan {
             known: Map.new(heap),
         )
         planner.step_of(Pair(was: planner.was.root, now: now.root), None, Found.Itself).drop()
-        mut steps = Vec.new(heap)
+        mut steps = Vec<Step>.new(heap)
         while steps.len() < planner.planned.len() {
             steps.push(planner.step(steps.len())?)
         }

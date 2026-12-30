@@ -9,10 +9,10 @@ use value.ValueId
 /// Holds the types named before one of the values their arguments name could be computed, each
 /// of whose are now among `known`, to the bounds they state.
 pub fn hold_named(program: &mut Program, known: &[ValueId]) {
-    mut held = Vec.new(program.heap)
-    mut kept = Vec.new(program.heap)
+    mut held = Vec<NamedType>.new(program.heap)
+    mut kept = Vec<NamedType>.new(program.heap)
     for named in replace(&mut program.named_values.types, Vec.new(program.heap)) {
-        mut values = Vec.new(program.heap)
+        mut values = Vec<ValueId>.new(program.heap)
         for arg in &program.types.args[named.args] {
             program.types.values_named(*arg, &mut values)
         }

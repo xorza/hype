@@ -56,12 +56,12 @@ struct TriggerOptions { trigger_characters: &[&Str] }
 impl Introduction {
     /// An editor that does not ask for the changes of an action once one is picked is offered none.
     pub fn new(heap: Heap, client: &Client) -> Introduction {
-        mut kinds: Vec<&Str> = Vec.new(heap)
+        mut kinds = Vec<&Str>.new(heap)
         for kind in &ACTION_KINDS {
             kinds.push(action_kind(*kind))
         }
         let rename = if client.prepares_renames {
-            mut options: OrderedMap<String, Json> = OrderedMap.new(heap)
+            mut options = OrderedMap<String, Json>.new(heap)
             options.insert(String.from(heap, "prepareProvider"), Json.Bool(true)).drop()
             Json.Object(options.move())
         } else {

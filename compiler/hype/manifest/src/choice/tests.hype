@@ -80,7 +80,7 @@ fn manifest(heap: Heap, name: &Str, version: &Str, needs: &Str) -> Manifest {
     text.append("))")
     let ast = Ast.parse_hon(heap, text.as_str())
     mut symbols = StrInterner.new(heap)
-    mut errors: Vec<ManifestError> = Vec.new(heap)
+    mut errors = Vec<ManifestError>.new(heap)
     let standing = Standing.Alone
     let read = Manifest.read(heap, &ast, text.as_str(), standing, &mut symbols, &mut errors)
     read.move() else { panic("`${text}` is a manifest") }
@@ -471,7 +471,7 @@ test "a path of the workspace is taken from its folder" fn(heap: Heap) {
     let text = "Workspace(members: (a: \"in/a\"), dependencies: (b: Path(\"b\")))"
     let ast = Ast.parse_hon(heap, text)
     mut symbols = StrInterner.new(heap)
-    mut errors: Vec<ManifestError> = Vec.new(heap)
+    mut errors = Vec<ManifestError>.new(heap)
     let workspace = Workspace.read(heap, &ast, text, &mut symbols, &mut errors)
     let workspace = workspace.move() else { panic("a workspace") }
     let text =
@@ -508,7 +508,7 @@ test "a build has so many packages and no more" fn(heap: Heap) {
     ] {
         let root = manifest(heap, "root", "", "p0!r/p0@1.0.0")
         mut choice = asking(heap, &root)
-        mut given = Ok(())
+        mut given: Result<(), Conflict> = Ok(())
         while given is Ok(_) && choice.wanted() is Some(Wanted(origin:, ..)) {
             let nth = usize.parse(&origin.folder.as_str()[1..]) catch _ { panic("it is a number") }
             let next = String.from(heap, "../p${nth + 1}")

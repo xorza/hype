@@ -86,7 +86,7 @@ pub fn put_body(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
         this_text: String.from(heap, rewrite.text_of(this)),
     )
     put.place()?
-    mut changes: Vec<Edit> = Vec.new(heap)
+    mut changes = Vec<Edit>.new(heap)
     put.rename(program.defs[code.def].module, &mut changes, rewrite)?
     let pieces = match put.expression() {
         Some(one) => put.in_expression(one, changes.move())?,
@@ -230,7 +230,7 @@ impl PutBody {
                     }
                     changes.push(edit.move())
                 } else if self.name_of(arg.token) == "self" {
-                    mut pieces = Vec.new(heap)
+                    mut pieces = Vec<Piece>.new(heap)
                     pieces.push(Piece.Reads(self.this))
                     changes.push(Edit(at: ast.span(text, read.node), pieces: pieces.move()))
                 }
@@ -243,7 +243,7 @@ impl PutBody {
             // What stands for it then says so where it is a place.
             if !is_placed && moved_at(ast, parents, *node) is None {
                 let end = ast.span(text, *node).end()
-                mut pieces = Vec.new(heap)
+                mut pieces = Vec<Piece>.new(heap)
                 pieces.push(self.word(".move()"))
                 changes.push(Edit(at: Span.new(end, end), pieces: pieces.move()))
             }
@@ -266,7 +266,7 @@ impl PutBody {
             return None
         }
         let written = self.place_reads(Some(one), &mut changes)?
-        mut out: Vec<Piece> = Vec.new(heap)
+        mut out = Vec<Piece>.new(heap)
         let is_apart = Slot.of(ast, self.parents, self.call).is_apart(written else of.node(one))
         if is_apart {
             out.push(self.word("("))
@@ -287,7 +287,7 @@ impl PutBody {
             return None
         }
         self.place_reads(None, &mut changes)?.drop()
-        mut out: Vec<Piece> = Vec.new(self.program.heap)
+        mut out = Vec<Piece>.new(self.program.heap)
         let is_apart = Slot.of(ast, self.parents, self.call).is_apart(of.node(self.body))
         out.push(self.word(if is_apart { "({\n" } else { "{\n" }))
         for nth in 0..self.placed.len() {

@@ -232,7 +232,7 @@ export fn of_path<T>(heap: Heap, path: &Str, answer: Result<T, IoError>) -> Resu
 test "each error prints as a line, and below it what it leaves out" fn(heap: Heap) {
     let text = |text: &Str| String.from(heap, text)
     let folders = |all: &[&Str]| all.iter().map(|one| text(*one)).collect(heap)
-    let cases: Vec<(error: LoadError, shown: &Str)> = Vec.from(
+    let cases = Vec<(error: LoadError, shown: &Str)>.from(
         heap,
         [
             (

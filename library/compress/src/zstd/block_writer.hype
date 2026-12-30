@@ -49,7 +49,7 @@ fn symbols<comptime N: usize, comptime M: usize>(
     meanings: &Array<State, M>,
     first: u64,
 ) -> Array<u8, N> {
-    mut symbols: Array<u8, N> = Array.filled(0)
+    mut symbols = Array<u8, N>.filled(0)
     mut symbol = 0_usize
     for number in 0..N {
         while symbol + 1 < M && meanings[symbol + 1] >> 32 <= u64.from(number) + first {
@@ -202,7 +202,7 @@ impl BlockWriter {
     /// Gives whether the reader has other codes from then on.
     fn put_literals(self: &mut Self, literals: &[u8]) -> bool {
         let count = literals.len()
-        mut counts: Array<u32, 256> = Array.filled(0)
+        mut counts = Array<u32, 256>.filled(0)
         for literal in literals {
             counts[usize.from(*literal)] += 1
         }

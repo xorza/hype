@@ -10,7 +10,7 @@ local struct Strings {
 
 impl Strings {
     local fn new(heap: Heap, names: &[&[u8]]) -> Self {
-        mut offsets = Vec.new(heap)
+        mut offsets = Vec<usize>.new(heap)
         // The one at 0 is empty.
         mut strings = File.new(heap)
         strings.put_u8(0)

@@ -33,7 +33,7 @@ fn file_of(heap: Heap, image: &Image, quality: u8) -> Vec<u8> {
 
 /// A picture of 9 by 5 with these channels, whose alpha hides nothing.
 fn slope(heap: Heap, channels: Channels, is_wide: bool) -> Image {
-    mut narrow: Vec<u8> = Vec.new(heap)
+    mut narrow = Vec<u8>.new(heap)
     for pixel in 0..45_usize {
         for nth in 0..channels.count() {
             narrow.push(
@@ -48,7 +48,7 @@ fn slope(heap: Heap, channels: Channels, is_wide: bool) -> Image {
     if !is_wide {
         return Image.new(9, 5, channels, Samples.Bits8(narrow.move()))
     }
-    mut wide: Vec<u16> = Vec.new(heap)
+    mut wide = Vec<u16>.new(heap)
     for sample in &narrow {
         // It is 128 at the most from the middle, which is the same number of 8 bits.
         wide.push(if *sample == 255 { 0xffff } else { u16.from(*sample) * 257 + 128 })
@@ -123,7 +123,7 @@ test "a profile is written, in parts where it is long" fn(heap: Heap) {
         (len: 65_520, parts: 2),
         (len: 131_039, parts: 3),
     ] {
-        mut profile: Vec<u8> = Vec.new(heap)
+        mut profile = Vec<u8>.new(heap)
         for at in 0..*len {
             profile.push(u8.from(at % 251))
         }
@@ -147,7 +147,7 @@ comptime COUNTS: Array<(symbols: usize, counts: Array<u8, 16>), 2> = [
 test "no code is longer than 16 bits" fn(heap: Heap) {
     // Each symbol comes twice as often as the one before it, so by Huffman alone the first would have as many bits as there are symbols.
     for (symbols:, counts:) in &COUNTS {
-        mut times: Array<u64, 256> = Array.filled(0)
+        mut times = Array<u64, 256>.filled(0)
         for nth in 0..*symbols {
             times[nth] = 1 << u64.from(nth)
         }
@@ -159,7 +159,7 @@ test "no code is longer than 16 bits" fn(heap: Heap) {
         }
     }
     // One alone has a bit, as no code is all ones.
-    mut times: Array<u64, 256> = Array.filled(0)
+    mut times = Array<u64, 256>.filled(0)
     times[7] = 5
     let made = MadeCodes.new(heap, &times)
     assert(made.symbols.as_slice() == &[7])

@@ -49,7 +49,7 @@ pub fn set_options(program: &mut Program) {
         let manifest = package.manifest() catch _ { continue }
         let file = package.manifest_file
         let role = package.place.role
-        mut set = Vec.new(program.heap)
+        mut set = Vec<(option: PackageOption, to: PackageId)>.new(program.heap)
         let rules = manifest.rules() else { continue }
         for one in &rules.set_options {
             let is_std = Library.labelled(program.text(one.name)) == Some(Library.Std)
@@ -85,7 +85,7 @@ pub fn set_options(program: &mut Program) {
             Some(Ok(stated)) => stated,
             _ => { continue },
         }
-        mut options = Vec.new(program.heap)
+        mut options = Vec<PackageOption>.new(program.heap)
         for one in &stated.rules().set_options {
             if one.name == name {
                 options.push_all(one.options.as_slice())

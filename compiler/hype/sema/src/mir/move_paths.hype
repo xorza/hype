@@ -66,13 +66,13 @@ impl MovePaths {
     local fn new(heap: Heap, mir: &Mir) -> Self {
         // Every place moved and each place it is inside of, as its local and its steps, in
         // one buffer: sorted, a place stands before what is inside it.
-        mut steps: Vec<Projection> = Vec.new(heap)
-        mut keys: Vec<Key> = Vec.new(heap)
+        mut steps = Vec<Projection>.new(heap)
+        mut keys = Vec<Key>.new(heap)
         for local in mir.locals.ids() {
             keys.push(Key(local:, steps: Run.new(0, 0)))
         }
-        mut emptied: BitSet<Local> = BitSet.new(heap, mir.locals.len())
-        mut effects: Vec<Effect> = Vec.new(heap)
+        mut emptied = BitSet<Local>.new(heap, mir.locals.len())
+        mut effects = Vec<Effect>.new(heap)
         for at in mir.points() {
             effects_at(mir, at, &mut effects)
             for effect_def in &effects {
@@ -101,7 +101,7 @@ impl MovePaths {
         )
         // The paths the next one may be inside of, the innermost last, each with how many
         // steps lead to it.
-        mut open: Vec<(path: MovePathId, depth: usize)> = Vec.new(heap)
+        mut open = Vec<(path: MovePathId, depth: usize)>.new(heap)
         for nth in 0..keys.len() {
             let key = keys[nth]
             if nth > 0 && order(steps.as_slice(), keys[nth - 1], key) == Ordering.Equal {
@@ -146,7 +146,7 @@ impl MovePaths {
     /// Whether the body moves a value out of a place or ends one anywhere: where it does
     /// neither, every place holds its value wherever it is read, and no drop is to decide.
     pub fn has_ends(heap: Heap, mir: &Mir) -> bool {
-        mut effects = Vec.new(heap)
+        mut effects = Vec<Effect>.new(heap)
         for at in mir.points() {
             effects_at(mir, at, &mut effects)
             for effect_def in &effects {

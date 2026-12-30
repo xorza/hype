@@ -116,7 +116,9 @@ impl PadDevices {
             message_alarm.take((*self.shared).alarm)
             for (device: address, is_there:) in taken(self.heap, self.shared) {
                 let at = self.open.iter().position(|it| it.device.address() == address)
-                if is_there && at is None && from_address(address) is Some(device) {
+                if is_there &&
+                        at is None &&
+                        from_address<IGameInputDevice>(address) is Some(device) {
                     self.open.push(Device.new(self.heap, self.input, device, pads, events))
                     continue
                 }
@@ -135,7 +137,7 @@ impl PadDevices {
 
     /// Where each stands now. While the program was not at the front it was told nothing.
     pub unsafe fn current(self: &mut Self, heap: Heap) -> Vec<(pad: PadId, reading: PadReading)> {
-        mut readings = Vec.new(heap)
+        mut readings = Vec<(pad: PadId, reading: PadReading)>.new(heap)
         for device in &mut *self.open.as_mut_slice() {
             unsafe { device.take_current(self.input).drop() }
             readings.push((pad: device.id, reading: device.reading))
@@ -324,7 +326,7 @@ fn read_state(state: &GameInputGamepadState, into: &mut PadReading) {
 }
 
 unsafe fn name_of(heap: Heap, device: *mut IGameInputDevice) -> String {
-    mut name: Array<u8, NAME_LEN> = Array.filled(0)
+    mut name = Array<u8, NAME_LEN>.filled(0)
     unsafe {
         let at = name.as_mut_slice().as_mut_ptr()
         ((*(*device).lpVtbl).GetDisplayName)(device, u32.from(NAME_LEN), at).drop()

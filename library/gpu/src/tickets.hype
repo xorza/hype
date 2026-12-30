@@ -80,7 +80,7 @@ impl<T> Tickets<T> {
 }
 
 test "a thing waits for the commands that were begun before it was let go of" fn(heap: Heap) {
-    mut tickets: Tickets<i32> = Tickets.new(heap)
+    mut tickets = Tickets<i32>.new(heap)
     // Nothing was begun, so nothing names it.
     tickets.retire(1)
     assert(tickets.take_free() == Some(1))
@@ -107,7 +107,7 @@ test "a thing waits for the commands that were begun before it was let go of" fn
 test "commands that are still recorded hold back what is let go of, though later ones are done" fn(
     heap: Heap,
 ) {
-    mut tickets: Tickets<i32> = Tickets.new(heap)
+    mut tickets = Tickets<i32>.new(heap)
     let slow = tickets.begin()
     let fast = tickets.begin()
     tickets.retire(1)

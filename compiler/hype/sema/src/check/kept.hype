@@ -127,7 +127,7 @@ fn body_bytes(
     def: DefId,
     closures: &[DefId],
 ) -> Option<Vec<u8>> {
-    let bytes = Vec.new(program.heap)
+    let bytes = Vec<u8>.new(program.heap)
     mut to = BodyWriter(program:, of: rows, place:, closures:, bytes: bytes.move(), is_shared: true)
     if instance is Some(instance) {
         instance.write(&mut to)
@@ -245,7 +245,7 @@ fn instances_of(
     declared_count: usize,
     met: &mut Met,
 ) -> Map<Instance, Placed> {
-    mut instances = Map.new(program.heap)
+    mut instances = Map<Instance, Placed>.new(program.heap)
     for body in &kept.bodies_from(program.heap, declared_count) {
         mut from = BodyReader.new(program, kept, met, *body)
         let instance = Instance.read(&mut from)
@@ -270,7 +270,7 @@ fn read_bodies(
         let node = NodeId.read(&mut from)
         from.closures.push(declare_closure(from.program, def, name, node))
     }
-    mut bodies: Vec<(def: DefId, mir: Mir)> = Vec.new(heap)
+    mut bodies = Vec<(def: DefId, mir: Mir)>.new(heap)
     for nth in 0..from.closures.len() {
         let closure = from.closures[nth]
         let signature = Signature.read(&mut from)
@@ -386,7 +386,7 @@ fn instances_left(program: &Program, package: PackageId) -> String {
         Some(instances) => instances,
         None => panic("one was asked for"),
     }
-    mut names: Vec<String> = Vec.new(program.heap)
+    mut names = Vec<String>.new(program.heap)
     for (key: instance, ..) in instances {
         names.push(String.from(program.heap, "${instance_path(program, *instance)}"))
     }

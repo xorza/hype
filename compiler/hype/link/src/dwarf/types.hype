@@ -121,7 +121,7 @@ struct Types {
 
 /// Writes the types, and gives where each starts in the unit, by its index.
 local fn put(heap: Heap, object: &Object, file: &mut File) -> Result<Vec<usize>, LinkError> {
-    mut starts = Vec.new(heap)
+    mut starts = Vec<usize>.new(heap)
     mut types = Types(object:, file: &mut *file, waiting: Vec.new(heap), held: Vec.new(heap))
     for ty in &object.types {
         starts.push(types.file.len())

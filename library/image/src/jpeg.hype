@@ -33,7 +33,7 @@ export fn write(heap: Heap, image: &Image, quality: u8) -> Result<Vec<u8>, Unwri
 fn samples_of(heap: Heap, frame: &Frame, is_rgb: bool) -> Vec<u8> {
     let count = frame.parts.len()
     let row_len = usize.from(frame.width) * count
-    mut wideners: Vec<Widener> = Vec.new(heap)
+    mut wideners = Vec<Widener>.new(heap)
     for part in &frame.parts {
         wideners.push(Widener.new(heap, frame, part))
     }

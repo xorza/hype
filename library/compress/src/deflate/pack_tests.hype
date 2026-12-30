@@ -30,7 +30,7 @@ test "what is packed is what is read, however long it is" fn(heap: Heap) {
 
 test "copies of every length from every short distance are read back" fn(heap: Heap) {
     let noise = noise_of(heap, 40)
-    mut bytes: Vec<u8> = Vec.new(heap)
+    mut bytes = Vec<u8>.new(heap)
     for distance in 1..40_usize {
         for len in &[4_usize, 10, 11, 257, 258, 259, 600] {
             bytes.push_all(&noise.as_slice()[..distance])
@@ -48,7 +48,7 @@ test "a copy comes from 32768 bytes before and not from one more" fn(heap: Heap)
     let word = noise_of(heap, 100)
     mut lens: Array<usize, 2> = [0, 0]
     for nth in 0..2_usize {
-        mut bytes: Vec<u8> = Vec.from_slice(heap, word.as_slice())
+        mut bytes = Vec<u8>.from_slice(heap, word.as_slice())
         bytes.resize(32_768 + nth, 0)
         bytes.push_all(word.as_slice())
         let packed = Format.Raw.pack(heap, bytes.as_slice(), Effort.Best)
@@ -61,7 +61,7 @@ test "a copy comes from 32768 bytes before and not from one more" fn(heap: Heap)
 
 test "a copy comes from as far away wherever the room is full" fn(heap: Heap) {
     let turn = noise_of(heap, 32_768)
-    mut bytes: Vec<u8> = Vec.new(heap)
+    mut bytes = Vec<u8>.new(heap)
     for _ in 0..12_u32 {
         bytes.push_all(turn.as_slice())
     }

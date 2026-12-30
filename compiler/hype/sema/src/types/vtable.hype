@@ -53,7 +53,7 @@ pub fn dyn_assoc_ty(program: &mut Program, dyn_ty: DynTy, assoc: AssocTy) -> Opt
 
 /// The trait of `dyn_ty` with `self_ty` for its `Self`.
 pub fn dyn_trait_ref(program: &mut Program, self_ty: TyId, dyn_ty: DynTy) -> TraitRef {
-    mut args = Vec.new(program.heap)
+    mut args = Vec<Arg>.new(program.heap)
     args.push(Arg.Ty(self_ty))
     args.push_all(&program.types.args[dyn_ty.args][..trait_arg_count(program, dyn_ty)])
     let args = program.types.args.intern(args.as_slice())
@@ -75,7 +75,7 @@ pub fn dyn_traits(program: &mut Program, dyn_ty: DynTy) -> Vec<TraitRef> {
 /// `self` by value is not called through a `dyn`.
 pub fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec<(def: DefId, args: ArgsId)> {
     let traits = dyn_traits(program, dyn_ty)
-    mut slots = Vec.new(program.heap)
+    mut slots = Vec<(args: ArgsId, def: DefId)>.new(program.heap)
     for held in traits.move() {
         for item in program.members.items_of(held.def) {
             if program.defs[*item].kind != DefKind.Fn {
@@ -127,13 +127,13 @@ pub fn dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option<NoDyn> {
 
 fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option<NoDyn> {
     for held in dyn_traits(program, dyn_ty) {
-        mut open: Vec<DefId> = Vec.new(program.heap)
+        mut open = Vec<DefId>.new(program.heap)
         for item in program.members.items_of(held.def) {
             if program.defs[*item].kind == DefKind.AssocType {
                 open.push(*item)
             }
         }
-        mut unstated: Vec<DefId> = Vec.new(program.heap)
+        mut unstated = Vec<DefId>.new(program.heap)
         for item in open.move() {
             if dyn_assoc_ty(program, dyn_ty, AssocTy(item:, args: held.args)) is None {
                 unstated.push(item)
@@ -319,7 +319,7 @@ test "a call through a `dyn` finds the function of the type in the slot it count
         .Dyn(dyn_ty) => dyn_ty,
         _ => panic("the table is of a `dyn`"),
     }
-    mut found: Vec<usize> = Vec.new(heap)
+    mut found = Vec<usize>.new(heap)
     for held in dyn_traits(&mut program, dyn_ty) {
         let own = program.types.args.intern(&[Arg.Ty(ty)])
         for name in &["s", "a", "d"] {

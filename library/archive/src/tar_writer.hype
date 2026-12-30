@@ -83,7 +83,7 @@ impl TarWriter {
 
 /// What a head has no room for, in the order that Python has.
 pub fn lines_of(heap: Heap, name: &Str, link: &Str, size: u64, modified: Time) -> Vec<u8> {
-    mut lines: Vec<u8> = Vec.new(heap)
+    mut lines = Vec<u8>.new(heap)
     if !fits(name) {
         write_line(&mut lines, heap, "path", name)
     }
@@ -110,7 +110,7 @@ fn fits(name: &Str) -> bool {
 
 /// As much of a name as a head has room for, for who does not read the lines before it.
 fn cut(heap: Heap, name: &Str) -> Vec<u8> {
-    mut out: Vec<u8> = Vec.new(heap)
+    mut out = Vec<u8>.new(heap)
     for each in name.chars() {
         if out.len() == NAME_MAX {
             break

@@ -26,7 +26,7 @@ pub fn imported_module(resolver: &Resolver, name: Symbol) -> Option<ModuleId> {
 /// Reads every module's `use` lines, and reports an item that has the name of a module
 /// beside it, and a dependency that has the name of a module of its package.
 pub fn imports(resolver: &mut Resolver) {
-    mut clashes = Vec.new(resolver.program.heap)
+    mut clashes = Vec<(at: Location, module: ModuleId)>.new(resolver.program.heap)
     for package in &resolver.program.sources.packages {
         let manifest = package.manifest() catch _ { continue }
         let paths = &resolver.program.paths
@@ -74,7 +74,7 @@ fn shared_name(resolver: &mut Resolver) {
 
 /// Reads `use path`, or `use path.{names}`, which is a `use` of each name after the path.
 fn import(resolver: &mut Resolver, path: NodeId, names: NodeList) {
-    mut tokens = Vec.new(resolver.program.heap)
+    mut tokens = Vec<TokenId>.new(resolver.program.heap)
     mut node = path
     loop {
         match resolver.node(node) {
@@ -103,7 +103,7 @@ fn import(resolver: &mut Resolver, path: NodeId, names: NodeList) {
 /// Declares the last name of `tokens`: the path leads to a module, or to an item of one.
 /// `at` is where one that leads to nothing is reported.
 fn import_one(resolver: &mut Resolver, tokens: &[TokenId], at: Location) {
-    mut path = Vec.new(resolver.program.heap)
+    mut path = Vec<Symbol>.new(resolver.program.heap)
     for token in tokens {
         path.push(resolver.symbol(*token))
     }

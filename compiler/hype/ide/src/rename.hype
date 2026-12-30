@@ -87,8 +87,8 @@ export fn rename(
     let meant = with_its_kin(program, of.meaning)
     let is_field = is_field(program, of.meaning)
     let old = of.name.as_str()
-    mut changes: Vec<Change> = Vec.new(heap)
-    mut places: Vec<TokenId> = Vec.new(heap)
+    mut changes = Vec<Change>.new(heap)
+    mut places = Vec<TokenId>.new(heap)
     let reach = Reach.new(program, &meant)
     for in_file in program.sources.files().ids() {
         let source = &program.sources.files()[in_file]
@@ -171,8 +171,8 @@ enum Reach {
 
 impl Reach {
     fn new(program: &Program, meant: &Set<Meaning>) -> Reach {
-        mut private: Set<FileId> = Set.new(program.heap)
-        mut owners: Set<PackageId> = Set.new(program.heap)
+        mut private = Set<FileId>.new(program.heap)
+        mut owners = Set<PackageId>.new(program.heap)
         for one in meant {
             match *one {
                 // Of a body, or of what is before one.

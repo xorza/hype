@@ -61,7 +61,7 @@ unsafe fn read_all(heap: Heap, waits: bool) -> Result<(), IoError> {
         let argument: *ThreadStart = &start
         mut thread = [0_u64, 0, 0]
         assert(start_thread(&mut thread[0], argument.cast_mut().cast()))
-        mut room: Array<u8, 5000> = Array.filled(0)
+        mut room = Array<u8, 5000>.filled(0)
         mut len = files.read(pipe.from, room.as_mut_slice())?
         // The pipe is full by then.
         pass_20_ms()

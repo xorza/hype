@@ -89,8 +89,8 @@ local fn gather(of: CheckedBody, heap: Heap, closures: &Map<DefId, ClosureFacts>
 
 /// The regions of the type parameters a value of the type `ty` holds.
 fn hidden_in(gatherer: &Gatherer, heap: Heap, ty: TyId) -> Vec<RegionId> {
-    mut regions = Vec.new(heap)
-    mut held: Vec<usize> = Vec.new(heap)
+    mut regions = Vec<RegionId>.new(heap)
+    mut held = Vec<usize>.new(heap)
     params_held(gatherer.of.program, ty, &mut held)
     for held in &held {
         for (param:, region:) in &gatherer.to.params {
@@ -275,7 +275,7 @@ fn relate_erased(
     hide(gatherer, heap, ty, dest, taken, at)
     let from = program.pointee(ty)
     if gatherer.of.same.of_erased(Erased(from:, to:)) is Some(same) {
-        mut regions = Vec.new(heap)
+        mut regions = Vec<RegionId>.new(heap)
         // A reference has a region of its own before.
         for nth in value.len() - region_count(program, from)..value.len() {
             regions.push(gatherer.to.regions.nth(value, nth))
@@ -347,7 +347,7 @@ fn relate_fields(
     if made_by(program, statement) is Some(Instance(def:, args:)) {
         // The type's own region stands before those of its arguments.
         let own = if program.adts.facts().regions.contains(&def) { 1_usize } else { 0 }
-        mut regions = Vec.new(heap)
+        mut regions = Vec<RegionId>.new(heap)
         for nth in own..dest.len() {
             regions.push(gatherer.to.regions.nth(dest, nth))
         }
@@ -509,7 +509,7 @@ fn relate_narrowed(
     let after = &program.types.positions[narrow.given_params]
     let taken = asked_regions(program, to)
     mut nth = 0_usize
-    mut pairs: Vec<(long: usize, short: usize)> = Vec.new(program.heap)
+    mut pairs = Vec<(long: usize, short: usize)>.new(program.heap)
     for short in 0..dest.len() {
         if taken.contains(short) && !before.contains(&after[short - taken.start()]) {
             // What a reference refers to outlives it.
@@ -585,7 +585,7 @@ fn constrain_call(
         }
         return
     }
-    mut found: Vec<Option<TypedPlace>> = Vec.new(heap)
+    mut found = Vec<Option<TypedPlace>>.new(heap)
     for arg in args {
         found.push(gatherer.operand(*arg, at))
     }
@@ -593,7 +593,7 @@ fn constrain_call(
     stated.clear()
     mut scratch = replace(&mut gatherer.contract, ContractScratch.new(heap))
     {
-        mut params: Vec<Option<SignedValue>> = Vec.new(heap)
+        mut params = Vec<Option<SignedValue>>.new(heap)
         for value in &found {
             params.push(match *value {
                 Some(TypedPlace(ty:, regions:)) => Some(signed_value(gatherer, heap, ty, regions)),
@@ -680,7 +680,7 @@ fn relate_given(
         // What is called stands before what it is given.
         let arg = gatherer.operand(gatherer.of.mir.operands(args)[nth + 1], at)
         let TypedPlace(regions: arg, ..) = arg else { continue }
-        mut variances = Vec.new(program.heap)
+        mut variances = Vec<Variance>.new(program.heap)
         regions_of_type(
             program,
             params[nth],

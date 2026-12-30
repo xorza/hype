@@ -19,7 +19,7 @@ comptime ON_ITS_SIDE: Array<u8, 22> = [
 
 /// Slopes with some grain, as of a sky and what is before it.
 fn photo(heap: Heap) -> Image {
-    mut samples: Vec<u8> = Vec.new(heap)
+    mut samples = Vec<u8>.new(heap)
     samples.reserve(WIDTH * HEIGHT * 3)
     mut seed = 1_u32
     for y in 0..HEIGHT {
@@ -36,7 +36,7 @@ fn photo(heap: Heap) -> Image {
 
 fn read_jpeg(heap: Heap, bench: Bench, is_on_its_side: bool) {
     let file = jpeg.write(heap, &photo(heap), 85) catch _ { panic("a JPEG has it") }
-    mut turned: Vec<u8> = Vec.from_slice(heap, &file.as_slice()[..2])
+    mut turned = Vec<u8>.from_slice(heap, &file.as_slice()[..2])
     if is_on_its_side {
         turned.push_all(&[0xff, 0xe1, 0, 2 + 6 + 22])
         turned.push_all("Exif\0\0".as_bytes())

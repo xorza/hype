@@ -485,7 +485,7 @@ impl Mir {
                 counts[next.index()] += if next.index() == block.index() + 1 { 1 } else { 2 }
             }
         }
-        mut continued: BitSet<Block> = BitSet.new(heap, self.blocks.len())
+        mut continued = BitSet<Block>.new(heap, self.blocks.len())
         for block in self.blocks.ids() {
             if counts[block.index()] == 1 {
                 continued.insert(block)
@@ -578,9 +578,9 @@ impl Mir {
 
     /// A body of its own, which may change apart from this one, in lists of its size.
     pub fn copied(self: &Self, heap: Heap) -> Mir {
-        mut blocks = Table.new(heap)
+        mut blocks = Table<Block>.new(heap)
         blocks.copy_from(&self.blocks)
-        mut locals = Table.new(heap)
+        mut locals = Table<Local>.new(heap)
         locals.copy_from(&self.locals)
         Mir(
             blocks: blocks.move(),
@@ -869,7 +869,7 @@ pub fn virtual_callee(
 ) -> Callee {
     let unit = program.types.intern(TyKind.Unit)
     let first = program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: unit))
-    mut all = Vec.new(program.heap)
+    mut all = Vec<TyId>.new(program.heap)
     all.push(first)
     all.push_all(&program.types.lists[params])
     Callee.Virtual(asyncness:, params: program.types.lists.intern(all.as_slice()), ret:, slot:)

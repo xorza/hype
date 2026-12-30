@@ -71,7 +71,7 @@ impl Head {
         if size < 0 {
             return None
         }
-        mut name: Vec<u8> = Vec.new(heap)
+        mut name = Vec<u8>.new(heap)
         // GNU's has times where the start of a long name is in that of POSIX, and one from before both has neither.
         if of(block, MAGIC).starts_with("ustar\0".as_bytes()) {
             let start = text_of(block, PREFIX)

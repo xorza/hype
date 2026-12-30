@@ -56,7 +56,7 @@ pub fn write(heap: Heap, object: &Object, sections: &[Section]) -> Result<DebugF
     module_stream.put_bytes(module.lines.bytes.as_slice())
     // No references to global symbols.
     module_stream.put_u32(0)
-    mut streams = Vec.new(heap)
+    mut streams = Vec<Vec<u8>>.new(heap)
     // The directory of the file before this one, of which there is none.
     streams.push(Vec.new(heap))
     streams.push(info_stream(heap).bytes.move())

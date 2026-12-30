@@ -93,7 +93,7 @@ test "the rows of one are the columns of the other" {
     assert(counted().transposed().column(1) == Vec4(x: 2.0, y: 6.0, z: 10.0, w: 14.0))
     assert(counted().transposed().column(3) == Vec4(x: 4.0, y: 8.0, z: 12.0, w: 16.0))
     assert(counted().transposed().transposed() == counted())
-    let small = Mat3.of_columns([Vec3.X, Vec3.X, Vec3.Z]).transposed()
+    let small = Mat3<f32>.of_columns([Vec3.X, Vec3.X, Vec3.Z]).transposed()
     assert(small == Mat3.of_columns([Vec3(x: 1.0_f32, y: 1.0, z: 0.0), Vec3.ZERO, Vec3.Z]))
 }
 

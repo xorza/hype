@@ -56,7 +56,7 @@ impl Site {
 test "checks of one kind in a row share the code that panics" fn(heap: Heap) {
     mut checks = Checks.new(heap)
     mut code = Code.new(heap)
-    let origin = Id.new(0)
+    let origin = Id<Origin>.new(0)
     let (overflow:, index:) = (overflow: PanicKind.Overflow, index: PanicKind.IndexOutOfBounds)
     let first = checks.at(ValueId.new(1), origin).label(&mut code, overflow)
     assert(checks.at(ValueId.new(2), origin).label(&mut code, overflow) == first)

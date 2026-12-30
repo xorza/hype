@@ -23,7 +23,7 @@ export struct EffectList {
 
 impl Written for EffectLists {
     fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
-        let lists = Vec.read(reader, value)?
+        let lists = Vec<EffectList>.read(reader, value)?
         Some(EffectLists(lists: lists.move(), at: reader.ast.span(reader.text, value)))
     }
 }

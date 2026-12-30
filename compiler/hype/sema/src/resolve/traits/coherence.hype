@@ -21,7 +21,7 @@ use types.unify.overlaps
 /// in its header, written in the module of its trait or of a type it names first, and
 /// none that overlaps another. Then lists them by their trait for the search.
 pub fn coherence(resolver: &mut Resolver) {
-    mut found = Vec.new(resolver.program.heap)
+    mut found = Vec<(block: ImplId, def: DefId)>.new(resolver.program.heap)
     for block in resolver.program.defs.impls.ids() {
         let header = resolver.program.defs.impls[block].header() else { continue }
         let ImplBlock(module:, ..) = resolver.program.defs.impls[block]
@@ -102,7 +102,7 @@ fn converted_iterators(resolver: &mut Resolver) {
     let iterator = resolver.program.lang.get(LangItem.Iterator) else { return }
     let into_iterator = resolver.program.lang.get(LangItem.IntoIterator) else { return }
     let iterators = headers_of(resolver, iterator)
-    mut refused: Vec<ImplId> = Vec.new(resolver.program.heap)
+    mut refused = Vec<ImplId>.new(resolver.program.heap)
     for (block:, header:) in headers_of(resolver, into_iterator) {
         let count = resolver.program.defs.impl_generics[block].len()
         for (block: other, header: iterated) in &iterators {
@@ -121,7 +121,7 @@ fn converted_iterators(resolver: &mut Resolver) {
     if refused.is_empty() {
         return
     }
-    mut kept: Vec<(def: DefId, block: ImplId)> = Vec.new(resolver.program.heap)
+    mut kept = Vec<(def: DefId, block: ImplId)>.new(resolver.program.heap)
     for row in resolver.program.solver.impls().rows() {
         if !refused.as_slice().contains(&row.block) {
             kept.push(*row)
@@ -133,7 +133,7 @@ fn converted_iterators(resolver: &mut Resolver) {
 
 /// The impls of the trait `def`, each with its header.
 fn headers_of(resolver: &Resolver, def: DefId) -> Vec<(block: ImplId, header: TraitRef)> {
-    mut all: Vec<(block: ImplId, header: TraitRef)> = Vec.new(resolver.program.heap)
+    mut all = Vec<(block: ImplId, header: TraitRef)>.new(resolver.program.heap)
     for row in resolver.program.solver.impls().of_trait(def) {
         all.push((block: row.block, header: header_of(resolver.program, row.block)))
     }

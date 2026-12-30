@@ -6,9 +6,9 @@ use code.Label
 use collections.id.Id
 use extension.Extension
 use float.{FloatOp, FloatSize}
-use ir.function.Function
+use ir.function.{Function, Origin}
 use ir.inst
-use ir.inst.{Access, Address, Class, Op, SwapWidth, Test, TurnWidth}
+use ir.inst.{Access, Address, Class, Op, SwapWidth, Test, TurnWidth, ValueId}
 use ir.lanes.{Lanes, VectorOp}
 use machine.{BranchStep, Machine, MemoryOperand, Next, Place, Step}
 use needs.Need
@@ -27,7 +27,7 @@ use x86_64.vector.second
 test "a comparison without a sign takes a second register" fn(heap: Heap) {
     let asm = X64Assembler.new(heap)
     let function = Function.new(heap)
-    let (lhs:, rhs:) = (lhs: Id.new(0), rhs: Id.new(1))
+    let (lhs:, rhs:) = (lhs: ValueId.new(0), rhs: ValueId.new(1))
     let lost = |lanes: Lanes| asm.needs(
         &function,
         Op.Vector(op: VectorOp.Lt, lanes:, lhs:, rhs:),
@@ -40,7 +40,7 @@ test "a comparison without a sign takes a second register" fn(heap: Heap) {
 test "memory comparisons keep the order of both extended operands" fn(heap: Heap) {
     let asm = X64Assembler.new(heap)
     mut function = Function.new(heap)
-    let origin = Id.new(0)
+    let origin = Id<Origin>.new(0)
     let class = Class.Word
     let base = function.insts.push(inst.Inst(op: Op.Param, class:, origin:))
     for (access:, last:, first:) in &[
@@ -76,7 +76,7 @@ test "memory comparisons keep the order of both extended operands" fn(heap: Heap
 /// a label is between the two or not.
 fn compared(heap: Heap, cond: inst.Cond, of: Reg, is_led_to: bool) -> usize {
     mut function = Function.new(heap)
-    let origin = Id.new(0)
+    let origin = Id<Origin>.new(0)
     let word = function.insts.push(inst.Inst(op: Op.Param, class: Class.Word, origin:))
     let three = function.insts.push(inst.Inst(op: Op.Const(3), class: Class.Word, origin:))
     let zero = function.insts.push(inst.Inst(op: Op.Const(0), class: Class.Word, origin:))
@@ -137,7 +137,7 @@ fn is_written(
     }
     assert(asm.finish())
     mut expected = X64Assembler.new(heap)
-    mut labels: Vec<Label> = Vec.new(heap)
+    mut labels = Vec<Label>.new(heap)
     for _ in 0..insts.len() + 1 {
         labels.push(expected.code.label())
     }
@@ -173,7 +173,7 @@ fn is_operated(
 ) -> bool {
     let (op:, ty:, known:, result:) = of
     mut function = Function.new(heap)
-    let origin = Id.new(0)
+    let origin = Id<Origin>.new(0)
     let lhs = function.insts.push(inst.Inst(op: Op.Param, class: Class.Word, origin:))
     let rhs = known.map(|bits| Op.Const(bits)) else Op.Param
     let rhs = function.insts.push(inst.Inst(op: rhs, class: Class.Word, origin:))
@@ -201,7 +201,7 @@ test "a rotation and a swap of bytes take the width of their number" fn(heap: He
         )
         is_written(heap, insts, &[], |asm, site| asm.write(step, site.move()))
     }
-    let value = Id.new(0)
+    let value: ValueId = Id.new(0)
     for (width:, size:, by:) in &[
         (width: TurnWidth.W32, size: Size.Least, by: 27_u64),
         (width: TurnWidth.W64, size: Size.Wide, by: 59),
@@ -300,7 +300,12 @@ test "sums of 32 bits use the carry or overflow of those bits" fn(heap: Heap) {
         Inst.Jcc(Cond.Ne),
     ]
     assert(is_operated(heap, &above, &[Lead(from: 3, to: 4)], of("u33")))
-    let of = (op: BinOp.AddWrapping, ty: "u32", known: None, result: RDX)
+    let of: (known: Option<u64>, op: BinOp, result: Reg, ty: &Str) = (
+        op: BinOp.AddWrapping,
+        ty: "u32",
+        known: None,
+        result: RDX,
+    )
     mut at = address.Address.past(RAX, 0)
     at.index = Some(address.Index(reg: RCX, by: 1))
     let sum = Inst.Lea(width: Width.W, rd: RDX, of: at)
@@ -366,7 +371,12 @@ test "a number is divided at its width" fn(heap: Heap) {
             Inst.MovImm(rd: RDX, imm: 0),
             Inst.Unary(op: UnaryOp.Div, width: *width, rd: RCX),
         ]
-        let of = (op: BinOp.Div, ty: *ty, known: None, result: RAX)
+        let of: (known: Option<u64>, op: BinOp, result: Reg, ty: &Str) = (
+            op: BinOp.Div,
+            ty: *ty,
+            known: None,
+            result: RAX,
+        )
         assert(is_operated(heap, &insts, &[], of))
     }
     // By -1 there is no division, and the least number has no quotient.
@@ -380,7 +390,12 @@ test "a number is divided at its width" fn(heap: Heap) {
         Inst.Unary(op: UnaryOp.Idiv, width: Width.X, rd: RCX),
     ]
     let leads = [Lead(from: 1, to: 5), Lead(from: 3, to: 7), Lead(from: 4, to: 7)]
-    let of = (op: BinOp.Div, ty: "i64", known: None, result: RAX)
+    let of: (known: Option<u64>, op: BinOp, result: Reg, ty: &Str) = (
+        op: BinOp.Div,
+        ty: "i64",
+        known: None,
+        result: RAX,
+    )
     assert(is_operated(heap, &signed, &leads, of))
     let extend = Inst.Extend(width: Width.W, extension: Extension.Sign, rd: RAX, rn: RAX)
     let signed = [
@@ -395,7 +410,12 @@ test "a number is divided at its width" fn(heap: Heap) {
         extend,
     ]
     let leads = [Lead(from: 1, to: 6), Lead(from: 3, to: 9), Lead(from: 5, to: 9)]
-    let of = (op: BinOp.Div, ty: "i32", known: None, result: RAX)
+    let of: (known: Option<u64>, op: BinOp, result: Reg, ty: &Str) = (
+        op: BinOp.Div,
+        ty: "i32",
+        known: None,
+        result: RAX,
+    )
     assert(is_operated(heap, &signed, &leads, of))
     // A result of 32 bits is spread over its register. By a known number nothing is asked.
     for (op:, result:) in &[(op: BinOp.Div, result: RAX), (op: BinOp.Rem, result: RDX)] {
@@ -440,7 +460,7 @@ test "a float made of an integer waits for nothing that was in its register" fn(
     let convert = |rn: Reg| Inst.IntToFloat(size:, rd: XMM14, rn:)
     let is_made = |ty: &Str, insts: &[Inst], leads: &[Lead]| {
         mut function = Function.new(heap)
-        let origin = Id.new(0)
+        let origin = Id<Origin>.new(0)
         let value = function.insts.push(inst.Inst(op: Op.Param, class: Class.Word, origin:))
         let step = Step(
             function: &function,
@@ -502,7 +522,7 @@ test "a short copy takes the smallest last chunk that covers the bytes left" fn(
         (size: 48, first: 32, last: 16),
         (size: 52, first: 32, last: 32),
     ] {
-        mut insts = Vec.new(heap)
+        mut insts = Vec<Inst>.new(heap)
         for (bytes:, at:) in &[
             (bytes: *first, at: 0_i64),
             (bytes: *last, at: i64.from(*size - *last)),
@@ -530,7 +550,7 @@ test "a copy uses its loop counter for the last word only within reach of the ba
     let to = address.Address(base: RAX, index:, offset: 0)
     let back = [Lead(from: 4, to: 1)]
     for whole in &[128_u64, 0x8000_0000] {
-        mut insts = Vec.new(heap)
+        mut insts = Vec<Inst>.new(heap)
         insts.push(Inst.MovImm(rd: TEMP, imm: *whole - 32))
         insts.push(Inst.LoadBlock(block: Block.B32, rd: FP_TEMP, from:))
         insts.push(Inst.StoreBlock(block: Block.B32, rn: FP_TEMP, to:))
@@ -553,7 +573,7 @@ test "a copy uses its loop counter for the last word only within reach of the ba
 test "a known float is stored as its bits" fn(heap: Heap) {
     let asm = X64Assembler.new(heap)
     mut function = Function.new(heap)
-    let origin = Id.new(0)
+    let origin = Id<Origin>.new(0)
     let base = function.insts.push(inst.Inst(op: Op.Param, class: Class.Word, origin:))
     let to = Address(base:, index: None, offset: 0)
     for (bits:, class:, access:, need:) in &[
@@ -618,7 +638,7 @@ test "a loop begins at a multiple of 16" fn(heap: Heap) {
 
 test "a fused product takes the form that its result's register is an operand of" fn(heap: Heap) {
     let function = Function.new(heap)
-    let (a:, b:, c:) = (a: Id.new(0), b: Id.new(1), c: Id.new(2))
+    let (a:, b:, c:) = (a: ValueId.new(0), b: ValueId.new(1), c: ValueId.new(2))
     let reg = |number: u8| FpReg(number:)
     // `a * b + c` of `xmm1`, `xmm2` and `xmm3`: `vfmadd213` is `rd = rn * rd + rm`, `vfmadd231` is `rd += rn * rm`.
     for (op:, class:, size:, block:, last:) in &[

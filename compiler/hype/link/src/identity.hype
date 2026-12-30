@@ -27,7 +27,7 @@ pub fn identify{Threads}(heap: Heap, executable: &mut [u8], id_at: usize, debug:
 /// [LLD](https://github.com/llvm/llvm-project/blob/main/lld/ELF/Writer.cpp) makes one, so two builds of a
 /// program have one id. It is marked as a UUID made of a hash, which macOS takes it for.
 fn id_of{Threads}(heap: Heap, executable: &[u8], debug: &[u8]) -> Array<u8, ID_LEN> {
-    mut pieces = Vec.new(heap)
+    mut pieces = Vec<Piece>.new(heap)
     for file in &[executable, debug] {
         mut start = 0_usize
         while start < file.len() {
@@ -41,7 +41,7 @@ fn id_of{Threads}(heap: Heap, executable: &[u8], debug: &[u8]) -> Array<u8, ID_L
     for nth in 0..pieces.len() {
         put_u64_at(hashes.as_mut_slice(), 8 * nth, usize.from(pieces[nth].hash))
     }
-    mut id: Array<u8, ID_LEN> = Array.filled(0)
+    mut id = Array<u8, ID_LEN>.filled(0)
     id.as_mut_slice().copy_from(&digest(hashes.as_slice())[..ID_LEN])
     let version = id[6]
     let variant = id[8]

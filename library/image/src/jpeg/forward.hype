@@ -35,7 +35,7 @@ pub fn frequencies(samples: &[u8], stride: usize, shares: &Shares) -> Array<i16,
     pass<FIRST_DROPPED, 0>(&mut rows)
     turn(&mut rows)
     pass<SECOND_DROPPED, KEPT>(&mut rows)
-    mut found: Array<i16, 64> = Array.filled(0)
+    mut found = Array<i16, 64>.filled(0)
     for v in 0..8_usize {
         let row = divided(rows[v], Floats.load(&shares.as_slice()[v * 8..])).to_array()
         for u in 0..8_usize {
@@ -49,7 +49,7 @@ pub fn frequencies(samples: &[u8], stride: usize, shares: &Shares) -> Array<i16,
 comptime PLACES: Array<u8, 64> = places()
 
 fn places() -> Array<u8, 64> {
-    mut places: Array<u8, 64> = Array.filled(0)
+    mut places = Array<u8, 64>.filled(0)
     for nth in 0..64_usize {
         places[usize.from(ZIGZAG[nth])] = u8.from(nth)
     }

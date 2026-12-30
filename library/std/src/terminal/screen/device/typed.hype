@@ -90,7 +90,7 @@ fn types(events: &[ConsoleEvent], expected: &Str) {
     for event in events {
         typed.take(event)
     }
-    mut into: Array<u8, TEXT_MAX> = Array.filled(0xaa)
+    mut into = Array<u8, TEXT_MAX>.filled(0xaa)
     let len = typed.write(&mut into)
     assert(&into[..len] == expected.as_bytes())
     assert(into[len..].iter().all(|byte| *byte == 0xaa))
@@ -136,7 +136,7 @@ test "it is full with whole characters, and takes no more than there is room for
     assert(typed.is_inside_character())
     assert(typed.is_full())
     typed.take(&key(true, 0xffff, 0, 0x20ac))
-    mut into: Array<u8, TEXT_MAX> = Array.filled(0)
+    mut into = Array<u8, TEXT_MAX>.filled(0)
     // Each is 3 bytes, a half with no other too.
     assert(typed.write(&mut into) == 1024 * 3)
     assert(&into[3063..] == "€\u{fffd}\u{fffd}".as_bytes())

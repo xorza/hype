@@ -61,9 +61,9 @@ impl Mux {
             .Client(_) => Role.Client,
             .Server(..) => Role.Server,
         }
-        let reading = Channel.new(heap, 1)
+        let reading = Channel<Input>.new(heap, 1)
         reading.try_send(Input.new(heap, ROOM)).drop()
-        let writing = Channel.new(heap, 1)
+        let writing = Channel<Outgoing>.new(heap, 1)
         writing.try_send(Outgoing(bytes: Vec.new(heap), done: 0)).drop()
         Mux(
             transport: transport.move(),

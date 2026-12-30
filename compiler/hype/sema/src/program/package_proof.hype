@@ -70,7 +70,7 @@ fn bodies_of(program: &Program, package: PackageId) -> Vec<u8> {
 /// The dependencies that this check, which is through, found right, and that were not known to be. What is wrong with the program itself does not
 /// matter to them.
 export fn proofs(program: &Program) -> Vec<PackageProof> {
-    mut wrong: Set<PackageId> = Set.new(program.heap)
+    mut wrong = Set<PackageId>.new(program.heap)
     // A program with a syntax error has no body checked, so none has passed, but for an editor.
     for file in program.sources.files().ids() {
         if !program.sources.ast(file).errors().is_empty() {
@@ -96,7 +96,7 @@ export fn proofs(program: &Program) -> Vec<PackageProof> {
     if is_library_wrong {
         return Vec.new(program.heap)
     }
-    mut right: Set<PackageId> = Set.new(program.heap)
+    mut right = Set<PackageId>.new(program.heap)
     for package in program.sources.packages.ids() {
         if program.sources.packages[package].bodies == BodiesKnown.Passed &&
                 !wrong.contains(&package) &&
@@ -115,7 +115,7 @@ export fn proofs(program: &Program) -> Vec<PackageProof> {
         let next = *(next else { break })
         right.remove(&next).drop()
     }
-    mut proofs: Vec<PackageProof> = Vec.new(program.heap)
+    mut proofs = Vec<PackageProof>.new(program.heap)
     for package in program.sources.packages.ids() {
         if right.contains(&package) {
             let effects = effects_of(program, package)
@@ -130,7 +130,7 @@ export fn proofs(program: &Program) -> Vec<PackageProof> {
 /// to be. What an instance has wrong is told where it is written, and may be of the package that asks for it, so none is
 /// known to be right where there is an error.
 export fn asked_proofs(program: &Program) -> Vec<PackageProof> {
-    mut proofs: Vec<PackageProof> = Vec.new(program.heap)
+    mut proofs = Vec<PackageProof>.new(program.heap)
     if program.has_error() {
         return proofs
     }
@@ -142,7 +142,7 @@ export fn asked_proofs(program: &Program) -> Vec<PackageProof> {
                 !program.sources.packages[package].is_proven() &&
                 !has_warning(package) {
             let effects = effects_of(program, package)
-            let bodies = Vec.new(program.heap)
+            let bodies = Vec<u8>.new(program.heap)
             proofs.push(PackageProof(package:, effects: effects.move(), bodies: bodies.move()))
         }
     }
@@ -150,7 +150,7 @@ export fn asked_proofs(program: &Program) -> Vec<PackageProof> {
 }
 
 fn effects_of(program: &Program, package: PackageId) -> Vec<ProvenEffect> {
-    mut effects: Vec<ProvenEffect> = Vec.new(program.heap)
+    mut effects = Vec<ProvenEffect>.new(program.heap)
     for (key: used, value: at) in &program.told.effect_uses {
         if used.package == package {
             let name = String.from(program.heap, &program.symbols[used.effect_name])

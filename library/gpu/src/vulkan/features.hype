@@ -100,7 +100,7 @@ impl Features {
 
     /// Has each name the next, and gives the first. They stay where they are for as long as that is used.
     pub fn linked(self: &mut Self, extras: Extras) -> &mut VkPhysicalDeviceFeatures2 {
-        mut next = None
+        mut next: Option<*mut u8> = None
         if extras.has_present_fences {
             next = link_mut(&mut self.of_presenting)
         }

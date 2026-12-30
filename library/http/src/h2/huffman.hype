@@ -132,10 +132,10 @@ pub fn decode(bytes: &[u8], out: &mut Vec<u8>) -> bool {
 
 @when(test)
 fn coded(heap: Heap, text: &Str) -> String {
-    mut bytes = Vec.new(heap)
+    mut bytes = Vec<u8>.new(heap)
     encode(text.as_bytes(), &mut bytes)
     assert(bytes.len() == length_of(text.as_bytes()))
-    mut back = Vec.new(heap)
+    mut back = Vec<u8>.new(heap)
     assert(decode(bytes.as_slice(), &mut back))
     assert(back.as_slice() == text.as_bytes())
     String.from(heap, hex.of(bytes.as_slice()))
@@ -164,10 +164,10 @@ test "a text is coded as RFC 7541 shows it" fn(heap: Heap) {
 @cases(200)
 test "each byte is coded, and comes back" fn(heap: Heap, text: Vec<u8>) {
     let text = text.as_slice()
-    mut bytes = Vec.new(heap)
+    mut bytes = Vec<u8>.new(heap)
     encode(text, &mut bytes)
     assert(bytes.len() == length_of(text))
-    mut back = Vec.new(heap)
+    mut back = Vec<u8>.new(heap)
     assert(decode(bytes.as_slice(), &mut back))
     assert(back.as_slice() == text)
 }
@@ -185,7 +185,7 @@ test "bits that are no text are refused" fn(heap: Heap) {
     for bytes in cases {
         assert(!decode(*bytes, &mut Vec.new(heap)))
     }
-    mut zero = Vec.new(heap)
+    mut zero = Vec<u8>.new(heap)
     assert(decode(&[0x07], &mut zero))
     assert(zero.as_slice() == "0".as_bytes())
 }

@@ -38,7 +38,7 @@ test "of two that move a folder to one place, one is told that it is taken" fn{F
             || Fs.rename("build/fs-race/a", "build/fs-race/one"),
             || Fs.rename("build/fs-race/b", "build/fs-race/one"),
         )
-        let taken = Err(IoError.AlreadyExists)
+        let taken: Result<(), IoError> = Err(IoError.AlreadyExists)
         if left == Ok(()) {
             assert(right == taken)
         } else {
@@ -99,11 +99,11 @@ test "a file and a folder are moved and taken away" fn{Fs}(heap: Heap) -> Result
         },
         Err(why) => assert(why == IoError.IsAFolder),
     }
-    let there = Err(IoError.AlreadyExists)
+    let there: Result<(), IoError> = Err(IoError.AlreadyExists)
     assert(Fs.rename("build/fs-test/b/one", "build/fs-test/a") == there)
     assert(Fs.rename("build/fs-test/a", "build/fs-test/b/one") == there)
     assert(Fs.rename("build/fs-test/a/inner", "build/fs-test/b") == there)
-    let none = Err(IoError.NotFound)
+    let none: Result<(), IoError> = Err(IoError.NotFound)
     assert(Fs.rename("build/fs-test/a/one", "build/fs-test/b/two") == none)
     assert(Fs.rename("build/fs-test/a", "build/fs-test/none/a") == none)
     // A path that ends in a separator is a folder's.
@@ -558,7 +558,7 @@ test "a path no system has is told so by each" fn{Fs}(heap: Heap) -> Result<(), 
     }
     let long = long.as_str()
     Fs.make_folders("build")?
-    let invalid = Err(IoError.InvalidPath)
+    let invalid: Result<(), IoError> = Err(IoError.InvalidPath)
     assert(Fs.make_folder(long) == invalid)
     assert(Fs.info(long) == Err(IoError.InvalidPath))
     assert(write_text(long, "") == invalid)
@@ -580,7 +580,7 @@ pub fn write_text{Fs}(path: &Str, text: &Str) -> Result<(), IoError> {
 /// The names of what a folder holds, each of which is a text.
 @when(test)
 pub fn names_in{Fs}(heap: Heap, path: &Str) -> Result<Vec<String>, IoError> {
-    mut names: Vec<String> = Vec.new(heap)
+    mut names = Vec<String>.new(heap)
     for name in Fs.list(heap, path)? {
         names.push(name.move()?)
     }

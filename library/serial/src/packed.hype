@@ -27,7 +27,7 @@ use packed.byte_source.ByteSource
 use read_error.ReadError
 
 export fn write<T: Encode>(heap: Heap, value: &T, lists: Lists) -> Vec<u8> {
-    mut out = Vec.new(heap)
+    mut out = Vec<u8>.new(heap)
     write_to(heap, value, lists, &mut out)
     out.move()
 }

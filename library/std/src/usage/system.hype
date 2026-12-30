@@ -27,7 +27,7 @@ test "the heap and the system tell of what a program takes" fn{Usage}(heap: Heap
     let size = 64 * 1024 * 1024_usize
     let before = Usage.heap() else panic("a test counts its heap")
     let had = Usage.memory_max() else panic("each system tells it")
-    mut bytes: Vec<u8> = Vec.new(heap)
+    mut bytes = Vec<u8>.new(heap)
     bytes.reserve(size)
     let after = Usage.heap() else panic("a test counts its heap")
     assert(after.blocks == before.blocks + 1)

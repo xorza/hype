@@ -114,7 +114,7 @@ impl AeadTicketer {
         // Random nonce, because a counter is a privacy leak.
         mut nonce = Array<u8, NONCE_SIZE>.filled(0)
         Random.fill(&mut nonce)
-        mut ticket = Vec.new(heap)
+        mut ticket = Vec<u8>.new(heap)
         ticket.reserve(KEY_NAME_SIZE + NONCE_SIZE + message.len() + TAG_SIZE)
         ticket.push_all(&self.key_name)
         ticket.push_all(&nonce)

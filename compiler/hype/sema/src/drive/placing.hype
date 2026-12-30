@@ -45,7 +45,9 @@ impl Placing {
         stays: &BitSet<Local>,
     ) -> Placing from (held, apart, stays) {
         let wait_count = held.waits.len()
-        mut waits_of = (0..apart.len()).map(|_| BitSet.new(heap, wait_count)).collect(heap)
+        mut waits_of: Vec<BitSet<HeldAt>> = (0..apart.len())
+            .map(|_| BitSet.new(heap, wait_count))
+            .collect(heap)
         for nth in 0..wait_count {
             for local in &held.waits[nth].locals {
                 waits_of[local.index()].insert(Id.new(nth))

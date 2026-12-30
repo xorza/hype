@@ -59,7 +59,7 @@ pub enum FromFault {
 /// Whether a value of the type may refer to anything: it holds a reference, or a value of a type
 /// parameter, which may be one, or something wrong with it leaves that unknown.
 fn may_refer(program: &Program, ty: TyId) -> bool {
-    mut held: Vec<usize> = Vec.new(program.heap)
+    mut held = Vec<usize>.new(program.heap)
     params_held(program, ty, &mut held)
     !held.is_empty() || is_in_doubt(program, ty) || region_count(program, ty) > 0
 }

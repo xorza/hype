@@ -234,7 +234,7 @@ pub fn show_fixed(parts: Parts, precision: usize, width: usize, fill: Fill, out:
     }
 
     // Nine digits each, the lowest first.
-    mut groups: Array<u32, 40> = Array.filled(0)
+    mut groups = Array<u32, 40>.filled(0)
     mut group_count = 0_usize
     loop {
         groups[group_count] = split.whole.divide(1_000_000_000)
@@ -374,7 +374,7 @@ fn count_digits(value: u32) -> usize {
 
 /// Writes the last `len` digits of `value`, 9 at most, with the zeros before them.
 fn put_group(value: u32, len: usize, out: &mut Writer) {
-    mut bytes: Array<u8, 9> = Array.filled(0)
+    mut bytes = Array<u8, 9>.filled(0)
     mut rest = value
     mut at = len
     while at > 0 {

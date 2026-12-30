@@ -344,7 +344,7 @@ impl Symbols {
 
     /// The program's data `global`: one datum, however many places name it.
     fn global(self: &mut Self, program: &Program, global: GlobalId) -> DatumId {
-        mut open = Vec.new(self.heap)
+        mut open = Vec<(datum: DatumId, global: GlobalId)>.new(self.heap)
         let made = self.datum_of(program, global, &mut open)
         while open.pop() is Some((datum:, global:)) {
             for link in program.data.get(global).links {
@@ -407,7 +407,7 @@ impl Symbols {
             file.put_u64(usize.from(room_offset(program, program.tables[table].ty)))
         }
         let datum = self.object.add_datum(file.bytes.as_slice(), 8, DatumKind.ReadOnly)
-        mut targets = Vec.new(self.heap)
+        mut targets = Vec<DataTarget>.new(self.heap)
         for instance in instances {
             targets.push(DataTarget.Distance(self.function(Item.Instance(*instance))))
         }

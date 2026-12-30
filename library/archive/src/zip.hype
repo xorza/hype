@@ -24,7 +24,7 @@ impl Zip {
         if end.count > u64.from(files_max) {
             fail ArchiveError.TooLarge
         }
-        mut files: Vec<(listed: Listed, data: usize)> = Vec.new(heap)
+        mut files = Vec<(listed: Listed, data: usize)>.new(heap)
         mut at = end.from
         while at < end.to && u64.from(files.len()) < end.count {
             let listed = Listed.read(bytes, at, end.to)?
@@ -36,7 +36,7 @@ impl Zip {
         }
 
         // They stand one behind another, from the first byte to the directory, in whatever order it has.
-        mut order: Vec<usize> = Vec.new(heap)
+        mut order = Vec<usize>.new(heap)
         for nth in 0..files.len() {
             order.push(nth)
         }

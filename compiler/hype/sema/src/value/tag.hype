@@ -79,7 +79,7 @@ test "a number tells the variant it was given" {
             match numbers[variant] {
                 Some(number) => assert(tag.variant(number) == variant),
                 // Both of the holder's values, and what is past the numbers taken.
-                None => for number in &[0, 1, 5, 255] {
+                None => for number in &[0_u64, 1, 5, 255] {
                     assert(tag.variant(*number) == variant)
                 },
             }

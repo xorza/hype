@@ -390,12 +390,12 @@ impl<T: GpuData, comptime N: usize> GpuData for Array<T, N> {
 
     fn write_all(items: &[Array<T, N>], to: &mut [u8]) {
         // An array has nothing between its values, nor before the next one.
-        let all = unsafe { slice.from_parts(items.as_ptr().cast(), items.len() * N) }
+        let all: &[T] = unsafe { slice.from_parts(items.as_ptr().cast(), items.len() * N) }
         T.write_all(all, to)
     }
 
     fn read_all(from: &[u8], to: &mut [Array<T, N>]) {
-        let all = unsafe { slice.from_parts_mut(to.as_mut_ptr().cast(), to.len() * N) }
+        let all: &mut [T] = unsafe { slice.from_parts_mut(to.as_mut_ptr().cast(), to.len() * N) }
         T.read_all(from, all)
     }
 }
@@ -466,7 +466,7 @@ test "a struct is written as its fields are and 0 between them" {
         // 1.0 is 0x3f80_0000 and -2.0 is 0xc000_0000.
         sides: [1.0, -2.0],
     )
-    mut bytes: Array<u8, 32> = Array.filled(0xff)
+    mut bytes = Array<u8, 32>.filled(0xff)
     outer.write(bytes.as_mut_slice())
     let expected: Array<u8, 32> = [
         1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 0, 0, 0, 0, 0, 0, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17,
@@ -484,10 +484,10 @@ test "many values are written as each alone is, and read back" {
         sides: [f32.from(nth), 0.5],
     )
     let corners = [corner(1), corner(2), corner(3)]
-    mut bytes: Array<u8, 96> = Array.filled(0xff)
+    mut bytes = Array<u8, 96>.filled(0xff)
     Outer.write_all(&corners, &mut bytes)
     for nth in 0..3_usize {
-        mut alone: Array<u8, 32> = Array.filled(0xff)
+        mut alone = Array<u8, 32>.filled(0xff)
         corners[nth].write(&mut alone)
         assert(&bytes[nth * 32..nth * 32 + 32] == alone.as_slice())
     }
@@ -497,7 +497,7 @@ test "many values are written as each alone is, and read back" {
 
     // Arrays go as all their numbers do.
     let pairs = [[0x0201_u16, 0x0403], [0x0605, 0x0807]]
-    mut bytes: Array<u8, 8> = Array.filled(0)
+    mut bytes = Array<u8, 8>.filled(0)
     Array<u16, 2>.write_all(&pairs, &mut bytes)
     assert(bytes == [1, 2, 3, 4, 5, 6, 7, 8])
     mut back = [[0_u16, 0], [0, 0]]
@@ -508,9 +508,9 @@ test "many values are written as each alone is, and read back" {
 }
 
 test "an address goes on by whole values" {
-    let start: Address<Inner> = Address(number: 0x1000)
+    let start = Address<Inner>(number: 0x1000)
     assert(start.at(3).number == 0x100c)
-    let floats: Address<Array<f32, 4>> = Address(number: 0x1000)
+    let floats = Address<Array<f32, 4>>(number: 0x1000)
     assert(floats.at(3).number == 0x1030)
 }
 
@@ -546,7 +546,7 @@ test "a matrix is its columns with nothing between them" {
         turned: Quat(x: 29.0, y: 30.0, z: 31.0, w: 32.0),
         cell: Vec2(x: 0x0201, y: 0x0403),
     )
-    mut bytes: Array<u8, 136> = Array.filled(0xff)
+    mut bytes = Array<u8, 136>.filled(0xff)
     value.write(bytes.as_mut_slice())
     assert(&bytes[..4] == [9, 0, 0, 0].as_slice())
     for nth in 0..32_usize {

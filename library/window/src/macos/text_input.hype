@@ -340,7 +340,7 @@ test "what is composed takes the place of what was, and a key is the program's u
 ) {
     let id = WindowId(number: 7)
     let area = text_area(heap)
-    mut events: Deque<Event> = Deque.new(heap)
+    mut events = Deque<Event>.new(heap)
     mut composition = Composition.new(heap)
     // A letter that is typed as it is.
     composition.begin_key()

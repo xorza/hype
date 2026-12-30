@@ -278,10 +278,10 @@ fn usable_schemes(
     client_hello: &ClientHelloPayload,
     version: ProtocolVersion,
 ) -> Vec<SignatureScheme> {
-    mut usable = Vec.new(heap)
+    mut usable = Vec<SignatureScheme>.new(heap)
     let offered = client_hello.extensions.signature_schemes.as_ref() else { return usable }
     // Found once, as a hello has room for thousands of both.
-    mut of_suites: Vec<SignatureScheme> = Vec.new(heap)
+    mut of_suites = Vec<SignatureScheme>.new(heap)
     for suite in &TLS12_CIPHER_SUITES {
         if client_hello.cipher_suites.as_slice().contains(&suite.suite()) {
             of_suites.push_all(suite.sign())

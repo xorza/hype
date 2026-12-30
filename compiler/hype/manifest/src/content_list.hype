@@ -28,7 +28,7 @@ impl ContentList {
         mut order = files.iter().collect(heap)
         order.as_mut_slice().sort_by(|a, b| a.path.cmp(&b.path))
         mut text = String.new(heap)
-        mut listed: Vec<Listed> = Vec.new(heap)
+        mut listed = Vec<Listed>.new(heap)
         for file in &order {
             let hash = ContentHash.of_bytes(file.bytes.as_slice())
             // No path holds the end of a line, so no two sets of files have one list.
@@ -45,7 +45,7 @@ impl ContentList {
             return None
         }
         let text = String.from_bytes(bytes.move())?
-        mut files: Vec<Listed> = Vec.new(heap)
+        mut files = Vec<Listed>.new(heap)
         for line in text.as_str().lines() {
             let (before: digits, after: path) = line.split_once(GAP)?
             let hash = ContentHash.of_digits(digits)?
@@ -66,7 +66,7 @@ impl ContentList {
 
     /// The path of each file, in order.
     export fn paths(self: &Self, heap: Heap) -> Vec<&Str> {
-        mut paths: Vec<&Str> = Vec.new(heap)
+        mut paths = Vec<&Str>.new(heap)
         for file in &self.files {
             paths.push(file.path.as_str())
         }

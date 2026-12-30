@@ -398,7 +398,7 @@ test "a function takes, returns and passes what the signatures say" fn(heap: Hea
                 count = args.len()
                 pass(function, Run.new(args.start(), args.end() - 1))
             })
-            let last = Err(Fault.WrongArgument(call:, nth: count - 1))
+            let last: Result<(), Fault> = Err(Fault.WrongArgument(call:, nth: count - 1))
             assert(fewer == if *is_open { Ok(()) } else { last })
             let other = fault_of(heap, program, *name, |function| {
                 let at = call_of(function).args.start()
@@ -413,7 +413,7 @@ test "a function takes, returns and passes what the signatures say" fn(heap: Hea
                 let args = function.push_list(values.as_slice())
                 pass(function, args)
             })
-            let past = Err(Fault.WrongArgument(call:, nth: count))
+            let past: Result<(), Fault> = Err(Fault.WrongArgument(call:, nth: count))
             assert(more == if *is_open { Ok(()) } else { past })
         }
 

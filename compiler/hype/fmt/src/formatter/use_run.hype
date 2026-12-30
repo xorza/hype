@@ -17,8 +17,8 @@ local fn use_run(f: &mut Formatter, run: Vec<UseLine>) {
     let heap = f.heap
     let ast = f.ast
     let text = f.text
-    mut lines: Vec<UseLine> = Vec.new(heap)
-    mut plain: Vec<Keyed> = Vec.new(heap)
+    mut lines = Vec<UseLine>.new(heap)
+    mut plain = Vec<Keyed>.new(heap)
     for line in run.move() {
         if line.line.is_alone() {
             lines.push(line.move())
@@ -44,7 +44,7 @@ local fn use_run(f: &mut Formatter, run: Vec<UseLine>) {
             last_module = Some(module.move())
         }
     }
-    mut sorted: Vec<Keyed> = Vec.new(heap)
+    mut sorted = Vec<Keyed>.new(heap)
     for each in lines.move() {
         mut line = each.move()
         if !line.line.is_commented() {

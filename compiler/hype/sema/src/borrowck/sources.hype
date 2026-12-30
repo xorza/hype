@@ -10,7 +10,7 @@ local struct Sources { longs: Groups<RegionId> }
 
 impl Sources {
     local fn new(heap: Heap, region_count: usize, constraints: &[Outlives]) -> Self {
-        mut longs = Groups.new(heap)
+        mut longs = Groups<RegionId>.new(heap)
         longs.fill(region_count, CONSTANT, |give| {
             for Outlives(long:, short:, ..) in constraints {
                 give(short.index(), *long)
@@ -27,8 +27,8 @@ impl Sources {
         to: &[RegionId],
         is_passed: &fn(RegionId) -> bool,
     ) -> BitSet<Region> {
-        mut found = BitSet.new(heap, self.longs.count())
-        mut open: Vec<RegionId> = Vec.new(heap)
+        mut found = BitSet<Region>.new(heap, self.longs.count())
+        mut open = Vec<RegionId>.new(heap)
         for region in to {
             found.insert(*region)
             open.push(*region)

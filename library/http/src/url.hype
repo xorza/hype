@@ -326,7 +326,7 @@ fn check(text: &Str, may_have: &ByteSet) -> Result<(), UrlError> {
 /// A path that starts with a `/`, each `.` left out and each `..` with the part before it, by
 /// [5.2.4](https://www.rfc-editor.org/rfc/rfc3986#section-5.2.4).
 fn without_dots(heap: Heap, path: &Str) -> String {
-    mut kept: Vec<&Str> = Vec.new(heap)
+    mut kept = Vec<&Str>.new(heap)
     mut ends_in_folder = false
     // What stands before the first `/` is empty.
     mut parts = path.split("/")

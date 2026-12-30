@@ -102,7 +102,7 @@ export trait Iterator {
     /// A list of those that are left.
     fn collect<A: Alloc>(self: Self, alloc: A) -> Vec<Self.Item, A> {
         mut iter = self.move()
-        mut list: Vec<Self.Item, A> = Vec.new(alloc.move())
+        mut list = Vec<Self.Item, A>.new(alloc.move())
         list.reserve(iter.left_min())
         while iter.next() is Some(item) {
             list.push(item.move())

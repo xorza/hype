@@ -80,7 +80,7 @@ impl Workspace {
             allow_unsafe:,
             allow_effects:,
         ) = written.move()
-        mut dependencies: Vec<Dependency> = Vec.new(heap)
+        mut dependencies = Vec<Dependency>.new(heap)
         for member in &members {
             dependencies.push(
                 Dependency(
@@ -146,8 +146,8 @@ impl Workspace {
 fn each_folder_once(reader: &mut Reader, dependencies: &[Dependency]) {
     let heap = reader.heap
     mut inward = PortableNames.new(heap)
-    mut others: Vec<&Str> = Vec.new(heap)
-    mut known: Vec<String> = Vec.new(heap)
+    mut others = Vec<&Str>.new(heap)
+    mut known = Vec<String>.new(heap)
     for one in dependencies {
         let path = match &one.source {
             .Folder(path) => path.as_str(),

@@ -4,7 +4,7 @@ use program.entry.Entry
 use program.error.{note, told}
 use program.names.item_name
 use program.used_effect.{EffectsId, effects_of_impl}
-use source.diagnostic.Diagnostic
+use source.diagnostic.{Diagnostic, Note}
 use source.location.Location
 use value.symbol.Symbol
 
@@ -65,7 +65,7 @@ pub enum EffectError {
 
 impl EffectError {
     local fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
-        mut notes = Vec.new(program.heap)
+        mut notes = Vec<Note>.new(program.heap)
         let (message:, location:) = match *self {
             .WhenOfDefault(at) => (
                 message: String.from(

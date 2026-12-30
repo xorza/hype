@@ -49,7 +49,7 @@ fn method<F>(field: &Str) -> Method<F> {
         panic("no method has a name as long as `${field}`")
     }
     // The end is one of the zeros.
-    mut name: Array<u8, 256> = Array.filled(0)
+    mut name = Array<u8, 256>.filled(0)
     let bytes = field.as_bytes()
     for at in 0..bytes.len() {
         name[at] = if bytes[at] == UNDERSCORE { COLON } else { bytes[at] }

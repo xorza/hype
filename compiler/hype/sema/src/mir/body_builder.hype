@@ -73,7 +73,7 @@ struct End {
 impl BodyBuilder {
     /// Statements go to the entry, which is its one block.
     local fn new(heap: Heap) -> Self {
-        mut projections = SliceInterner.new(heap)
+        mut projections = SliceInterner<Projection>.new(heap)
         let whole = projections.intern(&[])
         assert(whole == WHOLE)
         Self(
@@ -275,14 +275,14 @@ impl BodyBuilder {
             }
         }
 
-        mut blocks = Table.new(heap)
-        mut statements = Vec.new(heap)
+        mut blocks = Table<Block>.new(heap)
+        mut statements = Vec<Statement>.new(heap)
         statements.reserve(self.statements.len())
-        mut nodes = Vec.new(heap)
+        mut nodes = Vec<NodeId>.new(heap)
         nodes.reserve(self.nodes.len())
-        mut cases = Slices.new(heap)
-        mut case_list = Vec.new(heap)
-        mut reads = Vec.new(heap)
+        mut cases = Slices<Case>.new(heap)
+        mut case_list = Vec<Case>.new(heap)
+        mut reads = Vec<Read>.new(heap)
         reads.reserve(self.reads.len())
         for id in &self.entered {
             if is_reached[id.index()] {

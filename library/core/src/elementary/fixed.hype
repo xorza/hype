@@ -106,7 +106,7 @@ impl Fixed {
 
     pub fn mul(self: Self, other: Fixed) -> Fixed {
         // One word more than are kept, below them.
-        mut sum: Array<u64, 12> = Array.filled(0)
+        mut sum = Array<u64, 12>.filled(0)
         for at in 0..COUNT {
             let word = self.words[at]
             if word == 0 {
@@ -128,7 +128,7 @@ impl Fixed {
                 sum[place] = carry
             }
         }
-        mut words: Array<u64, 11> = Array.filled(0)
+        mut words = Array<u64, 11>.filled(0)
         for at in 0..COUNT {
             words[at] = sum[at + 1]
         }
@@ -226,7 +226,7 @@ impl Fixed {
 
 /// The product of `words` and `by`, two words longer.
 fn multiply(words: &Array<u64, 11>, by: u64) -> Array<u64, 13> {
-    mut product: Array<u64, 13> = Array.filled(0)
+    mut product = Array<u64, 13>.filled(0)
     let parts = [by & 0xffff_ffff, by >> 32]
     for first in 0..2_usize {
         mut carry = 0_u64
@@ -244,7 +244,7 @@ fn multiply(words: &Array<u64, 11>, by: u64) -> Array<u64, 13> {
 pub fn moved(words: &[u64], by: i64) -> Array<u64, 11> {
     let shift = u64.from(-by & 31)
     let first = -by >> 5
-    mut out: Array<u64, 11> = Array.filled(0)
+    mut out = Array<u64, 11>.filled(0)
     for at in 0..COUNT {
         let from = first + i64.from(at)
         let both = word_of(words, from) | word_of(words, from + 1) << 32

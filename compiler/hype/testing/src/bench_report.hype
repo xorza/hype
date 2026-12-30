@@ -293,7 +293,7 @@ fn orders(heap: Heap, count: usize, pairs: usize) -> Orders {
     // By how many of the second kind stand before, `ways[n][p]` is how many orders of those have `p` pairs: one more of
     // the first kind stands after all `n`, or the last of them after it.
     let width = count * count + 1
-    mut ways: Vec<u64> = Vec.filled(heap, (count + 1) * width, 0)
+    mut ways = Vec<u64>.filled(heap, (count + 1) * width, 0)
     for n in 0..=count {
         ways[n * width] = 1
     }

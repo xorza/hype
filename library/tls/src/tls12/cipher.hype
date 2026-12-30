@@ -148,7 +148,7 @@ test "a record opens to its text, by its number, its type and its version alone"
         let iv = Iv(bytes: Array.filled(3))
         let sealer = Tls12MessageEncrypter(enc_key: key(), iv:, explicit_nonce_len:)
         let opener = Tls12MessageDecrypter(dec_key: key(), iv:, explicit_nonce_len:)
-        mut record = Vec.new(heap)
+        mut record = Vec<u8>.new(heap)
         sealer.encrypt(data, tls12, &[1, 2, 3, 0], 5, &mut record)
         // The nonce, the text and the tag.
         assert(&record[..HEADER_SIZE] == &[23, 3, 3, 0, u8.from(explicit_nonce_len) + 4 + 16])
@@ -178,7 +178,7 @@ test "a record opens to its text, by its number, its type and its version alone"
 
         // As much as a record holds, and a byte more.
         for len in &[MAX_FRAGMENT_LEN, MAX_FRAGMENT_LEN + 1] {
-            mut full = Vec.new(heap)
+            mut full = Vec<u8>.new(heap)
             sealer.encrypt(data, tls12, Vec.filled(heap, *len, 0_u8).as_slice(), 0, &mut full)
             let opened = opener.decrypt(data, tls12, &mut full[HEADER_SIZE..], 0)
             if *len == MAX_FRAGMENT_LEN {

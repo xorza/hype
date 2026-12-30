@@ -32,10 +32,10 @@ impl StateCodes {
     pub fn set(self: &mut Self) {
         let log = self.shares.log
         let len = 1_u32 << log
-        mut order: Array<State, STATES> = Array.filled(0)
+        mut order = Array<State, STATES>.filled(0)
         let order = &mut order[..usize.from(len)]
         spread(order, &self.shares)
-        mut places: Array<u32, SYMBOLS> = Array.filled(0)
+        mut places = Array<u32, SYMBOLS>.filled(0)
         mut past = 0_u32
         for symbol in 0..self.shares.count {
             let count = self.shares.states_of(symbol)
@@ -78,7 +78,7 @@ impl StateCodes {
 comptime LOGS: Array<u32, 513> = logs()
 
 fn logs() -> Array<u32, 513> {
-    mut logs: Array<u32, 513> = Array.filled(0)
+    mut logs = Array<u32, 513>.filled(0)
     for number in 1..513_u64 {
         // Each square doubles the logarithm, whose next bit is whether it is 2 or more.
         mut part = number << u64.from(number.leading_zeros() - 33)

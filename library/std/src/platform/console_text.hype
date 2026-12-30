@@ -24,7 +24,7 @@ local fn read_console_text(
     read_units: &mut fn(&mut [u16]) -> Result<usize, IoError>,
 ) -> Result<usize, IoError> {
     assert(into.len() >= 4)
-    mut units: Array<u16, ROOM> = Array.filled(0)
+    mut units = Array<u16, ROOM>.filled(0)
     // A unit is 3 bytes at most, and one more is read where the last is the first half of a pair. The
     // two are 4 bytes, but 6 where they are no pair: room for 4 has none for that, as below.
     let wanted = min(max(into.len() / 3, 2) - 1, PIECE)
@@ -87,7 +87,7 @@ local fn give_units(
     bytes: &[u8],
     give: &mut fn(&[u16]) -> Result<(), IoError>,
 ) -> Result<(), IoError> {
-    mut units: Array<u16, WRITTEN> = Array.filled(0)
+    mut units = Array<u16, WRITTEN>.filled(0)
     mut len = 0_usize
     mut at = 0_usize
     while at < bytes.len() {
@@ -117,7 +117,7 @@ fn is_second(unit: u16) -> bool {
 /// holds the text and how many units the first read asked for to what is expected.
 @when(test)
 fn read_script(script: &[u16], room: usize, expected: &Str, asked: usize) {
-    mut around: Array<u8, 4112> = Array.filled(0xaa)
+    mut around = Array<u8, 4112>.filled(0xaa)
     mut given = 0_usize
     mut first_asked: Option<usize> = None
     let len = read_console_text(&mut around[8..8 + room], |into| {
@@ -154,7 +154,7 @@ test "what a console gives stays in the room for it" fn(heap: Heap) {
     read_script(&[0x20ac, 0xd83d, 0xde00], 9, "€😀", 2)
     // 1363 of 3 bytes and the half are the 1364 that 4096 / 3 - 1 asks for, and one more is 3 bytes
     // again: 1365 * 3.
-    mut long: Vec<u16> = Vec.new(heap)
+    mut long = Vec<u16>.new(heap)
     mut expected = String.new(heap)
     for _ in 0..1363_usize {
         long.push(0x20ac)
@@ -175,8 +175,8 @@ test "Ctrl-Z ends what a console gives" {
 
 test "a console is given whole characters, and U+FFFD for what is none" fn(heap: Heap) {
     let given = |bytes: &[u8]| {
-        mut all: Vec<u16> = Vec.new(heap)
-        mut lens: Vec<usize> = Vec.new(heap)
+        mut all = Vec<u16>.new(heap)
+        mut lens = Vec<usize>.new(heap)
         give_units(bytes, |units| {
             all.push_all(units)
             lens.push(units.len())

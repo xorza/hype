@@ -204,7 +204,7 @@ async fn tell_answer{Clock, Net, Out, Random, Tasks}(
     answer.close{Net}()
     told?
     mut room = Vec.filled(heap, LATE_PIECE, 0_u8)
-    mut came: Vec<u8> = Vec.new(heap)
+    mut came = Vec<u8>.new(heap)
     loop {
         let count = exchange.body().read{Clock, Net, Random, Tasks}(room.as_mut_slice()).await()?
         if count == 0 {

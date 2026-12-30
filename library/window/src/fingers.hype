@@ -77,7 +77,7 @@ impl Finger {
 
 test "a finger is told from when it is down until it is up, and once of each place" fn(heap: Heap) {
     mut fingers = Fingers.new(heap)
-    mut events: Deque<Event> = Deque.new(heap)
+    mut events = Deque<Event>.new(heap)
     let first = WindowId(number: 1)
     let second = WindowId(number: 2)
     let place = |x: f64| { Place(x:, y: 5.0) }

@@ -47,7 +47,7 @@ impl StandIn {
             return None
         }
         mut at = ast.span(text, place)
-        mut pieces = Vec.new(heap)
+        mut pieces = Vec<Piece>.new(heap)
         if parents.of(place) is Some(above) &&
                 ast.node(above) is .Labeled(name: label, ..) &&
                 label == ast.first_token(place) {
@@ -124,7 +124,7 @@ pub fn typed(program: &Program, file: FileId, numbers: &[OpenNumber]) -> Vec<Edi
     let heap = program.heap
     let ast = program.sources.ast(file)
     let file = &program.sources.files()[file]
-    mut edits = Vec.new(heap)
+    mut edits = Vec<Edit>.new(heap)
     for OpenNumber(node:, ty:, ..) in numbers {
         let at = ast.span(file.text(), *node)
         let text = String.from(heap, "${file.slice(at)}_${ty_source(program, *ty)}")

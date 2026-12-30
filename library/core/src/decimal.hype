@@ -128,7 +128,7 @@ impl Decimal {
 
         // It is `value / unit`.
         mut value = self.digits
-        mut unit = Big.new(1)
+        mut unit = Big<128>.new(1)
         mut count = self.count
         if self.has_more {
             value.multiply_add(10, 1)

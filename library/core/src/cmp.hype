@@ -236,7 +236,7 @@ impl<T: Ord, comptime N: usize> Ord for Array<T, N> {
 
 test "texts are told apart by the first byte that differs" {
     for len in 0..=17_usize {
-        mut a: Array<u8, 17> = Array.filled(0x6d)
+        mut a = Array<u8, 17>.filled(0x6d)
         let a_text = Str.from_bytes(&a[..len]) else { unreachable() }
         for longer in len..=17 {
             let b_text = Str.from_bytes(&a[..longer]) else { unreachable() }

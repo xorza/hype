@@ -129,7 +129,7 @@ impl Cut {
     fn new(code: &Code, first: NodeId, last: NodeId) -> Cut {
         let ast = code.ast()
         let hir = &code.body.hir
-        mut captures: Map<ExprId, NodeId> = Map.new(code.program.heap)
+        mut captures = Map<ExprId, NodeId>.new(code.program.heap)
         for expr in hir.tables.exprs.ids() {
             if hir.tables.exprs[expr] is .Struct(_) &&
                     code.program.types[hir.tables.tys[expr]] is .Closure(_) {
@@ -171,7 +171,7 @@ impl Cut {
                 .Let(pat:, ..) => pat,
                 _ => continue,
             }
-            mut bound = Vec.new(self.code.program.heap)
+            mut bound = Vec<BindingId>.new(self.code.program.heap)
             self.push_bound(pat, &mut bound)
             for binding in &bound {
                 if !acts_at_end(self.code.program, hir.tables.bindings[*binding].ty) {
@@ -237,7 +237,7 @@ impl Cut {
 
     fn is_certain(self: &Self, expr: ExprId) -> bool {
         mut child = expr
-        mut parts = Vec.new(self.code.program.heap)
+        mut parts = Vec<Part>.new(self.code.program.heap)
         while !self.roots.contains(&child) {
             let parent = self.code.parents[child] else { return false }
             parts.clear()
@@ -263,9 +263,7 @@ impl Cut {
                 asyncness = Asyncness.Async
             }
         }
-        mut uses_of: Vec<(binding: BindingId, inside: Vec<ExprId>, outside: Vec<ExprId>)> = Vec.new(
-            heap,
-        )
+        mut uses_of = Vec<(binding: BindingId, inside: Vec<ExprId>, outside: Vec<ExprId>)>.new(heap)
         for binding in hir.tables.bindings.ids() {
             uses_of.push((binding:, inside: Vec.new(heap), outside: Vec.new(heap)))
         }
@@ -345,7 +343,7 @@ impl Cut {
         let hir = self.hir()
         let program = self.code.program
         let ty = hir.tables.bindings[binding].ty
-        mut names: Vec<NodeId> = Vec.new(program.heap)
+        mut names = Vec<NodeId>.new(program.heap)
         mut is_changed = false
         mut is_given = false
         mut is_changed_behind = false
@@ -418,7 +416,7 @@ impl Cut {
             .Block(..) => Around(is_loop: around.is_loop, is_block: true),
             _ => around,
         }
-        mut parts = Vec.new(self.code.program.heap)
+        mut parts = Vec<Part>.new(self.code.program.heap)
         parts_of(hir, expr, &mut parts)
         parts.iter().any(|one| self.leaves(one.part, around))
     }
@@ -438,14 +436,14 @@ impl Cut {
             },
             _ => false,
         }
-        mut parts = Vec.new(program.heap)
+        mut parts = Vec<Part>.new(program.heap)
         parts_of(hir, expr, &mut parts)
         is_own || parts.iter().any(|one| self.waits(one.part))
     }
 }
 
 fn push_parts(heap: Heap, hir: &Hir, expr: ExprId, node: NodeId, out: &mut Map<ExprId, NodeId>) {
-    mut parts = Vec.new(heap)
+    mut parts = Vec<Part>.new(heap)
     parts_of(hir, expr, &mut parts)
     for Part(part:, ..) in &parts {
         out.insert(*part, node).drop()

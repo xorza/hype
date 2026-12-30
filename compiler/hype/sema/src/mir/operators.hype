@@ -136,7 +136,7 @@ impl Operators {
             panic("the type is one shown so")
         }
 
-        mut statements = Vec.new(heap)
+        mut statements = Vec<Statement>.new(heap)
         let value = match kind.number(&self.program.lang_shapes) {
             Some(to) => {
                 let widened = self.program.types.intern(match to {

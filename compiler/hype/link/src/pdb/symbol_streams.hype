@@ -22,7 +22,7 @@ struct Symbol { name: &[u8], code: usize, place: usize }
 impl SymbolStreams {
     /// `places` is where each function's symbol starts in the module's stream.
     local fn new(heap: Heap, object: &Object, places: &[usize]) -> Self {
-        mut symbols = Vec.new(heap)
+        mut symbols = Vec<Symbol>.new(heap)
         for nth in 0..places.len() {
             let function = object.functions[FunctionId.new(nth)]
             symbols.push(
@@ -37,8 +37,8 @@ impl SymbolStreams {
         symbols.as_mut_slice().sort_by(|a, b| a.name.cmp(b.name))
 
         mut records = File.new(heap)
-        mut publics = Vec.new(heap)
-        mut by_address = Vec.new(heap)
+        mut publics = Vec<SymbolRecord>.new(heap)
+        mut by_address = Vec<(code: usize, offset: usize)>.new(heap)
         for symbol in &symbols {
             let start = begin_record(&mut records, S_PUB32)
             publics.push(symbol.record(start))
@@ -49,7 +49,7 @@ impl SymbolStreams {
             records.put_u16(TEXT)
             end_record(&mut records, start, symbol.name)
         }
-        mut globals = Vec.new(heap)
+        mut globals = Vec<SymbolRecord>.new(heap)
         for symbol in &symbols {
             let start = begin_record(&mut records, S_PROCREF)
             globals.push(symbol.record(start))
@@ -103,7 +103,7 @@ local struct SymbolRecord {
 /// LLVM's [`GSIStreamBuilder`](https://github.com/llvm/llvm-project/blob/main/llvm/lib/DebugInfo/PDB/Native/GSIStreamBuilder.cpp)
 /// is the only description of it.
 local fn symbol_table(heap: Heap, records: &[SymbolRecord]) -> File {
-    mut order = Vec.new(heap)
+    mut order = Vec<(bucket: usize, record: SymbolRecord)>.new(heap)
     for record in records {
         order.push((bucket: usize.from(hash(record.name)) % BUCKET_COUNT, record: *record))
     }

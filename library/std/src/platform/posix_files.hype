@@ -319,7 +319,7 @@ local unsafe fn close(file: i32) {
 /// A group that the program is in and `group` is not.
 @when(test)
 fn other_group(group: u32) -> Option<u32> {
-    mut groups: Array<u32, 128> = Array.filled(0)
+    mut groups = Array<u32, 128>.filled(0)
     let count = unsafe {
         comptime if target.os == Os.Linux {
             linux.groups(&mut groups)

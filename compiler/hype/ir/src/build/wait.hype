@@ -87,7 +87,7 @@ local fn start_run(b: &mut Building, frame: &Frame) {
         // A tree of tests and no chain, which `search` would make a tree of too: a run goes on in each
         // place from the wait before it as well, so the frontiers of a chain are as many blocks as its
         // square. These are the runs of states left to part, each by a block, the next one last.
-        mut left: Vec<Run> = Vec.new(program.heap)
+        mut left = Vec<Run>.new(program.heap)
         left.push(Run.new(0, wait_count + 1))
         while left.pop() is Some(states) {
             let at = b.out.blocks.len() - 1

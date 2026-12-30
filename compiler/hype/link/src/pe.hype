@@ -253,7 +253,7 @@ impl Layout {
         object: &Object,
         data: &DataLayout,
     ) -> Vec<Section> from static {
-        mut sections = Vec.new(heap)
+        mut sections = Vec<Section>.new(heap)
         for section in &[
             Section(
                 name: ".text",
@@ -458,7 +458,7 @@ test "a program with windows holds what the system reads of it, and another has 
     let bytes = file.bytes.as_slice()
     // Three tables of 24 bytes, whose entries are the kind, the name and no language, each with where the next is.
     for (at:, key:, next:) in &[
-        (at: 0_usize, key: 24, next: 0x8000_0018_u32),
+        (at: 0_usize, key: 24_u32, next: 0x8000_0018_u32),
         (at: 24, key: 1, next: 0x8000_0030),
         (at: 48, key: 0, next: 0x48),
     ] {

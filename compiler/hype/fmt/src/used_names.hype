@@ -15,13 +15,13 @@ pub fn used_names(heap: Heap, ast: &Ast, item: NodeId) -> Option<UsedNames> {
         _ => { return None },
     }
     let tokens = ast.tokens()
-    mut module = Vec.new(heap)
+    mut module = Vec<TokenId>.new(heap)
     for at in ast.first_token(path).index()..=ast.last_token(path).index() {
         if tokens.kind_at(at) == TokenKind.Ident {
             module.push(TokenId.new(at))
         }
     }
-    mut names = Vec.new(heap)
+    mut names = Vec<TokenId>.new(heap)
     if list.is_empty() {
         names.push(module.pop()?)
     }

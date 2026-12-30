@@ -86,7 +86,7 @@ pub fn lower_body(
         warn_unread_results(checker, &hir)
     }
     // A closure before the body it is written in, which answers for it.
-    mut closures: Map<DefId, ClosureFacts> = Map.new(checker.heap)
+    mut closures = Map<DefId, ClosureFacts>.new(checker.heap)
     for nth in 0..hir.tables.closures.len() {
         let closure = &hir.tables.closures[nth]
         let signature = checker.names.program.signature(closure.def)
@@ -100,8 +100,8 @@ pub fn lower_body(
     if mir is Some(_) &&
             checker.names.program.editor is Some(_) &&
             !checker.names.is_in_instance() {
-        mut copied: Set<TyId> = Set.new(checker.heap)
-        mut seen: Set<TyId> = Set.new(checker.heap)
+        mut copied = Set<TyId>.new(checker.heap)
+        mut seen = Set<TyId>.new(checker.heap)
         let env = checker.names.scope.env
         for ty in &hir.tables.tys {
             if seen.insert(*ty) && is_copy(checker.names.program, *ty, env) {
@@ -127,10 +127,10 @@ fn lower_checked(
     signature: Signature,
     closures: &mut Map<DefId, ClosureFacts>,
 ) -> Option<Mir> {
-    mut lowered_mir = None
+    mut lowered_mir: Option<Mir> = None
     // Where the body moves a part out of a value with a destructor, and its type.
-    mut destroyed_moves: Vec<(node: NodeId, ty: TyId)> = Vec.new(checker.heap)
-    mut borrow_errors: Vec<SemaError> = Vec.new(checker.heap)
+    mut destroyed_moves = Vec<(node: NodeId, ty: TyId)>.new(checker.heap)
+    mut borrow_errors = Vec<SemaError>.new(checker.heap)
     let env = checker.names.scope.env
     let program = &mut *checker.names.program
     let file = program.def_file(def)

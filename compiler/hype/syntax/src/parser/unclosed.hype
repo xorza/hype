@@ -106,7 +106,7 @@ impl Unclosed {
         mut scan = Scan(braces: Vec.new(heap), items: Vec.new(heap), found: found.move())
         mut line_column = 0_usize
         mut read = 0_usize
-        mut docs = None
+        mut docs: Option<usize> = None
         for at in 0..count - 1 {
             parser.seek(at)
             let kind = parser.kind()

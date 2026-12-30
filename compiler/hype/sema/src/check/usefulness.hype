@@ -231,7 +231,7 @@ impl Usefulness {
     /// The types of the fields of a constructor of `ty`.
     fn field_tys(self: &Self, heap: Heap, ty: TyId, ctor: Ctor) -> Vec<TyId> {
         let program = self.program
-        mut found: Vec<TyId> = Vec.new(heap)
+        mut found = Vec<TyId>.new(heap)
         match ctor {
             .Variant(variant) => {
                 for field in 0..variant_fields(program, ty, variant).len() {
@@ -287,8 +287,8 @@ impl Check {
         tys: &[TyId],
         wanted: Wanted,
     ) -> Result<Coverage, TooComplex> {
-        mut alternatives: Vec<Alternative> = Vec.new(self.heap)
-        mut runs = Vec.new(self.heap)
+        mut alternatives = Vec<Alternative>.new(self.heap)
+        mut runs = Vec<Run>.new(self.heap)
         for arm in arms {
             let start = alternatives.len()
             for alt in self.expand_all(arm.pats)? {
@@ -299,7 +299,7 @@ impl Check {
         let cases = Cases(alternatives: alternatives.move(), runs: runs.move())
         let first = self.nodes.push(Node.new(self.heap))
         // Whether each case is useful after those before it that keep values from it.
-        mut is_useful: Vec<bool> = Vec.new(self.heap)
+        mut is_useful = Vec<bool>.new(self.heap)
         for nth in 0..arms.len() {
             let run = cases.runs[nth]
             for case in run {
@@ -315,7 +315,7 @@ impl Check {
                 }
             }
         }
-        mut unreachable: Vec<Unreachable> = Vec.new(self.heap)
+        mut unreachable = Vec<Unreachable>.new(self.heap)
         for nth in 0..reached {
             let run = cases.runs[nth]
             let of_run = items_of(is_useful.as_slice(), run)
@@ -323,7 +323,7 @@ impl Check {
                 continue
             }
             if !of_run.iter().any(|useful| *useful) {
-                mut of_arm: Vec<usize> = Vec.new(self.heap)
+                mut of_arm = Vec<usize>.new(self.heap)
                 for case in run {
                     of_arm.push(case)
                 }
@@ -342,7 +342,7 @@ impl Check {
                 )?
             }
         }
-        mut wilds: Vec<usize> = Vec.new(self.heap)
+        mut wilds = Vec<usize>.new(self.heap)
         for ty in tys {
             wilds.push(self.flat(*ty, FlatKind.Wild))
         }
@@ -407,7 +407,7 @@ impl Check {
             .Wild | .Unlisted | .Later(_) => self.flat(ty, FlatKind.Wild),
             .Ctor(ctor:, fields:, ..) => {
                 let tys = self.of.field_tys(self.heap, ty, *ctor)
-                mut inner: Vec<usize> = Vec.new(self.heap)
+                mut inner = Vec<usize>.new(self.heap)
                 for nth in 0..fields.len() {
                     inner.push(self.flat_of(&fields[nth], tys[nth]))
                 }
@@ -431,7 +431,7 @@ impl Check {
         unreachable: &mut Vec<Unreachable>,
     ) -> Result<(), TooComplex> {
         for ChosenSide(pat:, around:, ..) in &cases.alternatives[nth].sides {
-            mut with_side: Vec<usize> = Vec.new(self.heap)
+            mut with_side = Vec<usize>.new(self.heap)
             for other in run {
                 if cases.alternatives[other].has(*pat) {
                     with_side.push(other)
@@ -570,7 +570,7 @@ impl Check {
             if partial.len() * cases.len() > ALTERNATIVES_MAX {
                 fail TooComplex()
             }
-            mut crossed: Vec<Alternative> = Vec.new(self.heap)
+            mut crossed = Vec<Alternative>.new(self.heap)
             for before in &partial {
                 for case in &cases {
                     mut flats = Vec.from_slice(self.heap, before.flats.as_slice())
@@ -596,7 +596,7 @@ impl Check {
             },
             .Wild | .Binding(..) | .Lent(..) => { Ok(self.single(ty, FlatKind.Wild)) },
             .Or(sides) => {
-                mut all: Vec<Alternative> = Vec.new(self.heap)
+                mut all = Vec<Alternative>.new(self.heap)
                 for side in of.lists.get(sides) {
                     for alt in self.expand(*side)? {
                         mut sides = Vec.from(
@@ -825,7 +825,7 @@ impl Check {
     /// How the constructors in the first column of a node, of `ty`, split its values.
     fn split(self: &Self, node: NodeId, ty: TyId, before: Before) -> Split {
         let program = self.of.program
-        mut all: Vec<Ctor> = Vec.new(self.heap)
+        mut all = Vec<Ctor>.new(self.heap)
         match program.types[ty] {
             .Bool => {
                 all.push(Ctor.Truth(false))
@@ -868,7 +868,7 @@ impl Check {
     /// missing is the first of 0, 1, …, the largest, then -1, -2, … that it does not list.
     fn split_int(self: &Self, node: NodeId, ty: IntType, before: Before) -> Split {
         let largest = int.range(ty).max.size()
-        mut all: Vec<Ctor> = Vec.new(self.heap)
+        mut all = Vec<Ctor>.new(self.heap)
         for nth in 0..=u64.from(self.nodes[node].groups.len()) {
             if ty.bits() < 64 && nth == 1_u64 << ty.bits() {
                 break
@@ -898,7 +898,7 @@ impl Check {
 
     /// A `_` for each field of a constructor of `ty`.
     fn wilds(self: &mut Self, ty: TyId, ctor: Ctor) -> Vec<usize> {
-        mut found = Vec.new(self.heap)
+        mut found = Vec<usize>.new(self.heap)
         for ty in &self.of.field_tys(self.heap, ty, ctor) {
             found.push(self.flat(*ty, FlatKind.Wild))
         }

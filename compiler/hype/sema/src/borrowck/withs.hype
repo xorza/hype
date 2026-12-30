@@ -83,8 +83,8 @@ local fn check_withs(
     }
     let solved = &borrowck.solved
     let sources = Sources.new(heap, solved.region_count, solved.constraints.as_slice())
-    mut outsides: Vec<Outside> = Vec.new(heap)
-    mut found: Vec<Asked> = Vec.new(heap)
+    mut outsides = Vec<Outside>.new(heap)
+    mut found = Vec<Asked>.new(heap)
     for ask in &asks {
         let Ask(effect_def:, node:, ..) = ask
         let known = outsides.iter().position(|of| of.effect_def == *effect_def)
@@ -120,7 +120,7 @@ local fn check_withs(
     }
     if borrowck.of.body.root is .Function(_) {
         // One call is told once, by the first of what it asks that has a name.
-        mut told: Vec<(effect_def: DefId, node: NodeId)> = Vec.new(heap)
+        mut told = Vec<(effect_def: DefId, node: NodeId)>.new(heap)
         for Asked(effect_def:, of:, node:) in found.move() {
             if told.iter().any(|told| told.effect_def == effect_def && told.node == node) {
                 continue
@@ -166,8 +166,8 @@ fn is_free(borrowck: &Borrowck, effect_def: DefId) -> bool {
 fn calls_asking(borrowck: &Borrowck, heap: Heap) -> Vec<Ask> {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
-    mut asks = Vec.new(heap)
-    mut asked: Vec<DefId> = Vec.new(heap)
+    mut asks = Vec<Ask>.new(heap)
+    mut asked = Vec<DefId>.new(heap)
     for block in mir.blocks.ids() {
         let (callee:, args:) = match mir.blocks[block].terminator {
             .Call(callee:, args:, ..) => (callee:, args:),
@@ -240,7 +240,7 @@ fn implementations_asking(borrowck: &Borrowck, heap: Heap, asks: &mut Vec<Ask>) 
             .Ref(pointee:, ..) => pointee,
             _ => ty,
         }
-        mut asked: Vec<DefId> = Vec.new(heap)
+        mut asked = Vec<DefId>.new(heap)
         if program.types[implementation] is .Dyn(..) {
             asked.push(*effect_def)
         } else {
@@ -326,7 +326,7 @@ fn closure_asking(
     errors: &mut Vec<SemaError>,
 ) {
     let Asked(effect_def:, of:, node:) = asked
-    mut regions = Vec.new(heap)
+    mut regions = Vec<RegionId>.new(heap)
     mut of_param = false
     match of, closure {
         .Param, _ => { of_param = true },
@@ -368,7 +368,7 @@ fn given_to_closure(
 ) -> Option<Vec<RegionId>> {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
-    mut given = Vec.new(heap)
+    mut given = Vec<RegionId>.new(heap)
     mut is_called = false
     for block in mir.blocks.ids() {
         let (fn_ty:, args:) = match mir.blocks[block].terminator {
@@ -423,7 +423,7 @@ fn askers(
     ask: &Ask,
     outside: &Outside,
 ) -> Vec<AskedOf> {
-    mut found = Vec.new(heap)
+    mut found = Vec<AskedOf>.new(heap)
     if !ask.regions.is_empty() {
         let regions = &borrowck.solved.regions
         // Only what a local's type has is of the local.
@@ -449,7 +449,7 @@ fn outside(borrowck: &Borrowck, heap: Heap, effect_def: DefId) -> Outside {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
     let holds = EffectHolds.new(program, effect_def, borrowck.of.body.def)
-    mut origins = Vec.new(heap)
+    mut origins = Vec<(of: AskedOf, region: RegionId)>.new(heap)
     let env = borrowck.of.closure_env()
     // The regions of a closure's parameters are counted without what it captured.
     mut before = 0_usize
@@ -497,7 +497,7 @@ fn outside(borrowck: &Borrowck, heap: Heap, effect_def: DefId) -> Outside {
             origins.push((region: *region, of: AskedOf.Param))
         }
     }
-    mut holders = BitSet.new(heap, mir.locals.len())
+    mut holders = BitSet<Local>.new(heap, mir.locals.len())
     for local in mir.locals.ids() {
         if !holds.of(mir.locals[local].ty).is_empty() {
             holders.insert(local)

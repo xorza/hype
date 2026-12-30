@@ -36,7 +36,7 @@ pub fn through(
     regions: &[OfRegion<usize>],
     whole: &[OfRegion<usize>],
 ) -> Vec<OfRegion<usize>> {
-    mut found = Vec.new(heap)
+    mut found = Vec<OfRegion<usize>>.new(heap)
     for of in regions {
         let nth = of.region else {
             found.push(*of)
@@ -113,7 +113,7 @@ fn regions_at<R: Copy>(
             return
         }
     }
-    mut every: Vec<R> = Vec.new(program.heap)
+    mut every = Vec<R>.new(program.heap)
     let args = &program.types.args[assocty.args]
     for nth in 0..args.len() {
         let param = param_index(program, args[nth]) else { continue }
@@ -164,7 +164,7 @@ fn through_dyn<R: Copy>(
     }
     let key = TraitItem(trait_def: dyn_ty.def, item: assocty.item)
     let declared = (*program.traits.stated_by_traits.get(&key)?)?
-    mut regions = Vec.new(program.heap)
+    mut regions = Vec<R>.new(program.heap)
     declared_regions(program, declared, ty, |region, _| match region {
         // The trait's first is its `Self`, which a trait with a `dyn` states for nothing.
         .Param(param) => {
@@ -187,7 +187,7 @@ fn through_impl<R: Copy>(
         .Trait(trait_def) => trait_def,
         _ => { panic("an associated type is a trait's") },
     }
-    mut given: Vec<&ArgRegions<R>> = Vec.new(program.heap)
+    mut given = Vec<&ArgRegions<R>>.new(program.heap)
     for arg in &program.types.args[assocty.args] {
         let param = match *arg {
             .Ty(ty) => match program.types[ty] {
@@ -209,11 +209,11 @@ fn through_impl<R: Copy>(
         .Done(Ok(value)) => value,
         _ => return None,
     }
-    mut args: Vec<ArgRegions<R>> = Vec.new(program.heap)
+    mut args = Vec<ArgRegions<R>>.new(program.heap)
     for arg in bindings.move() {
         args.push(ArgRegions.new(program.heap, arg, Vec.new(program.heap)))
     }
-    mut written = Vec.new(program.heap)
+    mut written = Vec<R>.new(program.heap)
     let header = program.defs.impls[block].header()?
     for nth in 0..program.types.args[header.args].len() {
         let declared = program.types.args[header.args][nth]

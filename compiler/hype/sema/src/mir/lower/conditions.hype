@@ -1,7 +1,7 @@
 //! Conditions, with what their `is` bind, and `&&` and `||`.
 
 use hir.{ExprId, LogicOp}
-use mir.{BlockId, Case, Operand, Place, Rvalue, Terminator}
+use mir.{BlockId, Case, LocalId, Operand, Place, Rvalue, Terminator}
 use mir.lower.{Dest, Lowerer}
 use mir.lower.bindings.{declare_bindings, span_of}
 use mir.lower.matches.{Binds, Taking, lower_cases, lower_scrutinee}
@@ -31,7 +31,7 @@ local fn condition(
         },
         .Is(scrutinee:, pat:, rest:) => {
             let subject = lower_scrutinee(lowerer, heap, scrutinee)
-            mut locals = Vec.new(heap)
+            mut locals = Vec<LocalId>.new(heap)
             declare_bindings(lowerer, pat, scrutinee, end, &mut locals)
             let matched = lowerer.builder.block()
             let binds = Binds.PerCase

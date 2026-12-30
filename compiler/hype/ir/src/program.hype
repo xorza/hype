@@ -188,7 +188,7 @@ fn build_all{Threads}(
     workers: &mut [Worker],
     forms: &mut Forms,
 ) -> Result<Vec<Function>, Unbuilt> {
-    mut functions: Vec<Function> = Vec.new(steps.heap)
+    mut functions = Vec<Function>.new(steps.heap)
     build_reached(steps, reached, workers, forms, &mut functions)?
     let program = steps.program
     if program.target.os == Os.Linux &&
@@ -221,8 +221,8 @@ fn imported(program: &Program, op: Op) -> Option<DefId> {
 /// Linux looks a name up in every library.
 fn check_imports(steps: Steps, functions: &[Function]) -> Result<(), Unbuilt> {
     let Steps(heap:, program:, ..) = steps
-    mut called: Map<&Str, DefId> = Map.new(heap)
-    mut files: Map<&Str, DefId> = Map.new(heap)
+    mut called = Map<&Str, DefId>.new(heap)
+    mut files = Map<&Str, DefId>.new(heap)
     for function in functions {
         for inst in &function.insts {
             let def = imported(program, inst.op) else { continue }
@@ -374,7 +374,7 @@ fn workers_for(count: usize) -> usize {
 
 /// Takes what the threads made, each by its number.
 fn gather(heap: Heap, workers: &mut [Worker], count: usize) -> Vec<Option<Function>> {
-    mut functions = (0..count).map(|_| None).collect(heap)
+    mut functions: Vec<Option<Function>> = (0..count).map(|_| None).collect(heap)
     for worker in &mut *workers {
         loop {
             let (nth:, function:) = worker.made.pop() else { break }
@@ -596,7 +596,7 @@ fn going_of(heap: Heap, reached: &Reached, functions: &[Function], layers: &Laye
     let program = reached.program
     // How often each is called, and whether something else names it: what the system or the runtime
     // calls is named by them.
-    mut calls: Vec<usize> = Vec.filled(heap, functions.len(), 0_usize)
+    mut calls = Vec<usize>.filled(heap, functions.len(), 0_usize)
     mut named = (0..reached.root_count).collect(heap)
     for function in functions {
         for inst in &function.insts {

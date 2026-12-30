@@ -189,7 +189,7 @@ impl Scope {
     /// The names that a body declares here, the innermost first, each as often as it is declared,
     /// with what it stands for.
     pub fn declared_names(self: &Self, heap: Heap) -> Vec<(name: Symbol, local: Local)> {
-        mut names = Vec.new(heap)
+        mut names = Vec<(local: Local, name: Symbol)>.new(heap)
         for back in 1..=self.hidden.len() {
             let name = self.hidden[self.hidden.len() - back].name
             let local = self.local(name) else { panic("a name declared is visible") }

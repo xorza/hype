@@ -106,10 +106,10 @@ impl Cells {
         let of_variable = &self.of_variable
         self.sharing.fill(list.len(), Id.new(0), |give| {
             for cells in of_variable {
-                for cell in Ids.of(*cells) {
+                for cell in Ids<Cell>.of(*cells) {
                     let bytes = list[cell].bytes
                     // Those after it start no earlier.
-                    for other in Ids.of(Run.new(cell.index() + 1, cells.end())) {
+                    for other in Ids<Cell>.of(Run.new(cell.index() + 1, cells.end())) {
                         if list[other].bytes.offset >= bytes.end() {
                             break
                         }

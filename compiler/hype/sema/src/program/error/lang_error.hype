@@ -4,7 +4,7 @@ use program.error.{note, text_at, told}
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
 use program.lang_shapes.text.LangShape
-use source.diagnostic.Diagnostic
+use source.diagnostic.{Diagnostic, Note}
 use source.location.Location
 
 /// What is wrong with a declaration of `core` that the language names.
@@ -47,7 +47,7 @@ pub enum LangError {
 
 impl LangError {
     local fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
-        mut notes = Vec.new(program.heap)
+        mut notes = Vec<Note>.new(program.heap)
         let (message:, location:) = match *self {
             .LangUnknown(at) => (
                 message: String.from(program.heap, "`${text_at(program, at)}` names no lang item"),

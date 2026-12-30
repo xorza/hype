@@ -139,7 +139,7 @@ impl Portal {
         exported: Option<ZxdgExportedV2>,
         dialog: &FileDialog,
     ) {
-        mut token: Array<u8, 16> = Array.filled(0)
+        mut token = Array<u8, 16>.filled(0)
         let count = unsafe { system.getrandom(token.as_mut_slice().as_mut_ptr(), 16, 0) }
         // The kernel gives as few as these at once.
         assert(count == 16)
@@ -342,7 +342,7 @@ fn is_gone(body: &Body) -> bool {
 
 /// The paths that an answer names, none where the person closed the dialog.
 fn chosen(heap: Heap, body: &Body) -> Vec<String> {
-    mut paths = Vec.new(heap)
+    mut paths = Vec<String>.new(heap)
     // What came before it broke is not what the person chose.
     if read_chosen(heap, body, &mut paths) is None {
         paths.clear()
@@ -397,7 +397,7 @@ fn write_answer(heap: Heap, out: &mut Vec<u8>, to: u32, types: &Str, body: &Writ
 test "a desktop that says nothing is waited for once, and is believed once it speaks" fn(
     heap: Heap,
 ) {
-    mut events: Deque<Event> = Deque.new(heap)
+    mut events = Deque<Event>.new(heap)
     mut files: Array<i32, 2> = [-1, -1]
     let kind = system.SOCK_STREAM | system.SOCK_NONBLOCK | system.SOCK_CLOEXEC
     let made = unsafe {
@@ -409,7 +409,7 @@ test "a desktop that says nothing is waited for once, and is believed once it sp
     assert(!portal.has_files(system.monotonic_ns(), &mut events))
     // It would be waited for without an end.
     assert(!portal.has_files(1 << 63, &mut events))
-    mut out: Vec<u8> = Vec.new(heap)
+    mut out = Vec<u8>.new(heap)
     out.push_all("DATA\r\nOK 00\r\n".as_bytes())
     mut name = Writer.new(heap)
     name.text(":1.42")

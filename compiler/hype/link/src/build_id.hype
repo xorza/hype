@@ -37,7 +37,7 @@ export fn build_id(start: &[u8]) -> BuildId {
     if start.len() < end {
         return BuildId.Past(end)
     }
-    mut id: Array<u8, ID_LEN> = Array.filled(0)
+    mut id = Array<u8, ID_LEN>.filled(0)
     id.as_mut_slice().copy_from(&start[place..end])
     // The bootstrap leaves zeros there.
     if id == Array.filled(0) { BuildId.Unknown } else { BuildId.Known(id) }
@@ -108,7 +108,7 @@ fn in_pe(start: &[u8]) -> Result<usize, BuildId> {
 
 test "the id of an executable is read from its start" fn{Threads}(heap: Heap) {
     // What a function of a PE file starts with, and more than the first bytes that are asked.
-    mut code: Array<u8, 5000> = Array.filled(0xcc)
+    mut code = Array<u8, 5000>.filled(0xcc)
     code.as_mut_slice()[..4].copy_from(&[0x55, 0x48, 0x89, 0xe5])
     for name in &["aarch64-linux", "x86_64-linux", "aarch64-macos", "x86_64-windows"] {
         let target = Target.from_name(*name) else { panic("it is a target") }
@@ -149,11 +149,11 @@ test "what no build of this package began has no id" {
     assert(build_id("#!/bin/sh\n".as_bytes()) == BuildId.Unknown)
     assert(build_id("MZ".as_bytes()) == BuildId.Past(0x40))
     // One with no program header.
-    mut elf: Array<u8, 64> = Array.filled(0)
+    mut elf = Array<u8, 64>.filled(0)
     elf.as_mut_slice()[..4].copy_from(&[0x7f, 0x45, 0x4c, 0x46])
     assert(build_id(&elf) == BuildId.Unknown)
     // One whose first header is of a note that lies past what is there, and one whose note is another.
-    mut other: Array<u8, 160> = Array.filled(0)
+    mut other = Array<u8, 160>.filled(0)
     other.as_mut_slice()[..4].copy_from(&[0x7f, 0x45, 0x4c, 0x46])
     put_u32_at(other.as_mut_slice(), 32, 64)
     put_u32_at(other.as_mut_slice(), 56, 1)

@@ -79,10 +79,10 @@ local fn check_signature(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaE
     let mir = borrowck.of.mir
     let shorts = from_inside(borrowck, heap)
     mut assumed = assumed_of(borrowck, heap)
-    mut known: BitSet<Region> = BitSet.new(heap, assumed.region_count())
-    mut reported: Vec<Told> = Vec.new(heap)
+    mut known = BitSet<Region>.new(heap, assumed.region_count())
+    mut reported = Vec<Told>.new(heap)
     let is_unheld = program.traits.unheld_fns.contains(&borrowck.of.body.def)
-    mut of_closure: BitSet<Region> = BitSet.new(heap, assumed.region_count())
+    mut of_closure = BitSet<Region>.new(heap, assumed.region_count())
     if borrowck.of.closure_env() is Some(_) {
         of_closure.insert(CONSTANT)
         for (region:, ..) in &closure_regions(borrowck, heap) {
@@ -162,7 +162,7 @@ local fn check_signature(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaE
 /// The universal regions, those of one local from the inside: what outlives a region outlives those
 /// around it, which says nothing more.
 fn from_inside(borrowck: &Borrowck, heap: Heap) -> Vec<RegionId> {
-    mut regions = Vec.new(heap)
+    mut regions = Vec<RegionId>.new(heap)
     regions.push(CONSTANT)
     for nth in 0..=borrowck.of.mir.param_count {
         let own = borrowck.solved.regions.of_local(LocalId.new(nth))
@@ -205,8 +205,8 @@ fn check_result(
     errors: &mut Vec<SemaError>,
 ) {
     let results = borrowck.solved.regions.of_local(RESULT)
-    mut known: BitSet<Region> = BitSet.new(heap, assumed.region_count())
-    mut reported: Vec<Reached> = Vec.new(heap)
+    mut known = BitSet<Region>.new(heap, assumed.region_count())
+    mut reported = Vec<Reached>.new(heap)
     for position in 0..results.len() {
         if param_region(borrowck.of, position) is Some(_) {
             continue
@@ -261,7 +261,7 @@ fn check_params(
         return
     }
     let handed = handed_over(borrowck, heap)
-    mut known: BitSet<Region> = BitSet.new(heap, assumed.region_count())
+    mut known = BitSet<Region>.new(heap, assumed.region_count())
     for (param:, region: long) in &borrowck.solved.params {
         known.clear()
         know_of_closure(borrowck, *long, of_closure, assumed, &mut known)
@@ -313,12 +313,12 @@ fn check_params(
 /// closure is part of the function it is written in, whose own signature says it.
 fn handed_over(borrowck: &Borrowck, heap: Heap) -> Vec<usize> {
     let program = borrowck.of.program
-    mut handed = Vec.new(heap)
+    mut handed = Vec<usize>.new(heap)
     let Instance(def:, args:) = declared(borrowck.of.body, program) else {
         handed_params(program, program.signature(borrowck.of.body.def).params, &mut handed)
         return handed
     }
-    mut declared: Vec<usize> = Vec.new(heap)
+    mut declared = Vec<usize>.new(heap)
     handed_params(program, program.signature(def).params, &mut declared)
     for param in &declared {
         if program.types.args[args][*param] is .Ty(ty) {
@@ -380,7 +380,7 @@ fn may_hold(borrowck: &Borrowck, short: RegionId, param: usize, is_handed: bool)
     if local != RESULT {
         return false
     }
-    mut held: Vec<usize> = Vec.new(program.heap)
+    mut held = Vec<usize>.new(program.heap)
     for source in sources_at(borrowck, position) {
         let ty = borrowck.of.mir.locals[Mir.param(source.param())].ty
         params_held(program, ty, &mut held)
@@ -402,7 +402,7 @@ fn sources_at(borrowck: &Borrowck, position: usize) -> &[ResultSource] from inne
 fn assumed_of(borrowck: &Borrowck, heap: Heap) -> Assumed {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
-    mut stated: Vec<Stated> = Vec.new(heap)
+    mut stated = Vec<Stated>.new(heap)
     for each in 0..=mir.param_count {
         let local = LocalId.new(each)
         let regions = borrowck.solved.regions.of_local(local)
@@ -425,7 +425,7 @@ fn assumed_of(borrowck: &Borrowck, heap: Heap) -> Assumed {
     // The regions of the generic arguments are of no value of the body: they are numbered past its
     // universal ones.
     mut count = borrowck.solved.regions.universal_count()
-    mut groups: Vec<ArgRegions<RegionId>> = Vec.new(heap)
+    mut groups = Vec<ArgRegions<RegionId>>.new(heap)
     mut same: Option<&Same> = None
     let (declared:, ret:) = match declared(borrowck.of.body, program) {
         Some(Instance(def:, args:)) => {
@@ -476,7 +476,7 @@ fn captured_regions(borrowck: &Borrowck, env: ClosureEnv) -> PlaceRegions {
 /// The regions of a closure's body that the body it is written in knows: of what it captured, and of what each call
 /// gives it, and it gives, for a type parameter of its `fn`. None of any other body.
 fn closure_regions(borrowck: &Borrowck, heap: Heap) -> Vec<(region: RegionId, of: ClosureRegion)> {
-    mut regions: Vec<(region: RegionId, of: ClosureRegion)> = Vec.new(heap)
+    mut regions = Vec<(region: RegionId, of: ClosureRegion)>.new(heap)
     let env = borrowck.of.closure_env() else { return regions }
     let captured = captured_regions(borrowck, env)
     for position in 0..captured.len() {
@@ -510,7 +510,7 @@ fn closure_regions(borrowck: &Borrowck, heap: Heap) -> Vec<(region: RegionId, of
 /// have it.
 local fn given_ties(borrowck: &Borrowck, heap: Heap) -> Vec<ClosureTie> {
     let regions = closure_regions(borrowck, heap)
-    mut ties = Vec.new(heap)
+    mut ties = Vec<ClosureTie>.new(heap)
     mut tie = |long: RegionId, from: ClosureRegion| {
         for (region: short, of: to) in &regions {
             if long != *short && borrowck.solved.reaches_end(long, *short) {

@@ -10,7 +10,7 @@ comptime POLYNOMIAL = 0xc96c_5795_d787_0f42_u64
 comptime TABLE: Array<u64, 256> = table()
 
 fn table() -> Array<u64, 256> {
-    mut table: Array<u64, 256> = Array.filled(0)
+    mut table = Array<u64, 256>.filled(0)
     for byte in 0..256_u64 {
         mut value = byte
         for _ in 0..8_u64 {
@@ -57,7 +57,7 @@ impl Crc64 {
 }
 
 test "a sum is that of `xz`, in whatever parts it is made" {
-    mut bytes: Array<u8, 300> = Array.filled(0)
+    mut bytes = Array<u8, 300>.filled(0)
     for at in 0..300_usize {
         bytes[at] = u8.wrapping_from(at * at)
     }

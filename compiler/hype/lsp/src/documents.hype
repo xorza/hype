@@ -147,7 +147,7 @@ impl Documents {
 
     /// The texts of those that lie on the disk, by the URIs of their real paths.
     pub fn texts(self: &Self) -> Map<String, String> {
-        mut texts = Map.new(self.heap)
+        mut texts = Map<String, String>.new(self.heap)
         for (key: name, value: document) in &self.files {
             let uri = document.uri() else { continue }
             if self.standing_for(uri) is Some(standing) && standing.name == name.as_str() {

@@ -61,7 +61,7 @@ impl Told {
 
     /// Takes back what the check of `by` told of the files that are not among `still`.
     pub fn take_back_others(self: &mut Self, by: &Str, still: &Set<String>, out: &mut String) {
-        mut gone: Vec<String> = Vec.new(self.heap)
+        mut gone = Vec<String>.new(self.heap)
         for (key: name, value: telling) in &self.files {
             if text_of(&telling.by) == Some(by) && !still.contains(name.as_str()) {
                 gone.push(String.from(self.heap, name.as_str()))

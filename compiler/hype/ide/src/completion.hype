@@ -363,7 +363,7 @@ impl Offers {
         let own = program.sources.modules[self.module].package
         let imports = &program.sources.modules[self.module].imports
         let before = &program.paths[path]
-        mut seen: Set<Symbol> = Set.new(program.heap)
+        mut seen = Set<Symbol>.new(program.heap)
         if package == own && before.is_empty() {
             for (name:, ..) in &packages_named(program, own) {
                 self.plain(*name, ItemKind.Module, Rank.Module)
@@ -392,7 +392,7 @@ impl Offers {
     /// What a name alone may stand for.
     fn names(self: &mut Self, locals: &[OfferedLocal], sense: Sense) {
         let program = self.program
-        mut seen: Set<Symbol> = Set.new(program.heap)
+        mut seen = Set<Symbol>.new(program.heap)
         for local in locals {
             seen.insert(local.name).drop()
             if sense == Sense.NoValue && local.binding is Some(_) {
@@ -468,7 +468,7 @@ impl Offers {
         for (package:, ..) in &packages_named(program, own) {
             packages.push(*package)
         }
-        mut away: Vec<Away> = Vec.new(program.heap)
+        mut away = Vec<Away>.new(program.heap)
         for package in &packages {
             for (value: module, ..) in &program.sources.packages[*package].modules {
                 for (key: symbol, value: def) in &program.sources.modules[*module].items {

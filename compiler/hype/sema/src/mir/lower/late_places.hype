@@ -274,10 +274,10 @@ fn next_position(lowerer: &Lowerer, at: &mut usize) -> LocalId {
 
 /// Whether what `from` names, a part of that or what that is a part of is used in `value`.
 local fn is_used_in(lowerer: &Lowerer, heap: Heap, from: ExprId, value: ExprId) -> bool {
-    mut lent = Vec.new(heap)
+    mut lent = Vec<usize>.new(heap)
     let binding = fields_to(lowerer, from, &mut lent) else { return false }
-    mut fields = Vec.new(heap)
-    mut rest = Vec.new(heap)
+    mut fields = Vec<usize>.new(heap)
+    mut rest = Vec<Part>.new(heap)
     rest.push(Part(part: value, turn: Turn.Once))
     while rest.pop() is Some(next) {
         if !is_path(lowerer, next.part) {

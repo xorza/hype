@@ -347,7 +347,7 @@ struct Numbers { all: Array<Array<Option<u32>, 3>, 3> }
 impl Numbers {
     /// `None` where there is anything else, as in the answer to a question that was not asked.
     fn read(bytes: &[u8]) -> Option<Numbers> {
-        mut all: Array<Array<Option<u32>, 3>, 3> = Array.filled(Array.filled(None))
+        mut all = Array<Array<Option<u32>, 3>, 3>.filled(Array.filled(None))
         mut nth = 0_usize
         mut part = 0_usize
         for byte in bytes {

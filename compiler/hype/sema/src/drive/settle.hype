@@ -6,7 +6,7 @@ use program.Program
 use program.comptime_value.Comptime
 use program.comptimes.Circular
 use program.condition.{Absent, StatedCondition}
-use program.def.Parent
+use program.def.{DefId, Parent}
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.trait_error.TraitError
@@ -59,7 +59,7 @@ fn hold_unsure_fns(program: &mut Program) {
 /// the impls to what their traits then state.
 pub fn settle_values(resolver: &mut Resolver) {
     let program = &mut *resolver.program
-    mut of_fields = Vec.new(program.heap)
+    mut of_fields = Vec<DefId>.new(program.heap)
     for def in program.named_values.of_fields.iter() {
         of_fields.push(*def)
     }

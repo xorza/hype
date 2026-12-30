@@ -232,7 +232,7 @@ impl Layout {
         import_count: usize,
         data: &DataLayout,
     ) -> Vec<Loaded> from static {
-        mut segments = Vec.new(heap)
+        mut segments = Vec<Loaded>.new(heap)
         segments.push(
             Loaded(
                 segment: Segment(
@@ -248,7 +248,7 @@ impl Layout {
             ),
         )
 
-        mut sections = Vec.new(heap)
+        mut sections = Vec<Section>.new(heap)
         sections.push(Section.of("__text", self.text, FUNCTION_ALIGN, S_TEXT))
         if !data.read_only.bytes.is_empty() {
             sections.push(Section.of("__const", self.read_only, data.read_only.align, 0))
@@ -258,7 +258,7 @@ impl Layout {
         segments.push(Loaded(segment:, sections: sections.move()))
 
         let writable = VM_PROT_READ | VM_PROT_WRITE
-        mut sections = Vec.new(heap)
+        mut sections = Vec<Section>.new(heap)
         if import_count > 0 {
             sections.push(Section.of("__got", self.slots, SLOT_LEN, S_NON_LAZY_SYMBOL_POINTERS))
         }
@@ -270,7 +270,7 @@ impl Layout {
             segments.push(Loaded(segment:, sections: sections.move()))
         }
         if !data.writable.bytes.is_empty() {
-            mut sections = Vec.new(heap)
+            mut sections = Vec<Section>.new(heap)
             sections.push(Section.of("__data", self.data, data.writable.align, 0))
             let segment = Segment.of("__DATA", self.data, writable, 0)
             segments.push(Loaded(segment:, sections: sections.move()))
@@ -469,7 +469,7 @@ test "the loader is told of as many segments as there are commands of one" fn{Th
         let linked = link(heap, &object, "a", None) catch _ { panic("it is linked") }
         let bytes = linked.executable.as_slice()
 
-        mut names = Vec.new(heap)
+        mut names = Vec<&[u8]>.new(heap)
         mut fixups = 0_usize
         mut at = HEADER_LEN
         for _ in 0..u32_at(bytes, 16) {

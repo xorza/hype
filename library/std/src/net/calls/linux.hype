@@ -157,7 +157,7 @@ pub unsafe fn close_socket(socket: usize) {
 /// The number of a link, as `eth0`, or `None` where there is none of the name.
 pub unsafe fn link_of(name: &Str) -> Result<Option<u32>, NetError> {
     // An `ifreq`: the name with a 0 after it, and what is asked for.
-    mut asked: Array<u64, 5> = Array.filled(0)
+    mut asked = Array<u64, 5>.filled(0)
     if name.len() >= LINK_NAME_SIZE {
         return Ok(None)
     }
@@ -216,7 +216,7 @@ pub fn failure(code: i32) -> Failure {
 
 test "an error of the system is told by what it means" fn() {
     for (code:, error:) in &[
-        (code: 12, error: NetError.OutOfMemory),
+        (code: 12_i32, error: NetError.OutOfMemory),
         (code: 105, error: NetError.OutOfMemory),
         (code: 23, error: NetError.TooManyOpen),
         (code: 24, error: NetError.TooManyOpen),

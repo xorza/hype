@@ -17,7 +17,7 @@ pub unsafe fn copy_values<T>(from: *T, to: *mut T, count: usize) {
 pub unsafe fn copy_values_down<T>(from: *T, to: *mut T, count: usize) {
     let (from:, to:): (from: *u8, to: *mut u8) = (from: from.cast(), to: to.cast())
     let size = count * size_of<T>()
-    mut block: Array<u8, 256> = Array.filled(0)
+    mut block = Array<u8, 256>.filled(0)
     let block = block.as_mut_slice().as_mut_ptr()
     mut done = 0_usize
     while done < size {
@@ -33,7 +33,7 @@ pub unsafe fn copy_values_down<T>(from: *T, to: *mut T, count: usize) {
 /// Copies `count` values to a place further up, as `copy_values_down` does.
 pub unsafe fn copy_values_up<T>(from: *T, to: *mut T, count: usize) {
     let (from:, to:): (from: *u8, to: *mut u8) = (from: from.cast(), to: to.cast())
-    mut block: Array<u8, 256> = Array.filled(0)
+    mut block = Array<u8, 256>.filled(0)
     let block = block.as_mut_slice().as_mut_ptr()
     mut left = count * size_of<T>()
     while left > 0 {
@@ -94,13 +94,13 @@ unsafe fn copy_block<B: Copy>(from: *u8, to: *mut u8, at: usize) {
 
 /// Every size up to 200, from and to each offset of a word, with a byte on either side that stays.
 test "bytes are copied and none beside them" {
-    mut source: Array<u8, 208> = Array.filled(0)
+    mut source = Array<u8, 208>.filled(0)
     for at in 0_usize..208 {
         source[at] = u8.wrapping_from(at * 7 + 1)
     }
     for size in 0_usize..=200 {
         let start = size % 8
-        mut dest: Array<u8, 210> = Array.filled(0xee)
+        mut dest = Array<u8, 210>.filled(0xee)
         let to = size / 8 % 8 + 1
         let given = &source[start..start + size]
         unsafe { copy_values(given.as_ptr(), dest.as_mut_slice().as_mut_ptr().add(to), size) }

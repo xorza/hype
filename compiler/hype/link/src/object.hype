@@ -370,7 +370,7 @@ test "room for functions is asked for once" fn(heap: Heap) {
     object.reserve(FunctionParts(functions: 40, code: 40 * 16, returns: 40))
     let code = object.code.as_slice().as_ptr().address()
     let returns = object.returns.as_slice().as_ptr().address()
-    let bytes: Array<u8, 16> = Array.filled(0)
+    let bytes = Array<u8, 16>.filled(0)
     // Two more than were counted.
     for _ in 0..42_u32 {
         object.add_return(15)

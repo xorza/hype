@@ -164,7 +164,7 @@ impl<T: Value> Value for Vec<T> {
 
     fn read_all(heap: Heap, texts: &[&Str]) -> Result<Vec<T>, usize> {
         comptime ONCE: () = held_once<T>()
-        mut values = Vec.new(heap)
+        mut values = Vec<String>.new(heap)
         for (at:, item: text) in texts.iter().enumerate() {
             values.push(T.read(heap, *text) else { fail at })
         }

@@ -219,7 +219,7 @@ test "each record has a number of its own by its key, and what comes before the 
     let iv = Iv(bytes: Array.filled(0))
     mut sender = RecordLayer.new()
     mut receiver = RecordLayer.new()
-    mut out = Vec.new(heap)
+    mut out = Vec<u8>.new(heap)
     let typ = ContentType.Handshake
     let version = ProtocolVersion.Tls12
 
@@ -237,9 +237,9 @@ test "each record has a number of its own by its key, and what comes before the 
     receiver.set_message_decrypter(
         MessageDecrypter.Tls13(Tls13MessageDecrypter(dec_key: key(), iv:)),
     )
-    mut records = Vec.new(heap)
+    mut records = Vec<Vec<u8>>.new(heap)
     for _ in 0..2_i32 {
-        mut out = Vec.new(heap)
+        mut out = Vec<u8>.new(heap)
         sender.encrypt_outgoing(typ, version, &[7], &mut out)
         records.push(out.move())
     }

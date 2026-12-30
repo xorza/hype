@@ -54,8 +54,8 @@ export fn run{Clock, Out, Processes, Threads}(
     left_out: usize,
     options: TestOptions,
 ) -> Result<TestsRan, LoadError> {
-    mut tests: Vec<Listed> = Vec.new(heap)
-    mut names: Vec<String> = Vec.new(heap)
+    mut tests = Vec<Listed>.new(heap)
+    mut names = Vec<String>.new(heap)
     for package in packages {
         let place = TestPlace(
             executable: package.executable.as_str(),
@@ -68,9 +68,9 @@ export fn run{Clock, Out, Processes, Threads}(
     }
     let report = Mutex.new(TestReport.new(heap, names.move(), left_out, options.seed))
     // Those that failed in one of their cases.
-    let failures: Mutex<Vec<(at: usize, first: Outcome)>> = Mutex.new(Vec.new(heap))
+    let failures = Mutex<Vec<(at: usize, first: Outcome)>>.new(Vec.new(heap))
     let next = Atomic.new(0_usize)
-    let failed: Mutex<Option<LoadError>> = Mutex.new(None)
+    let failed = Mutex<Option<LoadError>>.new(None)
     let jobs = options.jobs else tests.len()
     let workers = if jobs < tests.len() { jobs } else { tests.len() }
     // Each call takes tests until there is none left, as they may come one after another.

@@ -327,7 +327,7 @@ impl Decode for f32 {
         from: &mut S,
         at: usize,
     ) -> Result<Array<Self, N>, ReadError> {
-        mut items: Array<Self, N> = Array.filled(0.0)
+        mut items = Array<Self, N>.filled(0.0)
         let bytes = from.run(Run.Floats32, N)? else { return each_of_array(from, at) }
         set_floats32(items.as_mut_slice(), bytes)
         Ok(items)
@@ -355,7 +355,7 @@ impl Decode for f64 {
         from: &mut S,
         at: usize,
     ) -> Result<Array<Self, N>, ReadError> {
-        mut items: Array<Self, N> = Array.filled(0.0)
+        mut items = Array<Self, N>.filled(0.0)
         let bytes = from.run(Run.Floats64, N)? else { return each_of_array(from, at) }
         set_floats64(items.as_mut_slice(), bytes)
         Ok(items)
@@ -385,7 +385,7 @@ impl Decode for u8 {
         from: &mut S,
         at: usize,
     ) -> Result<Array<Self, N>, ReadError> {
-        mut items: Array<Self, N> = Array.filled(0)
+        mut items = Array<Self, N>.filled(0)
         let bytes = from.run(Run.Bytes, N)? else { return each_of_array(from, at) }
         items.as_mut_slice().copy_from(bytes)
         Ok(items)
@@ -625,7 +625,7 @@ impl<T: Decode> Decode for Vec<T> {
 impl<T: Decode> Decode for Deque<T> {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let len = from.list()?
-        mut list = Deque.new(from.heap())
+        mut list = Deque<T>.new(from.heap())
         while from.has_item(list.len(), len)? {
             let nth = list.len()
             list.push_back(item(from, nth)?)
@@ -655,7 +655,7 @@ impl<T: Decode, comptime N: usize> Decode for Array<T, N> {
 impl<T: Decode + Hash + Eq> Decode for Set<T> {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let len = from.list()?
-        mut values = Set.new(from.heap())
+        mut values = Set<T>.new(from.heap())
         while from.has_item(values.len(), len)? {
             let at = from.at()
             let nth = values.len()
@@ -676,7 +676,7 @@ impl<K: Decode + Hash + Eq, V: Decode> Decode for Map<K, V> {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         comptime CHECKED: () = hold_key(!S.has_text_keys() || K.is_key())
         let len = from.map()?
-        mut map = Map.new(from.heap())
+        mut map = Map<K, V>.new(from.heap())
         while from.has_key(map.len(), len)? {
             let at = from.at()
             let nth = map.len()
@@ -701,7 +701,7 @@ impl<K: Decode + Ord, V: Decode> Decode for OrderedMap<K, V> {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         comptime CHECKED: () = hold_key(!S.has_text_keys() || K.is_key())
         let len = from.map()?
-        mut map = OrderedMap.new(from.heap())
+        mut map = OrderedMap<K, V>.new(from.heap())
         while from.has_key(map.len(), len)? {
             let at = from.at()
             let nth = map.len()
@@ -723,7 +723,7 @@ impl<K: Decode + Ord, V: Decode> Decode for OrderedMap<K, V> {
 }
 
 fn each_item<T: Decode, S: Source>(from: &mut S, len: usize) -> Result<Vec<T>, ReadError> {
-    mut list = Vec.new(from.heap())
+    mut list = Vec<T>.new(from.heap())
     list.reserve(min(len, ROOM_MAX / max(size_of<T>(), 1)))
     while from.has_item(list.len(), len)? {
         let nth = list.len()

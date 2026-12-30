@@ -3,7 +3,7 @@
 use collections.id.Run
 use mir.{BlockId, ENTRY, LocalId, Mir, Place, Point, Projection, Terminator}
 use mir.body_builder.BodyBuilder
-use mir.move_paths.effects_at
+use mir.move_paths.{Effect, effects_at}
 use program.Program
 use program.def.DefId
 use program.ty.TyId
@@ -90,7 +90,7 @@ impl Lowered {
         program: &Program,
         found: &mut Vec<(node: NodeId, ty: TyId)>,
     ) {
-        mut effects = Vec.new(program.heap)
+        mut effects = Vec<Effect>.new(program.heap)
         for at in self.mir.points() {
             effects_at(&self.mir, at, &mut effects)
             for effect_def in &effects {

@@ -9,7 +9,7 @@ use check.literal.constant
 use check.pattern.constructor
 use check.reflection.Asked
 use check.traits.has_bound_method
-use collections.id.NO_RUN
+use collections.id.{NO_RUN, Run}
 use hir.ExprId
 use program.adt.{field, variant_fields, variants_of}
 use program.audience.Audience
@@ -61,12 +61,12 @@ local fn marker_value(checker: &mut Checker, value: NodeId) -> ExprId {
 /// Computes every marker, read or not, and holds each item to one of a type.
 local fn markers(checker: &mut Checker, part: Part) {
     let program = &mut *checker.names.program
-    mut runs = Vec.new(checker.heap)
+    mut runs = Vec<Run>.new(checker.heap)
     for (value: item, ..) in program.markers.runs() {
         runs.push(*item)
     }
     for run in runs.move() {
-        mut found: Vec<(ty: TyId, def: DefId)> = Vec.new(checker.heap)
+        mut found = Vec<(ty: TyId, def: DefId)>.new(checker.heap)
         for nth in run {
             let marker = program.markers.get(nth)
             if !part.has(program, program.package_of(marker)) {
@@ -148,7 +148,7 @@ local fn marker_read(
     if ty == checker.error {
         return Some(checker.error_expr(node))
     }
-    mut found = None
+    mut found: Option<DefId> = None
     for nth in run {
         let marker = checker.names.program.markers.get(nth)
         let at = checker.names.at(node)

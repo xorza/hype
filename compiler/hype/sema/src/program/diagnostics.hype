@@ -5,12 +5,13 @@ use program.instance.{Instance, InstanceId}
 use program.names.{args_text, item_name}
 use program.warning.warning_diagnostics
 use source.diagnostic.{Diagnostic, Note, Place}
+use source.location.Location
 
 /// Every error and every warning of the program as a reader sees it, in the one order they
 /// print in: file by file as the files were added, in a file by place, and at one place the
 /// syntax's before the rest and the warnings last.
 export fn diagnostics(program: &Program) -> Vec<Diagnostic> {
-    mut diagnostics = Vec.new(program.heap)
+    mut diagnostics = Vec<Diagnostic>.new(program.heap)
     for file in program.sources.files().ids() {
         for error in program.sources.ast(file).errors() {
             let item = error.diagnostic(program.heap, file)
@@ -41,7 +42,7 @@ export fn diagnostics(program: &Program) -> Vec<Diagnostic> {
     diagnostics.as_mut_slice().sort_by(|a, b| a.order(b))
     // One body checked for several instances, or a loop's for several turns, is wrong in the
     // same way in each: it is told once.
-    mut shown: Vec<Diagnostic> = Vec.new(program.heap)
+    mut shown = Vec<Diagnostic>.new(program.heap)
     for diagnostic in diagnostics.move() {
         if !is_told(shown.as_slice(), &diagnostic) {
             shown.push(diagnostic.move())
@@ -52,7 +53,7 @@ export fn diagnostics(program: &Program) -> Vec<Diagnostic> {
 
 /// The names in items with a syntax error, which may declare what is found nowhere else.
 pub fn broken_names(program: &Program) -> Set<&Str> {
-    mut names = Set.new(program.heap)
+    mut names = Set<&Str>.new(program.heap)
     for file in program.sources.files().ids() {
         for name in program.sources
             .ast(file)
@@ -92,7 +93,7 @@ fn note_instance(program: &Program, instance: InstanceId, notes: &mut Vec<Note>)
 /// Adds the calls on the way to an instance, from the one that makes the first instance,
 /// each place once: a function that makes a new instance of itself calls from one place.
 pub fn note_callers(program: &Program, instance: InstanceId, notes: &mut Vec<Note>) {
-    mut chain = Vec.new(program.heap)
+    mut chain = Vec<(call: Location, made: InstanceId)>.new(program.heap)
     mut at = instance
     loop {
         let caller = program.instances.caller(at) else { break }

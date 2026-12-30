@@ -21,7 +21,7 @@ pub struct Codes {
 pub comptime WEIGHTS: Array<State, 12> = weights()
 
 fn weights() -> Array<State, 12> {
-    mut weights: Array<State, 12> = Array.filled(0)
+    mut weights = Array<State, 12>.filled(0)
     for weight in 0..12_u32 {
         weights[usize.from(weight)] = meaning(weight, 0)
     }
@@ -109,7 +109,7 @@ impl Codes {
     /// Fills the table by the first `count` weights and the one that all of them leave.
     fn set(self: &mut Self, count: usize) -> bool {
         mut sum = 0_u32
-        mut starts: Array<u32, 14> = Array.filled(0)
+        mut starts = Array<u32, 14>.filled(0)
         for weight in &self.weights[..count] {
             if u32.from(*weight) > BITS_MAX {
                 return false

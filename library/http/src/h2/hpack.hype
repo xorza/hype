@@ -269,7 +269,7 @@ fn bytes_of(heap: Heap, digits: &Str) -> Vec<u8> {
 /// The headers of `digits`, a line for each.
 @when(test)
 fn decoded(heap: Heap, decoder: &mut Decoder, digits: &Str) -> Option<String> {
-    mut lines: Vec<u8> = Vec.new(heap)
+    mut lines = Vec<u8>.new(heap)
     let result = decoder.decode(bytes_of(heap, digits).as_slice(), SIZE_MAX, |name, value| {
         lines.push_all(name)
         lines.push_all("=".as_bytes())
@@ -286,7 +286,7 @@ fn decoded(heap: Heap, decoder: &mut Decoder, digits: &Str) -> Option<String> {
 /// What `encoder` writes for headers, a line for each.
 @when(test)
 fn encoded(heap: Heap, encoder: &mut Encoder, lines: &Str) -> Vec<u8> {
-    mut out = Vec.new(heap)
+    mut out = Vec<u8>.new(heap)
     encoder.begin(&mut out)
     for line in lines.lines() {
         let parts = line.split_once("=") else { panic("a header") }

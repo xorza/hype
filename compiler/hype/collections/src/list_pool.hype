@@ -57,7 +57,7 @@ impl<@unsized T> ListPool<T> {
 }
 
 test "a list is read back" fn(heap: Heap) {
-    mut pool: ListPool<i32> = ListPool.new(heap)
+    mut pool = ListPool<i32>.new(heap)
     let ids = [Id<i32>.new(3), Id<i32>.new(5), Id<i32>.new(3)]
     let first = pool.push(&ids[..2])
     let second = pool.push(&ids[2..3])

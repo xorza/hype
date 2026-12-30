@@ -1,8 +1,8 @@
 //! A body as text, a line an expression.
 
 use collections.id.{NO_RUN, items_of}
-use collections.list_pool.no_ids
-use hir.{Arm, Binding, BindingId, ExprId, Hir, Init, PatId}
+use collections.list_pool.{IdList, no_ids}
+use hir.{Arm, Binding, BindingId, Expr, ExprId, Hir, Init, Pat, PatId}
 use program.Program
 use program.adt.{field_name, field_symbol, variant_fields, variant_name}
 use program.def.DefId
@@ -77,14 +77,14 @@ fn dump_expr(
     // What the expression holds, in the order it is evaluated.
     let none: Option<ExprId> = None
     mut children = [(label: "", child: none), (label: "", child: none), (label: "", child: none)]
-    mut list = no_ids()
+    mut list: IdList<Expr> = no_ids()
     // What is given to the fields of a value, and the variant it is of.
     mut fields = NO_RUN
-    mut variant_of = None
+    mut variant_of: Option<usize> = None
     // The arms of a `match`, which are written before what they match.
     mut arms_first = NO_RUN
     // A pattern written under the line, before the children.
-    mut pat_line = None
+    mut pat_line: Option<PatId> = None
     match hir.tables.exprs[expr] {
         .Literal(value) => out.append("Literal ${value_text(program, value)}"),
         .Global(global) => {
@@ -345,9 +345,9 @@ fn dump_pat(hir: &Hir, program: &Program, pat: PatId, label: &Str, depth: usize,
     }
     out.append(label)
     let ty = hir.tables.pat_tys[pat]
-    mut list = no_ids()
-    mut variant_of = None
-    mut behind = None
+    mut list: IdList<Pat> = no_ids()
+    mut variant_of: Option<usize> = None
+    mut behind: Option<PatId> = None
     match hir.tables.pats[pat] {
         .Wild => out.append("Wild"),
         .Binding(id) => {

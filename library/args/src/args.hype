@@ -37,8 +37,8 @@ export trait Args {
     /// The library's own: what a line may hold.
     fn shape(heap: Heap) -> Shape {
         comptime CHECKED: () = hold(flaw_of_fields<Self>())
-        mut parts = Vec.new(heap)
-        mut commands: Vec<Command> = Vec.new(heap)
+        mut parts = Vec<Part>.new(heap)
+        mut commands = Vec<Command>.new(heap)
         comptime for f in Self.fields {
             comptime if f.has<Sub>() {
                 commands = commands_of<f.type>(heap)

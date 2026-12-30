@@ -59,8 +59,8 @@ pub fn used_effects(
     of: UsesOf,
     audience: Audience,
 ) -> Result<Vec<ReadUse>, Reported> {
-    mut found: Vec<ReadUse> = Vec.new(resolver.program.heap)
-    mut result = Ok(())
+    mut found = Vec<ReadUse>.new(resolver.program.heap)
+    mut result: Result<(), Reported> = Ok(())
     for nth in 0..used_effects.len() {
         let node = resolver.nth(used_effects, nth)
         let (form:, effect_def:) = match resolver.node(node) {
@@ -131,7 +131,7 @@ local fn read_uses(
         },
     }
     let hidden = Run.new(run.start() + first, run.end())
-    mut ordered: Vec<(def: DefId, param: GenericParam)> = Vec.new(resolver.program.heap)
+    mut ordered = Vec<(def: DefId, param: GenericParam)>.new(resolver.program.heap)
     for ReadUse(used:, node:) in &read {
         if used.passing == Passing.Direct {
             let nth = (hidden.start()..hidden.end()).find(|nth| {

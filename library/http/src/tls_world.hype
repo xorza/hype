@@ -49,7 +49,7 @@ pub fn trust_in_it(heap: Heap) -> Trust {
 
 /// The bytes that a text of hexadecimal digits is.
 pub fn bytes_of(heap: Heap, text: &Str) -> Vec<u8> {
-    mut bytes = Vec.new(heap)
+    mut bytes = Vec<u8>.new(heap)
     mut half: Option<u8> = None
     for byte in text.as_bytes() {
         let digit = "0123456789abcdef".as_bytes().position(byte) else { continue }

@@ -179,7 +179,7 @@ test "the extensions of a hello stand in an order by its seed, and the keys shar
     exts.early_data_request = Some(())
     exts.extended_master_secret_request = Some(())
     exts.session_ticket = Some(ClientSessionTicket.Request)
-    mut orders = Set.new(heap)
+    mut orders = Set<Array<u8, 3>>.new(heap)
     for seed in 0..200_u16 {
         exts.order_seed = seed
         exts.preshared_key_offer = None

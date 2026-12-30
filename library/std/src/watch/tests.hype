@@ -209,7 +209,7 @@ impl Watches for OnDisk {
         self.disk.state.lock(|state| {
             // The names are given by then, but not what is there.
             state.trouble_of(above.as_str())?
-            mut files: Vec<(name: &Str, seen: Seen)> = Vec.new(self.disk.heap)
+            mut files = Vec<(name: &Str, seen: Seen)>.new(self.disk.heap)
             for (key: file, value: seen) in &state.files {
                 if file.as_str().strip_prefix(above.as_str()) is Some(name) &&
                         name.find('/') is None {
@@ -365,7 +365,7 @@ test "each path is told once, by what the disk has" fn{Random, Tasks}(heap: Heap
 
 test "a change waits for 50 ms of quiet, and for 500 at most" fn{Random, Tasks}(heap: Heap) {
     let disk = Disk.new(heap)
-    mut steps: Vec<Step> = Vec.new(heap)
+    mut steps = Vec<Step>.new(heap)
     steps.push(Step(ms: 10, act: Act.File(path: "top/a", size: 0)))
     steps.push(Step(ms: 10, act: Act.Tell("a")))
     steps.push(Step(ms: 59, act: Act.File(path: "top/b", size: 0)))

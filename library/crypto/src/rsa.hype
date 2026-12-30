@@ -100,7 +100,7 @@ impl PublicKey {
 
     /// The key of a big-endian modulus and exponent, or `None` as `from_der` gives it.
     export fn from_parts(n: &[u8], e: &[u8]) -> Option<PublicKey> {
-        let n = Modulus.new(n)?
+        let n = Modulus<128>.new(n)?
         if n.as_nat().is_odd() == 0 || n.bit_len() < BITS_MIN {
             return None
         }
@@ -196,10 +196,10 @@ impl PrivateKey {
 
         let public_key = PublicKey.from_parts(n, e)?
         let n = &public_key.n
-        let p_secret = Secret(value: Modulus.new(p)?)
-        let p = &p_secret.value
-        let q_secret = Secret(value: Modulus.new(q)?)
-        let q = &q_secret.value
+        let p_secret = Secret<Modulus<128>>(value: Modulus.new(p)?)
+        let p: &Modulus<128> = &p_secret.value
+        let q_secret = Secret<Modulus<128>>(value: Modulus.new(q)?)
+        let q: &Modulus<128> = &q_secret.value
 
         // FIPS 186-5, Section 5.1 requires "that p and q be of the same bit length."
         if 2 * p.bit_len() != n.bit_len() || 2 * q.bit_len() != n.bit_len() {
@@ -330,10 +330,10 @@ fn checked_exponent(
     p: &Modulus<LIMBS>,
 ) -> Option<Secret<Bytes>> {
     let bytes = Secret(value: Bytes.of(&p.as_nat().sub_one(p), p))
-    let p_minus_1 = Secret(value: Modulus.new(bytes.value.as_slice())?)
-    let p_minus_1 = &p_minus_1.value
-    let d_p = Secret(value: Nat.from_bytes(d_p, p_minus_1)?)
-    let de = Nat.from_uint(e, p_minus_1).mul_by_even(&d_p.value, p_minus_1)
+    let p_minus_1 = Secret<Modulus<128>>(value: Modulus.new(bytes.value.as_slice())?)
+    let p_minus_1: &Modulus<128> = &p_minus_1.value
+    let d_p = Secret<Nat<128>>(value: Nat.from_bytes(d_p, p_minus_1)?)
+    let de = Nat<128>.from_uint(e, p_minus_1).mul_by_even(&d_p.value, p_minus_1)
     if de.is_one() == 0 || d.mod(p_minus_1).equal(&d_p.value) == 0 {
         return None
     }

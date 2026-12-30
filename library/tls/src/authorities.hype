@@ -43,7 +43,7 @@ impl Authorities {
     /// Adds the authority of each certificate in a text of PEM, as a file with one has it, or of none where one is an error.
     export fn add_pem(self: &mut Self, text: &[u8]) -> Result<(), AddError> {
         let certificates = certificates_of(self.heap, text)?
-        mut anchors = Vec.new(self.heap)
+        mut anchors = Vec<TrustAnchor>.new(self.heap)
         for certificate in &certificates {
             anchors.push(anchor_of(certificate.as_slice())?)
         }
@@ -88,7 +88,7 @@ pub fn anchor_of(certificate: &[u8]) -> Result<TrustAnchor, AddError> {
 
 /// The certificates of a text of PEM, each in DER, of which nothing was read yet.
 pub fn certificates_of(heap: Heap, text: &[u8]) -> Result<Vec<Vec<u8>>, AddError> {
-    mut certificates = Vec.new(heap)
+    mut certificates = Vec<Vec<u8>>.new(heap)
     for section in SliceIter.new(heap, text) {
         let section = section.move() catch error { fail AddError.Pem(error) }
         if section.kind == SectionKind.Certificate {

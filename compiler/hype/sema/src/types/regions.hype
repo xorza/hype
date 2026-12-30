@@ -32,7 +32,7 @@ pub fn params_held(program: &Program, ty: TyId, out: &mut Vec<usize>) {
 pub fn gives_param(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Fn(FnTy(params:, ret:, ..)) => {
-            mut held: Vec<usize> = Vec.new(program.heap)
+            mut held = Vec<usize>.new(program.heap)
             params_held(program, ret, &mut held)
             for param in &program.types.lists[params] {
                 params_held(program, *param, &mut held)
@@ -244,7 +244,7 @@ fn declared_given(
     declared: FnTy,
     fn_ty: FnTy,
 ) -> Vec<(region: DeclaredRegion, nth: usize)> {
-    mut found: Vec<(region: DeclaredRegion, nth: usize)> = Vec.new(program.heap)
+    mut found = Vec<(region: DeclaredRegion, nth: usize)>.new(program.heap)
     mut push = |region: DeclaredRegion, at: Run| found.push((region:, nth: at.len()))
     GivenRegions.new(program, declared.given).each(program, declared.ret, fn_ty.ret, &mut push)
     mut given = GivenRegions.new(program, declared.given_params)
@@ -341,7 +341,7 @@ pub fn member_regions(
         _ => { panic("a struct or an enum has fields") },
     }
     let own = program.types.args[args].len()
-    mut env: Vec<ArgRegions<usize>> = Vec.new(program.heap)
+    mut env = Vec<ArgRegions<usize>>.new(program.heap)
     mut next = 0_usize
     declared_regions(program, declared, part, |region, count| {
         match region {
@@ -376,7 +376,7 @@ pub fn member_regions(
 
 /// The arguments `args` of `ty`, a struct or an enum, with their regions among its own.
 fn arg_env(program: &Program, ty: TyId, args: ArgsId) -> Vec<ArgRegions<usize>> {
-    mut env = Vec.new(program.heap)
+    mut env = Vec<ArgRegions<usize>>.new(program.heap)
     let args = &program.types.args[args]
     for nth in 0..args.len() {
         let start = arg_regions(program, ty, nth)

@@ -27,7 +27,7 @@ pub fn fill_closure(program: &mut Program, closure: TyId) -> Result<(), TooLarge
     }
     let captures = subst(program, program.closures.captures(def), args, Bounds.Open)
     if !program.types.facts(captures).is_too_large() {
-        mut held: Vec<TyId> = Vec.new(program.heap)
+        mut held = Vec<TyId>.new(program.heap)
         push_closures(program, captures, &mut held)
         for closure in &held {
             // What holds one too large is so itself.
@@ -60,7 +60,7 @@ pub fn subst_tys(program: &mut Program, tys: TysId, args: ArgsId, bounds: Bounds
         return tys
     }
     let count = types.lists[tys].len()
-    mut substituted = Vec.new(program.heap)
+    mut substituted = Vec<TyId>.new(program.heap)
     substituted.reserve(count)
     for nth in 0..count {
         substituted.push(subst(program, program.types.lists[tys][nth], args, bounds))
@@ -108,7 +108,7 @@ pub fn given_through(
 
 /// What [`given_through`] finds, before it is kept.
 local fn given_in(program: &Program, declared: TyId, given: PositionsId, ret: TyId) -> Vec<usize> {
-    mut found = Vec.new(program.heap)
+    mut found = Vec<usize>.new(program.heap)
     GivenRegions.new(program, given).each(program, declared, ret, |_, at| {
         for nth in at {
             found.push(nth)
@@ -141,7 +141,7 @@ local fn given_params_in(
 ) -> Vec<usize> {
     let declared = &program.types.lists[declared]
     let params = &program.types.lists[params]
-    mut found = Vec.new(program.heap)
+    mut found = Vec<usize>.new(program.heap)
     mut given = GivenRegions.new(program, given)
     for nth in 0..params.len() {
         given.each(program, declared[nth], params[nth], |_, at| {

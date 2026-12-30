@@ -114,7 +114,7 @@ impl Talk {
 
     /// What has come of a body, up to 100 bytes, or how it ended.
     fn read(self: &mut Self, nth: usize) -> String {
-        mut room: Array<u8, 100> = Array.filled(0)
+        mut room = Array<u8, 100>.filled(0)
         match self.session.read(nth, &mut room) {
             None => String.from(self.heap, "nothing yet"),
             Some(Err(error)) => String.from(self.heap, error),
@@ -998,7 +998,7 @@ test "what the server answers is read though the body was stopped" fn(heap: Heap
 test "with no stream left the client has all of the window again" fn(heap: Heap, picks: Vec<u8>) {
     mut server = Talk.with_client(heap)
     mut last_id = 0_u32
-    mut held: Vec<usize> = Vec.new(heap)
+    mut held = Vec<usize>.new(heap)
     let say = |server: &mut Talk, line: &Str, id: u32| {
         server.say(line.replace(heap, "ID", String.from(heap, id).as_str()).as_str()).drop()
     }
@@ -1050,7 +1050,7 @@ test "whatever comes in whatever pieces, one end bears it" fn(
         Talk.with_client(heap)
     }
     // Frames of every kind, with a payload by chance.
-    mut wire: Vec<u8> = Vec.new(heap)
+    mut wire = Vec<u8>.new(heap)
     for nth in 0..kinds.len() {
         let start = nth % (bytes.len() + 1)
         let payload = &bytes.as_slice()[start..]

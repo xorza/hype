@@ -83,7 +83,7 @@ test "a value is its parts and nothing else" fn(heap: Heap) {
         [3, 0, 1, 20, 2, 5, 110, 111, 114, 116, 104, 0].as_slice(),
         [0].as_slice(),
     ]
-    mut bytes: Vec<u8> = Vec.new(heap)
+    mut bytes = Vec<u8>.new(heap)
     for part in &expected {
         bytes.push_all(*part)
     }
@@ -147,7 +147,7 @@ test "what has nothing in it takes one byte" fn(heap: Heap) {
     is_either(heap, &none, &[0])
     is_either(heap, &Vec.from(heap, [Nothing(), Nothing()]), &[2, 0, 0])
     is_either(heap, &Vec.from(heap, [(), ()]), &[2, 0, 0])
-    let empty: Vec<Row> = Vec.new(heap)
+    let empty = Vec<Row>.new(heap)
     is_either(heap, &empty, &[0])
 }
 
@@ -159,7 +159,7 @@ test "a list has its length, and an array its items alone" fn(heap: Heap) {
     is_either(heap, &[1.5_f64], &[0, 0, 0, 0, 0, 0, 0xf8, 0x3f])
     is_either(heap, &[[1_u8, 2], [3, 4]], &[1, 2, 3, 4])
     is_either(heap, &Vec.from(heap, [Some(1_u8), None]), &[2, 1, 1, 0])
-    mut map: OrderedMap<u8, bool> = OrderedMap.new(heap)
+    mut map = OrderedMap<u8, bool>.new(heap)
     map.insert(9, true).drop()
     map.insert(4, false).drop()
     is_either(heap, &map, &[2, 4, 0, 9, 1])
@@ -167,9 +167,9 @@ test "a list has its length, and an array its items alone" fn(heap: Heap) {
 
 test "many floats come back to the bit, whatever their number" fn(heap: Heap) {
     for len in 0..20_usize {
-        mut singles: Vec<f32> = Vec.new(heap)
-        mut doubles: Vec<f64> = Vec.new(heap)
-        mut expected: Vec<u8> = Vec.from(heap, [u8.from(len)])
+        mut singles = Vec<f32>.new(heap)
+        mut doubles = Vec<f64>.new(heap)
+        mut expected = Vec<u8>.from(heap, [u8.from(len)])
         for at in 0..len {
             singles.push(f32_of(0x0102_0304 + u32.from(at)))
             doubles.push(f64.from(singles[at]))
@@ -190,7 +190,7 @@ test "a list of structs goes a struct after another, or a field after another" f
     is_packed(heap, &rows, Lists.ByRows, &[2, 1, 1, 120, 2, 2, 121, 122])
     // Two items and two columns, of 2 and of 5 bytes.
     is_packed(heap, &rows, Lists.ByColumns, &[2, 2, 2, 5, 1, 2, 1, 120, 2, 121, 122])
-    mut line: Deque<Row> = Deque.new(heap)
+    mut line = Deque<Row>.new(heap)
     line.push_back(row(heap, 1, "x"))
     line.push_back(row(heap, 2, "yz"))
     is_packed(heap, &line, Lists.ByColumns, &[2, 2, 2, 5, 1, 2, 1, 120, 2, 121, 122])
@@ -225,7 +225,7 @@ test "a list in a struct of a list goes by rows, with all else in its column" fn
         [0, 0, 0, 0, 0, 0, 0xc0, 0x3f, 0, 0, 0xc0, 0x3f, 0, 0, 0, 0].as_slice(),
         [11].as_slice(),
     ]
-    mut bytes: Vec<u8> = Vec.new(heap)
+    mut bytes = Vec<u8>.new(heap)
     for part in &expected {
         bytes.push_all(*part)
     }
@@ -287,7 +287,7 @@ test "a length says no more than there may be, and room is made for no more" fn(
 test "128 structs in each other are read, and no more" fn(heap: Heap) {
     for depth in 128..130_usize {
         // Each is its value, 1 for the next, and after that one its list, which is empty.
-        mut bytes: Vec<u8> = Vec.new(heap)
+        mut bytes = Vec<u8>.new(heap)
         for _ in 1..depth {
             bytes.push_all(&[7, 1])
         }
@@ -312,7 +312,7 @@ test "any JSON goes as a value of its own" fn(heap: Heap) {
 }
 
 test "a value goes after what is there" fn(heap: Heap) {
-    mut out: Vec<u8> = Vec.from(heap, [9])
+    mut out = Vec<u8>.from(heap, [9])
     packed.write_to(heap, &[1_u8, 2], Lists.ByRows, &mut out)
     packed.write_to(heap, &Vec.from(heap, [row(heap, 1, "")]), Lists.ByColumns, &mut out)
     assert(out.as_slice() == &[9, 1, 2, 1, 2, 1, 1, 1, 0])

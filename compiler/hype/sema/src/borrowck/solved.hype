@@ -52,7 +52,7 @@ impl Solved {
                 order => order,
             }
         })
-        mut loan_starts = Vec.new(heap)
+        mut loan_starts = Vec<usize>.new(heap)
         loan_starts.reserve(mir.locals.len() + 1)
         mut next = 0_usize
         for local in mir.locals.ids() {
@@ -62,9 +62,9 @@ impl Solved {
             }
         }
         loan_starts.push(next)
-        mut loans: Table<Loan> = Table.new(heap)
-        mut loan_at = Map.new(heap)
-        mut two_phase = Map.new(heap)
+        mut loans = Table<Loan>.new(heap)
+        mut loan_at = Map<usize, LoanId>.new(heap)
+        mut two_phase = Map<LocalId, LoanId>.new(heap)
         for loan in ordered.move() {
             let id = loans.push(loan)
             loan_at.insert(points.index(loan.at), id).drop()
@@ -84,7 +84,7 @@ impl Solved {
             }
         })
 
-        mut loan_ends = Vec.new(heap)
+        mut loan_ends = Vec<(element: Id<Element>, loan: LoanId)>.new(heap)
         for loan in loans.ids() {
             for run in values.runs(loans[loan].region) {
                 loan_ends.push((element: Id.new(run.end()), loan:))

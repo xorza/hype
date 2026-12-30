@@ -144,7 +144,7 @@ impl Rewrite {
         let name = self.program.sources.files()[file].name()
         let text = self.program.sources.files()[file].text()
         let ast = self.program.sources.ast(file)
-        mut changes: Vec<Change> = Vec.new(heap)
+        mut changes = Vec<Change>.new(heap)
         if !self.used.is_empty() {
             let lines = UsedLines.new(heap, name, ast, text, text.len()) else {
                 fail String.from(heap, "the `use` lines are not whole")

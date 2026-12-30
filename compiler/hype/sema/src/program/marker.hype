@@ -172,7 +172,7 @@ impl Marked {
 /// what it names is read, and two of the program's own differ in their types.
 pub fn check_markers(program: &mut Program, file: FileId, attributes: NodeList, marked: Marked) {
     // One of a kind at most.
-    mut firsts: Vec<(kind: MarkerKind, at: Location)> = Vec.new(program.heap)
+    mut firsts = Vec<(kind: MarkerKind, at: Location)>.new(program.heap)
     for nth in 0..attributes.len() {
         let attribute = program.sources.ast(file).list(attributes)[nth]
         let kind = MarkerKind.of(program, file, attribute)

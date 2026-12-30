@@ -3,6 +3,8 @@
 use core.cmp.min
 use core.ptr.{dangling, from_address}
 use erased.Erased
+use tasks.group.Group
+use tasks.scheduler.Scheduler
 use tasks.task.Task
 
 /// A list through the tasks themselves.
@@ -106,7 +108,7 @@ test "half of a queue leaves the task of `main`" {
         // No turn is taken, so a scheduler's address does as a task's number.
         let word = |nth: usize| from_address(nth) else { panic("from 1 on") }
         let job = Erased.new("")
-        let group = Some(dangling())
+        let group: Option<*mut Group> = Some(dangling())
         mut tasks = [
             Task.new(word(1), dangling(), job, None, 0),
             Task.new(word(2), dangling(), job, group, 0),
@@ -163,12 +165,12 @@ test "what goes to another queue has a bound, and the order stays" fn(heap: Heap
         (count: 1_000, taken: 128),
     ] {
         unsafe {
-            mut tasks: Vec<Task> = Vec.new(heap)
+            mut tasks = Vec<Task>.new(heap)
             mut queue = Queue.new()
             for nth in 0..=*count {
-                let word = from_address(nth + 1) else { panic("from 1 on") }
+                let word: *mut Scheduler = from_address(nth + 1) else { panic("from 1 on") }
                 // The second is that of `main`.
-                let group = if nth == 1 { None } else { Some(dangling()) }
+                let group: Option<*mut Group> = if nth == 1 { None } else { Some(dangling()) }
                 tasks.push(Task.new(word, dangling(), Erased.new(""), group, 0))
             }
             for nth in 0..=*count {
@@ -184,7 +186,7 @@ test "what goes to another queue has a bound, and the order stays" fn(heap: Heap
             assert(taken.is_empty())
             assert(queue.count == *count + 1)
             // Where more than one was taken that of `main` was met, and went behind the last.
-            mut expected: Vec<usize> = Vec.new(heap)
+            mut expected = Vec<usize>.new(heap)
             if *moved == 1 {
                 expected.push(1)
             }

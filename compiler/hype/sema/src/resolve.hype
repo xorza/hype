@@ -562,7 +562,7 @@ impl Resolver {
 
     /// Says which names are declared here, by the body and by the item around it.
     fn offer_names(self: &mut Self, sense: Sense) {
-        mut locals: Vec<OfferedLocal> = Vec.new(self.program.heap)
+        mut locals = Vec<OfferedLocal>.new(self.program.heap)
         for (name:, local:) in self.scope.declared_names(self.program.heap) {
             if locals.iter().any(|one| one.name == name) {
                 continue

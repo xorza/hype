@@ -108,7 +108,7 @@ local fn blame(borrowck: &Borrowck, heap: Heap, long: RegionId, short: RegionId)
     let constraints = &borrowck.solved.constraints
     mut is_seen = Vec.filled(heap, borrowck.solved.region_count, false)
     is_seen[long.index()] = true
-    mut queue: Vec<(region: RegionId, way: Option<Way>)> = Vec.new(heap)
+    mut queue = Vec<(region: RegionId, way: Option<Way>)>.new(heap)
     queue.push((region: long, way: None))
     mut next = 0_usize
     loop {

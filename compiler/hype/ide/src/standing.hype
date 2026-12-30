@@ -9,6 +9,7 @@ use source.diagnostic.Severity
 use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
+use syntax.error.SyntaxError
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.Tokens
 
@@ -63,7 +64,7 @@ impl Standing {
         for piece in &edit.pieces {
             match piece {
                 .Text(text) => {
-                    mut errors = Vec.new(program.heap)
+                    mut errors = Vec<SyntaxError>.new(program.heap)
                     let tokens = Tokens.lex(program.heap, text.as_str(), &mut errors)
                     for token in tokens.ids() {
                         if tokens.kind_at(token.index()) == TokenKind.Ident {
@@ -198,7 +199,7 @@ impl Known {
         if self.sorted.iter().all(|one| one.file != file) {
             self.sorted.push((file:, names: FileNames.new(program, file)))
         }
-        mut declared: Vec<Place> = Vec.new(program.heap)
+        mut declared = Vec<Place>.new(program.heap)
         for one in &self.sorted {
             if one.file != file {
                 continue
@@ -215,13 +216,13 @@ impl Known {
 
 /// Where each name of a file starts, but for those of its `use` lines, which the style sorts.
 fn name_starts(heap: Heap, ast: &Ast, text: &Str) -> Vec<usize> {
-    mut lines: Vec<Span> = Vec.new(heap)
+    mut lines = Vec<Span>.new(heap)
     for item in ast.items() {
         if ast.node(*item) is .Use(..) {
             lines.push(ast.span(text, *item))
         }
     }
-    mut starts: Vec<usize> = Vec.new(heap)
+    mut starts = Vec<usize>.new(heap)
     mut next = 0_usize
     for token in ast.tokens().ids() {
         let start = ast.tokens().get(token).start

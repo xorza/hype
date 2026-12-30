@@ -51,7 +51,7 @@ comptime DISTANCE_MEANINGS: Array<State, 32> = distance_meanings()
 
 /// Numbers that follow one another from `first` on, each symbol for as many as its bits tell apart.
 fn with_more<comptime N: usize>(first: u32, bits: &Array<u32, N>) -> Array<State, N> {
-    mut meanings: Array<State, N> = Array.filled(0)
+    mut meanings = Array<State, N>.filled(0)
     mut number = first
     for symbol in 0..N {
         meanings[symbol] = meaning(number, bits[symbol])
@@ -61,7 +61,7 @@ fn with_more<comptime N: usize>(first: u32, bits: &Array<u32, N>) -> Array<State
 }
 
 fn distance_meanings() -> Array<State, 32> {
-    mut meanings: Array<State, 32> = Array.filled(0)
+    mut meanings = Array<State, 32>.filled(0)
     for bits in 0..32_u32 {
         let number = 1_u32 << bits
         meanings[usize.from(bits)] = meaning(if bits < 2 { number } else { number - 3 }, bits)
@@ -89,7 +89,7 @@ pub comptime USUAL_DISTANCES: Shares = shares(
 )
 
 fn shares<comptime N: usize>(log: u32, few: &Array<i16, N>) -> Shares {
-    mut of: Array<i16, 256> = Array.filled(0)
+    mut of = Array<i16, 256>.filled(0)
     for symbol in 0..N {
         of[symbol] = few[symbol]
     }

@@ -322,10 +322,10 @@ test "an executable is the same whether its dependencies are checked with it, pr
         (path: "lib/package.hon", text: "Package(name: \"mona.lib\")"),
         (path: "lib/src/lib.hype", text: lib),
     ]
-    mut written: Vec<Linked> = Vec.new(heap)
+    mut written = Vec<Linked>.new(heap)
     // What the first one found of its dependencies, and what the second one is given of that.
-    mut found: Vec<PackageProof> = Vec.new(heap)
-    mut proven: Vec<PackageProof> = Vec.new(heap)
+    mut found = Vec<PackageProof>.new(heap)
+    mut proven = Vec<PackageProof>.new(heap)
     for nth in 0_usize..3 {
         (mut program:, let root:) = loaded(heap, &files)
         let given = replace(if nth == 1 { &mut proven } else { &mut found }, Vec.new(heap))

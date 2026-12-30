@@ -9,7 +9,7 @@ use syntax.token.TokenKind
 /// Reports each package that says that it has `unsafe` code and has none. The word starts such code and stands nowhere else, so
 /// this holds for every target. Of a package that is known to be right nothing is asked.
 pub fn hold_to_own_words(program: &mut Program) {
-    mut errors = Vec.new(program.heap)
+    mut errors = Vec<SemaError>.new(program.heap)
     for package in program.sources.packages.ids() {
         if program.sources.is_brought(package) || program.is_taken(package) {
             continue

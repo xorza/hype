@@ -87,8 +87,8 @@ impl Keying {
         texts: &PackageTexts,
         build: BuildOf,
     ) -> Keying from (graph, texts) {
-        mut files: Vec<&SourceFile> = Vec.new(heap)
-        mut starts: Vec<usize> = Vec.new(heap)
+        mut files = Vec<&SourceFile>.new(heap)
+        mut starts = Vec<usize>.new(heap)
         mut module = 0_usize
         for package in &texts.packages {
             starts.push(module)
@@ -127,7 +127,7 @@ impl Keying {
 
 /// Hashes each file that is not yet, by several threads where there is much of them.
 fn hash{Threads}(heap: Heap, files: &[&SourceFile]) {
-    mut waiting: Vec<&SourceFile> = Vec.new(heap)
+    mut waiting = Vec<&SourceFile>.new(heap)
     mut size = 0_usize
     for file in files {
         if !file.is_hashed() {
@@ -136,7 +136,7 @@ fn hash{Threads}(heap: Heap, files: &[&SourceFile]) {
         }
     }
     let part = size / min(1 + size / BYTES_PER_HASHER, HASHERS_MAX) + 1
-    mut parts: Vec<&[&SourceFile]> = Vec.new(heap)
+    mut parts = Vec<&[&SourceFile]>.new(heap)
     mut start = 0_usize
     while start < waiting.len() {
         mut end = start
@@ -161,7 +161,7 @@ struct SetOption { package: String, written: String }
 /// What the files that may do so set of the options of the packages: the manifest of one that is asked for, and the file of
 /// the workspace that lists one.
 fn set_options{Fs}(heap: Heap, graph: &PackageGraph, texts: &PackageTexts) -> Vec<SetOption> {
-    mut options: Vec<SetOption> = Vec.new(heap)
+    mut options = Vec<SetOption>.new(heap)
     mut add = |set: &SetOptions, package: Option<&Str>, text: &Str| {
         for option in &set.options {
             let package = String.from(heap, package else "")
@@ -169,7 +169,7 @@ fn set_options{Fs}(heap: Heap, graph: &PackageGraph, texts: &PackageTexts) -> Ve
             options.push(SetOption(package: package.move(), written: String.from(heap, written)))
         }
     }
-    mut listed: Vec<usize> = Vec.new(heap)
+    mut listed = Vec<usize>.new(heap)
     for package in &texts.packages {
         if !graph.roots.iter().any(|root| Some(*root) == package.node()) {
             continue
@@ -224,7 +224,7 @@ struct Keying {
 impl Keying {
     /// The key of each package that is not asked for.
     fn dependencies(self: &mut Self) -> Vec<Option<Key>> {
-        mut keys: Vec<Option<Key>> = Vec.new(self.heap)
+        mut keys = Vec<Option<Key>>.new(self.heap)
         for nth in 0..self.texts.packages.len() {
             let node = self.texts.packages[nth].node()
             let is_root = self.graph.roots.iter().any(|root| Some(*root) == node)
@@ -403,12 +403,12 @@ fn keyed{Clock, Env, Out, Processes, Threads}(
             (path: join(heap, folder, file.path), text: text.move())
         })
         .collect(heap)
-    mut listed: Vec<(path: &Str, text: &Str)> = Vec.new(heap)
+    mut listed = Vec<(path: &Str, text: &Str)>.new(heap)
     for (path:, text:) in &texts {
         listed.push((path: path.as_str(), text: text.as_str()))
     }
     let files = ListedFs.new(heap, "/", listed.as_slice())
-    mut found: Map<String, Key> = Map.new(heap)
+    mut found = Map<String, Key>.new(heap)
     with Fs = &files {
         mut graph = PackageGraph.asked{Fs}(
             heap,

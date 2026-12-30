@@ -860,7 +860,7 @@ impl Session {
         last: &[Header],
         is_over: bool,
     ) {
-        mut block = Vec.new(self.heap)
+        mut block = Vec<u8>.new(self.heap)
         self.encoder.begin(&mut block)
         for header in first {
             self.encoder.put(header.name, header.value, &mut block)
@@ -924,7 +924,7 @@ impl Session {
             Header(name: ":authority", value: head.host),
             Header(name: ":path", value: head.target),
         ]
-        mut last: Vec<Header> = Vec.new(self.heap)
+        mut last = Vec<Header>.new(self.heap)
         if head.takes_packed {
             last.push(Header(name: "accept-encoding", value: PACKINGS))
         }
@@ -1027,7 +1027,7 @@ impl Session {
             _ => String.new(self.heap),
         }
         let first = [Header(name: ":status", value: code.as_str())]
-        mut last: Vec<Header> = Vec.new(self.heap)
+        mut last = Vec<Header>.new(self.heap)
         if !date.is_empty() {
             last.push(Header(name: "date", value: date.as_str()))
         }

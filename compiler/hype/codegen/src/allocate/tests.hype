@@ -48,11 +48,11 @@ comptime NEVER_WRITTEN: usize = 31
 /// The floats are of a class, which may be that of vectors.
 fn crowded(heap: Heap, class: Class, arch: Arch) -> Function {
     mut draft = Draft.new(heap)
-    mut params: Vec<Class> = Vec.filled(heap, 10, Class.Word)
+    mut params = Vec<Class>.filled(heap, 10, Class.Word)
     params.resize(20, class)
     draft.block(params.as_slice()).drop()
-    mut words: Vec<ValueId> = Vec.new(heap)
-    mut floats: Vec<ValueId> = Vec.new(heap)
+    mut words = Vec<ValueId>.new(heap)
+    mut floats = Vec<ValueId>.new(heap)
     for nth in 0..MANY {
         let word = draft.int(BinOp.Add, ValueId.new(nth % 10), ValueId.new(nth * 3 % 10))
         words.push(word)
@@ -69,7 +69,7 @@ fn crowded(heap: Heap, class: Class, arch: Arch) -> Function {
     let divided = draft.int(BinOp.Div, a, b)
     let left = draft.int(BinOp.Rem, divided, words[2])
     let c = draft.int(BinOp.Shl, left, words[3])
-    mut args: Vec<ValueId> = Vec.new(heap)
+    mut args = Vec<ValueId>.new(heap)
     args.push_all(words.as_slice())
     args.push_all(floats.as_slice())
     args.push(c)
@@ -188,7 +188,7 @@ fn is_planned<M: Machine>(heap: Heap, function: &Function, by: Setting) {
         // A result in another register than its instruction gives it in.
         if needs.result is Some(_) && plan.given[nth] is Some(to) {
             plan.given[nth] = Some(other)
-            let fault = Err(Fault.WrongResult(value))
+            let fault: Result<(), Fault> = Err(Fault.WrongResult(value))
             assert(check(heap, function, &selected, &registers, &plan) == fault)
             plan.given[nth] = Some(to)
         }
@@ -198,7 +198,7 @@ fn is_planned<M: Machine>(heap: Heap, function: &Function, by: Setting) {
             if needs.operands[at] == Need.Any && needs.lost.iter().next() is Some(lost) {
                 let from = plan.reads[nth][at]
                 plan.reads[nth][at] = Some(lost)
-                let fault = Err(Fault.Overwritten(at: value, value: own[at]))
+                let fault: Result<(), Fault> = Err(Fault.Overwritten(at: value, value: own[at]))
                 assert(check(heap, function, &selected, &registers, &plan) == fault)
                 plan.reads[nth][at] = from
             }
@@ -209,13 +209,13 @@ fn is_planned<M: Machine>(heap: Heap, function: &Function, by: Setting) {
     let (first:, second:) = (first: plan.held[start], second: plan.held[start + 1])
     plan.held[start] = Held(reg: first.reg, value: second.value)
     plan.held[start + 1] = Held(reg: second.reg, value: first.value)
-    let fault = Err(Fault.WrongStart(second.value))
+    let fault: Result<(), Fault> = Err(Fault.WrongStart(second.value))
     assert(check(heap, function, &selected, &registers, &plan) == fault)
     plan.held[start] = first
     plan.held[start + 1] = second
     let (value:, offset:) = plan.came_on_stack[0]
     plan.came_on_stack[0] = (value:, offset: offset + 8)
-    let fault = Err(Fault.WrongStart(value))
+    let fault: Result<(), Fault> = Err(Fault.WrongStart(value))
     assert(check(heap, function, &selected, &registers, &plan) == fault)
     plan.came_on_stack.remove(0).drop()
     assert(check(heap, function, &selected, &registers, &plan) == fault)
@@ -273,7 +273,7 @@ test "a scratch register holds nothing over an instruction" fn(heap: Heap) {
     assert(check(heap, &draft.function, &selected, &registers, &plan) == Ok(()))
     plan.actions.remove(nth).drop()
     plan.actions.insert(nth_of(&plan, sum), copy)
-    let fault = Err(Fault.Misread(at: twice, value: rhs))
+    let fault: Result<(), Fault> = Err(Fault.Misread(at: twice, value: rhs))
     assert(check(heap, &draft.function, &selected, &registers, &plan) == fault)
 }
 

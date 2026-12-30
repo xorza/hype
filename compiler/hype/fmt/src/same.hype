@@ -141,7 +141,7 @@ impl List {
     /// Goes past the neighbours of a kind, and gives what they name, in order.
     fn take(self: &mut Self, heap: Heap, kind: Sorted, is_file: bool) -> Vec<String> {
         let Side(ast:, text:) = self.of
-        mut names = Vec.new(heap)
+        mut names = Vec<String>.new(heap)
         while self.sorted(is_file) == Some(kind) {
             let id = self.items[self.next]
             if used_names(heap, ast, id) is Some(used) {
@@ -212,7 +212,7 @@ fn comments(heap: Heap, side: Side) -> Vec<Span> {
     mut item = 0_usize
     // Where the comments of the run of `use` lines here start.
     mut run_start: Option<usize> = None
-    mut comments: Vec<Span> = Vec.new(heap)
+    mut comments = Vec<Span>.new(heap)
     mut gap = Gap.new(heap)
     mut end = 0_usize
     for id in tokens.ids() {

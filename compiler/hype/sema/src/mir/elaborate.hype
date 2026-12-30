@@ -253,11 +253,11 @@ impl Elaborator {
         let block_count = self.mir.blocks.len()
         // The block a call returns to, which is where the call's result is there from. Only
         // the call leads to it.
-        mut results = Vec.filled(heap, block_count, None)
+        mut results = Vec<Option<Place>>.filled(heap, block_count, None)
         for block in &self.mir.blocks {
             match block.terminator {
                 .Call(dest:, next:, ..) => {
-                    let slot = &mut results[next.index()]
+                    let slot: &mut Option<Place> = &mut results[next.index()]
                     assert(slot is None)
                     *slot = Some(dest)
                 },
@@ -265,9 +265,9 @@ impl Elaborator {
             }
         }
 
-        mut blocks = Table.new(heap)
+        mut blocks = Table<Block>.new(heap)
         mut start = 0_usize
-        mut effects = Vec.new(heap)
+        mut effects = Vec<Effect>.new(heap)
         for id in self.mir.blocks.ids() {
             let slot = id.index()
             let Block(statements: run, terminator:, node:) = self.mir.blocks[id]

@@ -37,7 +37,7 @@ pub fn serve{Clock, Env, Fs, In, Out, Processes, Terminal, Threads}(heap: Heap) 
     mut server = Server.new(heap)
     mut frames = Frames.new(heap)
     mut out = String.new(heap)
-    mut piece: Vec<u8> = Vec.filled(heap, PIECE_BYTES, 0)
+    mut piece = Vec<u8>.filled(heap, PIECE_BYTES, 0)
     loop {
         if Out.write(out.as_str().as_bytes()) is Err(_) {
             return GONE

@@ -8,7 +8,7 @@ use source.source_file.{FileId, SourceFile}
 
 /// The errors of a file, whose tree is `ast`, in the [order](source.diagnostic.Diagnostic.order) they are told in.
 export fn told(heap: Heap, ast: &Ast, file: FileId) -> Vec<Diagnostic> {
-    mut told = Vec.new(heap)
+    mut told = Vec<Diagnostic>.new(heap)
     for error in ast.errors() {
         told.push(error.diagnostic(heap, file))
     }

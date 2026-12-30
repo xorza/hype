@@ -41,6 +41,7 @@ use source.location.Location
 use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList}
 use syntax.number_literal.NumberLiteral
 use syntax.number_type.{IntType, NumberType}
+use syntax.token.TokenId
 use types.layouts.{is_passed_to_c, is_returned_by_c}
 use types.named_values.{computed_arg, name_written, named_value, refuse_misplaced, with_values}
 use types.open_fns.FromOf
@@ -284,7 +285,7 @@ fn dyn_ty(
     node: NodeId,
 ) -> TyId {
     let threads = thread_marks(resolver, marks, audience)
-    mut args = Vec.new(resolver.program.heap)
+    mut args = Vec<Arg>.new(resolver.program.heap)
     let def = trait_written(
         resolver,
         trait_node,
@@ -345,7 +346,7 @@ fn thread_marks(
     audience: Audience,
 ) -> Result<ThreadMarks, Reported> {
     mut threads = NO_THREADS
-    mut result = Ok(())
+    mut result: Result<(), Reported> = Ok(())
     for nth in 0..marks.len() {
         let mark = resolver.nth(marks, nth)
         let named = trait_written(
@@ -443,7 +444,7 @@ fn param_ty(
 local fn self_ty(resolver: &mut Resolver, owner: DefId) -> TyId {
     let mark = resolver.args.len()
     let count = resolver.program.defs.generics[owner].len()
-    mut result = Ok(())
+    mut result: Result<(), Reported> = Ok(())
     for nth in 0..count {
         match resolver.param_arg(nth) {
             Ok(arg) => resolver.args.push(arg),
@@ -890,9 +891,9 @@ fn fn_ty(
     marks: NodeList,
     audience: Audience,
 ) -> TyId {
-    mut tys = Vec.new(resolver.program.heap)
+    mut tys = Vec<TyId>.new(resolver.program.heap)
     mut is_known = true
-    mut names = Vec.new(resolver.program.heap)
+    mut names = Vec<Option<TokenId>>.new(resolver.program.heap)
     for nth in 0..params.len() {
         let param = resolver.nth(params, nth)
         let (name:, written:) = match resolver.node(param) {
@@ -958,7 +959,7 @@ fn extern_fn_ty(
     ret: Option<NodeId>,
     audience: Audience,
 ) -> TyId {
-    mut tys = Vec.new(resolver.program.heap)
+    mut tys = Vec<TyId>.new(resolver.program.heap)
     for nth in 0..params.len() {
         let written = resolver.nth(params, nth)
         let param = ty(resolver, written, audience)
@@ -995,7 +996,7 @@ fn no_c_type(resolver: &mut Resolver, node: NodeId) -> TyId {
 /// A tuple type, `(w: i32, h: i32)`: a field each name once, in any order.
 fn tuple_ty(resolver: &mut Resolver, fields: NodeList, audience: Audience) -> TyId {
     let mark = resolver.tuple_fields.len()
-    mut result = Ok(())
+    mut result: Result<(), Reported> = Ok(())
     for nth in 0..fields.len() {
         let field = resolver.nth(fields, nth)
         let (name:, value:) = match resolver.node(field) {

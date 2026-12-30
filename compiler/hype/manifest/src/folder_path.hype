@@ -15,7 +15,7 @@ export fn within(heap: Heap, folder: &Str, path: &Str) -> Option<String> {
     if path.starts_with('/') || path.contains('\\') || path.contains(':') {
         return None
     }
-    mut names: Vec<&Str> = Vec.new(heap)
+    mut names = Vec<&Str>.new(heap)
     for part in &[folder, path] {
         for name in part.split('/') {
             match name {

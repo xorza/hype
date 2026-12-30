@@ -59,7 +59,7 @@ impl PadDevices {
     }
 
     fn read_folder(self: &mut Self, pads: &mut Pads, events: &mut Deque<Event>) {
-        mut news: Array<u64, NEWS_LEN> = Array.filled(0)
+        mut news = Array<u64, NEWS_LEN>.filled(0)
         loop {
             let start: *mut u8 = news.as_mut_slice().as_mut_ptr().cast()
             let count = unsafe { system.read(self.folder.number, start, NEWS_LEN * 8) }
@@ -154,7 +154,7 @@ impl Device {
 
     /// Whether it is still there.
     fn read(self: &mut Self, pads: &mut Pads, events: &mut Deque<Event>) -> bool {
-        mut news: Array<input_event, EVENTS_MAX> = Array.filled(input_event())
+        mut news = Array<input_event, EVENTS_MAX>.filled(input_event())
         let start: *mut u8 = news.as_mut_slice().as_mut_ptr().cast()
         let count = unsafe { system.read(self.file.number, start, EVENTS_MAX * 24) }
         if count < 0 {
@@ -197,7 +197,7 @@ unsafe fn abilities(file: i32) -> Abilities {
         if !has.is_gamepad() {
             return has
         }
-        mut axes: Array<u8, 8> = Array.filled(0)
+        mut axes = Array<u8, 8>.filled(0)
         evdev.ioctl(file, evdev.EVIOCGBIT(evdev.EV_ABS, 8), axes.as_mut_slice().as_mut_ptr()).drop()
         for axis in 0..u16.from(AXIS_COUNT) {
             if axes[usize.from(axis / 8)] >> u8.from(axis % 8) & 1 != 0 {
@@ -231,7 +231,7 @@ unsafe fn axis_of(file: i32, axis: u16) -> Option<input_absinfo> {
 }
 
 unsafe fn name_of(heap: Heap, file: i32) -> String {
-    mut name: Array<u8, NAME_LEN> = Array.filled(0)
+    mut name = Array<u8, NAME_LEN>.filled(0)
     unsafe {
         evdev.ioctl(file, evdev.EVIOCGNAME(NAME_LEN - 1), name.as_mut_slice().as_mut_ptr()).drop()
         String.from(heap, text(name.as_slice().as_ptr()))

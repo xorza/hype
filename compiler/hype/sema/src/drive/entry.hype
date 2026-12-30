@@ -10,6 +10,7 @@ use mir.start.{CaseArgs, StartOf, of_async_start, of_cases, of_start, of_tests}
 use program.Program
 use program.bench.bench_ty
 use program.body_state.BodyState
+use program.closures.ClosureEffect
 use program.condition.{ALWAYS, condition_of, is_test_there}
 use program.def.{Def, DefId, DefKind, Parent}
 use program.defs.Made
@@ -37,7 +38,7 @@ use syntax.node.{Asyncness, Mutability, Safety, TestKind, Visibility}
 use syntax.number_type.{U32, U8}
 use types.ownership.is_must_close
 use types.solve.solve
-use value.Value
+use value.{Value, ValueId}
 use value.symbol.Symbol
 
 /// What a `main` or a test returns.
@@ -101,7 +102,7 @@ local fn entries(program: &mut Program, part: Part) {
             program.sources.packages[package].entry = Some(started)
         }
     }
-    mut tests: Vec<DefId> = Vec.new(program.heap)
+    mut tests = Vec<DefId>.new(program.heap)
     for module in program.sources.modules.ids() {
         if !part.starts(program, program.sources.modules[module].package) {
             continue
@@ -111,7 +112,7 @@ local fn entries(program: &mut Program, part: Part) {
         }
     }
     let built = program.builds else TestKind.Test
-    mut started = Vec.new(program.heap)
+    mut started = Vec<(package: PackageId, run: TestRun)>.new(program.heap)
     for def in &tests {
         let def = *def
         let package = program.package_of(def)
@@ -150,7 +151,7 @@ local fn entries(program: &mut Program, part: Part) {
         }
     }
     for package in program.sources.packages.ids() {
-        mut own: Vec<TestRun> = Vec.new(program.heap)
+        mut own = Vec<TestRun>.new(program.heap)
         for run in &started {
             if run.package == package {
                 own.push(run.run)
@@ -213,7 +214,7 @@ fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option<Sta
     }
     mut bench_count = 0_usize
     // What it takes beside one heap and what times it.
-    mut values: Vec<(nth: usize, ty: TyId)> = Vec.new(program.heap)
+    mut values = Vec<(nth: usize, ty: TyId)>.new(program.heap)
     for nth in 0..written {
         let ty = program.types.lists[signature.params][nth]
         let is_heap = match program.types[ty] {
@@ -280,7 +281,7 @@ fn default_implementations(
     signature: Signature,
     at: Location,
 ) -> Option<(args: ArgsId, is_drawn: bool, has_effects: bool)> {
-    mut args = Vec.new(program.heap)
+    mut args = Vec<Arg>.new(program.heap)
     mut is_whole = true
     mut is_drawn = false
     mut has_effects = false
@@ -416,7 +417,7 @@ local fn start(
         },
         None => None,
     }
-    mut params: Vec<TyId> = Vec.new(program.heap)
+    mut params = Vec<TyId>.new(program.heap)
     if &cases is Some(cases) {
         params.push(cases.lent(program))
     }
@@ -456,7 +457,7 @@ fn start_closure(program: &mut Program, started: &StartOf) -> TyId {
         captures.push(TupleField(name:, ty: cases.lent(program)))
     }
     let captures = program.tuple(captures.as_mut_slice())
-    let effects = Vec.new(program.heap)
+    let effects = Vec<ClosureEffect>.new(program.heap)
     let types = &mut program.types
     assert(program.closures.insert(types, def, closure, captures, effects.move()) is Ok(_))
     let env = program.types.intern(TyKind.Ref(mutability: Mutability.Mutable, pointee: closure))
@@ -489,7 +490,7 @@ fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option<Tests> {
             return None
         }
     }
-    mut tests = Vec.new(program.heap)
+    mut tests = Vec<(instance: InstanceId, name: ValueId)>.new(program.heap)
     for TestRun(test:, start:) in runs {
         tests.push({
             let name = String.from(program.heap, test_name(program, test.def))

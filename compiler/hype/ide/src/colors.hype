@@ -44,7 +44,7 @@ export struct NameColor {
 /// language is not declared. One that is short for a field and a binding is shown as the field.
 export fn colors(program: &Program, file: FileId) -> Vec<NameColor> {
     let heap = program.heap
-    mut colors: Vec<NameColor> = Vec.new(heap)
+    mut colors = Vec<NameColor>.new(heap)
     let names = names_of(program, file) else { return colors }
     let tokens = program.sources.ast(file).tokens()
     let source = &program.sources.files()[file]
@@ -79,7 +79,7 @@ export fn colors(program: &Program, file: FileId) -> Vec<NameColor> {
             Ordering.Greater
         }
     })
-    mut kept: Vec<NameColor> = Vec.new(heap)
+    mut kept = Vec<NameColor>.new(heap)
     for color in &colors {
         let is_again = kept.last() is Some(last) && last.at == color.at
         if !is_again {
@@ -119,7 +119,7 @@ fn kind_of(node: Node) -> NameKind {
 
 /// The names of the parameters of a file's functions and closures.
 fn params_of(program: &Program, file: FileId) -> Set<TokenId> {
-    mut params: Set<TokenId> = Set.new(program.heap)
+    mut params = Set<TokenId>.new(program.heap)
     let ast = program.sources.ast(file)
     for node in ast.ids() {
         match ast.node(node) {

@@ -179,8 +179,8 @@ test "an input holds as many bytes as one is given at the most" fn(heap: Heap) {
         let bytes = (0..*len).map(|at| u8.wrapping_from(at * 7)).collect(heap)
         // It waits for nobody to read it.
         let input = unsafe { input_of(bytes.as_slice()) } catch why { panic("${why}") }
-        mut given = Vec.new(heap)
-        mut room: Array<u8, 5000> = Array.filled(0)
+        mut given = Vec<u8>.new(heap)
+        mut room = Array<u8, 5000>.filled(0)
         loop {
             match unsafe { read(input, room.as_mut_slice()) } {
                 Ok(0) => break,

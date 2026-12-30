@@ -57,7 +57,7 @@ comptime FRAME: u64 = 0x10000
 /// Runs a function on the words given to its parameters. Each call gives the number of calls before it, so
 /// two runs that make the same calls are given the same.
 pub fn trace(heap: Heap, function: &Function, given: &[u64]) -> Trace {
-    mut slots = Vec.new(heap)
+    mut slots = Vec<u64>.new(heap)
     mut end = FRAME
     for slot in &function.slots {
         // The least multiple of the alignment, a power of two, that is not below the end.
@@ -227,7 +227,7 @@ impl Running {
             .Check(test:, kind:) => if self.holds(test) { 0 } else { fail kind },
             .Call(callee:, args:) => {
                 let nth = self.calls.len()
-                mut given = Vec.new(heap)
+                mut given = Vec<u64>.new(heap)
                 for value in self.function.list(args) {
                     given.push(self.of(*value))
                 }

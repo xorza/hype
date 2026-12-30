@@ -48,7 +48,7 @@ pub fn completion_list(
     completion: &Completion,
     client: Client,
 ) -> CompletionList from completion {
-    mut items: Vec<CompletionItem> = Vec.new(heap)
+    mut items = Vec<CompletionItem>.new(heap)
     for item in &completion.items {
         items.push(offer(heap, source, completion.at, item, client))
     }
@@ -127,7 +127,7 @@ pub fn workspace_edit(
     client: Client,
 ) -> WorkspaceEdit {
     let heap = program.heap
-    mut files: Vec<TextDocumentEdit> = Vec.new(heap)
+    mut files = Vec<TextDocumentEdit>.new(heap)
     mut last: Option<FileId> = None
     for change in changes {
         let source = &program.sources.files()[change.file]
@@ -152,7 +152,7 @@ pub fn workspace_edit(
     if client.has_versions {
         return WorkspaceEdit(document_changes: Some(files.move()), changes: None)
     }
-    mut by_name: OrderedMap<String, Vec<Edit>> = OrderedMap.new(heap)
+    mut by_name = OrderedMap<String, Vec<Edit>>.new(heap)
     for TextDocumentEdit(text_document:, edits:) in files.move() {
         by_name.insert(text_document.move().uri.move(), edits.move()).drop()
     }
@@ -179,7 +179,7 @@ struct ParameterInformation { label: Array<usize, 2> }
 
 pub fn signature_help(heap: Heap, parameters: &Parameters) -> SignatureHelp {
     let head = parameters.head.as_str()
-    mut all: Vec<ParameterInformation> = Vec.new(heap)
+    mut all = Vec<ParameterInformation>.new(heap)
     for at in &parameters.all {
         let start = units(&head[..at.start()], Encoding.Utf16)
         let end = units(&head[..at.end()], Encoding.Utf16)
@@ -235,7 +235,7 @@ pub fn offered(
     actions: &[Action],
     asked: &AskedActions,
 ) -> Vec<CodeAction> from actions {
-    mut offered: Vec<CodeAction> = Vec.new(heap)
+    mut offered = Vec<CodeAction>.new(heap)
     for action in actions {
         if asked.has(action_kind(action.kind)) {
             let text_document = TextDocument(

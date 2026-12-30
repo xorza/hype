@@ -129,7 +129,7 @@ fn read_whole(bytes: &[u8]) -> Option<Message> {
     mut interface = ""
     mut name = ""
     mut types = ""
-    mut to = None
+    mut to: Option<u32> = None
     let end = reader.list(8)?
     while reader.is_before(end) {
         reader.align(8)?
@@ -165,7 +165,7 @@ fn read_whole(bytes: &[u8]) -> Option<Message> {
 }
 
 test "a call is written as the specification has it" fn(heap: Heap) {
-    mut out: Vec<u8> = Vec.new(heap)
+    mut out = Vec<u8>.new(heap)
     let method = Method(of: "a.b", path: "/", interface: "c.d", name: "Do", takes: "u")
     mut body = Writer.new(heap)
     body.number(9)
@@ -201,7 +201,7 @@ test "a call is written as the specification has it" fn(heap: Heap) {
 
 test "a message that does not hold together is told" fn(heap: Heap) {
     let start = [108_u8, REPLY, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0]
-    mut good: Vec<u8> = Vec.from_slice(heap, &start)
+    mut good = Vec<u8>.from_slice(heap, &start)
     good.push_all(&[8, 0, 0, 0, REPLY_SERIAL, 1, 117, 0, 3, 0, 0, 0])
     assert(len_of(good.as_slice()) is Ok(Some(24)))
     assert(read(good.as_slice()) is Ok(.Reply(to: 3, ..)))

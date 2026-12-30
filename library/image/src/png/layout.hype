@@ -40,7 +40,7 @@ impl Layout {
         if data.len() != count * 2 {
             return
         }
-        mut clear: Array<u16, 3> = Array.filled(0)
+        mut clear = Array<u16, 3>.filled(0)
         for nth in 0..count {
             // Those bits count that a sample has.
             let sample = u16.from(data[nth * 2]) << 8 | u16.from(data[nth * 2 + 1])

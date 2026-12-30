@@ -64,7 +64,7 @@ impl<T, A: Alloc> Channel<T, A> {
     /// One that holds `length` values. Where that is 0 a value goes from a task to a task, each of which
     /// waits for the other.
     export fn new(alloc: A, length: usize) -> Channel<T, A> {
-        mut values: Vec<Option<T>, A> = Vec.new(alloc.move())
+        mut values = Vec<Option<T>, A>.new(alloc.move())
         values.reserve(length)
         for _ in 0..length {
             values.push(None)
@@ -119,7 +119,7 @@ impl<T, A: Alloc> Channel<T, A> {
     export async fn receive(self: &Self) -> Result<T, ChannelError> {
         let task = this_task().await()
         unsafe { begin(task).await()? }
-        mut waiter: Waiter<T> = Waiter.new(task, None)
+        mut waiter = Waiter<T>.new(task, None)
         let at: *mut Waiter<T> = &mut waiter
         unsafe {
             let is_done = self.state.lock(|state| unsafe {

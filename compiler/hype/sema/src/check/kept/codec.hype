@@ -212,7 +212,7 @@ impl BodyReader {
 
     local fn list<T: Kept>(self: &mut Self) -> Vec<T> {
         let len = self.number()
-        mut items: Vec<T> = Vec.new(self.program.heap)
+        mut items = Vec<T>.new(self.program.heap)
         items.reserve(len)
         for _ in 0..len {
             items.push(read_one<T>(self))
@@ -639,7 +639,7 @@ impl Kept for GlobalId {
 
     fn read(from: &mut BodyReader) -> GlobalId {
         from.row(|from| {
-            let def: Option<DefId> = Option.read(from)
+            let def = Option<DefId>.read(from)
             let ty = TyId.read(from)
             from.met.types.push(ty)
             let len = from.number()
@@ -669,7 +669,7 @@ impl<T: Kept> Kept for Table<T> {
     }
 
     fn read(from: &mut BodyReader) -> Table<T> {
-        mut rows = Table.new(from.program.heap)
+        mut rows = Table<T>.new(from.program.heap)
         for _ in 0..from.number() {
             rows.push(read_one<T>(from)).drop()
         }
@@ -696,8 +696,8 @@ impl<T: Kept + Copy> Kept for Slices<T> {
     }
 
     fn read(from: &mut BodyReader) -> Slices<T> {
-        mut slices = Slices.new(from.program.heap)
-        mut items: Vec<T> = Vec.new(from.program.heap)
+        mut slices = Slices<T>.new(from.program.heap)
+        mut items = Vec<T>.new(from.program.heap)
         for _ in 0..from.number() {
             items.clear()
             for _ in 0..from.number() {

@@ -75,7 +75,7 @@ impl Kept {
             types: Vec.new(heap),
             nths: Vec.new(heap),
         )
-        mut seen = Set.new(heap)
+        mut seen = Set<Reached>.new(heap)
         mut open = Vec.from(heap, [Reached(of: 0, at:, ty:, count: 1)])
         while open.pop() is Some(reached) {
             if kept.reach(reached, &mut open)? is Some(next) {
@@ -87,7 +87,7 @@ impl Kept {
         // Two references to one place find what it refers to twice.
         for part in &mut kept.parts {
             part.links.as_mut_slice().sort_by(|a, b| a.at.cmp(&b.at))
-            mut links: Vec<Link> = Vec.new(heap)
+            mut links = Vec<Link>.new(heap)
             for link in &part.links {
                 let is_again = match links.last() {
                     Some(last) => last.at == link.at,
@@ -115,7 +115,7 @@ impl Kept {
 
     /// The blocks, in their order.
     local fn blocks(self: &Self) -> Result<Vec<BlockData>, Unkept> {
-        mut blocks = Vec.new(self.program.heap)
+        mut blocks = Vec<BlockData>.new(self.program.heap)
         for place in &self.order {
             let part = &self.parts[*place]
             mut data = self.constant(part)?
@@ -280,7 +280,7 @@ impl Kept {
 
     /// A part as data, whose references are to what the program has as data and to its next globals.
     fn constant(self: &Self, part: &Part) -> Result<Constant, Unkept> {
-        mut links = Vec.new(self.program.heap)
+        mut links = Vec<GlobalLink>.new(self.program.heap)
         for link in &part.links {
             let target = match self.memory.data_at(link.to)? {
                 Some(target) => target,

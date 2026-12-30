@@ -206,8 +206,8 @@ fn end_kept(lease: Lease<Door>) {
 }
 
 test "a value is used by several, and found by what it is" fn(heap: Heap) {
-    let ended = Mutex.new(Vec.new(heap))
-    let doors: Leases<Door> = Leases.new(heap, 2)
+    let ended = Mutex<Vec<u32>>.new(Vec.new(heap))
+    let doors = Leases<Door>.new(heap, 2)
     let first = kept(doors.put(Door(number: 1, ended: &ended)))
     let second = kept(doors.put(Door(number: 2, ended: &ended)))
     // There is room for two.
@@ -231,8 +231,8 @@ test "a value is used by several, and found by what it is" fn(heap: Heap) {
 }
 
 test "one that is retired is given to whoever uses it last" fn(heap: Heap) {
-    let ended = Mutex.new(Vec.new(heap))
-    let doors: Leases<Door> = Leases.new(heap, 2)
+    let ended = Mutex<Vec<u32>>.new(Vec.new(heap))
+    let doors = Leases<Door>.new(heap, 2)
     let first = kept(doors.put(Door(number: 1, ended: &ended)))
     let same = doors.find(|_, _| true) else { panic("it is there") }
     assert(doors.free_count() == 0)
@@ -259,8 +259,8 @@ test "one that is retired is given to whoever uses it last" fn(heap: Heap) {
 }
 
 test "one that is used is not taken" fn(heap: Heap) {
-    let ended = Mutex.new(Vec.new(heap))
-    let doors: Leases<Door> = Leases.new(heap, 2)
+    let ended = Mutex<Vec<u32>>.new(Vec.new(heap))
+    let doors = Leases<Door>.new(heap, 2)
     let first = kept(doors.put(Door(number: 1, ended: &ended)))
     let second = kept(doors.put(Door(number: 2, ended: &ended)))
     end_kept(second.move())
@@ -277,8 +277,8 @@ test "one that is used is not taken" fn(heap: Heap) {
 }
 
 test "who asks for a value is told how many have it" fn(heap: Heap) {
-    let ended = Mutex.new(Vec.new(heap))
-    let doors: Leases<Door> = Leases.new(heap, 2)
+    let ended = Mutex<Vec<u32>>.new(Vec.new(heap))
+    let doors = Leases<Door>.new(heap, 2)
     let first = kept(doors.put(Door(number: 1, ended: &ended)))
     let same = doors.find(|_, _| true) else { panic("it is there") }
     end_kept(kept(doors.put(Door(number: 2, ended: &ended))))
@@ -307,8 +307,8 @@ test "who asks for a value is told how many have it" fn(heap: Heap) {
 }
 
 test "of those that are free the least is taken, and the first of several" fn(heap: Heap) {
-    let ended = Mutex.new(Vec.new(heap))
-    let doors: Leases<Door> = Leases.new(heap, 5)
+    let ended = Mutex<Vec<u32>>.new(Vec.new(heap))
+    let doors = Leases<Door>.new(heap, 5)
     for number in &[31_u32, 12, 22, 13, 5] {
         end_kept(kept(doors.put(Door(number: *number, ended: &ended))))
     }

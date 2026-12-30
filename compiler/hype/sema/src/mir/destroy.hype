@@ -234,7 +234,7 @@ impl Destroyer {
         next: BlockId,
         node: NodeId,
     ) -> BlockId {
-        mut cases = Vec.new(heap)
+        mut cases = Vec<Case>.new(heap)
         for variant in 0..variants_of(self.program, ty).len() {
             let fields = variants_of(self.program, ty)[variant].fields
             mut first = next
@@ -314,7 +314,7 @@ impl Destroyer {
 /// Of how many parts the end of a value of the type `ty`, which may run a destructor, is written: itself, and
 /// each part of it that may run one, an array's or a slice's value once. More than `max` where they are more.
 fn part_count(program: &mut Program, ty: TyId, max: usize) -> usize {
-    mut parts: Vec<TyId> = Vec.from(program.heap, [ty])
+    mut parts = Vec<TyId>.from(program.heap, [ty])
     mut nth = 0_usize
     while nth < parts.len() && parts.len() <= max {
         push_parts(program, parts[nth], &mut parts)

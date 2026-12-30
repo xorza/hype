@@ -44,7 +44,7 @@ comptime SAVED_BYTES_MAX: u64 = 64
 local fn lay_out_frames(program: &mut Program, part: Part) -> Result<(), Reported> {
     let heap = program.heap
     let made = program.instances.made()
-    mut waiting: Vec<InstanceId> = Vec.new(heap)
+    mut waiting = Vec<InstanceId>.new(heap)
     for nth in program.frames.take_made(made.len()) {
         waiting.push(made[Id.new(nth)].instance)
     }
@@ -143,13 +143,13 @@ impl Framer {
         reached: Option<&ReachedOf>,
         errors: &mut FrameErrors,
     ) -> Framer from (program, reached, errors) {
-        let going = Vec.new(program.heap)
+        let going = Vec<Going>.new(program.heap)
         Framer(program:, part:, reached:, errors:, going: going.move())
     }
 
     /// Lays out the frame of each of `instances` that may wait, and then the types that hold the room of one.
     fn lay_out(self: &mut Self, instances: &[InstanceId]) -> Result<(), NoRoom> {
-        mut laid = Ok(())
+        mut laid: Result<(), NoRoom> = Ok(())
         for instance in instances {
             if self.program.is_async(self.program.instances[*instance].def) {
                 if self.frame(*instance) is Err(error) {
@@ -197,7 +197,7 @@ impl Framer {
     }
 
     fn ring(self: &mut Self, start: usize) -> NoRoom {
-        mut steps: Vec<RingStep> = Vec.new(self.program.heap)
+        mut steps = Vec<RingStep>.new(self.program.heap)
         for going in &self.going[start..] {
             let at = self.program.location(self.program.instances[going.instance].def, going.node)
             steps.push(RingStep(instance: going.instance, at:))
@@ -405,10 +405,10 @@ impl Framer {
         let heap = self.program.heap
         let signature = self.program.instance_signature(instance)
         let local_count = self.body(instance).locals.len()
-        mut rooms: Vec<Room> = Vec.new(heap)
-        mut spots: Vec<Option<Spot>> = Vec.filled(heap, local_count, None)
-        mut stays: BitSet<Local> = BitSet.new(heap, local_count)
-        mut has_room: BitSet<Local> = BitSet.new(heap, local_count)
+        mut rooms = Vec<Room>.new(heap)
+        mut spots = Vec<Option<Spot>>.filled(heap, local_count, None)
+        mut stays = BitSet<Local>.new(heap, local_count)
+        mut has_room = BitSet<Local>.new(heap, local_count)
         for nth in 0..awaited.len() {
             self.goes_on_at(awaited[nth].node)
             for local in &held.waits[nth].locals {
@@ -465,10 +465,10 @@ impl Framer {
         kept: &KeptLocals,
     ) -> Result<WaitRooms, NoRoom> {
         let heap = self.program.heap
-        mut rooms: Vec<Room> = Vec.new(heap)
-        mut waits: Vec<Wait> = Vec.new(heap)
-        mut saved: Vec<LocalId> = Vec.new(heap)
-        mut lent: Vec<LentCopy> = Vec.new(heap)
+        mut rooms = Vec<Room>.new(heap)
+        mut waits = Vec<Wait>.new(heap)
+        mut saved = Vec<LocalId>.new(heap)
+        mut lent = Vec<LentCopy>.new(heap)
         for nth in 0..awaited.len() {
             let each = awaited[nth]
             let block = held.waits[nth].block
@@ -540,7 +540,7 @@ impl Framer {
     /// The calls of a body that wait, in the order of their blocks.
     fn awaited(self: &Self, instance: InstanceId) -> Vec<Awaited> {
         let mir = self.body(instance)
-        mut found = Vec.new(self.program.heap)
+        mut found = Vec<Awaited>.new(self.program.heap)
         for block in &mir.blocks {
             match block.terminator {
                 .Call(callee:, args:, ..) => {

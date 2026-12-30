@@ -54,7 +54,7 @@ pub unsafe fn screen_of(methods: &AppKitMethods, id: MonitorId) -> Option<Id> {
 
 pub unsafe fn list(heap: Heap, methods: &AppKitMethods) -> Vec<Monitor> {
     let asked = &methods.foundation
-    mut monitors = Vec.new(heap)
+    mut monitors = Vec<Monitor>.new(heap)
     unsafe {
         let (list:, count:) = screens(methods)
         for at in 0..count {

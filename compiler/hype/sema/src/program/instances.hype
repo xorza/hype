@@ -218,7 +218,7 @@ test "an instance is named, checked, and then made or given up" fn(heap: Heap) {
     let main = &program.instances.made()[Id.new(0)]
     let signature = main.signature
     mut instances = Instances.new(heap)
-    mut ids = Vec.new(heap)
+    mut ids = Vec<InstanceId>.new(heap)
     for nth in 1_usize..4 {
         ids.push(instances.name(Instance(def: DefId.new(nth), args: NO_ARGS)))
     }

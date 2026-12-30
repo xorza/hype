@@ -488,7 +488,7 @@ fn found(
         trust_anchors: &trust_anchors,
         distrusted_spkis:,
     )
-    mut read = Vec.new(heap)
+    mut read = Vec<Result<Cert, Error>>.new(heap)
     for cert in intermediates {
         read.push(Cert.from_der(cert.as_slice()))
     }
@@ -516,7 +516,7 @@ fn chain(
     count: u8,
     is_same: bool,
 ) -> (authorities: Vec<Vec<u8>>, server: Vec<u8>) {
-    mut authorities = Vec.new(heap)
+    mut authorities = Vec<Vec<u8>>.new(heap)
     mut issuer = Party.new(heap, root.name.as_str(), 1)
     for i in 0..count {
         let subject = if is_same {
@@ -608,7 +608,7 @@ test "a comparison of names counts for the certificates of the path alone" fn(he
     let permitted = tagged(heap, der.CONTEXT_SPECIFIC_CONSTRUCTED_0, &[com.as_slice()])
     let constraints = extension(heap, 30, &[permitted.as_slice()])
     let trusted = certificate(heap, &root, &root, Params.new(&[&IS_CA, constraints.as_slice()]))
-    mut authorities = Vec.new(heap)
+    mut authorities = Vec<Vec<u8>>.new(heap)
     for i in 0..5_u8 {
         authorities.push(authority(heap, &Party.new(heap, "Intermediate ${i}", 10 + i), &root))
     }

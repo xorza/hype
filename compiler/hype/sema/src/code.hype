@@ -120,7 +120,7 @@ impl Code {
     }
 
     fn new(program: &Program, def: DefId, body: &CheckedBody) -> Code from (program, body) {
-        mut parents = SideTable.new(program.heap)
+        mut parents = SideTable<Expr, Option<ExprId>>.new(program.heap)
         for _ in body.hir.tables.exprs.ids() {
             parents.push(None).drop()
         }
@@ -132,7 +132,7 @@ impl Code {
 
     fn find_parents(self: &mut Self) {
         let hir = &self.body.hir
-        mut parts = Vec.new(self.program.heap)
+        mut parts = Vec<Part>.new(self.program.heap)
         for expr in hir.tables.exprs.ids() {
             parts.clear()
             parts_of(hir, expr, &mut parts)
@@ -223,7 +223,7 @@ impl Code {
             NamedRead.Move
         }
         let moved = self.motion(outer)
-        mut parts = Vec.new(self.program.heap)
+        mut parts = Vec<Part>.new(self.program.heap)
         mut child = outer
         loop {
             let parent = self.parents[child] else { return None }
@@ -307,7 +307,7 @@ impl Code {
         }
         let outer = found?
         mut value = outer
-        mut parts = Vec.new(self.program.heap)
+        mut parts = Vec<Part>.new(self.program.heap)
         loop {
             // The compiler writes the arms of an `else`, each at the same place.
             if hir.tables.exprs[value] is .Match(arms:, ..) &&
@@ -356,7 +356,7 @@ impl Code {
         if hir.tables.exprs[expr] is .Move(_) {
             return true
         }
-        mut parts = Vec.new(self.program.heap)
+        mut parts = Vec<Part>.new(self.program.heap)
         parts_of(hir, expr, &mut parts)
         parts.iter().any(|one| self.gives_away(one.part))
     }
@@ -364,7 +364,7 @@ impl Code {
     /// Whether `expr` is evaluated each time the body runs, or not at all, and never twice.
     pub fn runs_once(self: &Self, expr: ExprId) -> bool {
         let hir = &self.body.hir
-        mut parts = Vec.new(self.program.heap)
+        mut parts = Vec<Part>.new(self.program.heap)
         mut child = expr
         while self.parents[child] is Some(parent) {
             parts.clear()
@@ -389,7 +389,7 @@ impl Code {
     fn weight(self: &Self, expr: ExprId) -> Weight {
         let hir = &self.body.hir
         mut weight = self.own_weight(expr)
-        mut parts = Vec.new(self.program.heap)
+        mut parts = Vec<Part>.new(self.program.heap)
         parts_of(hir, expr, &mut parts)
         for Part(part:, ..) in &parts {
             weight = weight.or(self.weight(*part))
@@ -450,7 +450,7 @@ impl Code {
             .Ref(place:, ..) => return self.is_moving(place),
             _ => { },
         }
-        mut parts = Vec.new(self.program.heap)
+        mut parts = Vec<Part>.new(self.program.heap)
         parts_of(hir, expr, &mut parts)
         parts.iter().any(|one| self.reads_changing(one.part))
     }
@@ -500,7 +500,7 @@ impl Code {
 
     /// The effects of which `expr` uses the implementation that is there.
     pub fn effects_of(self: &Self, expr: ExprId) -> Vec<DefId> {
-        mut effects: Vec<DefId> = Vec.new(self.program.heap)
+        mut effects = Vec<DefId>.new(self.program.heap)
         self.push_effects(expr, &mut effects)
         effects
     }
@@ -512,7 +512,7 @@ impl Code {
                 !out.contains(&def) {
             out.push(def)
         }
-        mut parts = Vec.new(self.program.heap)
+        mut parts = Vec<Part>.new(self.program.heap)
         parts_of(hir, expr, &mut parts)
         for Part(part:, ..) in &parts {
             self.push_effects(*part, out)
@@ -563,7 +563,7 @@ impl Code {
     /// Whether a value that something in `expr` makes, and only lends, ends by a destructor as its statement does.
     pub fn lends_ended(self: &Self, expr: ExprId) -> bool {
         let hir = &self.body.hir
-        mut parts = Vec.new(self.program.heap)
+        mut parts = Vec<Part>.new(self.program.heap)
         parts_of(hir, expr, &mut parts)
         parts.iter().any(|one| {
             !is_place(hir, one.part) &&
@@ -606,7 +606,7 @@ impl Code {
 
     fn lends_made(self: &Self, expr: ExprId) -> bool {
         let hir = &self.body.hir
-        mut parts = Vec.new(self.program.heap)
+        mut parts = Vec<Part>.new(self.program.heap)
         parts_of(hir, expr, &mut parts)
         parts.iter().any(|one| {
             !is_place(hir, one.part) &&

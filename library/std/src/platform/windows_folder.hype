@@ -78,7 +78,7 @@ impl Kind {
 
 unsafe fn kind_of(file: isize) -> Result<Kind, IoError> {
     mut words = [0_u32, 0]
-    let into = words.as_mut_slice().as_mut_ptr().cast()
+    let into: *mut u8 = words.as_mut_slice().as_mut_ptr().cast()
     if unsafe { kernel32.GetFileInformationByHandleEx(file, FILE_ATTRIBUTE_TAG_INFO, into, 8) } ==
             0 {
         fail error(unsafe { last_error() })
@@ -119,7 +119,7 @@ unsafe fn open_at(path: &Str, access: u32, wanted: Wanted, links: Links) -> Resu
 
 /// Opens what has a name in an open folder, wherever that is by now, and no link as what it leads to.
 unsafe fn open_in(folder: isize, name: &[u8], access: u32) -> Result<isize, IoError> {
-    mut units: Array<u16, NAME_UNITS_MAX> = Array.filled(0)
+    mut units = Array<u16, NAME_UNITS_MAX>.filled(0)
     mut count = 0_usize
     for unit in Units.new(name) {
         if count == NAME_UNITS_MAX {
@@ -369,7 +369,7 @@ local unsafe fn rename_opened(from: &mut WidePath, to: &WidePath) -> u32 {
         let file = open_itself(from.start(), DELETE) catch code { return code }
         defer kernel32.CloseHandle(file).drop()
         // A `FILE_RENAME_INFO`: how, a folder to start at, none, the bytes of the path, and the path from the 20th on.
-        mut info: Array<u64, RENAME_WORDS> = Array.filled(0)
+        mut info = Array<u64, RENAME_WORDS>.filled(0)
         let start: *mut u32 = info.as_mut_slice().as_mut_ptr().cast()
         start.write(REPLACED_AT_ONCE)
         let units = to.as_units()
@@ -426,7 +426,7 @@ unsafe fn is_named(file: isize, name: &Str) -> bool {
         // A `FILE_NAME_INFO`: the bytes of the path below the disk's root, and the path.
         let len = usize.from(into.cast<u32>().read()) / 2
         let units: *u16 = into.add(4).cast()
-        mut text: Array<u8, TEXT_MAX> = Array.filled(0)
+        mut text = Array<u8, TEXT_MAX>.filled(0)
         let len = write_utf8(slice.from_parts(units, len), text.as_mut_slice())
         let start = len - min(len, name.len())
         &text.as_slice()[start..len] == name.as_bytes()
@@ -466,7 +466,7 @@ unsafe fn seen_of(file: isize) -> Result<Seen, IoError> {
     unsafe {
         let kind = kind_of(file)?
         // A `BY_HANDLE_FILE_INFORMATION`.
-        mut words: Array<u32, 13> = Array.filled(0)
+        mut words = Array<u32, 13>.filled(0)
         let at: *mut Array<u32, 13> = &mut words
         if kernel32.GetFileInformationByHandle(file, at.cast()) == 0 {
             fail error(last_error())
@@ -518,7 +518,7 @@ unsafe fn set_link(path: &Str, data: &[u32]) -> Result<(), IoError> {
         defer kernel32.CloseHandle(file).drop()
         mut returned = 0_u32
         let len = 8 + (data[1] & 0xffff)
-        let from = data.as_ptr().cast()
+        let from: *u8 = data.as_ptr().cast()
         let is_set = kernel32.DeviceIoControl(
             file,
             FSCTL_SET_REPARSE_POINT,

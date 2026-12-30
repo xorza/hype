@@ -107,7 +107,7 @@ pub struct ReachedOf {
 /// Walks what `package` reaches, in a program whose instances are all made and right.
 pub fn reached_of(program: &mut Program, package: PackageId) -> ReachedOf {
     let heap = program.heap
-    mut own: Vec<(instance: Instance, written_in: DefId)> = Vec.new(heap)
+    mut own = Vec<(instance: Instance, written_in: DefId)>.new(heap)
     let made = program.instances.made()
     for id in made.ids() {
         let instance = program.instances[made[id].instance]
@@ -132,7 +132,7 @@ pub fn reached_of(program: &mut Program, package: PackageId) -> ReachedOf {
             own.push((instance: Instance(def: *item, args: *args), written_in: *item))
         }
     }
-    mut roots: Vec<(instance: InstanceId, depth: usize)> = Vec.new(heap)
+    mut roots = Vec<(instance: InstanceId, depth: usize)>.new(heap)
     for (instance:, ..) in &own {
         // A default with parameters of its own has no instance.
         if program.instances.find(instance) is Some(instance) &&
@@ -152,7 +152,7 @@ pub fn reached_of(program: &mut Program, package: PackageId) -> ReachedOf {
     let reached = reach.run(program, || false) else { unreachable() }
     assert(reached is Ok(_))
     let Reach(queue:, queued:, own_tables:, ..) = reach.move()
-    mut tables: Vec<VTableId> = Vec.new(heap)
+    mut tables = Vec<VTableId>.new(heap)
     for table in &(own_tables.move() else { unreachable() }) {
         let table = program.tables.get(table) else { panic("each is made") }
         if !tables.contains(&table) {
@@ -190,7 +190,7 @@ impl Reach {
         roots: Vec<(instance: InstanceId, depth: usize)>,
         run_by: RunBy,
     ) -> Reach {
-        mut queued = Set.new(program.heap)
+        mut queued = Set<InstanceId>.new(program.heap)
         for (instance: root, ..) in &roots {
             queued.insert(*root).drop()
         }
@@ -489,7 +489,7 @@ impl Reach {
             },
             _ => panic("a table is of a `dyn` or a `fn`"),
         }
-        mut whole = Ok(())
+        mut whole: Result<(), Reported> = Ok(())
         for (def:, args: trait_args) in trait_slots.move() {
             mut args = Vec.from_slice(program.heap, &program.types.args[trait_args])
             args[0] = Arg.Ty(ty)

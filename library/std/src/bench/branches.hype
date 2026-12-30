@@ -12,7 +12,7 @@ comptime COUNT: usize = 65_536
 enum Order { Grouped, Repeating, Shuffled }
 
 fn input(heap: Heap, order: Order, stride: usize) -> Vec<u8> {
-    mut values: Vec<u8> = Vec.new(heap)
+    mut values = Vec<u8>.new(heap)
     values.reserve(COUNT)
     for nth in 0..COUNT {
         let index = match order {

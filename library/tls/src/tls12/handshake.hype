@@ -22,7 +22,7 @@ pub fn signed_server_kx(
     randoms: &ConnectionRandoms,
     params: &ServerEcdhParams,
 ) -> Vec<u8> {
-    mut message = Vec.new(heap)
+    mut message = Vec<u8>.new(heap)
     message.push_all(&randoms.client.bytes)
     message.push_all(&randoms.server.bytes)
     params.encode(&mut message)

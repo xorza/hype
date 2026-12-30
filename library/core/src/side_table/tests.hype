@@ -8,12 +8,12 @@ use slot_map.{Id, SlotMap}
 use sync.Atomic
 
 test "a table holds a value for some of the ids" fn(heap: Heap) {
-    mut items: SlotMap<u8> = SlotMap.new(heap)
-    mut ids: Vec<Id<u8>> = Vec.new(heap)
+    mut items = SlotMap<u8>.new(heap)
+    mut ids = Vec<Id<u8>>.new(heap)
     for _ in 0..40_usize {
         ids.push(items.add(0))
     }
-    mut table: SideTable<u8, i32> = SideTable.new(heap)
+    mut table = SideTable<u8, i32>.new(heap)
     assert(table.is_empty())
     assert(table.get(ids[0]) is None)
     for nth in &[30_usize, 2, 17] {
@@ -47,12 +47,12 @@ test "a table holds a value for some of the ids" fn(heap: Heap) {
 /// A page is 256 numbers of four bytes, and the slots are numbered from 16 on: 239 is the last of the first page.
 test "a table has memory for the ids it was given alone" fn(heap: Heap) {
     let counted = Counted.new(heap)
-    mut items: SlotMap<()> = SlotMap.new(heap)
-    mut ids: Vec<Id<()>> = Vec.new(heap)
+    mut items = SlotMap<()>.new(heap)
+    mut ids = Vec<Id<()>>.new(heap)
     for _ in 0..1000_usize {
         ids.push(items.add(()))
     }
-    mut table: SideTable<(), i32, &Counted> = SideTable.new(&counted)
+    mut table = SideTable<(), i32, &Counted>.new(&counted)
     assert(counted.is_unused())
     table.insert(ids[999], 1).drop()
     // The list of pages, one page, and the first run of values.
@@ -79,12 +79,12 @@ test "a table has memory for the ids it was given alone" fn(heap: Heap) {
 test "what a table holds for an older id is given back, and one for a later id stays" fn(
     heap: Heap,
 ) {
-    mut items: SlotMap<u8> = SlotMap.new(heap)
+    mut items = SlotMap<u8>.new(heap)
     let old = items.add(0)
     items.remove(old).drop()
     let new = items.add(1)
     assert(old.slot == new.slot)
-    mut table: SideTable<u8, i32> = SideTable.new(heap)
+    mut table = SideTable<u8, i32>.new(heap)
     assert(table.insert(old, 1) is None)
     assert(table.get(new) is None)
     assert(table.remove(new) is None)
@@ -98,9 +98,9 @@ test "what a table holds for an older id is given back, and one for a later id s
 test "a sweep ends the values of ids that are gone, each once" fn(heap: Heap) {
     let ends = Atomic.new(0_u64)
     let counted = Counted.new(heap)
-    mut items: SlotMap<u64> = SlotMap.new(heap)
-    mut table: SideTable<u64, Ended, &Counted> = SideTable.new(&counted)
-    mut ids: Vec<Id<u64>> = Vec.new(heap)
+    mut items = SlotMap<u64>.new(heap)
+    mut table = SideTable<u64, Ended, &Counted>.new(&counted)
+    mut ids = Vec<Id<u64>>.new(heap)
     for nth in 0..50_u64 {
         let id = items.add(nth)
         ids.push(id)
@@ -136,10 +136,10 @@ test "a sweep ends the values of ids that are gone, each once" fn(heap: Heap) {
 
 test "a table is what a map from ids is" fn(heap: Heap) {
     mut state = 1_u64
-    mut items: SlotMap<()> = SlotMap.new(heap)
-    mut ids: Vec<Id<()>> = Vec.new(heap)
-    mut table: SideTable<(), u64> = SideTable.new(heap)
-    mut model: Map<Id<()>, u64> = Map.new(heap)
+    mut items = SlotMap<()>.new(heap)
+    mut ids = Vec<Id<()>>.new(heap)
+    mut table = SideTable<(), u64>.new(heap)
+    mut model = Map<Id<()>, u64>.new(heap)
     for _ in 0..200_usize {
         ids.push(items.add(()))
     }

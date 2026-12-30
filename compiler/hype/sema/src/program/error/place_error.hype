@@ -3,7 +3,7 @@ use program.def.DefId
 use program.error.{note, text_at, told}
 use program.names.{ty_name, ty_phrase}
 use program.ty.TyId
-use source.diagnostic.Diagnostic
+use source.diagnostic.{Diagnostic, Note}
 use source.location.Location
 use value.symbol.Symbol
 
@@ -75,7 +75,7 @@ pub enum PlaceError {
 
 impl PlaceError {
     local fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
-        mut notes = Vec.new(program.heap)
+        mut notes = Vec<Note>.new(program.heap)
         let (message:, location:) = match *self {
             .MoveOutOfDestroyed(ty:, at:) => (
                 message: String.from(

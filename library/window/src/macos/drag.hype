@@ -50,7 +50,7 @@ pub unsafe fn paths(heap: Heap, methods: &AppKitMethods, info: Id) -> Vec<String
 pub unsafe fn paths_of(heap: Heap, methods: &AppKitMethods, urls: Id) -> Vec<String> {
     let count = methods.foundation.count
     let path = methods.drag.path
-    mut paths = Vec.new(heap)
+    mut paths = Vec<String>.new(heap)
     unsafe {
         // Of no list it is 0 too.
         for nth in 0..(count.call)(urls, count.name) {

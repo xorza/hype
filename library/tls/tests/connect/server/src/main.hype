@@ -45,7 +45,7 @@ async fn main{Clock, Env, Fs, Net, Out, Random, Tasks, Terminal}(heap: Heap) -> 
     }
     let certified = certified{Fs}(heap, asked.certificate.as_str(), asked.key.as_str())
     mut config = ServerConfig.new{Clock, Random}(heap, certified.move())
-    mut protocols: Vec<&Str> = Vec.new(heap)
+    mut protocols = Vec<&Str>.new(heap)
     if &asked.protocol is Some(protocol) {
         protocols.push(protocol.as_str())
     }

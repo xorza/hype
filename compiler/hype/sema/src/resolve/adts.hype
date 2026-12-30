@@ -138,7 +138,7 @@ fn note_value_fields(program: &mut Program, def: DefId) {
 /// Reads the markers of a struct or an enum: `@must_close`, those of its layout and its variants, and
 /// the program's own.
 fn markers(resolver: &mut Resolver, def: DefId, attributes: NodeList) -> Result<(), Reported> {
-    mut result = Ok(())
+    mut result: Result<(), Reported> = Ok(())
     let file = resolver.scope.file
     let of = resolver.program.defs[def].node
     for nth in 0..attributes.len() {
@@ -170,7 +170,7 @@ fn read_fields(resolver: &mut Resolver, def: DefId) -> Result<Run, Reported> {
     // What the fields mean is not known under another marker.
     markers(resolver, def, attributes)?
     resolver.fields.clear()
-    mut is_derived = None
+    mut is_derived: Option<NodeId> = None
     for nth in 0..members.len() {
         is_derived = {
             let member = resolver.nth(members, nth)
@@ -216,7 +216,7 @@ local fn each_member(
     members: NodeList,
     mut read: &mut fn(&mut Resolver, NodeId) -> Result<(), Reported>,
 ) -> Result<(), Reported> {
-    mut result = Ok(())
+    mut result: Result<(), Reported> = Ok(())
     for nth in 0..members.len() {
         let member = resolver.nth(members, nth)
         result = match read(resolver, member) {
@@ -251,7 +251,7 @@ fn read_variants(resolver: &mut Resolver, def: DefId) -> Result<Run, Reported> {
         fail resolver.error(SemaError.Resolve(ResolveError.EmptyEnum(at)))
     }
     markers?
-    mut result = Ok(())
+    mut result: Result<(), Reported> = Ok(())
     let audience = audience_of(resolver.program, def)
     resolver.fields.clear()
     resolver.variants.clear()
@@ -322,7 +322,7 @@ fn variant(
         resolver.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
     }
     let start = resolver.fields.len()
-    mut result = Ok(())
+    mut result: Result<(), Reported> = Ok(())
     for nth in 0..fields.len() {
         let member = resolver.nth(fields, nth)
         let (attributes:, written:, field_name:, ty:, default:) = match resolver.node(member) {
@@ -458,7 +458,7 @@ local fn member_markers(
     let file = resolver.scope.file
     check_markers(resolver.program, file, attributes, Marked.Member)
     read_deprecated(resolver.program, file, member, attributes)
-    mut result = Ok(())
+    mut result: Result<(), Reported> = Ok(())
     for nth in 0..attributes.len() {
         let attribute = resolver.nth(attributes, nth)
         match MarkerKind.of(resolver.program, file, attribute) {
@@ -518,14 +518,14 @@ fn names_fmt(resolver: &Resolver, ty: TyId) -> bool {
 /// order. Each one's fields are walked once, on a stack of the walk's own, as types nest
 /// without a bound.
 fn nest(resolver: &mut Resolver) -> Vec<DefId> {
-    mut nested = Vec.new(resolver.program.heap)
+    mut nested = Vec<DefId>.new(resolver.program.heap)
     mut visits = Vec.filled(resolver.program.heap, resolver.program.defs.len(), Visit.Unseen)
     // The structs and enums from the first to the one being read, each with its edges
     // still to walk: a run of `edges`, which holds those of every one open, each one's
     // after those of the one below it.
-    mut stack: Vec<(def: DefId, edges: Run)> = Vec.new(resolver.program.heap)
+    mut stack = Vec<(def: DefId, edges: Run)>.new(resolver.program.heap)
     // A field, and a struct or an enum it holds by value.
-    mut edges: Vec<(field: usize, def: DefId)> = Vec.new(resolver.program.heap)
+    mut edges = Vec<(field: usize, def: DefId)>.new(resolver.program.heap)
     for root in resolver.program.defs.ids() {
         if visits[root.index()] != Visit.Unseen {
             continue

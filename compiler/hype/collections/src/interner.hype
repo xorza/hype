@@ -279,8 +279,8 @@ impl Hash for Counted {
 
 test "a value is hashed once each time it is interned" fn(heap: Heap) {
     let count = Atomic.new(0_usize)
-    mut values = Interner.new(heap)
-    mut slices = SliceInterner.new(heap)
+    mut values = Interner<Counted>.new(heap)
+    mut slices = SliceInterner<Counted>.new(heap)
     for value in 0_u32..1000 {
         // Those that are there already come between the new ones.
         for value in &[value, value / 2] {

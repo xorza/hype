@@ -79,7 +79,7 @@ impl<T: FloatPart> Mat4<T> {
                 (u.cross(c) - ab * last.z).with_w(c.dot(ab)),
             ],
         )
-        let by = Simd.filled(by)
+        let by = Simd<T, 4>.filled(by)
         Some(Mat4(x: rows.x * by, y: rows.y * by, z: rows.z * by, w: rows.w * by).transposed())
     }
 

@@ -172,7 +172,7 @@ impl Program {
         let file = self.sources.add(file.move(), ast.move(), None)
         let text = self.sources.files()[file].text()
         let ast = self.sources.ast(file)
-        mut errors = Vec.new(self.heap)
+        mut errors = Vec<ManifestError>.new(self.heap)
         let workspace = Workspace.read(self.heap, ast, text, &mut self.symbols, &mut errors)
         self.add_manifest_errors(file, errors.as_slice())
         let stated = match workspace.move() {
@@ -205,7 +205,7 @@ impl Program {
                 None => { panic("the file of a workspace") },
             },
         }
-        mut errors = Vec.new(self.heap)
+        mut errors = Vec<ManifestError>.new(self.heap)
         let manifest = Manifest.read(self.heap, ast, text, standing, &mut self.symbols, &mut errors)
         self.add_manifest_errors(file, errors.as_slice())
         let manifest = match manifest.move() {
@@ -314,7 +314,7 @@ impl Program {
         assert(self.progress is .Unread)
         assert(!path.is_empty())
         let names = path
-        mut symbols: Vec<Symbol> = Vec.new(self.heap)
+        mut symbols = Vec<Symbol>.new(self.heap)
         for name in names {
             symbols.push(self.symbols.intern(*name))
         }
@@ -1024,7 +1024,7 @@ impl Program {
 
     /// The first macOS that it runs on, where a package of it says one: the latest of them.
     export fn macos(self: &Self) -> Option<u16> {
-        mut latest = None
+        mut latest: Option<u16> = None
         for package in &self.sources.packages {
             if package.manifest() is Ok(manifest) && manifest.macos() is Some(version) {
                 latest = Some(max(version, latest else 0))

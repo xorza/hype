@@ -96,7 +96,7 @@ async fn run{Env, Fs, Out, Processes, Tasks}(heap: Heap, command: &Vec<String>) 
 }
 
 fn texts(heap: Heap, of: &Vec<String>) -> Vec<&Str> {
-    mut texts = Vec.new(heap)
+    mut texts = Vec<&Str>.new(heap)
     for text in of {
         texts.push(text.as_str())
     }

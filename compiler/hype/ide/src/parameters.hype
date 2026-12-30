@@ -76,7 +76,7 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option<P
         in_one_line(source.slice(of.span(of_text, used_effects[nth])), &mut head)
     }
     head.append(if used_effects.is_empty() { "(" } else { "}(" })
-    mut all: Vec<Span> = Vec.new(heap)
+    mut all = Vec<Span>.new(heap)
     mut active: Option<usize> = None
     let after = written.part.index() + 1
     let label = (after < tokens.count() && tokens.kind_at(after) == TokenKind.Colon).then(

@@ -22,7 +22,7 @@ impl HeldFile {
 /// All of them: those of `core` and then those of `std`, the manifest first of each.
 export fn held_files(heap: Heap) -> Vec<HeldFile> {
     let files = library_files()
-    mut held: Vec<HeldFile> = Vec.new(heap)
+    mut held = Vec<HeldFile>.new(heap)
     for nth in 0..files.len() / 2 {
         let path = files[nth * 2]
         let library = Library.labelled(path.split('/').next() else "") else {

@@ -186,8 +186,8 @@ impl Arguments {
 /// The convention of a system with `count` registers of each kind, numbered from 0.
 @when(test)
 fn convention(heap: Heap, count: u8, past_params: PastParams) -> Convention {
-    mut integers = Vec.new(heap)
-    mut floats = Vec.new(heap)
+    mut integers = Vec<AnyReg>.new(heap)
+    mut floats = Vec<AnyReg>.new(heap)
     for number in 0..count {
         integers.push(AnyReg.general(Reg(number:)))
         floats.push(AnyReg.float(FpReg(number:)))
@@ -289,7 +289,7 @@ test "each kind fills its registers then the stack" fn(heap: Heap) {
 /// Holds where each part of the next argument, a struct, travels.
 @when(test)
 fn travels(heap: Heap, arguments: &mut Arguments, parts: &[Leaf], expected: &[ArgLoc]) {
-    mut found = Vec.new(heap)
+    mut found = Vec<ArgLoc>.new(heap)
     arguments.next_struct(parts, &mut found)
     assert(found.as_slice() == expected)
 }

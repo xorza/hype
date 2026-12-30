@@ -8,7 +8,7 @@ use borrowck.Borrowck
 use borrowck.constraints.TypedPlace
 use borrowck.regions.PlaceRegions
 use borrowck.sources.Sources
-use mir.{ENTRY, Point}
+use mir.{ENTRY, Place, Point}
 use mir.lowered.{Given, Implementation}
 use program.Program
 use program.def.DefId
@@ -42,7 +42,7 @@ local enum Refused { One(def: DefId), Any }
 local fn check_effects(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaError>) {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
-    mut operations = Vec.new(heap)
+    mut operations = Vec<(at: Point, effect_def: DefId, place: Place)>.new(heap)
     for block in mir.blocks.ids() {
         match mir.blocks[block].terminator {
             .Call(callee: .Item(def:, ..), args:, ..) => {
@@ -64,7 +64,7 @@ local fn check_effects(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaErr
             _ => { },
         }
     }
-    mut implementations: Vec<Implementation> = Vec.new(heap)
+    mut implementations = Vec<Implementation>.new(heap)
     for item in &borrowck.of.lowered.implementations {
         if !is_shared_effect(program, item.effect_def) &&
                 may_reach(program, mir.locals[item.local].ty) {
@@ -109,7 +109,7 @@ local fn check_effects(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaErr
 fn origins(borrowck: &Borrowck, heap: Heap) -> Vec<Origin> {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
-    mut origins = Vec.new(heap)
+    mut origins = Vec<Origin>.new(heap)
     let lowered = borrowck.of.lowered
     let start = Point(block: ENTRY, statement: 0)
     for Given(place:, given:) in &lowered.given {
@@ -140,7 +140,7 @@ fn origins(borrowck: &Borrowck, heap: Heap) -> Vec<Origin> {
 local fn hidden_params(borrowck: &Borrowck, heap: Heap) -> Vec<PlaceRegions> {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
-    mut hidden = Vec.new(heap)
+    mut hidden = Vec<PlaceRegions>.new(heap)
     for block in mir.blocks.ids() {
         for statement in 0..mir.statements(block).len() {
             let (place:, erased:) = match mir.statements(block)[statement] {
@@ -175,7 +175,7 @@ fn held(
 ) -> Option<EffectHeld> {
     let regions = &borrowck.solved.regions
     let sources = sources.of(heap, regions.listed(of_value), |_| true)
-    mut found = None
+    mut found: Option<EffectHeld> = None
     for origin in origins {
         let held = match origin.held {
             .Effect(effect_def) => match refused {

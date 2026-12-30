@@ -60,7 +60,7 @@ struct Packed {
 
 impl Unpacking {
     pub fn new(heap: Heap, by: PackedBy) -> Unpacking {
-        let turn = Channel.new(heap, 1)
+        let turn = Channel<Packed>.new(heap, 1)
         turn
             .try_send(
                 Packed(

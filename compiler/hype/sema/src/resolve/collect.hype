@@ -16,7 +16,7 @@ use program.lazy.Lazy
 use program.marker.{Marked, MarkedPlace, MarkerKind, check_markers, is_name}
 use program.member_key.MemberKey
 use program.module.{Module, ModuleId}
-use program.package.PackageId
+use program.package.{Package, PackageId}
 use program.reflected.is_of_type
 use program.reported.Reported
 use syntax.ast.Ast
@@ -77,10 +77,10 @@ impl Collector {
         let heap = self.program.heap
         let packages = &self.program.sources.packages
         let modules = &self.program.sources.modules
-        mut seen = BitSet.new(heap, packages.len())
-        mut ordered: Vec<ModuleId> = Vec.new(heap)
-        mut open: Vec<Open> = Vec.new(heap)
-        mut roots: Vec<PackageId> = Vec.new(heap)
+        mut seen = BitSet<Package>.new(heap, packages.len())
+        mut ordered = Vec<ModuleId>.new(heap)
+        mut open = Vec<Open>.new(heap)
+        mut roots = Vec<PackageId>.new(heap)
         for library in &[self.program.sources.core, self.program.sources.std] {
             if *library is Some(package) {
                 roots.push(package)

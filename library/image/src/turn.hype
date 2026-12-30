@@ -226,7 +226,7 @@ test "a picture of more than a block is turned, whatever a pixel has" fn(heap: H
     let width = SIDE + 1
     let height = SIDE * 2 + 3
     for count in 1..5_usize {
-        mut samples: Vec<u16> = Vec.new(heap)
+        mut samples = Vec<u16>.new(heap)
         for nth in 0..width * height * count {
             samples.push(u16.from(nth))
         }

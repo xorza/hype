@@ -114,7 +114,7 @@ local fn trait_written(
     }
     let first = args.len()
     args.reserve(count)
-    mut result = Ok(())
+    mut result: Result<(), Reported> = Ok(())
     for nth in 0..found {
         let written = written else { panic("a list with an argument is written") }
         let arg = resolver.nth(written, nth)

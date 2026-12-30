@@ -26,7 +26,7 @@ impl ListedFs {
     export fn new(heap: Heap, folder: &Str, files: &[(path: &Str, text: &Str)]) -> ListedFs {
         // The system's own path of a folder may part its names by another sign than `join` does.
         let folder = folded(heap, folder)
-        mut listed: Vec<Listed> = Vec.new(heap)
+        mut listed = Vec<Listed>.new(heap)
         for (path:, text:) in files {
             listed.push(
                 Listed(path: whole(heap, folder.as_str(), *path), text: String.from(heap, *text)),
@@ -170,7 +170,7 @@ impl Fs for &ListedFs {
             fail if self.at(path) is Some(_) { IoError.NotAFolder } else { IoError.NotFound }
         }
         let folder = self.whole(heap, path)
-        mut names: Vec<String> = Vec.new(heap)
+        mut names = Vec<String>.new(heap)
         for file in &self.files {
             mut below = file.path.as_str()
             while parent(below) is Some(above) {
@@ -184,7 +184,7 @@ impl Fs for &ListedFs {
             }
         }
         names.as_mut_slice().sort()
-        mut listed: Vec<Result<String, NotUtf8Name>> = Vec.new(heap)
+        mut listed = Vec<Result<String, NotUtf8Name>>.new(heap)
         for name in names.move() {
             listed.push(Ok(name.move()))
         }

@@ -285,7 +285,7 @@ impl Reader {
         if self.profile_count == 0 || self.profile.len() != usize.from(self.profile_count) {
             return Color.Unsaid
         }
-        mut whole: Vec<u8> = Vec.new(self.heap)
+        mut whole = Vec<u8>.new(self.heap)
         for nth in 0..self.profile_count {
             // One that is there twice stands for one that is not.
             let part = self.profile.iter().position(|part| part.nth == nth + 1) else {

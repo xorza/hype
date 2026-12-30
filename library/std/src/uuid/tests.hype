@@ -102,7 +102,7 @@ test "a text is read in its one form" fn(heap: Heap) {
 }
 
 test "they are in the order of their bytes" {
-    mut low: Array<u8, 16> = Array.filled(0)
+    mut low = Array<u8, 16>.filled(0)
     mut high = low
     low[15] = 0xff
     high[14] = 1

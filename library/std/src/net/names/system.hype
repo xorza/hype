@@ -89,7 +89,7 @@ local async unsafe fn resolve(name: &Str) -> Result<Addresses, NetError> {
 
 /// A name with a 0 after it.
 fn ended(name: &Str) -> Array<u8, 255> {
-    mut bytes: Array<u8, 255> = Array.filled(0)
+    mut bytes = Array<u8, 255>.filled(0)
     bytes[..name.len()].copy_from(name.as_bytes())
     bytes
 }
@@ -150,7 +150,7 @@ unsafe fn call(name: &Array<u8, 255>, wanted: *Info, first: *mut usize) -> Resul
         comptime if target.os == Os.Windows {
             windows.start()?
             // Each byte is of ASCII, so it is a unit.
-            mut wide: Array<u16, 255> = Array.filled(0)
+            mut wide = Array<u16, 255>.filled(0)
             for nth in 0..name.len() {
                 wide[nth] = u16.from(name[nth])
             }

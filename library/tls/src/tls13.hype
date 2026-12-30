@@ -175,7 +175,7 @@ test "a record opens to its text, with its padding off, and only by its number" 
         let iv = Iv(bytes: Array.filled(3))
         let sealer = Tls13MessageEncrypter(enc_key: key(AeadKey.zeros(suite.aead().key_len())), iv:)
         let opener = Tls13MessageDecrypter(dec_key: key(AeadKey.zeros(suite.aead().key_len())), iv:)
-        mut record = Vec.new(heap)
+        mut record = Vec<u8>.new(heap)
         sealer.encrypt(ContentType.Handshake, &[1, 2, 3, 0, 0], 5, &mut record)
         // The text, its type and the tag: 5 + 1 + 16.
         assert(&record[..HEADER_SIZE] == &[23, 3, 3, 0, 22])

@@ -363,7 +363,7 @@ test "a request that no thread is to have waits for one that has another" {
         // It is ready, so to call it puts it nowhere.
         mut task = Task.new(&mut scheduler, dangling(), Erased.new(""), Some(dangling()), 0)
         let task: *mut Task = &mut task
-        let ran: Atomic<u32> = Atomic.new(0)
+        let ran = Atomic<u32>.new(0)
         mut job = || ran.add(1).drop()
         let call = Call.new(&mut job)
         // At the most threads, and where the system has no other: the first two have one, or it is run at once.
@@ -411,7 +411,7 @@ test "a request whose thread is refused is left to another, and run here with al
         let idle = Idle.new(&mut standing, 1)
         mut scheduler = Scheduler.new(dangling(), 1, idle.move(), Poller.none(), None)
         mut task = Task.new(&mut scheduler, dangling(), Erased.new(""), Some(dangling()), 0)
-        let ran: Atomic<u32> = Atomic.new(0)
+        let ran = Atomic<u32>.new(0)
         mut job = || ran.add(1).drop()
         let call = Call.new(&mut job)
         let pool = Pool.new(512, 0, refuses)
@@ -450,14 +450,14 @@ test "a thread that waits for long ends, and the next request has a new one" fn(
         let idle = Idle.new(&mut standing, 1)
         mut scheduler = Scheduler.new(dangling(), 1, idle.move(), Poller.none(), None)
         mut task = Task.new(&mut scheduler, dangling(), Erased.new(""), Some(dangling()), 0)
-        let ran: Atomic<u32> = Atomic.new(0)
+        let ran = Atomic<u32>.new(0)
         mut job = || ran.add(1).drop()
         let call = Call.new(&mut job)
         // The last thread that ended is waited for by none.
         let pool = Box.new(heap, Pool.new(2, 1_000_000, start_thread)).leak()
         mut signal = 0_u64
         threads.new_signal(&mut signal)
-        mut ended: Array<usize, 3> = Array.filled(0)
+        mut ended = Array<usize, 3>.filled(0)
         for nth in 0..3_u32 {
             mut request = Request.new(&call, &mut task, None)
             pool.run(&mut request)

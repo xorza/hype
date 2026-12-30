@@ -58,7 +58,7 @@ impl Show for Percent {
 /// error at the first of them.
 export fn read(heap: Heap, text: &Str) -> Result<String, TextError> {
     let bytes = text.as_bytes()
-    mut read: Vec<u8> = Vec.new(heap)
+    mut read = Vec<u8>.new(heap)
     read.reserve(bytes.len())
     mut at = 0_usize
     while at < bytes.len() {

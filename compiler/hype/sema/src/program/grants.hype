@@ -30,8 +30,8 @@ enum Granted {
 /// Reports what the packages of a build do and are not allowed, once for each file that is to allow it. In a program with no
 /// error each use of an effect is known, and a package that is allowed one that it does not use is told of.
 pub fn hold_to_grants(program: &mut Program) {
-    mut errors: Vec<SemaError> = Vec.new(program.heap)
-    mut warnings: Vec<Warning> = Vec.new(program.heap)
+    mut errors = Vec<SemaError>.new(program.heap)
+    mut warnings = Vec<Warning>.new(program.heap)
     for listing in &listings(program) {
         // A file that is wrong states nothing, so nothing is refused by it.
         let rules = rules_of(program, listing.built[0]) catch _ { continue }
@@ -62,7 +62,7 @@ pub fn hold_to_grants(program: &mut Program) {
 
 /// What the packages of `taken` do, by the names of the effects and then of the packages, `unsafe` code first.
 fn needed(program: &Program, taken: &[Taken]) -> Vec<Grant> {
-    mut needed: Vec<Grant> = Vec.new(program.heap)
+    mut needed = Vec<Grant>.new(program.heap)
     for one in taken {
         let package = one.package
         let manifest = program.sources.packages[package].manifest() catch _ { continue }
@@ -147,7 +147,7 @@ pub fn missing_grants(program: &Program, file: FileId) -> Diagnostic {
         Err(_) => { panic("a file that is wrong refuses nothing") },
     }
     // Once for each name: that two packages have one is an error of its own.
-    mut missing: Vec<Grant> = Vec.new(heap)
+    mut missing = Vec<Grant>.new(heap)
     for grant in &needed(program, listing.taken(program).as_slice()) {
         let is_told = missing.last() is Some(before) &&
             used_name(program, *before) == used_name(program, *grant) &&
@@ -156,7 +156,7 @@ pub fn missing_grants(program: &Program, file: FileId) -> Diagnostic {
             missing.push(*grant)
         }
     }
-    mut notes: Vec<Note> = Vec.new(heap)
+    mut notes = Vec<Note>.new(heap)
     for grant in &missing {
         let name = named(program, grant.package).name
         let message = match grant.what {
@@ -184,7 +184,7 @@ pub fn missing_grants(program: &Program, file: FileId) -> Diagnostic {
 
 /// What the files of a build do not allow, for who makes it so and has nothing refused yet.
 export fn grant_warnings(program: &Program) -> Vec<Diagnostic> {
-    mut warnings: Vec<Diagnostic> = Vec.new(program.heap)
+    mut warnings = Vec<Diagnostic>.new(program.heap)
     for error in program.told.errors() {
         if error is .Package(.GrantsMissing(_) | .GrantOfOthers(..)) {
             mut warning = error.diagnostic(program)
@@ -209,7 +209,7 @@ fn fields(program: &Program, rules: &RootRules, missing: &[Grant]) -> String {
         push_list(program, rules.allow_unsafe.as_ref(), missing, None, &mut fields)
     }
     // Those that the file has, as it has them, and then the others by their names.
-    mut effects: Vec<Symbol> = Vec.new(program.heap)
+    mut effects = Vec<Symbol>.new(program.heap)
     if rules.allow_effects.as_ref() is Some(allowed) {
         for list in &allowed.lists {
             effects.push(list.effect_name)
@@ -247,7 +247,7 @@ fn push_list(
     effect_name: Option<Symbol>,
     out: &mut String,
 ) {
-    mut names: Vec<&Str> = Vec.new(program.heap)
+    mut names = Vec<&Str>.new(program.heap)
     if list is Some(list) {
         for listed in &list.names {
             names.push(listed.name.text.as_str())

@@ -126,8 +126,8 @@ fn start_args(
 ) -> Vec<Operand> {
     let heap_def = program.lang.get(LangItem.Heap)
     let bench = bench_ty(program)
-    mut lent = Vec.new(program.heap)
-    mut args = Vec.new(program.heap)
+    mut lent = Vec<(place: Place, to: Place)>.new(program.heap)
+    mut args = Vec<Operand>.new(program.heap)
     for nth in 0..tys.len() {
         let ty = tys[nth]
         let arg = builder.local(ty)

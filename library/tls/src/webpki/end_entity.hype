@@ -57,7 +57,7 @@ impl EndEntityCert {
         time: Time,
         usage: KeyUsage,
     ) -> Result<(), Error> {
-        mut intermediates = Vec.new(heap)
+        mut intermediates = Vec<Result<Cert, Error>>.new(heap)
         for cert in intermediate_certs {
             intermediates.push(Cert.from_der(*cert))
         }

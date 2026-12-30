@@ -62,7 +62,7 @@ impl Reduced {
         let mantissa = bits >> 29 & 0x7f_ffff | 0x80_0000
         // The product has 256 bits after its point, `scale` of which stand before that of the angle.
         let scale = usize.from((bits >> 52) - 1023 - 23)
-        mut product: Array<u64, 10> = Array.filled(0)
+        mut product = Array<u64, 10>.filled(0)
         mut carry = 0_u64
         for at in 0..8_usize {
             let sum = mantissa * TWO_OVER_PI[7 - at] + carry

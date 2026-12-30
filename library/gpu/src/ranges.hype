@@ -274,7 +274,7 @@ test "ranges are apart and as long as they were asked, whatever is taken and giv
     // The bound of a bin, so a range of the whole is found: 9 times 2^9.
     comptime LEN = 4608_u32
     mut ranges = Ranges.new(heap, LEN)
-    mut taken: Vec<(range: Range, len: u32)> = Vec.new(heap)
+    mut taken = Vec<(range: Range, len: u32)>.new(heap)
     mut owner = Vec.filled(heap, usize.from(LEN), false)
     for _ in 0..4000_u32 {
         if taken.is_empty() || Random.below(100_u32) < 55 {

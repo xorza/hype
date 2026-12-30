@@ -10,6 +10,7 @@ use program.instance.specialized
 use program.module.ModuleId
 use syntax.node.{NodeId, TestKind}
 use target.platform.{Arch, Os}
+use value.symbol.Symbol
 
 pub comptime ConditionId = Id<Condition>
 
@@ -209,7 +210,7 @@ impl Conditions {
         if self.implied.get(&pair) is Some(is_implied) {
             return *is_implied
         }
-        mut asked = Vec.new(self.heap)
+        mut asked = Vec<Symbol>.new(self.heap)
         self.asked_in(needed, &mut asked)
         let needed_count = asked.len()
         self.asked_in(known, &mut asked)

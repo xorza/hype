@@ -86,7 +86,7 @@ local fn warning_diagnostics(program: &Program) -> Vec<Diagnostic> {
         return Vec.new(program.heap)
     }
     let leaving = deprecated_places(program)
-    mut found = Vec.new(program.heap)
+    mut found = Vec<Diagnostic>.new(program.heap)
     for warning in program.told.warnings() {
         if !leaving.iter().any(|of| {
             of.file == warning.at.file &&

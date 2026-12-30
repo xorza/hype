@@ -2,6 +2,7 @@
 
 use offered.{ManifestFile, offered}
 use source.span.Span
+use syntax.error.SyntaxError
 use syntax.tokens.Tokens
 
 /// What is offered at the `|` of `marked`, in the place of the letters before it.
@@ -14,7 +15,7 @@ fn names_at(heap: Heap, file: ManifestFile, marked: &Str) -> String {
         start -= 1
     }
     let word = Span.new(start, bytes.len())
-    mut errors = Vec.new(heap)
+    mut errors = Vec<SyntaxError>.new(heap)
     let tokens = Tokens.lex(heap, text.as_str(), &mut errors)
     mut names = String.new(heap)
     for one in offered(heap, file, &tokens, text.as_str(), word) {
@@ -104,7 +105,7 @@ test "what may be written in a manifest is offered" fn(heap: Heap) {
 }
 
 test "what is offered says what it is for" fn(heap: Heap) {
-    mut errors = Vec.new(heap)
+    mut errors = Vec<SyntaxError>.new(heap)
     let tokens = Tokens.lex(heap, "Package()", &mut errors)
     let all = offered(heap, ManifestFile.Package, &tokens, "Package()", Span.new(8, 8))
     assert(all[3].name.as_str() == "has_unsafe")

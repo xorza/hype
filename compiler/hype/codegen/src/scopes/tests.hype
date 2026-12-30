@@ -15,19 +15,20 @@ test "a scope is a block with a variable or a call that stands in the place of o
     draft.block(&[]).drop()
     draft.end(End.Stop)
     mut function = draft.function.move()
-    let of_call = Some(Id.new(0))
+    let of_call: Option<Id<Origin>> = Some(Id.new(0))
     // Of the function the bytes 10 to 60 of the source are a block, with 20 to 50 in it, and in that 35 to
     // 40, which has no code. At 30 is a call, whose function has a block from 100 to 140. The call of the
     // origin 1 has no code.
-    let variables = [
-        (call: None, name: Some(Span.new(20, 50)), scope: Some(1_usize)),
-        (call: None, name: Some(Span.new(10, 60)), scope: Some(0)),
-        (call: None, name: Some(Span.new(10, 60)), scope: Some(0)),
-        (call: None, name: Some(Span.new(35, 40)), scope: None),
-        (call: of_call, name: None, scope: Some(3)),
-        (call: of_call, name: Some(Span.new(100, 140)), scope: Some(4)),
-    ]
-    mut names: Vec<Option<Span>> = Vec.new(heap)
+    let variables: Array<(call: Option<Id<Origin>>, name: Option<Span>, scope: Option<usize>), 6> =
+        [
+            (call: None, name: Some(Span.new(20, 50)), scope: Some(1_usize)),
+            (call: None, name: Some(Span.new(10, 60)), scope: Some(0)),
+            (call: None, name: Some(Span.new(10, 60)), scope: Some(0)),
+            (call: None, name: Some(Span.new(35, 40)), scope: None),
+            (call: of_call, name: None, scope: Some(3)),
+            (call: of_call, name: Some(Span.new(100, 140)), scope: Some(4)),
+        ]
+    mut names = Vec<Option<Span>>.new(heap)
     mut add = |call: Option<Id<Origin>>, name: Option<Span>| {
         function.variables
             .push(
@@ -83,7 +84,7 @@ test "a scope is a block with a variable or a call that stands in the place of o
     assert(scopes.list.len() == expected.len())
     for nth in 0..expected.len() {
         let (above:, is_call:, code:, body_end:) = expected[nth]
-        let id: Id<CodeScope> = Id.new(nth)
+        let id = Id<CodeScope>.new(nth)
         assert(scopes.list[id].above == above.map(|nth| Id.new(nth)))
         assert(scopes.list[id].call == is_call.then(|| call))
         assert(scopes.list[id].code.start == code.start)

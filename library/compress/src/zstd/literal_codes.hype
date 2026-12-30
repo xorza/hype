@@ -72,8 +72,8 @@ impl LiteralCodes {
             }
         }
         // The last one is known by the others.
-        mut weights: Array<u8, 256> = Array.filled(0)
-        mut counts: Array<u32, 12> = Array.filled(0)
+        mut weights = Array<u8, 256>.filled(0)
+        mut counts = Array<u32, 12>.filled(0)
         for literal in 0..count {
             let len = self.lens[literal]
             let weight = if len > 0 { bits_max + 1 - len } else { 0_u8 }

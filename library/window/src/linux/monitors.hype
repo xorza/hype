@@ -98,7 +98,7 @@ impl Monitors {
     }
 
     pub fn list(self: &Self, heap: Heap) -> Vec<Monitor> {
-        mut monitors = Vec.new(heap)
+        mut monitors = Vec<Monitor>.new(heap)
         for output in &self.outputs {
             if output.is_known {
                 let of = &output.monitor

@@ -31,7 +31,7 @@ fn bytes_of(image: &Image) -> &[u8] {
 
 /// The file with segments put in before its own.
 fn with_segments(heap: Heap, file: &[u8], segments: &[(marker: u8, data: &[u8])]) -> Vec<u8> {
-    mut made: Vec<u8> = Vec.from_slice(heap, &file[..2])
+    mut made = Vec<u8>.from_slice(heap, &file[..2])
     for segment in segments {
         let len = u16.from(segment.data.len() + 2)
         made.push_all(&[0xff, segment.marker, u8.from(len >> 8), u8.wrapping_from(len & 0xff)])
@@ -99,15 +99,15 @@ test "whatever comes is an error or a picture that can be written" fn(
 test "a scan with no data ends before its picture does" fn(heap: Heap) {
     // Each block would take 16 + 15 bits 64 times, all of them 0: more than 2^32 in as many blocks as the file may ask for.
     let code: Array<u8, 16> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
-    mut codes: Vec<u8> = Vec.new(heap)
+    mut codes = Vec<u8>.new(heap)
     for kind in &[0_u8, 0x10] {
         codes.push(*kind)
         codes.push_all(&code)
         codes.push(15)
     }
-    mut steps: Vec<u8> = Vec.filled(heap, 65, 1)
+    mut steps = Vec<u8>.filled(heap, 65, 1)
     steps[0] = 0
-    let words: Vec<u8> = Vec.filled(heap, 65_000, 0)
+    let words = Vec<u8>.filled(heap, 65_000, 0)
     let file = with_segments(
         heap,
         &[0xff, 0xd8, 0xff, 0xd9],
@@ -147,13 +147,13 @@ test "no room is made for what is too large, or cannot be there" fn(heap: Heap) 
         Samples.Bits8(Vec.filled(heap, 160 * 160 * 3, 7_u8)),
     )
     let upright = write(heap, &whole, 50) catch why { panic("${why}") }
-    mut exif: Vec<u8> = Vec.from_slice(heap, "Exif\0\0".as_bytes())
+    mut exif = Vec<u8>.from_slice(heap, "Exif\0\0".as_bytes())
     exif.push_all(ON_ITS_SIDE)
     let exif = [(marker: 0xe1_u8, data: exif.as_slice())]
     let before = with_segments(heap, upright.as_slice(), &exif)
     // Where the scan ends.
     let end = upright.len() - 2
-    mut behind: Vec<u8> = Vec.from_slice(heap, &upright.as_slice()[..end])
+    mut behind = Vec<u8>.from_slice(heap, &upright.as_slice()[..end])
     behind.push_all(&with_segments(heap, &upright.as_slice()[end - 2..], &exif).as_slice()[2..])
     for (file:, bytes:) in &[
         (file: &upright, bytes: 115_200_usize),
@@ -197,7 +197,7 @@ test "what is not read is told" fn(heap: Heap) {
         (at: 11, byte: 0x10, wanted: ImageError.Malformed(head)),
         (at: 12, byte: 4, wanted: ImageError.Malformed(head)),
     ] {
-        mut wrong: Vec<u8> = Vec.from_slice(heap, file.as_slice())
+        mut wrong = Vec<u8>.from_slice(heap, file.as_slice())
         wrong[head + *at] = *byte
         match read(heap, wrong.as_slice(), &ReadLimits()) {
             Ok(_) => panic("it is read"),
@@ -227,7 +227,7 @@ test "a scan says each bit once, and needs its tables" fn(heap: Heap) {
     let scan = place(bytes, 0xda)
     let end = bytes.len() - 2
     // The scan comes twice.
-    mut twice: Vec<u8> = Vec.from_slice(heap, &bytes[..end])
+    mut twice = Vec<u8>.from_slice(heap, &bytes[..end])
     twice.push_all(&bytes[scan..])
     match read(heap, twice.as_slice(), &ReadLimits()) {
         Ok(_) => panic("it is read"),
@@ -240,7 +240,7 @@ test "a scan says each bit once, and needs its tables" fn(heap: Heap) {
         (marker: 0xc0, at: scan),
         (marker: 0xda, at: end),
     ] {
-        mut without: Vec<u8> = Vec.from_slice(heap, bytes)
+        mut without = Vec<u8>.from_slice(heap, bytes)
         mut missing = 0_usize
         while missing < without.len() - 4 {
             if without[missing] == 0xff && without[missing + 1] == *marker {
@@ -265,7 +265,7 @@ test "what others let pass passes here" fn(heap: Heap) {
     made.push_all(&[1, 2, 3])
     let end = made.len() - 5
     assert(made.as_slice()[end..].starts_with(&[0xff, 0xd9]))
-    mut filled: Vec<u8> = Vec.from_slice(heap, &made.as_slice()[..2])
+    mut filled = Vec<u8>.from_slice(heap, &made.as_slice()[..2])
     filled.push_all(&[0xff, 0xff])
     filled.push_all(&made.as_slice()[2..end])
     // A restart behind the last data too.

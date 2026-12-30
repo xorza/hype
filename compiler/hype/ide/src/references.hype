@@ -14,7 +14,7 @@ use syntax.token.TokenId
 /// What must have the name that `meaning` has: a function of a trait and that of each impl of it are one, and
 /// so are the types.
 pub fn with_its_kin(program: &Program, meaning: Meaning) -> Set<Meaning> {
-    mut kin: Set<Meaning> = Set.new(program.heap)
+    mut kin = Set<Meaning>.new(program.heap)
     kin.insert(meaning).drop()
     let node = match meaning {
         .Declared(node) => node,
@@ -74,7 +74,7 @@ pub fn trait_of(program: &Program, parent: Parent) -> Option<DefId> {
 /// The packages whose bodies may name what is named at `offset` and are not checked, as they are
 /// [known to be right](Program.is_taken): each that declares it or depends on one that does.
 export fn unseen(program: &Program, file: FileId, offset: usize) -> Vec<PackageId> {
-    mut unseen: Vec<PackageId> = Vec.new(program.heap)
+    mut unseen = Vec<PackageId>.new(program.heap)
     let named = named(program, file, offset) else { return unseen }
     for meaning in &named.meanings {
         for one in &with_its_kin(program, *meaning) {
@@ -100,21 +100,21 @@ export fn references(
     offset: usize,
     has_declaration: bool,
 ) -> Vec<Location> {
-    mut places: Vec<Location> = Vec.new(program.heap)
+    mut places = Vec<Location>.new(program.heap)
     let named = named(program, file, offset) else { return places }
-    mut meant: Set<Meaning> = Set.new(program.heap)
+    mut meant = Set<Meaning>.new(program.heap)
     for meaning in &named.meanings {
         for one in &with_its_kin(program, *meaning) {
             meant.insert(*one).drop()
         }
     }
-    mut declared: Vec<Location> = Vec.new(program.heap)
+    mut declared = Vec<Location>.new(program.heap)
     for meaning in &meant {
         if declared_at(program, *meaning) is Some(place) {
             declared.push(place)
         }
     }
-    mut tokens: Vec<TokenId> = Vec.new(program.heap)
+    mut tokens = Vec<TokenId>.new(program.heap)
     for in_file in program.sources.files().ids() {
         places_of(program, in_file, &meant, &mut tokens)
         for token in &tokens {

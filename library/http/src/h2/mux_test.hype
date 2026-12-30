@@ -125,7 +125,7 @@ impl End {
                     return Some(line.move())
                 }
             }
-            mut room: Array<u8, 1000> = Array.filled(0)
+            mut room = Array<u8, 1000>.filled(0)
             let count = self.tls.read{Clock, Net, Random}(&mut room).await() catch _ { return None }
             if count == 0 {
                 return None
@@ -201,7 +201,7 @@ fn met{Random, Tasks}(
 
 /// Asks so often at once, and gives how many ports the server was asked from.
 async fn ports_of{Clock, Net, Random, Tasks}(heap: Heap, client: &Client, count: usize) -> usize {
-    let ports: Monitor<Vec<String>> = Monitor.new(Vec.new(heap))
+    let ports = Monitor<Vec<String>>.new(Vec.new(heap))
     mut left = count
     Tasks.each(
         heap,
@@ -362,7 +362,7 @@ test "the headers of a message go on with another, and say nothing of the first"
 async fn echo{Clock, Net, Random, Tasks}(request: Request) {
     let reply = request.start(Status.OK, Length.Unknown).await() catch _ { return }
     defer reply.close()
-    mut room: Array<u8, 5000> = Array.filled(0)
+    mut room = Array<u8, 5000>.filled(0)
     loop {
         let count = reply.body().read(&mut room).await() catch _ { return }
         if count == 0 {
@@ -398,7 +398,7 @@ async fn write_counted{Clock, Net, Random, Tasks}(
     exchange: &Exchange,
     length: usize,
 ) -> Result<(), HttpError> {
-    mut piece: Array<u8, 7000> = Array.filled(0)
+    mut piece = Array<u8, 7000>.filled(0)
     mut done = 0_usize
     while done < length {
         let count = min(length - done, piece.len())
@@ -416,7 +416,7 @@ async fn read_counted{Clock, Net, Random, Tasks}(
     length: usize,
 ) -> Result<(), HttpError> {
     let _ = exchange.answer().await()?
-    mut room: Array<u8, 6000> = Array.filled(0)
+    mut room = Array<u8, 6000>.filled(0)
     mut done = 0_usize
     loop {
         let count = exchange.body().read(&mut room).await()?

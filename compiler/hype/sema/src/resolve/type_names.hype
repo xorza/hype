@@ -35,9 +35,9 @@ pub enum Head {
 /// Tells which `comptime` bindings of the modules name a type, by names alone, so before
 /// anything is computed: one that states no type and starts with a type's name.
 pub fn find_type_names(resolver: &mut Resolver) {
-    mut seen: BitSet<Def> = BitSet.new(resolver.program.heap, resolver.program.defs.len())
+    mut seen = BitSet<Def>.new(resolver.program.heap, resolver.program.defs.len())
     for def in resolver.program.defs.ids() {
-        mut on_path = Vec.new(resolver.program.heap)
+        mut on_path = Vec<DefId>.new(resolver.program.heap)
         mut at = def
         mut is_type = false
         // One seen is a value, or on the path: names in a circle name no type.

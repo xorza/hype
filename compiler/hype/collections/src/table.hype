@@ -15,7 +15,7 @@ impl<T> Table<T> {
     }
 
     export fn push(self: &mut Self, row: T) -> Id<T> {
-        let id = Id.new(self.rows.len())
+        let id = Id<T>.new(self.rows.len())
         self.rows.push(row.move())
         id
     }
@@ -115,7 +115,7 @@ impl<T, V> SideTable<T, V> {
 
     /// Adds the value of the next row and returns that row's id.
     export fn push(self: &mut Self, value: V) -> Id<T> {
-        let id = Id.new(self.values.len())
+        let id = Id<T>.new(self.values.len())
         self.values.push(value.move())
         id
     }
@@ -171,8 +171,8 @@ impl<T, V> IntoIterator for &SideTable<T, V> {
 }
 
 test "a row has the id of its place" fn(heap: Heap) {
-    mut rows = Table.new(heap)
-    mut beside = SideTable.new(heap)
+    mut rows = Table<usize>.new(heap)
+    mut beside = SideTable<usize, usize>.new(heap)
     assert(rows.ids().next() is None)
     for nth in 0_usize..20 {
         let id = rows.push(nth * 2)
@@ -195,17 +195,17 @@ test "a row has the id of its place" fn(heap: Heap) {
 }
 
 test "a table has a copy of another's rows, whatever it had" fn(heap: Heap) {
-    mut rows = Table.new(heap)
+    mut rows = Table<usize>.new(heap)
     for nth in 0_usize..5 {
         rows.push(nth * 2).drop()
     }
-    mut copy = Table.new(heap)
+    mut copy = Table<usize>.new(heap)
     copy.push(9_usize).drop()
     copy.copy_from(&rows)
     copy.push(10).drop()
     assert(rows.into_rows().as_slice() == &[0, 2, 4, 6, 8])
-    let none: Table<usize> = Table.new(heap)
-    mut other = Table.new(heap)
+    let none = Table<usize>.new(heap)
+    mut other = Table<usize>.new(heap)
     other.copy_from(&copy)
     copy.copy_from(&none)
     assert(copy.len() == 0)

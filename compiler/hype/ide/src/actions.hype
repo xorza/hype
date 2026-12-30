@@ -155,7 +155,7 @@ impl Refactoring {
 
     /// Those that may be written there.
     fn offered(asked: &Asked, module: ModuleId) -> Vec<Refactoring> {
-        mut offered: Vec<Refactoring> = Vec.new(asked.program.heap)
+        mut offered = Vec<Refactoring>.new(asked.program.heap)
         comptime for v in Self.variants {
             mut rewrite = Rewrite.new(asked.program, asked.file, module)
             let refactoring = v()

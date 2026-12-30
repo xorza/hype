@@ -51,7 +51,7 @@ local fn declared_region(of: CheckedBody, local: LocalId, position: usize) -> De
         None => ty,
     }
     mut next = 0_usize
-    mut found = None
+    mut found: Option<DeclaredRegion> = None
     declared_regions(program, declared, ty, |region, count| {
         if Run.new(next, next + count).contains(position) {
             found = Some(region)

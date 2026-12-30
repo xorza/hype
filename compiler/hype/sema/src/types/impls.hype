@@ -57,12 +57,12 @@ pub fn match_impl(
         .Ty(ty) => ty,
         .Value(_) => panic("a trait's first argument is its type, `Self`"),
     }
-    mut bindings = Vec.new(program.heap)
+    mut bindings = Vec<Option<Arg>>.new(program.heap)
     for block in impls_for(program, trait_def, ty) {
         let header = header_of(program, block)
         bindings.refill(program.defs.impl_generics[block].len(), None)
         if match_args(program, &program.types.args[header.args], target, bindings.as_mut_slice()) {
-            mut args = Vec.new(program.heap)
+            mut args = Vec<Arg>.new(program.heap)
             for arg in bindings.move() {
                 args.push(arg else { panic("an impl's every parameter is in its header") })
             }
@@ -82,7 +82,7 @@ pub fn may_have_function(program: &Program, def: DefId, args: ArgsId) -> bool {
     let target = owner_ref(program, def) else { return false }
     let pattern = &program.types.args[target.args]
     let count = program.defs.generics[def].len()
-    mut bindings: Vec<Option<Arg>> = Vec.filled(program.heap, count, None)
+    mut bindings = Vec<Option<Arg>>.filled(program.heap, count, None)
     match_args(program, pattern, of, bindings.as_mut_slice())
 }
 
@@ -90,7 +90,11 @@ pub fn may_have_function(program: &Program, def: DefId, args: ArgsId) -> bool {
 /// that `Self` does not name; or nothing where it is `ty` with none.
 pub fn self_bindings(program: &Program, block: ImplId, ty: TyId) -> Option<Vec<Option<Arg>>> {
     let header = program.defs.impls[block].header()?
-    mut bindings = Vec.filled(program.heap, program.defs.impl_generics[block].len(), None)
+    mut bindings = Vec<Option<Arg>>.filled(
+        program.heap,
+        program.defs.impl_generics[block].len(),
+        None,
+    )
     match_ty(program, self_arg(program, header), ty, bindings.as_mut_slice()).then(
         move || bindings.move(),
     )

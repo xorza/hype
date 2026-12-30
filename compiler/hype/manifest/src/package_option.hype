@@ -61,7 +61,7 @@ impl Entry for PackageOption {
 
 impl Entry for SetOptions {
     fn read_entry(reader: &mut Reader, name: Id<Str>, field: &NamedField) -> Option<Self> {
-        let options = Vec.read(reader, field.value)?
+        let options = Vec<PackageOption>.read(reader, field.value)?
         Some(SetOptions(name:, at: field.name_at, options: options.move()))
     }
 

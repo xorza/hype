@@ -763,7 +763,7 @@ test "a message that cannot be sent is an error" fn(heap: Heap) {
     let bound = network.bind(from) catch why { panic("${why}") }
     let socket = bound.socket
     let wide = Address(ip: Address.any(0).ip, port: 53)
-    let bytes: Vec<u8> = Vec.filled(heap, MESSAGE_MAX + 1, 1)
+    let bytes = Vec<u8>.filled(heap, MESSAGE_MAX + 1, 1)
     assert(network.send(socket, &bytes[..1], wide) == Err(NetError.Unreachable))
     assert(network.send(socket, bytes.as_slice(), from) == Err(NetError.TooLong))
     assert(network.send(socket, &bytes[..MESSAGE_MAX], from) == Ok(()))

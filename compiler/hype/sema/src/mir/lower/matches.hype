@@ -1,7 +1,7 @@
 //! `match` and `let`, and the order the cases of their patterns are tried in.
 
 use hir.{Arm, BindingId, Borrow, ExprId, PatId}
-use mir.{BlockId, Case, Operand, Place, Projection, Rvalue, Terminator}
+use mir.{BlockId, Case, LocalId, Operand, Place, Projection, Rvalue, Terminator}
 use mir.lower.{Branches, Dest, Lowerer}
 use mir.lower.bindings.{
     declare, declare_bindings, hold_elsewhere, known_after_let, local_of, span_of,
@@ -133,7 +133,7 @@ local fn lower_match(
         let Arm(pats:, guard:, value:, node: arm_node) = arms[nth]
         let pats = hir.tables.pat_lists.get(pats)
         let end = span_of(lowerer, arm_node).end()
-        mut locals = Vec.new(heap)
+        mut locals = Vec<LocalId>.new(heap)
         for at in 0..pats.len() {
             declare_bindings(lowerer, pats[at], scrutinees[at], end, &mut locals)
         }
@@ -182,8 +182,8 @@ local fn lower_chosen(
         return
     }
     lowerer.has_unchosen = true
-    mut blocks = Vec.new(heap)
-    mut cases = Vec.new(heap)
+    mut blocks = Vec<BlockId>.new(heap)
+    mut cases = Vec<Case>.new(heap)
     for at in 0..branches.len() {
         let target = lowerer.builder.block()
         blocks.push(target)
@@ -253,7 +253,7 @@ fn lower_guard(
     lowerer.pat_bindings.clear()
     lower_cases(lowerer, pats, subjects, Binds.Lent, asked, Some(untested))
     lowerer.builder.enter(asked)
-    mut held = Vec.new(heap)
+    mut held = Vec<Held>.new(heap)
     hold(lowerer, subjects, &mut held)
     condition(lowerer, heap, guard, lowerer.scopes.mark(), refused, end)
     lowerer.elsewhere.truncate(elsewhere)
@@ -369,8 +369,8 @@ fn lower_subjects(
     scrutinees: &[ExprId],
     has_guard: bool,
 ) -> Vec<Subject> {
-    mut subjects: Vec<Subject> = Vec.new(heap)
-    mut held: Vec<Held> = Vec.new(heap)
+    mut subjects = Vec<Subject>.new(heap)
+    mut held = Vec<Held>.new(heap)
     for nth in 0..scrutinees.len() {
         let scrutinee = scrutinees[nth]
         mut subject = lower_scrutinee(lowerer, heap, scrutinee)

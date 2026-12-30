@@ -66,7 +66,7 @@ pub enum PatternError {
 
 impl PatternError {
     local fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
-        mut notes = Vec.new(program.heap)
+        mut notes = Vec<Note>.new(program.heap)
         let (message:, location:) = match *self {
             .ConstantInPattern(at:, declared:) => {
                 notes = note(program, "declared here", declared)

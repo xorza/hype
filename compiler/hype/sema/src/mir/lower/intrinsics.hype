@@ -175,7 +175,7 @@ local fn ty_arg(arg: Arg) -> TyId {
 /// The files of the library, each one's path from the folder of it before its text, the manifest first of each package.
 fn library_files(program: &Program) -> Vec<String> {
     let heap = program.heap
-    mut files = Vec.new(heap)
+    mut files = Vec<String>.new(heap)
     for library in &[Library.Core, Library.Std] {
         let package = program.sources.library(*library) else { continue }
         let package = &program.sources.packages[package]

@@ -74,7 +74,7 @@ impl<T, A: Alloc> Vec<T, A> {
 
     /// The values of an array: `Vec.from(heap, [1_i32, 2, 3])`.
     export fn from<comptime N: usize>(alloc: A, values: Array<T, N>) -> Vec<T, A> {
-        mut list: Vec<T, A> = Vec.new(alloc.move())
+        mut list = Vec<T, A>.new(alloc.move())
         list.reserve(N)
         // The array's bytes are its values', one after another.
         let whole: *mut Array<T, N> = list.start.cast()
@@ -243,14 +243,14 @@ impl<T: Eq, A: Alloc> Vec<T, A> {
 impl<T: Copy, A: Alloc> Vec<T, A> {
     /// `count` values, each `value`.
     export fn filled(alloc: A, count: usize, value: T) -> Vec<T, A> {
-        mut list: Vec<T, A> = Vec.new(alloc.move())
+        mut list = Vec<T, A>.new(alloc.move())
         list.resize(count, value)
         list.move()
     }
 
     /// The values of a slice, copied.
     export fn from_slice(alloc: A, values: &[T]) -> Vec<T, A> {
-        mut list: Vec<T, A> = Vec.new(alloc.move())
+        mut list = Vec<T, A>.new(alloc.move())
         list.push_all(values)
         list.move()
     }

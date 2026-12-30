@@ -80,7 +80,7 @@ pub struct Shower { dialog: *mut IFileDialog, is_open: bool }
 impl Shower {
     /// Shows it before the window of `owner`, and gives what the person picked. A path that is no UTF-16 is not among it.
     pub unsafe fn show(self: Self, heap: Heap, owner: isize) -> Vec<String> {
-        mut paths = Vec.new(heap)
+        mut paths = Vec<String>.new(heap)
         let dialog = self.dialog
         unsafe {
             let table = (*dialog).lpVtbl
@@ -125,7 +125,7 @@ unsafe fn take_path(heap: Heap, item: Option<*mut IShellItem>, paths: &mut Vec<S
         mut name: Option<*mut u16> = None
         ((*of).GetDisplayName)(item, shobjidl.SIGDN_FILESYSPATH, &mut name).drop()
         if name is Some(name) {
-            mut units = Vec.new(heap)
+            mut units = Vec<u16>.new(heap)
             loop {
                 let unit = name.add(units.len()).read()
                 units.push(unit)
@@ -184,12 +184,12 @@ unsafe fn set_up(heap: Heap, made: *mut IFileDialog, dialog: &FileDialog) {
 }
 
 unsafe fn set_filters(heap: Heap, made: *mut IFileDialog, dialog: &FileDialog) {
-    mut texts: Vec<(name: Vec<u16>, patterns: Vec<u16>)> = Vec.new(heap)
+    mut texts = Vec<(name: Vec<u16>, patterns: Vec<u16>)>.new(heap)
     for filter in dialog.filters {
         let patterns = patterns_of(heap, filter.extensions)
         texts.push((name: wide(heap, filter.name), patterns: wide(heap, patterns.as_str())))
     }
-    mut filters: Vec<COMDLG_FILTERSPEC> = Vec.new(heap)
+    mut filters = Vec<COMDLG_FILTERSPEC>.new(heap)
     for (name:, patterns:) in &texts {
         filters.push(
             COMDLG_FILTERSPEC(

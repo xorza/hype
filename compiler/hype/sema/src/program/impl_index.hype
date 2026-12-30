@@ -87,9 +87,9 @@ impl ImplIndex {
     pub fn of(program: &Program, mut rows: Vec<(def: DefId, block: ImplId)>) -> ImplIndex {
         let heap = program.heap
         rows.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
-        mut kept = BitSet.new(heap, program.defs.impls.len())
-        mut keys = Interner.new(heap)
-        mut key_of = Vec.new(heap)
+        mut kept = BitSet<ImplBlock>.new(heap, program.defs.impls.len())
+        mut keys = Interner<Key>.new(heap)
+        mut key_of = Vec<usize>.new(heap)
         for (def:, block:) in &rows {
             kept.insert(*block)
             let header = program.defs.impls[*block].header() else {
@@ -98,7 +98,7 @@ impl ImplIndex {
             let head = Head.of(program, self_arg(program, header))
             key_of.push(keys.intern(Key(def: *def, head:)).index())
         }
-        mut by_key = Groups.new(heap)
+        mut by_key = Groups<ImplId>.new(heap)
         by_key.fill(keys.len(), ImplId.new(0), |give| {
             for nth in 0..rows.len() {
                 give(key_of[nth], rows[nth].block)

@@ -117,8 +117,8 @@ export fn offered(
 
 /// What `word` stands in. `None` where the file has a text or a comment there, or the start of no value and no field.
 fn around(heap: Heap, tokens: &Tokens, text: &Str, word: Span) -> Option<Around> from text {
-    mut steps: Vec<Step> = Vec.new(heap)
-    mut fields: Vec<&Str> = Vec.new(heap)
+    mut steps = Vec<Step>.new(heap)
+    mut fields = Vec<&Str>.new(heap)
     let before = last_before(tokens, word.start())
     let end = match before {
         Some(at) => tokens.span(text, TokenId.new(at)).end(),
@@ -216,7 +216,7 @@ fn fields_from(
     start: usize,
     word: Span,
 ) -> Vec<&Str> from text {
-    mut names: Vec<&Str> = Vec.new(heap)
+    mut names = Vec<&Str>.new(heap)
     mut open_count = 0_usize
     for at in start..tokens.count() {
         match tokens.kind_at(at) {

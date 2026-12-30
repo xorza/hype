@@ -12,7 +12,7 @@ use core.mem.replace
 use enums.AlertDescription
 use error.{Error, InvalidMessage, PeerMisbehaved}
 use hash_hs.HandshakeHash
-use msgs.base.{NonEmpty, Payload, PayloadU8}
+use msgs.base.{MaybeEmpty, NonEmpty, Payload, PayloadU24, PayloadU8}
 use msgs.codec.Codec
 use msgs.handshake.{
     DigitallySignedStruct, HandshakePayload, NewSessionTicketPayload, ServerExtensions,
@@ -367,7 +367,7 @@ impl ExpectServerDone {
                 emit(common, &mut transcript, &HandshakePayload.Certificate(certs.move()))
             },
             Some(.Empty) => {
-                let certs = Vec.new(common.heap)
+                let certs = Vec<PayloadU24<MaybeEmpty>>.new(common.heap)
                 emit(common, &mut transcript, &HandshakePayload.Certificate(certs.move()))
             },
             // They won't be asked for.
@@ -386,7 +386,7 @@ impl ExpectServerDone {
         let (pub_key:, secret:) = group.start_and_complete(common.heap, peer_pub_key) catch error {
             fail common.send_fatal_alert(AlertDescription.IllegalParameter, error)
         }
-        mut client_kx = Vec.new(common.heap)
+        mut client_kx = Vec<u8>.new(common.heap)
         PayloadU8<NonEmpty>.new(pub_key.move()).encode(&mut client_kx)
         let client_kx = Payload(bytes: client_kx.move())
         emit(common, &mut transcript, &HandshakePayload.ClientKeyExchange(client_kx.move()))
@@ -489,7 +489,7 @@ impl Ending {
         }
         // It outlives the connection.
         let heap = self.config.heap
-        mut kept = Vec.new(heap)
+        mut kept = Vec<u8>.new(heap)
         mut lifetime_secs = 0_u32
         if ticket.as_ref() is Some(nst) {
             kept.push_all(nst.ticket.bytes.as_slice())

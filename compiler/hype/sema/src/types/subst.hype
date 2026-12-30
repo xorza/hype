@@ -59,7 +59,7 @@ pub fn subst(program: &mut Program, ty: TyId, args: ArgsId, bounds: Bounds) -> T
             program.types.intern(TyKind.Ptr(mutability:, pointee:))
         },
         .Tuple(fields) => {
-            mut substituted = Vec.new(program.heap)
+            mut substituted = Vec<TupleField>.new(program.heap)
             for nth in 0..program.types.tuples[fields].len() {
                 let field = program.types.tuples[fields][nth]
                 substituted.push(
@@ -99,7 +99,7 @@ pub fn subst_args(program: &mut Program, inner: ArgsId, args: ArgsId, bounds: Bo
         return inner
     }
     let count = program.types.args[inner].len()
-    mut substituted = Vec.new(program.heap)
+    mut substituted = Vec<Arg>.new(program.heap)
     substituted.reserve(count)
     for nth in 0..count {
         substituted.push(match program.types.args[inner][nth] {

@@ -311,7 +311,7 @@ impl Reader {
         transport: &Transport,
         bytes_max: usize,
     ) -> Result<bool, HttpError> {
-        mut room: Array<u8, 4096> = Array.filled(0)
+        mut room = Array<u8, 4096>.filled(0)
         // The lines of its chunks count too.
         let end = self.count + u64.from(bytes_max)
         while !self.is_body_read() && self.count < end {

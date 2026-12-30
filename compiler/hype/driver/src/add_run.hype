@@ -126,7 +126,7 @@ fn package_folder{Fs}(
     if kept.list.has(MANIFEST_FILE) {
         return Ok(String.new(heap))
     }
-    mut folders: Vec<String> = Vec.new(heap)
+    mut folders = Vec<String>.new(heap)
     // A repository says by its workspace which of its packages are for others to see.
     if kept.list.has(WORKSPACE_FILE) {
         let place = graph.read_kept_workspace{Fs}(kept, "", address)?

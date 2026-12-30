@@ -61,7 +61,7 @@ export enum FieldGiven {
 /// What is missing in `file` where a place of `within` is wrong, as far as the program is checked, in the order the errors
 /// were found. What is so in one instance of a function alone is none, as others may lack nothing there.
 export fn missing(program: &Program, file: FileId, within: Span) -> Vec<Missing> {
-    mut missing: Vec<Missing> = Vec.new(program.heap)
+    mut missing = Vec<Missing>.new(program.heap)
     let editor = program.editor.as_ref() else { return missing }
     let record = &editor.record
     let broken = broken_names(program)

@@ -46,7 +46,7 @@ pub fn choose{Clock, Env, Fs, Out, Processes}(
     }
     mut releases = Releases.new(heap, graph.reader)
     // Of each release that is read, in that order.
-    mut nodes: Vec<usize> = Vec.new(heap)
+    mut nodes = Vec<usize>.new(heap)
     while choice.wanted() is Some(Wanted(origin:, by:, ..)) {
         let kept = releases.repository(origin, by)?
         let (node:, fetched:) = graph.read_release(kept, origin, by)?
@@ -130,7 +130,7 @@ fn give_needs(
         .Release(nth) => nodes[nth],
     }
     for node in used {
-        mut needs: Vec<usize> = Vec.new(heap)
+        mut needs = Vec<usize>.new(heap)
         for need in &asked[*node] {
             needs.push(match need {
                 .Folder(node) => *node,
@@ -161,7 +161,7 @@ fn add_pins{Fs}(
     root: usize,
 ) -> Result<Vec<usize>, LoadError> {
     let heap = graph.heap
-    mut paths: Vec<String> = Vec.new(heap)
+    mut paths = Vec<String>.new(heap)
     let from = match workspace {
         Some(workspace) => Stated.Workspace(workspace),
         None => Stated.Package(root),
@@ -173,7 +173,7 @@ fn add_pins{Fs}(
             .Repository(release) => held(heap, by, roots.add_pin(release, by))?,
         }
     }
-    mut nodes: Vec<usize> = Vec.new(heap)
+    mut nodes = Vec<usize>.new(heap)
     for path in paths.move() {
         let node = graph.reach_from(from, path.as_str())
         graph.require(node)?
@@ -197,8 +197,8 @@ fn named_repositories(
     workspace: Option<usize>,
     members: &[usize],
 ) -> Vec<Repository> {
-    mut named: Vec<Repository> = Vec.new(graph.heap)
-    mut lists: Vec<&[Dependency]> = Vec.new(graph.heap)
+    mut named = Vec<Repository>.new(graph.heap)
+    mut lists = Vec<&[Dependency]>.new(graph.heap)
     if graph.rules() is Some(rules) {
         lists.push(rules.pins.as_slice())
     }

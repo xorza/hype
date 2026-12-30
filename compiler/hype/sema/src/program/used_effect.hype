@@ -141,7 +141,7 @@ pub fn passed_effect(program: &Program, signature: Signature, nth: usize) -> Opt
 /// The effects of a list that a function is passed an implementation of, in the order of the
 /// parameters.
 pub fn passed_effects(program: &Program, effects: EffectsId) -> Vec<DefId> {
-    mut passed = Vec.new(program.heap)
+    mut passed = Vec<DefId>.new(program.heap)
     for used in &program.types.effects[effects] {
         if used.passing != Passing.Nothing {
             passed.push(used.def)

@@ -62,8 +62,8 @@ test "one direction is turned to another" {
     // Close to a half turn, and at one, no digits are lost.
     let from = Vec3(x: 0.48_f64, y: 0.6, z: 0.64)
     let across = Vec3(x: 0.8_f64, y: 0.0, z: -0.6)
-    for off in &[0.0, 1.0e-16, 1.0e-12, 1.0e-8, 1.0e-4, 0.1, 1.0] {
-        for side in &[-1.0, 1.0] {
+    for off in &[0.0_f64, 1.0e-16, 1.0e-12, 1.0e-8, 1.0e-4, 0.1, 1.0] {
+        for side in &[-1.0_f64, 1.0] {
             let to = (from * *side + across * *off).normalized() else { panic("it has one") }
             let turn = Quat.between(from, to) else { panic("each has one") }
             assert(near(turn.turn(from), to))
@@ -81,7 +81,7 @@ test "the way between two turns has one speed" {
     let to = Quat.about(axis, 1.4)
     let v = Vec3(x: 0.3_f64, y: -0.5, z: 0.6)
     for (by:, angle:) in &[
-        (by: 0.0, angle: 0.2),
+        (by: 0.0_f64, angle: 0.2_f64),
         (by: 0.25, angle: 0.5),
         (by: 0.5, angle: 0.8),
         (by: 1.0, angle: 1.4),

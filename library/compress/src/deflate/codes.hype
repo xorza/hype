@@ -45,7 +45,7 @@ pub comptime DISTANCES: Array<u32, 32> = distances()
 pub comptime LENS: Array<u32, 19> = lens()
 
 fn symbols() -> Array<u32, 288> {
-    mut entries: Array<u32, 288> = Array.filled(SPECIAL)
+    mut entries = Array<u32, 288>.filled(SPECIAL)
     for byte in 0..256_u32 {
         entries[usize.from(byte)] = LITERAL | 1 << COUNT_AT | byte << 8
     }
@@ -61,7 +61,7 @@ fn symbols() -> Array<u32, 288> {
 }
 
 fn distances() -> Array<u32, 32> {
-    mut entries: Array<u32, 32> = Array.filled(SPECIAL)
+    mut entries = Array<u32, 32>.filled(SPECIAL)
     mut base = 1_u32
     for nth in 0..30_u32 {
         let more = if nth < 4 { 0 } else { nth / 2 - 1 }
@@ -72,7 +72,7 @@ fn distances() -> Array<u32, 32> {
 }
 
 fn lens() -> Array<u32, 19> {
-    mut entries: Array<u32, 19> = Array.filled(0)
+    mut entries = Array<u32, 19>.filled(0)
     for nth in 0..19_u32 {
         entries[usize.from(nth)] = nth << 8
     }
@@ -83,7 +83,7 @@ fn lens() -> Array<u32, 19> {
 /// for a lone symbol of one bit where `may_be_lone`.
 pub fn fill(table: &mut [u32], bits: u32, lens: &[u8], entries: &[u32], may_be_lone: bool) -> bool {
     let bits = usize.from(bits)
-    mut counts: Array<usize, LEN_MAX_AND_ONE> = Array.filled(0)
+    mut counts = Array<usize, LEN_MAX_AND_ONE>.filled(0)
     for len in lens {
         counts[usize.from(*len)] += 1
     }
@@ -91,7 +91,7 @@ pub fn fill(table: &mut [u32], bits: u32, lens: &[u8], entries: &[u32], may_be_l
     // How many codes of the length are free, of which each makes two of the next.
     mut free = 1_usize
     mut len_max = 0_usize
-    mut starts: Array<usize, LEN_MAX_AND_ONE> = Array.filled(0)
+    mut starts = Array<usize, LEN_MAX_AND_ONE>.filled(0)
     mut start = 0_usize
     for len in 1..=LEN_MAX {
         free *= 2
@@ -105,7 +105,7 @@ pub fn fill(table: &mut [u32], bits: u32, lens: &[u8], entries: &[u32], may_be_l
             len_max = len
         }
     }
-    mut sorted: Array<u16, 288> = Array.filled(0)
+    mut sorted = Array<u16, 288>.filled(0)
     for (at: symbol, item: len) in lens.iter().enumerate() {
         if *len > 0 {
             sorted[starts[usize.from(*len)]] = u16.wrapping_from(symbol)

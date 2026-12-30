@@ -37,7 +37,7 @@ pub fn stated_types(program: &mut Program, items: ItemsId, tys: &[TyId]) -> Stat
 /// What `dyn_ty` states.
 pub fn stated_by_dyn(program: &mut Program, dyn_ty: DynTy) -> Stated {
     let first = trait_arg_count(program, dyn_ty)
-    mut tys = Vec.new(program.heap)
+    mut tys = Vec<TyId>.new(program.heap)
     for arg in &program.types.args[dyn_ty.args][first..] {
         tys.push(match *arg {
             .Ty(ty) => ty,
@@ -50,7 +50,7 @@ pub fn stated_by_dyn(program: &mut Program, dyn_ty: DynTy) -> Stated {
 /// Each type that `asked` states, with what the type that it asks its trait of has, where the bounds
 /// `env` hold.
 pub fn stated_pairs(program: &mut Program, asked: StatedBound, env: &Run) -> Vec<StatedPair> {
-    mut pairs = Vec.new(program.heap)
+    mut pairs = Vec<StatedPair>.new(program.heap)
     let StatedBound(trait_ref:, stated: Stated(items:, tys:)) = asked
     if items == NO_ITEMS {
         return pairs
@@ -89,7 +89,7 @@ pub fn stated_in(program: &mut Program, assoc: AssocTy, env: &Run) -> Option<TyI
     if !program.traits.has_stated {
         return None
     }
-    mut held: Vec<StatedBound> = Vec.new(program.heap)
+    mut held = Vec<StatedBound>.new(program.heap)
     for bound in &program.defs.predicates[env.start()..env.end()] {
         held.push(StatedBound(trait_ref: bound.trait_ref, stated: bound.stated))
     }

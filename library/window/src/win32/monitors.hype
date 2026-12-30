@@ -30,7 +30,7 @@ pub fn on(window: isize) -> isize {
 
 pub fn list(heap: Heap) -> Vec<Monitor> {
     let paths = paths_of(heap)
-    mut monitors = Vec.new(heap)
+    mut monitors = Vec<Monitor>.new(heap)
     for handle in &handles(heap) {
         let info = info_of(*handle) else { continue }
         let name = narrow(heap, info.szDevice.as_slice())
@@ -75,7 +75,7 @@ fn size_of_rect(rect: RECT) -> Pixels {
 }
 
 fn handles(heap: Heap) -> Vec<isize> {
-    mut found: Vec<isize> = Vec.new(heap)
+    mut found = Vec<isize>.new(heap)
     let at: *mut Vec<isize> = &mut found
     unsafe { EnumDisplayMonitors(0, 0, take_monitor, at.cast()) }.drop()
     found.move()

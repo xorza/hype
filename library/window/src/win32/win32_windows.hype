@@ -439,7 +439,7 @@ impl Windows for Win32Windows {
                 // Not here: it stays until the person is done, and the program is still being told of something.
                 PostMessageW((*state).own, message_alarm.WM_FILES, 0, 0).drop()
             } else {
-                let paths = Vec.new((*state).heap)
+                let paths = Vec<String>.new((*state).heap)
                 (*state).inbox.events.push_back(Event.FilesChosen(window:, paths: paths.move()))
             }
         }
@@ -463,7 +463,7 @@ test "a window takes the place that Windows proposes for another scale but where
     let handle = unsafe { (*session.state).window(window).handle }
     let proposed = RECT(left: 50, top: 60, right: 750, bottom: 560)
     let at: *RECT = &proposed
-    mut told: Vec<String> = Vec.new(heap)
+    mut told = Vec<String>.new(heap)
     session
         .run(|session, event| {
             told.push(String.from(heap, "${event}"))

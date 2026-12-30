@@ -9,7 +9,7 @@ impl Request {
     pub fn parse(heap: Heap, line: &Str) -> Request {
         mut words = line.split(" ")
         let operation = words.next() else panic("a line is empty")
-        mut arguments = Vec.new(heap)
+        mut arguments = Vec<&Str>.new(heap)
         for word in words.move() {
             arguments.push(word)
         }

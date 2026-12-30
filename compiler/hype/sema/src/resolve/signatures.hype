@@ -139,7 +139,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
     if resolver.is_head_broken(function.node, body) {
         fail resolver.assert_reported()
     }
-    mut unsupported = Ok(())
+    mut unsupported: Result<(), Reported> = Ok(())
     mut is_intrinsic = false
     let file = resolver.scope.file
     // What marks a test is read where its runs are.
@@ -163,9 +163,9 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
         let why = OperationWhy.Uses
         resolver.error(SemaError.Effect(EffectError.OperationForm(why:, at:))).drop()
     }
-    mut receiver = Ok(false)
-    mut tys = Vec.new(resolver.program.heap)
-    mut names = Vec.new(resolver.program.heap)
+    mut receiver: Result<bool, Reported> = Ok(false)
+    mut tys = Vec<TyId>.new(resolver.program.heap)
+    mut names = Vec<Option<TokenId>>.new(resolver.program.heap)
     for nth in 0..params.len() {
         let (name:, written:) = match resolver.node(resolver.nth(params, nth)) {
             .Param(name:, ty: written, ..) => (name:, written:),

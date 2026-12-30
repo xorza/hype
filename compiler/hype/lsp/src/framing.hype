@@ -36,8 +36,8 @@ impl Frames {
         if bytes.len() - start < len {
             return Ok(None)
         }
-        let message: Vec<u8> = Vec.from_slice(self.heap, &bytes[start..start + len])
-        let rest: Vec<u8> = Vec.from_slice(self.heap, &bytes[start + len..])
+        let message = Vec<u8>.from_slice(self.heap, &bytes[start..start + len])
+        let rest = Vec<u8>.from_slice(self.heap, &bytes[start + len..])
         self.bytes = rest.move()
         Ok(Some(message.move()))
     }

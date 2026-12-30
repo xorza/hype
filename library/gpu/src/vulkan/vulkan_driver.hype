@@ -115,7 +115,7 @@ impl Driver for VulkanDriver {
     ) -> Result<(), GpuError> {
         assert(commands.len() <= SUBMITTED_MAX)
         let waits = at_all_commands(VkSemaphore(handle: sync.available), 0)
-        mut infos: Array<VkCommandBufferSubmitInfo, SUBMITTED_MAX> = Array.filled(
+        mut infos = Array<VkCommandBufferSubmitInfo, SUBMITTED_MAX>.filled(
             VkCommandBufferSubmitInfo(commandBuffer: VkCommandBuffer(), deviceMask: 0),
         )
         for at in 0..commands.len() {

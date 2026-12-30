@@ -130,7 +130,7 @@ fn append_kinds(heap: Heap, ast: &Ast, node: NodeId, out: &mut String) {
     }
     out.append(ast.node(node).name())
     out.append("(")
-    mut parts = Vec.new(heap)
+    mut parts = Vec<NodeId>.new(heap)
     ast.children(node, &mut parts)
     for part in &parts {
         append_kinds(heap, ast, *part, out)

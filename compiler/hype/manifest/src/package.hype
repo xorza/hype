@@ -131,7 +131,7 @@ impl Manifest {
             allow_unsafe:,
             allow_effects:,
         ) = written.move()
-        mut dependencies: Vec<Dependency> = Vec.new(heap)
+        mut dependencies = Vec<Dependency>.new(heap)
         for one in asked.move() {
             if one.move().found(&mut reader, standing) is Some(dependency) {
                 dependencies.push(dependency.move())

@@ -20,7 +20,7 @@ pub fn with_self(program: &mut Program, of: TraitRef, ty: TyId) -> TraitRef {
 
 /// The bounds `env`, and where `ty` is an associated type what its trait bounds it by.
 local fn bounds_for(program: &mut Program, ty: TyId, env: &Run) -> Vec<TraitRef> {
-    mut held: Vec<TraitRef> = Vec.new(program.heap)
+    mut held = Vec<TraitRef>.new(program.heap)
     for bound in &program.defs.predicates[env.start()..env.end()] {
         held.push(bound.trait_ref)
     }
@@ -47,7 +47,7 @@ pub fn supertraits_past(
     held: Vec<TraitRef>,
     max: Option<usize>,
 ) -> Vec<TraitRef> {
-    mut found: Vec<TraitRef> = Vec.new(program.heap)
+    mut found = Vec<TraitRef>.new(program.heap)
     mut open = held.move()
     mut next = 0_usize
     loop {

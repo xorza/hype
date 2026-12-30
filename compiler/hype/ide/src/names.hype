@@ -24,7 +24,7 @@ pub fn named(program: &Program, file: FileId, offset: usize) -> Option<Named> {
     if offset > at.end() {
         return None
     }
-    mut meanings: Vec<Meaning> = Vec.new(program.heap)
+    mut meanings = Vec<Meaning>.new(program.heap)
     for name in names_of(program, file)? {
         if name.start == at.start() && name.meaning != Meaning.Undeclared {
             meanings.push(name.meaning)
@@ -48,7 +48,7 @@ pub struct FileNames { names: Vec<NameUse> }
 
 impl FileNames {
     pub fn new(program: &Program, file: FileId) -> FileNames {
-        mut names: Vec<NameUse> = Vec.new(program.heap)
+        mut names = Vec<NameUse>.new(program.heap)
         if names_of(program, file) is Some(met) {
             for one in met {
                 names.push(*one)
@@ -87,7 +87,7 @@ fn name_token(ast: &Ast, offset: usize) -> Option<TokenId> {
 
 /// Where each thing that is meant at `offset` is declared: the name of it, or the start of a module.
 export fn definitions(program: &Program, file: FileId, offset: usize) -> Vec<Location> {
-    mut places: Vec<Location> = Vec.new(program.heap)
+    mut places = Vec<Location>.new(program.heap)
     let named = named(program, file, offset) else { return places }
     for meaning in &named.meanings {
         if declared_at(program, *meaning) is Some(place) {
@@ -114,7 +114,7 @@ pub fn declared_at(program: &Program, meaning: Meaning) -> Option<Location> {
 /// Where the type of each value that is meant at `offset` is declared: of a function, that of its result.
 /// None of a type with no declaration, as a number's.
 export fn type_definitions(program: &Program, file: FileId, offset: usize) -> Vec<Location> {
-    mut places: Vec<Location> = Vec.new(program.heap)
+    mut places = Vec<Location>.new(program.heap)
     let named = named(program, file, offset) else { return places }
     for meaning in &named.meanings {
         let ty = ty_of(program, *meaning) else { continue }
@@ -175,10 +175,10 @@ fn item_of(program: &Program, ty: TyId) -> Option<DefId> {
 /// The places in the file that mean one of what is meant at `offset`, its declaration among them, in the
 /// order they are in.
 export fn uses_in_file(program: &Program, file: FileId, offset: usize) -> Vec<Span> {
-    mut places: Vec<Span> = Vec.new(program.heap)
+    mut places = Vec<Span>.new(program.heap)
     let named = named(program, file, offset) else { return places }
-    mut tokens: Vec<TokenId> = Vec.new(program.heap)
-    mut meant: Set<Meaning> = Set.new(program.heap)
+    mut tokens = Vec<TokenId>.new(program.heap)
+    mut meant = Set<Meaning>.new(program.heap)
     for meaning in &named.meanings {
         meant.insert(*meaning).drop()
     }

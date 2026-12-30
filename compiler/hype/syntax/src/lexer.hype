@@ -293,7 +293,7 @@ impl Lexer {
     /// Skips blanks, line ends, comments and what nobody sees, and returns the first line end
     /// passed.
     fn skip_trivia(self: &mut Self) -> Option<usize> {
-        mut line_end = None
+        mut line_end: Option<usize> = None
         loop {
             match self.byte() {
                 Some(' ' | '\t' | '\r') => self.pos += 1,

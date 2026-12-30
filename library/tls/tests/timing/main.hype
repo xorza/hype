@@ -67,7 +67,7 @@ fn by_pem(heap: Heap) {
 
 fn by_exchange{Random}(heap: Heap, group: KxGroup) {
     let ours = group.start(heap)
-    mut peer = Vec.new(heap)
+    mut peer = Vec<u8>.new(heap)
     mut of_classical = group
     if group == KxGroup.X25519MlKem768 {
         // Any bytes are a ciphertext, by which each side has a secret of its own.
@@ -152,7 +152,7 @@ fn by_suite_of_tls12(heap: Heap, suite: Tls12CipherSuite) {
     records.set_message_decrypter(MessageDecrypter.Tls12(secrets.decrypter(Side.Client)))
     let typ = ContentType.ApplicationData
     let version = ProtocolVersion.Tls12
-    mut out = Vec.new(heap)
+    mut out = Vec<u8>.new(heap)
     records.encrypt_outgoing(typ, version, &secret(Array<u8, 100>.filled(3)), &mut out)
     let opened = records.decrypt_incoming(typ, version, &mut out[5..])
     assert(opened is Err(.DecryptError))

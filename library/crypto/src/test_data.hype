@@ -29,7 +29,7 @@ export fn hex(heap: Heap, bytes: &[u8]) -> String {
 
 /// `len` bytes, each another than the one before.
 export fn pattern(heap: Heap, len: usize) -> Vec<u8> {
-    mut bytes = Vec.new(heap)
+    mut bytes = Vec<u8>.new(heap)
     for i in 0..len {
         bytes.push(u8.wrapping_from(i * 7 + 3))
     }

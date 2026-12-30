@@ -72,7 +72,7 @@ fn bound_at(code: &Code, token: TokenId) -> Option<BindingId> {
 fn is_reached(code: &Code, expr: ExprId, declared: ExprId, moved: Motion) -> bool {
     let hir = &code.body.hir
     let block = code.parents[declared] else { return false }
-    mut parts = Vec.new(code.program.heap)
+    mut parts = Vec<Part>.new(code.program.heap)
     mut child = expr
     loop {
         let parent = code.parents[child] else {

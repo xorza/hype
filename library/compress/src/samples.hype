@@ -13,7 +13,7 @@ impl Noise {
 
 pub fn noise_of(heap: Heap, count: usize) -> Vec<u8> {
     mut noise = Noise(seed: 1)
-    mut bytes: Vec<u8> = Vec.new(heap)
+    mut bytes = Vec<u8>.new(heap)
     for _ in 0..count {
         bytes.push(noise.next())
     }
@@ -24,7 +24,7 @@ pub fn noise_of(heap: Heap, count: usize) -> Vec<u8> {
 pub fn log_of(heap: Heap, count: u32) -> Vec<u8> {
     let pages = ["index.html", "style.css", "about/team.html", "images/logo.png", "feed"]
     mut noise = Noise(seed: 7)
-    mut bytes: Vec<u8> = Vec.new(heap)
+    mut bytes = Vec<u8>.new(heap)
     for nth in 0..count {
         let at = u32.from(noise.next())
         let status = if at % 9 > 0 { 200_u32 } else { 404 }
@@ -38,7 +38,7 @@ pub fn log_of(heap: Heap, count: u32) -> Vec<u8> {
 /// Small numbers around zero, as a filter leaves them of a picture.
 pub fn grain_of(heap: Heap, count: usize) -> Vec<u8> {
     mut noise = Noise(seed: 9)
-    mut bytes: Vec<u8> = Vec.new(heap)
+    mut bytes = Vec<u8>.new(heap)
     for _ in 0..count {
         mut sum = 0_u32
         for _ in 0_u32..4 {

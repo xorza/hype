@@ -124,7 +124,7 @@ impl Record {
 
     /// The fields whose types hold a `fn` that is not settled yet.
     pub fn open_field_tys(self: &Self, types: &Types) -> Vec<(field: NodeKey, ty: TyId)> {
-        mut open = Vec.new(self.heap)
+        mut open = Vec<(field: NodeKey, ty: TyId)>.new(self.heap)
         for entry in &self.field_tys {
             if types.facts(*entry.value).has_open_sources {
                 open.push((field: *entry.key, ty: *entry.value))

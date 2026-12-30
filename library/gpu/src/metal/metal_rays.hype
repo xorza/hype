@@ -38,7 +38,7 @@ pub fn scene_size(count: usize) -> usize {
 pub fn write_scene(instances: &[RayInstance], to: &mut [u8]) {
     let size = InstanceBytes.layout().size
     for (at:, item: instance) in instances.iter().enumerate() {
-        mut transform: Array<Array<f32, 3>, 4> = Array.filled(Array.filled(0.0))
+        mut transform = Array<Array<f32, 3>, 4>.filled(Array.filled(0.0))
         for column in 0..4_usize {
             for row in 0..3_usize {
                 transform[column][row] = instance.transform[row][column]

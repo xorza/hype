@@ -138,11 +138,11 @@ fn deflate(heap: Heap, writer: &mut BitWriter, bytes: &[u8], way: Way) {
 
 /// What literals take, if these bytes are all of them. One that is not among them takes what the rarest may.
 fn prices_of(lengths: &mut CodeLengths, bytes: &[u8]) -> Prices {
-    mut counts: Array<u32, 256> = Array.filled(0)
+    mut counts = Array<u32, 256>.filled(0)
     for byte in bytes {
         counts[usize.from(*byte)] += 1
     }
-    mut lens: Array<u8, 256> = Array.filled(0)
+    mut lens = Array<u8, 256>.filled(0)
     lengths.find(&counts, UNSEEN, &mut lens)
     mut prices: Prices = Array.filled(i64.from(UNSEEN))
     for symbol in 0..256_usize {

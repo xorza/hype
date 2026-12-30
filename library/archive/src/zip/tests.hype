@@ -115,7 +115,7 @@ test "what is written is what was read" fn(heap: Heap) {
 test "what is written with nothing said of it" fn(heap: Heap) {
     let text = "text text text text text text text text"
     let entry = Entry(name: String.from(heap, "a"))
-    mut lens: Vec<usize> = Vec.new(heap)
+    mut lens = Vec<usize>.new(heap)
     for method in &[
         ZipMethod.Stored,
         ZipMethod.Deflate(Effort.Default),
@@ -198,7 +198,7 @@ test "a number that four bytes have no room for stands in eight" fn(heap: Heap) 
             modified: Time.from_unix(0, 0),
             from: *from,
         )
-        mut out: Vec<u8> = Vec.new(heap)
+        mut out = Vec<u8>.new(heap)
         written.write_head(&mut out)
         assert(out.len() == 30 + 1 + 9 + *head)
         out.clear()

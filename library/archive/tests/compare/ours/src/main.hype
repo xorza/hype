@@ -52,7 +52,7 @@ fn write{Fs}(path: &Str, bytes: &[u8]) -> Result<(), IoError> {
 }
 
 fn again{Fs}(heap: Heap, bytes: &[u8], as_tar: &Str, as_zip: &Str) -> Result<(), IoError> {
-    mut entries: Vec<(entry: Entry, bytes: Vec<u8>)> = Vec.new(heap)
+    mut entries = Vec<(entry: Entry, bytes: Vec<u8>)>.new(heap)
     mut reader = TarReader.new(heap)
     mut rest = bytes
     loop {
@@ -68,7 +68,7 @@ fn again{Fs}(heap: Heap, bytes: &[u8], as_tar: &Str, as_zip: &Str) -> Result<(),
     mut tar = TarWriter.new(heap)
     mut zip = ZipWriter.new(heap, ZipMethod.Deflate(Effort.Default))
     // A zip has a file twice that a tar says is the same as another.
-    mut places: Map<String, usize> = Map.new(heap)
+    mut places = Map<String, usize>.new(heap)
     for (at: nth, item: value) in entries.iter().enumerate() {
         let entry = &value.entry
         let name = entry.name.as_str()

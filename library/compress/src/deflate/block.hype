@@ -71,18 +71,18 @@ fn symbol_of_distance(distance: usize) -> Symbol {
 
 impl<comptime N: usize> Codes<N> {
     fn of(lens: Array<u8, N>) -> Codes<N> {
-        mut counts: Array<u16, 17> = Array.filled(0)
+        mut counts = Array<u16, 17>.filled(0)
         for len in &lens {
             if *len > 0 {
                 counts[usize.from(*len) + 1] += 1
             }
         }
         // The first code of each length follows the last of the one before it.
-        mut next: Array<u16, 17> = Array.filled(0)
+        mut next = Array<u16, 17>.filled(0)
         for len in 1..17_usize {
             next[len] = (next[len - 1] + counts[len]) << 1
         }
-        mut bits: Array<u16, N> = Array.filled(0)
+        mut bits = Array<u16, N>.filled(0)
         for symbol in 0..N {
             let len = lens[symbol]
             if len > 0 {
@@ -119,7 +119,7 @@ fn turned(code: u16, len: u8) -> u16 {
 }
 
 fn fixed_symbols() -> Codes<286> {
-    mut lens: Array<u8, 286> = Array.filled(8)
+    mut lens = Array<u8, 286>.filled(8)
     for symbol in 144..256_usize {
         lens[symbol] = 9
     }
@@ -170,8 +170,8 @@ impl Block {
     /// Writes it, where it gives `bytes`, and starts the next. One of no bytes has the fixed code, in which its end takes 7 bits.
     pub fn end(self: &mut Self, writer: &mut BitWriter, bytes: &[u8], is_last: bool) {
         self.symbols[END] = 1
-        mut symbol_lens: Array<u8, 286> = Array.filled(0)
-        mut distance_lens: Array<u8, 30> = Array.filled(0)
+        mut symbol_lens = Array<u8, 286>.filled(0)
+        mut distance_lens = Array<u8, 30>.filled(0)
         self.lengths.find(&self.symbols, 15, &mut symbol_lens)
         self.lengths.find(&self.distances, 15, &mut distance_lens)
         let symbols = Codes.of(symbol_lens)
@@ -235,14 +235,14 @@ impl Block {
         symbols: &Array<u8, 286>,
         distances: &Array<u8, 30>,
     ) -> (codes: Codes<19>, bits: u64) {
-        mut lens: Array<u8, 316> = Array.filled(0)
+        mut lens = Array<u8, 316>.filled(0)
         let symbol_count = count_of(symbols.as_slice(), 257)
         let distance_count = count_of(distances.as_slice(), 1)
         let count = symbol_count + distance_count
         lens.as_mut_slice()[..symbol_count].copy_from(&symbols.as_slice()[..symbol_count])
         lens.as_mut_slice()[symbol_count..count].copy_from(&distances.as_slice()[..distance_count])
         self.runs.clear()
-        mut counts: Array<u32, 19> = Array.filled(0)
+        mut counts = Array<u32, 19>.filled(0)
         mut at = 0_usize
         while at < count {
             let len = lens[at]
@@ -274,7 +274,7 @@ impl Block {
                 at += 1
             }
         }
-        mut code_lens: Array<u8, 19> = Array.filled(0)
+        mut code_lens = Array<u8, 19>.filled(0)
         self.lengths.find(&counts, 7, &mut code_lens)
         let codes = Codes.of(code_lens)
         mut bits = 14 + 3 * u64.from(lens_count(&code_lens)) + codes.cost(&counts)

@@ -23,10 +23,10 @@ impl JoinedLoad {
             return None
         }
         // Each that is left to look at has a byte, so with those found there are no more than a word's.
-        mut left: Array<ValueId, BYTES_MAX> = Array.filled(lhs)
+        mut left = Array<ValueId, BYTES_MAX>.filled(lhs)
         left[1] = rhs
         mut left_count = 2_usize
-        mut pieces: Array<Option<Piece>, BYTES_MAX> = Array.filled(None)
+        mut pieces = Array<Option<Piece>, BYTES_MAX>.filled(None)
         mut count = 0_usize
         while left_count > 0 {
             left_count -= 1

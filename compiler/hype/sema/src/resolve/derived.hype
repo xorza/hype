@@ -158,7 +158,7 @@ fn read_member(
         .For(pattern:, iterable:, body:) => {
             let turns = turns(resolver, pattern, iterable, &mut reading.turn_count)?
             let Turns(name:, first:, count:) = turns
-            mut result = Ok(())
+            mut result: Result<(), Reported> = Ok(())
             for turn in 0..count {
                 let reflected = first.at_turn(turn)
                 let regions = match reflected {
@@ -179,7 +179,7 @@ fn read_member(
                                 )
                             },
                         }
-                        mut regions = Vec.new(resolver.program.heap)
+                        mut regions = Vec<OfRegion<usize>>.new(resolver.program.heap)
                         field_regions(resolver.program, ty, position, part, &mut regions)
                         through(resolver.program.heap, regions.as_slice(), whole.as_slice())
                     },
@@ -216,7 +216,7 @@ fn member_if(
     }
     let keyword = resolver.symbol(resolver.first_token(node))
     let def = resolver.program.push_comptime(reading.shape, keyword, node, resolver.scope.known)
-    mut scope = Vec.new(resolver.program.heap)
+    mut scope = Vec<(local: Local, name: Symbol)>.new(resolver.program.heap)
     resolver.scope.outer_scope(&mut scope)
     let holds = holds(resolver, def, condition, scope.as_slice())?
     let around = resolver.scope.known
@@ -290,7 +290,7 @@ fn member_regions(resolver: &mut Resolver, reading: &mut Reading, node: NodeId, 
     let declared = types.ty(resolver, node, Audience.Module)
     let nodes = replace(&mut resolver.scope.given, None) else unreachable()
     resolver.scope.instance_args = args
-    mut given: Vec<Vec<OfRegion<usize>>> = Vec.new(resolver.program.heap)
+    mut given = Vec<Vec<OfRegion<usize>>>.new(resolver.program.heap)
     for node in nodes.move() {
         given.push(regions_of(resolver, reading, node))
     }
@@ -327,7 +327,7 @@ fn regions_of(resolver: &mut Resolver, reading: &Reading, node: NodeId) -> Vec<O
         .Value(..) => 0,
     }
     let start = arg_regions(resolver.program, reading.ty, nth)
-    mut found = Vec.new(resolver.program.heap)
+    mut found = Vec<OfRegion<usize>>.new(resolver.program.heap)
     for position in 0..count {
         found.push(OfRegion(position:, region: Some(start + position)))
     }

@@ -108,7 +108,7 @@ test "no change is lost between threads" fn{Threads}() {
 test "a value is made once, and is one for all" fn{Threads}(heap: Heap) {
     for round in 0..500_u64 {
         let made = Atomic.new(0_u64)
-        let value: Once<Vec<u64>> = Once.new()
+        let value = Once<Vec<u64>>.new()
         assert(value.get() is None)
         mut seen = [0_usize, 0, 0, 0, 0, 0, 0, 0]
         Threads.each(&mut seen, |seen| {
@@ -127,13 +127,13 @@ test "a value is made once, and is one for all" fn{Threads}(heap: Heap) {
         assert(value.get() is Some(_))
         assert(value.into_value() is Some(_))
     }
-    let never: Once<Vec<u64>> = Once.new()
+    let never = Once<Vec<u64>>.new()
     assert(never.into_value() is None)
 }
 
 /// Over 4 KiB a level.
 fn depth(left: u64) -> u64 {
-    mut room: Array<u8, 4096> = Array.filled(u8.wrapping_from(left))
+    mut room = Array<u8, 4096>.filled(u8.wrapping_from(left))
     if left == 0 { 0 } else { depth(left - 1) + u64.from(room.as_mut_slice()[7] ^ room[9]) + 1 }
 }
 

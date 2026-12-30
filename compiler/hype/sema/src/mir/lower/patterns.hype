@@ -77,7 +77,7 @@ fn choose(lowerer: &mut Lowerer, pat: PatId, mut case: usize) {
 
 /// The side the case being lowered chooses of an `|`.
 fn chosen(lowerer: &Lowerer, or: PatId) -> PatId {
-    mut choice = None
+    mut choice: Option<&(pat: PatId, side: PatId)> = None
     for item in &lowerer.choices {
         let (pat: of, ..) = item
         if of == &or {

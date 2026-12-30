@@ -133,7 +133,7 @@ pub fn program{Clock, Env, Fs, Out, Processes, Threads}(
 /// hashed there still is.
 fn known_texts(heap: Heap, texts: PackageTexts, program: &mut Program) -> PackageTexts {
     let PackageTexts(packages:, modules:, ..) = texts.move()
-    mut known: Vec<ModuleText> = Vec.new(heap)
+    mut known = Vec<ModuleText>.new(heap)
     for ModuleText(path:, file:, ..) in modules.move() {
         let KnownFile(file:, ast:, ..) = program.known(file.move())
         known.push(ModuleText(path: path.move(), file: file.move(), ast: ast.move()))
@@ -148,7 +148,7 @@ fn read_program{Clock, Env, Fs, Out, Processes, Threads}(
     reader: Reader,
     trusted: Trusted,
 ) -> Result<ReadProgram, LoadError> {
-    mut taken: Set<String> = Set.new(heap)
+    mut taken = Set<String>.new(heap)
     if &before is Some(before) {
         for package in before.sources.packages.ids() {
             if before.is_taken(package) {

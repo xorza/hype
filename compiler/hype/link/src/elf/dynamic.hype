@@ -110,7 +110,7 @@ impl Dynamic {
             symbols.pad_to(end)
         }
         let found = object.libraries.iter().map(|library| object.text(library.name)).collect(heap)
-        mut searched: Vec<&Str> = Vec.new(heap)
+        mut searched = Vec<&Str>.new(heap)
         for library in &found {
             if !C_LIBRARIES.as_slice().contains(library) {
                 searched.push(*library)
@@ -121,8 +121,8 @@ impl Dynamic {
                 searched.push(*library)
             }
         }
-        mut libraries: Vec<usize> = Vec.new(heap)
-        mut folders: Vec<&Str> = Vec.new(heap)
+        mut libraries = Vec<usize>.new(heap)
+        mut folders = Vec<&Str>.new(heap)
         for library in &searched {
             let LibraryName(name:, folder:, ..) = target.library_name(*library)
             libraries.push(add_name(&mut names, "", name))

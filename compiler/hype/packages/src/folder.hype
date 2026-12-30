@@ -113,7 +113,7 @@ struct Parts { root: &Str, names: Vec<&Str> }
 impl Parts {
     fn of(heap: Heap, whole: &Str) -> Parts {
         mut rest = whole
-        mut names: Vec<&Str> = Vec.new(heap)
+        mut names = Vec<&Str>.new(heap)
         loop {
             let above = path.parent(rest) else { break }
             match path.name(rest) {
@@ -152,7 +152,7 @@ fn real_path{Fs}(heap: Heap, folder: &Str, written: &Str) -> Result<String, IoEr
 /// A path without its `.` parts, nor a name and the `..` after it.
 pub fn folded(heap: Heap, whole: &Str) -> String {
     let Parts(root:, names:) = Parts.of(heap, whole)
-    mut kept: Vec<&Str> = Vec.new(heap)
+    mut kept = Vec<&Str>.new(heap)
     for name in &names {
         if *name == ".." && kept.last() is Some(last) && *last != ".." {
             kept.pop().drop()

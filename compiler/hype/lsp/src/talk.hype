@@ -265,7 +265,7 @@ fn program(
 ) -> Program {
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     mut program = Program.for_editor(heap, target, None)
-    mut packages: Vec<PackageId> = Vec.new(heap)
+    mut packages = Vec<PackageId>.new(heap)
     for (path:, text:) in files {
         // Another package's, which this one has no part of.
         if path.starts_with('/') && !path.starts_with(home) {

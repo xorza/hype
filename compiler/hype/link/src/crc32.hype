@@ -16,7 +16,7 @@ comptime TABLE_LEN: usize = 256
 comptime TABLES: Array<Array<u32, TABLE_LEN>, STEP> = tables()
 
 fn tables() -> Array<Array<u32, TABLE_LEN>, STEP> {
-    mut tables: Array<Array<u32, TABLE_LEN>, STEP> = Array.filled(Array.filled(0))
+    mut tables = Array<Array<u32, TABLE_LEN>, STEP>.filled(Array.filled(0))
     for byte in 0..TABLE_LEN {
         mut value = u32.from(byte)
         for _ in 0..8_u32 {
@@ -73,7 +73,7 @@ struct Piece { bytes: &[u8], value: u32 }
 pub fn of_file{Threads}(heap: Heap, bytes: &[u8]) -> u32 {
     // The first is the short one, so each that follows moves what is before it as far.
     mut end = bytes.len() % PIECE_LEN
-    mut pieces = Vec.new(heap)
+    mut pieces = Vec<Piece>.new(heap)
     pieces.push(Piece(bytes: &bytes[..end], value: !0))
     while end < bytes.len() {
         pieces.push(Piece(bytes: &bytes[end..end + PIECE_LEN], value: 0))
@@ -118,7 +118,7 @@ test "a checksum is that of every other tool" {
 }
 
 test "a file is summed in pieces as it is whole" fn{Threads}(heap: Heap) {
-    mut bytes: Vec<u8> = Vec.new(heap)
+    mut bytes = Vec<u8>.new(heap)
     mut next = 1_u32
     for _ in 0..3 * PIECE_LEN + 5 {
         next = next.wrapping_mul(1_664_525).wrapping_add(1_013_904_223)

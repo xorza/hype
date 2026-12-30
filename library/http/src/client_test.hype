@@ -600,7 +600,7 @@ test "a redirect to another port or scheme takes no secrets along" fn{Random, Ta
         (port: 81_u16, location: "http://a:81/"),
         (port: 443, location: "https://a/"),
     ] {
-        let seen: Mutex<String> = Mutex.new(String.new(heap))
+        let seen = Mutex<String>.new(String.new(heap))
         at_home(heap, CALM, 80, async |listener| {
             let known = ServerConfig.new{Clock, Random}(heap, certificate(heap))
             let over = if *port == 443 { Over.Tls(&known) } else { Over.Tcp }
@@ -889,7 +889,7 @@ test "an answer that is still to come is waited for anew behind the request" fn{
 
 /// A body of `length` bytes that go on in the order of the alphabet.
 fn letters(heap: Heap, length: usize) -> String {
-    mut bytes = Vec.new(heap)
+    mut bytes = Vec<u8>.new(heap)
     for nth in 0..length {
         bytes.push(0x61 + u8.wrapping_from(nth % 26))
     }
@@ -1251,7 +1251,7 @@ fn unpacked{Random, Tasks}(heap: Heap, headers: &Str, body: &[u8]) -> Result<Rea
 @cases(10)
 test "a client that unpacks gives what was packed" fn{Random, Tasks}(heap: Heap) {
     let hello = Format.Gzip.pack(heap, "hello".as_bytes(), Effort.Fast)
-    mut twice = Vec.new(heap)
+    mut twice = Vec<u8>.new(heap)
     twice.push_all(hello.as_slice())
     twice.push_all(hello.as_slice())
     let none = Format.Gzip.pack(heap, "".as_bytes(), Effort.Fast)
@@ -1308,7 +1308,7 @@ test "what is packed wrongly, cut short, or longer than it may be is an error" f
 ) {
     let hello = Format.Gzip.pack(heap, "hello".as_bytes(), Effort.Fast)
     let cut = &hello.as_slice()[..hello.len() - 1]
-    mut more = Vec.new(heap)
+    mut more = Vec<u8>.new(heap)
     more.push_all(hello.as_slice())
     more.push(0_u8)
     let long = Format.Gzip.pack(heap, Vec.filled(heap, 1001, 120_u8).as_slice(), Effort.Fast)
@@ -1347,7 +1347,7 @@ async fn in_pieces{Clock, Net, Random, Tasks}(
 ) -> Result<Vec<u8>, HttpError> {
     let answer = client.get(&url(heap, "http://a/")).await()?
     defer answer.close()
-    mut all = Vec.new(heap)
+    mut all = Vec<u8>.new(heap)
     loop {
         // It is stopped as it waits, which loses nothing.
         let read = Tasks.timeout(
@@ -1498,7 +1498,7 @@ test "the connection that nobody used for the longest makes room for another" fn
     heap: Heap,
 ) {
     by_port(heap, ClientLimits(connection_count_max: 2), async |client| {
-        mut ports: Vec<String> = Vec.new(heap)
+        mut ports = Vec<String>.new(heap)
         for address in &["http://a/", "http://b/", "http://a/", "http://192.0.2.1/", "http://a/"] {
             let answer = client.get(&url(heap, *address)).await() catch why { panic("${why}") }
             let text = answer.body.read_all(heap, 100).await() catch why { panic("${why}") }

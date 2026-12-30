@@ -34,7 +34,7 @@ impl UseRun {
             Some(first) => ast.span(text, *first).start(),
             None => text.len(),
         }
-        mut lines: Vec<UseLine> = Vec.new(heap)
+        mut lines = Vec<UseLine>.new(heap)
         for nth in 0..items.len() {
             let at = ast.span(text, items[nth])
             let end = if nth + 1 < items.len() {

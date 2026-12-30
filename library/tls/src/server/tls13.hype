@@ -598,7 +598,7 @@ fn emit_tickets{Clock, Random}(
         master_secret: SecretBlock.zeros(0),
         client_cert_chain: client_cert_chain.move(),
     )
-    mut flight = Vec.new(heap)
+    mut flight = Vec<u8>.new(heap)
     for i in 0..TICKETS {
         // Another for each ticket of a connection, which is all that it has to be.
         let nonce = Vec.from(heap, [u8.from(i)])

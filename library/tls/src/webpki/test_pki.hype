@@ -142,7 +142,7 @@ pub fn tagged(heap: Heap, tag: u8, parts: &[&[u8]]) -> Vec<u8> {
     for part in parts {
         len += part.len()
     }
-    mut all = Vec.new(heap)
+    mut all = Vec<u8>.new(heap)
     all.push(tag)
     if len >= 0x100 {
         all.push_all(&[0x82, u8.from(len >> 8), u8.wrapping_from(len)])

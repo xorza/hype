@@ -4,8 +4,8 @@
 /// around a part keep it from ending one and are none of it.
 pub fn folders_of(heap: Heap, list: &Str, part: u8) -> Vec<String> {
     let bytes = list.as_bytes()
-    mut folders = Vec.new(heap)
-    mut folder: Vec<u8> = Vec.new(heap)
+    mut folders = Vec<String>.new(heap)
+    mut folder = Vec<u8>.new(heap)
     mut is_quoted = false
     for at in 0..bytes.len() + 1 {
         if at < bytes.len() && (is_quoted || bytes[at] != part) {

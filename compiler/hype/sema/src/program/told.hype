@@ -131,7 +131,7 @@ impl Told {
 
     /// The instances that the error `nth` is of alone, the innermost first.
     pub fn instances_of(self: &Self, nth: usize, heap: Heap) -> Vec<InstanceId> {
-        mut instances = Vec.new(heap)
+        mut instances = Vec<InstanceId>.new(heap)
         for of in &self.errors_of {
             if of.errors.contains(nth) {
                 instances.push(of.instance else { break })

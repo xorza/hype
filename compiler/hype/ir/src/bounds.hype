@@ -3,7 +3,7 @@
 
 use collections.id.Id
 use core.cmp.{max, min}
-use function.Function
+use function.{Function, Origin}
 use inst.{Access, Address, Class, Cond, Inst, Op, Test, ValueId}
 use sema.value.bin_op.BinOp
 use sema.value.int
@@ -268,7 +268,7 @@ struct Tried { function: Function, known: KnownBounds, byte: ValueId }
 impl Tried {
     fn new(heap: Heap) -> Self {
         mut function = Function.new(heap)
-        let origin = Id.new(0)
+        let origin = Id<Origin>.new(0)
         let base = function.insts.push(Inst(op: Op.Param, class: Class.Word, origin:))
         let load = Op.Load(access: Access.U8, from: Address.of(base))
         let byte = function.insts.push(Inst(op: load, class: Class.Word, origin:))

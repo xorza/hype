@@ -151,7 +151,7 @@ impl Git {
             &["ls-tree", "-r", "-z", "--full-tree", revision.as_str()],
         )?
         let listed = listed_in(self.heap, listed.as_slice())?
-        mut files: Vec<ContentFile> = Vec.new(self.heap)
+        mut files = Vec<ContentFile>.new(self.heap)
         mut start = 0_usize
         while start < listed.len() {
             let left = listed.len() - start
@@ -210,7 +210,7 @@ impl Git {
         mut args = self.transport(scratch)?
         args.push_all(&["ls-remote", "--quiet", "--tags", "--refs", repository.as_str()])
         let output = self.asked(scratch, args.as_slice())?
-        mut versions: Vec<Version> = Vec.new(self.heap)
+        mut versions = Vec<Version>.new(self.heap)
         // `0a1b…\trefs/tags/v1.4.0`, a line for each. A name that is not UTF-8 is no version's.
         mut start = 0_usize
         for end in 0..output.len() {
@@ -231,7 +231,7 @@ impl Git {
 
     /// The options, before the command, by which a server is reached.
     fn transport{Processes}(self: &Self, scratch: &Str) -> Result<Vec<&Str>, ReleaseError> {
-        mut options: Vec<&Str> = Vec.new(self.heap)
+        mut options = Vec<&Str>.new(self.heap)
         // `ssh` asks for a password by itself, unless who set it up says how it is run. A `url.insteadOf` has
         // `git` run it for an address of `https` too.
         if self.is_ssh_free &&
@@ -250,7 +250,7 @@ impl Git {
         extent: Extent,
     ) -> Result<(), ReleaseError> {
         let heap = self.heap
-        mut wanted: Vec<String> = Vec.new(heap)
+        mut wanted = Vec<String>.new(heap)
         for at in commits {
             wanted.push(match *at {
                 .Tag(_) => String.from(heap, "+refs/tags/${*at}:refs/tags/${*at}"),
@@ -341,11 +341,11 @@ impl Git {
     ) -> Result<Given, ReleaseError> {
         let heap = self.heap
         let git_dir = String.from(heap, "--git-dir=${scratch}")
-        mut all: Vec<&Str> = Vec.new(heap)
+        mut all = Vec<&Str>.new(heap)
         all.push(git_dir.as_str())
         all.push_all(OPTIONS)
         all.push_all(args)
-        mut vars: Vec<Variable> = Vec.new(heap)
+        mut vars = Vec<Variable>.new(heap)
         vars.push_all(
             &[
                 Variable(name: "GIT_TERMINAL_PROMPT", value: Some("0")),
@@ -382,8 +382,8 @@ fn output_of{Processes}(
     }
     let child = Child.start{Processes}(command) catch cause { fail not_run(cause) }
     mut child = child.move()
-    mut output: Vec<u8> = Vec.new(heap)
-    mut error: Vec<u8> = Vec.new(heap)
+    mut output = Vec<u8>.new(heap)
+    mut error = Vec<u8>.new(heap)
     mut room = Vec.filled(heap, 0x1_0000, 0_u8)
     loop {
         match child.read{Processes}(room.as_mut_slice(), None) {
@@ -433,7 +433,7 @@ impl Given {
 
 /// The `.hype` and `.hon` files of what `ls-tree` prints: `100644 blob 0a1b…\tsrc/a.hype` and a zero byte, for each.
 fn listed_in(heap: Heap, output: &[u8]) -> Result<Vec<Listed>, ReleaseError> {
-    mut files: Vec<Listed> = Vec.new(heap)
+    mut files = Vec<Listed>.new(heap)
     mut names = PortableNames.new(heap)
     mut start = 0_usize
     for end in 0..output.len() {
@@ -615,7 +615,7 @@ fn two_listed(heap: Heap) -> Vec<Listed> {
 
 test "the bytes of files are parted by their sizes" fn(heap: Heap) {
     let listed = two_listed(heap)
-    mut files: Vec<ContentFile> = Vec.new(heap)
+    mut files = Vec<ContentFile>.new(heap)
     let output = "0a blob 5\nx\n0b\n\n0b blob 0\n\n"
     assert(push_contents(heap, output.as_bytes(), listed.as_slice(), &mut files) is Ok(_))
     assert(files.len() == 2)
@@ -645,7 +645,7 @@ test "the bytes of files are parted by their sizes" fn(heap: Heap) {
 test "the files of a release have less than 64 MiB in all" fn(heap: Heap) {
     let listed = two_listed(heap)
     for (len:, is_well:) in &[(len: 0xf_usize, is_well: true), (len: 0x10, is_well: false)] {
-        mut files: Vec<ContentFile> = Vec.new(heap)
+        mut files = Vec<ContentFile>.new(heap)
         files.push(ContentFile(path: String.new(heap), bytes: Vec.filled(heap, 0x3ff_fff0, 0_u8)))
         let bytes = "0123456789abcdef"
         let output = String.from(heap, "0a blob ${*len}\n${&bytes[..*len]}\n")

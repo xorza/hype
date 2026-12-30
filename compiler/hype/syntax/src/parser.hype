@@ -670,7 +670,7 @@ impl Parser {
         }
         // Where each error starts that no item so far holds. An item is after those in it, so the
         // errors are in the order of their items' ends, and those of an item are the last.
-        mut open: Vec<usize> = Vec.new(heap)
+        mut open = Vec<usize>.new(heap)
         let errors = self.ast.errors()
         for nth in 1..count {
             assert(errors[nth - 1].at.start() <= errors[nth].at.start())
@@ -1112,7 +1112,7 @@ impl Parser {
         let name = self.name() else { return self.error_line(start) }
         let generics = self.generics()
         let effects = self.effects()
-        mut variadic = None
+        mut variadic: Option<TokenId> = None
         let params = if self.expect(TokenKind.LParen) {
             self.comma_listed_with(TokenKind.RParen, |parser| {
                 if parser.at(TokenKind.DotDotDot) {

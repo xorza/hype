@@ -72,7 +72,7 @@ impl Ast {
     }
 
     fn lexed(heap: Heap, text: &Str) -> Ast {
-        mut errors = Vec.new(heap)
+        mut errors = Vec<SyntaxError>.new(heap)
         let tokens = Tokens.lex(heap, text, &mut errors)
         Ast(
             tokens: tokens.move(),
@@ -129,7 +129,7 @@ impl Ast {
     /// Each name written in an item that holds an error itself, `text` being the one this tree was parsed
     /// from.
     export fn broken_names(self: &Self, heap: Heap, text: &Str) -> Vec<&Str> from text {
-        mut names = Vec.new(heap)
+        mut names = Vec<&Str>.new(heap)
         for item in &self.broken {
             for nth in self.tokens.at(item.start()).index()..self.tokens.count() {
                 let id = TokenId.new(nth)

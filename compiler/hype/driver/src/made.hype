@@ -118,7 +118,7 @@ impl Made {
     ) {
         mut entries = self.entries(keys)
         let dependency_count = entries.len()
-        mut known: Vec<&RootProof> = Vec.new(self.heap)
+        mut known = Vec<&RootProof>.new(self.heap)
         for (at: nth, item: root) in roots.known.iter().enumerate() {
             if root is Some(root) {
                 let RootKeys(place:, needed:, ..) = keys.roots[nth]
@@ -162,7 +162,7 @@ impl Made {
             return None
         }
         let KeptRoot(effects:, name:, tests: kept) = kept.move()
-        mut tests: Vec<DeclaredTest> = Vec.new(self.heap)
+        mut tests = Vec<DeclaredTest>.new(self.heap)
         for KeptTest(name:, runs:, has_effects:) in kept.move() {
             tests.push(DeclaredTest(name: name.move(), runs: TestRuns.from(runs), has_effects:))
         }
@@ -184,7 +184,7 @@ impl Made {
             let nth = keys.roots.iter().position(|root| root.place == package.index()) else {
                 panic("it is asked for")
             }
-            mut tests: Vec<KeptTest> = Vec.new(self.heap)
+            mut tests = Vec<KeptTest>.new(self.heap)
             if declared.get(nth) is Some(declared) {
                 for DeclaredTest(name:, runs:, has_effects:, ..) in &declared.tests {
                     let name = String.from(self.heap, name.as_str())
@@ -229,7 +229,7 @@ impl Made {
         for Entry(package:, key:, proof:) in entries.move() {
             let KeptProof(effects:, ..) = proof.move() else { continue }
             self.give(program, package, effects.as_slice(), Vec.new(self.heap))
-            let bodies = Vec.new(self.heap)
+            let bodies = Vec<u8>.new(self.heap)
             known.of.insert(key, KeptProof(effects: effects.move(), bodies: bodies.move())).drop()
         }
         leave_bodies(program)
@@ -262,7 +262,7 @@ impl Made {
 
     /// One of each dependency, with no proof yet.
     fn entries(self: &Self, keys: &PackageKeys) -> Vec<Entry> {
-        mut entries: Vec<Entry> = Vec.new(self.heap)
+        mut entries = Vec<Entry>.new(self.heap)
         for (at: nth, item: key) in keys.dependencies.iter().enumerate() {
             if *key is Some(key) {
                 entries.push(Entry(package: Id.new(nth), key:, proof: None))
@@ -279,7 +279,7 @@ impl Made {
                 return
             }
             let bytes = self.take(MadeKind.Package, entry.key) else { return }
-            entry.proof = match packed.read(self.heap, bytes.as_slice(), Lists.ByRows) {
+            entry.proof = match packed.read<KeptProof>(self.heap, bytes.as_slice(), Lists.ByRows) {
                 Ok(proof) => Some(proof.move()),
                 Err(_) => None,
             }
@@ -294,7 +294,7 @@ impl Made {
         bodies: Vec<u8>,
     ) {
         let first = program.sources.packages[package].manifest_file.index()
-        mut effects: Vec<ProvenEffect> = Vec.new(self.heap)
+        mut effects = Vec<ProvenEffect>.new(self.heap)
         for KeptEffect(name:, file:, start:, end:) in kept {
             let file: FileId = Id.new(first + usize.from(*file))
             let span = Span.new(usize.from(*start), usize.from(*end))
@@ -324,7 +324,7 @@ impl Made {
         proven: &[ProvenEffect],
     ) -> Vec<KeptEffect> {
         let first = program.sources.packages[package].manifest_file.index()
-        mut effects: Vec<KeptEffect> = Vec.new(self.heap)
+        mut effects = Vec<KeptEffect>.new(self.heap)
         for ProvenEffect(name:, at:, ..) in proven {
             effects.push(
                 KeptEffect(
@@ -379,7 +379,7 @@ impl Made {
         nth: usize,
         options: TestOptions,
     ) -> Vec<String> {
-        let none = Vec.new(self.heap)
+        let none = Vec<String>.new(self.heap)
         let keys = keys.as_ref() else { return none.move() }
         let key = self.key_of_passed(keys, nth, options)
         let bytes = self.take(MadeKind.Tests, key) else { return none.move() }

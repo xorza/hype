@@ -20,7 +20,7 @@ local struct Uses { code: &Code, binding: BindingId, local exprs: Vec<ExprId> }
 impl Uses {
     local fn new(code: &Code, binding: BindingId) -> Uses {
         let hir = &code.body.hir
-        mut exprs: Vec<ExprId> = Vec.new(code.program.heap)
+        mut exprs = Vec<ExprId>.new(code.program.heap)
         for expr in hir.tables.exprs.ids() {
             // A closure names what it captures in its body too.
             if hir.tables.exprs[expr] == Expr.Binding(binding) && !is_capture(code, expr) {
@@ -31,7 +31,7 @@ impl Uses {
     }
 
     local fn reads(self: &Self) -> Vec<Read> {
-        mut reads: Vec<Read> = Vec.new(self.code.program.heap)
+        mut reads = Vec<Read>.new(self.code.program.heap)
         for expr in &self.exprs {
             let read = Read(
                 node: self.code.body.hir.tables.nodes[*expr],

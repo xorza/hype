@@ -18,9 +18,9 @@ local struct Libraries {
 
 impl Libraries {
     local fn new(heap: Heap, object: &Object) -> Result<Self, LinkError> {
-        mut paths: Vec<&Str> = Vec.new(heap)
+        mut paths = Vec<&Str>.new(heap)
         paths.push(LIB_SYSTEM)
-        mut numbers = Vec.new(heap)
+        mut numbers = Vec<usize>.new(heap)
         for library in &object.libraries {
             let path = object.text(library.name)
             if path == LIB_SYSTEM {

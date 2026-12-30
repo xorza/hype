@@ -85,7 +85,7 @@ impl ErrorList {
         if &diagnostic.lines is Some(lines) {
             message.append("\n${lines.as_str().trim_end()}")
         }
-        mut related: Vec<RelatedInformation> = Vec.new(heap)
+        mut related = Vec<RelatedInformation>.new(heap)
         for note in &diagnostic.notes {
             let at = match note.location {
                 Some(at) if self.client.has_related => at,

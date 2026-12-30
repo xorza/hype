@@ -152,7 +152,7 @@ impl Scopes {
         for context in 0..rows.calls.len() + 1 {
             mut scope: Option<Id<CodeScope>> = None
             if context > 0 {
-                let id: Id<CodeCall> = Id.new(context - 1)
+                let id = Id<CodeCall>.new(context - 1)
                 let above = self.innermost(rows.calls[id].place)
                 scope = Some(self.list.push(CodeScope.new(above, Some(id), size)))
             }

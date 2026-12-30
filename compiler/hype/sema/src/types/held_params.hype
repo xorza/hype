@@ -62,7 +62,7 @@ pub fn find_adt_regions(program: &mut Program) {
 /// any way, so it is invariant, as one in `marked` and one that a bound names are.
 pub fn find_held_params(program: &mut Program, marked: &[ExactParam]) {
     hold_all_params(program)
-    mut is_known = Vec.new(program.heap)
+    mut is_known = Vec<bool>.new(program.heap)
     is_known.resize(program.defs.generic_params.len(), false)
     for def in program.defs.ids() {
         if adt_fields(program, def) is None {
@@ -96,7 +96,7 @@ fn hold_bounded_params(program: &mut Program) {
             continue
         }
         let start = program.defs.generics[def].start()
-        mut named: Vec<usize> = Vec.new(program.heap)
+        mut named = Vec<usize>.new(program.heap)
         for nth in program.defs.bounds[def] {
             let Bound(trait_ref:, stated:, ..) = program.defs.predicates[nth]
             for arg in &program.types.args[trait_ref.args] {

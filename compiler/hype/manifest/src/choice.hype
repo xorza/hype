@@ -227,14 +227,14 @@ impl Choice {
         assert(self.given_count == self.nodes.len())
         let heap = self.heap
         // In the order of the names.
-        mut latest: Vec<usize> = Vec.new(heap)
+        mut latest = Vec<usize>.new(heap)
         for (key: name, value: nodes) in &self.names {
             match self.latest(name.as_str(), nodes.as_slice())? {
                 .Node(node) => latest.push(node),
                 .History(history) => return Step.History(history),
             }
         }
-        mut names: Map<String, Taken> = Map.new(heap)
+        mut names = Map<String, Taken>.new(heap)
         for (key: name, value: fixed) in &self.fixed {
             let taken = match fixed {
                 .Folder(node:, ..) => Taken.Folder(*node),
@@ -252,9 +252,9 @@ impl Choice {
             Some(taken) => *taken,
             None => { panic("each name asked for is fixed or chosen") },
         }
-        mut releases: Vec<SettledRelease> = Vec.new(heap)
+        mut releases = Vec<SettledRelease>.new(heap)
         for node in &self.nodes {
-            mut needs: Vec<Taken> = Vec.new(heap)
+            mut needs = Vec<Taken>.new(heap)
             for need in &node.needs {
                 needs.push(match need {
                     .Name(name) => taken(name.as_str()),
@@ -344,7 +344,7 @@ impl Choice {
                 found: manifest.version(),
             )
         }
-        mut needs: Vec<Need> = Vec.new(heap)
+        mut needs = Vec<Need>.new(heap)
         for dependency in manifest.dependencies() {
             needs.push(match &dependency.source {
                 .Repository(release) => {

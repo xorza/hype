@@ -17,6 +17,7 @@ use source.location.Location
 use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
+use syntax.error.SyntaxError
 use syntax.node.{Mutability, Node, NodeId, NodeList, TestKind}
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.{Tokens, token_text}
@@ -105,8 +106,8 @@ impl House {
         let text = program.sources.files()[file].text()
         let item = ast.item_at(text, at)?
         let whole = ast.span(text, item)
-        mut generics: Vec<NodeId> = Vec.new(heap)
-        mut whens: Vec<NodeId> = Vec.new(heap)
+        mut generics = Vec<NodeId>.new(heap)
+        mut whens = Vec<NodeId>.new(heap)
         match ast.node(item) {
             .Fn(generics: own, when:, ..) => {
                 push_all(ast, own, &mut generics)
@@ -201,7 +202,7 @@ impl Taken {
             return None
         }
         // What each parameter is written as, whose text says which generic parameters are named.
-        mut types: Vec<String> = Vec.new(heap)
+        mut types = Vec<String>.new(heap)
         for input in &self.apart.inputs {
             types.push(self.input_type(input, rewrite)?)
         }
@@ -217,10 +218,10 @@ impl Taken {
             rewrite.name(*used) catch _ { return None }
         }
         let generics = self.generics(types.as_slice(), ret.as_str())
-        mut call: Vec<Piece> = Vec.new(heap)
+        mut call = Vec<Piece>.new(heap)
         self.call(generics.as_slice(), types.as_slice(), own, &mut call)
         rewrite.write(self.at, call.move())
-        mut written: Vec<Piece> = Vec.new(heap)
+        mut written = Vec<Piece>.new(heap)
         self.function(generics.as_slice(), types.as_slice(), ret.as_str(), &mut written)
         let end = self.house.after.end()
         rewrite.write(Span.new(end, end), written.move())
@@ -310,7 +311,7 @@ impl Taken {
     fn generics(self: &Self, types: &[String], ret: &Str) -> Vec<NodeId> {
         let heap = self.program.heap
         let all = &self.house.generics
-        mut is_named: Vec<bool> = Vec.new(heap)
+        mut is_named = Vec<bool>.new(heap)
         for node in all {
             let name = self.generic_name(*node)
             is_named.push(
@@ -336,7 +337,7 @@ impl Taken {
                 }
             }
         }
-        mut generics: Vec<NodeId> = Vec.new(heap)
+        mut generics = Vec<NodeId>.new(heap)
         for nth in 0..all.len() {
             if is_named[nth] {
                 generics.push(all[nth])
@@ -513,7 +514,7 @@ impl Taken {
     /// Whether the whole module is built for what runs `kind` alone.
     fn is_all(self: &Self, kind: TestKind) -> bool {
         let ast = self.ast()
-        mut whens: Vec<NodeId> = Vec.new(self.program.heap)
+        mut whens = Vec<NodeId>.new(self.program.heap)
         if ast.node(ast.root()) is .File(when:, ..) {
             push_condition(ast, when, &mut whens)
         }
@@ -556,7 +557,7 @@ impl Taken {
     fn body(self: &Self, out: &mut Vec<Piece>) {
         let ast = self.ast()
         let text = self.text()
-        mut edits: Vec<Edit> = Vec.new(self.program.heap)
+        mut edits = Vec<Edit>.new(self.program.heap)
         for input in &self.apart.inputs {
             let lent = match input.passing {
                 .Lent(mutability) => mutability,
@@ -654,14 +655,14 @@ fn is_argument(ast: &Ast, parents: &Parents, node: NodeId) -> bool {
 
 /// Whether a type's text has a name.
 fn names(heap: Heap, ty: &Str, name: &Str) -> bool {
-    mut errors = Vec.new(heap)
+    mut errors = Vec<SyntaxError>.new(heap)
     let tokens = Tokens.lex(heap, ty, &mut errors)
     tokens.ids().any(|token| token_text(&tokens, ty, token) == name)
 }
 
 /// Whether a value of a type says what `name` is, which one of `name.Item` does not.
 fn says(heap: Heap, ty: &Str, name: &Str) -> bool {
-    mut errors = Vec.new(heap)
+    mut errors = Vec<SyntaxError>.new(heap)
     let tokens = Tokens.lex(heap, ty, &mut errors)
     tokens.ids().any(|token| {
         token_text(&tokens, ty, token) == name && tokens.kind_at(token.index() + 1) != TokenKind.Dot

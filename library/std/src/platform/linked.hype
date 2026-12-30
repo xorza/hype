@@ -26,7 +26,7 @@ unsafe extern "libpthread.so.0" fn pthread_join(thread: u64, result: usize) -> i
 @lang(start_linked_thread)
 fn start_linked_thread(thread: *mut u64, argument: *mut u8) -> bool {
     // A `pthread_attr_t`, 56 bytes on x86-64 and 64 on aarch64.
-    mut attributes: Array<u64, 8> = Array.filled(0)
+    mut attributes = Array<u64, 8>.filled(0)
     let at: *mut Array<u64, 8> = &mut attributes
     unsafe {
         if pthread_attr_init(at.cast()) != 0 {

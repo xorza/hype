@@ -17,7 +17,7 @@ comptime PAST = 0x47ef_ffff_f000_0000_u64
 
 fn main{Env, In, Out}(heap: Heap) -> Result<(), IoError> {
     let args = Env.args() catch _ { panic("an argument is not UTF-8") }
-    mut results: Vec<u8> = Vec.new(heap)
+    mut results = Vec<u8>.new(heap)
     if args[1] == "each" {
         let first = u64.parse(args[3]) catch _ { panic("no number") }
         let count = u64.parse(args[4]) catch _ { panic("no number") }

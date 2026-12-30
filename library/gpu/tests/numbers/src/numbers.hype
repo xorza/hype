@@ -39,7 +39,7 @@ pub fn run{Gpu, Out, Threads}(bench: &Bench) -> Result<(), GpuError> {
 
 /// 0, `by`, 2 × `by` and so on.
 fn row(bench: &Bench, len: usize, by: u32) -> Vec<u32> {
-    mut row = Vec.new(bench.heap)
+    mut row = Vec<u32>.new(bench.heap)
     for at in 0..len {
         row.push(u32.from(at) * by)
     }
@@ -208,7 +208,7 @@ struct Job { factor: u32, commands: Option<Commands> }
 /// Threads record commands of their own, and one submits them.
 fn records_at_once{Gpu, Threads}(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError> {
     let to: Buffer<u32> = bench.buffer(8 * 64, Memory.Gpu)?
-    mut jobs = Vec.new(bench.heap)
+    mut jobs = Vec<Job>.new(bench.heap)
     for factor in 0_u32..8 {
         jobs.push(Job(factor:, commands: Some(Commands.new(bench.device)?)))
     }
@@ -229,7 +229,7 @@ fn records_at_once{Gpu, Threads}(bench: &Bench, scale: &ComputePipeline) -> Resu
             Gpu.submit(commands.move())?
         }
     }
-    mut want = Vec.new(bench.heap)
+    mut want = Vec<u32>.new(bench.heap)
     for factor in 0_u32..8 {
         for at in 0_u32..64 {
             want.push(at * (factor + 1))

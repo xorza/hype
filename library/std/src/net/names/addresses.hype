@@ -54,7 +54,7 @@ test "of many addresses the first of each kind are kept, each in its plain form"
     mut addresses = Addresses.new()
     assert(addresses.is_empty())
     for nth in 0..20_u8 {
-        mut wide: Array<u8, 16> = Array.filled(0)
+        mut wide = Array<u8, 16>.filled(0)
         wide[15] = nth
         addresses.add(Ip.V6(wide))
         // `::ffff:192.0.2.n`

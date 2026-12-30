@@ -230,7 +230,7 @@ impl Made for String {
 
 impl<T: Made> Made for Vec<T> {
     fn made{Random}(heap: Heap) -> Vec<T> {
-        mut list = Vec.new(heap)
+        mut list = Vec<T>.new(heap)
         while is_more() {
             list.push(T.made(heap))
         }
@@ -240,7 +240,7 @@ impl<T: Made> Made for Vec<T> {
 
 impl<T: Made> Made for Deque<T> {
     fn made{Random}(heap: Heap) -> Deque<T> {
-        mut list = Deque.new(heap)
+        mut list = Deque<T>.new(heap)
         while is_more() {
             list.push_back(T.made(heap))
         }
@@ -294,7 +294,7 @@ enum Sum { Number(value: i64), Add(left: Box<Sum>, right: Box<Sum>), Nothing }
 /// The values of `T` made of one seed, `count` of them.
 @when(test)
 fn made_of<T: Made + Show>(heap: Heap, seed: u64, count: usize) -> String {
-    mut list: Vec<T> = Vec.new(heap)
+    mut list = Vec<T>.new(heap)
     with Random = SeededRandom.new(seed) {
         for _ in 0..count {
             list.push(T.made(heap))
@@ -396,7 +396,7 @@ test "a seed makes the same values" fn(heap: Heap) {
 
 /// Each number of `u8` comes, a small one and the ends far more than the others.
 test "a small number is as likely as a large one" fn(heap: Heap) {
-    mut counts: Array<u32, 256> = Array.filled(0)
+    mut counts = Array<u32, 256>.filled(0)
     with Random = SeededRandom.new(1) {
         for _ in 0..90_000_u32 {
             counts[usize.from(u8.made(heap))] += 1

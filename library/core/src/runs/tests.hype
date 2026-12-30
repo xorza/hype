@@ -37,10 +37,10 @@ unsafe impl Alloc for Counted {
 /// The runs have room for 16, 32 and 64, so their first values are numbered 16, 32 and 64.
 test "a value stays where it is, at the ends of each run" fn(heap: Heap) {
     let counted = Counted.new(heap)
-    mut runs: Runs<u64, &Counted> = Runs.new(&counted)
+    mut runs = Runs<u64, &Counted>.new(&counted)
     assert(counted.is_unused())
     assert(runs.pop() is None)
-    mut places: Array<usize, 128> = Array.filled(0)
+    mut places = Array<usize, 128>.filled(0)
     for number in 16..128_usize {
         assert(runs.end() == number)
         runs.push(u64.from(number) * 3)
@@ -88,7 +88,7 @@ test "a value stays where it is, at the ends of each run" fn(heap: Heap) {
 }
 
 test "runs of values that take no byte" fn(heap: Heap) {
-    mut runs: Runs<()> = Runs.new(heap)
+    mut runs = Runs<()>.new(heap)
     for _ in 0..100_usize {
         runs.push(())
     }
@@ -117,7 +117,7 @@ impl Destroy for Ended {
 /// Each adds a power of two of its own, so the sum says which ended, and one that ends twice shows.
 test "each value ends once" fn(heap: Heap) {
     let ends = Atomic.new(0_u64)
-    mut runs: Runs<Ended> = Runs.new(heap)
+    mut runs = Runs<Ended>.new(heap)
     for nth in 0..40_u64 {
         runs.push(Ended.new(&ends, 1 << nth))
     }

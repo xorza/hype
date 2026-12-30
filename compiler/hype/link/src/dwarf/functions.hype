@@ -90,7 +90,7 @@ local fn put{Threads}(
     unit: &mut Written,
 ) -> Result<(), LinkError> {
     let count = placed.object.functions.len()
-    mut parts = Vec.new(heap)
+    mut parts = Vec<Part>.new(heap)
     mut start = 0_usize
     while start < count {
         let end = min(start + PART_LEN, count)
@@ -105,7 +105,7 @@ local fn put{Threads}(
             variables: Variables.new(heap),
             written: &mut part.written,
         )
-        for id in Ids.of(part.functions) {
+        for id in Ids<Function>.of(part.functions) {
             writer.function(&placed.object.functions[id])
         }
     })

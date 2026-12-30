@@ -38,7 +38,7 @@ fn answer(heap: Heap, line: &Str) -> &Str from static {
         // One that cannot be read is left out, as `RootCertStore.add_parsable_certificates` does.
         let _ = trust.add_der(authority.as_slice())
     }
-    mut views = Vec.new(heap)
+    mut views = Vec<&[u8]>.new(heap)
     for intermediate in intermediates.iter() {
         views.push(intermediate.as_slice())
     }
@@ -60,7 +60,7 @@ fn name_of<E>(error: &E) -> &Str from static {
 
 /// `None` where one is no whole number of bytes.
 fn certificates(heap: Heap, word: &Str) -> Option<Vec<Vec<u8>>> {
-    mut all = Vec.new(heap)
+    mut all = Vec<Vec<u8>>.new(heap)
     if word == "-" {
         return Some(all.move())
     }

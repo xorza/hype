@@ -49,7 +49,7 @@ impl Env for SystemEnv {
     }
 
     fn executable(self: &Self, heap: Heap) -> Result<String, IoError> {
-        mut path = Vec.new(heap)
+        mut path = Vec<u8>.new(heap)
         unsafe { files.executable(&mut path) }?
         real_path_of(heap, path_of(path.move())?.as_str())
     }

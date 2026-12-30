@@ -359,7 +359,7 @@ fn cells(c: char) -> usize {
 /// Holds what prints of the bytes `start..end` of `text` to `expected`.
 @when(test)
 fn renders(heap: Heap, text: &Str, start: usize, end: usize, expected: &Str) {
-    mut files = Table.new(heap)
+    mut files = Table<SourceFile>.new(heap)
     let file = files.push(file_of(heap, "a.hype", text))
     let diagnostic = Diagnostic(
         severity: Severity.Error,
@@ -549,7 +549,7 @@ test "what a narrow page cuts in two is left out" fn(heap: Heap) {
 }
 
 test "a note follows with a place or without" fn(heap: Heap) {
-    mut files = Table.new(heap)
+    mut files = Table<SourceFile>.new(heap)
     let file = files.push(file_of(heap, "a.hype", "ab\ncd\n"))
     let at = Location(file:, span: Span.new(3, 5))
     let diagnostic = Diagnostic(
@@ -573,7 +573,7 @@ test "a note follows with a place or without" fn(heap: Heap) {
 }
 
 test "a page has colors and a width" fn(heap: Heap) {
-    mut files = Table.new(heap)
+    mut files = Table<SourceFile>.new(heap)
     let file = files.push(file_of(heap, "a.hype", "0123456789012345678901234567\n"))
     let at = |start: usize, end: usize| Location(file:, span: Span.new(start, end))
     let diagnostic = Diagnostic(
@@ -604,7 +604,7 @@ test "a page has colors and a width" fn(heap: Heap) {
 }
 
 test "the name of a file moves no cursor" fn(heap: Heap) {
-    mut files = Table.new(heap)
+    mut files = Table<SourceFile>.new(heap)
     let file = files.push(file_of(heap, "a\x1b]0;x\x07.hype", "ab"))
     let rendered = |place: Place| {
         let diagnostic = Diagnostic.error(heap, place, String.from(heap, "wrong"))

@@ -45,7 +45,7 @@ impl Method {
                 return Ok(named.method)
             }
         }
-        mut bytes: Array<u8, 24> = Array.filled(0)
+        mut bytes = Array<u8, 24>.filled(0)
         if !is_token(name) || name.len() > bytes.len() || name == "CONNECT".as_bytes() {
             fail Malformed.UnknownMethod
         }

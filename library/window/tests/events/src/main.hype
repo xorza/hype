@@ -71,7 +71,7 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
         }
         let waker = session.waker()
         mut is_woken = false
-        mut pad: Array<u8, 32> = Array.filled(0)
+        mut pad = Array<u8, 32>.filled(0)
         mut hand: Option<*mut u8> = None
         // Draws without a pause and says nothing of it, from one F4 to the next.
         mut is_busy = false
@@ -84,7 +84,7 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
         if &second is Some(second) {
             present_at_once(second, session)
         }
-        let ran = session.run(|session, event| {
+        let ran: Result<(), DesktopError> = session.run(|session, event| {
             if event is .Redraw(id) && *id == window.id() {
                 if asked.shown {
                     window.surface(session).presented()

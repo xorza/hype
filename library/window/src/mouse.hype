@@ -123,7 +123,7 @@ fn pressed(button: Button, is_down: bool, modifiers: Modifiers) -> Event {
 
 test "a window is told of each new place, and of the buttons that it was told of" fn(heap: Heap) {
     mut mouse = Mouse.new(heap)
-    mut events: Deque<Event> = Deque.new(heap)
+    mut events = Deque<Event>.new(heap)
     let place = Place(x: 1.0, y: 2.0)
     // One that went down over another program.
     mouse.press(id(1), Button.Left, false, &mut events)

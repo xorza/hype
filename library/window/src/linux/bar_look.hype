@@ -237,7 +237,7 @@ test "a button is where it is seen, and the corner is the last one's" {
 test "a window is resized by its sides and corners" {
     // 100 points by 80, whose corner is at 10, 10.
     for (x:, y:, edge:) in &[
-        (x: 5.0, y: 50.0, edge: 4_u32),
+        (x: 5.0_f64, y: 50.0_f64, edge: 4_u32),
         (x: 110.0, y: 50.0, edge: 8),
         (x: 60.0, y: 9.9, edge: 1),
         (x: 60.0, y: 90.0, edge: 2),

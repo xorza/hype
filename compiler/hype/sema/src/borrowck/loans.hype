@@ -372,10 +372,10 @@ fn forbids(borrowck: &Borrowck, loan: LoanId, used: Use, state: &LoanState) -> b
 /// Reports each use of a place that a loan that may be in use forbids: the first loan
 /// for each use, and the end of a place once for each loan.
 local fn check_loans(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaError>) {
-    mut is_end_reported: BitSet<Loan> = BitSet.new(heap, borrowck.solved.loans.len())
+    mut is_end_reported = BitSet<Loan>.new(heap, borrowck.solved.loans.len())
     // A receiver lent in two phases is checked where it is lent and at its call, which
     // are one place in the source: what both find is reported once.
-    mut reported: Vec<(node: NodeId, loan: LoanId)> = Vec.new(heap)
+    mut reported = Vec<(node: NodeId, loan: LoanId)>.new(heap)
     mut state: LoanState = SparseMap.new(heap, borrowck.solved.loans.len())
     let starts = flow(borrowck, heap)
     for block in borrowck.of.mir.blocks.ids() {

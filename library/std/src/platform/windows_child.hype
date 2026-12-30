@@ -102,7 +102,7 @@ fn start_with(
         }
         // A `STARTUPINFOEXW`: its size first, the flags in the second half of the eighth word, the
         // three handles in the eleventh and after, and the list last.
-        mut startup: Array<u64, 14> = Array.filled(0)
+        mut startup = Array<u64, 14>.filled(0)
         startup[0] = 112
         startup[7] = STARTF_USESTDHANDLES << 32
         for stream in 0..3_usize {
@@ -433,7 +433,7 @@ test "a write of nothing is not the end of what a child writes" fn{
     Threads,
 }() -> Result<(), IoError> {
     let pipe = unsafe { new_pipe() }?
-    mut into: Array<u8, 4> = Array.filled(0)
+    mut into = Array<u8, 4>.filled(0)
     let (left:, right:) = Threads.join(
         || unsafe { read_pipe(pipe.from, &mut into) },
         || write_with_gaps(pipe.to),

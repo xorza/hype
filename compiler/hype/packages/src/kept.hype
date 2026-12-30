@@ -48,7 +48,7 @@ impl Kept {
         heap: Heap,
         package: &Str,
     ) -> Result<Vec<ModuleFile>, LoadError> {
-        mut modules: Vec<ModuleFile> = Vec.new(heap)
+        mut modules = Vec<ModuleFile>.new(heap)
         let above = String.from(heap, "${join(heap, package, FOLDER)}/")
         for path in &self.list.paths(heap) {
             let inner = path.strip_prefix(above.as_str()) else { continue }

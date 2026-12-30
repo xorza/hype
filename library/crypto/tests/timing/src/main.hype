@@ -59,7 +59,7 @@ fn by_hash<H: Hash>(new: H) {
 fn by_cipher<C: Aead>(heap: Heap, cipher: &C) {
     let nonce = Array<u8, 12>.filled(2)
     for len in &[0_usize, 1, 15, 16, 63, 64, 65, 128, 1000] {
-        mut text = Vec.new(heap)
+        mut text = Vec<u8>.new(heap)
         for _ in 0..*len {
             text.push_all(&secret([3]))
         }

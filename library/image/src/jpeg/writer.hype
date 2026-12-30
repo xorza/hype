@@ -50,7 +50,7 @@ pub fn write_file(heap: Heap, image: &Image, quality: u8) -> Result<Vec<u8>, Unw
     let is_halved = !is_gray && quality < FULL_FROM
     let tables = if is_gray { 1_usize } else { 2 }
 
-    mut file: Vec<u8> = Vec.from_slice(heap, &[0xff, 0xd8])
+    mut file = Vec<u8>.from_slice(heap, &[0xff, 0xd8])
     // Version 1.1, with no size of a pixel but that it is square, and no small picture.
     put_segment(&mut file, 0xe0, &["JFIF\0".as_bytes(), &[1, 1, 0, 0, 1, 0, 1, 0, 0]])
     match &image.color {
@@ -59,11 +59,11 @@ pub fn write_file(heap: Heap, image: &Image, quality: u8) -> Result<Vec<u8>, Unw
         .Profile(icc) => put_profile(&mut file, icc.as_slice())?,
         .Coded(_) | .Gamma(_) => fail UnwritableError.Color,
     }
-    mut shares: Array<Shares, 2> = Array.filled(Array.filled(0.0))
+    mut shares = Array<Shares, 2>.filled(Array.filled(0.0))
     for nth in 0..tables {
         let steps = steps_of(&STEPS[nth], quality)
         shares[nth] = shares_of(&steps)
-        mut ordered: Array<u8, 64> = Array.filled(0)
+        mut ordered = Array<u8, 64>.filled(0)
         for at in 0..64_usize {
             ordered[at] = steps[usize.from(ZIGZAG[at])]
         }
@@ -148,7 +148,7 @@ fn is_opaque(image: &Image) -> bool {
 /// What the frequencies are divided by, by the scale that libjpeg made usual.
 fn steps_of(usual: &Array<u8, 64>, quality: u8) -> Array<u8, 64> {
     let percent = if quality < 50 { 5000 / u32.from(quality) } else { 200 - u32.from(quality) * 2 }
-    mut steps: Array<u8, 64> = Array.filled(0)
+    mut steps = Array<u8, 64>.filled(0)
     for nth in 0..64_usize {
         steps[nth] = u8.from(min(max((u32.from(usual[nth]) * percent + 50) / 100, 1), 255))
     }
@@ -210,11 +210,11 @@ fn blocks_of(
 
 /// Those of the first frequencies and of the others, of brightness and then of the differences.
 fn codes_of(heap: Heap, blocks: &Blocks, tables: usize) -> Vec<MadeCodes> {
-    mut times: Array<Array<u64, 256>, 4> = Array.filled(Array.filled(0))
+    mut times = Array<Array<u64, 256>, 4>.filled(Array.filled(0))
     blocks.each_symbol(
         &mut |table: usize, symbol: u8, _bits: u32| times[table][usize.from(symbol)] += 1,
     )
-    mut codes: Vec<MadeCodes> = Vec.new(heap)
+    mut codes = Vec<MadeCodes>.new(heap)
     for table in 0..tables * 2 {
         codes.push(MadeCodes.new(heap, &times[table]))
     }
@@ -234,7 +234,7 @@ fn put_blocks(file: Vec<u8>, blocks: &Blocks, codes: &[MadeCodes]) -> Vec<u8> {
 impl Blocks {
     /// Calls `put` with each symbol, the table it is of, and the bits of the number after it, whose count are the symbol's low 4.
     fn each_symbol(self: &Self, put: &mut fn(usize, u8, u32)) {
-        mut before: Array<i32, 3> = Array.filled(0)
+        mut before = Array<i32, 3>.filled(0)
         for at in 0..self.numbers.len() / 64 {
             let nth = at % self.of_unit
             let part = if nth < self.bright { 0 } else { nth - self.bright + 1 }

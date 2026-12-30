@@ -184,7 +184,7 @@ impl Headers {
             self.text.push_all(more)
         } else {
             for byte in more {
-                mut room: Array<u8, 4> = Array.filled(0)
+                mut room = Array<u8, 4>.filled(0)
                 self.text.push_all(encode(char.from(*byte), &mut room).as_bytes())
             }
         }
@@ -327,7 +327,7 @@ pub fn headers_of(heap: Heap, lines: &Str) -> Headers {
 
 @when(test)
 fn text_of(heap: Heap, headers: &Headers) -> Vec<u8> {
-    mut text = Vec.new(heap)
+    mut text = Vec<u8>.new(heap)
     for header in headers.iter() {
         text.push_all(header.name.as_bytes())
         text.push_all("=".as_bytes())

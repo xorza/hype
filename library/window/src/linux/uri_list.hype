@@ -8,7 +8,7 @@ use std.percent
 
 /// The paths of those that are files of this machine and whose names are UTF-8.
 pub fn paths_of(heap: Heap, list: &Str) -> Vec<String> {
-    mut paths = Vec.new(heap)
+    mut paths = Vec<String>.new(heap)
     for line in list.lines() {
         // A line that starts with `#` is a comment, and is no URL either.
         if path_of(heap, line) is Some(path) {

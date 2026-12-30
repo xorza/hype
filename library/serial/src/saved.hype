@@ -44,7 +44,7 @@ use source.Source
 comptime HEAD: Array<u8, 5> = [0x93, 0x48, 0x53, 0x56, 1]
 
 export fn write<T: Encode>(heap: Heap, value: &T, lists: Lists) -> Vec<u8> {
-    mut out = Vec.new(heap)
+    mut out = Vec<u8>.new(heap)
     write_to(heap, value, lists, &mut out)
     out.move()
 }

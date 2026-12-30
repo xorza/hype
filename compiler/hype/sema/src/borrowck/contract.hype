@@ -316,7 +316,7 @@ local struct Assumed {
 impl Assumed {
     /// `count` is that of the regions `stated` speaks of.
     local fn new(heap: Heap, stated: &[Stated], count: usize) -> Self {
-        mut shorts = Groups.new(heap)
+        mut shorts = Groups<RegionId>.new(heap)
         shorts.fill(count, CONSTANT, |give| {
             for Stated(long:, short:) in stated {
                 give(long.index(), *short)
@@ -401,7 +401,7 @@ test "a call and a body are told the same of a signature" fn(heap: Heap) {
             groups: &groups,
             same: None,
         )
-        mut stated: Vec<Stated> = Vec.new(heap)
+        mut stated = Vec<Stated>.new(heap)
         state_contract(&program, &signed, &mut ContractScratch.new(heap), &mut stated)
         stated
     }
@@ -437,7 +437,7 @@ test "what is assumed is followed to its end" fn(heap: Heap) {
         .map(|(long:, short:)| Stated(long: RegionId.new(*long), short: RegionId.new(*short)))
         .collect(heap)
     mut assumed = Assumed.new(heap, stated.as_slice(), 6)
-    mut known: BitSet<Region> = BitSet.new(heap, assumed.region_count())
+    mut known = BitSet<Region>.new(heap, assumed.region_count())
     // A ring, one of constant data, which outlives all, one with nothing stated, and two at once.
     let expected: &[(longs: &[usize], outlived: &Str)] = &[
         (longs: &[1], outlived: "123"),

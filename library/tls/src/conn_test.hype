@@ -27,7 +27,7 @@ comptime NOW = At(unix_s: 1_750_000_000)
 
 /// The records of one type that `bytes` go in, `size` of them in each.
 fn records(heap: Heap, bytes: &[u8], size: usize) -> Vec<u8> {
-    mut all = Vec.new(heap)
+    mut all = Vec<u8>.new(heap)
     mut done = 0_usize
     while done < bytes.len() {
         let count = min(size, bytes.len() - done)
@@ -41,7 +41,7 @@ fn records(heap: Heap, bytes: &[u8], size: usize) -> Vec<u8> {
 /// A message of a handshake.
 fn message(heap: Heap, typ: u8, body: &[u8]) -> Vec<u8> {
     let len = body.len()
-    mut all = Vec.new(heap)
+    mut all = Vec<u8>.new(heap)
     all.push_all(
         &[typ, u8.wrapping_from(len >> 16), u8.wrapping_from(len >> 8), u8.wrapping_from(len)],
     )
@@ -140,7 +140,7 @@ test "a message whose records take more room than there is for it is refused" fn
 
 /// What the hello of a client says, whose records are `bytes`.
 fn hello_of(heap: Heap, bytes: &[u8]) -> ClientHelloPayload {
-    mut hello = Vec.new(heap)
+    mut hello = Vec<u8>.new(heap)
     mut done = 0_usize
     while done < bytes.len() {
         let end = done + 5 + (usize.from(bytes[done + 3]) << 8 | usize.from(bytes[done + 4]))
@@ -454,7 +454,7 @@ test "whatever comes, a connection goes on or keeps its error" fn{Random}(heap: 
                     mut client = Connection.client(heap, &by_client, name, &[])
                     mut server = Connection.server(heap, &by_server, &[])
                     joined(heap, &mut client, &mut server, &mut |_: &mut Vec<u8>| ()).drop()
-                    mut records = Vec.new(heap)
+                    mut records = Vec<u8>.new(heap)
                     let first = [0_u8, 0, 0, 0]
                     seal(heap, &mut server, *typ, &first[..*len], *padding, &mut records)
                     let long = Vec.filled(heap, 16_000, 0_u8)

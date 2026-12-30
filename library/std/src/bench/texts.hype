@@ -63,7 +63,7 @@ bench "a number of 20 digits is written" fn(heap: Heap, bench: Bench) {
 bench "a map of 100,000 loses every other key" fn(heap: Heap, bench: Bench) {
     bench.run_on(
         || {
-            mut map: Map<u64, u64> = Map.new(heap)
+            mut map = Map<u64, u64>.new(heap)
             for nth in 0..100_000_u64 {
                 map.insert(nth, nth).drop()
             }

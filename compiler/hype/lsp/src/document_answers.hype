@@ -27,7 +27,7 @@ pub fn answer_formatted(
         answer_null(heap, id, out)
         return
     }
-    mut edits: Vec<Edit> = Vec.new(heap)
+    mut edits = Vec<Edit>.new(heap)
     if format(heap, document.source.name(), &ast, text) is Some(found) {
         edits.push(edit(heap, &document.source, &found, encoding))
     }
@@ -52,7 +52,7 @@ pub fn answer_outline(
 pub fn answer_folds(heap: Heap, id: &Json, document: &Document, out: &mut String) {
     let ast = document.kind.parse(heap, document.source.text())
     let folds = folds(heap, &document.source, ast.tokens())
-    mut ranges: Vec<FoldingRange> = Vec.new(heap)
+    mut ranges = Vec<FoldingRange>.new(heap)
     for fold in &folds {
         let kind = fold_kind(fold.kind)
         ranges.push(FoldingRange(start_line: fold.first, end_line: fold.last, kind:))
@@ -83,7 +83,7 @@ fn nested(
     end: usize,
     encoding: Encoding,
 ) -> Vec<DocumentSymbol> from symbols {
-    mut all: Vec<DocumentSymbol> = Vec.new(heap)
+    mut all = Vec<DocumentSymbol>.new(heap)
     mut at = start
     while at < end {
         let symbol = &symbols[at]

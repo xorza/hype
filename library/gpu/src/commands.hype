@@ -157,7 +157,7 @@ impl Commands {
     ) {
         let device = self.device
         let (formats:, size:) = self.begin_pass(targets, Draws.InParts)
-        mut parts = Vec.new(device.heap)
+        mut parts = Vec<Part>.new(device.heap)
         for nth in 0..count {
             match device.take_recorder() {
                 Ok(recorder) => {

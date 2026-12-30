@@ -58,7 +58,10 @@ impl Arrivals {
         self.list.clear()
         self.at_start.resize(count, None)
         self.at_end.resize(count, None)
-        mut last = (variable: Id.new(function.variables.len()), block: 0_usize)
+        mut last: (block: usize, variable: Id<Variable>) = (
+            variable: Id.new(function.variables.len()),
+            block: 0_usize,
+        )
         mut has_dominators = false
         for cell in cells.list.ids() {
             let Cell(variable: id, has_marks:, ..) = cells.list[cell]

@@ -217,7 +217,7 @@ fn fn_of(
     for effect_def in &effects {
         params.push(effect_pair(program, *effect_def))
     }
-    mut sources = Vec.new(checker.heap)
+    mut sources = Vec<ResultSource>.new(checker.heap)
     for source in &program.types.result_sources[signature.result_from] {
         sources.push(match passed_effect(program, signature, source.param()) {
             None => *source,
@@ -315,7 +315,7 @@ local fn enter_fn_effects(checker: &mut Checker, fn_ty: FnTy, node: NodeId) {
 fn written_fn(checker: &mut Checker, fn_ty: FnTy, count: usize) -> FnTy {
     let program = &mut *checker.names.program
     let written = Vec.from_slice(checker.heap, &program.types.lists[fn_ty.params][..count])
-    mut sources = Vec.new(checker.heap)
+    mut sources = Vec<ResultSource>.new(checker.heap)
     for source in &program.types.result_sources[fn_ty.head.sources()] {
         if source.param() < count {
             sources.push(*source)

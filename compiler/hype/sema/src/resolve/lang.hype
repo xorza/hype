@@ -95,7 +95,7 @@ pub fn drop_in_place(resolver: &mut Resolver) {
 /// Reports each lang item of another shape than the compiler's, once its variants are
 /// read, and notes that one is, or is read with an error of its own.
 pub fn lang_shapes(resolver: &mut Resolver) {
-    mut wrong = None
+    mut wrong: Option<Reported> = None
     for nth in 0..LangItem.COUNT {
         let item = resolver.program.lang_shapes.item(nth)
         let def = resolver.program.lang.get(item) else { continue }

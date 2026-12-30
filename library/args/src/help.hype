@@ -35,7 +35,7 @@ pub fn help_of(
     if !shape.commands.is_empty() {
         text.append(" <command>")
     }
-    mut places = Vec.new(heap)
+    mut places = Vec<Row>.new(heap)
     for kind in &[Kind.Place, Kind.Rest] {
         for (at: _, part:) in shape.of_kind(*kind) {
             if part.told.is_hidden {
@@ -50,7 +50,7 @@ pub fn help_of(
     }
     text.append("\n")
     write_rows(heap, &mut text, page, "Arguments", places.as_slice())
-    mut commands = Vec.new(heap)
+    mut commands = Vec<Row>.new(heap)
     for command in shape.commands.iter() {
         if !command.told.is_hidden {
             let left = String.from(heap, command.name.as_str())
@@ -83,7 +83,7 @@ pub fn help_of(
 struct Row { left: String, help: &Str, fallback: Option<&Str> }
 
 fn options(heap: Heap, shape: &Shape) -> Vec<Row> {
-    mut rows = Vec.new(heap)
+    mut rows = Vec<Row>.new(heap)
     for (at: _, part:) in shape.of_kind(Kind.Named) {
         if !part.told.is_hidden {
             let left = String.from(heap, Usage(part:))

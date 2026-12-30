@@ -175,7 +175,7 @@ test "the guess of Paeth is that of the specification" {
 
 @when(test)
 fn places() -> Array<u8, 16> {
-    mut places: Array<u8, 16> = Array.filled(0)
+    mut places = Array<u8, 16>.filled(0)
     for nth in 0..16_usize {
         places[nth] = u8.wrapping_from(nth * 16)
     }

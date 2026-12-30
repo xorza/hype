@@ -195,7 +195,7 @@ pub async unsafe fn run_each<@must_close T: Send>{Tasks}(
     call: &async fn(Handed<T>) + Sync,
 ) {
     let call = unsafe { Original.new(Erased.new(call)) }
-    mut places: Vec<Place<T>> = Vec.new(heap)
+    mut places = Vec<Place<T>>.new(heap)
     Tasks.repeat(heap, at_most, async |nth| {
         let item = next().await()?
         if nth == places.len() {

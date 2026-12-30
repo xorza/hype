@@ -161,13 +161,13 @@ fn source_folder{Fs}(heap: Heap, package: &Str) -> Result<OpenFolder, LoadError>
 /// none: a folder's files before its folders, each kind in the order of the names, so a run is
 /// the same on every system.
 export fn modules{Fs}(heap: Heap, package: &Str) -> Result<Vec<ModuleFile>, LoadError> {
-    mut modules: Vec<ModuleFile> = Vec.new(heap)
-    mut folders: Vec<OpenFolder> = Vec.new(heap)
+    mut modules = Vec<ModuleFile>.new(heap)
+    mut folders = Vec<OpenFolder>.new(heap)
     folders.push(source_folder(heap, package)?)
     loop {
         let folder = folders.pop() else { break }
         let entries = of_path(heap, folder.path.as_str(), Fs.list(heap, folder.path.as_str()))?
-        mut inner: Vec<OpenFolder> = Vec.new(heap)
+        mut inner = Vec<OpenFolder>.new(heap)
         for entry in entries.move() {
             // Of a name that is no text nothing tells whether it is a folder's, which may hold modules.
             let entry = entry.move() catch why {

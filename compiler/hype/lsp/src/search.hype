@@ -25,7 +25,7 @@ pub fn answer_symbols(
     out: &mut String,
 ) {
     let found = found(heap, programs, query)
-    mut all: Vec<SymbolInformation> = Vec.new(heap)
+    mut all = Vec<SymbolInformation>.new(heap)
     for one in &found {
         let uri = documents.name_of(one.source) else { continue }
         all.push(

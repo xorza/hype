@@ -125,7 +125,7 @@ fn count_to(len: usize, is_before: &fn(usize) -> bool) -> usize {
 
 /// `text` with what `other` gives for each character in its place.
 pub fn text_of<A: Alloc>(alloc: A, text: &Str, other: &fn(char) -> CaseChars) -> String<A> {
-    mut into = Vec.new(alloc.move())
+    mut into = Vec<u8, A>.new(alloc.move())
     into.reserve(text.len())
     for c in text.chars() {
         push(&mut into, other(c))
@@ -135,7 +135,7 @@ pub fn text_of<A: Alloc>(alloc: A, text: &Str, other: &fn(char) -> CaseChars) ->
 }
 
 pub fn text_to_lower<A: Alloc>(alloc: A, text: &Str) -> String<A> {
-    mut into = Vec.new(alloc.move())
+    mut into = Vec<u8, A>.new(alloc.move())
     into.reserve(text.len())
     mut chars = text.chars()
     loop {
@@ -152,7 +152,7 @@ pub fn text_to_lower<A: Alloc>(alloc: A, text: &Str) -> String<A> {
 
 /// `text` with each byte of ASCII as `other` has it, which gives one of ASCII.
 pub fn text_of_ascii<A: Alloc>(alloc: A, text: &Str, other: &fn(char) -> char) -> String<A> {
-    mut into = Vec.new(alloc.move())
+    mut into = Vec<u8, A>.new(alloc.move())
     into.reserve(text.len())
     for byte in text.as_bytes() {
         into.push(if *byte < 0x80 { u8.from(u32.from(other(char.from(*byte)))) } else { *byte })

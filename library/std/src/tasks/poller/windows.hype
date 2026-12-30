@@ -105,7 +105,8 @@ unsafe fn set_alarm(system: System, ns: i64) -> bool {
 
 pub unsafe fn tell(events: *mut u64, nth: usize, worker: *mut Worker) {
     unsafe {
-        if from_address(usize.from(events.add(nth * WORDS + 1).read())) is Some(operation) {
+        if from_address<Operation>(usize.from(events.add(nth * WORDS + 1).read())) is
+                Some(operation) {
             Operation.end(operation, worker)
         }
     }

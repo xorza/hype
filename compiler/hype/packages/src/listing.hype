@@ -42,7 +42,7 @@ impl Listing {
                 (here: Stated.Package(node), workspace: graph.nodes[node].workspace)
             },
         }
-        mut files: Vec<Stated> = Vec.new(heap)
+        mut files = Vec<Stated>.new(heap)
         if workspace is Some(workspace) {
             files.push(Stated.Workspace(workspace))
         }

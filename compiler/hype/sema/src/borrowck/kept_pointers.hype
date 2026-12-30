@@ -58,7 +58,7 @@ local fn check_kept_pointers(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<S
             }
         }
     }
-    mut told: BitSet<Loan> = BitSet.new(heap, borrowck.solved.loans.len())
+    mut told = BitSet<Loan>.new(heap, borrowck.solved.loans.len())
     for Held(loan:, kept: at, ..) in &kept.held {
         if *at is Some(at) && !told.contains(*loan) {
             told.insert(*loan)

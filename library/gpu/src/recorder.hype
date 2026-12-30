@@ -121,7 +121,7 @@ impl Recording {
     /// Gives the shaders of what comes next the bytes of `root`.
     pub fn set_root<R: GpuData>(self: &mut Self, device: &Device, root: &R) {
         comptime SIZE = root_size<R>()
-        mut bytes: Array<u8, SIZE> = Array.filled(0)
+        mut bytes = Array<u8, SIZE>.filled(0)
         root.write(&mut bytes)
         unsafe { device.driver.set_root(&bytes, device, self) }
     }

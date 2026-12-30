@@ -27,7 +27,7 @@ comptime LEN_MAX = 25_usize
 /// none, as a type after `x:` would read as the field's.
 export fn hints(program: &Program, file: FileId, within: Span) -> Vec<Hint> {
     let heap = program.heap
-    mut hints: Vec<Hint> = Vec.new(heap)
+    mut hints = Vec<Hint>.new(heap)
     let names = names_of(program, file) else { return hints }
     let editor = program.editor.as_ref() else { return hints }
     let record = &editor.record
@@ -80,7 +80,7 @@ fn hint(heap: Heap, at: usize, ty: String) -> Hint {
 
 /// The names of a file whose types are written beside them.
 fn typed_names(program: &Program, file: FileId) -> Set<TokenId> {
-    mut typed: Set<TokenId> = Set.new(program.heap)
+    mut typed = Set<TokenId>.new(program.heap)
     let ast = program.sources.ast(file)
     for node in ast.ids() {
         let pattern = match ast.node(node) {

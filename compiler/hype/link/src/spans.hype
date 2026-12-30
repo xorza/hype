@@ -231,10 +231,11 @@ test "a variable's spans are those of its parts, in the code of its scope" fn(he
 
     mut scopes = ScopeTree.new(heap)
     mut spans = Spans.new(heap)
-    mut found: Vec<(start: usize, end: usize, pieces: Vec<(offset: usize, place: Place)>)> =
-        Vec.new(heap)
-    mut counts: Vec<usize> = Vec.new(heap)
-    mut wholes: Vec<bool> = Vec.new(heap)
+    mut found = Vec<(start: usize, end: usize, pieces: Vec<(offset: usize, place: Place)>)>.new(
+        heap,
+    )
+    mut counts = Vec<usize>.new(heap)
+    mut wholes = Vec<bool>.new(heap)
     for function in &object.functions {
         scopes.fill(&object, function)
         for scope in &[None, Some(block)] {
@@ -242,7 +243,7 @@ test "a variable's spans are those of its parts, in the code of its scope" fn(he
             for variable in object.variables_of(function, *scope) {
                 spans.fill(&object, function, *variable, runs)
                 for span in &spans.list {
-                    mut pieces = Vec.new(heap)
+                    mut pieces = Vec<(offset: usize, place: Place)>.new(heap)
                     for piece in items_of(spans.pieces.as_slice(), span.pieces) {
                         pieces.push((offset: piece.bytes.offset, place: piece.place))
                     }
@@ -270,7 +271,7 @@ test "a variable's spans are those of its parts, in the code of its scope" fn(he
         let (start:, end:, low:, high:) = expected[nth]
         assert(found[nth].start == start)
         assert(found[nth].end == end)
-        mut pieces = Vec.new(heap)
+        mut pieces = Vec<(offset: usize, place: Place)>.new(heap)
         if low is Some(place) {
             pieces.push((offset: 0_usize, place:))
         }

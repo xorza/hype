@@ -5,7 +5,7 @@ use program.limits.{COMPTIME_CALLS_MAX, STACK_BYTES_MAX}
 use program.names.{item_name, ty_name, ty_phrase}
 use program.reflected.FieldsIn
 use program.ty.TyId
-use source.diagnostic.Diagnostic
+use source.diagnostic.{Diagnostic, Note}
 use source.location.Location
 use value.symbol.Symbol
 use value.undefined.Undefined
@@ -96,7 +96,7 @@ pub enum ComptimeError {
 
 impl ComptimeError {
     local fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
-        mut notes = Vec.new(program.heap)
+        mut notes = Vec<Note>.new(program.heap)
         let (message:, location:) = match *self {
             .ComptimeChanged(at) => {
                 let name = text_at(program, at)

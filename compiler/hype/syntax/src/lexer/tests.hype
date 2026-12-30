@@ -15,7 +15,7 @@ fn lexes(heap: Heap, text: &Str, expected: &[&Str]) {
 
 /// As `lexes`, and to what is wrong.
 fn lexes_with(heap: Heap, text: &Str, expected: &[&Str], wrong: &[SyntaxError]) {
-    mut errors = Vec.new(heap)
+    mut errors = Vec<SyntaxError>.new(heap)
     let tokens = Tokens.lex(heap, text, &mut errors)
     ends_before_the_next(&tokens, text)
     mut found = String.new(heap)
@@ -58,7 +58,7 @@ fn ends_before_the_next(tokens: &Tokens, text: &Str) {
 
 /// The tokens of a text with nothing wrong.
 fn lex_right(heap: Heap, text: &Str) -> Tokens {
-    mut errors = Vec.new(heap)
+    mut errors = Vec<SyntaxError>.new(heap)
     let tokens = Tokens.lex(heap, text, &mut errors)
     ends_before_the_next(&tokens, text)
     assert(errors.is_empty())

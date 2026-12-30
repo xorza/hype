@@ -172,7 +172,7 @@ impl Dataflow {
         for nth in 0..mir.param_count {
             give(&paths, mir, Place.whole(Mir.param(nth)), Holding.Value, &mut state)
         }
-        mut effects = Vec.new(heap)
+        mut effects = Vec<Effect>.new(heap)
         let entry = EntryStates.run(heap, mir, paths.len(), &mut state, join, |block, state| {
             pass(&paths, mir, block, &mut effects, state)
         })
@@ -365,8 +365,8 @@ fn starts(heap: Heap, ways: &[&[usize]], statements: &[&[Statement]]) -> Vec<Opt
     let flow = Dataflow.run(heap, &mir)
     let path = flow.paths.of_local(LocalId.new(1))
     mut state: State = SparseMap.new(heap, flow.paths.len())
-    mut effects = Vec.new(heap)
-    mut starts = Vec.new(heap)
+    mut effects = Vec<Effect>.new(heap)
+    mut starts = Vec<Option<Holding>>.new(heap)
     for block in mir.blocks.ids() {
         flow.entry.enter(block, &mut state)
         starts.push(state.get(path))

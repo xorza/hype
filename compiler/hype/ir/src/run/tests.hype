@@ -118,7 +118,7 @@ fn random_chain(heap: Heap, random: &mut Random) -> Function {
     let count = 3 + random.below(8)
     let ends = 2 * count
     mut builder = Builder.new(heap)
-    mut words: Vec<u64> = Vec.new(heap)
+    mut words = Vec<u64>.new(heap)
     for nth in 0..count {
         builder.start(if nth == 0 { 2 } else { 0 }).drop()
         let word = u64.from(random.below(7))
@@ -174,7 +174,7 @@ fn random_loop(heap: Heap, random: &mut Random) -> Function {
     let large = Op.Int(op: BinOp.Shl, ty: IntType.Usize, lhs: second, rhs: shift)
     let large = builder.word(large)
     let ty = random_type(random)
-    mut values = Vec.new(heap)
+    mut values = Vec<ValueId>.new(heap)
     for word in &[first, second, large] {
         values.push(builder.extended(ty, *word))
     }
@@ -256,7 +256,7 @@ fn random_turn(
 
 fn random_graph(heap: Heap, random: &mut Random, is_forward: bool) -> Function {
     // A block before each leads to it, and the last leads nowhere.
-    mut ways: Vec<Array<usize, 2>> = Vec.filled(heap, BLOCKS, [0, 0])
+    mut ways = Vec<Array<usize, 2>>.filled(heap, BLOCKS, [0, 0])
     for block in 1..BLOCKS {
         mut from = random.below(block)
         while ways[from][1] != 0 {
@@ -388,7 +388,7 @@ struct Held { seed: u64, runs: Vec<(given: Array<u64, 2>, trace: Trace)> }
 impl Held {
     fn of(heap: Heap, seed: u64, function: &Function) -> Self {
         assert(verify(heap, function, Stage.Finished) is Ok(_))
-        mut runs = Vec.new(heap)
+        mut runs = Vec<(given: Array<u64, 2>, trace: Trace)>.new(heap)
         for nth in 0..64_u64 {
             let given = [nth / 8, nth % 8]
             runs.push((given:, trace: trace(heap, function, &given)))
@@ -458,9 +458,9 @@ test "a step that changes a function keeps what it does" fn(heap: Heap) {
         if !form.blocks.iter().any(|block| block.end is .Return(..)) {
             continue
         }
-        mut places = Map.new(heap)
+        mut places = Map<InstanceId, usize>.new(heap)
         places.insert(FORM, 0_usize).drop()
-        let made: Once<Made> = Once.new()
+        let made = Once<Made>.new()
         made.get_or_make(|| Made(facts: Facts.of(&form), function: None)).drop()
         let finished = Finished(
             made: Vec.from(heap, [made.move()]),
@@ -497,7 +497,7 @@ fn random_memory(heap: Heap, seed: u64) -> Function {
         builder.function.slots.push(Slot(size: u64.from(SLOT_SIZE), align: 8)).drop()
     }
     mut values = Vec.from(heap, [first, ValueId.new(1)])
-    mut written = Array.filled(Array.filled(false))
+    mut written = Array<Array<bool, 24>, 3>.filled(Array.filled(false))
     random_writes(&mut builder, &mut random, &mut values, &mut written)
     let before = values.len()
     let test = builder.test(Cond.Below, first, 4)

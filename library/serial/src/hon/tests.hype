@@ -89,13 +89,13 @@ struct All {
 struct Holder<T> { of: T }
 
 test "each kind of value is written and comes back" fn(heap: Heap) {
-    mut sides = OrderedMap.new(heap)
+    mut sides = OrderedMap<String, Vec<Side>>.new(heap)
     sides.insert(String.from(heap, "k"), Vec.from(heap, [Side.Right, Side.Left])).drop()
     sides.insert(String.from(heap, "l"), Vec.new(heap)).drop()
-    mut inner = OrderedMap.new(heap)
+    mut inner = OrderedMap<u8, u8>.new(heap)
     inner.insert(1_u8, 2_u8).drop()
     inner.insert(3_u8, 4_u8).drop()
-    mut maps = OrderedMap.new(heap)
+    mut maps = OrderedMap<u8, OrderedMap<u8, u8>>.new(heap)
     maps.insert(5_u8, inner.move()).drop()
     let all = All(
         a: (),
@@ -229,7 +229,7 @@ test "it reads what a person writes" fn(heap: Heap) {
     reads(heap, "0o17", 15_u8)
     reads(heap, "-0", 0_u8)
     reads(heap, "[1, 2,]", [1_u8, 2])
-    let none: Vec<u8> = Vec.new(heap)
+    let none = Vec<u8>.new(heap)
     reads(heap, "[ ]", none.move())
 }
 

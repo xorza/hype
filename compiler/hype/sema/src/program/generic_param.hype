@@ -119,7 +119,7 @@ pub fn param_arg(program: &mut Program, generics: Run, nth: usize) -> Result<Arg
 /// is reported.
 pub fn own_args(program: &mut Program, owner: DefId) -> Option<ArgsId> {
     let generics = program.defs.generics[owner]
-    mut args = Vec.new(program.heap)
+    mut args = Vec<Arg>.new(program.heap)
     for nth in 0..generics.len() {
         args.push(param_arg(program, generics, nth) catch _ { return None })
     }

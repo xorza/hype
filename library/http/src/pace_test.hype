@@ -64,7 +64,7 @@ async fn send_slowly{Clock, Net, Random, Tasks}(
         panic("${why}")
     }
     defer exchange.close()
-    let piece: Array<u8, 100> = Array.filled(0x78)
+    let piece = Array<u8, 100>.filled(0x78)
     for nth in 0..count {
         if nth > 0 && nth % per_s == 0 {
             Tasks.sleep(Duration.from_s(1)).await().drop()
@@ -98,7 +98,7 @@ test "a body has to come at the least rate, but for the time that its handler ta
             at_once: 1,
             pause_s: 0,
             by_one: Ok(3000_usize),
-            by_two: Ok(3000),
+            by_two: Ok(3000_usize),
         ),
         (limits: any, per_s: 1, at_once: 1, pause_s: 0, by_one: Ok(3000), by_two: Ok(3000)),
         // All of it is there once it is read.
@@ -121,7 +121,7 @@ test "a body has to come at the least rate, but for the time that its handler ta
         ),
     ] {
         for is_two in &[false, true] {
-            let read: Mutex<Vec<Result<usize, HttpError>>> = Mutex.new(Vec.new(heap))
+            let read = Mutex<Vec<Result<usize, HttpError>>>.new(Vec.new(heap))
             met(
                 heap,
                 *is_two,
@@ -173,7 +173,7 @@ test "an answer has to be taken at the least rate" fn{Random, Tasks}(heap: Heap)
     // No piece takes as long as one may.
     let message = MessageLimits(piece_time: Duration.from_s(100_000))
     for is_two in &[false, true] {
-        let ended: Mutex<Option<(count: usize, time: Duration)>> = Mutex.new(None)
+        let ended = Mutex<Option<(count: usize, time: Duration)>>.new(None)
         met(
             heap,
             *is_two,
@@ -183,7 +183,7 @@ test "an answer has to be taken at the least rate" fn{Random, Tasks}(heap: Heap)
                     panic("${why}")
                 }
                 defer reply.close()
-                let piece: Array<u8, 1000> = Array.filled(0x78)
+                let piece = Array<u8, 1000>.filled(0x78)
                 let start = Clock.now()
                 mut count = 0_usize
                 loop {
@@ -200,7 +200,7 @@ test "an answer has to be taken at the least rate" fn{Random, Tasks}(heap: Heap)
                 let answer = client.get(url).await() catch why { panic("${why}") }
                 defer answer.close()
                 // 20 bytes a second.
-                mut room: Array<u8, 1000> = Array.filled(0)
+                mut room = Array<u8, 1000>.filled(0)
                 while ended.lock(|ended| *ended is None) {
                     Tasks.sleep(Duration.from_s(50)).await().drop()
                     if answer.body.read(&mut room).await() is .Err(_) {
@@ -219,7 +219,7 @@ test "an answer has to be taken at the least rate" fn{Random, Tasks}(heap: Heap)
 
 test "what one body brought is no time for the next" fn{Random, Tasks}(heap: Heap) {
     for is_two in &[false, true] {
-        let read: Mutex<Vec<Result<usize, HttpError>>> = Mutex.new(Vec.new(heap))
+        let read = Mutex<Vec<Result<usize, HttpError>>>.new(Vec.new(heap))
         met(
             heap,
             *is_two,
@@ -283,7 +283,7 @@ test "a wait goes on where others brought enough, and not behind a `TimedOut` of
 test "a body that another handler holds up is waited for" fn{Random, Tasks}(heap: Heap) {
     // As much as a connection of HTTP/2 has room for, and more.
     comptime LONG = 2_000_000_usize
-    let read: Mutex<usize> = Mutex.new(0)
+    let read = Mutex<usize>.new(0)
     met(
         heap,
         true,

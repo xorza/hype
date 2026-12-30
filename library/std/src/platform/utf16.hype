@@ -156,7 +156,7 @@ test "a text goes to units and back" {
     // One byte, two, three, and four, which are two units.
     let text = "aé€😀"
     let expected = [0x61_u16, 0xe9, 0x20ac, 0xd83d, 0xde00]
-    mut bytes: Array<u8, 10> = Array.filled(0)
+    mut bytes = Array<u8, 10>.filled(0)
     mut writer = Utf8Writer.new(&mut bytes)
     mut units = Units.new(text.as_bytes())
     for unit in &expected {
@@ -170,7 +170,7 @@ test "a text goes to units and back" {
 }
 
 test "units are written after what is there" fn(heap: Heap) {
-    mut into = Vec.new(heap)
+    mut into = Vec<u8>.new(heap)
     into.push(0x78_u8)
     push_utf8(&[0x61, 0x20ac, 0xd83d], &mut into)
     push_utf8(&[], &mut into)

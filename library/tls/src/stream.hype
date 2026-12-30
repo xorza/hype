@@ -98,9 +98,9 @@ impl TlsStream {
         }
         let Connection(core:, deframer_buffer:) = connection.move()
         let (core:, sessions:) = core.move().into_traffic()
-        let reading = Channel.new(heap, 1)
+        let reading = Channel<DeframerVecBuffer>.new(heap, 1)
         reading.try_send(deframer_buffer.move()).drop()
-        let writing = Channel.new(heap, 1)
+        let writing = Channel<ByteQueue>.new(heap, 1)
         writing.try_send(ByteQueue.new(heap, DEFAULT_BUFFER_LIMIT)).drop()
         TlsStream(
             tcp: tcp.move(),

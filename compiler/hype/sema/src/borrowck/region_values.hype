@@ -48,7 +48,7 @@ impl RegionValues {
         constraints: &[Outlives],
         own: &fn(RegionId, &mut Vec<Run>),
     ) -> Self {
-        mut shorts = Groups.new(heap)
+        mut shorts = Groups<RegionId>.new(heap)
         shorts.fill(count, CONSTANT, |give| {
             for Outlives(long:, short:, ..) in constraints {
                 give(long.index(), *short)

@@ -386,7 +386,7 @@ test "a text is sealed as Go seals it and opened by its own tag alone" fn(heap: 
         } else {
             AesGcm.from_256(&array(key.as_slice()))
         }
-        let nonce = array(unhex(heap, *nonce).as_slice())
+        let nonce: Array<u8, 12> = array(unhex(heap, *nonce).as_slice())
         let beside = unhex(heap, *beside)
         mut text = unhex(heap, *clear)
         let tag = cipher.seal(&nonce, text.as_mut_slice(), beside.as_slice())

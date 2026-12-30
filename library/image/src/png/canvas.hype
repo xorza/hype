@@ -37,7 +37,7 @@ impl<T: Sample> Canvas<T> {
     pub fn new(heap: Heap, layout: &Layout) -> Canvas<T> {
         let header = layout.header
         let count = usize.from(header.width) * usize.from(header.height) * layout.channels().count()
-        mut samples = Vec.new(heap)
+        mut samples = Vec<T>.new(heap)
         if header.is_interlaced {
             samples.resize(count, T.zero())
         } else {

@@ -72,7 +72,7 @@ impl Constraints {
     local fn new(of: CheckedBody) -> Self {
         let heap = of.program.heap
         let regions = Regions.new(of.program, of.mir)
-        mut all = Vec.new(heap)
+        mut all = Vec<Outlives>.new(heap)
         for local in of.mir.locals.ids() {
             let own = regions.of_local(local)
             if own.len() > 1 {

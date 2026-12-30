@@ -10,9 +10,9 @@ use any_reg.AnyReg
 use checks.{Checks, Site}
 use collections.id.Id
 use extension.Extension
-use ir.function.Function
+use ir.function.{Function, Origin}
 use ir.inst
-use ir.inst.{Class, EvenTiming, Op, SwapWidth, TurnWidth}
+use ir.inst.{Class, EvenTiming, Op, SwapWidth, TurnWidth, ValueId}
 use ir.lanes.Lanes
 use machine.{BranchForm, Machine, Mem, Place, Places, Step}
 use needs.Need
@@ -190,7 +190,7 @@ fn operator(op: BinOp, ty: &Str) -> Operator {
 fn is_operated(heap: Heap, of: Operator, insts: &[Inst]) -> bool {
     let Operator(op:, ty:, known:) = of
     mut function = Function.new(heap)
-    let origin = Id.new(0)
+    let origin = Id<Origin>.new(0)
     let lhs = function.insts.push(inst.Inst(op: Op.Param, class: Class.Word, origin:))
     let rhs = known.map(|bits| Op.Const(bits)) else Op.Param
     let rhs = function.insts.push(inst.Inst(op: rhs, class: Class.Word, origin:))
@@ -262,7 +262,7 @@ test "a sum holds a number of 12 bits, or one of 12 bits above 12 zeros" fn(heap
     ] {
         for bits in &[*number, 0_u64.wrapping_sub(*number)] {
             mut function = Function.new(heap)
-            let origin = Id.new(0)
+            let origin = Id<Origin>.new(0)
             let class = Class.Word
             let lhs = function.insts.push(inst.Inst(op: Op.Param, class:, origin:))
             let rhs = function.insts.push(inst.Inst(op: Op.Const(*bits), class:, origin:))
@@ -398,7 +398,7 @@ struct Chunks { size: u64, wholes: u64, rest: (width: FpWidth, ats: &[u64]) }
 
 test "a rotation and a swap of bytes take the width of their number" fn(heap: Heap) {
     let places = [general(X1), Place.Const(0), Place.Const(0)]
-    let value = Id.new(0)
+    let value: ValueId = Id.new(0)
     for (width:, by:) in &[(width: TurnWidth.W32, by: 27_u64), (width: TurnWidth.W64, by: 59)] {
         let op = Op.RotateLeft(width: *width, value:, by: 5)
         let inst = Inst.RotateRight(width: *width, rd: X0, rn: X1, by: *by)
@@ -424,7 +424,7 @@ test "a copy ends with one chunk" fn(heap: Heap) {
         Chunks(size: 127, wholes: 7, rest: (width: FpWidth.Q, ats: &[111])),
         Chunks(size: 128, wholes: 8, rest: (width: FpWidth.Q, ats: &[])),
     ] {
-        mut insts = Vec.new(heap)
+        mut insts = Vec<Inst>.new(heap)
         for nth in 0..*wholes {
             push_chunk(&mut insts, FpWidth.Q, 16 * nth)
         }
@@ -491,7 +491,7 @@ test "a copy of the frame has its address where a chunk is out of reach" fn(heap
 }
 
 test "a compare and swap leaves its operands as they are" fn(heap: Heap) {
-    let zero = Id.new(0)
+    let zero: ValueId = Id.new(0)
     let op = Op.AtomicCompareSwap(at: zero, old: zero, new: zero)
     let places = [general(X0), general(X1), general(X2)]
     let swap = |held: Reg| Inst.Casal(rs: held, rt: X2, base: X0)
@@ -530,7 +530,7 @@ test "a fused product and a choice take the form that their result's register is
     heap: Heap,
 ) {
     let function = Function.new(heap)
-    let (a:, b:, c:) = (a: Id.new(0), b: Id.new(1), c: Id.new(2))
+    let (a:, b:, c:) = (a: ValueId.new(0), b: ValueId.new(1), c: ValueId.new(2))
     let reg = |number: u8| FpReg(number:)
     // The words `llvm-mc` gives: `fmla` of `.4s` and of `.2d`, `bit`, `bif`, `bsl` and `mov`.
     let (single:, double:) = (single: 0x4e20_cc00_u64, double: 0x4e60_cc00_u64)

@@ -633,7 +633,7 @@ fn named_inits(
     }
     // A value that does not say which field it is leaves those left out unknown.
     if field_count is Some(field_count) && is_named {
-        mut missing: Vec<usize> = Vec.new(checker.heap)
+        mut missing = Vec<usize>.new(checker.heap)
         for field in 0..field_count {
             if !checker.walk.set_fields[set_mark + field] &&
                     !takes_default(checker, of, field, node) {
@@ -680,7 +680,7 @@ fn missing_fields(
     missing: &[usize],
     at: Location,
 ) -> Option<Vec<MissingField>> {
-    mut fields = Vec.new(checker.heap)
+    mut fields = Vec<MissingField>.new(checker.heap)
     for field in missing {
         let name = field_symbol(checker, of, *field)
         let ty = match of {

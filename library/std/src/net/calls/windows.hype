@@ -33,7 +33,7 @@ comptime FIONBIO = 0x8004_667e_u32
 
 /// Has the system be ready for the calls here. It is counted, and all but the first do nothing else.
 pub unsafe fn start() -> Result<(), Failure> {
-    mut about: Array<u64, 51> = Array.filled(0)
+    mut about = Array<u64, 51>.filled(0)
     let code = unsafe { ws2_32.WSAStartup(0x202, about.as_mut_slice().as_mut_ptr()) }
     if code != 0 { fail failure(code) } else { Ok(()) }
 }
@@ -255,7 +255,7 @@ pub fn failure(code: i32) -> Failure {
 
 test "an error of the system is told by what it means" fn() {
     for (code:, error:) in &[
-        (code: 8, error: NetError.OutOfMemory),
+        (code: 8_i32, error: NetError.OutOfMemory),
         (code: 14, error: NetError.OutOfMemory),
         (code: 1450, error: NetError.OutOfMemory),
         (code: 10055, error: NetError.OutOfMemory),

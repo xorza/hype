@@ -28,7 +28,7 @@ pub fn put(to: &mut [u8], at: usize, bytes: &[u8], from: usize, len: usize) {
 comptime TURNS: Array<Array<u8, 16>, 16> = turns()
 
 fn turns() -> Array<Array<u8, 16>, 16> {
-    mut turns: Array<Array<u8, 16>, 16> = Array.filled(Array.filled(0))
+    mut turns = Array<Array<u8, 16>, 16>.filled(Array.filled(0))
     for distance in 1..16_usize {
         for at in 0..16_usize {
             turns[distance][at] = u8.wrapping_from(at % distance)
@@ -88,7 +88,7 @@ pub fn same_len(bytes: &[u8], a: usize, b: usize, len_max: usize) -> usize {
 }
 
 test "the bytes that are the same are counted up to a length" {
-    mut bytes: Array<u8, 200> = Array.filled(7)
+    mut bytes = Array<u8, 200>.filled(7)
     for differs in 0..100_usize {
         bytes[100 + differs] = 8
         for len_max in &[0_usize, 1, 31, 32, 33, 64, 100] {

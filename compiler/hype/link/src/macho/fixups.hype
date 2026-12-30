@@ -155,7 +155,7 @@ local fn put_data_const(
 @when(test)
 fn of_two_pages(heap: Heap, object: &Object, filled: &[usize]) -> File {
     let part = Part(offset: 3 * PAGE_SIZE, size: PAGE_SIZE + SLOT_LEN)
-    mut segments = Vec.new(heap)
+    mut segments = Vec<Loaded>.new(heap)
     for name in &["a", "b", "c", DATA_CONST, "d"] {
         segments.push(Loaded(segment: Segment.of(*name, part, 0, 0), sections: Vec.new(heap)))
     }

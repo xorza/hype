@@ -64,7 +64,7 @@ impl Question {
     /// The question for the addresses of a name, by a number the answer has too. `names.resolve` found the name to
     /// be one.
     local fn new(heap: Heap, id: u16, name: &Str, record: Record, has_size: bool) -> Question {
-        mut bytes: Vec<u8> = Vec.new(heap)
+        mut bytes = Vec<u8>.new(heap)
         push(&mut bytes, id)
         // One question, whose answer the server is to look for itself, and a record after it where it tells the room.
         for word in &[0x0100_u16, 1, 0, 0, if has_size { 1 } else { 0 }] {
@@ -192,7 +192,7 @@ fn read_records(answer: &[u8], question: &Question, into: &mut Addresses) -> Opt
         let ip = if size == 4 && question.record == Record.V4 {
             Ip.V4([answer[start], answer[start + 1], answer[start + 2], answer[start + 3]])
         } else if size == 16 && question.record == Record.V6 {
-            mut bytes: Array<u8, 16> = Array.filled(0)
+            mut bytes = Array<u8, 16>.filled(0)
             bytes.as_mut_slice().copy_from(&answer[start..start + 16])
             Ip.V6(bytes)
         } else {
@@ -239,7 +239,7 @@ local fn answer_of(
 ) -> Vec<u8> {
     // The question ends after its name, by an empty label, its kind and its class.
     let end = past_name(asked, HEADER_SIZE) else { panic("a question has a name") }
-    mut answer: Vec<u8> = Vec.from_slice(heap, &asked[..end + 4])
+    mut answer = Vec<u8>.from_slice(heap, &asked[..end + 4])
     answer[2] = flags.high
     answer[3] = flags.low
     answer[7] = u8.from(records.len())

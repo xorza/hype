@@ -18,9 +18,9 @@ use x86_64.vector.{TO_F16, TO_F32, common, second, third}
 /// Holds an instruction to its bytes, in hexadecimal.
 fn encodes(heap: Heap, inst: Inst, text: &Str, bytes: &Str) {
     let digits = "0123456789abcdef".as_bytes()
-    mut encoded = Vec.new(heap)
+    mut encoded = Vec<u8>.new(heap)
     inst.encode(&mut encoded)
-    mut written = Vec.new(heap)
+    mut written = Vec<u8>.new(heap)
     for byte in &encoded {
         if !written.is_empty() {
             written.push(32_u8)

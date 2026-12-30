@@ -86,7 +86,7 @@ impl SystemPages {
                 }
                 let chunk = pages else { return None }
                 if left > 0 {
-                    if from_address(self.chunk_at) is Some(rest) {
+                    if from_address<u8>(self.chunk_at) is Some(rest) {
                         memory.unmap(rest, left)
                     }
                 }
@@ -275,7 +275,7 @@ test "a pool that was asked for much takes what follows from one piece" {
         pages.unmap(second, RUN)
         pages.unmap(block, large)
         pages.unmap(first, large)
-        let rest = from_address(pages.chunk_at) else panic("a chunk is somewhere")
+        let rest: *mut u8 = from_address(pages.chunk_at) else panic("a chunk is somewhere")
         memory.unmap(rest, pages.chunk_end - pages.chunk_at)
     }
     assert(mapped.now == 0)

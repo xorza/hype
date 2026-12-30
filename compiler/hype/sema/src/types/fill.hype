@@ -22,7 +22,7 @@ use types.subst.{is_concrete, subst}
 /// concrete. No declaration holds itself by value, but what an impl gives for an associated type may, which
 /// is reported. The bounds `env` hold where `ty` is held.
 pub fn fill(program: &mut Program, ty: TyId, env: &Run) {
-    mut open = Vec.new(program.heap)
+    mut open = Vec<TyId>.new(program.heap)
     let _ = fill_in(program, ty, env, &mut open)
 }
 
@@ -122,7 +122,7 @@ fn field_tys(program: &mut Program, ty: TyId, env: &Run) -> Option<Vec<TyId>> {
             }
         },
         .Tuple(fields) => {
-            mut found = Vec.new(program.heap)
+            mut found = Vec<TyId>.new(program.heap)
             for field in &program.types.tuples[fields] {
                 found.push(field.ty)
             }
@@ -136,7 +136,7 @@ fn field_tys(program: &mut Program, ty: TyId, env: &Run) -> Option<Vec<TyId>> {
     }
     let fields = held_fields(program, ty)?
     // To find one may compute a value, which fills types of its own.
-    mut found = Vec.new(program.heap)
+    mut found = Vec<TyId>.new(program.heap)
     let are_concrete = program.types.args_facts(args).is_concrete()
     for field in fields {
         let declared = program.adts.fields[field]

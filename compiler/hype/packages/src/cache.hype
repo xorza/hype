@@ -310,7 +310,7 @@ fn list{Fs}(heap: Heap, folder: &Str) -> Result<Vec<String>, LoadError> {
         Err(.NotFound) => return Vec.new(heap),
         Err(cause) => fail LoadError.Io(path: String.from(heap, folder), cause:),
     }
-    mut kept: Vec<String> = Vec.new(heap)
+    mut kept = Vec<String>.new(heap)
     for name in names.move() {
         kept.push(name.move() catch _ { continue })
     }

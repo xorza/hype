@@ -121,7 +121,7 @@ pub fn hold_assoc(resolver: &mut Resolver, item: DefId, of: TraitRef, ty: TyId, 
 
 /// The associated types the impl `block` gives, each with its type.
 local fn assoc_types(resolver: &Resolver, block: ImplId) -> Vec<(def: DefId, ty: TyId)> {
-    mut values: Vec<(def: DefId, ty: TyId)> = Vec.new(resolver.program.heap)
+    mut values = Vec<(def: DefId, ty: TyId)>.new(resolver.program.heap)
     for def in resolver.program.members.items_of_impl(block) {
         match resolver.program.traits.assoc_values.get(def) {
             Some(.Done(Ok(ty))) => values.push((def: *def, ty: *ty)),
@@ -247,7 +247,7 @@ fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node: NodeId) ->
 
 /// What the item being read bounds `ty`, a parameter or an associated type, by.
 local fn stated_bounds(resolver: &mut Resolver, ty: TyId) -> Vec<TraitRef> {
-    mut bounds: Vec<TraitRef> = Vec.new(resolver.program.heap)
+    mut bounds = Vec<TraitRef>.new(resolver.program.heap)
     for bound in &resolver.program.defs.predicates[
         resolver.scope.env.start()..resolver.scope.env.end()
     ] {

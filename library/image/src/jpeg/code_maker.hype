@@ -17,7 +17,7 @@ impl MadeCodes {
     /// By how often each of the 256 symbols comes.
     pub fn new(heap: Heap, times: &Array<u64, 256>) -> MadeCodes {
         let lens = lens_of(times)
-        mut counts: Array<usize, 257> = Array.filled(0)
+        mut counts = Array<usize, 257>.filled(0)
         for len in &lens {
             counts[usize.from(*len)] += 1
         }
@@ -62,15 +62,15 @@ impl MadeCodes {
 
 /// The lengths of a Huffman code, 0 for a symbol that never comes. Of two that are as rare the later one goes first.
 fn lens_of(times: &Array<u64, 256>) -> Array<u16, 257> {
-    mut left: Array<u64, 257> = Array.filled(0)
+    mut left = Array<u64, 257>.filled(0)
     (&mut left.as_mut_slice()[..NOBODY]).copy_from(times.as_slice())
     left[NOBODY] = 1
     // The tree that each symbol is in, by its first one.
-    mut trees: Array<usize, 257> = Array.filled(0)
+    mut trees = Array<usize, 257>.filled(0)
     for symbol in 0..NOBODY + 1 {
         trees[symbol] = symbol
     }
-    mut lens: Array<u16, 257> = Array.filled(0)
+    mut lens = Array<u16, 257>.filled(0)
     loop {
         mut rarest: Option<usize> = None
         mut next: Option<usize> = None

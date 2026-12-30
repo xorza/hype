@@ -118,11 +118,11 @@ impl NamedValues {
     /// The places that name a value and are in `within`, or in the declaration of a name for a type
     /// that is written there, or in that of one written in it: those of each value together.
     pub fn values_in(self: &Self, heap: Heap, within: Location) -> Vec<ValuePlace> {
-        mut found = Vec.new(heap)
+        mut found = Vec<ValuePlace>.new(heap)
         let written = self.written.as_slice()
         // Each text once, as names that need each other are written in each other's.
         mut texts = Vec.from(heap, [within])
-        mut seen: Set<Location> = Set.new(heap)
+        mut seen = Set<Location>.new(heap)
         seen.insert(within).drop()
         mut read_count = 0_usize
         while read_count < texts.len() {
@@ -158,7 +158,7 @@ impl NamedValues {
 
     /// Every value that is named.
     pub fn named(self: &Self, heap: Heap) -> Vec<ValueId> {
-        mut named = Vec.new(heap)
+        mut named = Vec<ValueId>.new(heap)
         for (key: value, ..) in &self.places {
             named.push(*value)
         }

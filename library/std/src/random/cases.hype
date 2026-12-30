@@ -165,8 +165,8 @@ impl<T: Show> Show for Told<T> {
 /// The numbers on the standard input, words of 8 bytes, the lowest first: how many the values are made of,
 /// those, and then the test's own.
 fn handed(heap: Heap) -> (of_values: Numbers, of_test: Numbers) {
-    mut words = Vec.new(heap)
-    mut room: Array<u8, 4096> = Array.filled(0)
+    mut words = Vec<u64>.new(heap)
+    mut room = Array<u8, 4096>.filled(0)
     mut word = 0_u64
     mut len = 0_usize
     loop {

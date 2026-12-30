@@ -104,7 +104,7 @@ impl Methods {
 
     unsafe fn add_choice(self: &Self, menu: Id, choice: &MenuChoice, target: Id) {
         let ask = &self.menu
-        mut room: Array<u8, 4> = Array.filled(0)
+        mut room = Array<u8, 4>.filled(0)
         let typed = match choice.key {
             Some(key) => encode(key.key, &mut room),
             None => "",

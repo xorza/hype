@@ -262,7 +262,7 @@ fn push_key(resolver: &Resolver, node: NodeId, key: &mut String) -> bool {
     if ast.node(node) is .Name && is_of_body(resolver, first) {
         return false
     }
-    mut children = Vec.new(resolver.program.heap)
+    mut children = Vec<NodeId>.new(resolver.program.heap)
     ast.children(node, &mut children)
     mut next = first.index()
     for child in &children {
@@ -314,14 +314,14 @@ pub fn known_in_arms(
     arms: NodeList,
 ) -> Vec<ConditionId> {
     mut before = resolver.scope.known
-    mut known = Vec.new(resolver.program.heap)
+    mut known = Vec<ConditionId>.new(resolver.program.heap)
     for nth in 0..arms.len() {
         let (patterns:, guard:) = match resolver.node(resolver.nth(arms, nth)) {
             .Arm(patterns:, guard:, ..) => (patterns:, guard:),
             _ => { panic("a `comptime match` has arms alone") },
         }
         mut taken = before
-        mut passed = None
+        mut passed: Option<ConditionId> = None
         for nth in 0..patterns.len() {
             if nth >= scrutinees.len() {
                 break

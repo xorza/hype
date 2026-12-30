@@ -222,7 +222,7 @@ extern fn drop_files(
 
 /// The paths of what is dragged, but those that are no UTF-16.
 unsafe fn paths_of(heap: Heap, data: *mut IDataObject) -> Vec<String> {
-    mut paths = Vec.new(heap)
+    mut paths = Vec<String>.new(heap)
     mut medium = STGMEDIUM()
     unsafe {
         if ((*(*data).lpVtbl).GetData)(data, &FILES, &mut medium) != ole32.S_OK {

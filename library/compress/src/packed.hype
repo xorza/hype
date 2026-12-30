@@ -38,7 +38,7 @@ pub fn fed(
     len: usize,
     step: &mut fn(&[u8], &mut Vec<u8>) -> Result<Stepped, UnpackError>,
 ) -> Result<Vec<u8>, UnpackError> {
-    mut whole: Vec<u8> = Vec.new(heap)
+    mut whole = Vec<u8>.new(heap)
     mut read = 0_usize
     loop {
         let had = whole.len()
@@ -99,7 +99,7 @@ pub fn hold(
     step: &mut fn(&[u8], &mut Vec<u8>) -> Result<Stepped, UnpackError>,
 ) {
     let whole = unpack(bytes, BYTES_MAX)
-    mut given: Vec<u8> = Vec.new(heap)
+    mut given = Vec<u8>.new(heap)
     mut read = 0_usize
     mut nth = 0_usize
     mut is_done = false

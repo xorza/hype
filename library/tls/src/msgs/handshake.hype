@@ -98,7 +98,7 @@ pub trait ExtensionStruct {
 
     /// The types of the extensions that are there.
     fn collect_used(self: &Self, heap: Heap) -> Vec<ExtensionType> {
-        mut r = Vec.new(heap)
+        mut r = Vec<ExtensionType>.new(heap)
         comptime for f in Self.fields {
             comptime if Self.type_of(f.name) is Some(_) {
                 if Self.type_of(f.name) is Some(typ) && self.get<f>().is_used() {
@@ -290,7 +290,7 @@ impl Codec for ServerNamePayload {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        mut found = None
+        mut found: Option<ServerNamePayload> = None
 
         let heap = r.heap
         let len = SERVER_NAMES.read(r)?
@@ -883,7 +883,7 @@ pub struct ClientHelloPayload {
 impl ClientHelloPayload {
     pub fn has_keyshare_extension_with_duplicates(self: &Self, heap: Heap) -> bool {
         if &self.extensions.key_shares is Some(entries) {
-            mut seen = Set.new(heap)
+            mut seen = Set<u16>.new(heap)
             for kse in entries {
                 if !seen.insert(kse.group.number()) {
                     return true
@@ -1069,7 +1069,7 @@ comptime CERTIFICATE_LIST: ListLength = ListLength.U24(
 pub comptime CertificateChain = Vec<CertificateDer>
 
 pub fn clone_chain(heap: Heap, chain: &CertificateChain) -> CertificateChain {
-    mut copy = Vec.new(heap)
+    mut copy = Vec<PayloadU24<MaybeEmpty>>.new(heap)
     for certificate in chain {
         copy.push(certificate.clone(heap))
     }
@@ -1153,7 +1153,7 @@ impl Codec for CertificatePayloadTls13 {
 impl CertificatePayloadTls13 {
     /// A message with these certificates. Nobody asks for one after the handshake, so there is no context to tell what for.
     pub fn new(heap: Heap, certs: &[CertificateDer]) -> CertificatePayloadTls13 {
-        mut entries = Vec.new(heap)
+        mut entries = Vec<CertificateEntry>.new(heap)
         for cert in certs {
             entries.push(
                 CertificateEntry(
@@ -1170,8 +1170,8 @@ impl CertificatePayloadTls13 {
         self: Self,
         heap: Heap,
     ) -> (chain: CertificateChain, ocsp: Vec<u8>) {
-        mut chain = Vec.new(heap)
-        mut ocsp = Vec.new(heap)
+        mut chain = Vec<PayloadU24<MaybeEmpty>>.new(heap)
+        mut ocsp = Vec<u8>.new(heap)
         for entry in self.entries.move() {
             let CertificateEntry(cert:, extensions:) = entry.move()
             if chain.is_empty() {

@@ -9,8 +9,8 @@ pub struct Parents { above: Vec<Option<NodeId>> }
 
 impl Parents {
     pub fn new(heap: Heap, ast: &Ast) -> Parents {
-        mut above: Vec<Option<NodeId>> = Vec.new(heap)
-        mut children: Vec<NodeId> = Vec.new(heap)
+        mut above = Vec<Option<NodeId>>.new(heap)
+        mut children = Vec<NodeId>.new(heap)
         for _ in 0..ast.node_count() {
             above.push(None)
         }

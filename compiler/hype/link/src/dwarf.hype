@@ -96,7 +96,7 @@ pub fn sections{Threads}(
     let unit = unit(heap, placed)?
     let Written(entries:, ranges:, places:, ..) = unit.move()
     let lines = line_table(heap, object, text)?
-    mut sections = Vec.new(heap)
+    mut sections = Vec<DebugSection>.new(heap)
     sections.push(DebugSection(name: "debug_abbrev", bytes: abbreviations(heap)))
     sections.push(DebugSection(name: "debug_aranges", bytes: address_ranges(heap, object, text)?))
     let frames = frames.section(heap, object, arch, text)?
@@ -194,7 +194,7 @@ fn unit{Threads}(heap: Heap, placed: Placed) -> Result<Written, LinkError> {
 
     let types = types.put(heap, object, file)?
     // Where each starts in the section, by its index.
-    mut inlinees = Vec.new(heap)
+    mut inlinees = Vec<usize>.new(heap)
     for inlinee in &object.inlinees {
         inlinees.push(file.len())
         file.put_uleb(INLINEE)

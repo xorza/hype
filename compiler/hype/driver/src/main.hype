@@ -498,7 +498,7 @@ fn describe(heap: Heap, source: SourceFile, is_hon: bool, page: Page, out: &mut 
     let ast = if is_hon { Ast.parse_hon(heap, text) } else { Ast.parse(heap, text) }
     // An editor leaves out what cannot be read, and tells the same errors.
     assert(is_hon || Ast.parse_as(heap, text, Unreadable.LeftOut).errors() == ast.errors())
-    mut files = Table.new(heap)
+    mut files = Table<SourceFile>.new(heap)
     let file = files.push(source.move())
     render_errors(heap, &ast, &files, file, page, out)
     if !ast.errors().is_empty() {

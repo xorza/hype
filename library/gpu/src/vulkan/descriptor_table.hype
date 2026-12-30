@@ -66,14 +66,14 @@ impl DescriptorTable {
             vulkan.VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT |
             vulkan.VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT
         let binding_flags = [flags, flags, flags]
-        mut bindings: Array<VkDescriptorSetLayoutBinding, 3> = Array.filled(
+        mut bindings = Array<VkDescriptorSetLayoutBinding, 3>.filled(
             VkDescriptorSetLayoutBinding(
                 binding: 0,
                 descriptorType: 0,
                 stageFlags: vulkan.VK_SHADER_STAGE_ALL,
             ),
         )
-        mut sizes: Array<VkDescriptorPoolSize, 3> = Array.filled(
+        mut sizes = Array<VkDescriptorPoolSize, 3>.filled(
             VkDescriptorPoolSize(type: 0, descriptorCount: 0),
         )
         for place in 0..KINDS.len() {

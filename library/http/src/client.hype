@@ -280,7 +280,7 @@ async fn ask{Clock, Net, Random, Tasks}(
         }
     }
     way.ask(head, "".as_bytes()).await()?
-    let refused: Channel<()> = Channel.new(heap, 0)
+    let refused = Channel<()>.new(heap, 0)
     let (left: written, right: answer) = Tasks.join(
         async || Tasks.race(
             async || write_rest(way, body).await(),

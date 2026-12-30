@@ -1,7 +1,7 @@
 use collections.id.Id
 use core.hash.Hasher
 use core.iter.DoubleEndedIterator
-use function.Function
+use function.{Function, Origin}
 use inst.{Class, Cond, Inst, Op, Test, ValueId}
 
 /// Values available on the path down the dominator tree.
@@ -131,7 +131,7 @@ test "equal hashes keep distinct instructions and the innermost fact wins" fn(he
     mut function = Function.new(heap)
     mut known = KnownValues.new(heap)
     known.clear(0)
-    let origin = Id.new(0)
+    let origin = Id<Origin>.new(0)
     let op = Op.Const(2)
     let word = Inst(op:, class: Class.Word, origin:)
     let two = known.intern(&mut function, word)
@@ -167,7 +167,7 @@ test "zero and one belong to the scope that first wrote them" fn(heap: Heap) {
     mut function = Function.new(heap)
     mut known = KnownValues.new(heap)
     known.clear(0)
-    let origin = Id.new(0)
+    let origin = Id<Origin>.new(0)
     let zero = Inst(op: Op.Const(0), class: Class.Word, origin:)
     let one = Inst(op: Op.Const(1), class: Class.Word, origin:)
     assert(known.intern(&mut function, zero) == ValueId.new(0))

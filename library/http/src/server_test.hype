@@ -131,7 +131,7 @@ pub async fn mirror{Clock, Net, Random, Tasks}(
 
 /// Answers with how many bytes of the body could be read, and why no more.
 async fn count{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Result<(), HttpError> {
-    mut room: Array<u8, 100> = Array.filled(0)
+    mut room = Array<u8, 100>.filled(0)
     mut count = 0_usize
     mut end = String.new(heap)
     loop {
@@ -257,7 +257,7 @@ test "a request is answered, and the connection is there for the next" fn{Random
         // A body that the handler leaves is read, and what stands behind it is the next request.
         (says: "POST / HTTP/1.1\r\nhost: a\r\ncontent-length: 9\r\n\r\nGET /none", hears: HELLO),
     ]
-    mut steps = Vec.new(heap)
+    mut steps = Vec<Step>.new(heap)
     for (says:, hears:) in &cases {
         steps.push(Step.Say(*says))
         steps.push(Step.Hear(*hears))
@@ -513,7 +513,7 @@ test "a listener that fails is asked again where others go on, and else ends the
                 world.run{Random}(async || {
                     let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
                     defer listener.close{Net}()
-                    let stop: Channel<()> = Channel.new(heap, 0)
+                    let stop = Channel<()>.new(heap, 0)
                     let both = Tasks.join(
                         async || {
                             let result = serve(
@@ -555,7 +555,7 @@ test "whatever comes, each answer is one and the connection ends" fn{Random, Tas
     picks: Vec<u8>,
 ) {
     let says = mixed(heap, picks.as_slice())
-    let asked: Atomic<usize> = Atomic.new(0)
+    let asked = Atomic<usize>.new(0)
     at_home(heap, Weather.USUAL, 80, async |listener| {
         served(
             heap,
@@ -653,7 +653,7 @@ test "a server that is to stop answers those there are, and takes no more" fn{Ra
         (count_s: 25_i64, is_answered: true),
         (count_s: 35, is_answered: false),
     ] {
-        let is_asked: Channel<()> = Channel.new(heap, 0)
+        let is_asked = Channel<()>.new(heap, 0)
         at_home(heap, Weather.USUAL, 80, async |listener| {
             served(
                 heap,
@@ -692,8 +692,8 @@ test "a server that is to stop answers those there are, and takes no more" fn{Ra
 
 @cases(10)
 test "no more connections are open at once than was said" fn{Random, Tasks}(heap: Heap) {
-    let count: Atomic<usize> = Atomic.new(0)
-    let most: Mutex<usize> = Mutex.new(0)
+    let count = Atomic<usize>.new(0)
+    let most = Mutex<usize>.new(0)
     at_home(heap, Weather.USUAL, 80, async |listener| {
         served(
             heap,

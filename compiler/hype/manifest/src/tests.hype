@@ -27,7 +27,7 @@ fn read(heap: Heap, fields: &Str) -> (manifest: Option<Manifest>, errors: Vec<Ma
     let ast = Ast.parse_hon(heap, text.as_str())
     assert(ast.errors().is_empty())
     mut symbols = StrInterner.new(heap)
-    mut errors = Vec.new(heap)
+    mut errors = Vec<ManifestError>.new(heap)
     let standing = Standing.Alone
     let manifest = Manifest.read(heap, &ast, text.as_str(), standing, &mut symbols, &mut errors)
     assert((manifest is Some(_)) == errors.is_empty())
@@ -253,7 +253,7 @@ fn read_workspace(
 ) -> (workspace: Option<Workspace>, errors: Vec<ManifestError>) {
     let ast = Ast.parse_hon(heap, text)
     assert(ast.errors().is_empty())
-    mut errors = Vec.new(heap)
+    mut errors = Vec<ManifestError>.new(heap)
     let workspace = Workspace.read(heap, &ast, text, symbols, &mut errors)
     assert((workspace is Some(_)) == errors.is_empty())
     (workspace: workspace.move(), errors: errors.move())
@@ -276,7 +276,7 @@ test "a workspace has the pins of its members" fn(heap: Heap) {
     // What a workspace with an error shares is not known, so nothing is said of what is taken from it.
     let text = "Package(name: \"mona.a\", dependencies: (b: Workspace, c: Path(\"../c\")))"
     let ast = Ast.parse_hon(heap, text)
-    mut errors = Vec.new(heap)
+    mut errors = Vec<ManifestError>.new(heap)
     let standing = Standing.Member(None)
     let manifest = Manifest.read(heap, &ast, text, standing, &mut symbols, &mut errors)
     assert(errors.is_empty())
@@ -313,7 +313,7 @@ test "a member takes another by the name that the workspace has for it" fn(heap:
     let text =
         "Package(name: \"mona.a\", dependencies: (c: Workspace, b: Workspace, d: Path(\"d\")))"
     let ast = Ast.parse_hon(heap, text)
-    mut errors = Vec.new(heap)
+    mut errors = Vec<ManifestError>.new(heap)
     let standing = Standing.Member(Some(&workspace))
     let manifest = Manifest.read(heap, &ast, text, standing, &mut symbols, &mut errors)
     let manifest = manifest.move() else { panic("a manifest") }
@@ -469,7 +469,7 @@ test "each error says what is written there" fn(heap: Heap) {
     let shared = shared.move() else { panic("a workspace") }
     mut each = |text: &Str, standing: Standing| {
         let ast = Ast.parse_hon(heap, text)
-        mut errors = Vec.new(heap)
+        mut errors = Vec<ManifestError>.new(heap)
         assert(Manifest.read(heap, &ast, text, standing, &mut symbols, &mut errors) is None)
         said.append(told(heap, text, errors.as_slice()).as_str())
     }

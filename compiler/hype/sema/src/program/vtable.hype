@@ -86,7 +86,7 @@ impl Tables {
         to: TyId,
         function_count: usize,
     ) -> Vec<TyId> {
-        mut made = Vec.new(heap)
+        mut made = Vec<TyId>.new(heap)
         if !self.upcasts.contains(&from) {
             let upcasts = Upcasts(first: function_count, to: Vec.new(heap))
             self.upcasts.insert(from, upcasts.move()).drop()

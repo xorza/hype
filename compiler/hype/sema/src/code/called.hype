@@ -91,7 +91,7 @@ export fn called(code: &Code, node: NodeId) -> Option<Called> {
     if !of.is_whole() {
         return None
     }
-    mut ends = Vec.new(program.heap)
+    mut ends = Vec<ExprId>.new(program.heap)
     push_ends(&of, of.body.hir.root, &mut ends)
     if leaves(&of) ||
             is_kept(&of) ||
@@ -99,7 +99,7 @@ export fn called(code: &Code, node: NodeId) -> Option<Called> {
             ends.iter().any(|one| is_wrapped(&of, *one)) {
         return None
     }
-    mut moved = Vec.new(program.heap)
+    mut moved = Vec<NodeId>.new(program.heap)
     for end in &ends {
         if of.body.hir.tables.exprs[*end] is .Move(_) {
             moved.push(of.body.hir.tables.nodes[*end])
@@ -110,7 +110,7 @@ export fn called(code: &Code, node: NodeId) -> Option<Called> {
         .filter(|nth| of.body.hir.tables.bindings[BindingId.new(*nth)].role is .Named | .Made)
         .count()
     let written = written(code, node, count)?
-    mut args = Vec.new(program.heap)
+    mut args = Vec<Argument>.new(program.heap)
     for nth in 0..written.len() {
         args.push(argument(code, &of, nth, written[nth], given[nth])?)
     }
@@ -135,7 +135,7 @@ fn written(code: &Code, node: NodeId, count: usize) -> Option<Vec<NodeId>> {
         .Call(callee:, args:, ..) => (callee:, args: ast.list(args)),
         _ => return None,
     }
-    mut written = Vec.new(code.program.heap)
+    mut written = Vec<NodeId>.new(code.program.heap)
     if args.len() < count {
         match ast.node(callee) {
             .Field(base:, ..) => written.push(base),

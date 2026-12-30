@@ -14,7 +14,7 @@ export fn field_completion(
 ) -> Option<Completion> {
     let word = word_at(text, cursor)?
     let after = &text[word.end()..]
-    mut items: Vec<Item> = Vec.new(heap)
+    mut items = Vec<Item>.new(heap)
     for one in offered(heap, file, ast.tokens(), text, word) {
         let (kind:, form:) = match one.form {
             .Field => (kind: ItemKind.Field, form: Form.Label),

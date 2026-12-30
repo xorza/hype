@@ -52,7 +52,7 @@ impl<T: Copy> Groups<T> {
 }
 
 test "items are in runs by their keys, in the order they came in" fn(heap: Heap) {
-    mut groups: Groups<char> = Groups.new(heap)
+    mut groups = Groups<char>.new(heap)
     assert(groups.count() == 0)
     let first: &[(key: usize, item: char)] = &[
         (key: 3, item: 'a'),

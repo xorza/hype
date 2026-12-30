@@ -142,7 +142,7 @@ impl Requests {
             )
         }
         unsafe { begin(task).await()? }
-        mut waiter: Waiter<()> = Waiter.new(task, None)
+        mut waiter = Waiter<()>.new(task, None)
         let at: *mut Waiter<()> = &mut waiter
         unsafe {
             let is_made = self.state.lock(|state| unsafe {

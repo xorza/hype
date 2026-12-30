@@ -355,7 +355,7 @@ local unsafe fn set_modified(file: i32, time: Time) -> Result<(), IoError> {
 /// for a file.
 local unsafe fn make_link(path: &Str, to: &Str) -> Result<(), IoError> {
     // In the text of a link a `/` parts nothing.
-    mut units: Array<u16, SIZE> = Array.filled(0)
+    mut units = Array<u16, SIZE>.filled(0)
     mut len = 0_usize
     for unit in Units.new(to.as_bytes()) {
         units[len] = if unit == 0x2f { 0x5c } else { unit }
@@ -388,7 +388,7 @@ unsafe fn leads_to_folder(path: &Str, to: &Str) -> Result<bool, IoError> {
     if end >= SIZE {
         fail IoError.InvalidPath
     }
-    mut whole: Array<u8, SIZE> = Array.filled(0x2f)
+    mut whole = Array<u8, SIZE>.filled(0x2f)
     (&mut whole.as_mut_slice()[..above.len()]).copy_from(above.as_bytes())
     (&mut whole.as_mut_slice()[start..end]).copy_from(to.as_bytes())
     let whole = Str.from_bytes(&whole.as_slice()[..end]) else { fail IoError.InvalidPath }
@@ -401,7 +401,7 @@ unsafe fn leads_to_folder(path: &Str, to: &Str) -> Result<bool, IoError> {
 /// The folder for what is made for a while, which the system finds by variables of its own.
 local unsafe fn temp_folder(into: &mut Vec<u8>) -> Result<(), IoError> {
     // The most that it gives, with its zero.
-    mut units: Array<u16, 261> = Array.filled(0)
+    mut units = Array<u16, 261>.filled(0)
     let start = units.as_mut_slice().as_mut_ptr()
     let len = unsafe { kernel32.GetTempPathW(261, start) }
     if len == 0 {
@@ -415,7 +415,7 @@ local unsafe fn temp_folder(into: &mut Vec<u8>) -> Result<(), IoError> {
 }
 
 local unsafe fn executable(into: &mut Vec<u8>) -> Result<(), IoError> {
-    mut units: Array<u16, SIZE> = Array.filled(0)
+    mut units = Array<u16, SIZE>.filled(0)
     let start = units.as_mut_slice().as_mut_ptr()
     let len = unsafe { kernel32.GetModuleFileNameW(0, start, u32.from(SIZE)) }
     if len == 0 {
@@ -522,7 +522,7 @@ local unsafe fn info_of(file: i32) -> Result<FileInfo, IoError> {
             return Ok(FileInfo(kind: FileKind.Other, size: 0, modified: Time.from_unix(0, 0)))
         }
         // A `BY_HANDLE_FILE_INFORMATION`, 13 words of 4 bytes.
-        mut words: Array<u32, 13> = Array.filled(0)
+        mut words = Array<u32, 13>.filled(0)
         let at: *mut Array<u32, 13> = &mut words
         if kernel32.GetFileInformationByHandle(handle(file), at.cast()) == 0 {
             fail error(last_error())
@@ -684,7 +684,7 @@ local unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
         unsafe {
             let file = open_to_ask(path)?
             defer close(file)
-            mut units: Array<u16, SIZE> = Array.filled(0)
+            mut units = Array<u16, SIZE>.filled(0)
             let start = units.as_mut_slice().as_mut_ptr()
             let len = kernel32.GetFinalPathNameByHandleW(handle(file), start, u32.from(SIZE), 0)
             if len == 0 {
@@ -773,7 +773,7 @@ pub unsafe fn turn_on_sequences(console: isize) -> bool {
 local unsafe fn terminal_size(console: isize) -> Option<Size> {
     // A `CONSOLE_SCREEN_BUFFER_INFO`: the buffer's size and the cursor in 2 each, the look of the text in 1, then the window's
     // first column and row and its last ones, and its greatest size in 2.
-    mut words: Array<u16, 11> = Array.filled(0)
+    mut words = Array<u16, 11>.filled(0)
     let into = words.as_mut_slice().as_mut_ptr()
     if unsafe { kernel32.GetConsoleScreenBufferInfo(console, into) } == 0 {
         return None
@@ -821,7 +821,7 @@ pub unsafe fn now_ns() -> i64 {
 
 local unsafe fn processor_ns() -> i64 {
     // When it was made and when it ended, and then the system's code and its own, each in 100 nanoseconds.
-    mut times: Array<u64, 4> = Array.filled(0)
+    mut times = Array<u64, 4>.filled(0)
     let start = times.as_mut_slice().as_mut_ptr()
     unsafe {
         kernel32
@@ -840,7 +840,7 @@ local unsafe fn processor_ns() -> i64 {
 local unsafe fn memory_max() -> Option<u64> {
     // A `PROCESS_MEMORY_COUNTERS`: its size and the page faults, 4 bytes each, and `PeakWorkingSetSize` before seven more.
     comptime SIZE = 72_u32
-    mut counters: Array<u64, 9> = Array.filled(0)
+    mut counters = Array<u64, 9>.filled(0)
     counters[0] = u64.from(SIZE)
     let at = counters.as_mut_slice().as_mut_ptr()
     let is_told = unsafe {
@@ -1210,7 +1210,7 @@ test "a program that the loader alone opens may be run" fn{Fs}(heap: Heap) -> Re
 /// Makes `a`, half of a pair and `b`.
 @when(test)
 local unsafe fn make_odd_name(folder: &Str) -> Result<(), IoError> {
-    mut whole: Array<u8, 256> = Array.filled(0x5f)
+    mut whole = Array<u8, 256>.filled(0x5f)
     let len = folder.len()
     (&mut whole.as_mut_slice()[..len]).copy_from(folder.as_bytes())
     (&mut whole.as_mut_slice()[len..len + 4]).copy_from("/a_b".as_bytes())
@@ -1231,7 +1231,9 @@ test "a name with half of a pair in it is listed as no text and taken away with 
 ) -> Result<(), IoError> {
     make_empty(heap, "build/fs-half")?
     unsafe { make_odd_name("build/fs-half") }?
-    let names = [Err(NotUtf8Name(shown: String.from(heap, "a\u{fffd}\u{fffd}\u{fffd}b")))]
+    let names: Array<Result<String, NotUtf8Name>, 1> = [
+        Err(NotUtf8Name(shown: String.from(heap, "a\u{fffd}\u{fffd}\u{fffd}b"))),
+    ]
     assert(Fs.list(heap, "build/fs-half")?.as_slice() == names.as_slice())
     Fs.remove_all(heap, "build/fs-half")?
     assert(Fs.info("build/fs-half") == Err(IoError.NotFound))

@@ -271,7 +271,7 @@ fn button_of(layout: &PadLayout, code: u16) -> Option<usize> {
     mut raw = Raw()
     raw.set_key(code, true)
     let reading = layout.read(&raw)
-    mut found = None
+    mut found: Option<usize> = None
     for nth in 0..reading.are_down.len() {
         if reading.are_down[nth] {
             assert(found is None)

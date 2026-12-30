@@ -60,9 +60,9 @@ pub fn format_packages{Clock, Fs, Out, Terminal}(
     folder: &Str,
     mode: FormatMode,
 ) -> Result<bool, LoadError> {
-    mut files = Table.new(heap)
+    mut files = Table<SourceFile>.new(heap)
     // A row a file.
-    mut rows: Vec<Row> = Vec.new(heap)
+    mut rows = Vec<Row>.new(heap)
     let graph = PackageGraph.asked{Fs}(heap, folder, Reader.Formatter)?
     if graph.asked_workspace is Some(place) {
         let (at:, ..) = graph.workspaces[place].folder.file(heap, WORKSPACE_FILE)
@@ -80,7 +80,7 @@ pub fn format_packages{Clock, Fs, Out, Terminal}(
     }
 
     mut report = String.new(heap)
-    mut changed: Vec<Changed> = Vec.new(heap)
+    mut changed = Vec<Changed>.new(heap)
     for id in files.ids() {
         let row = rows[id.index()]
         let text = files[id].text()
@@ -134,7 +134,7 @@ pub fn format_packages{Clock, Fs, Out, Terminal}(
 /// written alike.
 pub fn format_input{In, Out, Terminal}(heap: Heap) -> Result<bool, LoadError> {
     let text = of_path(heap, INPUT, In.read_text(heap))?
-    mut files = Table.new(heap)
+    mut files = Table<SourceFile>.new(heap)
     let bare = String.from(heap, unmarked(text.as_str()))
     let file = files.push(source(heap, String.from(heap, INPUT), bare.move())?)
     let text = files[file].text()

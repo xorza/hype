@@ -21,7 +21,7 @@ export fn of(bytes: &[u8]) -> Hex {
 impl Show for Hex {
     fn show(self: &Self, out: &mut Writer) {
         let digits = DIGITS.as_bytes()
-        mut room: Array<u8, PIECE_DIGITS> = Array.filled(0)
+        mut room = Array<u8, PIECE_DIGITS>.filled(0)
         mut at = 0_usize
         while at < self.bytes.len() {
             let piece = &self.bytes[at..at + min(self.bytes.len() - at, PIECE)]
@@ -82,7 +82,7 @@ comptime NONE = 0x80_u8
 comptime VALUES: Array<u8, 256> = values()
 
 fn values() -> Array<u8, 256> {
-    mut values: Array<u8, 256> = Array.filled(NONE)
+    mut values = Array<u8, 256>.filled(NONE)
     let digits = DIGITS.as_bytes()
     for at in 0..digits.len() {
         values[usize.from(digits[at])] = u8.from(at)
@@ -123,7 +123,7 @@ test "two digits are a byte" fn(heap: Heap) {
 
 test "a text longer than a piece is whole" fn(heap: Heap) {
     for len in 0..200_usize {
-        mut bytes: Vec<u8> = Vec.new(heap)
+        mut bytes = Vec<u8>.new(heap)
         mut one_by_one = String.new(heap)
         for nth in 0..len {
             let byte = u8.wrapping_from(nth * 37 + 11)

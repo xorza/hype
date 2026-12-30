@@ -64,7 +64,7 @@ impl Module {
         }
         end_record(&mut symbols, start, "hype".as_bytes())
 
-        mut functions = Vec.new(heap)
+        mut functions = Vec<usize>.new(heap)
         mut scopes = ScopeTree.new(heap)
         mut of_function = Symbols.new(heap, object, types)
         for function in &object.functions {

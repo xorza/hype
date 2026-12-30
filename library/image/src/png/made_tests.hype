@@ -20,7 +20,7 @@ comptime RGBA = 6_u8
 
 /// The start of a file, up to its first chunk after the header: 8 bytes, and the 25 of the header.
 fn start(heap: Heap, width: u8, height: u8, depth: u8, kind: u8) -> Vec<u8> {
-    mut file: Vec<u8> = Vec.from_slice(heap, SIGNATURE)
+    mut file = Vec<u8>.from_slice(heap, SIGNATURE)
     put_chunk(&mut file, "IHDR", &[0, 0, 0, width, 0, 0, 0, height, depth, kind, 0, 0, 0])
     file.move()
 }
@@ -117,7 +117,7 @@ fn sum_up(file: &mut Vec<u8>) {
 test "no room is made for what is too large, or cannot be there" fn(heap: Heap) {
     // As many rows as it has and four more, or twice as many where it is turned and that is more.
     for (width:, height:, depth:, is_turned:, bytes:) in &[
-        (width: 4_u8, height: 3_u8, depth: 8_u8, is_turned: false, bytes: 4 * 7),
+        (width: 4_u8, height: 3_u8, depth: 8_u8, is_turned: false, bytes: 4 * 7_usize),
         (width: 4, height: 3, depth: 8, is_turned: true, bytes: 4 * 7),
         (width: 4, height: 6, depth: 8, is_turned: true, bytes: 4 * 12),
         (width: 4, height: 3, depth: 16, is_turned: false, bytes: 8 * 7),
@@ -128,7 +128,7 @@ test "no room is made for what is too large, or cannot be there" fn(heap: Heap) 
             put_chunk(&mut file, "eXIf", ON_ITS_SIDE)
         }
         let row_len = 1 + (usize.from(*width) * usize.from(*depth) + 7) / 8
-        let rows: Vec<u8> = Vec.filled(heap, row_len * usize.from(*height), 0)
+        let rows = Vec<u8>.filled(heap, row_len * usize.from(*height), 0)
         end(heap, &mut file, rows.as_slice())
         assert(read(heap, file.as_slice(), &ReadLimits(bytes_max: *bytes)) is Ok(_))
         assert(
@@ -266,7 +266,7 @@ test "one gray is clear, by the bits that it has" fn(heap: Heap) {
 
 test "what says most of the colors is taken, in whatever order they stand" fn(heap: Heap) {
     let profile = Format.Zlib.pack(heap, &[5, 6, 7], Effort.Default)
-    mut named: Vec<u8> = Vec.from_slice(heap, &[0x61, 0, 0])
+    mut named = Vec<u8>.from_slice(heap, &[0x61, 0, 0])
     named.push_all(profile.as_slice())
     // By 100,000 / 45,455.
     let gamma = (kind: "gAMA", data: (&[0_u8, 0, 0xb1, 0x8f]).as_slice())

@@ -33,7 +33,7 @@ struct Triangle { corners: Array<Point, 3>, normal: Point }
 struct Point { x: f32, y: f32, z: f32 }
 
 fn lines(heap: Heap) -> Vec<Line> {
-    mut list = Vec.new(heap)
+    mut list = Vec<Line>.new(heap)
     for nth in 0..10_000_u32 {
         list.push(line(heap, nth))
     }
@@ -79,7 +79,7 @@ fn mesh(heap: Heap) -> Vec<Triangle> {
 }
 
 fn write_packed<T: Encode>(heap: Heap, bench: Bench, value: &T, lists: Lists) {
-    mut out = Vec.new(heap)
+    mut out = Vec<u8>.new(heap)
     bench.run(|| {
         out.clear()
         packed.write_to(heap, value, lists, &mut out)
@@ -141,7 +141,7 @@ struct LaterLine {
 
 bench "10,000 lines of a log to `saved`" fn(heap: Heap, bench: Bench) {
     let list = lines(heap)
-    mut out = Vec.new(heap)
+    mut out = Vec<u8>.new(heap)
     bench.run(|| {
         out.clear()
         saved.write_to(heap, &list, Lists.ByRows, &mut out)
@@ -167,7 +167,7 @@ bench "10,000 lines of a log from `saved` as a later type" fn(heap: Heap, bench:
 
 bench "one line of a log to `saved` and back" fn(heap: Heap, bench: Bench) {
     let one = line(heap, 7)
-    mut out = Vec.new(heap)
+    mut out = Vec<u8>.new(heap)
     bench.run(|| {
         out.clear()
         saved.write_to(heap, &one, Lists.ByRows, &mut out)

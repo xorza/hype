@@ -236,14 +236,14 @@ impl Open {
         }
         let params = &types.lists[signature.params]
         let start = self.numbers.len()
-        mut said: Vec<(what: Said, end: usize)> = Vec.new(program.heap)
+        mut said = Vec<(what: Said, end: usize)>.new(program.heap)
         for one in given {
             let at = self.code.body.hir.tables.nodes[*one]
             // What is passed for an effect is written nowhere.
             let what = if at == node { Said.Type } else { self.said(at) }
             said.push((what:, end: self.numbers.len()))
         }
-        mut is_open: Vec<bool> = Vec.new(program.heap)
+        mut is_open = Vec<bool>.new(program.heap)
         for _ in 0..given.len() {
             is_open.push(false)
         }
@@ -259,7 +259,7 @@ impl Open {
                 }
             }
         }
-        mut kept: Vec<OpenNumber> = Vec.new(program.heap)
+        mut kept = Vec<OpenNumber>.new(program.heap)
         for nth in 0..given.len() {
             let from = if nth == 0 { start } else { said[nth - 1].end }
             if is_open[nth] {

@@ -546,7 +546,7 @@ impl Records {
     fn add(self: &mut Self, size: u64, len: u64) {
         self.count += 1
         for number in &[size, len] {
-            mut bytes: Array<u8, 8> = Array.filled(0)
+            mut bytes = Array<u8, 8>.filled(0)
             for nth in 0..8_usize {
                 bytes[nth] = u8.wrapping_from(*number >> u64.from(nth) * 8)
             }

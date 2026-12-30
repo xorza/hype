@@ -6,7 +6,7 @@ use any_reg.AnyReg
 use collections.id.Id
 use draft.{Chosen, Draft, chosen}
 use frame.{Frame, SIZE_MAX, bounded}
-use ir.function.{End, Function, Slot}
+use ir.function.{End, Function, Origin, Slot}
 use ir.inst.{Access, Address, Class, Cond, Inst, Op, Test, ValueId}
 use machine.Machine
 use plan.{Action, Plan}
@@ -42,7 +42,7 @@ test "a frame is a multiple of 16 bytes up to its bound" {
 test "a value is kept in as many bytes as its class has" fn(heap: Heap) {
     mut function = Function.new(heap)
     mut plan = Plan.new(heap)
-    let origin = Id.new(0)
+    let origin = Id<Origin>.new(0)
     for class in &[Class.Word, Class.V256, Class.F32, Class.V128, Class.Word] {
         plan.spilled.push(function.insts.push(Inst(op: Op.Param, class: *class, origin:)))
     }

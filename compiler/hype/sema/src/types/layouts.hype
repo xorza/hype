@@ -245,7 +245,7 @@ export fn range_ty(program: &Program, ty: TyId) -> TyId {
 /// its start, and its tag after the largest of them, or in it where that alone has bytes and never holds a
 /// number for each of the others.
 pub fn lay_out(program: &mut Program, ty: TyId, fields: Run) -> Lies {
-    mut offsets = Vec.new(program.heap)
+    mut offsets = Vec<u64>.new(program.heap)
     if parts_of(program, ty, fields, &mut offsets) is Some(Parts(layout:, spare:, tag:)) {
         return Lies.At(program.layouts.push_laid(ty, layout, offsets.as_slice(), spare, tag))
     }

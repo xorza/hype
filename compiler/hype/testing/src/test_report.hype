@@ -59,7 +59,7 @@ pub struct TestReport {
 
 impl TestReport {
     pub fn new(heap: Heap, names: Vec<String>, left_out: usize, seed: Option<u64>) -> TestReport {
-        let held = (0..names.len()).map(|_| None).collect(heap)
+        let held: Vec<Option<String>> = (0..names.len()).map(|_| None).collect(heap)
         let has_failed = Vec.filled(heap, names.len(), false)
         TestReport(
             heap:,

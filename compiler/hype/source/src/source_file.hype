@@ -190,7 +190,7 @@ impl SourceFile {
     fn counted_before(self: &Self, at: usize) -> Counted {
         let bytes = self.text().as_bytes()
         let blocks = self.blocks.get_or_make(|| {
-            mut blocks: Vec<Counted> = Vec.new(self.heap)
+            mut blocks = Vec<Counted>.new(self.heap)
             blocks.reserve(bytes.len() / BLOCK + 1)
             mut before = Counted(chars: 0, pairs: 0)
             for nth in 0..bytes.len() / BLOCK {

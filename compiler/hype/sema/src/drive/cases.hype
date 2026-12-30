@@ -106,7 +106,7 @@ pub fn value_is_made(program: &mut Program, def: DefId, nth: usize, ty: TyId) {
 /// The name of each value that the test `def` takes, as it is printed: of the heap too.
 pub fn value_names(program: &mut Program, def: DefId, count: usize) -> Vec<ValueId> {
     let file = program.def_file(def)
-    mut names = Vec.new(program.heap)
+    mut names = Vec<ValueId>.new(program.heap)
     for nth in 0..count {
         let name = match program.sources.ast(file).node(param(program, def, nth)) {
             .Param(name:, ..) => name,

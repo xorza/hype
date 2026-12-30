@@ -85,7 +85,7 @@ pub fn answer(heap: Heap, asked: &Request) -> Option<Vec<u8>> {
 }
 
 fn encrypted(asked: &Request, cipher: &dyn Aead) -> Option<Vec<u8>> {
-    let nonce = asked.array(2)?
+    let nonce: Array<u8, 12> = asked.array(2)?
     mut text = asked.bytes(3)
     let beside = asked.bytes(4)
     if asked.operation == "seal" {
@@ -223,7 +223,7 @@ fn hash_name(asked: &Request) -> HashName {
 }
 
 fn copied(heap: Heap, bytes: &[u8]) -> Vec<u8> {
-    mut copy = Vec.new(heap)
+    mut copy = Vec<u8>.new(heap)
     copy.push_all(bytes)
     copy
 }

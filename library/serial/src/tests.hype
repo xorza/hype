@@ -178,7 +178,7 @@ test "every type of the library comes back" fn(heap: Heap) {
     let none: Option<i32> = None
     is_json(heap, &none, "null")
     is_json(heap, &Vec.from(heap, [Some(1_i32), None]), "[1,null]")
-    let empty: Vec<i32> = Vec.new(heap)
+    let empty = Vec<i32>.new(heap)
     is_json(heap, &empty, "[]")
     let numbers: Array<i32, 3> = [1, 2, 3]
     is_json(heap, &numbers, "[1,2,3]")
@@ -186,7 +186,7 @@ test "every type of the library comes back" fn(heap: Heap) {
     is_json(heap, &texts, "[\"a\",\"b\"]")
     let ended: Result<u8, String> = Err(String.from(heap, "late"))
     is_json(heap, &ended, "{\"Err\":{\"error\":\"late\"}}")
-    mut set: Set<u8> = Set.new(heap)
+    mut set = Set<u8>.new(heap)
     set.insert(4).drop()
     let written = json.write(heap, &set, Layout.OneLine) catch _ { panic("it is finite") }
     assert(written.as_str() == "[4]")
@@ -201,11 +201,11 @@ test "every type of the library comes back" fn(heap: Heap) {
 }
 
 test "a map is an object where its keys are texts, whole numbers or names" fn(heap: Heap) {
-    mut texts: OrderedMap<String, i32> = OrderedMap.new(heap)
+    mut texts = OrderedMap<String, i32>.new(heap)
     texts.insert(String.from(heap, "b\""), 2).drop()
     texts.insert(String.from(heap, "a"), 1).drop()
     is_json(heap, &texts, "{\"a\":1,\"b\\\"\":2}")
-    mut numbers: OrderedMap<i8, Vec<u8>> = OrderedMap.new(heap)
+    mut numbers = OrderedMap<i8, Vec<u8>>.new(heap)
     numbers.insert(7, Vec.new(heap)).drop()
     numbers.insert(-7, Vec.from(heap, [1])).drop()
     is_json(heap, &numbers, "{\"-7\":[1],\"7\":[]}")
@@ -220,7 +220,7 @@ test "a map is an object where its keys are texts, whole numbers or names" fn(he
 test "a list of numbers alone stays on its line up to 100 columns" fn(heap: Heap) {
     // The bracket, 33 numbers of one digit with a comma and a space between, and the last bracket: 1 + 33 * 3 - 2 + 1 = 99, which with
     // the comma that may follow is 100.
-    mut list: Vec<u8> = Vec.filled(heap, 33, 1)
+    mut list = Vec<u8>.filled(heap, 33, 1)
     let one = json.write(heap, &list, Layout.Pretty) catch _ { panic("it is finite") }
     assert(one.len() == 99)
     assert(!one.as_str().contains("\n"))

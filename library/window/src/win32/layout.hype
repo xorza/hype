@@ -64,7 +64,7 @@ impl Layout {
                     self.keys[level * KEY_COUNT + key] = key_of(handle, u32.from(key), level)
                 }
             }
-            mut others: Array<isize, LAYOUTS_MAX> = Array.filled(0)
+            mut others = Array<isize, LAYOUTS_MAX>.filled(0)
             let count = usize.from(
                 GetKeyboardLayoutList(i32.from(LAYOUTS_MAX), others.as_mut_slice().as_mut_ptr()),
             )
@@ -115,7 +115,7 @@ unsafe fn key_of(layout: isize, key: u32, level: usize) -> Key {
     if named_of(key) is Some(named) {
         return Key.Named(named)
     }
-    mut held: Array<u8, KEY_COUNT> = Array.filled(0)
+    mut held = Array<u8, KEY_COUNT>.filled(0)
     if level & 1 != 0 {
         held[VK_SHIFT] = 0x80
     }
@@ -126,7 +126,7 @@ unsafe fn key_of(layout: isize, key: u32, level: usize) -> Key {
     if level & 4 != 0 {
         held[VK_CAPITAL] = 1
     }
-    mut typed: Array<u16, TYPED_LEN> = Array.filled(0)
+    mut typed = Array<u16, TYPED_LEN>.filled(0)
     let count = unsafe {
         let scan = MapVirtualKeyExW(key, user32.MAPVK_VK_TO_VSC_EX, layout)
         ToUnicodeEx(
@@ -153,8 +153,8 @@ unsafe fn key_of(layout: isize, key: u32, level: usize) -> Key {
 
 /// Gives up the start of a character that was typed.
 pub unsafe fn forget_start(layout: isize) {
-    let held: Array<u8, KEY_COUNT> = Array.filled(0)
-    mut typed: Array<u16, TYPED_LEN> = Array.filled(0)
+    let held = Array<u8, KEY_COUNT>.filled(0)
+    mut typed = Array<u16, TYPED_LEN>.filled(0)
     // The second types a space, where the first typed an accent.
     for _ in 0..2_u32 {
         unsafe {

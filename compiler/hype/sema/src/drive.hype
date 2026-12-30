@@ -140,7 +140,7 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
 /// Has those of `packages` that are [proven](program.package.BodiesKnown) checked as the others are, by [`check_more`]: an editor may ask
 /// for each place that names a thing, and some may be in a body that nothing reaches.
 export fn check_proven(program: &mut Program, packages: &[PackageId]) {
-    mut added: Set<PackageId> = Set.new(program.heap)
+    mut added = Set<PackageId>.new(program.heap)
     for package in packages {
         if &mut program.sources.packages[*package].bodies is .Proven(proven) &&
                 !proven.is_checked_too {

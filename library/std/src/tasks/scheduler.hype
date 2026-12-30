@@ -122,7 +122,7 @@ impl Scheduler {
     pub unsafe fn of_program() -> *mut Scheduler {
         unsafe {
             let word = program.shared_word(program.SCHEDULER)
-            if from_address(usize.from(atomic_load(word))) is Some(found) {
+            if from_address<Scheduler>(usize.from(atomic_load(word))) is Some(found) {
                 return found
             }
             let count = threads.processors()

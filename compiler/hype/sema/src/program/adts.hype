@@ -84,7 +84,7 @@ impl Adts {
 
     /// Starts to find the facts, for `def_count` definitions.
     pub fn start_facts(self: &mut Self, heap: Heap, def_count: usize) {
-        mut must_close = Map.new(heap)
+        mut must_close = Map<DefId, MustClose>.new(heap)
         for def in &self.marked_must_close {
             must_close.insert(*def, MustClose.Marked).drop()
         }

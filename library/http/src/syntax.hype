@@ -25,7 +25,7 @@ pub comptime DEL = 0x7f_u8
 
 impl ByteSet {
     pub fn of(texts: Array<&Str, 2>) -> ByteSet {
-        mut has = Array.filled(false)
+        mut has = Array<bool, 256>.filled(false)
         for text in &texts {
             for byte in text.as_bytes() {
                 has[usize.from(*byte)] = true

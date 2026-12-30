@@ -39,7 +39,7 @@ pub unsafe fn attach(queue: usize, source: *mut Source) -> Result<(), i32> {
             kevent(of, EVFILT_READ, flags, 0, data),
             kevent(of, EVFILT_WRITE, flags, 0, data),
         ]
-        let at = events.as_slice().as_ptr().cast()
+        let at: *u64 = events.as_slice().as_ptr().cast()
         if c.kevent(i32.from(queue), Some(at), 2, 0, 0, 0) < 0 {
             fail *c.__error()
         }
@@ -88,8 +88,8 @@ pub unsafe fn tell(events: *mut u64, nth: usize, worker: *mut Worker) {
         if filter == EVFILT_SIGNAL {
             return (*(*worker).scheduler).requests.note()
         }
-        let source = from_address(usize.from(event.add(3).read()))
-        let source = source else { panic("an event of a file is of a socket") }
+        let source: Option<*mut Source> = from_address(usize.from(event.add(3).read()))
+        let source: *mut Source = source else { panic("an event of a file is of a socket") }
         let is_read = filter == EVFILT_READ
         // The end of what comes is told as that alone, though a write may fail from then on.
         let is_ended = what >> 16 & EV_EOF != 0

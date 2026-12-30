@@ -173,7 +173,7 @@ impl PackageGraph {
     /// Finds every package that those asked for depend on.
     export fn resolve{Clock, Env, Fs, Out, Processes}(self: &mut Self) -> Result<(), LoadError> {
         self.find_library()?
-        mut asked: Vec<Vec<Asked>> = Vec.new(self.heap)
+        mut asked = Vec<Vec<Asked>>.new(self.heap)
         self.follow_folders(&mut asked)
         let has_pins = self.rules() is Some(rules) && !rules.pins.is_empty()
         if has_pins || asked.iter().any(|all| all.iter().any(|one| *one is .Name(_))) {
@@ -207,7 +207,7 @@ impl PackageGraph {
 
     /// Finds the members that are of the library.
     fn find_library{Fs}(self: &mut Self) -> Result<(), LoadError> {
-        mut passed: Vec<usize> = Vec.new(self.heap)
+        mut passed = Vec<usize>.new(self.heap)
         for root in 0..self.roots.len() {
             let place = self.nodes[self.roots[root]].workspace else { continue }
             if passed.contains(&place) {
@@ -333,7 +333,7 @@ impl PackageGraph {
     pub fn follow_folders{Fs}(self: &mut Self, asked: &mut Vec<Vec<Asked>>) {
         while asked.len() < self.nodes.len() {
             let node = asked.len()
-            mut all: Vec<Asked> = Vec.new(self.heap)
+            mut all = Vec<Asked>.new(self.heap)
             while self.asked_at(node, all.len()) is Some(one) {
                 all.push(match one.move() {
                     .Folder(from:, path:) => Asked.Folder(self.reach_from(from, path.as_str())),
@@ -431,7 +431,7 @@ impl PackageGraph {
         workspace: Option<usize>,
     ) -> Result<Manifest, Report> {
         let heap = self.heap
-        mut errors: Vec<ManifestError> = Vec.new(heap)
+        mut errors = Vec<ManifestError>.new(heap)
         let ast = Ast.parse_hon(heap, source.text())
         let standing = standing(&self.workspaces, workspace)
         let symbols = &mut self.symbols
@@ -495,7 +495,7 @@ impl PackageGraph {
 
     fn add_workspace(self: &mut Self, folder: Folder, source: SourceFile) -> usize {
         let heap = self.heap
-        mut errors: Vec<ManifestError> = Vec.new(heap)
+        mut errors = Vec<ManifestError>.new(heap)
         let ast = Ast.parse_hon(heap, source.text())
         let stated = Workspace.read(heap, &ast, source.text(), &mut self.symbols, &mut errors)
         let file = match stated.move() {
@@ -527,7 +527,7 @@ impl PackageGraph {
         let heap = self.heap
         let place = workspace else { return Ok(Vec.from_slice(heap, self.roots.as_slice())) }
         self.require_workspace(place)?
-        mut members: Vec<usize> = Vec.new(heap)
+        mut members = Vec<usize>.new(heap)
         for path in self.member_paths(place) {
             let node = self.reach_from(Stated.Workspace(place), path.as_str())
             let own = member_folder(

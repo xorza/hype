@@ -824,9 +824,9 @@ test "an ordered map is what a sorted list is" fn(heap: Heap) {
     mut state = 1_u64
     // Many keys, so the tree is three nodes high, and few, so most are met again.
     for key_count in &[2000_u64, 60] {
-        mut map: OrderedMap<u64, u64> = OrderedMap.new(heap)
-        mut keys: Vec<u64> = Vec.new(heap)
-        mut values: Vec<u64> = Vec.new(heap)
+        mut map = OrderedMap<u64, u64>.new(heap)
+        mut keys = Vec<u64>.new(heap)
+        mut values = Vec<u64>.new(heap)
         for step in 0..6000_u64 {
             state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
             let key = (state >> 33) % *key_count

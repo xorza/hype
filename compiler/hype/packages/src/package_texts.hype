@@ -201,7 +201,7 @@ impl Reading {
         }
         self.read_package(graph, node)?
         // The one asked for first: at most one a package, each read once.
-        mut open: Vec<Open> = Vec.new(self.heap)
+        mut open = Vec<Open>.new(self.heap)
         open.push(Open(node:, next: 0))
         while !open.is_empty() {
             let innermost = open.len() - 1
@@ -231,7 +231,7 @@ impl Reading {
     fn ranked(self: Self, graph: &PackageGraph) -> PackageTexts {
         let Reading(heap:, texts:, depths:, ..) = self.move()
         let PackageTexts(packages:, modules:) = texts.move()
-        mut ranks: Vec<Rank> = Vec.new(heap)
+        mut ranks = Vec<Rank>.new(heap)
         for (at: place, item: package) in packages.iter().enumerate() {
             let depth = match package.of {
                 .Node(node) => depths[node],
@@ -244,9 +244,9 @@ impl Reading {
             other => other,
         })
         mut modules = modules.move().into_iter()
-        mut read: Vec<Option<(package: PackageText, modules: Vec<ModuleText>)>> = Vec.new(heap)
+        mut read = Vec<Option<(package: PackageText, modules: Vec<ModuleText>)>>.new(heap)
         for package in packages.move() {
-            mut own: Vec<ModuleText> = Vec.new(heap)
+            mut own = Vec<ModuleText>.new(heap)
             for _ in 0..package.module_count {
                 own.push(modules.next() else { panic("each package has its own") })
             }

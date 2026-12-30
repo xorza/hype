@@ -105,7 +105,7 @@ pub fn names_value(program: &Program, ty: TyId) -> bool {
     if !program.types.facts(ty).names_value {
         return false
     }
-    mut named = Vec.new(program.heap)
+    mut named = Vec<ValueId>.new(program.heap)
     program.types.values_named(Arg.Ty(ty), &mut named)
     named.iter().any(|value| !is_type_named(program, *value))
 }
@@ -126,7 +126,7 @@ pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
     if !program.has_read(Read.Structs) || !program.types.facts(ty).names_value {
         return ty
     }
-    mut named = Vec.new(program.heap)
+    mut named = Vec<ValueId>.new(program.heap)
     program.types.values_named(Arg.Ty(ty), &mut named)
     let written = if named.iter().all(|value| is_computed(program, *value)) {
         Vec.new(program.heap)
@@ -162,7 +162,7 @@ pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
 /// which could not be.
 pub fn args_with_values(program: &mut Program, args: ArgsId) -> ArgsId {
     mut settled = Vec.from_slice(program.heap, &program.types.args[args])
-    mut named = Vec.new(program.heap)
+    mut named = Vec<ValueId>.new(program.heap)
     for arg in &mut settled {
         if arg is .Ty(_) {
             named.clear()

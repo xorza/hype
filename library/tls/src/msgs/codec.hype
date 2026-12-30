@@ -68,7 +68,7 @@ pub trait Codec {
 
     /// Encodes itself into a new vec.
     fn get_encoding(self: &Self, heap: Heap) -> Vec<u8> {
-        mut bytes = Vec.new(heap)
+        mut bytes = Vec<u8>.new(heap)
         self.encode(&mut bytes)
         bytes
     }
@@ -176,7 +176,7 @@ impl<T: Codec + TlsListElement> Codec for Vec<T> {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        mut ret = Vec.new(r.heap)
+        mut ret = Vec<T>.new(r.heap)
         for item in TlsListIter<T>.new(r)? {
             ret.push(item.move()?)
         }

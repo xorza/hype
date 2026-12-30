@@ -56,14 +56,14 @@ pub fn update{Clock, Env, Fs, Out, Processes}(
         }
     }
     mut releases = Releases.new(heap, Reader.Command)
-    mut newest: Map<Repository, Option<Version>> = Map.new(heap)
-    mut hashes: Map<Repository, ContentHash> = Map.new(heap)
-    mut edited: Vec<Edited> = Vec.new(heap)
+    mut newest = Map<Repository, Option<Version>>.new(heap)
+    mut hashes = Map<Repository, ContentHash>.new(heap)
+    mut edited = Vec<Edited>.new(heap)
     mut stays = String.new(heap)
     for nth in 0..listing.files.len() {
         let file = listing.files[nth]
         let path = listing.path(heap, file)
-        mut moved: Vec<Moved> = Vec.new(heap)
+        mut moved = Vec<Moved>.new(heap)
         mut told = String.new(heap)
         for one in candidates(heap, &listing, file, labels, &mut stays) {
             let Candidate(label:, name:, at:, origin:, version:) = one.move()
@@ -162,7 +162,7 @@ fn candidates(
     stays: &mut String,
 ) -> Vec<Candidate> {
     let path = listing.path(heap, file)
-    mut candidates: Vec<Candidate> = Vec.new(heap)
+    mut candidates = Vec<Candidate>.new(heap)
     for one in listing.dependencies(file) {
         let label = listing.graph.label(one)
         let is_named = labels.contains(&label)
@@ -211,7 +211,7 @@ test "what is written before a manifest that cannot be is told of" fn{Clock, Fs}
 ) -> Result<(), IoError> {
     let folder = "build/update-test"
     Fs.make_folders(folder)?
-    mut edited: Vec<Edited> = Vec.new(heap)
+    mut edited = Vec<Edited>.new(heap)
     // The second was written since it was read.
     for (name:, before:) in &[
         (name: "a", before: "// a\n"),

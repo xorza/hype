@@ -90,7 +90,7 @@ test "Linux has a variable for each, and folders of the home folder" fn(heap: He
     ]
     assert_places(heap, &set, &["/c/hype", "/d/hype", "/s/t/hype", "/hype"])
 
-    let not_set = Array.filled(FolderError.NotSet("HOME"))
+    let not_set = Array<FolderError, 4>.filled(FolderError.NotSet("HOME"))
     assert_errors(heap, &[], &not_set)
     assert_errors(heap, &[holds("HOME", "")], &not_set)
     assert_errors(heap, &[holds("HOME", "home/a")], &not_set)
@@ -128,7 +128,7 @@ test "macOS has them in the library of the home folder" fn(heap: Heap) {
         &own,
     )
 
-    let not_set = Array.filled(FolderError.NotSet("HOME"))
+    let not_set = Array<FolderError, 4>.filled(FolderError.NotSet("HOME"))
     assert_errors(heap, &[], &not_set)
     assert_errors(heap, &[holds("HOME", "")], &not_set)
     assert_errors(heap, &[holds("HOME", "Users/a")], &not_set)

@@ -4,7 +4,7 @@
 use collections.bit_set.BitSet
 use manifest.choice.Chooser
 use program.Program
-use program.package.PackageId
+use program.package.{Package, PackageId}
 use source.location.Location
 use source.source_file.FileId
 use value.symbol.Symbol
@@ -18,7 +18,7 @@ pub struct Taken { pub package: PackageId, pub by: PackageId, pub name: Symbol }
 
 /// Those of the program, each file once.
 pub fn listings(program: &Program) -> Vec<Listing> {
-    mut listings: Vec<Listing> = Vec.new(program.heap)
+    mut listings = Vec<Listing>.new(program.heap)
     for id in program.sources.packages.ids() {
         let package = &program.sources.packages[id]
         if !package.is_built() {
@@ -38,12 +38,12 @@ impl Listing {
     /// The packages from outside, each once, in the order they are reached. The members of the workspace are
     /// none, and are gone through.
     pub fn taken(self: &Self, program: &Program) -> Vec<Taken> {
-        mut seen = BitSet.new(program.heap, program.sources.packages.len())
+        mut seen = BitSet<Package>.new(program.heap, program.sources.packages.len())
         for id in &self.built {
             seen.insert(*id)
         }
         mut reached = Vec.from_slice(program.heap, self.built.as_slice())
-        mut taken: Vec<Taken> = Vec.new(program.heap)
+        mut taken = Vec<Taken>.new(program.heap)
         mut next = 0_usize
         while next < reached.len() {
             let by = reached[next]

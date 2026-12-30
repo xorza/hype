@@ -14,7 +14,7 @@ impl<T: Copy> Slices<T> {
     export fn push(self: &mut Self, slice: &[T]) -> Id<[T]> {
         let start = self.items.len()
         self.items.push_all(slice)
-        let id = Id.new(self.runs.len())
+        let id = Id<[T]>.new(self.runs.len())
         self.runs.push(Run.new(start, self.items.len()))
         id
     }
@@ -47,7 +47,7 @@ impl<T: Copy> Index<Id<[T]>> for Slices<T> {
 }
 
 test "a slice is had by its id, and a copy grows by itself" fn(heap: Heap) {
-    mut slices: Slices<u8> = Slices.new(heap)
+    mut slices = Slices<u8>.new(heap)
     let first = slices.push(&[3, 5])
     let none = slices.push(&[])
     let equal = slices.push(&[3, 5])

@@ -59,7 +59,7 @@ fn put_together{Fs}(
     scratch: &Str,
     files: &[NewFile],
 ) -> Result<Vec<FileInfo>, Unwritten> {
-    mut infos: Vec<FileInfo> = Vec.new(heap)
+    mut infos = Vec<FileInfo>.new(heap)
     for (at: nth, item: file) in files.iter().enumerate() {
         let new = aside(heap, scratch, nth)
         let path = file.path.as_str()
@@ -206,7 +206,7 @@ test "files that belong together are written all or none" fn{Clock, Fs}(
     let folder = "build/whole-together"
     Fs.remove_all(heap, folder).drop()
     let files = |first: &Str, second: &Str| {
-        mut files: Vec<NewFile> = Vec.new(heap)
+        mut files = Vec<NewFile>.new(heap)
         for path in &[first, second] {
             files.push(
                 NewFile(

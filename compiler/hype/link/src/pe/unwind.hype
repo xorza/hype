@@ -49,10 +49,10 @@ local struct Unwind {
 impl Unwind {
     local fn new(heap: Heap, object: &Object) -> Self {
         mut records = File.new(heap)
-        mut places = Vec.new(heap)
+        mut places = Vec<usize>.new(heap)
         // Where each record is, and how long: one for each set of the five registers a call keeps, and a few of
         // the functions that Windows calls.
-        mut runs = Vec.new(heap)
+        mut runs = Vec<Run>.new(heap)
         for function in &object.functions {
             let code = &object.code[function.code.start()..]
             assert(function.caller == Caller.OfRecord)
@@ -146,7 +146,7 @@ test "a record says where each register is from the frame pointer" fn(heap: Heap
 
     // All that a function which Windows calls may save: 7 words, and 10 floats, the first the
     // lowest, from 224 below up to 80.
-    mut all = Vec.new(heap)
+    mut all = Vec<SavedReg>.new(heap)
     for nth in 0..7_usize {
         all.push(general(5 + nth, 3 + u8.from(nth), 8 + 8 * nth))
     }

@@ -74,7 +74,7 @@ impl KeptBodies {
 
     /// Those of nothing.
     pub fn none(heap: Heap) -> KeptBodies {
-        let known = Vec.new(heap)
+        let known = Vec<u32>.new(heap)
         KeptBodies(
             bytes: Vec.new(heap),
             package_count: 0,
@@ -87,7 +87,7 @@ impl KeptBodies {
 
     /// The rows of the packages that it names, in the order they were declared in.
     pub fn packages(self: &Self, heap: Heap) -> Vec<usize> {
-        mut rows = Vec.new(heap)
+        mut rows = Vec<usize>.new(heap)
         for nth in 0..self.package_count {
             rows.push(word(self.bytes.as_slice(), COUNTS + nth))
         }
@@ -241,7 +241,7 @@ impl BodyRows {
 
     /// All of them, as [`KeptBodies`] has them. `first_of` gives the first definition of a package.
     pub fn bytes(self: &Self, heap: Heap, first_of: &fn(PackageId) -> usize) -> Vec<u8> {
-        mut packages: Vec<(first: usize, row: usize)> = Vec.new(heap)
+        mut packages = Vec<(first: usize, row: usize)>.new(heap)
         for (key: named, value: row) in &self.of_named {
             if *named is .Package(package) {
                 packages.push((first: first_of(package), row: *row))
@@ -251,7 +251,7 @@ impl BodyRows {
         mut bodies = Vec.from_slice(heap, self.bodies.as_slice())
         bodies.as_mut_slice().sort_by(|a, b| a.place.cmp(&b.place))
         let head = (COUNTS + packages.len() + 2 * bodies.len() + self.rows.len()) * WORD
-        mut bytes: Vec<u8> = Vec.new(heap)
+        mut bytes = Vec<u8>.new(heap)
         bytes.reserve(head + self.body_bytes.len() + self.row_bytes.len())
         push_word(&mut bytes, packages.len())
         push_word(&mut bytes, bodies.len())

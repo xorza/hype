@@ -196,12 +196,12 @@ test "what is written is read, and every part of it that is cut is not" fn(heap:
 }
 
 test "types that are none, and those that never end, are not gone past" {
-    let zeros: Array<u8, 64> = Array.filled(0)
+    let zeros = Array<u8, 64>.filled(0)
     for types in &["z", "(", "(u", "a", "a{", "a{su", ")", "(a)"] {
         assert(Reader.new(&zeros).skip(*types) is None)
     }
     // A variant in a variant, on and on.
-    mut deep: Array<u8, 512> = Array.filled(0)
+    mut deep = Array<u8, 512>.filled(0)
     for nth in 0_usize..170 {
         deep[nth * 3] = 1
         deep[nth * 3 + 1] = 118

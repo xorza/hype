@@ -105,10 +105,10 @@ test "a text has as many bytes as its counter numbers the blocks of" {
 test "a text is sealed as in RFC 8439 and opened by its own tag alone" fn(heap: Heap) {
     let clear =
         "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it."
-    let key = array(
+    let key: Array<u8, 32> = array(
         unhex(heap, "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f").as_slice(),
     )
-    let nonce = array(unhex(heap, "070000004041424344454647").as_slice())
+    let nonce: Array<u8, 12> = array(unhex(heap, "070000004041424344454647").as_slice())
     let beside = unhex(heap, "50515253c0c1c2c3c4c5c6c7")
     let cipher = ChaCha20Poly1305.new(&key)
 

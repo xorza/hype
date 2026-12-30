@@ -94,7 +94,7 @@ export fn read_program(program: &mut Program, limits: Limits) {
 
 /// The packages that `is_left` says are to be checked, each before those it depends on, as they are taken from the end.
 local fn in_order(program: &Program, is_left: &mut fn(PackageId) -> bool) -> Vec<PackageId> {
-    mut left = Vec.new(program.heap)
+    mut left = Vec<PackageId>.new(program.heap)
     for package in program.sources.packages.ids() {
         if is_left(package) {
             left.push(package)

@@ -82,7 +82,7 @@ impl OlderBuild {
             fail OlderBuildError.NotRun(executable: String.from(heap, path), cause:)
         }
         let text = given.output.text(heap)
-        mut benches: Vec<TestLabel> = Vec.new(heap)
+        mut benches = Vec<TestLabel>.new(heap)
         mut has_some = false
         for name in told(text.as_str()) {
             has_some = true
@@ -171,8 +171,8 @@ fn turns{Clock, Out, Processes}(
     label: &TestLabel,
     older: Option<&Str>,
 ) -> Result<(now: Vec<Turn>, before: Vec<Turn>), Failure> {
-    mut now: Vec<Turn> = Vec.new(heap)
-    mut before: Vec<Turn> = Vec.new(heap)
+    mut now = Vec<Turn>.new(heap)
+    mut before = Vec<Turn>.new(heap)
     // Told once of all the turns.
     let at = Clock.now() + Duration.from_s(SLOW_S)
     mut is_told = false
@@ -284,7 +284,7 @@ impl Script for Benches {
 
 test "each error of an older build prints as a line" fn(heap: Heap) {
     let text = |text: &Str| String.from(heap, text)
-    let cases: Vec<(error: OlderBuildError, shown: &Str)> = Vec.from(
+    let cases = Vec<(error: OlderBuildError, shown: &Str)>.from(
         heap,
         [
             (

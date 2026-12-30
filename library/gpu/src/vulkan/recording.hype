@@ -113,7 +113,7 @@ pub unsafe fn begin_pass(
     size: Pixels,
     draws: Draws,
 ) {
-    mut colors: Array<VkRenderingAttachmentInfo, COLORS_MAX> = Array.filled(
+    mut colors = Array<VkRenderingAttachmentInfo, COLORS_MAX>.filled(
         attachment(None, vulkan.VK_ATTACHMENT_LOAD_OP_DONT_CARE),
     )
     for (at:, item: color) in targets.colors.iter().enumerate() {

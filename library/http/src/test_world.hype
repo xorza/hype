@@ -57,7 +57,7 @@ pub async fn served{Clock, Net, Random, Tasks}(
     handler: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(Request) + Sync,
     job: &mut async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(&Channel<()>) + Send,
 ) {
-    let stop: Channel<()> = Channel.new(heap, 0)
+    let stop = Channel<()>.new(heap, 0)
     let both = Tasks.join(
         async || serve(
             heap,

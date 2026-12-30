@@ -15,7 +15,7 @@ export fn all{Fs}(graph: &PackageGraph) -> Result<Vec<usize>, LoadError> {
     let place = graph.asked_workspace else {
         return Ok(Vec.from_slice(heap, graph.roots.as_slice()))
     }
-    mut programs: Vec<usize> = Vec.new(heap)
+    mut programs = Vec<usize>.new(heap)
     for root in &graph.roots {
         if has_program(heap, graph.nodes[*root].folder.at.as_str())? {
             programs.push(*root)
@@ -55,7 +55,7 @@ export fn executable_name{Fs}(graph: &mut PackageGraph, node: usize) -> Result<S
     let place = graph.nodes[node].workspace else {
         return Ok(String.from(heap, graph.whole_manifest(node).executable_name()))
     }
-    mut members: Vec<usize> = Vec.new(heap)
+    mut members = Vec<usize>.new(heap)
     for path in graph.member_paths(place) {
         members.push(graph.reach_from(Stated.Workspace(place), path.as_str()))
     }

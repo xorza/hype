@@ -12,8 +12,8 @@ use png.parts.SIGNATURE
 comptime FAST = 4_u8
 
 pub fn write_file(heap: Heap, image: &Image, effort: Effort) -> Vec<u8> {
-    mut file: Vec<u8> = Vec.from_slice(heap, SIGNATURE)
-    mut header: Vec<u8> = Vec.new(heap)
+    mut file = Vec<u8>.from_slice(heap, SIGNATURE)
+    mut header = Vec<u8>.new(heap)
     put_number(&mut header, image.width())
     put_number(&mut header, image.height())
     let depth = match image.samples() {
@@ -47,13 +47,13 @@ fn put_color(heap: Heap, file: &mut Vec<u8>, color: &Color) {
         // To be shown as a photo is.
         .Srgb => put_chunk(file, "sRGB", &[0]),
         .Gamma(power) => {
-            mut data: Vec<u8> = Vec.new(heap)
+            mut data = Vec<u8>.new(heap)
             put_number(&mut data, u32.from((100_000.0 / *power).round()))
             put_chunk(file, "gAMA", data.as_slice())
         },
         .Profile(icc) => {
             // Its name, and that it is packed as the only way there is.
-            mut data: Vec<u8> = Vec.from_slice(heap, "icc\0\0".as_bytes())
+            mut data = Vec<u8>.from_slice(heap, "icc\0\0".as_bytes())
             data.push_all(Format.Zlib.pack(heap, icc.as_slice(), Effort.Default).as_slice())
             put_chunk(file, "iCCP", data.as_slice())
         },

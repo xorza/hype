@@ -31,7 +31,7 @@ impl EffectHolds {
     /// Those of a value of the type `ty`. What a body passes for an effect has none, as it is what is
     /// in force there.
     pub fn of(self: &Self, ty: TyId) -> Vec<EffectHold> {
-        mut found = Vec.new(self.program.heap)
+        mut found = Vec<EffectHold>.new(self.program.heap)
         let count = self.walk(ty, 0, &mut found)
         assert(count == region_count(self.program, ty))
         found
@@ -120,7 +120,7 @@ impl EffectHolds {
             Some(nth) => first + 1 + nth,
             None => first,
         }
-        mut of_result = Vec.new(program.heap)
+        mut of_result = Vec<EffectHold>.new(program.heap)
         self.walk(fn_ty.ret, 0, &mut of_result).drop()
         for EffectHold(region:, of:) in of_result.move() {
             let region = region.map(|region| of_type(region))

@@ -113,7 +113,7 @@ pub fn whole_files(program: &Program) -> Vec<FileId> {
 
 /// Every name in `files` that stands for what is declared, in order.
 pub fn links(program: &Program, files: &[FileId], moves: &Moves) -> Vec<Link> {
-    mut links: Vec<Link> = Vec.new(program.heap)
+    mut links = Vec<Link>.new(program.heap)
     for file in files {
         let file = *file
         let names = names_of(program, file) else { continue }

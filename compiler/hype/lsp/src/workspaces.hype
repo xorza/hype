@@ -134,12 +134,12 @@ impl Workspaces {
 
     /// Goes without those that no open file is in, and with those it is new to.
     pub fn follow(self: &mut Self, listener: &mut Listener) {
-        mut kept: Vec<Workspace> = Vec.new(self.heap)
+        mut kept = Vec<Workspace>.new(self.heap)
         for workspace in replace(&mut self.all, Vec.new(self.heap)) {
             if listener.documents.have_home(workspace.folder.as_str()) {
                 kept.push(workspace.move())
             } else {
-                let none = Set.new(self.heap)
+                let none = Set<String>.new(self.heap)
                 listener.told.take_back_others(workspace.folder.as_str(), &none, listener.out)
             }
         }
@@ -265,7 +265,7 @@ impl Workspaces {
 
     /// Every program. `None` while one is still to be read.
     pub fn programs(self: &Self) -> Option<Vec<&Program>> {
-        mut programs: Vec<&Program> = Vec.new(self.heap)
+        mut programs = Vec<&Program>.new(self.heap)
         for workspace in &self.all {
             match &workspace.state {
                 .Changed(_) => return None,
@@ -359,7 +359,7 @@ fn tell(heap: Heap, folder: &Str, program: &Program, extent: Extent, listener: &
     let documents = listener.documents
     let files = program.sources.files()
     let diagnostics = diagnostics(program)
-    mut still: Set<String> = Set.new(heap)
+    mut still = Set<String>.new(heap)
     // They are in the order of the files.
     mut next = 0_usize
     for file in files.ids() {
@@ -414,7 +414,7 @@ fn tell_others(heap: Heap, folder: &Str, still: &mut Set<String>, listener: &mut
 fn tell_unread(heap: Heap, folder: &Str, report: &Report, listener: &mut Listener) {
     let documents = listener.documents
     let files = report.files()
-    mut still: Set<String> = Set.new(heap)
+    mut still = Set<String>.new(heap)
     for file in files.ids() {
         let name = documents.name_of(&files[file]) else { continue }
         let document = documents.get(name.as_str())

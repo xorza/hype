@@ -699,7 +699,7 @@ fn simd_from_bits<T: Part, comptime N: usize, U: Part, comptime M: usize>(
 @intrinsic
 fn simd_converted<T: Part, U: Part, comptime N: usize>(a: Simd<U, N>) -> Simd<T, N> {
     comptime ZERO: T = T.from(0_u8)
-    mut made = Simd(parts: Array.filled(ZERO))
+    mut made = Simd<T, N>(parts: Array.filled(ZERO))
     for nth in 0..N {
         made.parts[nth] = converted<T, U>(a.parts[nth])
     }
@@ -735,7 +735,7 @@ fn where_each<T: Part, M: IntegerPart, comptime N: usize>(
 ) -> Simd<M, N> {
     comptime ZERO: M = M.wrapping_from(0_u8)
     comptime ONES: M = M.wrapping_from(-1_i8)
-    mut made = Simd(parts: Array.filled(ZERO))
+    mut made = Simd<M, N>(parts: Array.filled(ZERO))
     for nth in 0..N {
         if f(a.parts[nth], b.parts[nth]) {
             made.parts[nth] = ONES

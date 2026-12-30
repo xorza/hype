@@ -181,7 +181,7 @@ impl LangOperator {
 
 @when(test)
 fn all_of<T>(heap: Heap) -> Vec<T> {
-    mut all: Vec<T> = Vec.new(heap)
+    mut all = Vec<T>.new(heap)
     comptime for v in T.variants {
         all.push(v())
     }

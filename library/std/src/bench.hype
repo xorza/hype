@@ -42,7 +42,7 @@ impl Bench {
     /// of an input is in the time.
     export fn run_on<I, T>(self: Self, make: &mut fn() -> I, job: &mut fn(&mut I) -> T) {
         let job = hidden(job)
-        mut inputs: Vec<I> = Vec.new(self.heap)
+        mut inputs = Vec<I>.new(self.heap)
         with Clock = SystemClock() {
             turn(self.heap, INPUTS_MAX, |calls| {
                 for _ in 0..calls {
@@ -131,7 +131,7 @@ fn turn{Clock}(heap: Heap, calls_max: u64, run: &mut fn(u64) -> Ran) -> Turn {
         }
     }
     let end = Clock.now() + TURN
-    mut runs_ns: Vec<u64> = Vec.new(heap)
+    mut runs_ns = Vec<u64>.new(heap)
     mut allocations = 0_u64
     loop {
         let ran = run(calls)
@@ -198,7 +198,7 @@ impl Clock for SetClock {
 test "a turn gives the median of its runs" fn(heap: Heap) {
     let ns = Atomic.new(0_i64)
     mut nth = 0_u64
-    mut counts: Vec<u64> = Vec.new(heap)
+    mut counts = Vec<u64>.new(heap)
     // A call takes 2 us, and in each second run 6 us once the turn counts.
     let found = with Clock = SetClock(ns: &ns) {
         turn(heap, CALLS_MAX, |calls| {

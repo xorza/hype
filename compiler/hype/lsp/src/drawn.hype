@@ -66,7 +66,7 @@ pub fn drawn_colors(
     colors: &[NameColor],
     encoding: Encoding,
 ) -> SemanticTokens {
-    mut data: Vec<usize> = Vec.new(heap)
+    mut data = Vec<usize>.new(heap)
     data.reserve(colors.len() * 5)
     mut last = Position(line: 0, character: 0)
     for color in colors {
@@ -106,7 +106,7 @@ pub fn drawn_hints(
     hints: &[Hint],
     encoding: Encoding,
 ) -> Vec<InlayHint> from hints {
-    mut drawn: Vec<InlayHint> = Vec.new(heap)
+    mut drawn = Vec<InlayHint>.new(heap)
     for hint in hints {
         drawn.push(
             InlayHint(

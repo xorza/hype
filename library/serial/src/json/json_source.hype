@@ -337,7 +337,7 @@ impl JsonSource {
         match start {
             .Object => {
                 self.open(0x7b, Kind.Object)?
-                mut members = OrderedMap.new(self.cursor.heap)
+                mut members = OrderedMap<String, Json>.new(self.cursor.heap)
                 while self.cursor.has_next(0x7d)? {
                     let at = self.cursor.at
                     let name = self.member()?
@@ -355,7 +355,7 @@ impl JsonSource {
             },
             .List => {
                 self.open(0x5b, Kind.List)?
-                mut items = Vec.new(self.cursor.heap)
+                mut items = Vec<Json>.new(self.cursor.heap)
                 while self.cursor.has_next(0x5d)? {
                     let value = self.any() catch error {
                         fail error.in_item(self.cursor.heap, items.len())

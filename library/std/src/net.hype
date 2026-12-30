@@ -154,7 +154,7 @@ comptime NEXT_AFTER: Duration = Duration.from_ms(250)
 
 /// The addresses, of the two kinds in turn, so one that does not work here is not tried again and again.
 fn in_turns(heap: Heap, ips: &[Ip]) -> Vec<Ip> {
-    mut given: Vec<Ip> = Vec.new(heap)
+    mut given = Vec<Ip>.new(heap)
     let is_v6 = ips.len() > 0 && ips[0] is .V6(_)
     mut first = 0_usize
     mut other = 0_usize
@@ -657,7 +657,7 @@ test "the record of a socket that is closed after a wait was stopped is free aga
 test "as many connections wait to be accepted as were made" async fn{Net}(heap: Heap) {
     let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
     defer listener.close()
-    mut streams: Vec<usize> = Vec.new(heap)
+    mut streams = Vec<usize>.new(heap)
     for _ in 0..300_u32 {
         streams.push(Net.connect_tcp(listener.address()).await() catch why { panic("${why}") })
     }

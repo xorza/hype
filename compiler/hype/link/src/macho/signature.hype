@@ -96,12 +96,12 @@ local fn sign{Threads}(heap: Heap, file: &mut File, text_segment_size: usize) {
 
 /// The hash of each page of `covered`, one after another.
 fn page_hashes{Threads}(heap: Heap, covered: &[u8]) -> Vec<u8> {
-    mut runs = Vec.new(heap)
+    mut runs = Vec<PageRun>.new(heap)
     mut start = 0_usize
     while start < covered.len() {
         let end = min(covered.len(), start + RUN_PAGES * SIGNATURE_PAGE)
         let bytes = &covered[start..end]
-        mut hashes = Vec.new(heap)
+        mut hashes = Vec<u8>.new(heap)
         hashes.reserve(hash_count(bytes.len()) * HASH_LEN)
         runs.push(PageRun(bytes:, hashes: hashes.move()))
         start = end
@@ -114,7 +114,7 @@ fn page_hashes{Threads}(heap: Heap, covered: &[u8]) -> Vec<u8> {
             start = end
         }
     })
-    mut hashes: Vec<u8> = Vec.new(heap)
+    mut hashes = Vec<u8>.new(heap)
     for run in &runs {
         hashes.push_all(run.hashes.as_slice())
     }
@@ -134,7 +134,7 @@ test "the hash of each page is of that page alone, whichever thread made it" fn{
     // A run of 256 pages, then a page and a byte, the pages of a run each of its own bytes.
     let size_of = |page: usize| if page < 257 { SIGNATURE_PAGE } else { 1 }
     let byte_of = |page: usize| u8.from(page % 251)
-    mut covered = Vec.new(heap)
+    mut covered = Vec<u8>.new(heap)
     for page in 0_usize..258 {
         covered.resize(covered.len() + size_of(page), byte_of(page))
     }

@@ -81,7 +81,7 @@ local fn hold_to_named(
         UsesOf.Call,
         Audience.Module,
     ) catch _ { return }
-    mut unnamed: Vec<UsedEffect> = Vec.new(checker.heap)
+    mut unnamed = Vec<UsedEffect>.new(checker.heap)
     for AskedEffect(effect_def: def, callee:, is_allowed:) in &asked {
         let is_named = named.iter().any(|read| read.used.def == *def)
         if !is_named && *is_allowed && said_by(checker, *def, *callee) is .Call {

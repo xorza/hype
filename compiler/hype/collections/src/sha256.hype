@@ -46,7 +46,7 @@ export fn digest(message: &[u8]) -> Array<u8, DIGEST_LEN> {
     // fill the last block, or a block more where the rest leaves them no room.
     let rest = &message[at..]
     let tail_len = if rest.len() < BLOCK_LEN - LENGTH_LEN { BLOCK_LEN } else { 2 * BLOCK_LEN }
-    mut tail: Array<u8, TAIL_LEN_MAX> = Array.filled(0)
+    mut tail = Array<u8, TAIL_LEN_MAX>.filled(0)
     tail[..rest.len()].copy_from(rest)
     tail[rest.len()] = 0x80
     let bit_count = u64.from(message.len()) * 8
@@ -55,7 +55,7 @@ export fn digest(message: &[u8]) -> Array<u8, DIGEST_LEN> {
         let start = block * BLOCK_LEN
         compress(&mut state, &tail[start..start + BLOCK_LEN], &mut schedule)
     }
-    mut hash: Array<u8, DIGEST_LEN> = Array.filled(0)
+    mut hash = Array<u8, DIGEST_LEN>.filled(0)
     for nth in 0..state.len() {
         put_be(u64.from(state[nth]), &mut hash[4 * nth..4 * nth + 4])
     }

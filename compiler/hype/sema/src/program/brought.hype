@@ -36,7 +36,7 @@ impl Brought {
     }
 
     export fn entities(self: &Self, heap: Heap) -> Vec<Entity> {
-        mut all: Vec<Entity> = Vec.new(heap)
+        mut all = Vec<Entity>.new(heap)
         for one in &self.of {
             if *one is Some(one) {
                 all.push(one)
@@ -73,7 +73,7 @@ fn modules_named(program: &Program, from: ModuleId) -> Vec<ModuleId> {
             packages.push(*package)
         }
     }
-    mut modules: Vec<ModuleId> = Vec.new(program.heap)
+    mut modules = Vec<ModuleId>.new(program.heap)
     for package in &packages {
         for (value: module, ..) in &program.sources.packages[*package].modules {
             if *module != from {
@@ -105,7 +105,7 @@ pub fn named(program: &Program, at: Location) -> Brought {
 
 /// The traits with a function `name` that the file of `from` does not name, and may.
 pub fn traits_with(program: &Program, from: ModuleId, name: Symbol) -> Vec<DefId> {
-    mut found: Vec<DefId> = Vec.new(program.heap)
+    mut found = Vec<DefId>.new(program.heap)
     for module in &modules_named(program, from) {
         for (key: of, value: def) in &program.sources.modules[*module].items {
             if program.defs[*def].kind == DefKind.Trait &&

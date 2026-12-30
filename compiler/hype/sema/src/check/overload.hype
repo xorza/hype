@@ -18,6 +18,7 @@ use program.goal.Bounds
 use program.lang.LangItem
 use program.lang_operator.{LangOperator, OperatorMethod}
 use program.reported.Reported
+use program.trait_ref.TraitRef
 use program.ty.{Arg, TyId, VarKind}
 use resolve.lang.lang_def
 use resolve.signatures.signature
@@ -316,11 +317,11 @@ fn stated_operands(checker: &mut Checker, method: DefId, ty: TyId) -> Vec<Option
         .Trait(trait_def) => trait_def,
         _ => { panic("an operator calls a trait's function") },
     }
-    mut found = Vec.new(checker.heap)
+    mut found = Vec<Option<TyId>>.new(checker.heap)
     if checker.kind(ty) is .Param(..) | .Assoc(..) {
         return found
     }
-    mut fitting = Vec.new(checker.heap)
+    mut fitting = Vec<(bindings: Vec<Option<Arg>>, header: TraitRef)>.new(checker.heap)
     for block in impls_for(checker.names.program, trait_def, ty) {
         if self_bindings(checker.names.program, block, ty) is Some(bindings) {
             let header = header_of(checker.names.program, block)
@@ -332,7 +333,7 @@ fn stated_operands(checker: &mut Checker, method: DefId, ty: TyId) -> Vec<Option
             Some(.Ty(stated)) => *stated,
             _ => panic("an operand has a type"),
         }
-        mut args = Vec.new(checker.heap)
+        mut args = Vec<Arg>.new(checker.heap)
         for binding in &bindings {
             if binding is Some(arg) {
                 args.push(*arg)

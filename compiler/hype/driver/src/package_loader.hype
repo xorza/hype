@@ -57,7 +57,7 @@ pub fn give{Fs, Threads}(
 
 /// Makes the tree of each module that has none, by several threads where that is much.
 fn parse{Threads}(heap: Heap, unreadable: Unreadable, modules: &mut [ModuleText]) {
-    mut waiting: Vec<usize> = Vec.new(heap)
+    mut waiting = Vec<usize>.new(heap)
     mut bytes = 0_usize
     for (at: nth, item: module) in modules.iter().enumerate() {
         if module.ast is None {
@@ -98,9 +98,9 @@ fn declare{Fs}(
 ) -> Vec<PackageId> {
     let PackageTexts(packages:, modules:, ..) = texts.move()
     // Of each node of the graph, once the program has it.
-    mut ids: Vec<Option<PackageId>> = Vec.filled(heap, graph.nodes.len(), None)
+    mut ids = Vec<Option<PackageId>>.filled(heap, graph.nodes.len(), None)
     // Of each workspace, whose file the program gets with the first package it lists.
-    mut workspaces: Vec<Option<FileId>> = Vec.filled(heap, graph.workspaces.len(), None)
+    mut workspaces = Vec<Option<FileId>>.filled(heap, graph.workspaces.len(), None)
     mut modules = modules.move().into_iter()
     for PackageText(of:, manifest:, module_count:, ..) in packages.move() {
         let place = match of {
@@ -121,7 +121,7 @@ fn declare{Fs}(
             let module = modules.next() else { panic("it is counted") }
             let ModuleText(path:, file:, ast:, ..) = module.move()
             let ast = ast.move() else { panic("each is parsed") }
-            mut names: Vec<&Str> = Vec.new(heap)
+            mut names = Vec<&Str>.new(heap)
             for name in &path {
                 names.push(name.as_str())
             }

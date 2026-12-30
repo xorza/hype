@@ -98,7 +98,7 @@ fn moves_of_eight(heap: Heap) -> Moves {
 
 /// Holds that the steps of moves of values of a class leave each where its move goes, and gives how many they are.
 fn steps_of(heap: Heap, class: Class, moves: &[(to: Goal, from: From)]) -> usize {
-    mut of_class = Vec.new(heap)
+    mut of_class = Vec<(class: Class, from: From, to: Goal)>.new(heap)
     for (to:, from:) in moves {
         of_class.push((to: *to, from: *from, class:))
     }
@@ -111,7 +111,7 @@ fn steps_of_each(heap: Heap, moves: &[(to: Goal, from: From, class: Class)]) -> 
     for (to:, from:, class:) in moves {
         to.add(&mut list, *from, *class)
     }
-    mut actions = Vec.new(heap)
+    mut actions = Vec<Action>.new(heap)
     list.write(Scratch(general: r(11), float: f(15)), &mut actions)
     let before = World.new(heap)
     mut after = World.new(heap)
@@ -234,7 +234,7 @@ test "a vector goes through no general register" fn(heap: Heap) {
         for (to:, from:) in moves {
             to.add(&mut list, *from, Class.V256)
         }
-        mut actions = Vec.new(heap)
+        mut actions = Vec<Action>.new(heap)
         list.write(Scratch(general: r(11), float: f(15)), &mut actions)
         actions
     }
@@ -276,7 +276,7 @@ test "a ring of vectors and one of words leave each other's place alone" fn(heap
         [row, words, vectors],
     ]
     for order in &orders {
-        mut moves = Vec.new(heap)
+        mut moves = Vec<(class: Class, from: From, to: Goal)>.new(heap)
         for part in order {
             moves.push_all(*part)
         }
@@ -293,7 +293,7 @@ test "what is passed on the stack goes first, in one pass" fn(heap: Heap) {
     list.push(To.Reg(r(2)), of(1), Class.Word)
     list.pass(16, 8, of(3), Class.Word)
     let scratch = Scratch(general: r(11), float: f(15))
-    mut actions = Vec.new(heap)
+    mut actions = Vec<Action>.new(heap)
     list.write(scratch, &mut actions)
     let expected = [
         Action.Pass(offset: 0, bytes: 8, from: r(1)),

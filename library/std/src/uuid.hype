@@ -67,7 +67,7 @@ impl Uuid {
 }
 
 fn by_chance_alone{Random}() -> Array<u8, 16> {
-    mut bytes: Array<u8, 16> = Array.filled(0)
+    mut bytes = Array<u8, 16>.filled(0)
     Random.fill(bytes.as_mut_slice())
     bytes
 }
@@ -96,7 +96,7 @@ impl Parse for Uuid {
 
     fn parse(text: &Str) -> Result<Uuid, TextError> {
         let all = text.as_bytes()
-        mut bytes: Array<u8, 16> = Array.filled(0)
+        mut bytes = Array<u8, 16>.filled(0)
         mut nth = 0_usize
         mut at = 0_usize
         while at < TEXT_LEN {

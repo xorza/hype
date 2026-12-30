@@ -63,7 +63,7 @@ impl Layout {
 
         let start = end + linkedit.pages()
         let names = debug.iter().map(|section| String.from(heap, "__${section.name}")).collect(heap)
-        mut sections = Vec.new(heap)
+        mut sections = Vec<Section>.new(heap)
         mut before = 0_usize
         for nth in 0..debug.len() {
             let size = debug[nth].bytes.len()

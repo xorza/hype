@@ -34,7 +34,7 @@ impl AwaitedVerdict {
         network_time: Duration,
     ) -> Result<(), CertificateError> {
         let chain = &self.server_cert.cert_chain
-        mut intermediates = Vec.new(heap)
+        mut intermediates = Vec<&[u8]>.new(heap)
         for certificate in &chain[1..] {
             intermediates.push(certificate.bytes.as_slice())
         }

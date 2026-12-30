@@ -82,7 +82,7 @@ comptime COPY_UNROLLED_MAX: u64 = 128
 
 /// The registers from one number to another, both among them.
 fn general(heap: Heap, first: u8, last: u8) -> Vec<AnyReg> {
-    mut list = Vec.new(heap)
+    mut list = Vec<AnyReg>.new(heap)
     for number in first..last + 1 {
         list.push(AnyReg.general(Reg(number:)))
     }
@@ -90,7 +90,7 @@ fn general(heap: Heap, first: u8, last: u8) -> Vec<AnyReg> {
 }
 
 fn floats(heap: Heap, first: u8, last: u8) -> Vec<AnyReg> {
-    mut list = Vec.new(heap)
+    mut list = Vec<AnyReg>.new(heap)
     for number in first..last + 1 {
         list.push(AnyReg.float(FpReg(number:)))
     }

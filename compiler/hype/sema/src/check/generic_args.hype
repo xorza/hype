@@ -193,7 +193,9 @@ local fn push_args(
         let at = checker.names.at(written.node)
         fail checker.names.error(SemaError.Resolve(ResolveError.GenericArgCount(def:, found:, at:)))
     }
-    mut result = Ok(if found < count { Inference.SomeLeft } else { Inference.NothingLeft })
+    mut result: Result<Inference, Reported> = Ok(
+        if found < count { Inference.SomeLeft } else { Inference.NothingLeft },
+    )
     for nth in 0..count {
         let param = checker.names.program.defs.generic_params[params.start() + nth]
         // A trait's `Self` is a type of no size too, a `dyn` of the trait.

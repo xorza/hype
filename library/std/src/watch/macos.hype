@@ -104,7 +104,7 @@ local unsafe fn start(heap: Heap, root: &Str, below: Below) -> Result<usize, Wat
     unsafe {
         let path = posix.zero_ended(root.as_bytes())
         // A `struct statfs`, 2168 bytes, the marks from the 64th on.
-        mut words: Array<u32, 542> = Array.filled(0)
+        mut words = Array<u32, 542>.filled(0)
         let into: *mut u32 = words.as_mut_slice().as_mut_ptr()
         if statfs(path.as_slice().as_ptr(), into) != 0 {
             fail WatchError.from(posix.error(*c.__error()))
@@ -312,7 +312,7 @@ extern fn nothing(_context: usize) { }
 /// Notes what the system tells of `paths` where `top` is watched, and gives what is kept of it.
 @when(test)
 fn kept_of(heap: Heap, below: Below, paths: &[&Str]) -> String {
-    mut room: Array<u8, 64> = Array.filled(0)
+    mut room = Array<u8, 64>.filled(0)
     mut told = Told(
         bytes: room.as_mut_slice().as_mut_ptr(),
         len: 0,

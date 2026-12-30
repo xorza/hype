@@ -100,7 +100,7 @@ unsafe fn open_instance(
         let found = listed(heap, VkExtensionProperties(), |count, to| {
             (global.vkEnumerateInstanceExtensionProperties)(None, count, to)
         })?
-        mut names: Vec<*u8> = Vec.new(heap)
+        mut names = Vec<*u8>.new(heap)
         mut presents = Presents.No
         if SURFACE_EXTENSIONS.iter().all(|it| has(found.as_slice(), *it)) {
             presents = Presents.Yes
@@ -298,7 +298,7 @@ unsafe fn open_handle(
         pQueuePriorities: at(&priority),
     )
     mut features = Features.needed()
-    mut names: Vec<*u8> = Vec.new(heap)
+    mut names = Vec<*u8>.new(heap)
     if presents != Presents.No {
         names.push(SWAPCHAIN_EXTENSION.as_bytes().as_ptr())
     }
@@ -365,12 +365,12 @@ impl Shared {
             } else {
                 None
             }
-            let meshes = if extras.has_meshes {
+            let meshes: Option<MeshCommands> = if extras.has_meshes {
                 Some(load(device_commands(heap, instance_commands, device))?)
             } else {
                 None
             }
-            let rays = if extras.has_rays {
+            let rays: Option<RayCommands> = if extras.has_rays {
                 Some(load(device_commands(heap, instance_commands, device))?)
             } else {
                 None

@@ -223,7 +223,7 @@ test "who waits for room is told of none because the other end writes no more" a
         let near = connect(listener.address).await() catch why { panic("${why}") }
         let far = accept(own, &mut RawAddress.new()).await() catch why { panic("${why}") }
         finish(far) catch why { panic("${why}") }
-        mut bytes: Array<u8, 4096> = Array.filled(1)
+        mut bytes = Array<u8, 4096>.filled(1)
         assert(read(near, &mut bytes).await() == Ok(0))
         let near = near.address()
         // Until nothing more goes, also once the other end has taken what it has room for.

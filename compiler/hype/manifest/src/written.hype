@@ -182,8 +182,8 @@ fn where_missing<T: Written>(heap: Heap) -> Option<T> {
 /// What a list of names holds: a field for each, a name once. Everything wrong is reported.
 impl<T: Entry> Written for Vec<T> {
     fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
-        mut entries: Vec<T> = Vec.new(reader.heap)
-        mut names: Vec<Id<Str>> = Vec.new(reader.heap)
+        mut entries = Vec<T>.new(reader.heap)
+        mut names = Vec<Id<Str>>.new(reader.heap)
         let fields = match reader.ast.node(value) {
             .Tuple(fields) => reader.ast.list(fields),
             .Unit => return Some(entries.move()),

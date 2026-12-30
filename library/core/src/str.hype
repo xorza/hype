@@ -308,7 +308,7 @@ test "bytes are a text where UTF-8 has them" {
     ] {
         // At the start, and where a word of 8 bytes ends before, in and after it.
         for before in &[0_usize, 7, 8, 9, 15, 16] {
-            mut room: Array<u8, 24> = Array.filled(0x61)
+            mut room = Array<u8, 24>.filled(0x61)
             let end = *before + bytes.len()
             room[*before..end].copy_from(**bytes)
             assert(is_utf8(&room[..end]) == *is_text)

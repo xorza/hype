@@ -226,13 +226,9 @@ impl<K, V, A: Alloc + Copy> Map<K, V, A> {
             }
         }
         let count = if self.places.is_empty() { PLACES_MIN } else { self.places.len() * 2 }
-        mut places: Vec<u64, A> = Vec.filled(self.alloc, count, 0)
+        mut places = Vec<u64, A>.filled(self.alloc, count, 0)
         let is_counted = self.key is None && count > BLOCK
-        mut taken: Vec<u16, A> = Vec.filled(
-            self.alloc,
-            if is_counted { count / BLOCK } else { 0 },
-            0,
-        )
+        mut taken = Vec<u16, A>.filled(self.alloc, if is_counted { count / BLOCK } else { 0 }, 0)
         mut is_full = false
         for place in self.places.as_slice() {
             if *place != 0 {
@@ -250,7 +246,7 @@ impl<K, V, A: Alloc + Copy> Map<K, V, A> {
     /// Moves each entry to the front, over what was removed before it. The list keeps its room.
     fn close_gaps(self: &mut Self) {
         // Where each entry goes, by where it is.
-        mut to: Vec<u32, A> = Vec.new(self.alloc)
+        mut to = Vec<u32, A>.new(self.alloc)
         to.reserve(self.entries.len())
         mut len = 0_usize
         for nth in 0..self.entries.len() {
@@ -525,7 +521,7 @@ impl<K, V, A: Alloc> DoubleEndedIterator for Drain<K, V, A> {
 }
 
 test "a map with few gaps grows, and one with many does not" fn(heap: Heap) {
-    mut map: Map<u64, u64> = Map.new(heap)
+    mut map = Map<u64, u64>.new(heap)
     // Of 16 places 12 are taken at most.
     for key in 0..12_u64 {
         map.insert(key, key).drop()
@@ -563,7 +559,7 @@ fn chosen(hash: u64) -> u64 {
 test "a full block of places has the keys hashed anew" fn(heap: Heap) {
     for apart in [0_u64, 1 << 54].as_slice() {
         let key_of = |nth: u64| chosen(nth.wrapping_mul(*apart).wrapping_add(nth))
-        mut map: Map<u64, u64> = Map.new(heap)
+        mut map = Map<u64, u64>.new(heap)
         for nth in 0..511_u64 {
             assert(map.insert(key_of(nth), nth) is None)
         }
@@ -627,7 +623,7 @@ test "a full block of places has the keys hashed anew" fn(heap: Heap) {
 
 /// 1,000 keys nobody chose, which no block of 2,048 places is full of.
 test "a map of other keys keeps the fast hash" fn(heap: Heap) {
-    mut map: Map<u64, u64> = Map.new(heap)
+    mut map = Map<u64, u64>.new(heap)
     for nth in 0..1000_u64 {
         map.insert(nth, nth).drop()
     }

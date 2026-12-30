@@ -121,11 +121,11 @@ impl<T, A: Alloc + Copy> SlotMap<T, A> {
 
     /// Ends each value for which `holds` is false.
     export fn keep(self: &mut Self, holds: &mut fn(Id<T>, &mut T) -> bool) {
-        mut walk = Walk.new()
+        mut walk = Walk<T>.new()
         while walk.next(&self.slots, &self.taken) is Some(Found(number:, ..)) {
             let ending = match &mut self.slots[number] {
                 .Taken(version:, value:) => {
-                    let id = Id(slot: u32.from(number), version: *version)
+                    let id = Id<T>(slot: u32.from(number), version: *version)
                     if holds(id, value) { None } else { Some(id) }
                 },
                 _ => unreachable(),
@@ -144,7 +144,7 @@ impl<T, A: Alloc + Copy> SlotMap<T, A> {
                 .Taken(version:, ..) | .Awaiting(version) => *version,
                 .Free(..) | .Retired => continue,
             }
-            let id = Id(slot: u32.from(number), version:)
+            let id = Id<T>(slot: u32.from(number), version:)
             let after = self.freed(id)
             if self.contains(id) {
                 self.take(id, after.move()).drop()
@@ -383,7 +383,7 @@ impl<T, A: Alloc + Copy> Iterator for Drain<T, A> {
             .Taken(version:, ..) => *version,
             _ => unreachable(),
         }
-        let id = Id(slot: u32.from(number), version:)
+        let id = Id<T>(slot: u32.from(number), version:)
         Some((id:, value: self.map.take(id, Slot.Retired)))
     }
 
@@ -407,7 +407,7 @@ impl<T, A: Alloc + Copy> IndexMut<Id<T>> for SlotMap<T, A> {
 }
 
 test "a slot whose versions have run out is not taken again" fn(heap: Heap) {
-    mut map: SlotMap<u8> = SlotMap.new(heap)
+    mut map = SlotMap<u8>.new(heap)
     let first = map.add(1)
     assert(map.remove(first) == Some(1))
     map.slots[FIRST] = Slot.Free(version: VERSION_MAX - 1, next: 0)

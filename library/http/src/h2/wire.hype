@@ -38,7 +38,7 @@ impl Wire {
 
     /// The bytes of the frames that `lines` tell. `PREFACE` is what a client says first.
     pub fn bytes(self: &mut Self, lines: &Str) -> Vec<u8> {
-        mut out = Vec.new(self.heap)
+        mut out = Vec<u8>.new(self.heap)
         for line in lines.lines() {
             if line == "PREFACE" {
                 out.push_all(PREFACE.as_bytes())
@@ -71,7 +71,7 @@ impl Wire {
                 _ => panic("no flag: ${flag}"),
             }
         }
-        mut payload: Vec<u8> = Vec.new(self.heap)
+        mut payload = Vec<u8>.new(self.heap)
         if carried.strip_prefix("#") is Some(digits) {
             payload = hex.read(self.heap, digits) catch _ { panic("digits") }
         } else if carried.strip_prefix("*") is Some(count) {

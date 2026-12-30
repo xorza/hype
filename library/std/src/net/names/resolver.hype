@@ -457,7 +457,7 @@ test "a server that does not understand is asked again with no word of the room"
 }
 
 test "servers that are silent are not waited for with each end" fn{Random, Tasks}(heap: Heap) {
-    mut says: Vec<Line> = Vec.new(heap)
+    mut says = Vec<Line>.new(heap)
     for name in &["example.org.a.test", "example.org"] {
         for record in &[Record.V4, Record.V6] {
             says.push(Line(server: 1, name: *name, record: *record, said: Said.Silence))

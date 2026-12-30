@@ -134,7 +134,7 @@ fn push_places(id: PadId, reading: &PadReading, events: &mut Deque<Event>) {
 /// What of the queue is told.
 @when(test)
 fn drain(heap: Heap, pads: &mut Pads, events: &mut Deque<Event>) -> Vec<Event> {
-    mut told = Vec.new(heap)
+    mut told = Vec<Event>.new(heap)
     while events.pop_front() is Some(event) {
         if pads.hear(&event, events) {
             told.push(event.move())
@@ -151,7 +151,7 @@ fn focused(window: WindowId, is_focused: bool) -> Event {
 test "a gamepad is told while a window has the keys, and each change of it once" fn(heap: Heap) {
     let window = WindowId(number: 7)
     mut pads = Pads.new(heap)
-    mut events = Deque.new(heap)
+    mut events = Deque<Event>.new(heap)
     mut reading = PadReading()
     // The stick is held to the right, and the south button down, as it is plugged in.
     reading.places[0] = 0.5

@@ -304,7 +304,7 @@ test "what one side seals the other opens, and not that side itself" fn(heap: He
         let shared = SecretBlock.from_slice(&Array<u8, 32>.filled(3))
         let secrets = ConnectionSecrets.from_key_exchange(&shared, None, randoms, *suite)
         for side in &[Side.Client, Side.Server] {
-            mut record = Vec.new(heap)
+            mut record = Vec<u8>.new(heap)
             secrets.encrypter(*side).encrypt(data, version, &[1, 2], 0, &mut record)
             let opens = |opener: Side| {
                 mut copy = Vec.from_slice(heap, &record[HEADER_SIZE..])

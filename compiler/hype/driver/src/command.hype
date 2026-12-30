@@ -350,7 +350,7 @@ pub fn text(given: &Option<String>) -> Option<&Str> {
 }
 
 pub fn texts(heap: Heap, given: &[String]) -> Vec<&Str> {
-    mut texts = Vec.new(heap)
+    mut texts = Vec<&Str>.new(heap)
     texts.reserve(given.len())
     for text in given {
         texts.push(text.as_str())

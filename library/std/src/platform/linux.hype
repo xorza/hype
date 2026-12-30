@@ -263,7 +263,7 @@ local unsafe fn set_mode_of(path: &Str, mode: usize) {
 /// Makes a folder whose name is `a`, a byte that is no text and `b`.
 @when(test)
 local unsafe fn make_odd_name(folder: &Str) -> Result<(), IoError> {
-    mut whole: Array<u8, 256> = Array.filled(0xff)
+    mut whole = Array<u8, 256>.filled(0xff)
     let len = folder.len()
     (&mut whole.as_mut_slice()[..len]).copy_from(folder.as_bytes())
     (&mut whole.as_mut_slice()[len..len + 2]).copy_from("/a".as_bytes())
@@ -719,7 +719,7 @@ local unsafe fn wait_signal(word: *mut u64, ns: Option<i64>) -> bool {
 /// How many processors the program may run on.
 local unsafe fn processors() -> usize {
     // A bit each, of as many as a kernel is built for at most: with less room it gives an error.
-    mut bits: Array<u64, 128> = Array.filled(0)
+    mut bits = Array<u64, 128>.filled(0)
     let at: *mut Array<u64, 128> = &mut bits
     unsafe { syscall(SCHED_GETAFFINITY, 0, 1024, at.address(), 0, 0, 0) }.drop()
     mut count = 0_usize

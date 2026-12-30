@@ -88,7 +88,7 @@ pub unsafe fn new_draw_pipeline(
         .Over => (is_needed: true, under: vulkan.VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA),
         .Add => (is_needed: true, under: vulkan.VK_BLEND_FACTOR_ONE),
     }
-    let blend: Array<vulkan.VkPipelineColorBlendAttachmentState, COLORS_MAX> = Array.filled(
+    let blend = Array<vulkan.VkPipelineColorBlendAttachmentState, COLORS_MAX>.filled(
         vulkan.VkPipelineColorBlendAttachmentState(
             blendEnable: flag(is_needed),
             srcColorBlendFactor: vulkan.VK_BLEND_FACTOR_ONE,
@@ -183,7 +183,7 @@ pub unsafe fn new_compute_pipeline(
 
 /// Those of the colors for the driver, and how many they are.
 pub fn numbers_of(of: &Formats) -> (formats: Array<i32, COLORS_MAX>, count: u32) {
-    mut formats: Array<i32, COLORS_MAX> = Array.filled(vulkan.VK_FORMAT_UNDEFINED)
+    mut formats = Array<i32, COLORS_MAX>.filled(vulkan.VK_FORMAT_UNDEFINED)
     for at in 0..of.count {
         formats[at] = number_of(of.formats[at])
     }

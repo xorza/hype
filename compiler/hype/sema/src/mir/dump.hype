@@ -15,7 +15,7 @@ use value.int.Number
 /// Appends the body of every function that has one, as the blocks it runs in: a generic one's with its parameters, as
 /// it is checked, and each instance's. What a test of the lowering reads.
 export fn dump_mir(program: &Program, out: &mut String) {
-    mut bodies: Vec<String> = Vec.new(program.heap)
+    mut bodies = Vec<String>.new(program.heap)
     for def in program.defs.ids() {
         if program.is_brought(def) {
             continue

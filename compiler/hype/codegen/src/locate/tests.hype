@@ -213,7 +213,9 @@ impl Case {
 
     /// Adds a variable of 8 bytes, all of which its marks tell of.
     fn word(self: &mut Self, marks: &[(block: usize, before: usize, shown: Shown)]) {
-        mut all = Vec.new(self.heap)
+        mut all = Vec<(before: usize, block: usize, from: u64, shown: Shown, size: u64)>.new(
+            self.heap,
+        )
         for (block:, before:, shown:) in marks {
             all.push((block: *block, before: *before, from: 0_u64, size: 8_u64, shown: *shown))
         }

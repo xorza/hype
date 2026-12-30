@@ -93,7 +93,7 @@ fn turn{Clock, Gpu}(session: &mut Session, heap: Heap, device: &Device) -> Resul
     )
     let cube = corners_of_a_cube(heap)
     let kept = BufferOptions(label: "corners", len: cube.len(), memory: Memory.Upload)
-    mut corners = Buffer.new(device, kept)?
+    mut corners = Buffer<Corner>.new(device, kept)?
     corners.write(0, cube.as_slice())
     mut scene = Scene(
         device:,
@@ -121,7 +121,7 @@ fn turn{Clock, Gpu}(session: &mut Session, heap: Heap, device: &Device) -> Resul
 
 /// The corners of a cube of 2 about the origin, those of each side against the clock as it is seen from outside.
 fn corners_of_a_cube(heap: Heap) -> Vec<Corner> {
-    mut corners = Vec.new(heap)
+    mut corners = Vec<Corner>.new(heap)
     for side in &[Vec3.X, Vec3.Y, Vec3.Z, -Vec3<f32>.X, -Vec3<f32>.Y, -Vec3<f32>.Z] {
         let out_of = *side
         let right = Vec3(x: out_of.y, y: out_of.z, z: out_of.x)

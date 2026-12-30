@@ -266,8 +266,8 @@ fn draws_the_longest_list{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     })?
     let texture = canvas(bench, 256, 256)?
     let count = usize.from(DRAWS_MAX)
-    mut rects = Vec.new(bench.heap)
-    mut want = Vec.new(bench.heap)
+    mut rects = Vec<Rect>.new(bench.heap)
+    mut want = Vec<u32>.new(bench.heap)
     for nth in 0..DRAWS_MAX {
         let column = nth % 256
         let row = nth / 256
@@ -640,7 +640,7 @@ fn draws_in_parts{Gpu, Threads}(bench: &Bench, paint: &ComputePipeline) -> Resul
         // What comes after finds the table still.
         commands.dispatch(paint, &PaintRoot(texture: painted.index(), blue: 1.0), [1, 1, 1])
     })?
-    mut want = Vec.new(bench.heap)
+    mut want = Vec<u32>.new(bench.heap)
     for at in 0_u32..64 {
         want.push(BLACK + at)
     }

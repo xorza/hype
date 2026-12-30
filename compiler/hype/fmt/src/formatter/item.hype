@@ -35,7 +35,7 @@ fn write_when_module(f: &mut Formatter, marker: NodeId) {
 fn write_file_items(f: &mut Formatter, items: NodeList) {
     let items = f.ast.list(items)
     let heap = f.heap
-    mut run: Vec<UseLine> = Vec.new(heap)
+    mut run = Vec<UseLine>.new(heap)
     for nth in 0..items.len() {
         if nth > 0 {
             f.line_end()

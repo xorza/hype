@@ -47,13 +47,13 @@ impl SystemExchange {
             let source = readiness.connect_to(&mut raw_of(server), family).await()?
             defer socket.close(source)
             let bytes = question.bytes.as_slice()
-            mut sent: Vec<u8> = Vec.from(self.heap, length_of(bytes))
+            mut sent = Vec<u8>.from(self.heap, length_of(bytes))
             sent.push_all(bytes)
             readiness.write(source, sent.as_slice()).await()?
             mut len = [0_u8, 0]
             read_whole(source, &mut len).await()?
             let len = usize.from(len[0]) << 8 | usize.from(len[1])
-            mut answer: Vec<u8> = Vec.filled(self.heap, len, 0)
+            mut answer = Vec<u8>.filled(self.heap, len, 0)
             read_whole(source, answer.as_mut_slice()).await()?
             match message.read_answer(answer.as_slice(), question, into) {
                 // What it had no room for here is nowhere else.
@@ -76,7 +76,7 @@ impl Exchange for SystemExchange {
             let source = socket.open_messages(&mut raw_of(server), family)?
             defer socket.close(source)
             readiness.write(source, question.bytes.as_slice()).await()?
-            mut room: Vec<u8> = Vec.filled(self.heap, usize.from(MESSAGE_MAX), 0)
+            mut room = Vec<u8>.filled(self.heap, usize.from(MESSAGE_MAX), 0)
             loop {
                 let len = readiness.read(source, room.as_mut_slice()).await()?
                 match message.read_answer(&room.as_slice()[..len], question, into) {
@@ -118,7 +118,7 @@ async unsafe fn read_whole(source: *mut Source, into: &mut [u8]) -> Result<(), N
 /// Answers each question over UDP that nothing fits in a message, after an answer with another number.
 @when(test)
 async fn cut_each{Net}(heap: Heap, server: &UdpSocket) -> Result<(), NetError> {
-    mut room: Vec<u8> = Vec.filled(heap, 512, 0)
+    mut room = Vec<u8>.filled(heap, 512, 0)
     loop {
         let got = server.receive(room.as_mut_slice()).await()?
         let asked = &room.as_slice()[..got.count]
@@ -146,7 +146,7 @@ async fn answer_each{Net}(heap: Heap, server: &TcpListener) -> Result<(), NetErr
     loop {
         let stream = server.accept().await()?
         defer stream.close()
-        mut room: Vec<u8> = Vec.filled(heap, 512, 0)
+        mut room = Vec<u8>.filled(heap, 512, 0)
         // What is asked is written at once, and is short.
         let len = stream.read(room.as_mut_slice()).await()?
         let asked = &room.as_slice()[2..len]

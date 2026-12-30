@@ -35,7 +35,7 @@ local fn table_at(offset: usize, words: usize) -> Moved {
 /// [RELR](https://maskray.me/blog/2021-10-31-relative-relocations-and-relr): one that is even is where an
 /// address is, and one that is odd has a bit for each of the 63 eights of bytes that follow the last.
 local fn relr(heap: Heap, places: &[usize]) -> Vec<usize> {
-    mut words = Vec.new(heap)
+    mut words = Vec<usize>.new(heap)
     mut at = 0_usize
     while at < places.len() {
         assert(places[at] % WORD_LEN == 0)

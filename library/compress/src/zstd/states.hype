@@ -115,7 +115,7 @@ pub fn read_shares(
 pub fn fill(states: &mut [State], shares: &Shares, meanings: &[State]) {
     let states = &mut states[..1_usize << usize.from(shares.log)]
     spread(states, shares)
-    mut next: Array<u32, 256> = Array.filled(0)
+    mut next = Array<u32, 256>.filled(0)
     for symbol in 0..shares.count {
         next[symbol] = shares.states_of(symbol)
     }

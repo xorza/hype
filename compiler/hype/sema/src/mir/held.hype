@@ -37,7 +37,7 @@ impl Held {
         let count = mir.locals.len()
         let by_address = by_address(program, mir)
         mut flow = Flow(heap:, mir:, by_address: &by_address, effects: Vec.new(heap))
-        mut lent: BitSet<Local> = BitSet.new(heap, count)
+        mut lent = BitSet<Local>.new(heap, count)
         for statement in &mir.statements {
             match *statement {
                 .Assign(value: .Ref(place:, ..) | .Own(place:, ..), ..) => {
@@ -50,8 +50,8 @@ impl Held {
         }
         let written = flow.written_at_starts()
         let live = flow.live_at_starts()
-        mut waits = Vec.new(heap)
-        mut now: BitSet<Local> = BitSet.new(heap, count)
+        mut waits = Vec<HeldAt>.new(heap)
+        mut now = BitSet<Local>.new(heap, count)
         for block in mir.blocks.ids() {
             let (callee:, args:, dest:, next:) = match mir.blocks[block].terminator {
                 .Call(callee:, args:, dest:, next:) => (
@@ -69,13 +69,13 @@ impl Held {
             for at in mir.points_of(block) {
                 flow.step(at, &mut now, WithResult.No)
             }
-            mut after: BitSet<Local> = BitSet.new(heap, count)
+            mut after = BitSet<Local>.new(heap, count)
             after.set(&live[next.index()])
             flow.unwrite(dest, &mut after)
             for local in mir.index_locals(dest) {
                 after.insert(local)
             }
-            mut locals: BitSet<Local> = BitSet.new(heap, count)
+            mut locals = BitSet<Local>.new(heap, count)
             let params = callee_types(program, callee).params
             for nth in 0..args.len() {
                 if nth < params.len() && is_lent(program, params[nth]) {
@@ -118,9 +118,9 @@ impl Held {
         let heap = program.heap
         mut flow = Flow(heap:, mir:, by_address: &self.by_address, effects: Vec.new(heap))
         let count = mir.locals.len()
-        mut found = (0..count).map(|_| BitSet.new(heap, count)).collect(heap)
-        mut before: BitSet<Local> = BitSet.new(heap, count)
-        mut now: BitSet<Local> = BitSet.new(heap, count)
+        mut found: Vec<BitSet<Local>> = (0..count).map(|_| BitSet.new(heap, count)).collect(heap)
+        mut before = BitSet<Local>.new(heap, count)
+        mut now = BitSet<Local>.new(heap, count)
         for block in mir.blocks.ids() {
             now.set(&self.written[block.index()])
             for at in mir.points_of(block) {
@@ -145,9 +145,9 @@ impl Held {
 
 /// The locals that the end of a block reads or writes.
 fn named_at_end(program: &Program, mir: &Mir, block: BlockId) -> BitSet<Local> {
-    mut named: BitSet<Local> = BitSet.new(program.heap, mir.locals.len())
+    mut named = BitSet<Local>.new(program.heap, mir.locals.len())
     let at = Point(block:, statement: mir.blocks[block].statements.len())
-    mut effects = Vec.new(program.heap)
+    mut effects = Vec<Effect>.new(program.heap)
     effects_at(mir, at, &mut effects)
     for effect_def in &effects {
         match *effect_def {
@@ -165,7 +165,7 @@ enum WithResult { Yes, No }
 /// The parameters that are lent. Each lies with the caller, and its local is its address, which is
 /// there from the start and which a write reads.
 fn by_address(program: &Program, mir: &Mir) -> BitSet<Local> {
-    mut found: BitSet<Local> = BitSet.new(program.heap, mir.locals.len())
+    mut found = BitSet<Local>.new(program.heap, mir.locals.len())
     for nth in 0..mir.param_count {
         let local = Mir.param(nth)
         if is_lent(program, mir.locals[local].ty) {
@@ -200,7 +200,7 @@ impl Flow {
         for nth in 0..self.mir.param_count {
             found[ENTRY.index()].insert(Mir.param(nth))
         }
-        mut now: BitSet<Local> = BitSet.new(self.heap, self.mir.locals.len())
+        mut now = BitSet<Local>.new(self.heap, self.mir.locals.len())
         // Each round but the last adds a local to a block, so it ends.
         loop {
             mut is_grown = false
@@ -224,7 +224,7 @@ impl Flow {
     /// The locals something reads after each block starts, before they are written, by its index.
     fn live_at_starts(self: &mut Self) -> Vec<BitSet<Local>> {
         mut found = self.nothing_at_starts()
-        mut now: BitSet<Local> = BitSet.new(self.heap, self.mir.locals.len())
+        mut now = BitSet<Local>.new(self.heap, self.mir.locals.len())
         let block_count = self.mir.blocks.len()
         // As above.
         loop {
@@ -251,7 +251,7 @@ impl Flow {
     }
 
     fn nothing_at_starts(self: &Self) -> Vec<BitSet<Local>> {
-        let found = (0..self.mir.blocks.len())
+        let found: Vec<BitSet<Local>> = (0..self.mir.blocks.len())
             .map(|_| BitSet.new(self.heap, self.mir.locals.len()))
             .collect(self.heap)
         found

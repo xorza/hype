@@ -26,7 +26,7 @@ comptime NONE = 0x80_u8
 comptime VALUES: Array<Array<u8, 256>, 2> = [values_of(STANDARD), values_of(URL)]
 
 fn values_of(letters: &Str) -> Array<u8, 256> {
-    mut values: Array<u8, 256> = Array.filled(NONE)
+    mut values = Array<u8, 256>.filled(NONE)
     for at in 0..64_usize {
         values[usize.from(letters.as_bytes()[at])] = u8.from(at)
     }
@@ -48,7 +48,7 @@ impl Show for Base64 {
             .Standard => STANDARD.as_bytes(),
             .Url => URL.as_bytes(),
         }
-        mut room: Array<u8, PIECE_LETTERS> = Array.filled(0)
+        mut room = Array<u8, PIECE_LETTERS>.filled(0)
         mut at = 0_usize
         while at < self.bytes.len() {
             let piece = &self.bytes[at..at + min(self.bytes.len() - at, PIECE)]

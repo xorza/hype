@@ -275,8 +275,8 @@ comptime MIB = 1_048_576_u64
 
 test "a block is asked for in smaller sizes, and then as large as what is needed" fn(heap: Heap) {
     let sizes = |size: u64| {
-        mut sizes: Vec<BlockSize> = Vec.new(heap)
-        mut last = None
+        mut sizes = Vec<BlockSize>.new(heap)
+        mut last: Option<BlockSize> = None
         while BlockSize.next(size, last) is Some(next) {
             sizes.push(next)
             last = Some(next)

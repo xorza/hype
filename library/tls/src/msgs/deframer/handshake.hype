@@ -36,7 +36,7 @@ comptime HANDSHAKE_HEADER_LEN = 1_usize + 3
 impl HandshakeDeframer {
     pub fn new(heap: Heap) -> HandshakeDeframer {
         // capacity: a typical upper limit on handshake messages in a single flight
-        mut spans = Vec.new(heap)
+        mut spans = Vec<FragmentSpan>.new(heap)
         spans.reserve(16)
         HandshakeDeframer(spans: spans.move(), outer_discard: 0)
     }
@@ -167,7 +167,7 @@ impl HandshakeDeframer {
         mut index = index
         mut start = start
         while start < end {
-            mut size = None
+            mut size: Option<usize> = None
             mut span_end = end
             // If there is not enough data to have a header the length is unknown
             if end - start >= HANDSHAKE_HEADER_LEN {

@@ -23,7 +23,7 @@ unsafe impl Alloc for Counted {
 
 test "gaps are closed in place" fn(heap: Heap) {
     let counted = Counted(heap:, asked: Atomic.new(0))
-    mut map: Map<u64, u64, &Counted> = Map.new(&counted)
+    mut map = Map<u64, u64, &Counted>.new(&counted)
     for key in 0..1000_u64 {
         map.insert(key, key * 7).drop()
     }
@@ -47,7 +47,7 @@ test "gaps are closed in place" fn(heap: Heap) {
 }
 
 test "those that go through a map know how many are left" fn(heap: Heap) {
-    mut map: Map<u64, u64> = Map.new(heap)
+    mut map = Map<u64, u64>.new(heap)
     for key in 0..6_u64 {
         map.insert(key, key).drop()
     }
@@ -78,9 +78,9 @@ test "those that go through a map know how many are left" fn(heap: Heap) {
 }
 
 test "values of no size are kept under their keys" fn(heap: Heap) {
-    mut map: Map<u64, ()> = Map.new(heap)
+    mut map = Map<u64, ()>.new(heap)
     // Of an ordered map 2,000 keys are three nodes high.
-    mut ordered: OrderedMap<u64, ()> = OrderedMap.new(heap)
+    mut ordered = OrderedMap<u64, ()>.new(heap)
     for key in 0..2000_u64 {
         // Prime to 2,000.
         let key = key * 7 % 2000

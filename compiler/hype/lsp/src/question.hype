@@ -259,7 +259,7 @@ impl HereQuestion {
             },
             .Uses => {
                 let places = uses_in_file(program, file, at)
-                mut highlights: Vec<DocumentHighlight> = Vec.new(heap)
+                mut highlights = Vec<DocumentHighlight>.new(heap)
                 for place in &places {
                     highlights.push(DocumentHighlight(range: range(source, *place, encoding)))
                 }
@@ -294,7 +294,7 @@ fn file_places(
     documents: &Documents,
     encoding: Encoding,
 ) -> Vec<FilePlace> {
-    mut all: Vec<FilePlace> = Vec.new(program.heap)
+    mut all = Vec<FilePlace>.new(program.heap)
     for place in places {
         let source = &program.sources.files()[place.file]
         let uri = documents.name_of(source) else { continue }

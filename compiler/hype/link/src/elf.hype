@@ -127,9 +127,9 @@ impl Layout {
             align: FUNCTION_ALIGN,
         )
         mut last = text
-        mut datas = Vec.new(heap)
+        mut datas = Vec<DataPart>.new(heap)
         mut starts = [text.addr, text.addr, text.addr]
-        mut slots: Vec<usize> = Vec.new(heap)
+        mut slots = Vec<usize>.new(heap)
         mut protected = Protected(addr: 0, size: 0)
         for nth in 0..KINDS.len() {
             let kind = KINDS[nth]
@@ -196,7 +196,7 @@ impl Layout {
     }
 
     fn segments(self: &Self, heap: Heap) -> Vec<Segment> {
-        mut segments = Vec.new(heap)
+        mut segments = Vec<Segment>.new(heap)
         if self.tables() is Some(tables) {
             // Before every other segment, as the format has it.
             let headers = Part(

@@ -84,7 +84,7 @@ impl Types {
             name: Vec.new(heap),
             held: Vec.new(heap),
         )
-        mut numbers = Vec.new(heap)
+        mut numbers = Vec<usize>.new(heap)
         for ty in object.types.ids() {
             numbers.push(writing.number(ty))
         }
@@ -284,7 +284,7 @@ test "the fields that one record has no room for go to another" fn(heap: Heap) {
     mut object = Object.new(heap)
     let number = object.add_type("u32", 4)
     object.describe(number, TypeKind.Number(Encoding.Unsigned))
-    mut fields = Vec.new(heap)
+    mut fields = Vec<Field>.new(heap)
     for nth in 0..16_usize {
         mut name = String.from(heap, "f${nth}")
         while name.len() < NAME_LEN_MAX {
@@ -303,7 +303,7 @@ test "the fields that one record has no room for go to another" fn(heap: Heap) {
     // up to 4108. After 15 of them another might pass 0xff00, so the last is told of first.
     let field_len = 4108_usize
     mut at = 0_usize
-    mut starts = Vec.new(heap)
+    mut starts = Vec<usize>.new(heap)
     while at < bytes.len() {
         starts.push(at)
         at += 2 + usize.from(u32_at(bytes, at) & 0xffff)

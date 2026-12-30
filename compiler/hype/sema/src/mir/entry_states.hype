@@ -32,10 +32,10 @@ impl<T, V: Copy + Eq> EntryStates<T, V> {
     ) -> EntryStates<T, V> {
         let block_count = mir.blocks.len()
         let continued = mir.continued(heap)
-        mut lists: SparseMaps<T, V> = SparseMaps.new(heap, block_count, row_count)
+        mut lists = SparseMaps<T, V>.new(heap, block_count, row_count)
         lists.set(ENTRY.index(), state)
-        mut reached: BitSet<Block> = BitSet.new(heap, block_count)
-        mut queued: BitSet<Block> = BitSet.new(heap, block_count)
+        mut reached = BitSet<Block>.new(heap, block_count)
+        mut queued = BitSet<Block>.new(heap, block_count)
         reached.insert(ENTRY)
         queued.insert(ENTRY)
         // The first block queued runs first: most lead to later ones alone, which then run once
@@ -128,7 +128,7 @@ test "a block starts with what the ways to it end with" fn(heap: Heap) {
             continued: &[],
         ),
     ]
-    let row: Id<u8> = Id.new(0)
+    let row = Id<u8>.new(0)
     for case in &cases {
         let mir = graph(heap, case.ways, &[])
         mut pass = |block: BlockId, state: &mut SparseMap<u8, u8>| {
@@ -136,7 +136,7 @@ test "a block starts with what the ways to it end with" fn(heap: Heap) {
                 state.insert(row, value)
             }
         }
-        mut state: SparseMap<u8, u8> = SparseMap.new(heap, 1)
+        mut state = SparseMap<u8, u8>.new(heap, 1)
         if case.entry is Some(value) {
             state.insert(row, value)
         }
@@ -149,7 +149,7 @@ test "a block starts with what the ways to it end with" fn(heap: Heap) {
                 assert(states.lists.entries(block.index()).is_empty())
             }
         }
-        mut starts: Vec<Option<u8>> = Vec.new(heap)
+        mut starts = Vec<Option<u8>>.new(heap)
         state.clear()
         for block in mir.blocks.ids() {
             states.enter(block, &mut state)

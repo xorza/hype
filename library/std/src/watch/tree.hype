@@ -81,7 +81,7 @@ impl Tree {
         skip: &[&Str],
         paths_max: usize,
     ) -> Tree {
-        mut names = Vec.new(heap)
+        mut names = Vec<String>.new(heap)
         for name in skip {
             names.push(String.from(heap, *name))
         }
@@ -209,7 +209,7 @@ impl Tree {
         path: &Str,
         place: Where,
     ) -> Result<Option<Vec<Found>>, WatchError> {
-        mut found: Vec<Found> = Vec.new(self.heap)
+        mut found = Vec<Found>.new(self.heap)
         // What is in no folder that is known is found as that is.
         if !path.is_empty() && !self.is_listed(above(path)) {
             return Ok(None)
@@ -233,7 +233,7 @@ impl Tree {
             }
         }
         found.push(Found(path: String.from(self.heap, path), known: Known.of(seen)))
-        mut kept: Vec<Found> = Vec.new(self.heap)
+        mut kept = Vec<Found>.new(self.heap)
         mut nth = 0_usize
         while nth < found.len() {
             self.list_into(watches, number, nth, &mut found, &mut kept)?

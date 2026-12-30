@@ -32,7 +32,7 @@ impl Numbers {
     /// The input by which an executable of tests is given them: words of 8 bytes, the lowest first, of which one
     /// says how many are of values.
     export fn input(self: &Self, heap: Heap) -> Vec<u8> {
-        mut bytes = Vec.new(heap)
+        mut bytes = Vec<u8>.new(heap)
         bytes.reserve((1 + self.of_values.len() + self.of_test.len()) * 8)
         push_word(&mut bytes, u64.from(self.of_values.len()))
         for list in &[self.of_values.as_slice(), self.of_test.as_slice()] {
@@ -335,7 +335,7 @@ fn least(
     loop {
         mut numbers = Numbers.of_case(heap, seed, case)
         if breaks(&numbers) {
-            mut seen: Vec<Numbers> = Vec.new(heap)
+            mut seen = Vec<Numbers>.new(heap)
             let end = CaseSearch.run(heap, &mut numbers, width, |tried| {
                 assert(tried.len() <= width)
                 let first = tried.iter().position(|numbers| breaks(numbers))
@@ -440,7 +440,7 @@ test "a list is the same backwards" fn(heap: Heap) {
 
 test "a list has fewer than 3 different numbers" fn(heap: Heap) {
     let text = ends(heap, |list: &Vec<i64>| {
-        mut different = Vec.new(heap)
+        mut different = Vec<i64>.new(heap)
         for number in list {
             if !different.contains(number) {
                 different.push(*number)
@@ -524,7 +524,7 @@ test "a search that is stopped ends with the least so far" fn(heap: Heap) {
 test "what is left without its zeros is not tried again" fn(heap: Heap) {
     let of_values = Vec.from(heap, [7_u64, 0, 0, 0, 0, 0, 0, 9])
     mut numbers = Numbers(of_values: of_values.move(), of_test: Vec.new(heap))
-    mut tried_values: Vec<Vec<u64>> = Vec.new(heap)
+    mut tried_values = Vec<Vec<u64>>.new(heap)
     let end = CaseSearch.run(heap, &mut numbers, 1, |tried| {
         let of_values = tried[0].of_values.as_slice()
         tried_values.push(Vec.from_slice(heap, of_values))

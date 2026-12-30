@@ -16,7 +16,7 @@ local fn write_attributes(f: &mut Formatter, attributes: NodeList, when: Option<
     let attributes = f.ast.list(attributes)
     let heap = f.heap
     mut when = when
-    mut run: Vec<Derive> = Vec.new(heap)
+    mut run = Vec<Derive>.new(heap)
     for nth in 0..attributes.len() {
         if when is Some(marker) && is_before(f, marker, attributes[nth]) {
             write_when(f, marker)
@@ -28,7 +28,7 @@ local fn write_attributes(f: &mut Formatter, attributes: NodeList, when: Option<
             f.layout.push(Op.Hard(false))
             continue
         }
-        mut traits = Vec.new(heap)
+        mut traits = Vec<NodeId>.new(heap)
         traits.push_all(f.ast.list(list))
         // A comment above it is not its own: it stays above the run it starts.
         f.comments()
@@ -79,7 +79,7 @@ fn derive_run(f: &mut Formatter, run: Vec<Derive>) {
     let heap = f.heap
     let ast = f.ast
     let text = f.text
-    mut lines: Vec<Derive> = Vec.new(heap)
+    mut lines = Vec<Derive>.new(heap)
     mut joined: Option<usize> = None
     for derive in run.move() {
         if !derive.line.is_alone() {
