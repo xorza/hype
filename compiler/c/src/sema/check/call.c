@@ -382,7 +382,8 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
                     }
                     valid_arguments = false;
                 }
-            } else {
+            } else if ((*tail)->type.kind != NEVER) {
+                // One that never comes is taken as any type, and states none.
                 infer(g, pattern, (*tail)->type);
                 infer_stated(c, n, g, false);
                 if (((*tail)->type.open || abandoned) && inferred(g)) {

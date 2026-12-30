@@ -1,25 +1,31 @@
 src/main.hype:22:29: error: nothing here states the argument of `A`: a call states it in `< >`
 fn never_stated() { let b = Box.new(never(), It(x: 1)) }
                             ^^^
-src/main.hype:24:41: error: expected `Box<dyn Told, Heap>`, found `Box<It, Arena<Heap>>`
+src/main.hype:25:21: error: `missing` is not declared
+fn beside_wrong() { missing(Box.new(never(), It(x: 1))) }
+                    ^^^^^^^
+src/main.hype:27:24: error: `Missing` is not declared
+fn of_wrong() { let b: Missing = Box.new(never(), It(x: 1)) }
+                       ^^^^^^^
+src/main.hype:29:41: error: expected `Box<dyn Told, Heap>`, found `Box<It, Arena<Heap>>`
 fn kept(b: Box<It, Arena<Heap>>) { take(b) }
                                         ^
-src/main.hype:26:60: error: expected `Box<dyn Told, Heap>`, found `Box<It, Arena<Heap>>`
+src/main.hype:31:60: error: expected `Box<dyn Told, Heap>`, found `Box<It, Arena<Heap>>`
 fn given(b: Box<It, Arena<Heap>>) { let c: Box<dyn Told> = b.move() }
                                                            ^
-src/main.hype:28:30: error: `Box<It, Heap>` is not copyable: `.move()` gives it away
+src/main.hype:33:30: error: `Box<It, Heap>` is not copyable: `.move()` gives it away
 fn of_one(b: Box<It>) { take(b) }
                              ^
-src/main.hype:34:34: error: expected `Option<Arena<Heap>>`, found `Option<Heap>`
+src/main.hype:39:34: error: expected `Option<Arena<Heap>>`, found `Option<Heap>`
     let x: Option<Arena<Heap>> = none
                                  ^^^^
-src/main.hype:38:13: error: `i32` does not implement `Alloc`
+src/main.hype:43:13: error: `i32` does not implement `Alloc`
 fn read(b: &Box<i32, i32>) -> i32 { **b }
             ^^^^^^^^^^^^^
 hype.core/src/box.hype:LL:COL: note: required by this bound
 export struct Box<@unsized T, A: Alloc = Heap> { pointer: *mut T, alloc: A }
                                  ^^^^^
-src/main.hype:40:20: error: `i32` does not implement `Alloc`
+src/main.hype:45:20: error: `i32` does not implement `Alloc`
 fn written(b: &mut Box<i32, i32>) { **b = 3 }
                    ^^^^^^^^^^^^^
 hype.core/src/box.hype:LL:COL: note: required by this bound

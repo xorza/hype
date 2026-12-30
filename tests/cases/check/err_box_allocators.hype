@@ -24,6 +24,11 @@ fn stated_by_argument() { take(Box.new(never(), It(x: 1))) }
 
 fn never_stated() { let b = Box.new(never(), It(x: 1)) }
 
+// An allocator that never comes states none, also beside what is wrong.
+fn beside_wrong() { missing(Box.new(never(), It(x: 1))) }
+
+fn of_wrong() { let b: Missing = Box.new(never(), It(x: 1)) }
+
 fn kept(b: Box<It, Arena<Heap>>) { take(b) }
 
 fn given(b: Box<It, Arena<Heap>>) { let c: Box<dyn Told> = b.move() }
