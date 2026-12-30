@@ -120,6 +120,18 @@ impl DrawPipeline {
     ) -> Result<DrawPipeline, GpuError> from (device, options) {
         mut formats = Formats.none()
         for format in options.colors {
+            let traits = format.traits()
+            if !traits.is_drawn_to || format.is_depth() {
+                panic("no pass has colors in `${*format}`, as the pipeline `${options.label}`")
+            }
+            if options.blend != Blend.Replace && !traits.is_blended {
+                panic("nothing is blended in `${*format}`, as by the pipeline `${options.label}`")
+            }
+            if options.samples != Samples.One && !traits.has_samples {
+                panic(
+                    "nothing in `${*format}` has several samples, as for the pipeline `${options.label}`",
+                )
+            }
             formats.push(*format)
         }
         formats.samples = options.samples

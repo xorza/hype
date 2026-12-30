@@ -30,6 +30,7 @@ export struct Texture {
     size: Pixels,
     pub shape: Shape,
     levels: u32,
+    pub samples: Samples,
     pub parts: TextureParts,
     /// Of each level of the first layer, then of those of the second, where a pass draws to it.
     pictures: Vec<Picture>,
@@ -97,6 +98,7 @@ impl Texture {
             size: options.size,
             shape: options.shape,
             levels: options.levels,
+            samples: options.samples,
             parts: TextureParts(image: ImageHandle(), place: None, view: ViewHandle(), index: None),
             pictures: Vec.new(device.heap),
         )
@@ -240,6 +242,9 @@ impl TextureOptions {
             .Volume(_) if self.is_drawn_to => {
                 panic("no pass draws to a volume, as `${label}` is")
             },
+            .Volume(_) if self.format.is_depth() => {
+                panic("no volume is in `${self.format}`, as `${label}` is")
+            },
             .Cube if width != height => panic("the cube `${label}` is not as high as it is wide"),
             _ => { },
         }
@@ -255,6 +260,9 @@ impl TextureOptions {
             panic("no shader writes to a texture in `${self.format}`, as `${label}` is")
         }
         if self.samples != Samples.One {
+            if !self.format.traits().has_samples {
+                panic("no texture in `${self.format}` has several samples, as `${label}` has")
+            }
             let is_plain = self.shape == Shape.Flat && self.levels == 1 && !self.is_written
             if !is_plain || !self.is_drawn_to {
                 panic(

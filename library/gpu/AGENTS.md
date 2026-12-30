@@ -40,7 +40,7 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 - **`Shader.new` is `unsafe`**, as a driver takes SPIR-V on trust: one that is not valid may do anything to the process.
 - **A `GpuData` is written field by field in GLSL's `scalar` layout**, wherever the compiler keeps the fields. One that would end in bytes of no field is refused as it is compiled, as C and GLSL put what follows such a struct in different places.
 - **y goes up in what a vertex shader gives**, as in Metal and WebGPU, by a viewport from the bottom up.
-- **`tests/numbers.py` holds it to what the GPU gives back**, with the validation layer: `numbers` is a program with no window that computes, copies and draws, and compares numbers and pixels. The GPU has to have what only some have, as that of CI does. On Windows CI runs it without the layer. On ARM CI runs it without rays: Mesa 26.2.4 crashes there in its own shader that builds a scene, with none of ours, and not on x86-64. No machine of CI has Metal 4, so on a Mac it is run by hand, with `MTL_DEBUG_LAYER=1`.
+- **`tests/numbers.py` holds it to what the GPU gives back**, with the validation of each system: `numbers` is a program with no window that computes, copies and draws, and compares numbers and pixels. The GPU has to have what only some have, as that of CI does. On Windows CI runs it without the layer. On ARM CI runs it without rays: Mesa 26.2.4 crashes there in its own shader that builds a scene, with none of ours, and not on x86-64. No machine of CI has Metal 4, so on a Mac it is run by hand.
 
 ## Swapchain
 

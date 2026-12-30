@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Holds `hype.gpu` to what the GPU gives back: `numbers` computes, copies and draws, and says what it compared, which has to be `expected.txt`.
+"""Holds `hype.gpu` to what the GPU gives back: `numbers` computes, copies and draws, and says what it compared, which has to be `expected.txt`. What is a bug it has to refuse.
 
     library/gpu/tests/numbers.py <hype> <folder> [--without gpu,layers,rays]
 
@@ -12,10 +12,30 @@ import pathlib
 import subprocess
 import sys
 
+# What the program is asked to do that is a bug, and what it then says.
+WRONG = {
+    "samples of numbers": "no texture in `R32Uint` has several samples, as `wrong` has",
+    "a volume of depths": "no volume is in `Depth32`, as `wrong` is",
+    "a blend of numbers": "nothing is blended in `R32Uint`, as by the pipeline `wrong`",
+    "samples drawn as numbers": "nothing in `R32Uint` has several samples, as for the pipeline `wrong`",
+    "colors in depths": "no pass has colors in `Depth32`, as the pipeline `wrong`",
+    "a copy of samples": "`wrong` has several samples, which are not copied: a pass gives their means",
+    "means of wide floats": "there are no means of samples in `R32Float`",
+    "half a number": "a picture in `R32Uint` is cleared to 0.5",
+}
+
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "tests/peers"))
 
 import peers
+
+
+def is_told(program, wrong, says):
+    ran = subprocess.run([program, "--wrong", wrong], capture_output=True, encoding="utf-8", errors="replace")
+    if ran.returncode != 0 and says in ran.stderr:
+        return True
+    print(f"{wrong}: it ended with {ran.returncode}, and says:\n{ran.stderr}")
+    return False
 
 
 def main():
@@ -42,7 +62,9 @@ def main():
     print("\n".join(difflib.unified_diff(expected, said, "expected.txt", "what it says", lineterm="") if said != expected else said))
     if ran.returncode != 0:
         print(f"it ended with {ran.returncode}")
-    return 1 if ran.returncode != 0 or said != expected else 0
+    is_right = ran.returncode == 0 and said == expected
+    are_told = [is_told(program, wrong, says) for wrong, says in WRONG.items()]
+    return 0 if is_right and all(are_told) else 1
 
 
 if __name__ == "__main__":

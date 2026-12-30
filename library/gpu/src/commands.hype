@@ -69,8 +69,9 @@ export struct ColorTarget {
 @derive(Copy)
 @non_exhaustive
 export enum Load {
-    /// This color in each pixel, of red, green, blue and alpha, linear also where the format is encoded.
-    Clear(color: Array<f32, 4>),
+    /// This color in each pixel, of red, green, blue and alpha, linear also where the format is encoded. For a format of integers
+    /// it is the number, which has to be one.
+    Clear(color: Array<f64, 4>),
     /// What it held before.
     Keep,
     /// Anything, for a pass that draws to each pixel.
@@ -443,11 +444,20 @@ impl Commands {
             if picture.format.is_depth() {
                 panic("a pass draws its colors to a picture of depths")
             }
+            if picture.format.traits().is_integer && color.load is .Clear(number) {
+                let number = number[0]
+                if !(number >= 0.0 && number <= 4_294_967_295.0 && number == number.floor()) {
+                    panic("a picture in `${picture.format}` is cleared to ${number}")
+                }
+            }
             formats.push(picture.format)
             self.add_target(picture, size, samples)
             if color.means is Some(means) {
                 if samples == Samples.One {
                     panic("a picture of one sample a pixel has no means of them")
+                }
+                if !picture.format.is_blended() {
+                    panic("there are no means of samples in `${picture.format}`")
                 }
                 if means.format != picture.format {
                     panic("the means of a picture are of its own format")
@@ -562,6 +572,11 @@ export comptime GROUPS_MAX = 65_535_u32
 /// What is copied for `region`, and how many bytes that is.
 fn part_of(texture: &Texture, region: &Region) -> (part: TexturePart, len: usize) {
     let Region(level:, layer:, left:, top:, size:) = *region
+    if texture.samples != Samples.One {
+        panic(
+            "`${texture.label}` has several samples, which are not copied: a pass gives their means",
+        )
+    }
     texture.check_part(level, layer)
     let whole = texture.size_at(level)
     if left >= whole.width || top >= whole.height {
@@ -572,7 +587,7 @@ fn part_of(texture: &Texture, region: &Region) -> (part: TexturePart, len: usize
     if size.width == 0 || size.height == 0 || size.width > rest.width || size.height > rest.height {
         panic("that part of `${texture.label}` is empty, or reaches past its edge")
     }
-    let block = texture.format.block()
+    let block = texture.format.traits()
     let is_of_blocks = left % block.side == 0 &&
         top % block.side == 0 &&
         // At the far edges a block may be one in part.

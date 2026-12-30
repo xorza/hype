@@ -122,8 +122,13 @@ pub unsafe fn begin_pass(
         colors[at] = match color.load {
             .Clear(color) => {
                 mut cleared = attachment(Some(picture), vulkan.VK_ATTACHMENT_LOAD_OP_CLEAR)
+                let is_integer = picture.format.traits().is_integer
                 for (at: channel, item: value) in color.iter().enumerate() {
-                    cleared.clearValue.words[channel] = f32_bits(*value)
+                    cleared.clearValue.words[channel] = if is_integer {
+                        u32.from(*value)
+                    } else {
+                        f32_bits(f32.from(*value))
+                    }
                 }
                 cleared
             },

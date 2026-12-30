@@ -67,6 +67,7 @@ pub fn run{Gpu, Out, Threads}(bench: &Bench) -> Result<(), GpuError> {
     leaves_out_sides(bench)?
     takes_means(bench)?
     draws_to_layers(bench)?
+    clears_numbers(bench)?
     overlaps(bench)?
     let paint = ComputePipeline.new(bench.device, unsafe { Shader.new(&shaders.PAINT_COMP) })?
     draws_in_parts(bench, &paint)?
@@ -527,7 +528,7 @@ fn draws_to_layers{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         for layer in 0_u32..6 {
             for level in 0_u32..2 {
                 // Red is the layer, and green the level.
-                let color = [f32.from(layer) / 255.0, f32.from(level) / 255.0, 0.0, 0.0]
+                let color = [f64.from(layer) / 255.0, f64.from(level) / 255.0, 0.0, 0.0]
                 let target = ColorTarget(
                     picture: texture.picture(level, layer),
                     load: Load.Clear(color),
@@ -541,6 +542,26 @@ fn draws_to_layers{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         same("a side", first.as_slice(), &[layer, layer, layer, layer])
         let second = bench.pixels(&texture, &Region(level: 1, layer:), 1, 0_u32)?
         same("a level of a side", second.as_slice(), &[0x100 + layer])
+    }
+}
+
+/// The largest, which no `f32` is.
+fn clears_numbers{Gpu}(bench: &Bench) -> Result<(), GpuError> {
+    let size = Pixels(width: 1, height: 1)
+    let options = TextureOptions(label: "numbers", format: Format.R32Uint, size:, is_drawn_to: true)
+    let texture = Texture.new(bench.device, options)?
+    for case in &[
+        (number: 4_294_967_295.0_f64, want: 0xffffffff_u32),
+        (number: 3.0, want: 3),
+        (number: 0.0, want: 0),
+    ] {
+        let (number:, want:) = *case
+        bench.run(|commands| {
+            let load = Load.Clear([number, 0.0, 0.0, 0.0])
+            let target = ColorTarget(picture: texture.picture(0, 0), load:)
+            commands.draw_pass(&Targets(colors: &[target]), |_| { })
+        })?
+        same("a cleared number", bench.pixels(&texture, &Region(), 1, 0_u32)?.as_slice(), &[want])
     }
 }
 

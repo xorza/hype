@@ -452,10 +452,10 @@ impl MetalCommands {
                 let load = match color.load {
                     .Clear(color) => {
                         let cleared = MTLClearColor(
-                            red: f64.from(color[0]),
-                            green: f64.from(color[1]),
-                            blue: f64.from(color[2]),
-                            alpha: f64.from(color[3]),
+                            red: color[0],
+                            green: color[1],
+                            blue: color[2],
+                            alpha: color[3],
                         )
                         (set.setClearColor_.call)(target, set.setClearColor_.name, cleared)
                         metal.MTLLoadActionClear

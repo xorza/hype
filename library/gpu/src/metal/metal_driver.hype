@@ -923,7 +923,7 @@ impl CopiedPart {
     fn of(texture: &Texture, part: TexturePart) -> CopiedPart {
         let TexturePart(layer:, left:, top:, size:, ..) = part
         let is_volume = texture.is_volume()
-        let block = texture.format.block()
+        let block = texture.format.traits()
         let columns = usize.from((size.width + block.side - 1) / block.side)
         let rows = usize.from((size.height + block.side - 1) / block.side)
         let row = columns * usize.from(block.bytes)

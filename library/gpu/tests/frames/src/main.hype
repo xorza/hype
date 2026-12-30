@@ -92,7 +92,7 @@ fn turn{Gpu}(session: &mut Session, device: &Device, is_crossed: bool) -> Result
 fn filled(
     device: &Device,
     swapchain: &Swapchain,
-    color: Array<f32, 4>,
+    color: Array<f64, 4>,
 ) -> Result<Commands, GpuError> from device {
     mut commands = Commands.new(device)?
     let target = ColorTarget(picture: swapchain.picture(), load: Load.Clear(color))

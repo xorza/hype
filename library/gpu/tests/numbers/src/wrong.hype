@@ -1,0 +1,102 @@
+//! Uses that are bugs, each of which is a panic that says so. `numbers.py` has what each of them says.
+
+use checks.Bench
+use core.panic.panic
+use gpu.buffer.Buffer
+use gpu.commands.{ColorTarget, Load, Region, Targets}
+use gpu.format.Format
+use gpu.gpu.Gpu
+use gpu.gpu_error.GpuError
+use gpu.memory.Memory
+use gpu.picture.Samples
+use gpu.pipeline.{Blend, DrawPipeline, DrawPipelineOptions, Geometry, Topology}
+use gpu.shader.Shader
+use gpu.texture.{Shape, Texture, TextureOptions}
+use platform.surface.Pixels
+use shaders
+
+comptime SIZE: Pixels = Pixels(width: 4, height: 4)
+
+/// Does what is `name`d.
+pub fn run{Gpu}(bench: &Bench, name: &Str) -> Result<(), GpuError> {
+    match name {
+        "samples of numbers" => texture(bench, |options| {
+            options.format = Format.R32Uint
+            options.samples = Samples.Four
+        })?.drop(),
+        "a volume of depths" => texture(bench, |options| {
+            options.format = Format.Depth32
+            options.shape = Shape.Volume(2)
+            options.is_drawn_to = false
+        })?.drop(),
+        "a blend of numbers" => pipeline(bench, &[Format.R32Uint], |options| {
+            options.blend = Blend.Over
+        })?.drop(),
+        "samples drawn as numbers" => pipeline(bench, &[Format.R32Uint], |options| {
+            options.samples = Samples.Four
+        })?.drop(),
+        "colors in depths" => pipeline(bench, &[Format.Depth32], |_| { })?.drop(),
+        "a copy of samples" => {
+            let sampled = texture(bench, |options| { options.samples = Samples.Four })?
+            let copy: Buffer<u32> = bench.buffer(16, Memory.Readback)?
+            bench.run(|commands| commands.read_texture(&sampled, &Region(), &copy))?
+        },
+        "means of wide floats" => {
+            let sampled = texture(bench, |options| {
+                options.format = Format.R32Float
+                options.samples = Samples.Four
+            })?
+            let means = texture(bench, |options| { options.format = Format.R32Float })?
+            clear(
+                bench,
+                ColorTarget(
+                    picture: sampled.picture(0, 0),
+                    load: Load.Ignore,
+                    means: Some(means.picture(0, 0)),
+                ),
+            )?
+        },
+        "half a number" => {
+            let numbers = texture(bench, |options| { options.format = Format.R32Uint })?
+            clear(
+                bench,
+                ColorTarget(picture: numbers.picture(0, 0), load: Load.Clear([0.5, 0.0, 0.0, 0.0])),
+            )?
+        },
+        _ => panic("nothing wrong is `${name}`"),
+    }
+    Ok(())
+}
+
+fn texture(bench: &Bench, change: fn(&mut TextureOptions)) -> Result<Texture, GpuError> from bench {
+    mut options = TextureOptions(
+        label: "wrong",
+        format: Format.Rgba8,
+        size: SIZE,
+        is_drawn_to: true,
+    )
+    change(&mut options)
+    Texture.new(bench.device, options)?
+}
+
+fn pipeline(
+    bench: &Bench,
+    colors: &[Format],
+    change: fn(&mut DrawPipelineOptions),
+) -> Result<DrawPipeline, GpuError> from (bench, colors) {
+    mut options = DrawPipelineOptions(
+        label: "wrong",
+        geometry: Geometry.Vertices(
+            shader: unsafe { Shader.new(&shaders.RECT_VERT) },
+            topology: Topology.Triangles,
+        ),
+        fragment: unsafe { Shader.new(&shaders.RECT_FRAG) },
+        colors:,
+    )
+    change(&mut options)
+    DrawPipeline.new(bench.device, options)?
+}
+
+fn clear{Gpu}(bench: &Bench, target: ColorTarget) -> Result<(), GpuError> {
+    bench.run(|commands| commands.draw_pass(&Targets(colors: &[target]), |_| { }))
+}

@@ -42,31 +42,45 @@ export enum Format {
     Bc7Srgb,
 }
 
-/// The least part of a texture that is copied: `bytes` for `side` pixels by as many.
+/// What each device can do with a format, as Vulkan 1.4 asks of it and as Metal 4 is on its oldest GPU.
+/// https://docs.vulkan.org/spec/latest/chapters/formats.html#features-required-format-support
+/// https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf
 @derive(Copy)
-pub struct Block { pub side: u32, pub bytes: u32 }
+pub struct Traits {
+    /// The least part that is copied: `bytes` for `side` pixels by as many.
+    pub side: u32 = 1,
+    pub bytes: u32,
+    /// A pass draws to it.
+    pub is_drawn_to: bool = true,
+    /// A shader writes it with no pass.
+    pub is_written: bool = false,
+    /// Several of its colors make one: a new one over what was there, or the mean of several pixels or samples.
+    pub is_blended: bool = false,
+    pub has_samples: bool = false,
+    pub is_integer: bool = false,
+}
 
 impl Format {
-    pub fn block(self: Self) -> Block {
-        let (side:, bytes:) = match self {
-            .R8 => (side: 1_u32, bytes: 1_u32),
-            .Rg8 => (side: 1, bytes: 2),
-            .R16Float => (side: 1, bytes: 2),
-            .Rgba16Float => (side: 1, bytes: 8),
-            .Rg32Float => (side: 1, bytes: 8),
-            .Rgba32Float => (side: 1, bytes: 16),
-            .Bc1 => (side: 4, bytes: 8),
-            .Bc1Srgb => (side: 4, bytes: 8),
-            .Bc4 => (side: 4, bytes: 8),
-            .Bc3 => (side: 4, bytes: 16),
-            .Bc3Srgb => (side: 4, bytes: 16),
-            .Bc5 => (side: 4, bytes: 16),
-            .Bc6h => (side: 4, bytes: 16),
-            .Bc7 => (side: 4, bytes: 16),
-            .Bc7Srgb => (side: 4, bytes: 16),
-            _ => (side: 1, bytes: 4),
+    pub fn traits(self: Self) -> Traits {
+        match self {
+            .R8 => plain(1),
+            .Rg8 | .R16Float => plain(2),
+            .Rgba8 | .Rgb10A2 | .Rg16Float => plain(4),
+            .Rgba16Float => plain(8),
+            // An encoded one is written by no shader, and neither is one with blue first.
+            .Rgba8Srgb | .Bgra8 | .Bgra8Srgb => Traits(
+                bytes: 4,
+                is_blended: true,
+                has_samples: true,
+            ),
+            .R32Float => wide(4),
+            .Rg32Float => wide(8),
+            .Rgba32Float => wide(16),
+            .R32Uint => Traits(bytes: 4, is_written: true, is_integer: true),
+            .Depth32 => Traits(bytes: 4, has_samples: true),
+            .Bc1 | .Bc1Srgb | .Bc4 => compressed(8),
+            .Bc3 | .Bc3Srgb | .Bc5 | .Bc6h | .Bc7 | .Bc7Srgb => compressed(16),
         }
-        Block(side:, bytes:)
     }
 
     export fn is_depth(self: Self) -> bool {
@@ -75,29 +89,28 @@ impl Format {
 
     /// Whether a pass draws to it, as each device can.
     export fn is_drawn_to(self: Self) -> bool {
-        self.block().side == 1
+        self.traits().is_drawn_to
     }
 
     /// Whether a shader writes it with no pass, as each device can. One that is encoded, or has blue first, is not.
     export fn is_written(self: Self) -> bool {
-        match self {
-            .Rgba8Srgb => false,
-            .Bgra8 => false,
-            .Bgra8Srgb => false,
-            .Depth32 => false,
-            _ => self.block().side == 1,
-        }
+        self.traits().is_written
     }
 
-    /// Whether each device can give a mean of several pixels. One of 32 bits a channel need not have it.
+    /// Whether each device can give a mean of several pixels or samples, and blend. One of 32 bits a channel need not have it.
     export fn is_blended(self: Self) -> bool {
-        match self {
-            .R32Float => false,
-            .Rg32Float => false,
-            .Rgba32Float => false,
-            .R32Uint => false,
-            .Depth32 => false,
-            _ => self.block().side == 1,
-        }
+        self.traits().is_blended
     }
+}
+
+fn plain(bytes: u32) -> Traits {
+    Traits(bytes:, is_written: true, is_blended: true, has_samples: true)
+}
+
+fn wide(bytes: u32) -> Traits {
+    Traits(bytes:, is_written: true, has_samples: true)
+}
+
+fn compressed(bytes: u32) -> Traits {
+    Traits(side: 4, bytes:, is_drawn_to: false)
 }
