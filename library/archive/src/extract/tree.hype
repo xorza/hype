@@ -26,7 +26,7 @@ comptime LINKS_MAX = 64_usize
 impl Tree {
     pub fn new{Fs}(heap: Heap, folder: &Str, limits: ExtractLimits) -> Result<Tree, ExtractError> {
         let is_free = match Fs.list(heap, folder) {
-            Ok(names) => names.is_empty(),
+            Ok(entries) => entries.is_empty(),
             Err(.NotFound) => {
                 Fs.make_folders(folder) catch why { fail ExtractError.of_file(heap, folder, why) }
                 true

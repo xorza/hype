@@ -4,7 +4,7 @@ use core.io_error.IoError
 use core.path.{is_inside, join, name, parent}
 use core.sync.Mutex
 use folder.folded
-use std.fs.{FileInfo, Fs, NotUtf8Name, OpenMode}
+use std.fs.{Entry, EntryKind, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
 use std.time.Time
 
 /// Files that are only read, by their paths, which are all there is. It keeps the path of each that was opened.
@@ -106,7 +106,7 @@ impl Fs for &ListedFs {
         file.drop()
     }
 
-    fn flush(self: &Self, file: i32) -> Result<(), IoError> {
+    fn flush(self: &Self, file: i32, until: Flushed) -> Result<(), IoError> {
         fail .NoPermission
     }
 
@@ -155,6 +155,17 @@ impl Fs for &ListedFs {
         Ok(self.whole(heap, path))
     }
 
+    fn info_itself(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
+        with Fs = self { Fs.info(path) }
+    }
+
+    fn read_link(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
+        match with Fs = self { Fs.info(path) } {
+            Ok(_) => fail .NotALink,
+            Err(cause) => fail cause,
+        }
+    }
+
     fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
         Ok(false)
     }
@@ -163,28 +174,33 @@ impl Fs for &ListedFs {
         self: &Self,
         heap: Heap,
         path: &Str,
-    ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError> {
+    ) -> Result<Vec<Result<Entry, NotUtf8Name>>, IoError> {
         if !self.has_folder(path) {
             fail if self.at(path) is Some(_) { IoError.NotAFolder } else { IoError.NotFound }
         }
         let folder = self.whole(heap, path)
-        mut names = Vec<String>.new(heap)
+        mut entries = Vec<Entry>.new(heap)
         for file in &self.files {
             mut below = file.path.as_str()
             while parent(below) is Some(above) {
                 if above == folder.as_str() {
-                    let name = String.from(heap, name(below) else "")
-                    if !names.contains(&name) {
-                        names.push(name.move())
+                    let kind = if below == file.path.as_str() {
+                        EntryKind.File
+                    } else {
+                        EntryKind.Folder
+                    }
+                    let entry = Entry(name: String.from(heap, name(below) else ""), kind:)
+                    if !entries.contains(&entry) {
+                        entries.push(entry.move())
                     }
                 }
                 below = above
             }
         }
-        names.as_mut_slice().sort()
-        mut listed = Vec<Result<String, NotUtf8Name>>.new(heap)
-        for name in names.move() {
-            listed.push(Ok(name.move()))
+        entries.as_mut_slice().sort()
+        mut listed = Vec<Result<Entry, NotUtf8Name>>.new(heap)
+        for entry in entries.move() {
+            listed.push(Ok(entry.move()))
         }
         Ok(listed.move())
     }

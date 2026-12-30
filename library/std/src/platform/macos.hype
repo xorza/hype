@@ -5,7 +5,7 @@
 use core.io_error.IoError
 use core.ptr.from_address
 use core.target
-use fs.FileInfo
+use fs.{FileInfo, Flushed}
 use intrinsics.thread_entry
 use platform.buffer.{SIZE, new_buffer}
 use platform.{c, posix}
@@ -50,6 +50,7 @@ comptime FAULT_FLAGS = 0x41_u64 << 32
 comptime SS_DISABLE = 4_usize
 local comptime F_GETFD = 1_i32
 /// Has all that is written before be on the disk before what is written after.
+comptime F_FULLFSYNC = 51_i32
 comptime F_BARRIERFSYNC = 85_i32
 
 /// In place of the nanoseconds of a time that is to stay as it is.
@@ -150,11 +151,15 @@ local unsafe fn set_rights(file: i32, mode: u16) -> Result<(), IoError> {
     unsafe { done(c.fchmod(file, mode)) }
 }
 
-/// That it is on the disk before what follows is enough, and `fsync` says less than that here.
-local unsafe fn flush(file: i32) -> Result<(), IoError> {
-    match posix.whole(|| result(unsafe { isize.from(c.fcntl(file, F_BARRIERFSYNC)) })) {
+/// `fsync` gives what was written to the disk, which may keep it for a while in a memory of its own and write what comes later before it.
+local unsafe fn flush(file: i32, until: Flushed) -> Result<(), IoError> {
+    let how = match until {
+        .Kept => F_FULLFSYNC,
+        .Ordered => F_BARRIERFSYNC,
+    }
+    match posix.whole(|| result(unsafe { isize.from(c.fcntl(file, how)) })) {
         Ok(_) => Ok(()),
-        // A disk of a network has no such order to keep.
+        // A disk of a network has neither.
         Err(.Other(code)) if code == ENOTTY || code == EINVAL || code == ENOTSUP => {
             posix.whole(|| result(unsafe { isize.from(c.fsync(file)) }))?.drop()
             Ok(())
@@ -257,6 +262,22 @@ local unsafe fn make_link(path: &Str, to: &Str) -> Result<(), IoError> {
     let to = posix.zero_ended(to.as_bytes())
     let path = posix.zero_ended(path.as_bytes())
     unsafe { done(c.symlink(to.as_slice().as_ptr(), path.as_slice().as_ptr())) }
+}
+
+local unsafe fn read_link(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError> {
+    let path = posix.zero_ended(path.as_bytes())
+    mut buffer = new_buffer()
+    let start = buffer.as_mut_slice().as_mut_ptr()
+    let len = match result(unsafe { c.readlink(path.as_slice().as_ptr(), start, SIZE) }) {
+        Err(.Other(code)) if code == EINVAL => fail .NotALink,
+        len => len?,
+    }
+    // What does not fit is cut off with no word.
+    if len == SIZE {
+        fail .InvalidPath
+    }
+    into.push_all(&buffer.as_slice()[..len])
+    Ok(())
 }
 
 local unsafe fn close_folder(folder: usize) {

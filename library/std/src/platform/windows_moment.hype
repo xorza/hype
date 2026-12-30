@@ -173,7 +173,7 @@ test "a file that is held for good is neither moved nor removed" fn{Fs}(
         touch(*path, .WriteNew)?
     }
     let file = hold(other, GENERIC_READ, 0)
-    let is_held: Result<(), IoError> = Err(.Other(i32.from(ERROR_SHARING_VIOLATION)))
+    let is_held: Result<(), IoError> = Err(.InUse)
     assert(Fs.rename(one, other) == is_held)
     assert(Fs.rename(other, one) == is_held)
     assert(Fs.remove(other) == is_held)

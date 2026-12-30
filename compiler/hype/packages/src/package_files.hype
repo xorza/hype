@@ -11,7 +11,7 @@ use source.hidden_char.BYTE_ORDER_MARK
 use source.page.Page
 use source.source_file.SourceFile
 use std.clock.Clock
-use std.fs.{File, Fs}
+use std.fs.{Entry, File, Fs}
 use whole_file
 
 /// How deep folders nest under `src`: more than a package has.
@@ -45,27 +45,8 @@ fn nests(heap: Heap, path: &Str, inner: &Str) -> Result<(), LoadError> {
     Ok(())
 }
 
-/// A folder still to read, its one path from the root, and the way down to it from the package's `src`.
-struct OpenFolder { path: String, real: String, inner: String }
-
-impl OpenFolder {
-    /// The one path from the root of what `entry` in this folder is, at `path`, which is no link: what a link
-    /// leads to has another path, by which an editor and a link beside it know it.
-    fn real_path_in{Fs}(
-        self: &Self,
-        heap: Heap,
-        entry: &Str,
-        path: &Str,
-    ) -> Result<String, LoadError> {
-        let real = of_path(heap, path, Fs.real_path(heap, path))?
-        // The system lists a name as the disk has it.
-        let is_link = parent(&real) != Some(&self.real) || name(&real) != Some(entry)
-        if is_link {
-            fail .Link(String.from(heap, path))
-        }
-        Ok(real.move())
-    }
-}
+/// A folder still to read, and the way down to it from the package's `src`.
+struct OpenFolder { path: String, inner: String }
 
 /// The folder `package` as the names of its files start: the current one's start with nothing.
 pub fn folder_of(package: &Str) -> &Str {
@@ -148,7 +129,7 @@ fn source_folder{Fs}(heap: Heap, package: &Str) -> Result<OpenFolder, LoadError>
     if is_link {
         fail .Link(path.move())
     }
-    Ok(OpenFolder(path: path.move(), real: real.move(), inner: String.new(heap)))
+    Ok(OpenFolder(path: path.move(), inner: String.new(heap)))
 }
 
 /// Finds every source file under the `src` of the package in the folder `package`, and reads
@@ -171,18 +152,25 @@ export fn modules{Fs}(heap: Heap, package: &Str) -> Result<Vec<ModuleFile>, Load
                 }
                 fail .Name(join(heap, &folder.path, shown))
             }
-            if is_passed_over(&entry) {
+            let Entry(name:, kind:, ..) = entry.move()
+            if is_passed_over(&name) {
                 continue
             }
-            let path = join(heap, &folder.path, &entry)
-            let info = of_path(heap, &path, Fs.info(&path))?
-            let below = join(heap, &folder.inner, &entry)
-            if info.kind == .Folder {
+            let path = join(heap, &folder.path, &name)
+            let is_link = kind == .Link
+            let kind = if is_link { of_path(heap, &path, Fs.info(&path))?.kind } else { kind }
+            let below = join(heap, &folder.inner, &name)
+            if kind == .Folder {
                 nests(heap, &path, &below)?
-                let real = folder.real_path_in(heap, &entry, &path)?
-                inner.push(OpenFolder(path: path.move(), real: real.move(), inner: below.move()))
+                if is_link {
+                    fail .Link(path.move())
+                }
+                inner.push(OpenFolder(path: path.move(), inner: below.move()))
             } else if ModuleFile.of(heap, "", &path, &below)? is Some(module) {
-                folder.real_path_in(heap, &entry, &path)?.drop()
+                // What it leads to has another path, by which an editor and a link beside it know it.
+                if is_link {
+                    fail .Link(path.move())
+                }
                 modules.push(module.move())
             }
         }

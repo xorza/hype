@@ -8,7 +8,7 @@ Package(
 use core.io_error.IoError
 use core.sync.Atomic
 use std.clock.Instant
-use std.fs.{File, FileInfo, EntryKind, Fs, NotUtf8Name, OpenMode}
+use std.fs.{Entry, EntryKind, File, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
 use std.out.Out
 use std.process.{Child, ChildFiles, ChildRead, Command, Ended, Processes, Streams}
 use std.threads.Threads
@@ -50,7 +50,7 @@ impl Fs for Disk {
         self.closed.add(file).drop()
     }
 
-    fn flush(self: &Self, file: i32) -> Result<(), IoError> {
+    fn flush(self: &Self, file: i32, until: Flushed) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
@@ -83,6 +83,14 @@ impl Fs for Disk {
         Ok(FileInfo(kind: EntryKind.File, size:, modified: Time.from_unix(0, 0)))
     }
 
+    fn info_itself(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
+        fail IoError.NotFound
+    }
+
+    fn read_link(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
+        fail IoError.NotFound
+    }
+
     fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
         fail IoError.NotFound
     }
@@ -91,7 +99,7 @@ impl Fs for Disk {
         self: &Self,
         heap: Heap,
         path: &Str,
-    ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError> {
+    ) -> Result<Vec<Result<Entry, NotUtf8Name>>, IoError> {
         Ok(Vec.new(heap))
     }
 

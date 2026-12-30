@@ -4,7 +4,7 @@
 use core.cmp.min
 use core.io_error.IoError
 use core.{slice, target}
-use fs.{FileInfo, Itself, OpenMode, Seen}
+use fs.{FileInfo, Flushed, OpenMode, Seen}
 use platform.clock.time
 use platform.contract.{PIECE_MAX, check_path}
 use platform.{linux, macos, posix_files, windows, windows_folder}
@@ -41,7 +41,7 @@ pub unsafe fn open_for(path: &Str, old: &Str) -> Result<i32, IoError> {
         Err(.NotFound) => return unsafe { open(path, .WriteNew) },
         there => there?,
     }
-    let kind = if there.kind == .Other { unsafe { info(old) }?.kind } else { there.kind }
+    let kind = if there.info.kind == .Link { unsafe { info(old) }?.kind } else { there.info.kind }
     if kind != .File {
         fail .AlreadyExists
     }
@@ -53,12 +53,11 @@ pub unsafe fn open_for(path: &Str, old: &Str) -> Result<i32, IoError> {
     }
 }
 
-/// Returns once what a file was given is on the disk before whatever is written after.
-pub unsafe fn flush(file: i32) -> Result<(), IoError> {
+pub unsafe fn flush(file: i32, until: Flushed) -> Result<(), IoError> {
     unsafe {
         comptime match target.os {
             .Linux => linux.flush(file),
-            .Macos => macos.flush(file),
+            .Macos => macos.flush(file, until),
             .Windows => windows.flush(file),
         }
     }
@@ -97,20 +96,25 @@ pub unsafe fn executable(into: &mut Vec<u8>) -> Result<(), IoError> {
 
 pub unsafe fn info(path: &Str) -> Result<FileInfo, IoError> {
     check_path(path)?
-    mut info = unsafe {
+    let info = unsafe {
         comptime match target.os {
             .Linux | .Macos => posix_files.info(path),
             .Windows => windows.info(path),
         }
     }?
-    // Each system has a number of its own for what is no file.
+    Ok(sized(info))
+}
+
+/// Each system has a number of its own for the size of what is no file.
+fn sized(info: FileInfo) -> FileInfo {
+    mut info = info
     if info.kind != .File {
         info.size = 0
     }
-    Ok(info)
+    info
 }
 
-local unsafe fn is_folder(path: &Str) -> Result<bool, IoError> {
+unsafe fn is_folder(path: &Str) -> Result<bool, IoError> {
     Ok(unsafe { info(path) }?.kind == .Folder)
 }
 
@@ -161,7 +165,7 @@ pub unsafe fn rename(from: &Str, to: &Str) -> Result<(), IoError> {
         let moved = itself(from)?
         match itself(to) {
             // One folder has two names where the case of a letter tells none apart.
-            Ok(there) => if (moved.is_folder() || there.is_folder()) && moved != there {
+            Ok(there) => if (moved.is_folder() || there.is_folder()) && !moved.is_same(&there) {
                 fail .AlreadyExists
             },
             // It is gone since.
@@ -181,17 +185,20 @@ pub unsafe fn rename(from: &Str, to: &Str) -> Result<(), IoError> {
     }
 }
 
-pub unsafe fn itself(path: &Str) -> Result<Itself, IoError> {
+/// What is at a path itself, a link and not what it leads to.
+pub unsafe fn itself(path: &Str) -> Result<Seen, IoError> {
     check_path(path)?
-    unsafe {
+    mut seen = unsafe {
         comptime match target.os {
-            .Linux | .Macos => Ok(posix_files.look_below(CURRENT, path.as_bytes())?.itself()),
+            .Linux | .Macos => posix_files.look_below(CURRENT, path.as_bytes()),
             .Windows => windows_folder.itself(path),
         }
-    }
+    }?
+    seen.info = sized(seen.info)
+    Ok(seen)
 }
 
-/// What is at a path itself, a link and not what it leads to. Where the disk has the last name by letters of another case it is
+/// As `itself`, but where the disk has the last name by letters of another case it is
 /// `NotFound`, so of a file that is renamed so the old name is gone.
 pub unsafe fn look(path: &Str) -> Result<Seen, IoError> {
     check_path(path)?
@@ -216,6 +223,18 @@ pub unsafe fn make_link(path: &Str, to: &Str) -> Result<(), IoError> {
             .Linux => linux.make_link(path, to),
             .Macos => macos.make_link(path, to),
             .Windows => windows.make_link(path, to),
+        }
+    }
+}
+
+/// Writes where a link leads to, as it says it.
+pub unsafe fn read_link(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError> {
+    check_path(path)?
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.read_link(path, into),
+            .Macos => macos.read_link(path, into),
+            .Windows => windows_folder.read_link(path, into),
         }
     }
 }

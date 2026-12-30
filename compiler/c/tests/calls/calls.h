@@ -82,6 +82,9 @@ uint64_t open_folder(System *io, const char *path);
 void list_folder(System *io, uint64_t file);
 /* The name that comes next, or none. */
 const char *next_name(System *io, uint64_t file);
+/* What Linux and macOS tell of a name beside it, the first four bits of a mode: a link where what
+ * it leads to is not there. */
+unsigned posix_kind(System *io, uint64_t file, const char *name);
 void pass_name(System *io, uint64_t file);
 uint64_t open_file(System *io, const char *path, OpenMode mode);
 uint64_t posix_open(System *io, const char *path, uint64_t flags, uint64_t mode);

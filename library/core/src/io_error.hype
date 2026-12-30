@@ -13,6 +13,12 @@ export enum IoError {
     /// A folder that is to be taken away holds something.
     NotEmpty,
     NoSpace,
+    /// What is to be moved would go to another disk than the one it is on, where a program copies it.
+    OtherDisk,
+    /// Another program has it open or goes on changing it, or it is a program that runs.
+    InUse,
+    /// What is read as a link is there and is none.
+    NotALink,
     /// The other end of a pipe is closed.
     BrokenPipe,
     /// A path that holds a zero byte, or 4096 bytes or more, or what no name has on Windows, as a
@@ -47,6 +53,9 @@ impl Show for IoError {
             .IsAFolder => out.put("is a folder"),
             .NotEmpty => out.put("the folder is not empty"),
             .NoSpace => out.put("no space left"),
+            .OtherDisk => out.put("it is on another disk"),
+            .InUse => out.put("it is in use"),
+            .NotALink => out.put("not a link"),
             .BrokenPipe => out.put("the pipe is closed"),
             .InvalidPath => out.put("not a valid path"),
             .InvalidArgument => out.put("not a valid argument"),

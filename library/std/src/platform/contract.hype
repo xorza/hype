@@ -3,7 +3,7 @@
 
 use core.io_error.IoError
 use core.{slice, target}
-use fs.Seen
+use fs.{EntryKind, Seen}
 use platform.buffer.SIZE
 
 /// The most bytes of a path, with a zero that ends it.
@@ -62,8 +62,8 @@ pub enum Told {
 
 /// An entry of a folder, as its system says it.
 pub struct RawEntry {
-    /// Whether it is a folder, and no link to one. A disk that does not tell says no.
-    pub is_folder: bool,
+    /// A link is one whatever it leads to. `None` is of a disk that does not tell.
+    pub kind: Option<EntryKind>,
     /// What it is besides, where the folder tells of it.
     pub told: Option<Seen>,
     pub name_at: usize,

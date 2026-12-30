@@ -8,8 +8,8 @@ use core.io_error.IoError
 use core.iter.DoubleEndedIterator
 use core.ptr.from_address
 use core.target
-use fs.{FileInfo, Fs, NotUtf8Name}
-use fs.tests.make_empty
+use fs.{Entry, FileInfo, Fs, NotUtf8Name}
+use fs.tests.{make_empty, read_whole, write_text}
 use intrinsics.{
     atomic_compare_swap, atomic_load, atomic_store, atomic_swap, clone, signal_return, syscall,
 }
@@ -121,7 +121,6 @@ comptime FUTEX_WAKE = 129_usize
 /// What a wait gives whose time is up.
 comptime ETIMEDOUT = 110_isize
 comptime ENOENT = 2_i32
-comptime EAGAIN = 11_i32
 local comptime EINVAL = 22_i32
 comptime EOVERFLOW = 75_i32
 /// As the kernel wakes who waits for the end of a thread, with no flag.
@@ -345,6 +344,21 @@ local unsafe fn make_link(path: &Str, to: &Str) -> Result<(), IoError> {
     Ok(())
 }
 
+local unsafe fn read_link(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError> {
+    mut buffer = new_buffer()
+    let start = buffer.as_mut_slice().as_mut_ptr().address()
+    let len = match unsafe { at_path(READLINKAT, path, start, SIZE, 0) } {
+        Err(.Other(code)) if code == EINVAL => fail .NotALink,
+        len => len?,
+    }
+    // What does not fit is cut off with no word.
+    if len == SIZE {
+        fail .InvalidPath
+    }
+    into.push_all(&buffer.as_slice()[..len])
+    Ok(())
+}
+
 local unsafe fn make_folder(path: &Str) -> Result<(), IoError> {
     unsafe { at_path(MKDIRAT, path, MODE_RUN, 0, 0)? }.drop()
     Ok(())
@@ -395,14 +409,14 @@ local unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
                 fail .InvalidPath
             }
             let real = &buffer.as_slice()[..len]
-            let opened = stat_of(file)?.seen().itself()
-            if stat_at(CURRENT, real, .Itself) is Ok(there) && there.seen().itself() == opened {
+            let opened = stat_of(file)?.seen()
+            if stat_at(CURRENT, real, .Itself) is Ok(there) && there.seen().is_same(&opened) {
                 into.push_all(real)
                 return Ok(())
             }
         }
     }
-    fail .Other(EAGAIN)
+    fail .InUse
 }
 
 local unsafe fn read(file: i32, into: &mut [u8]) -> Result<usize, IoError> {
@@ -796,6 +810,25 @@ local fn result(given: isize) -> Result<usize, IoError> {
     if given < 0 { fail posix.error(i32.from(-given)) } else { Ok(usize.from(given)) }
 }
 
+test "a file that is to go to another disk is told so and stays" fn{Fs}(
+    heap: Heap,
+) -> Result<(), IoError> {
+    make_empty(heap, "build/fs-disks")?
+    let one = "build/fs-disks/one"
+    write_text(one, "text")?
+    let other = "/dev/shm/hype-fs-disks"
+    unsafe {
+        // Memory that a program sees as a disk, which some sandbox has not.
+        let here = stat_at(CURRENT, one.as_bytes(), .Itself)?.disk
+        if stat_at(CURRENT, "/dev/shm".as_bytes(), .Followed) is Ok(there) && there.disk != here {
+            assert(Fs.rename(one, other) == Err(.OtherDisk))
+            assert(Fs.info(other) == Err(.NotFound))
+        }
+    }
+    assert(read_whole(heap, one)?.as_str() == "text")
+    Fs.remove_all(heap, "build/fs-disks")
+}
+
 test "a file whose name is no text is listed beside the others and taken away with its folder" fn{
     Fs,
 }(
@@ -816,8 +849,8 @@ test "a file whose name is no text is listed beside the others and taken away wi
     }
     unsafe { close(folder) }
     let names = [
-        Ok(String.from(heap, "b")),
-        Ok(String.from(heap, "é")),
+        Ok(Entry(name: String.from(heap, "b"), kind: .File)),
+        Ok(Entry(name: String.from(heap, "é"), kind: .File)),
         Err(NotUtf8Name(shown: String.from(heap, "a\u{fffd}b"))),
         Err(NotUtf8Name(shown: String.from(heap, "z\u{fffd}"))),
     ]

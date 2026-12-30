@@ -132,7 +132,7 @@ impl Removal {
                 Ok(None) => return,
                 Err(why) => return self.pass(why),
             }
-            if !entry.is_folder {
+            if entry.kind != Some(.Folder) {
                 match unsafe { folder.remove(entry.name, .File) } {
                     Ok(_) | Err(.NotFound) => {
                         self.levels[at].has_removed = true

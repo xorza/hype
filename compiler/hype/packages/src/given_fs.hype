@@ -7,7 +7,7 @@ use core.sync.Mutex
 use listed_fs.ListedFs
 use load_error.{LoadError, of_path}
 use package_files.read_bytes
-use std.fs.{File, FileInfo, Fs, NotUtf8Name, OpenMode}
+use std.fs.{Entry, File, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
 use std.input.In
 use std.time.Time
 use streams.INPUT
@@ -134,6 +134,20 @@ impl{Fs} Fs for GivenFs {
         }
     }
 
+    fn info_itself(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
+        match self.on_disk(path) {
+            Some(path) => self.disk.info_itself{Fs}(&path),
+            None => with Fs = self.given { Fs.info_itself(path) },
+        }
+    }
+
+    fn read_link(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
+        match self.on_disk(path) {
+            Some(path) => self.disk.read_link{Fs}(heap, &path),
+            None => with Fs = self.given { Fs.read_link(heap, path) },
+        }
+    }
+
     fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
         match self.on_disk(path) {
             Some(path) => self.disk.is_program{Fs}(&path),
@@ -145,7 +159,7 @@ impl{Fs} Fs for GivenFs {
         self: &Self,
         heap: Heap,
         path: &Str,
-    ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError> {
+    ) -> Result<Vec<Result<Entry, NotUtf8Name>>, IoError> {
         match self.on_disk(path) {
             Some(path) => self.disk.list{Fs}(heap, &path),
             None => with Fs = self.given { Fs.list(heap, path) },
@@ -167,7 +181,7 @@ impl{Fs} Fs for GivenFs {
         fail .NoPermission
     }
 
-    fn flush(self: &Self, file: i32) -> Result<(), IoError> {
+    fn flush(self: &Self, file: i32, until: Flushed) -> Result<(), IoError> {
         fail .NoPermission
     }
 

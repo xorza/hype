@@ -8,7 +8,7 @@ Package(
 // written is read, what is not there is an error, and an implementation in memory stands in.
 use core.io_error.IoError
 use core.marker.Sync
-use std.fs.{File, FileInfo, Fs, NotUtf8Name, OpenMode}
+use std.fs.{Entry, File, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
 use std.out.Out
 use std.time.Time
 
@@ -77,7 +77,7 @@ impl Fs for Memory {
         unsafe { *self.closed += i64.from(file) }
     }
 
-    fn flush(self: &Self, file: i32) -> Result<(), IoError> {
+    fn flush(self: &Self, file: i32, until: Flushed) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
@@ -109,6 +109,14 @@ impl Fs for Memory {
         fail IoError.NotFound
     }
 
+    fn info_itself(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
+        fail IoError.NotFound
+    }
+
+    fn read_link(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
+        fail IoError.NotFound
+    }
+
     fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
         fail IoError.NotFound
     }
@@ -117,7 +125,7 @@ impl Fs for Memory {
         self: &Self,
         heap: Heap,
         path: &Str,
-    ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError> {
+    ) -> Result<Vec<Result<Entry, NotUtf8Name>>, IoError> {
         fail IoError.NotFound
     }
 

@@ -5,7 +5,7 @@ use core.io_error.IoError
 use core.path.{join, name, parent}
 use core.sync.Atomic
 use std.clock.{Clock, Instant}
-use std.fs.{File, FileInfo, Fs, OpenMode}
+use std.fs.{Entry, File, FileInfo, Fs, OpenMode}
 use std.random.{Random, SeededRandom}
 use std.threads.Threads
 use std.time.Time
@@ -143,15 +143,15 @@ pub fn make_scratch{Clock, Fs}(heap: Heap, folder: &Str) -> Result<String, IoErr
 /// Takes away the folders that runs which were killed left in `folder` as they wrote: those older than `age_s`. One that cannot be
 /// taken away stays, and is no more than room taken.
 pub fn sweep_scratch{Clock, Fs}(heap: Heap, folder: &Str, age_s: i64) {
-    let names = Fs.list(heap, folder) catch _ { return }
-    for name in names.move() {
-        let name = name.move() catch _ { continue }
-        if !name.as_str().starts_with(SCRATCH) {
+    let entries = Fs.list(heap, folder) catch _ { return }
+    for entry in entries.move() {
+        let entry = entry.move() catch _ { continue }
+        if entry.kind != .Folder || !entry.name.as_str().starts_with(SCRATCH) {
             continue
         }
-        let path = join(heap, folder, &name)
+        let path = join(heap, folder, &entry.name)
         let info = Fs.info(&path) catch _ { continue }
-        if info.kind == .Folder && !is_recent(info.modified, age_s) {
+        if !is_recent(info.modified, age_s) {
             Fs.remove_all(heap, &path).drop()
         }
     }
@@ -193,10 +193,10 @@ test "a file is replaced where it holds what was read" fn{Clock, Fs}(
     Fs.make_folder("build/whole-file/c")?
     let taken = write(heap, "build/whole-file/c", "new".as_bytes(), .Write)
     assert(taken == Err(.AlreadyExists))
-    let names = Fs.list(heap, folder)?
-    assert(names.len() == 2)
-    assert(names[0] == Ok(String.from(heap, "a")))
-    assert(names[1] == Ok(String.from(heap, "c")))
+    let entries = Fs.list(heap, folder)?
+    assert(entries.len() == 2)
+    assert(entries[0] == Ok(Entry(name: String.from(heap, "a"), kind: .File)))
+    assert(entries[1] == Ok(Entry(name: String.from(heap, "c"), kind: .Folder)))
     Fs.remove_all(heap, folder)
 }
 
@@ -287,10 +287,10 @@ test "a folder that many write to at once has each file whole and nothing else" 
             assert(written is Ok(_))
         }
     })
-    let names = Fs.list(heap, folder)?
-    assert(names.len() == 400)
-    for name in names.move() {
-        let name = name.move()?
+    let entries = Fs.list(heap, folder)?
+    assert(entries.len() == 400)
+    for entry in entries.move() {
+        let Entry(name:, ..) = entry.move()?
         let path = join(heap, folder, &name)
         assert(text_of(heap, &path)?.as_str() == name.as_str())
     }

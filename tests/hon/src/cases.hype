@@ -56,10 +56,10 @@ fn text_of{Fs}(heap: Heap, folder: &Str, name: &Str) -> String {
 fn names{Fs}(heap: Heap, folder: &Str) -> Vec<String> {
     mut names: Vec<String> = Vec.new(heap)
     let all = Fs.list(heap, folder) catch error { panic("${folder}: ${error}") }
-    for name in all.move() {
-        let name = name.move() catch _ { panic("each has a name in Unicode") }
-        if name.as_str().ends_with(".hon") {
-            names.push(name.move())
+    for entry in all.move() {
+        let entry = entry.move() catch _ { panic("each has a name in Unicode") }
+        if entry.name.as_str().ends_with(".hon") {
+            names.push(entry.name.move())
         }
     }
     assert(!names.is_empty())

@@ -2,7 +2,7 @@
 
 use core.io_error.IoError
 use core.path
-use fs.{FileInfo, Fs, NotUtf8Name, OpenMode}
+use fs.{Entry, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
 use lossy.shown
 use platform.{contract, files, folders}
 use platform.folders.{Names, OpenFolder}
@@ -29,8 +29,8 @@ impl Fs for SystemFs {
         unsafe { files.close(file) }
     }
 
-    fn flush(self: &Self, file: i32) -> Result<(), IoError> {
-        unsafe { files.flush(file) }
+    fn flush(self: &Self, file: i32, until: Flushed) -> Result<(), IoError> {
+        unsafe { files.flush(file, until) }
     }
 
     fn size_of(self: &Self, file: i32) -> u64 {
@@ -59,6 +59,10 @@ impl Fs for SystemFs {
         unsafe { files.info(path) }
     }
 
+    fn info_itself(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
+        Ok(unsafe { files.itself(path) }?.info)
+    }
+
     fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
         unsafe { files.is_program(path) }
     }
@@ -67,22 +71,31 @@ impl Fs for SystemFs {
         self: &Self,
         heap: Heap,
         path: &Str,
-    ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError> {
-        mut names = Vec<Result<String, NotUtf8Name>>.new(heap)
+    ) -> Result<Vec<Result<Entry, NotUtf8Name>>, IoError> {
+        mut held = Vec<Result<Entry, NotUtf8Name>>.new(heap)
         unsafe {
             let folder = OpenFolder.open(path, .Followed)?
             defer folder.close()
-            mut entries = Names.new(folder)
-            while entries.next()? is Some(entry) {
-                names.push(match Str.from_bytes(entry.name) {
-                    Some(name) => Ok(String.from(heap, name)),
-                    None => Err(NotUtf8Name(shown: shown(heap, entry.name))),
-                })
+            mut names = Names.new(folder)
+            while names.next()? is Some(entry) {
+                let name = Str.from_bytes(entry.name) else {
+                    held.push(Err(NotUtf8Name(shown: shown(heap, entry.name))))
+                    continue
+                }
+                let kind = match entry.kind {
+                    Some(kind) => kind,
+                    None => match folder.look(&entry) {
+                        // It is gone since.
+                        Err(.NotFound) => continue,
+                        seen => seen?.info.kind,
+                    },
+                }
+                held.push(Ok(Entry(name: String.from(heap, name), kind:)))
             }
         }
         // Each system has an order of its own.
-        names.as_mut_slice().sort()
-        Ok(names.move())
+        held.as_mut_slice().sort()
+        Ok(held.move())
     }
 
     fn make_folder(self: &Self, path: &Str) -> Result<(), IoError> {
@@ -91,6 +104,12 @@ impl Fs for SystemFs {
 
     fn make_link(self: &Self, path: &Str, to: &Str) -> Result<(), IoError> {
         unsafe { files.make_link(path, to) }
+    }
+
+    fn read_link(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
+        mut to = Vec<u8>.new(heap)
+        unsafe { files.read_link(path, &mut to) }?
+        path_of(to.move())
     }
 
     fn remove(self: &Self, path: &Str) -> Result<(), IoError> {

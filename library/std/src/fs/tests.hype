@@ -5,7 +5,7 @@
 use clock.{Clock, Duration}
 use core.io_error.IoError
 use core.{path, target}
-use fs.{File, Fs}
+use fs.{EntryKind, File, Fs}
 use platform.contract.Links
 use platform.{files, folders}
 use platform.folders.{Names, OpenFolder}
@@ -293,7 +293,14 @@ test "a folder tells what each thing in it is" fn{Fs}(heap: Heap) -> Result<(), 
             mut names = Names.new(folder)
             while names.next()? is Some(entry) {
                 let name = Str.from_bytes(entry.name) else { panic("each name is a text") }
-                assert(entry.is_folder == (name == "folder"))
+                assert(
+                    entry.kind ==
+                        Some(match name {
+                            "folder" => .Folder,
+                            "link" => .Link,
+                            _ => .File,
+                        }),
+                )
                 let at = path.join(heap, "build/fs-names-of", name)
                 assert(folder.look(&entry)? == files.look(&at)?)
                 found += 1
@@ -319,6 +326,13 @@ test "a link is a folder where it is to be followed" fn{Fs}(heap: Heap) -> Resul
             assert(OpenFolder.open("build/fs-followed/none", *links) is Err(.NotFound))
         }
     }
+    assert(Fs.info_itself(link)?.kind == .Link)
+    assert(Fs.info(link)?.kind == .Folder)
+    assert(Fs.read_link(heap, link)?.as_str() == real.as_str())
+    for path in &["build/fs-followed/folder", "build/fs-followed/folder/a"] {
+        assert(Fs.read_link(heap, *path) == Err(.NotALink))
+    }
+    assert(Fs.read_link(heap, "build/fs-followed/none") == Err(.NotFound))
     let names = names_in(heap, link)?
     assert(names.len() == 1)
     assert(names[0].as_str() == "a")
@@ -375,6 +389,23 @@ test "a link leads to what its text says from where it is" fn{Fs}(
     }
     assert(Fs.info("build/fs-links/folder")?.kind == .Folder)
     assert(Fs.info("build/fs-links/nothing") == Err(.NotFound))
+    let up = if target.os == .Windows { "..\\inner\\a" } else { "../inner/a" }
+    for (name:, to:) in &[
+        (name: "folder", to: "inner"),
+        (name: "inner/up", to: up),
+        (name: "nothing", to: "none"),
+    ] {
+        let whole = path.join(heap, "build/fs-links", *name)
+        assert(Fs.info_itself(&whole)?.kind == .Link)
+        assert(Fs.info_itself(&whole)?.size == 0)
+        assert(Fs.read_link(heap, &whole)?.as_str() == *to)
+    }
+    mut kinds = Vec<EntryKind>.new(heap)
+    for entry in Fs.list(heap, "build/fs-links")? {
+        kinds.push(entry.move()?.kind)
+    }
+    // `file`, `folder`, `inner` and `nothing`.
+    assert(kinds.as_slice() == &[EntryKind.Link, .Link, .Folder, .Link])
     for name in &["file", "folder", "nothing", "inner", "inner/a"] {
         let whole = path.join(heap, "build/fs-links", *name)
         assert(Fs.make_link(&whole, "inner/a") == Err(.AlreadyExists))
@@ -384,6 +415,23 @@ test "a link leads to what its text says from where it is" fn{Fs}(
     Fs.remove("build/fs-links/file")?
     assert(read_whole(heap, "build/fs-links/inner/a")?.as_str() == "text")
     Fs.remove_all(heap, "build/fs-links")
+}
+
+@when(test)
+fn flush_twice{Fs}(path: &Str) -> Result<(), IoError> {
+    let file = File.open(path, .WriteNew)?
+    defer file.move().close()
+    file.write("one".as_bytes())?
+    file.flush()?
+    file.write(" two".as_bytes())?
+    file.flush()
+}
+
+test "a file is flushed as it is written, and goes on" fn{Fs}(heap: Heap) -> Result<(), IoError> {
+    make_empty(heap, "build/fs-flushed")?
+    flush_twice("build/fs-flushed/a")?
+    assert(read_whole(heap, "build/fs-flushed/a")?.as_str() == "one two")
+    Fs.remove_all(heap, "build/fs-flushed")
 }
 
 test "a file says the time that it is given" fn{Fs}(heap: Heap) -> Result<(), IoError> {
@@ -587,7 +635,7 @@ pub fn write_text{Fs}(path: &Str, text: &Str) -> Result<(), IoError> {
 pub fn names_in{Fs}(heap: Heap, path: &Str) -> Result<Vec<String>, IoError> {
     mut names = Vec<String>.new(heap)
     for name in Fs.list(heap, path)? {
-        names.push(name.move()?)
+        names.push(name.move()?.name.move())
     }
     Ok(names.move())
 }

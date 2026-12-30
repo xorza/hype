@@ -8,7 +8,7 @@ use core.cmp.{Ordering, max}
 use core.io_error.IoError
 use core.path.{is_absolute, parent}
 use core.target
-use fs.{EntryKind, File, FileInfo, Fs, NotUtf8Name, OpenMode}
+use fs.{Entry, EntryKind, File, FileInfo, Fs, NotUtf8Name, OpenMode}
 use fs.tests.{make_empty, names_in}
 use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, thread_entry}
 use platform.buffer.SIZE
@@ -710,7 +710,7 @@ local unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
             }
         }
     }
-    fail .Other(i32.from(ERROR_SHARING_VIOLATION))
+    fail .InUse
 }
 
 local unsafe fn read(file: i32, into: &mut [u8]) -> Result<usize, IoError> {
@@ -1026,6 +1026,11 @@ pub fn error(code: u32) -> IoError {
         19 => .NoPermission,
         // A right that the account lacks, as to make a link.
         1314 => .NoPermission,
+        17 => .OtherDisk,
+        // Another has it open, has a part of it locked, or has it in its memory, as a program that runs.
+        32 => .InUse,
+        33 => .InUse,
+        1224 => .InUse,
         39 => .NoSpace,
         80 => .AlreadyExists,
         109 => .BrokenPipe,
@@ -1042,6 +1047,14 @@ pub fn error(code: u32) -> IoError {
         1295 => .NoSpace,
         _ => .Other(i32.wrapping_from(code)),
     }
+}
+
+test "what a system says of a file has one word on each" {
+    // `ERROR_NOT_SAME_DEVICE`, `ERROR_LOCK_VIOLATION`, `ERROR_USER_MAPPED_FILE` and `ERROR_DIRECTORY`.
+    assert(error(17) == .OtherDisk)
+    assert(error(33) == .InUse)
+    assert(error(1224) == .InUse)
+    assert(error(267) == .NotAFolder)
 }
 
 test "a folder is listed and taken away by each path it has" fn{Fs}(
@@ -1237,7 +1250,7 @@ test "a name with half of a pair in it is listed as no text and taken away with 
 ) -> Result<(), IoError> {
     make_empty(heap, "build/fs-half")?
     unsafe { make_odd_name("build/fs-half") }?
-    let names: Array<Result<String, NotUtf8Name>, 1> = [
+    let names: Array<Result<Entry, NotUtf8Name>, 1> = [
         Err(NotUtf8Name(shown: String.from(heap, "a\u{fffd}\u{fffd}\u{fffd}b"))),
     ]
     assert(Fs.list(heap, "build/fs-half")?.as_slice() == names.as_slice())

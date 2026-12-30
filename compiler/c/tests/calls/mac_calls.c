@@ -14,7 +14,8 @@ static void next_entry(System *io, const Word *args) {
     const char *name = next_name(io, file);
     if (name) {
         Buffer out = {.arena = &io->scratch};
-        repeat(&out, 0, 21);
+        repeat(&out, 0, 20);
+        repeat(&out, (int)posix_kind(io, file, name), 1);
         write_string(&out, name);
         repeat(&out, 0, 1);
         fill_bytes(io, args[1], (Text){.data = out.data, .length = out.length});

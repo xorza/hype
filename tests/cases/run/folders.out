@@ -3,7 +3,7 @@ the file exists already
 no such file or folder
 done
 done
-B z.txt м 
+B:File z.txt:File м:Folder 
 
 no such file or folder
 not a folder
@@ -18,7 +18,7 @@ not a folder
 done
 no such file or folder
 is a folder
-z.txt м 
+z.txt:File м:Folder 
 true
 a
 true

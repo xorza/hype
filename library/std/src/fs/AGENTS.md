@@ -10,11 +10,17 @@
 - **An operation that may fail returns an `IoError`, `Out.write` too**, or a full disk goes unseen. Its cases are the same on every system, and `Other(code)` holds the system's own number: Windows gives one for a path below a file and one below no folder, so there the library asks again.
 - **`Fs.info(path)` gives the kind, the size and the time of the last change by one question to the system**, of what a link leads to.
   - Refused: a function for each, as `is_folder`, between which the file may change.
-- **`Fs.list` gives a `Result` for each name**, the texts in order, which each system has its own way of, and then an error with U+FFFD in it for each that is no UTF-8. So one such name hides no other, and none goes by untold, as with [camino's](https://docs.rs/camino/latest/camino/struct.Utf8Path.html#method.read_dir_utf8) `read_dir_utf8`.
+- **`Fs.info` is of what a link leads to and `Fs.info_itself` of the link**, as [Go's](https://pkg.go.dev/os#Lstat) `Stat` and `Lstat`, so `Link` is a kind that only the second gives, and `Fs.list`.
+- **`Fs.list` gives the kind beside each name**, as Go's [`ReadDir`](https://pkg.go.dev/os#ReadDir), since each system tells it with the names, and a program that walks a tree asks the disk once for a folder and not once more for all that it holds. Where a disk does not tell, the library asks for it.
+- **What is read as a link and is none is `NotALink`**, on every system, where each has a number of its own.
+- **`File.flush` returns once the disk keeps the file**, as Go's and Rust's do, which on macOS takes `F_FULLFSYNC`, as `fsync` there leaves it in the disk's own memory. Within `std` a file that takes another's place asks for the order alone, `Flushed.Ordered`.
+  - Cost: the name of a new file may still be lost with the power on Linux and macOS, where a folder would be flushed for it.
+- **`Fs.list` gives a `Result` for each entry**, those with a text for a name in order, which each system has its own way of, and then an error with U+FFFD in it for each that is no UTF-8. So one such name hides no other, and none goes by untold, as with [camino's](https://docs.rs/camino/latest/camino/struct.Utf8Path.html#method.read_dir_utf8) `read_dir_utf8`.
   - Refused: the whole listing as the error, by which one file loses a folder of certificates; a type for any name, as Rust's [`OsString`](https://doc.rust-lang.org/std/ffi/struct.OsString.html), which every path would be.
   - Cost: no program opens such a file, and each caller says what it does about one.
 - **A folder opened to be read is `IsAFolder`**, on every system.
   - Refused: what each does, as Linux and macOS open it and fail the first read.
+- **A move to another disk is `OtherDisk`, and what another program holds is `InUse`**, so a program can copy, or try again, on every system by one word.
 - **A file of Windows that is written from its start is opened and then cut**, [as Rust does](https://github.com/rust-lang/rust/issues/115745), since the system makes none anew that is hidden.
 - **A file is made one a program is run from as it is opened**, by `OpenMode.WriteProgram`, as Windows has no such mark.
 - **A mode both new and of a program, `OpenMode.WriteNewProgram`, beside `WriteNew` and `WriteProgram`.**

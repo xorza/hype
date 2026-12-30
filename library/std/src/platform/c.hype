@@ -113,6 +113,7 @@ local unsafe extern fn getattrlist(
 ) -> i32
 local unsafe extern fn sysconf(name: i32) -> isize
 local unsafe extern fn symlink(to: *u8, path: *u8) -> i32
+local unsafe extern fn readlink(path: *u8, into: *mut u8, len: usize) -> isize
 @when(test)
 local unsafe extern fn umask(mask: u16) -> u16
 local unsafe extern fn unlinkat(folder: i32, path: *u8, flags: i32) -> i32

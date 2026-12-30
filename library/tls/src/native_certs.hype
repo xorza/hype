@@ -54,25 +54,29 @@ fn exists{Fs}(path: &Str) -> bool {
 
 /// Load certificate from certificate directory (what OpenSSL calls CAdir)
 fn load_pem_certs_from_dir{Fs}(heap: Heap, dir: &Str, out: &mut CertificateResult) {
-    let names = Fs.list(heap, dir) catch error {
+    let entries = Fs.list(heap, dir) catch error {
         out.failed(error)
         return
     }
-    for name in names.move() {
-        let name = name.move() catch _ {
+    for entry in entries.move() {
+        let entry = entry.move() catch _ {
             out.failed(.NotUtf8)
             continue
         }
-        let path = join(heap, dir, &name)
-        // `openssl rehash` used to create this directory uses symlinks, and what is at the path is what they lead to.
-        let info = Fs.info(&path) catch error {
-            // A dangling symlink is no error.
-            if error != .NotFound {
-                out.failed(error)
+        let path = join(heap, dir, &entry.name)
+        mut kind = entry.kind
+        // `openssl rehash` used to create this directory uses symlinks.
+        if kind == .Link {
+            let info = Fs.info(&path) catch error {
+                // A dangling symlink is no error.
+                if error != .NotFound {
+                    out.failed(error)
+                }
+                continue
             }
-            continue
+            kind = info.kind
         }
-        if info.kind != .File {
+        if kind != .File {
             continue
         }
         for cert in load_pem_certs(heap, &path, out) {

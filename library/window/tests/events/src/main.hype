@@ -44,11 +44,7 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
     }
     let ran: Result<(), DesktopError> = Desktop.run(heap, |session| {
         let window = session.open(
-            WindowOptions(
-                title: "Events",
-                app: "org.example.Events",
-                takes_files: !asked.no_files,
-            ),
+            WindowOptions(title: "Events", app: "org.example.Events", takes_files: !asked.no_files),
         )?
         defer window.move().close(session)
         Out.print("Cursors ${session.has(.Cursors)}")

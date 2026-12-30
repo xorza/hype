@@ -28,11 +28,23 @@ export enum OpenMode {
 
 impl Copy for OpenMode { }
 
-@derive(Copy, Eq, Show)
+/// What a flush of a file waits for.
+@derive(Copy, Eq)
+export enum Flushed {
+    /// That the disk keeps what the file was given, also after a power cut.
+    Kept,
+    /// That it is on the disk before whatever is written after, which macOS has sooner.
+    Ordered,
+}
+
+/// What a folder holds, or what is at a path.
+@derive(Copy, Eq, Ord, Show)
 @non_exhaustive
 export enum EntryKind {
     File,
     Folder,
+    /// It leads to another path, whether anything is there or not. What is asked of the thing that a path leads to is never one.
+    Link,
     /// What is read or written and holds nothing of its own, as a device or a pipe with a name.
     Other,
 }
@@ -47,6 +59,10 @@ export struct FileInfo {
     /// seconds on a memory card.
     export modified: Time,
 }
+
+/// What a folder holds by a name.
+@derive(Eq, Ord, Show)
+export struct Entry { export name: String, export kind: EntryKind }
 
 /// The name of a file or a folder that is no text. No path leads to it, as each is one.
 @derive(Eq, Ord)
@@ -67,28 +83,18 @@ impl From<NotUtf8Name> for IoError {
     }
 }
 
-/// What is at a path. Two that have one `disk` and one `file`, the numbers the system has it by, are one.
+/// What is at a path, by `disk` and `file`, the numbers that the system has it by.
 @derive(Copy, Eq)
 export struct Seen { export info: FileInfo, export disk: u64, export file: u64 }
-
-/// What is at a path itself, a link and not what it leads to, which is `Other`. Two that are equal are one: `disk` and `file` are the
-/// numbers the system has it by.
-@derive(Copy, Eq)
-pub struct Itself { pub kind: EntryKind, pub disk: u64, pub file: u64 }
-
-impl Itself {
-    pub fn is_folder(self: &Self) -> bool {
-        self.kind == .Folder
-    }
-}
 
 impl Seen {
     pub fn is_folder(self: &Self) -> bool {
         self.info.kind == .Folder
     }
 
-    pub fn itself(self: &Self) -> Itself {
-        Itself(kind: self.info.kind, disk: self.disk, file: self.file)
+    /// Whether both are of one thing, which may have been written between them. A number is given again once what had it is gone.
+    pub fn is_same(self: &Self, other: &Seen) -> bool {
+        self.disk == other.disk && self.file == other.file && self.info.kind == other.info.kind
     }
 }
 
@@ -108,8 +114,7 @@ export effect Fs {
 
     pub fn close(self: &Self, file: i32)
 
-    /// Returns once what a file was given is on the disk before whatever is written after.
-    pub fn flush(self: &Self, file: i32) -> Result<(), IoError>
+    pub fn flush(self: &Self, file: i32, until: Flushed) -> Result<(), IoError>
 
     pub fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError>
 
@@ -127,15 +132,18 @@ export effect Fs {
     /// What is at a path, or what a link there leads to.
     export fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError>
 
+    /// What is at a path, a link and not what it leads to.
+    export fn info_itself(self: &Self, path: &Str) -> Result<FileInfo, IoError>
+
     /// Whether what is at a path is a file that this program may run. On Windows every file is, as none is marked.
     export fn is_program(self: &Self, path: &Str) -> Result<bool, IoError>
 
-    /// The names of what a folder holds, in order, and after them an error for each that is no text.
+    /// What a folder holds, in the order of the names, and after them an error for each that is no text.
     export fn list(
         self: &Self,
         heap: Heap,
         path: &Str,
-    ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError>
+    ) -> Result<Vec<Result<Entry, NotUtf8Name>>, IoError>
 
     /// Makes a folder in one that is there.
     export fn make_folder(self: &Self, path: &Str) -> Result<(), IoError>
@@ -144,6 +152,10 @@ export effect Fs {
     /// one to a folder is another than one to a file, so a folder is to be there before it, and it is `NoPermission` where neither the
     /// account has the right to make one nor the system is set up for developers.
     export fn make_link(self: &Self, path: &Str, to: &Str) -> Result<(), IoError>
+
+    /// Where a link leads to, as it says it: a path as seen from the folder that the link is in, or one from the root. `NotALink` where
+    /// there is anything else.
+    export fn read_link(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError>
 
     /// Takes a file away, or a link and not what it leads to.
     export fn remove(self: &Self, path: &Str) -> Result<(), IoError>
@@ -236,7 +248,7 @@ fn write_to_disk<E: From<IoError>>{Fs}(
 ) -> Result<(), E> {
     write{Fs}(file)?
     // Else the disk may have the new name before what the file holds, and an empty file after a power cut.
-    Ok(file.fs.flush(file.number)?)
+    Ok(file.fs.flush(file.number, .Ordered)?)
 }
 
 /// An open file, which is closed by `close` alone. It asks the `Fs` that opened it, whichever is in
@@ -267,6 +279,12 @@ impl File {
     /// Writes every byte.
     export fn write{Fs}(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
         self.fs.write(self.number, bytes)
+    }
+
+    /// Returns once the disk keeps what the file was given, also after a power cut, which takes some milliseconds. That the name
+    /// of a new file is kept too is certain on Windows alone.
+    export fn flush{Fs}(self: &Self) -> Result<(), IoError> {
+        self.fs.flush(self.number, .Kept)
     }
 
     /// Has it say that it was last changed at `time`, as nearly as the disk keeps it, until it is written again. It is to be open for

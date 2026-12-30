@@ -165,7 +165,7 @@ impl Tree {
             },
             Err(why) => fail .Io(why),
         }
-        if self.known.get("") is Some(before) && before.seen.itself() != root.itself() {
+        if self.known.get("") is Some(before) && !before.seen.is_same(&root) {
             self.lose()
             return Ok(())
         }
@@ -226,7 +226,7 @@ impl Tree {
             },
         }
         if place == .Itself && self.known.get(path) is Some(known) && known.why is None {
-            if known.seen == seen || seen.is_folder() && known.seen.itself() == seen.itself() {
+            if known.seen == seen || seen.is_folder() && known.seen.is_same(&seen) {
                 return Ok(None)
             }
         }
@@ -285,7 +285,7 @@ impl Tree {
             Err(.NotFound | .Io(.NotAFolder)) if !path.is_empty() => return Ok(()),
             Err(.Io(why)) if !is_shortage(why) => {
                 // The system tells of the same folder still.
-                if self.known.get(path) is Some(known) && known.seen.itself() == seen.itself() {
+                if self.known.get(path) is Some(known) && known.seen.is_same(&seen) {
                     found[nth].known.place = known.place
                 }
                 Some(why)

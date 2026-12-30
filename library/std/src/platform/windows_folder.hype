@@ -8,11 +8,11 @@ use core.cmp.min
 use core.io_error.IoError
 use core.path.name
 use core.{slice, target}
-use fs.{EntryKind, FileInfo, Itself, Seen}
+use fs.{EntryKind, FileInfo, Seen}
 use platform.buffer.{SIZE, new_buffer}
 use platform.contract.{Links, RawEntry, TEXT_MAX, Told, Wanted}
 use platform.{kernel32, ntdll, windows}
-use platform.utf16.{Units, write_utf8}
+use platform.utf16.{Units, push_utf8, write_utf8}
 use platform.windows.{
     ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_FILES, FILE_ATTRIBUTE_DIRECTORY,
     FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_READONLY, FILE_FLAG_BACKUP_SEMANTICS,
@@ -20,6 +20,7 @@ use platform.windows.{
     error, last_error, new_wide_path, open_at_last, time_of,
 }
 use platform.windows_moment.{Moment, STATUS_DELETE_PENDING}
+use platform.windows_path.without_mark
 
 /// Rights to an open file.
 comptime FILE_LIST_DIRECTORY = 1_u32
@@ -67,6 +68,16 @@ impl Kind {
 
     fn is_folder(self: &Self) -> bool {
         self.attributes & FILE_ATTRIBUTE_DIRECTORY != 0 && !self.is_link()
+    }
+
+    fn of_entry(self: &Self) -> EntryKind {
+        if self.is_link() {
+            EntryKind.Link
+        } else if self.is_folder() {
+            EntryKind.Folder
+        } else {
+            EntryKind.File
+        }
     }
 
     /// Whether it is only to be read.
@@ -245,7 +256,7 @@ local unsafe fn entry_in(entries: &[u8], told: Told, text: &mut [u8]) -> RawEntr
         let name: *u16 = words.add(if told == .KindsAlone { 17 } else { 26 }).cast()
         let units = slice.from_parts(name, usize.from(words.add(15).read()) / 2)
         RawEntry(
-            is_folder: kind.is_folder(),
+            kind: Some(kind.of_entry()),
             told: match told {
                 .All(disk) => told_of(words, &kind, disk),
                 .KindsAlone => None,
@@ -387,11 +398,11 @@ local fn is_no_way(code: u32) -> bool {
     code == ERROR_INVALID_PARAMETER || code == ERROR_NOT_SUPPORTED || code == ERROR_INVALID_FUNCTION
 }
 
-local unsafe fn itself(path: &Str) -> Result<Itself, IoError> {
+local unsafe fn itself(path: &Str) -> Result<Seen, IoError> {
     unsafe {
         let file = open_at(path, FILE_READ_ATTRIBUTES, .File, .Itself)?
         defer kernel32.CloseHandle(file).drop()
-        itself_of(file)
+        seen_of(file)
     }
 }
 
@@ -406,6 +417,58 @@ local unsafe fn look(path: &Str) -> Result<Seen, IoError> {
         Ok(seen)
     }
 }
+
+/// Writes where a link or a junction leads to, with a `\\?\` where it is no path without it, as that of a disk with no letter.
+local unsafe fn read_link(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError> {
+    mut buffer = Array<u64, LINK_WORDS>.filled(0)
+    let start: *mut u8 = buffer.as_mut_slice().as_mut_ptr().cast()
+    unsafe {
+        let file = open_at(path, FILE_READ_ATTRIBUTES, .File, .Itself)?
+        defer kernel32.CloseHandle(file).drop()
+        mut len = 0_u32
+        let is_read = kernel32.DeviceIoControl(
+            file,
+            FSCTL_GET_REPARSE_POINT,
+            start,
+            0,
+            start.address(),
+            u32.from(LINK_WORDS * 8),
+            &mut len,
+            0,
+        )
+        if is_read == 0 {
+            let code = last_error()
+            fail if code == ERROR_NOT_A_REPARSE_POINT { IoError.NotALink } else { error(code) }
+        }
+        // Where the path starts among the texts, which a link has after 4 bytes more than a junction.
+        let texts = match start.cast<u32>().read() {
+            tag if tag == IO_REPARSE_TAG_SYMLINK => 20_usize,
+            tag if tag == IO_REPARSE_TAG_MOUNT_POINT => 16,
+            _ => fail .NotALink,
+        }
+        let from = texts + usize.from(start.add(8).cast<u16>().read())
+        let size = usize.from(start.add(10).cast<u16>().read())
+        // What another machine's disk says is its own.
+        if from + size > usize.from(len) {
+            fail .InvalidPath
+        }
+        let units = slice.from_parts_mut(start.add(from).cast<u16>(), size / 2)
+        // `\??\C:\a` is what the system makes of `\\?\C:\a`.
+        let is_marked = units.len() > 4 && &units[..4] == &[0x5c_u16, 0x3f, 0x3f, 0x5c]
+        if is_marked {
+            units[1] = 0x5c
+        }
+        push_utf8(if is_marked { without_mark(units) } else { units }, into)
+    }
+    Ok(())
+}
+
+/// Of 8 bytes: `MAXIMUM_REPARSE_DATA_BUFFER_SIZE`, the most that is kept of a link.
+comptime LINK_WORDS = 2048_usize
+comptime FSCTL_GET_REPARSE_POINT = 0x900a8_u32
+comptime ERROR_NOT_A_REPARSE_POINT = 4390_u32
+comptime IO_REPARSE_TAG_SYMLINK = 0xa000000c_u32
+comptime IO_REPARSE_TAG_MOUNT_POINT = 0xa0000003_u32
 
 /// Whether the disk has an open file by this name, to the case of each letter.
 unsafe fn is_named(file: isize, name: &Str) -> bool {
@@ -437,26 +500,18 @@ local unsafe fn is_at(file: isize, path: *u16) -> bool {
     unsafe {
         let there = open_itself(path, FILE_READ_ATTRIBUTES) catch _ { return false }
         defer kernel32.CloseHandle(there).drop()
-        itself_of(there) == itself_of(file)
+        match seen_of(there), seen_of(file) {
+            Ok(there), Ok(seen) => there.is_same(&seen),
+            there, seen => there == seen,
+        }
     }
-}
-
-unsafe fn itself_of(file: isize) -> Result<Itself, IoError> {
-    Ok(unsafe { seen_of(file) }?.itself())
 }
 
 fn info_of(kind: &Kind, size: u64, filetime: u64) -> FileInfo {
     // Of a folder one way of asking tells some size and the other none.
-    let is_folder = kind.is_folder()
     FileInfo(
-        kind: if is_folder {
-            EntryKind.Folder
-        } else if kind.is_link() {
-            EntryKind.Other
-        } else {
-            EntryKind.File
-        },
-        size: if is_folder { 0 } else { size },
+        kind: kind.of_entry(),
+        size: if kind.is_folder() { 0 } else { size },
         modified: time_of(filetime),
     )
 }
@@ -553,7 +608,7 @@ local unsafe fn make_junction(path: &Str, to: &Str) -> Result<(), IoError> {
             len += 1
         }
         let bytes = u16.from(len * 2)
-        start.cast().write(0xa0000003_u32)
+        start.cast().write(IO_REPARSE_TAG_MOUNT_POINT)
         units.add(2).write(bytes + 12)
         units.add(5).write(bytes)
         units.add(6).write(bytes + 2)

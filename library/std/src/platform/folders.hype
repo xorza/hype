@@ -2,10 +2,10 @@
 
 use core.io_error.IoError
 use core.target
-use fs.Seen
+use fs.{EntryKind, Seen}
 use platform.buffer.{Buffer, new_buffer}
 use platform.contract.{Links, RawEntry, TEXT_MAX, Told, Wanted, check_path, is_separator}
-use platform.files.{is_folder, make_link}
+use platform.files.make_link
 use platform.{linux, macos, posix_files, windows, windows_folder}
 use platform.posix.CURRENT
 
@@ -126,8 +126,8 @@ pub struct Names {
 /// What a folder holds, by its name.
 pub struct Entry {
     pub name: &[u8],
-    /// Whether it is a folder, and no link to one. A disk that does not tell says no.
-    pub is_folder: bool,
+    /// A link is one whatever it leads to. `None` is of a disk that does not tell, where `look` does.
+    pub kind: Option<EntryKind>,
     told: Option<Seen>,
 }
 
@@ -157,7 +157,7 @@ impl Names {
         if !is_one_name(name) {
             fail .InvalidPath
         }
-        Ok(Some(Entry(name:, is_folder: entry.is_folder, told: entry.told)))
+        Ok(Some(Entry(name:, kind: entry.kind, told: entry.told)))
     }
 
     fn name_of(self: &Self, entry: &RawEntry) -> &[u8] {

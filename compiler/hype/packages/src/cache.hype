@@ -295,14 +295,15 @@ fn library_contents(heap: Heap) -> Vec<ContentFile> {
 
 /// The names of what `folder` holds, and none of what another run took away meanwhile.
 fn list{Fs}(heap: Heap, folder: &Str) -> Result<Vec<String>, LoadError> {
-    let names = match Fs.list(heap, folder) {
-        Ok(names) => names.move(),
+    let entries = match Fs.list(heap, folder) {
+        Ok(entries) => entries.move(),
         Err(.NotFound) => return Ok(Vec.new(heap)),
         Err(cause) => fail .Io(path: String.from(heap, folder), cause:),
     }
     mut kept = Vec<String>.new(heap)
-    for name in names.move() {
-        kept.push(name.move() catch _ { continue })
+    for entry in entries.move() {
+        let entry = entry.move() catch _ { continue }
+        kept.push(entry.name.move())
     }
     Ok(kept.move())
 }

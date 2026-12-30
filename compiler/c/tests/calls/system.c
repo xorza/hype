@@ -224,6 +224,14 @@ const char *next_name(System *io, uint64_t file) {
     OpenPath *at = inspected(io, file);
     return at && at->next < at->entries.count ? at->entries.names[at->next].text : NULL;
 }
+unsigned posix_kind(System *io, uint64_t file, const char *name) {
+    const char *folder = inspected_path(io, file);
+    HostInfo info = {0};
+    if (folder && host_info(&io->scratch, join(&io->scratch, folder, name), &info)) {
+        return (unsigned)info.mode >> 12U;
+    }
+    return 10;
+}
 void pass_name(System *io, uint64_t file) {
     OpenPath *at = inspected(io, file);
     if (at) {

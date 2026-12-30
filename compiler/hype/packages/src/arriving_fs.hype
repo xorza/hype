@@ -6,7 +6,7 @@ use core.cmp.min
 use core.io_error.IoError
 use core.path.{name, parent}
 use core.sync.Atomic
-use std.fs.{FileInfo, Fs, NotUtf8Name, OpenMode}
+use std.fs.{Entry, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
 use std.time.Time
 
 /// It holds nothing until it was asked `asked_before` times what is at a path, and from then on the folder `folder` with one file, as
@@ -71,6 +71,14 @@ impl Fs for ArrivingFs {
         Ok(FileInfo(kind: .Folder, size: 0, modified: Time.from_unix(0, 0)))
     }
 
+    fn info_itself(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
+        with Fs = self { Fs.info(path) }
+    }
+
+    fn read_link(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
+        fail .NoPermission
+    }
+
     fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
         fail .NoPermission
     }
@@ -79,7 +87,7 @@ impl Fs for ArrivingFs {
         self: &Self,
         heap: Heap,
         path: &Str,
-    ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError> {
+    ) -> Result<Vec<Result<Entry, NotUtf8Name>>, IoError> {
         fail .NoPermission
     }
 
@@ -95,7 +103,7 @@ impl Fs for ArrivingFs {
         fail .NoPermission
     }
 
-    fn flush(self: &Self, file: i32) -> Result<(), IoError> {
+    fn flush(self: &Self, file: i32, until: Flushed) -> Result<(), IoError> {
         fail .NoPermission
     }
 

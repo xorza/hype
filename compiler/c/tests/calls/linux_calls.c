@@ -70,6 +70,7 @@ static uint64_t entries(System *io, uint64_t file, Word dest, uint64_t length) {
         const size_t offset = out.length;
         repeat(&out, 0, size);
         write_bits((unsigned char *)out.data + offset + 16, 2, size);
+        write_bits((unsigned char *)out.data + offset + 18, 1, posix_kind(io, file, name));
         memcpy(out.data + offset + 19, name, bytes);
         pass_name(io, file);
     }

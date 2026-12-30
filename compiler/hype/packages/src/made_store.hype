@@ -206,8 +206,9 @@ impl MadeStore {
     fn names{Fs}(self: &Self, folder: &Str) -> Result<Vec<String>, IoError> {
         mut names = Vec<String>.new(self.heap)
         match Fs.list(self.heap, folder) {
-            Ok(all) => for name in all.move() {
-                names.push(name.move() catch _ { continue })
+            Ok(all) => for entry in all.move() {
+                let entry = entry.move() catch _ { continue }
+                names.push(entry.name.move())
             },
             Err(.NotFound) => { },
             Err(cause) => fail cause,
@@ -283,8 +284,8 @@ fn bytes_of(heap: Heap, text: &Str) -> Vec<u8> {
 @when(test)
 fn listed{Fs}(heap: Heap, folder: &Str) -> Result<String, IoError> {
     mut told = String.new(heap)
-    for name in Fs.list(heap, folder)? {
-        told.append("${name.move()?} ")
+    for entry in Fs.list(heap, folder)? {
+        told.append("${entry.move()?.name} ")
     }
     Ok(told.move())
 }

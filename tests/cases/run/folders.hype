@@ -34,9 +34,9 @@ fn say_info{Clock, Fs, Out}(path: &Str) {
 fn say_list{Fs, Out}(heap: Heap, path: &Str) {
     mut line = String.new(heap)
     match Fs.list(heap, path) {
-        Ok(names) => for name in names.move() {
-            match name.move() {
-                Ok(name) => line.append(name.as_str()),
+        Ok(entries) => for entry in entries.move() {
+            match entry.move() {
+                Ok(entry) => line.append("${entry.name}:${entry.kind}"),
                 Err(why) => line.append("${why}"),
             }
             line.append(" ")
@@ -72,8 +72,8 @@ fn main{Clock, Fs, Out}(heap: Heap) -> Result<(), IoError> {
         touch(name.as_str(), OpenMode.Write)?
     }
     mut many: Vec<String> = Vec.new(heap)
-    for name in Fs.list(heap, "folders/b")? {
-        many.push(name.move()?)
+    for entry in Fs.list(heap, "folders/b")? {
+        many.push(entry.move()?.name.move())
     }
     Out.print("${many.len()}, ${many[0]}, ${many[199]}, ${many[200]}")
 

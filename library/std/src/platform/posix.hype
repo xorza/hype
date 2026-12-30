@@ -36,7 +36,11 @@ pub fn error(code: i32) -> IoError {
         1 => .NoPermission,
         2 => .NotFound,
         13 => .NoPermission,
+        // `EBUSY`, and `ETXTBSY` of a program that runs.
+        16 => .InUse,
+        26 => .InUse,
         17 => .AlreadyExists,
+        18 => .OtherDisk,
         20 => .NotAFolder,
         21 => .IsAFolder,
         28 => .NoSpace,
@@ -45,6 +49,14 @@ pub fn error(code: i32) -> IoError {
         32 => .BrokenPipe,
         _ => .Other(code),
     }
+}
+
+test "what a system says of a file has one word on each" {
+    // `EBUSY`, `EXDEV`, `ETXTBSY` and `ENOTDIR`.
+    assert(error(16) == .InUse)
+    assert(error(18) == .OtherDisk)
+    assert(error(26) == .InUse)
+    assert(error(20) == .NotAFolder)
 }
 
 /// What the system does on a signal by itself, and nothing at all.
@@ -80,10 +92,16 @@ impl Stat {
 
 /// What a folder says of the entry at the start of some, which has `len` bytes and its name from `name_at` on.
 local fn entry_of(entries: &[u8], kind: u8, name_at: usize, len: usize) -> RawEntry {
-    // `DT_DIR`
-    let is_folder = kind == 4
+    // `DT_UNKNOWN`, `DT_DIR`, `DT_REG` and `DT_LNK`.
+    let kind = match kind {
+        0 => None,
+        4 => Some(EntryKind.Folder),
+        8 => Some(EntryKind.File),
+        10 => Some(EntryKind.Link),
+        _ => Some(EntryKind.Other),
+    }
     let name_len = until_zero(&entries[name_at..]).len()
-    RawEntry(is_folder:, told: None, name_at:, name_len:, len:)
+    RawEntry(kind:, told: None, name_at:, name_len:, len:)
 }
 
 /// What the mode of a file says that it is, by its highest four bits.
@@ -91,6 +109,7 @@ local fn kind_of(mode: u16) -> EntryKind {
     match mode & 0o170_000 {
         0o040_000 => .Folder,
         0o100_000 => .File,
+        0o120_000 => .Link,
         _ => .Other,
     }
 }

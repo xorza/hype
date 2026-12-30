@@ -84,7 +84,6 @@ pub unsafe extern fn CreateWaitableTimerExW(
     rights: u32,
 ) -> isize
 local unsafe extern fn DeleteProcThreadAttributeList(list: *mut u8)
-@when(test)
 local unsafe extern fn DeviceIoControl(
     device: isize,
     code: u32,
