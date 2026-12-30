@@ -619,19 +619,40 @@ Function *function_instance(Arena *arena, Function *master, Generics args) {
         return f;
     }
     f = NEW(arena, Function, 1);
-    *f = *master;
-    f->name = instance_name(arena, master->name, args);
-    f->qualified = instance_name(arena, master->qualified, args);
-    f->result = substitute(arena, args, master->result);
-    f->owner = substitute(arena, args, master->owner);
-    f->generics = args;
-    f->body = NULL;
-    f->first_closure = f->last_closure = f->next_closure = NULL;
-    f->facts = NULL;
-    f->closure_count = 0;
-    f->variables = NULL;
-    f->matched = NULL;
-    f->obligations = NULL;
+    // What is found as a body is checked, lowered or reached is of each alone.
+    *f = (Function){.name = instance_name(arena, master->name, args),
+                    .qualified = instance_name(arena, master->qualified, args),
+                    .package = master->package,
+                    .module = master->module,
+                    .node = master->node,
+                    .result = substitute(arena, args, master->result),
+                    .owner = substitute(arena, args, master->owner),
+                    .generics = args,
+                    .origin = master,
+                    .contract = master->contract,
+                    .enclosing = master->enclosing,
+                    .callable = master->callable,
+                    .given_count = master->given_count,
+                    .given = master->given,
+                    .arity = master->arity,
+                    .index = SIZE_MAX,
+                    .impl_count = master->impl_count,
+                    .trait = master->trait,
+                    .effect_owner = master->effect_owner,
+                    .effects = master->effects,
+                    .implementation = master->implementation,
+                    .default_of = master->default_of,
+                    .intrinsic = master->intrinsic,
+                    .waits = master->waits,
+                    .unheld = master->unheld,
+                    .invalid = master->invalid,
+                    .misfit = master->misfit,
+                    .invalid_signature = master->invalid_signature,
+                    .invalid_value = master->invalid_value,
+                    .unread_signature = master->unread_signature,
+                    .missing_body = master->missing_body,
+                    .reflecting = master->reflecting,
+                    .constant = master->constant};
     f->params = NEW(arena, Binding, master->arity);
     for (size_t i = 0; i < master->arity; i++) {
         f->params[i] = master->params[i];
@@ -640,15 +661,6 @@ Function *function_instance(Arena *arena, Function *master, Generics args) {
         f->params[i].function = f;
         f->params[i].type = substitute(arena, args, f->params[i].type);
     }
-    f->index = SIZE_MAX;
-    f->origin = master;
-    f->instances = NULL;
-    f->next = NULL;
-    f->next_body = NULL;
-    f->next_reached = NULL;
-    f->queued = false;
-    f->checking = false;
-    f->mir = NULL;
     intern(arena, instances(arena, &master->instances), hash, f);
     return f;
 }

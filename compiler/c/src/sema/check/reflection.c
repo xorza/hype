@@ -369,14 +369,13 @@ Turns turns(Checker *c, const Node *loop) {
         return (Turns){.first = turn, .count = 1, .is_known = true};
     }
     const size_t count = list_count(list);
-    Function *body = c->function->enclosing ? c->function->enclosing : c->function;
-    if (count > TURNS_MAX - body->turn_count) {
+    if (count > TURNS_MAX - c->body->turn_count) {
         check_error(c, iterable,
                     combine(c->arena, "the `comptime for` loops of one body take more than ",
                             numeral(c->arena, TURNS_MAX), " turns"));
         return (Turns){0};
     }
-    body->turn_count += count;
+    c->body->turn_count += count;
     Turn *first = NEW(c->arena, Turn, count);
     for (size_t i = 0; i < count; ++i) {
         Turn *turn = &first[i];

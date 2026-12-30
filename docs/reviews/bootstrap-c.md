@@ -329,8 +329,6 @@ A test comes with each bug: a case in `tests/cases/`, which holds both compilers
 
 `types/instance.c`, `check/`.
 
-- [ ] `instance.c:601`: an instance is a copy of its declaration with 14 fields cleared by hand, and some 20 not. A literal that names what it takes.
-- [ ] The state of one body's check (`variables`, `inferred`, `obligations`, `turn_count`) goes from `Function` to a struct on the stack of the check.
 - [ ] `check/circle.c`: how a value went wrong is spread over ten flags. One `state`, and one pointer to where it was told.
 
 ## Batch 5: x86-64 past 2 GiB

@@ -226,20 +226,16 @@ Expr *capture_value(Checker *c, Expr *value) {
     return value;
 }
 
-static Function *root_of(Function *f) {
-    return f->enclosing ? f->enclosing : f;
-}
 static void ask(Checker *c, EnvQuestion question) {
-    Function *root = root_of(c->function);
     EnvQuestion *asked = NEW(c->arena, EnvQuestion, 1);
     question.user = c->function;
-    question.next = root->env_questions;
+    question.next = c->body->env_questions;
     *asked = question;
-    root->env_questions = asked;
+    c->body->env_questions = asked;
 }
 // Whether the closure `f` calls one it captured that may be given away.
-static bool calls_open(Function *f) {
-    for (const EnvQuestion *q = root_of(f)->env_questions; q; q = q->next) {
+static bool calls_open(const Checker *c, const Function *f) {
+    for (const EnvQuestion *q = c->body->env_questions; q; q = q->next) {
         if (q->kind == CALLED && q->user == f) {
             const Binding *called = base_binding(q->callee->first->first);
             if (called && called->function != f) {
@@ -360,7 +356,7 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
     }
     parent->last_closure = f;
     if (!owned && passing != FUNCTION_TYPE && without_reference(want).kind != FUNCTION_TYPE &&
-        by_value(f) && (gives_capture_later(f) || calls_open(f))) {
+        by_value(f) && (gives_capture_later(c, f) || calls_open(c, f))) {
         f->open_env = true;
         ask(c, (EnvQuestion){.kind = ENVIRONMENT, .closure = f, .node = n});
     }
@@ -795,12 +791,12 @@ static void settle_called(Checker *c, const Function *f, Expr *callee) {
 }
 void settle_environments(Checker *c) {
     EnvQuestion *first = NULL;
-    for (EnvQuestion *q = c->function->env_questions, *next = NULL; q; q = next) {
+    for (EnvQuestion *q = c->body->env_questions, *next = NULL; q; q = next) {
         next = q->next;
         q->next = first;
         first = q;
     }
-    c->function->env_questions = NULL;
+    c->body->env_questions = NULL;
     for (const EnvQuestion *q = first; q; q = q->next) {
         Checker user = *c;
         user.function = q->user;

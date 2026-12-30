@@ -771,12 +771,14 @@ void derived_fields(Record *record) {
                           .owner = type,
                           .generics = record->generics,
                           .reflecting = true};
+    BodyCheck state = {0};
     Checker c = {.arena = m->syntax->arena,
                  .checked = m->scope->checked,
                  .syntax = m->syntax,
                  .module = m,
                  .generics = record->generics,
-                 .function = context};
+                 .function = context,
+                 .body = &state};
     const size_t first = m->syntax->problem_count;
     Declaration declaration = {.checker = c,
                                .record = record,

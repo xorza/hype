@@ -22,10 +22,24 @@ struct Asked {
     bool said, allowed;
     const Asked *before;
 };
+// What the check of one body and of the closures in it keeps until each type in it is known. Every
+// list has the last first.
+typedef struct {
+    Variable *variables;
+    Inferred *inferred;
+    struct Obligation *obligations;
+    struct Matched *matched;
+    // What is asked of the closures.
+    struct EnvQuestion *env_questions;
+    // The turns of the `comptime for` loops so far.
+    size_t turn_count;
+} BodyCheck;
 typedef struct {
     Checked *checked;
     Arena *arena;
     Function *function;
+    // `NULL` where no body is checked, as in a signature.
+    BodyCheck *body;
     Generics generics;
     Syntax *syntax;
     Binding *bindings, *history;

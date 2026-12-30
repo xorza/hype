@@ -312,8 +312,10 @@ void check_body(Checked *checked, Function *f) {
         (void)whole_record(f->params[i].type);
     }
     const size_t first = c->syntax->problem_count;
+    BodyCheck state = {0};
     f->checking = true;
     c->function = f;
+    c->body = &state;
     c->generics = f->generics;
     c->syntax = f->module->syntax;
     c->module = f->module;

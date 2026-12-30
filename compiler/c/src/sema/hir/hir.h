@@ -218,14 +218,6 @@ struct Function {
     // Positions introduced by type arguments, counting the result before the parameters.
     size_t given_count;
     const size_t *given;
-    Variable *variables;
-    Inferred *inferred;
-    // The turns of the `comptime for` loops of the body and of the closures in it so far.
-    size_t turn_count;
-    struct Matched *matched;
-    struct Obligation *obligations;
-    // Of a function, what is asked of the closures in it once each type is known, the last first.
-    struct EnvQuestion *env_questions;
     size_t arity, index, impl_count;
     Binding *params;
     Expr *body;

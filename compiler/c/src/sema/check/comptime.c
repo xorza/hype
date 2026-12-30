@@ -223,6 +223,8 @@ static bool heap_function(Checker *c, const Node *fn, const Node *stated) {
     return true;
 }
 static void check_value(Checker *c) {
+    BodyCheck state = {0};
+    c->body = &state;
     Function *f = c->function;
     Constant *constant = f->constant;
     const Node *n = f->node->kind == N_COMPTIME ? required(f->node, R_INNER) : f->node;
@@ -274,7 +276,9 @@ static void check_value(Checker *c) {
     bool is_whole = settle_body(c);
     if (constant->setting) {
         const OptionSetting *setting = constant->setting;
+        BodyCheck own = {0};
         Checker from = *c;
+        from.body = &own;
         from.syntax = setting->syntax;
         const size_t errors = from.syntax->error_count;
         const Type declared = f->body->type;

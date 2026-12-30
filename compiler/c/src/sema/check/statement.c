@@ -23,10 +23,9 @@ Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
         if (value && usage == RETURNED && want.kind == UNKNOWN && c->function->enclosing) {
             want = result_type(c);
         }
-        const Function *owner = c->function->enclosing ? c->function->enclosing : c->function;
-        const Variable *mark = owner->variables;
+        const Variable *mark = c->body->variables;
         Expr *e = check_tail(c, stmt, value ? want : unit_type(), usage);
-        if (!value && owner->variables != mark) {
+        if (!value && c->body->variables != mark) {
             settle_numbers(c, mark);
         }
         *tail = e;

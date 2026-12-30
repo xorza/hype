@@ -40,10 +40,9 @@ bool open_arguments(Generics args) {
     return false;
 }
 static Variable *new_variable(Checker *c, const Node *n, const char *name) {
-    Function *owner = c->function->enclosing ? c->function->enclosing : c->function;
     Variable *v = NEW(c->arena, Variable, 1);
-    *v = (Variable){.site = n, .name = name, .next = owner->variables};
-    owner->variables = v;
+    *v = (Variable){.site = n, .name = name, .next = c->body->variables};
+    c->body->variables = v;
     return v;
 }
 Type number_variable(Checker *c, const Node *n, Type type) {
@@ -61,7 +60,7 @@ static Argument open_parameter(Arena *arena, const Parameter *p, Variable *v) {
     return (Argument){.type = {.kind = INFER_TYPE, .name = "_", .open = true, .data.variable = v}};
 }
 bool infer_missing(Checker *c, const Node *n, Generics args) {
-    if (!c->function) {
+    if (!c->body) {
         return complete_arguments(c, n, args);
     }
     // Variables are pushed at the head. Report free arguments in declaration order.
@@ -77,10 +76,9 @@ bool infer_missing(Checker *c, const Node *n, Generics args) {
         args.args[i] = open_parameter(c->arena, p, v);
     }
     if (open_arguments(args)) {
-        Function *owner = c->function->enclosing ? c->function->enclosing : c->function;
         Inferred *together = NEW(c->arena, Inferred, 1);
-        *together = (Inferred){.args = args, .site = n, .next = owner->inferred};
-        owner->inferred = together;
+        *together = (Inferred){.args = args, .site = n, .next = c->body->inferred};
+        c->body->inferred = together;
     }
     return true;
 }
@@ -499,9 +497,8 @@ static void number_needed(Checker *c, const Variable *v) {
 }
 // The first number whose type `type` waits for, where it waits for nothing else.
 static const Variable *number_missed(const Checker *c, Type type) {
-    const Function *owner = c->function->enclosing ? c->function->enclosing : c->function;
     const Variable *first = NULL;
-    for (const Variable *v = owner->variables; v; v = v->next) {
+    for (const Variable *v = c->body->variables; v; v = v->next) {
         if (!v->assigned.name && contains(type, v, 0, NULL)) {
             if (v->name) {
                 return NULL;
@@ -602,6 +599,8 @@ bool unresolved_projection(Type type) {
 // bounds hold now, but a later line may select the impl and therefore its type.
 typedef struct Obligation Obligation;
 struct Obligation {
+    // What it stands in: the body, or a closure in it.
+    Function *user;
     const Node *node;
     Type want;
     union {
@@ -619,9 +618,10 @@ struct Obligation {
 
 static void remember(Checker *c, Obligation value) {
     Obligation *pending = NEW(c->arena, Obligation, 1);
-    value.next = c->function->obligations;
+    value.user = c->function;
+    value.next = c->body->obligations;
     *pending = value;
-    c->function->obligations = pending;
+    c->body->obligations = pending;
 }
 
 void delay_use(Checker *c, LateUse use, Expr *value, Type want) {
@@ -635,9 +635,10 @@ void delay_requirement(Checker *c, const Node *n, const Bound *goal) {
     remember(c,
              (Obligation){.kind = REQUIREMENT, .node = n, .input.goal = goal, .want = unit_type()});
 }
-bool gives_capture_later(const Function *f) {
-    for (const Obligation *p = f->obligations; p; p = p->next) {
-        if (p->kind == VALUE_USE && (p->use == GIVE_RESULT || p->use == CAPTURE_VALUE)) {
+bool gives_capture_later(const Checker *c, const Function *f) {
+    for (const Obligation *p = c->body->obligations; p; p = p->next) {
+        if (p->user == f && p->kind == VALUE_USE &&
+            (p->use == GIVE_RESULT || p->use == CAPTURE_VALUE)) {
             const Binding *given = base_binding(p->input.value);
             if (given && given->function != f) {
                 return true;
@@ -774,37 +775,37 @@ static void apply_use(Checker *c, const Obligation *pending, Type want) {
 }
 
 // The one a body met last is first until its end.
-static void order_obligations(Function *f) {
+static void order_obligations(BodyCheck *body) {
     Obligation *first = NULL;
-    while (f->obligations) {
-        Obligation *p = f->obligations;
-        f->obligations = p->next;
+    while (body->obligations) {
+        Obligation *p = body->obligations;
+        body->obligations = p->next;
         p->next = first;
         first = p;
     }
-    f->obligations = first;
+    body->obligations = first;
 }
 static bool open_variable(const Variable *v) {
     return !v->assigned.name && v->value.type.kind == UNKNOWN;
 }
-static size_t count_open(const Function *root_fn) {
+static size_t count_open(const BodyCheck *body) {
     size_t count = 0;
-    for (const Variable *v = root_fn->variables; v; v = v->next) {
+    for (const Variable *v = body->variables; v; v = v->next) {
         count += open_variable(v);
     }
     return count;
 }
-static void settle_equalities(Checker *c, Function *f) {
-    Checker body = *c;
-    body.function = f;
-    for (Obligation **at = &f->obligations; *at;) {
+static void settle_equalities(Checker *c) {
+    Checker user = *c;
+    for (Obligation **at = &c->body->obligations; *at;) {
         const Obligation *p = *at;
+        user.function = p->user;
         if (p->kind == TYPE_EQUALITY || p->kind == STATED_TYPE) {
             const Type want = resolve_type(c->arena, p->want);
             const Type actual = resolve_type(c->arena, p->input.found);
             if (!unresolved_projection(want) && !unresolved_projection(actual)) {
                 if (p->kind == TYPE_EQUALITY) {
-                    require_type(&body, p->node, want, actual);
+                    require_type(&user, p->node, want, actual);
                 } else {
                     (void)equate(c->arena, want, actual);
                 }
@@ -818,44 +819,45 @@ static void settle_equalities(Checker *c, Function *f) {
 }
 // What one equality binds may select the impl that another waits for, so all are asked again
 // until a round binds nothing.
-static void settle_types(Checker *c, Function *root_fn) {
-    order_obligations(root_fn);
-    for (Function *f = root_fn->first_closure; f; f = f->next_closure) {
-        order_obligations(f);
-    }
-    size_t before = 0, open = count_open(root_fn);
+static void settle_types(Checker *c) {
+    order_obligations(c->body);
+    size_t before = 0, open = count_open(c->body);
     do {
-        settle_equalities(c, root_fn);
-        for (Function *f = root_fn->first_closure; f; f = f->next_closure) {
-            settle_equalities(c, f);
-        }
+        settle_equalities(c);
         before = open;
-        open = count_open(root_fn);
+        open = count_open(c->body);
     } while (open < before);
 }
-static void obligations(Checker *c, Function *f) {
-    const Obligation *first = f->obligations;
-    f->obligations = NULL;
-    Checker body = *c;
-    body.function = f;
+static void meet(Checker *c, const Obligation *p) {
+    if (p->kind == REQUIREMENT) {
+        Bound goal = *p->input.goal;
+        goal.args = substitute_arguments(c->arena, (Generics){0}, goal.args);
+        (void)check_requirement(c, p->node, &goal);
+        return;
+    }
+    const Type want = resolve_type(c->arena, p->want);
+    if (want.open) {
+        return;
+    }
+    if (p->kind == TYPE_EQUALITY) {
+        const Type actual = resolve_type(c->arena, p->input.found);
+        if (!actual.open) {
+            require_type(c, p->node, want, actual);
+        }
+    } else if (p->kind == VALUE_USE) {
+        apply_use(c, p, want);
+    }
+}
+static void meet_obligations(Checker *c) {
+    const Obligation *first = c->body->obligations;
+    c->body->obligations = NULL;
+    Checker user = *c;
     for (const Obligation *p = first; p; p = p->next) {
-        if (p->kind == REQUIREMENT) {
-            Bound goal = *p->input.goal;
-            goal.args = substitute_arguments(c->arena, (Generics){0}, goal.args);
-            (void)check_requirement(&body, p->node, &goal);
-            continue;
-        }
-        const Type want = resolve_type(c->arena, p->want);
-        if (want.open) {
-            continue;
-        }
-        if (p->kind == TYPE_EQUALITY) {
-            const Type actual = resolve_type(c->arena, p->input.found);
-            if (!actual.open) {
-                require_type(&body, p->node, want, actual);
-            }
-        } else if (p->kind == VALUE_USE) {
-            apply_use(&body, p, want);
+        const size_t before = c->syntax->error_count;
+        user.function = p->user;
+        meet(&user, p);
+        if (before != c->syntax->error_count) {
+            p->user->invalid = true;
         }
     }
 }
@@ -1018,7 +1020,7 @@ static bool unknown_yet(Checker *c, Type type) {
 // Whether the number that `v` stands for is compared with what waits for a type itself: what states
 // the one states the other.
 static bool waits_for_other(Checker *c, const Variable *v) {
-    for (const Obligation *p = c->function->obligations; p; p = p->next) {
+    for (const Obligation *p = c->body->obligations; p; p = p->next) {
         if ((p->kind == TYPE_EQUALITY || p->kind == STATED_TYPE) &&
             ((contains(p->want, v, 0, NULL) && unknown_yet(c, p->input.found)) ||
              (contains(p->input.found, v, 0, NULL) && unknown_yet(c, p->want)))) {
@@ -1032,7 +1034,7 @@ static void abandon_waiting(Checker *c) {
     // Each round but the last abandons one more.
     for (bool changed = true; changed;) {
         changed = false;
-        for (Obligation *p = c->function->obligations; p; p = p->next) {
+        for (Obligation *p = c->body->obligations; p; p = p->next) {
             if (p->abandoned || (p->kind != TYPE_EQUALITY && p->kind != STATED_TYPE) ||
                 (!holds_error(p->want, 0) && !holds_error(p->input.found, 0))) {
                 continue;
@@ -1045,11 +1047,10 @@ static void abandon_waiting(Checker *c) {
     }
 }
 void settle_numbers(Checker *c, const Variable *mark) {
-    const Function *owner = c->function->enclosing ? c->function->enclosing : c->function;
     // A number that waits for another is told of where that one is not alone.
     for (int round = 0; round < 2; ++round) {
         bool told = false;
-        for (Variable *v = owner->variables; v != mark; v = v->next) {
+        for (Variable *v = c->body->variables; v != mark; v = v->next) {
             if (!v->name && !v->assigned.name && (round || !waits_for_other(c, v))) {
                 number_needed(c, v);
                 v->assigned = unknown_type();
@@ -1149,16 +1150,16 @@ static void refuse_fn_of_closure(Checker *c) {
 }
 bool settle_body(Checker *c) {
     Function *root_fn = c->function;
-    if (!root_fn->variables) {
+    if (!c->body->variables) {
         refuse_fn_of_closure(c);
         return check_coverage(c);
     }
-    settle_types(c, root_fn);
+    settle_types(c);
     settle_numbers(c, NULL);
     // One beside an error is not told of: what is wrong there may have stated it. All are asked
     // before any is told of, so the order they stand in says nothing.
     Inferred *wrong = NULL, *open = NULL;
-    for (Inferred *it = root_fn->inferred, *next = NULL; it; it = next) {
+    for (Inferred *it = c->body->inferred, *next = NULL; it; it = next) {
         next = it->next;
         Inferred **list = error_among(it->args, 0) ? &wrong : &open;
         it->next = *list;
@@ -1186,7 +1187,6 @@ bool settle_body(Checker *c) {
         }
     }
     settle_expr(c, root_fn->body);
-    obligations(c, root_fn);
     for (Function *f = root_fn->first_closure; f; f = f->next_closure) {
         f->result = resolve_type(c->arena, f->result);
         for (size_t i = 0; i < f->arity; i++) {
@@ -1201,11 +1201,11 @@ bool settle_body(Checker *c) {
         f->callable = resolve_type(c->arena, f->callable);
         const size_t before = c->syntax->error_count;
         settle_expr(c, f->body);
-        obligations(c, f);
         if (before != c->syntax->error_count) {
             f->invalid = true;
         }
     }
+    meet_obligations(c);
     settle_environments(c);
     refuse_fn_of_closure(c);
     return check_coverage(c);

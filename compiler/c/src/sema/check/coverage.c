@@ -488,10 +488,9 @@ struct Matched {
 };
 
 void record_match(Checker *c, Expr *expr) {
-    Function *f = c->function;
     Matched *entry = NEW(c->arena, Matched, 1);
-    *entry = (Matched){.expr = expr, .next = f->matched};
-    f->matched = entry;
+    *entry = (Matched){.expr = expr, .next = c->body->matched};
+    c->body->matched = entry;
 }
 
 static bool holds_unknown(const Expr *e) {
@@ -527,19 +526,11 @@ static bool holds_broken(const Expr *e) {
     return false;
 }
 
-static void check_matches(Checker *c, Function *f, bool reported) {
-    for (const Matched *entry = reported ? NULL : f->matched; entry; entry = entry->next) {
-        check_cases(c, entry->expr);
-    }
-    f->matched = NULL;
-}
-
 bool check_coverage(Checker *c) {
-    Function *root = c->function;
+    const Function *root = c->function;
     const bool reported = is_reported(root);
-    check_matches(c, root, reported);
-    for (Function *inner = root->first_closure; inner; inner = inner->next_closure) {
-        check_matches(c, inner, reported);
+    for (const Matched *m = reported ? NULL : c->body->matched; m; m = m->next) {
+        check_cases(c, m->expr);
     }
     if (reported || holds_broken(root->body)) {
         return false;
