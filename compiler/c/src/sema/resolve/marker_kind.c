@@ -203,11 +203,11 @@ void place_markers(Syntax *s, const Node *n, const Node *parent) {
             continue;
         } else if (firsts[kind]) {
             const char *mark = copy_text(s->arena, span_text(s, span));
-            diagnose(s, (Problem){.span = span,
-                                  .text = combine(s->arena, "`", mark, "` is written twice"),
-                                  .note_file = &s->file,
-                                  .note_span = span_of(firsts[kind]),
-                                  .note = "the first is here"});
+            diagnose(
+                s, with_note(s->arena,
+                             (Problem){.span = span,
+                                       .text = combine(s->arena, "`", mark, "` is written twice")},
+                             note_at(s, span_of(firsts[kind]), "the first is here")));
         } else {
             firsts[kind] = a;
         }

@@ -157,7 +157,7 @@ void refuse_instance(Arena *arena, const Function *caller, const char *name, con
                      const Node *call, const char *reason) {
     Problem problem = {.span = span_of(call),
                        .text = combine(arena, "this call makes an instance of `", name, reason)};
-    problem.more_notes = call_chain(arena, last, 0, &problem.note_count);
+    problem.notes = call_chain(arena, last, 0, &problem.note_count);
     diagnose(caller->module->syntax, problem);
 }
 bool holds_too_large(const Mir *mir) {

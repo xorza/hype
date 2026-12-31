@@ -67,14 +67,6 @@ void note_instance(const Function *f, size_t first) {
         if (issue->warning || issue->of_declaration) {
             continue;
         }
-        if (issue->note_count) {
-            Note *notes = NEW(s->arena, Note, issue->note_count + count);
-            memcpy(notes, issue->more_notes, issue->note_count * sizeof(*notes));
-            memcpy(notes + issue->note_count, chain, count * sizeof(*notes));
-            issue->more_notes = notes;
-        } else {
-            issue->more_notes = chain;
-        }
-        issue->note_count += count;
+        *issue = with_notes(s->arena, *issue, chain, count);
     }
 }

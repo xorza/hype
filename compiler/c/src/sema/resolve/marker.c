@@ -115,13 +115,13 @@ void validate_markers(Checker *c) {
                     }
                 }
                 if (first) {
-                    diagnose(c->syntax,
-                             (Problem){.span = item->at->span,
-                                       .text = combine(c->arena, "two markers of the type `",
-                                                       type.name, "`"),
-                                       .note_file = &m->syntax->file,
-                                       .note_span = first->span,
-                                       .note = "the first is here"});
+                    diagnose(
+                        c->syntax,
+                        with_note(c->syntax->arena,
+                                  (Problem){.span = item->at->span,
+                                            .text = combine(c->arena, "two markers of the type `",
+                                                            type.name, "`")},
+                                  note_at(m->syntax, first->span, "the first is here")));
                 }
             }
         }

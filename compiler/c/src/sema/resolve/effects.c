@@ -44,11 +44,12 @@ void check_default(Checker *c, Implementation *impl) {
         return;
     }
     if (trait->initial) {
-        diagnose(c->syntax, (Problem){.span = span_of(attr),
-                                      .text = "the effect already has a default implementation",
-                                      .note_file = &trait->initial->module->syntax->file,
-                                      .note_span = span_of(trait->initial->header.at),
-                                      .note = "the first is here"});
+        diagnose(c->syntax,
+                 with_note(c->syntax->arena,
+                           (Problem){.span = span_of(attr),
+                                     .text = "the effect already has a default implementation"},
+                           note_at(trait->initial->module->syntax,
+                                   span_of(trait->initial->header.at), "the first is here")));
         return;
     }
     const Item *effect = trait->item, *item = named_record(owner)->item;

@@ -56,14 +56,15 @@ bool hold_association(Checker *c, const Bound *of, Type type, const Node *decl, 
     const Type stated = project_type(of, name, decl);
     if (unsized(type) && !type_parameter(stated)->unsized) {
         const char *start = combine(c->arena, "`", type.name, "` has no size of its own, and `");
-        diagnose(c->syntax,
-                 (Problem){.span = token_of(at, R_NAME)->span,
-                           .note_file = &m->syntax->file,
-                           .note_span = token_of(decl, R_NAME)->span,
-                           .note = "declared here",
-                           .text = combine(
-                               c->arena, start, name,
-                               "` is no such type: one that may be is declared `@unsized type`")});
+        diagnose(
+            c->syntax,
+            with_note(
+                c->syntax->arena,
+                (Problem){.span = token_of(at, R_NAME)->span,
+                          .text = combine(
+                              c->arena, start, name,
+                              "` is no such type: one that may be is declared `@unsized type`")},
+                note_at(m->syntax, token_of(decl, R_NAME)->span, "declared here")));
     }
     bool valid = true;
     for (const Bound *b = type_parameter(stated)->bounds; b; b = b->next) {

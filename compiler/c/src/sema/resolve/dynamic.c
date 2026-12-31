@@ -155,11 +155,10 @@ static bool check_declared(Checker *c, const Node *at, Type object) {
     for (const Bound *b = object_bound(object); b; b = b->next) {
         const Refusal found = refusal(c, b->trait, object, of);
         if (found.text) {
-            diagnose(c->syntax, (Problem){.span = span_of(at),
-                                          .text = found.text,
-                                          .note_file = &found.owner->module->syntax->file,
-                                          .note_span = found.name->span,
-                                          .note = "declared here"});
+            diagnose(
+                c->syntax,
+                with_note(c->syntax->arena, (Problem){.span = span_of(at), .text = found.text},
+                          note_at(found.owner->module->syntax, found.name->span, "declared here")));
             return false;
         }
     }

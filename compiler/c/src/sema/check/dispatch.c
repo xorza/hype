@@ -1,5 +1,4 @@
 #include "dispatch.h"
-#include "base/arena.h"
 #include "inference.h"
 #include "methods.h"
 #include "sema/program/checked.h"
@@ -105,20 +104,18 @@ static Function *lookup_method(Checker *c, Type owner, const Token *at, const Bo
         }
         if (found) {
             const Item *one = found->trait->item, *other = trait->item;
-            Note *note = NEW(c->arena, Note, 1);
-            *note = (Note){
-                .file = &other->module->syntax->file, .span = other->at->span, .text = "another"};
-            diagnose(c->syntax,
-                     (Problem){.span = at->span,
-                               .text = combine(c->arena,
-                                               combine(c->arena, "two traits give `", name,
-                                                       "`: name the one called, `Trait."),
-                                               name, "(value)`"),
-                               .note_file = &one->module->syntax->file,
-                               .note_span = one->at->span,
-                               .note = "one trait that gives it",
-                               .more_notes = note,
-                               .note_count = 1});
+            const Note notes[] = {
+                note_at(one->module->syntax, one->at->span, "one trait that gives it"),
+                note_at(other->module->syntax, other->at->span, "another")};
+            diagnose(
+                c->syntax,
+                with_notes(c->arena,
+                           (Problem){.span = at->span,
+                                     .text = combine(c->arena,
+                                                     combine(c->arena, "two traits give `", name,
+                                                             "`: name the one called, `Trait."),
+                                                     name, "(value)`")},
+                           notes, 2));
             break;
         }
         found = f;
@@ -247,16 +244,10 @@ Function *receiver_method(Checker *c, Type owner, const Token *at) {
         write_string(&msg, parts[i]);
     }
     repeat(&msg, 0, 1);
-    Note *other = NEW(c->arena, Note, 1);
-    *other = (Note){.file = &trait->module->syntax->file,
-                    .span = trait->at->span,
-                    .text = "the trait that gives another"};
-    diagnose(c->syntax, (Problem){.span = at->span,
-                                  .text = msg.data,
-                                  .note_file = &own->module->syntax->file,
-                                  .note_span = token_of(own->node, R_NAME)->span,
-                                  .note = "the type's own",
-                                  .more_notes = other,
-                                  .note_count = 1});
+    const Note notes[] = {
+        note_at(own->module->syntax, token_of(own->node, R_NAME)->span, "the type's own"),
+        note_at(trait->module->syntax, trait->at->span, "the trait that gives another")};
+    diagnose(c->syntax,
+             with_notes(c->arena, (Problem){.span = at->span, .text = msg.data}, notes, 2));
     return own;
 }

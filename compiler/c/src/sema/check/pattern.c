@@ -78,12 +78,12 @@ static void constant_pattern(Checker *c, Span span, const Module *module, Span d
     const char *start = combine(c->arena, "`", name,
                                 "` is a constant, and a name in a pattern "
                                 "is a new one: compare with it, as `n if n == ");
-    diagnose(c->syntax, (Problem){.span = span,
-                                  .text = combine(c->arena, start, name,
-                                                  "` does, or give what is bound another name"),
-                                  .note_file = &module->syntax->file,
-                                  .note_span = declared,
-                                  .note = "declared here"});
+    diagnose(c->syntax,
+             with_note(c->syntax->arena,
+                       (Problem){.span = span,
+                                 .text = combine(c->arena, start, name,
+                                                 "` does, or give what is bound another name")},
+                       note_at(module->syntax, declared, "declared here")));
 }
 static bool shadows_constant(Checker *c, const Token *at) {
     const char *name = token_text(c->syntax, at);

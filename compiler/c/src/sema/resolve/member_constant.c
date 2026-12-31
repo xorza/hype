@@ -56,11 +56,10 @@ bool accepts_owner(Checker *c, const Token *id, const Function *f, Type owner, G
     const Problem problem = {
         .span = id->span,
         .text =
-            combine(c->arena, combine(c->arena, start, pair.first, ", not for "), pair.second, ""),
-        .note_file = &f->module->syntax->file,
-        .note_span = token_of(f->node, R_NAME)->span,
-        .note = "declared here"};
-    diagnose(c->syntax, with_note(c->arena, problem, pair.note));
+            combine(c->arena, combine(c->arena, start, pair.first, ", not for "), pair.second, "")};
+    const Note declared =
+        note_at(f->module->syntax, token_of(f->node, R_NAME)->span, "declared here");
+    diagnose(c->syntax, with_pair_note(c->arena, with_note(c->arena, problem, declared), &pair));
     return false;
 }
 
@@ -93,12 +92,13 @@ static Constant *member_argument(Checker *c, const Node *n, const Function *f, T
         return NULL;
     }
     if (g.count) {
-        diagnose(c->syntax, (Problem){.span = id->span,
-                                      .text = "this is computed for the arguments of its `impl` "
-                                              "block, so it is no argument of a type",
-                                      .note_file = &f->module->syntax->file,
-                                      .note_span = token_of(f->node, R_NAME)->span,
-                                      .note = "declared here"});
+        diagnose(c->syntax,
+                 with_note(
+                     c->syntax->arena,
+                     (Problem){.span = id->span,
+                               .text = "this is computed for the arguments of its `impl` "
+                                       "block, so it is no argument of a type"},
+                     note_at(f->module->syntax, token_of(f->node, R_NAME)->span, "declared here")));
         return NULL;
     }
     return f->constant;

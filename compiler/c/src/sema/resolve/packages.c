@@ -27,14 +27,15 @@ static void check_package_name(const Program *program, Package *p) {
     }
     for (const Package *first = program->packages; first != p; first = first->next) {
         if (first->manifest.name && !strcmp(m->name, first->manifest.name)) {
-            diagnose(&m->syntax,
-                     (Problem){.span = m->name_span,
-                               .text = combine(program->arena,
-                                               "another package of this build has the name `",
-                                               m->name, "`"),
-                               .note_file = &first->manifest.syntax.file,
-                               .note_span = first->manifest.name_span,
-                               .note = "the first is here"});
+            diagnose(
+                &m->syntax,
+                with_note(m->syntax.arena,
+                          (Problem){.span = m->name_span,
+                                    .text = combine(program->arena,
+                                                    "another package of this build has the name `",
+                                                    m->name, "`")},
+                          note_at(&first->manifest.syntax, first->manifest.name_span,
+                                  "the first is here")));
             break;
         }
     }
@@ -323,7 +324,7 @@ static void check_grants(const Program *program, Manifest *rules) {
                        .text = "this file does not allow all that its build takes, and does with "
                                "these lines, in the place of any it has of them:",
                        .lines = granting_fields(rules, missing, count),
-                       .more_notes = notes,
+                       .notes = notes,
                        .note_count = count});
 }
 static void unused_grants(const Taken *taken) {

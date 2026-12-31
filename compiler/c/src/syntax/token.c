@@ -223,6 +223,10 @@ void diagnose(Syntax *s, Problem problem) {
     add_problem(s->arena, &s->problems, problem);
 }
 
+Note note_at(const Syntax *s, Span span, const char *text) {
+    return (Note){.file = &s->file, .span = span, .text = text};
+}
+
 // Whether `at` is the word `local`. It is one before a declaration only, as much else is named so.
 bool is_local(const Syntax *s, const Token *at) {
     if (at->kind != T_IDENT || !equals(spelling(s, at), "local")) {

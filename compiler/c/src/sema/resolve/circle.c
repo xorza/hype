@@ -26,12 +26,12 @@ void tell_circular(Syntax *syntax, const Item *item, const Node *at) {
         return;
     }
     constant->circular_told = true;
-    diagnose(syntax, (Problem){.span = span_of(at),
-                               .text = combine(syntax->arena, computed_name(syntax->arena, item),
-                                               " needs its own value", ""),
-                               .note_file = &item->module->syntax->file,
-                               .note_span = item->at->span,
-                               .note = "declared here"});
+    diagnose(syntax,
+             with_note(syntax->arena,
+                       (Problem){.span = span_of(at),
+                                 .text = combine(syntax->arena, computed_name(syntax->arena, item),
+                                                 " needs its own value", "")},
+                       note_at(item->module->syntax, item->at->span, "declared here")));
 }
 static bool named_before(Step a, Step b) {
     return a.module == b.module ? a.at->first < b.at->first : a.module->index < b.module->index;

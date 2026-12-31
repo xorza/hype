@@ -82,7 +82,7 @@ static bool cycle(Frames *frames, const Function *f) {
                          "`async` closure in a `Box` is on the heap";
     diagnose(f->module->syntax, (Problem){.span = span_of(start->at),
                                           .text = combine(arena, "`", item_name(f), reason),
-                                          .more_notes = notes,
+                                          .notes = notes,
                                           .note_count = count});
     return false;
 }

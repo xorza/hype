@@ -80,7 +80,8 @@ static void report_move(Syntax *syntax, const MovedUse *found) {
     const Span at = span_of(binding->node);
     for (size_t j = 0; j < syntax->problems.count; j++) {
         const Problem *earlier = &syntax->problems.items[j];
-        const bool of_move = earlier->note == here || earlier->note == earlier_turn;
+        const bool of_move = earlier->note_count && (earlier->notes[0].text == here ||
+                                                     earlier->notes[0].text == earlier_turn);
         if (of_move && earlier->span.start == at.start && earlier->span.end == at.end) {
             return;
         }
@@ -90,13 +91,10 @@ static void report_move(Syntax *syntax, const MovedUse *found) {
     place_name(&message, moved);
     write_string(&message, "` was moved, and holds no value here");
     repeat(&message, 0, 1);
-    diagnose(syntax, (Problem){.span = at,
-                               .text = message.data,
-                               .note_file = &syntax->file,
-                               .note_span = span_of(moved->node),
-                               // One that comes no sooner in the body than the use is of a turn
-                               // before.
-                               .note = found->moved.order < found->order ? here : earlier_turn});
+    // One that comes no sooner in the body than the use is of a turn before.
+    const char *when = found->moved.order < found->order ? here : earlier_turn;
+    diagnose(syntax, with_note(syntax->arena, (Problem){.span = at, .text = message.data},
+                               note_at(syntax, span_of(moved->node), when)));
 }
 static Effect *effect(Scan *scan, Path *path) {
     Effect *old = path->effects;

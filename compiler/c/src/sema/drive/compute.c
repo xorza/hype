@@ -47,6 +47,12 @@ static const char *one_line(Arena *arena, Text text) {
     return out.data;
 }
 
+// Where a computation ended that gave no value.
+static Note stopped(const Execution *result, const char *text) {
+    const Instruction *i = result->at;
+    const Function *f = result->function;
+    return note_at(f->module->syntax, span_of(i && i->at ? i->at->node : f->body->node), text);
+}
 static void failed(Checker *c, Execution result) {
     const Item *item = c->function->constant->item;
     const char *name = combine(c->arena, "computing ", computed_name(c->arena, item), " ");
@@ -62,9 +68,9 @@ static void failed(Checker *c, Execution result) {
                 combine(c->arena, name, "asks the system, which runs only in the program", "");
         } else {
             const Function *function = i->data.call.callee;
-            problem.note_file = &function->module->syntax->file;
-            problem.note_span = token_of(function->node, R_NAME)->span;
-            problem.note = "declared here";
+            problem = with_note(c->arena, problem,
+                                note_at(function->module->syntax,
+                                        token_of(function->node, R_NAME)->span, "declared here"));
             const bool variable = function->node->kind == N_EXTERN_LET;
             const char *reason =
                 variable ? "`, a variable of a library, which is there only in the program"
@@ -79,7 +85,7 @@ static void failed(Checker *c, Execution result) {
                                    ? one_line(c->arena, (Text){.data = result.message.data,
                                                                .length = result.message.length})
                                    : trap_message(result.trap));
-        problem.note = "panicked here";
+        problem = with_note(c->arena, problem, stopped(&result, "panicked here"));
         break;
     case OUT_OF_STEPS:
         problem.text = combine(c->arena, name, "takes more than ",
@@ -91,19 +97,15 @@ static void failed(Checker *c, Execution result) {
                                        " calls inside one another, or more than ",
                                        combine(c->arena, numeral(c->arena, STACK_BYTES / MIB),
                                                " MiB of their locals", "")));
-        problem.note = "called here";
+        problem = with_note(c->arena, problem, stopped(&result, "called here"));
         break;
     case INVALID_REFERENCE: {
         const Text before = {.data = name, .length = strlen(name) - 1};
         problem.text =
             combine(c->arena, copy_text(c->arena, before), ": ", undefined_message(result.why));
-        problem.note = "here";
+        problem = with_note(c->arena, problem, stopped(&result, "here"));
         break;
     }
-    }
-    if (problem.note && !problem.note_file) {
-        problem.note_file = &result.function->module->syntax->file;
-        problem.note_span = span_of(i && i->at ? i->at->node : result.function->body->node);
     }
     diagnose(c->syntax, problem);
 }

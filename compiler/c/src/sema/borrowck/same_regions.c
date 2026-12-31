@@ -467,9 +467,9 @@ void tell_narrow(Syntax *s, Span at, const Bound *narrow, const Bound *declared)
             arena, start, name,
             "` for one reference alone, and a bound that writes a reference asks it of any")};
     if (declared) {
-        problem.note_file = &declared->module->syntax->file;
-        problem.note_span = span_of(declared->at);
-        problem.note = "required by this bound";
+        problem = with_note(
+            arena, problem,
+            note_at(declared->module->syntax, span_of(declared->at), "required by this bound"));
     }
     diagnose(s, problem);
 }

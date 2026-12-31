@@ -128,6 +128,7 @@ typedef struct {
 } Syntax;
 
 void diagnose(Syntax *s, Problem problem);
+Note note_at(const Syntax *s, Span span, const char *text);
 Text span_text(const Syntax *s, Span span);
 Text spelling(const Syntax *s, const Token *token);
 const char *token_text(const Syntax *s, const Token *token);

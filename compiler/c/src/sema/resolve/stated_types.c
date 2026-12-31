@@ -177,12 +177,12 @@ bool read_stated(Checker *c, const Node *n, Bound *bound) {
         }
         if (before) {
             const char *name = token_text(c->syntax, at);
-            diagnose(c->syntax, (Problem){.span = at->span,
-                                          .text = combine(c->arena, "the associated type `", name,
-                                                          "` is stated already"),
-                                          .note_file = &c->syntax->file,
-                                          .note_span = before->span,
-                                          .note = "stated here"});
+            diagnose(c->syntax,
+                     with_note(c->syntax->arena,
+                               (Problem){.span = at->span,
+                                         .text = combine(c->arena, "the associated type `", name,
+                                                         "` is stated already")},
+                               note_at(c->syntax, before->span, "stated here")));
             valid = false;
             continue;
         }
@@ -220,7 +220,7 @@ Problem stating_other(Checker *c, Problem problem, const StatedOther *other) {
     const char *start = combine(c->arena, combine(c->arena, "`", other->name, "` of "), of, " is ");
     const char *stated = combine(c->arena, ", and ", pair.first, " is stated");
     problem.text = combine(c->arena, start, pair.second, stated);
-    return with_note(c->arena, problem, pair.note);
+    return with_pair_note(c->arena, problem, &pair);
 }
 
 typedef struct StatedUse StatedUse;

@@ -61,20 +61,20 @@ void check_available(Module *from, const Token *at, const Module *owner, const N
     for (size_t i = s->problems.count; i; --i) {
         const Problem *prior = &s->problems.items[i - 1];
         if (prior->unavailable && prior->span.start == at->span.start &&
-            prior->note_file == &owner->syntax->file &&
-            prior->note_span.start == name->span.start) {
+            prior->notes[0].file == &owner->syntax->file &&
+            prior->notes[0].span.start == name->span.start) {
             return;
         }
     }
     const char *start =
         combine(s->arena, "`", token_text(owner->syntax, name), "` is there only where `");
-    diagnose(s, (Problem){.span = at->span,
-                          .text = combine(s->arena, start, condition_text(s->arena, needed),
-                                          "` holds, which is not known here"),
-                          .note_file = &owner->syntax->file,
-                          .note_span = name->span,
-                          .note = "declared here",
-                          .unavailable = true});
+    diagnose(s,
+             with_note(s->arena,
+                       (Problem){.span = at->span,
+                                 .text = combine(s->arena, start, condition_text(s->arena, needed),
+                                                 "` holds, which is not known here"),
+                                 .unavailable = true},
+                       note_at(owner->syntax, name->span, "declared here")));
 }
 
 bool require_unconditional(Module *m, const Token *at) {

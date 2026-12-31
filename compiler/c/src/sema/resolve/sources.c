@@ -41,18 +41,14 @@ bool several_sources(Checker *c, const Function *f) {
         const Span span = f->node->kind == N_FN_TYPE ? span_of(param) : b->at->span;
         write_string(&message, copy_text(c->arena, span_text(c->syntax, span)));
         repeat(&message, '`', 1);
-        notes[count++] =
-            (Note){.file = &c->syntax->file, .span = span, .text = "one that it may borrow from"};
+        notes[count++] = note_at(c->syntax, span, "one that it may borrow from");
     }
     write_string(&message, ": `from` after its type says which");
     repeat(&message, 0, 1);
     diagnose(c->syntax, (Problem){.span = span_of(required(f->node, R_RET)),
                                   .text = message.data,
-                                  .note_file = &c->syntax->file,
-                                  .note_span = notes[0].span,
-                                  .more_notes = notes + 1,
-                                  .note_count = count - 1,
-                                  .note = notes[0].text});
+                                  .notes = notes,
+                                  .note_count = count});
     return true;
 }
 static bool set_source(Checker *c, const Function *f, const Node *source) {
@@ -82,12 +78,12 @@ static bool set_source(Checker *c, const Function *f, const Node *source) {
     if (b) {
         if (b->from) {
             const char *label = inner ? combine(c->arena, "inner(", b->name, ")") : b->name;
-            diagnose(c->syntax,
-                     (Problem){.span = span_of(source),
-                               .text = combine(c->arena, "`", label, "` is written twice"),
-                               .note_file = &c->syntax->file,
-                               .note_span = span_of(b->from),
-                               .note = "the first is here"});
+            diagnose(
+                c->syntax,
+                with_note(c->syntax->arena,
+                          (Problem){.span = span_of(source),
+                                    .text = combine(c->arena, "`", label, "` is written twice")},
+                          note_at(c->syntax, span_of(b->from), "the first is here")));
             return false;
         }
         const bool self = b == f->params && has_receiver(f);

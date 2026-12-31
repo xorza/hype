@@ -81,10 +81,7 @@ void diagnose_brought(Syntax *s, Span at, const char *text, const Brought *found
         }
         write_string(&remark, " brings it");
         repeat(&remark, 0, 1);
-        Note *note = NEW(s->arena, Note, 1);
-        *note = (Note){.text = remark.data};
-        problem.more_notes = note;
-        problem.note_count = 1;
+        problem = with_note(s->arena, problem, (Note){.text = remark.data});
     }
     diagnose(s, problem);
 }

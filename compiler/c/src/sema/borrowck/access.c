@@ -113,8 +113,8 @@ static void message(const Loans *loans, const Instruction *loan, const Node *at,
         for (size_t j = 0; j < loans->syntax->problems.count; j++) {
             const Problem *problem = &loans->syntax->problems.items[j];
             if (problem->span.start == blame.start && problem->span.end == blame.end &&
-                problem->note && problem->note_span.start == original.start &&
-                problem->note_span.end == original.end) {
+                problem->note_count && problem->notes[0].span.start == original.start &&
+                problem->notes[0].span.end == original.end) {
                 return;
             }
         }
@@ -124,11 +124,11 @@ static void message(const Loans *loans, const Instruction *loan, const Node *at,
     const char *start = combine(arena, lent_name(loans, loan), lent, "");
     diagnose(
         loans->syntax,
-        (Problem){.span = how == DESTROY_VALUE ? at->last->span : span_of(at),
-                  .text = combine(arena, start, ", and the loan is still used: this ", reason[how]),
-                  .note_file = &loans->syntax->file,
-                  .note_span = span_of(loan->at->node),
-                  .note = "lent here"});
+        with_note(loans->syntax->arena,
+                  (Problem){.span = how == DESTROY_VALUE ? at->last->span : span_of(at),
+                            .text = combine(arena, start, ", and the loan is still used: this ",
+                                            reason[how])},
+                  note_at(loans->syntax, span_of(loan->at->node), "lent here")));
 }
 void ended_value(const Loans *loans, const Instruction *loan, Escape escape, const Node *at) {
     const Local *local = loans->locals[loan->args[0].slot].local;
@@ -150,33 +150,29 @@ void ended_value(const Loans *loans, const Instruction *loan, Escape escape, con
     while (base->kind == PROJECT || base->kind == INDEX || base->kind == SLICE) {
         base = base->first;
     }
-    Note *why = NULL;
-    if (!local->name && base->kind == CLOSURE) {
-        why = NEW(loans->arena, Note, 1);
-        *why =
-            (Note){.text = "a closure lives as long as the program where it captures nothing and "
-                           "its function has no type parameter: another is bound first, as `let f "
-                           "= |x: i32| x + n`, and is lent as `&f` or given as `f.move()`"};
-    } else if (!local->name && loan->type.kind == SHARED_REF && !copyable(local->type) &&
-               (base->kind == GLOBAL || promotable(of))) {
-        why = NEW(loans->arena, Note, 1);
-        *why = (Note){.text = combine(
-                          loans->arena,
-                          "a constant lives as long as the program where its type is `Copy`, and `",
-                          local->type.name, "` is not")};
-    }
-    diagnose(
-        loans->syntax,
-        (Problem){.more_notes = why,
-                  .note_count = why ? 1U : 0U,
-                  .span = span_of(loan->at->node),
-                  .text = text,
-                  .note_file = &loans->syntax->file,
-                  .note_span = local->name ? at->last->span : span_of(at),
-                  .note = local->name ? "it ends here"
+    Problem problem =
+        with_note(loans->arena, (Problem){.span = span_of(loan->at->node), .text = text},
+                  note_at(loans->syntax, local->name ? at->last->span : span_of(at),
+                          local->name ? "it ends here"
                           : of->node->kind == N_STR
                               ? "a text with `${…}` ends with its statement: `String.from` keeps it"
-                              : "a value in no place ends with its statement"});
+                              : "a value in no place ends with its statement"));
+    if (!local->name && base->kind == CLOSURE) {
+        problem = with_note(
+            loans->arena, problem,
+            (Note){.text = "a closure lives as long as the program where it captures nothing and "
+                           "its function has no type parameter: another is bound first, as `let f "
+                           "= |x: i32| x + n`, and is lent as `&f` or given as `f.move()`"});
+    } else if (!local->name && loan->type.kind == SHARED_REF && !copyable(local->type) &&
+               (base->kind == GLOBAL || promotable(of))) {
+        problem = with_note(
+            loans->arena, problem,
+            (Note){.text = combine(
+                       loans->arena,
+                       "a constant lives as long as the program where its type is `Copy`, and `",
+                       local->type.name, "` is not")});
+    }
+    diagnose(loans->syntax, problem);
 }
 struct Conflict {
     Loan *loan;

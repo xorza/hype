@@ -338,12 +338,12 @@ Expr *keep_result(Checked *checked, const Function *f) {
         Arena *arena = syntax->arena;
         const Span span = constant->item->at->span;
         diagnose(syntax,
-                 (Problem){.span = span,
-                           .text = combine(arena, "computing `", name,
-                                           combine(arena, "`: ", undefined_message(s->fault), "")),
-                           .note = "here",
-                           .note_file = &constant->item->module->syntax->file,
-                           .note_span = span});
+                 with_note(syntax->arena,
+                           (Problem){.span = span,
+                                     .text = combine(
+                                         arena, "computing `", name,
+                                         combine(arena, "`: ", undefined_message(s->fault), ""))},
+                           note_at(constant->item->module->syntax, span, "here")));
         return NULL;
     }
     return value;

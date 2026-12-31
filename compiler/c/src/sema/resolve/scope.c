@@ -26,11 +26,10 @@ static void named(Syntax *s, const Token *at, const char *name, const char *reas
 }
 void redeclared_in(Syntax *s, const Token *at, const char *name, const Syntax *other,
                    const Token *previous) {
-    diagnose(s, (Problem){.span = at->span,
-                          .text = combine(s->arena, "`", name, "` is already declared"),
-                          .note_file = &other->file,
-                          .note_span = previous->span,
-                          .note = "the first is here"});
+    diagnose(s, with_note(s->arena,
+                          (Problem){.span = at->span,
+                                    .text = combine(s->arena, "`", name, "` is already declared")},
+                          note_at(other, previous->span, "the first is here")));
 }
 void redeclared(Syntax *s, const Token *at, const char *name, const Token *previous) {
     redeclared_in(s, at, name, s, previous);
@@ -210,12 +209,12 @@ void check_exposure(Module *from, const Token *at, Tag exposed, const Item *item
     Syntax *s = from->syntax;
     const char *name = exposed == V_EXPORTED ? "export" : exposed == V_PACKAGE ? "pub" : "local";
     const char *start = combine(s->arena, "`", item->name, privacy(s->arena, item->module, own));
-    diagnose(s, (Problem){.span = at->span,
-                          .text = combine(s->arena, start, ", and what is `",
-                                          combine(s->arena, name, "` names it", "")),
-                          .note_file = &item->module->syntax->file,
-                          .note_span = token_of(item->node, R_NAME)->span,
-                          .note = "declared here"});
+    diagnose(s, with_note(s->arena,
+                          (Problem){.span = at->span,
+                                    .text = combine(s->arena, start, ", and what is `",
+                                                    combine(s->arena, name, "` names it", ""))},
+                          note_at(item->module->syntax, token_of(item->node, R_NAME)->span,
+                                  "declared here")));
 }
 bool visible_from(const Module *from, const Module *owner, const Node *item) {
     const Tag visible = tag_of(item, R_VISIBILITY);
@@ -236,12 +235,11 @@ bool check_visibility(Module *from, const Token *at, const Module *owner, const 
     }
     const Tag visible = tag_of(item, R_VISIBILITY);
     Syntax *s = from->syntax;
-    diagnose(s, (Problem){.span = at->span,
-                          .text = combine(s->arena, "`", token_text(s, at),
-                                          privacy(s->arena, owner, visible)),
-                          .note_file = &owner->syntax->file,
-                          .note_span = declared->span,
-                          .note = "declared here"});
+    diagnose(s, with_note(s->arena,
+                          (Problem){.span = at->span,
+                                    .text = combine(s->arena, "`", token_text(s, at),
+                                                    privacy(s->arena, owner, visible))},
+                          note_at(owner->syntax, declared->span, "declared here")));
     return false;
 }
 static const Item *item_of(Module *from, Module *module, const Token *at) {

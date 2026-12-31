@@ -559,14 +559,15 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
             if (!called_on_owner(c, n, f, base, site) || !read_written(c, written, f, g)) {
                 return failed_call(c, n);
             }
-            diagnose(c->syntax,
-                     (Problem){.span = at->span,
-                               .text = combine(
-                                   c->arena, "`", token_text(c->syntax, at),
-                                   "` takes no `self`: it is called on the type, and on no value"),
-                               .note_file = &f->module->syntax->file,
-                               .note_span = token_of(f->node, R_NAME)->span,
-                               .note = "declared here"});
+            diagnose(
+                c->syntax,
+                with_note(
+                    c->syntax->arena,
+                    (Problem){.span = at->span,
+                              .text = combine(
+                                  c->arena, "`", token_text(c->syntax, at),
+                                  "` takes no `self`: it is called on the type, and on no value")},
+                    note_at(f->module->syntax, token_of(f->node, R_NAME)->span, "declared here")));
             abandon_inference(base->type);
             return failed_call(c, n);
         }

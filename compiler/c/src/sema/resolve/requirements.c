@@ -62,9 +62,16 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
     Problem problem = {.span = n->kind == N_ASSOC_TYPE || n->kind == N_STATED_TYPE
                                    ? token_of(n, R_NAME)->span
                                    : span_of(n),
-                       .text = combine(c->arena, prefix, bound_name(c->arena, failed), "`"),
-                       .more_notes = result.trace,
-                       .note_count = result.steps};
+                       .text = combine(c->arena, prefix, bound_name(c->arena, failed), "`")};
+    if (bound->module && bound->at && bound->at->kind != N_TRAIT) {
+        const Syntax *of = bound->module->syntax;
+        problem = with_note(c->arena, problem,
+                            bound->at->kind == N_EFFECT
+                                ? note_at(of, token_of(bound->at, R_NAME)->span,
+                                          "threads share what implements this effect")
+                                : note_at(of, span_of(bound->at), "required by this bound"));
+    }
+    problem = with_notes(c->arena, problem, result.trace, result.steps);
     if (result.reason == STATES_OTHER) {
         problem = stating_other(c, problem, result.other);
     } else if (result.reason == CLOSE_ARGUMENT) {
@@ -85,16 +92,6 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
                (type.kind == DYN_TYPE || type.kind == FUNCTION_TYPE)) {
         problem.text = combine(c->arena, problem.text, ", as it does not end with `+ ",
                                combine(c->arena, bound_name(c->arena, failed), "`", ""));
-    }
-    if (bound->module && bound->at && bound->at->kind != N_TRAIT) {
-        problem.note_file = &bound->module->syntax->file;
-        if (bound->at->kind == N_EFFECT) {
-            problem.note_span = token_of(bound->at, R_NAME)->span;
-            problem.note = "threads share what implements this effect";
-        } else {
-            problem.note_span = span_of(bound->at);
-            problem.note = "required by this bound";
-        }
     }
     diagnose(c->syntax, problem);
     return false;

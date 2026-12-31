@@ -83,12 +83,12 @@ static void set_option(Syntax *s, Package *p, const Entry *option) {
     const OptionSetting *first = value->setting;
     if (first) {
         if (first->field != option->value) {
-            diagnose(s, (Problem){.span = span,
-                                  .text = combine(s->arena, "the option `", option->name,
-                                                  "` is set twice"),
-                                  .note_file = &first->syntax->file,
-                                  .note_span = first->field->first->span,
-                                  .note = "the first is here"});
+            diagnose(s, with_note(s->arena,
+                                  (Problem){.span = span,
+                                            .text = combine(s->arena, "the option `", option->name,
+                                                            "` is set twice")},
+                                  note_at(first->syntax, first->field->first->span,
+                                          "the first is here")));
         }
         return;
     }

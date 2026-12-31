@@ -168,12 +168,13 @@ static void change_from(Checker *c, Expr *place, Change change, bool indirect, c
                     base->first->value.callee->node->kind == N_EXTERN_LET) {
                     const Function *variable = base->first->value.callee;
                     diagnose(c->syntax,
-                             (Problem){.span = span_of(base->node),
-                                       .text = "a variable of a library that is written is "
-                                               "declared `mut`, and not `let`",
-                                       .note = "declared here",
-                                       .note_file = &variable->module->syntax->file,
-                                       .note_span = token_of(variable->node, R_NAME)->span});
+                             with_note(
+                                 c->syntax->arena,
+                                 (Problem){.span = span_of(base->node),
+                                           .text = "a variable of a library that is written is "
+                                                   "declared `mut`, and not `let`"},
+                                 note_at(variable->module->syntax,
+                                         token_of(variable->node, R_NAME)->span, "declared here")));
                 } else if (base->first->type.kind == RAW_PTR) {
                     check_error(
                         c, at,
@@ -226,12 +227,11 @@ static void change_from(Checker *c, Expr *place, Change change, bool indirect, c
     }
     const Binding *b = base->value.binding;
     if (!b->mutable && change != RUN_CLOSURE) {
-        diagnose(c->syntax,
-                 (Problem){.span = span_of(at),
-                           .text = combine(c->arena, "`", b->name, "` is not declared `mut`"),
-                           .note_file = &c->syntax->file,
-                           .note_span = b->at->span,
-                           .note = "declared here"});
+        diagnose(c->syntax, with_note(c->syntax->arena,
+                                      (Problem){.span = span_of(at),
+                                                .text = combine(c->arena, "`", b->name,
+                                                                "` is not declared `mut`")},
+                                      note_at(c->syntax, b->at->span, "declared here")));
     }
 }
 void changeable(Checker *c, Expr *place, Change change) {

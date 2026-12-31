@@ -52,12 +52,11 @@ bool check_field_visibility(Checker *c, Type type, const Member *field, Span at,
         Syntax *s = c->syntax;
         const Tag visible = tag_of(field->declaration, R_VISIBILITY);
         const char *prefix = access == WRITTEN_FIELD ? "`" : "the field `";
-        diagnose(s, (Problem){.span = at,
-                              .text = combine(s->arena, prefix, field->name,
-                                              privacy(s->arena, owner, visible)),
-                              .note_file = &owner->syntax->file,
-                              .note_span = field->at->span,
-                              .note = "declared here"});
+        diagnose(s, with_note(s->arena,
+                              (Problem){.span = at,
+                                        .text = combine(s->arena, prefix, field->name,
+                                                        privacy(s->arena, owner, visible))},
+                              note_at(owner->syntax, field->at->span, "declared here")));
         return false;
     }
     return true;

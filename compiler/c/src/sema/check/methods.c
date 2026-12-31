@@ -158,14 +158,14 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
     }
     if (item && c->module != item->module) {
         diagnose(c->syntax,
-                 (Problem){.span = span_of(ty),
-                           .text = combine(c->arena,
-                                           "the functions of a type or an effect are written in "
-                                           "the module that declares it, and `",
-                                           item->name, "` is declared in another"),
-                           .note_file = &item->module->syntax->file,
-                           .note_span = item->at->span,
-                           .note = "declared here"});
+                 with_note(c->syntax->arena,
+                           (Problem){.span = span_of(ty),
+                                     .text = combine(
+                                         c->arena,
+                                         "the functions of a type or an effect are written in "
+                                         "the module that declares it, and `",
+                                         item->name, "` is declared in another")},
+                           note_at(item->module->syntax, item->at->span, "declared here")));
         return false;
     }
     Generics used = fresh_arguments(c->arena, c->generics);

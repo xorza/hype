@@ -168,12 +168,12 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
         } else if (def && !first_default) {
             first_default = n;
         } else if (!def && first_default) {
-            diagnose(c->syntax,
-                     (Problem){.span = span_of(n),
-                               .text = "a parameter after one with a default has one too",
-                               .note_file = &c->syntax->file,
-                               .note_span = span_of(first_default),
-                               .note = "a default is given here"});
+            diagnose(
+                c->syntax,
+                with_note(c->syntax->arena,
+                          (Problem){.span = span_of(n),
+                                    .text = "a parameter after one with a default has one too"},
+                          note_at(c->syntax, span_of(first_default), "a default is given here")));
         }
         Argument arg = {.type = {.kind = TYPE_PARAM, .name = name, .data.parameter = p}};
         if (n->kind == N_VALUE_PARAM) {

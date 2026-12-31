@@ -137,7 +137,7 @@ void type_mismatch(Checker *c, const Node *n, Type want, Type actual) {
     const char *start = combine(c->arena, "expected ", pair.first, ", found ");
     const Problem problem = {.span = span_of(n),
                              .text = combine(c->arena, start, pair.second, made)};
-    diagnose(c->syntax, with_note(c->arena, problem, pair.note));
+    diagnose(c->syntax, with_pair_note(c->arena, problem, &pair));
 }
 Expr *statements(Checker *c, const Node *n, Expr *first) {
     Expr *block = make_expr(c, n, BLOCK, unit_type(), first);

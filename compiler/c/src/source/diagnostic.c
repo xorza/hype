@@ -22,17 +22,22 @@ void add_problem(Arena *arena, Problems *problems, Problem problem) {
     problems->items[problems->count++] = problem;
 }
 
-Problem with_note(Arena *arena, Problem problem, const char *note) {
-    if (!note) {
+Problem with_notes(Arena *arena, Problem problem, const Note *notes, size_t count) {
+    if (!count) {
         return problem;
     }
-    Note *notes = NEW(arena, Note, problem.note_count + 1);
+    Note *all = NEW(arena, Note, problem.note_count + count);
     if (problem.note_count) {
-        memcpy(notes, problem.more_notes, sizeof(Note) * problem.note_count);
+        memcpy(all, problem.notes, sizeof(Note) * problem.note_count);
     }
-    notes[problem.note_count++] = (Note){.text = note};
-    problem.more_notes = notes;
+    memcpy(all + problem.note_count, notes, sizeof(Note) * count);
+    problem.notes = all;
+    problem.note_count += count;
     return problem;
+}
+
+Problem with_note(Arena *arena, Problem problem, Note note) {
+    return with_notes(arena, problem, &note, 1);
 }
 
 // By where they are, then the errors before the warnings, then by what they tell: no error hangs on
@@ -95,12 +100,8 @@ void report(const Problems *problems, const Source *file, Buffer *out) {
         } else {
             render(file, issue->span, issue->warning ? "warning" : "error", text, out);
         }
-        if (issue->note) {
-            const Text note = {.data = issue->note, .length = strlen(issue->note)};
-            render(issue->note_file, issue->note_span, "note", note, out);
-        }
         for (size_t j = 0; j < issue->note_count; j++) {
-            const Note next = issue->more_notes[j];
+            const Note next = issue->notes[j];
             if (next.file) {
                 render(next.file, next.span, "note",
                        (Text){.data = next.text, .length = strlen(next.text)}, out);

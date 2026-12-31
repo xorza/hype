@@ -336,11 +336,11 @@ static const Expr *in_place_of(const Choice *at, const Case *other) {
 static void unreachable(Checker *c, const Expr *arm, const Choice *choice, const Case *covered) {
     const Span matched = choice && covered->arm == arm ? span_of(in_place_of(choice, covered)->node)
                                                        : arm_span(covered->arm);
-    diagnose(c->syntax, (Problem){.span = choice ? span_of(choice->side->node) : arm_span(arm),
-                                  .text = "no value reaches this pattern",
-                                  .note_file = &c->syntax->file,
-                                  .note_span = matched,
-                                  .note = "every value it matches is matched here"});
+    diagnose(c->syntax,
+             with_note(c->syntax->arena,
+                       (Problem){.span = choice ? span_of(choice->side->node) : arm_span(arm),
+                                 .text = "no value reaches this pattern"},
+                       note_at(c->syntax, matched, "every value it matches is matched here")));
 }
 // Tells of each side that the case `at` is the first to take and that no useful case takes, where
 // the side around it, or the arm, has one.
@@ -493,10 +493,11 @@ static void check_cases(Checker *c, Expr *expr, Scratch *scratch) {
         repeat(&text, 0, 1);
         Problem problem = {.span = span, .text = text.data};
         if (growth) {
-            problem.note_file = &growth->module->syntax->file;
-            problem.note_span = growth->at->span;
-            problem.note = "this enum is `@non_exhaustive`: another package covers the variants it "
-                           "may gain by `_`";
+            problem = with_note(
+                c->arena, problem,
+                note_at(growth->module->syntax, growth->at->span,
+                        "this enum is `@non_exhaustive`: another package covers the variants it "
+                        "may gain by `_`"));
         }
         diagnose(c->syntax, problem);
     }

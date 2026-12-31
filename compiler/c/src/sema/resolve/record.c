@@ -183,12 +183,13 @@ static bool read_field(Declaration *declaration, Variant *variant, Expansion it,
                                      : struct_field(declaration->record, name);
     if (old) {
         if (record->derived) {
-            diagnose(c->syntax, (Problem){.span = span_of(id),
-                                          .text = combine(c->arena, "the field `", name,
-                                                          "` is declared twice"),
-                                          .note_file = &c->syntax->file,
-                                          .note_span = span_of(required(old->declaration, R_NAME)),
-                                          .note = "the first is here"});
+            diagnose(c->syntax,
+                     with_note(c->syntax->arena,
+                               (Problem){.span = span_of(id),
+                                         .text = combine(c->arena, "the field `", name,
+                                                         "` is declared twice")},
+                               note_at(c->syntax, span_of(required(old->declaration, R_NAME)),
+                                       "the first is here")));
         } else {
             redeclared(c->syntax, token, name, old->at);
         }

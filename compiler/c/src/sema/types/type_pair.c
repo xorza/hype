@@ -4,6 +4,7 @@
 #include "instance.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
+#include "source/diagnostic.h"
 #include "source/text.h"
 #include "syntax/node.h"
 #include "type.h"
@@ -123,4 +124,7 @@ TypePair type_pair(Arena *arena, const Checked *checked, Type first, Type second
     pair = paths(arena, checked, whole);
     pair.note = note;
     return pair;
+}
+Problem with_pair_note(Arena *arena, Problem problem, const TypePair *pair) {
+    return pair->note ? with_note(arena, problem, (Note){.text = pair->note}) : problem;
 }
