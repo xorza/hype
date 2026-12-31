@@ -290,16 +290,18 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
 
     /// Puts a key that is not there where a search for it ended, `None` in a map of no node, and gives where it is then.
     fn add(self: &mut Self, at: Option<Place<K, V>>, key: K, value: V) -> Place<K, V> {
-        self.len += 1
-        unsafe {
+        let place = unsafe {
             if at is Some(place) {
-                return self.insert_at(place, key.move(), value.move())
+                self.insert_at(place, key.move(), value.move())
+            } else {
+                let root = self.new_node(true)
+                put(root, 0, key.move(), value.move())
+                self.root = Some(root)
+                Place(node: root, nth: 0)
             }
-            let root = self.new_node(true)
-            put(root, 0, key.move(), value.move())
-            self.root = Some(root)
-            Place(node: root, nth: 0)
         }
+        self.len += 1
+        place
     }
 
     /// Puts a key at a place of a leaf that has none equal to it, and gives where it is then. A node that is full is parted
@@ -311,7 +313,8 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
                 put(node, nth, key.move(), value.move())
                 return at
             }
-            mut parted = self.part(node)
+            mut spare = self.nodes_to_part(node)
+            mut parted = part(node, take_spare(&mut spare))
             let at = if nth <= KEYS_MIN {
                 at
             } else {
@@ -322,7 +325,7 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
             loop {
                 let Parted(key:, value:, right:) = parted.move()
                 let parent = (*left).parent else {
-                    let root = self.new_node(false)
+                    let root = take_spare(&mut spare)
                     set_child(root, 0, left)
                     put(root, 0, key.move(), value.move())
                     set_child(root, 1, right)
@@ -334,7 +337,7 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
                     put_with_child(parent, nth, key.move(), value.move(), right)
                     return at
                 }
-                parted = self.part(parent)
+                parted = part(parent, take_spare(&mut spare))
                 if nth <= KEYS_MIN {
                     put_with_child(parent, nth, key.move(), value.move(), right)
                 } else {
@@ -346,22 +349,30 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
         }
     }
 
-    /// Takes the middle key out of a full node, and moves what is after it to a new one.
-    unsafe fn part(self: &mut Self, node: *mut Node<K, V>) -> Parted<K, V> {
-        unsafe {
-            let right = self.new_node((*node).is_leaf)
-            let count = KEYS_MAX - KEYS_MIN - 1
-            move_keys(Place(node:, nth: KEYS_MIN + 1), Place(node: right, nth: 0), count)
-            if !(*node).is_leaf {
-                for nth in 0..=count {
-                    set_child(right, nth, *child_at(node, KEYS_MIN + 1 + nth))
-                }
+    /// The nodes that a key more in a leaf that is full takes, all of them before any is changed: one for each that is
+    /// parted, and one for the root where that is. They are in the order they are taken in, each the parent of the one before.
+    unsafe fn nodes_to_part(self: &mut Self, leaf: *mut Node<K, V>) -> Option<*mut Node<K, V>> {
+        // Those above the leaf: a new root is one too.
+        mut count = 0_usize
+        mut above = unsafe { (*leaf).parent }
+        loop {
+            let node = above else {
+                count += 1
+                break
             }
-            (*right).len = count
-            (*node).len = KEYS_MIN
-            let middle = Place(node:, nth: KEYS_MIN)
-            Parted(key: key_at(middle).read(), value: value_at(middle).read(), right:)
+            if unsafe { (*node).len } < KEYS_MAX {
+                break
+            }
+            count += 1
+            above = unsafe { (*node).parent }
         }
+        mut first: Option<*mut Node<K, V>> = None
+        for nth in 0..=count {
+            let node = self.new_node(nth == count)
+            unsafe { (*node).parent = first }
+            first = Some(node)
+        }
+        first
     }
 
     /// Takes a key and its value out.
@@ -458,6 +469,31 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
 
 /// A full node in two: the one it was, the key that stood in its middle, and the one after that.
 struct Parted<K, V> { key: K, value: V, right: *mut Node<K, V> }
+
+/// Takes the first of the nodes that `nodes_to_part` gave.
+unsafe fn take_spare<K, V>(spare: &mut Option<*mut Node<K, V>>) -> *mut Node<K, V> {
+    let node = *spare else { unreachable() }
+    unsafe { *spare = replace(&mut (*node).parent, None) }
+    node
+}
+
+/// Takes the middle key out of a full node, and moves what is after it to `right`, which has none.
+unsafe fn part<K, V>(node: *mut Node<K, V>, right: *mut Node<K, V>) -> Parted<K, V> {
+    unsafe {
+        assert((*node).is_leaf == (*right).is_leaf)
+        let count = KEYS_MAX - KEYS_MIN - 1
+        move_keys(Place(node:, nth: KEYS_MIN + 1), Place(node: right, nth: 0), count)
+        if !(*node).is_leaf {
+            for nth in 0..=count {
+                set_child(right, nth, *child_at(node, KEYS_MIN + 1 + nth))
+            }
+        }
+        (*right).len = count
+        (*node).len = KEYS_MIN
+        let middle = Place(node:, nth: KEYS_MIN)
+        Parted(key: key_at(middle).read(), value: value_at(middle).read(), right:)
+    }
+}
 
 unsafe fn key_at<K, V>(place: Place<K, V>) -> *mut K {
     unsafe {

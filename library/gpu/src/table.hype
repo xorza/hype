@@ -13,6 +13,7 @@ pub comptime SAMPLERS_MAX = 128_u32
 pub struct Places {
     /// Each from this one on was never taken.
     next: u32,
+    /// It has room for each that was taken, so nothing is asked for as one is given back.
     free: Vec<u32>,
     samplers: Vec<Sampler>,
 }
@@ -43,6 +44,8 @@ impl Places {
                 if self.next == TEXTURES_MAX {
                     return None
                 }
+                // None of those taken is free.
+                self.free.reserve(usize.from(self.next + 1))
                 self.next += 1
                 self.next - 1
             },

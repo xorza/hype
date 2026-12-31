@@ -13,6 +13,7 @@ pub struct Ranges {
     len: u32,
     /// Those that are given out, those that are free, and unused places of `spare`.
     nodes: Vec<Node>,
+    /// It has room for the place of each node, so nothing is asked for as a range is given back.
     spare: Vec<u32>,
     /// The first free range of each bin.
     bins: Array<Option<u32>, BINS>,
@@ -51,7 +52,8 @@ impl Ranges {
             filled_top: 0,
             used: 0,
         )
-        ranges.add_free(0, len, None, None).drop()
+        let place = ranges.new_place()
+        ranges.add_free(place, 0, len, None, None)
         ranges.move()
     }
 
@@ -61,11 +63,12 @@ impl Ranges {
         assert(len > 0)
         let bin = self.bin_with(bin_above(len))?
         let place = self.bins[bin] else { panic("a bin that is marked as filled has nothing") }
-        self.leave_bin(place)
         let node = self.nodes[usize.from(place)]
         assert(node.len >= len)
-        if node.len > len {
-            let rest = self.add_free(node.start + len, node.len - len, Some(place), node.after)
+        let rest = (node.len > len).then(|| self.new_place())
+        self.leave_bin(place)
+        if rest is Some(rest) {
+            self.add_free(rest, node.start + len, node.len - len, Some(place), node.after)
             if node.after is Some(after) {
                 self.nodes[usize.from(after)].before = Some(rest)
             }
@@ -103,14 +106,12 @@ impl Ranges {
             self.leave_bin(place)
             self.spare.push(place)
         }
-        self.nodes[usize.from(range.node)].is_used = false
-        self.spare.push(range.node)
-        let whole = self.add_free(start, len, before, after)
+        self.add_free(range.node, start, len, before, after)
         if before is Some(place) {
-            self.nodes[usize.from(place)].after = Some(whole)
+            self.nodes[usize.from(place)].after = Some(range.node)
         }
         if after is Some(place) {
-            self.nodes[usize.from(place)].before = Some(whole)
+            self.nodes[usize.from(place)].before = Some(range.node)
         }
     }
 
@@ -138,17 +139,38 @@ impl Ranges {
         Some(next * 8 + usize.from(self.filled[next].trailing_zeros()))
     }
 
-    /// Has a free range, and gives its place in `nodes`.
+    /// A place in `nodes` that no range has.
+    fn new_place(self: &mut Self) -> u32 {
+        if self.spare.pop() is Some(place) {
+            return place
+        }
+        self.spare.reserve(self.nodes.len() + 1)
+        self.nodes.push(
+            Node(
+                start: 0,
+                len: 0,
+                is_used: false,
+                before: None,
+                after: None,
+                bin_before: None,
+                bin_after: None,
+            ),
+        )
+        u32.from(self.nodes.len() - 1)
+    }
+
+    /// Has a free range at `place` in `nodes`.
     fn add_free(
         self: &mut Self,
+        place: u32,
         start: u32,
         len: u32,
         before: Option<u32>,
         after: Option<u32>,
-    ) -> u32 {
+    ) {
         let bin = bin_below(len)
         let next = self.bins[bin]
-        let node = Node(
+        self.nodes[usize.from(place)] = Node(
             start:,
             len:,
             is_used: false,
@@ -157,23 +179,12 @@ impl Ranges {
             bin_before: None,
             bin_after: next,
         )
-        let place = match self.spare.pop() {
-            Some(place) => {
-                self.nodes[usize.from(place)] = node
-                place
-            },
-            None => {
-                self.nodes.push(node)
-                u32.from(self.nodes.len() - 1)
-            },
-        }
         if next is Some(next) {
             self.nodes[usize.from(next)].bin_before = Some(place)
         }
         self.bins[bin] = Some(place)
         self.filled[bin / 8] |= 1 << u32.from(bin % 8)
         self.filled_top |= 1 << u32.from(bin / 8)
-        place
     }
 
     fn leave_bin(self: &mut Self, place: u32) {
