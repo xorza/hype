@@ -99,7 +99,7 @@ Expr *fail_expr(Checker *c, const Node *n) {
     }
     if (!value) {
         check_aside(c, required(n, R_VALUE), wrong_place(PLACE));
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     return make_expr(c, n, RETURN, primitive("Never"), value);
 }
@@ -215,7 +215,7 @@ static Expr *wrong_type(Checker *c, const Node *n, Expr *source) {
     if (handler) {
         check_aside(c, handler, wrong_place(PLACE));
     }
-    return make_expr(c, n, BLOCK, unknown_type(), source);
+    return wrong_expr(c, n, source);
 }
 static Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held) {
     if (unresolved_projection(held->type)) {
@@ -282,7 +282,7 @@ Expr *split_fallible(Checker *c, const Node *n, Expect expect) {
     Expr *source = pattern_subject(c, check_as(c, operand, expects(unknown_type(), PLACE)));
     const Type type = source->type;
     if (!known_for(c, type, LI_NONE, operand)) {
-        return make_expr(c, n, BLOCK, unknown_type(), source);
+        return wrong_expr(c, n, source);
     }
     const bool option = wraps(type, LI_OPTION);
     const bool result = wraps(type, LI_RESULT);
@@ -293,7 +293,7 @@ Expr *split_fallible(Checker *c, const Node *n, Expect expect) {
     if (n->kind == N_TRY) {
         const Lang expected = option ? LI_OPTION : LI_RESULT;
         if (returns_wrong_type(c) || missing_result(c, expected, op)) {
-            return make_expr(c, n, BLOCK, unknown_type(), source);
+            return wrong_expr(c, n, source);
         }
         if (standalone_constant(c->function) || !wraps(result_type(c), expected)) {
             diagnose(c->syntax,
@@ -302,7 +302,7 @@ Expr *split_fallible(Checker *c, const Node *n, Expect expect) {
                                                 "it leaves returns no `Option`"
                                               : "`?` on a `Result` returns its error, and what it "
                                                 "leaves returns no `Result`"});
-            return make_expr(c, n, BLOCK, unknown_type(), source);
+            return wrong_expr(c, n, source);
         }
         if (in_deferred(c)) {
             diagnose(c->syntax,

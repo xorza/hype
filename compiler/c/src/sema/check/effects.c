@@ -255,7 +255,7 @@ static Expr *as_table(Checker *c, const Node *n, Trait *trait, Expr *ref) {
 Expr *effect_value(Checker *c, const Node *at, Trait *trait) {
     Expr *ref = implementation(c, at, trait, "a reference to its implementation");
     if (!ref) {
-        return make_expr(c, at, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, at, NULL);
     }
     Expr *table = as_table(c, at, trait, ref);
     return make_expr(c, at, UNMARK, table->type, table);
@@ -351,13 +351,13 @@ Expr *with_effect(Checker *c, const Node *n, Expect expect) {
     Trait *effect = read_bound(c, unknown_type(), name, EFFECT_ONLY).trait;
     Expr *value = check_expr(c, source, unknown_type());
     if (!effect || value->type.kind == UNKNOWN) {
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     const bool referred = refers_to_one(c, effect, value->type);
     const Type owner = referred ? *element_of(value->type) : value->type;
     Effects asks = {0};
     if (!hold_asked(c, source, effect, owner, &asks)) {
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     Bound *goal = NEW(c->arena, Bound, 1);
     *goal = goal_for(c->arena, effect, owner);

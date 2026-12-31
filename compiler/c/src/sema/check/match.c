@@ -175,8 +175,7 @@ Expr *match_expr(Checker *c, const Node *n, Expect expect) {
         Expr **parts = &branch->first;
         const Expr *value = values;
         for (const Node *pat = patterns; pat; pat = pat->next) {
-            const Expr *subject =
-                aligned ? value : make_expr(c, pat, LITERAL, unknown_type(), NULL);
+            const Expr *subject = aligned ? value : wrong_expr(c, pat, NULL);
             assert(subject);
             *parts = check_pattern(c, pat, subject->type, outer);
             assert(*parts);

@@ -187,7 +187,7 @@ Expr *check_string(Checker *c, const Node *n, Type want) {
     const Item *item = require_lang(c->syntax, &c->checked->lang, LI_FMT, span_of(n),
                                     "a literal with a substitution is");
     if (!item) {
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     const Type fmt = declared_type(c, item);
     const Item *element = c->checked->lang.items[LI_PIECE];
@@ -220,7 +220,7 @@ Expr *check_string(Checker *c, const Node *n, Type want) {
         }
     }
     if (!valid) {
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     Type array = array_of(c->arena, part, (Argument){.type = primitive("usize"), .bits = length});
     Expr *ref = borrow(c, n, make_expr(c, n, ARRAY, array, first), SHARED_REF);

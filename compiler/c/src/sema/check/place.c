@@ -289,7 +289,7 @@ Expr *deref(Checker *c, const Node *n, Expr *value) {
             c, value->node,
             combine(c->arena, "this operator does not take ", type_phrase(c->arena, type), ""));
         // No place, so that what is around it changes nothing.
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     if (incomplete_layout(type)) {
         c->function->invalid = true;

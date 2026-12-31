@@ -74,7 +74,7 @@ static Expr *choose_match(Checker *c, const Node *n, const Node *inner, Expect e
     const Node *arms = child(inner, R_ARMS);
     const Expr *which = pick_value(c, n)->value;
     if (!which) {
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     const size_t count = node_count(arms);
     assert(which->value.bits < count);
@@ -98,8 +98,7 @@ Expr *comptime_expr(Checker *c, const Node *n, Expect expect) {
     const Node *inner = required(n, R_INNER);
     if (inner->kind == N_IF) {
         const Branches cases = branches(c, n, inner);
-        return cases.count ? chosen(c, n, cases, expect)
-                           : make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return cases.count ? chosen(c, n, cases, expect) : wrong_expr(c, n, NULL);
     }
     if (inner->kind == N_MATCH) {
         return choose_match(c, n, inner, expect);

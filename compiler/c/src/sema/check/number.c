@@ -28,7 +28,7 @@ Expr *number_literal(Checker *c, const Node *n, Expect expect, Sign sign) {
     const Type inferred = floating ? (Type){.kind = UNBOUND_FLOAT, .bits = 0, .name = "a float"}
                                    : (Type){.kind = UNBOUND_INT, .bits = 0, .name = "an integer"};
     if (type.kind == UNKNOWN && expect.state != SOUND) {
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     // One whose place states no number's type is told of there.
     if (floating ? type.kind != FLOAT : !integer(type)) {
@@ -67,13 +67,13 @@ static void convert_number(Checker *c, Expr *e, Number parsed) {
 }
 Expr *number_conversion(Checker *c, const Node *n, const Node *base, Type to, Builtin op) {
     if (!arguments(c, n, 1)) {
-        return make_expr(c, n, CALL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     const Node *arg = required(n, R_ARGS);
     // It states its own type, whatever is wrong with the place of the call.
     Expr *value = check_argument(c, arg, expects(unknown_type(), GIVEN));
     if (!known_for(c, value->type, LI_NONE, arg)) {
-        return make_expr(c, n, CALL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     const Type from = resolve_type(c->arena, value->type);
     if (from.kind == UNKNOWN || from.kind == NEVER) {
@@ -106,7 +106,7 @@ Expr *number_conversion(Checker *c, const Node *n, const Node *base, Type to, Bu
         check_error(c, arg, combine(c->arena, start, type_phrase(c->arena, from), ""));
     }
     if (before != c->syntax->error_count) {
-        return make_expr(c, n, CALL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     if (op == FITS) {
         return checked_conversion(c, n, to, value);

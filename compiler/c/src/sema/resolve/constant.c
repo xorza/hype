@@ -55,7 +55,7 @@ Expr *computed(Checker *c, Constant *constant, const Node *at) {
         if (c->kept) {
             c->kept->wrong_value = true;
         }
-        return make_expr(c, at, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, at, NULL);
     }
     Expr *expr = make_expr(c, at, value->kind, value->type, NULL);
     expr->value = value->value;

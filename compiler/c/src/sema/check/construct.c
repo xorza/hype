@@ -126,7 +126,7 @@ Expr *tuple_value(Checker *c, const Node *n, Expect expect) {
     }
     if (!sort_fields(c, items, length) || !is_right) {
         // It is no value that anything else can be wrong with.
-        return make_expr(c, n, BLOCK, unknown_type(), value->first);
+        return wrong_expr(c, n, value->first);
     }
     for (size_t i = 0; i < length; i++) {
         expressions[items[i].index]->label = &items[i];
@@ -155,7 +155,7 @@ void self_is_no_struct(Checker *c, const Node *at, Type self) {
 }
 // The value at `n` that is told of, with what is written in its parentheses.
 static Expr *wrong_value(Checker *c, const Node *n) {
-    return n->kind == N_CALL ? failed_call(c, n) : make_expr(c, n, LITERAL, unknown_type(), NULL);
+    return n->kind == N_CALL ? failed_call(c, n) : wrong_expr(c, n, NULL);
 }
 Expr *construct(Checker *c, const Node *n, Constructor ctor, Expect expect) {
     Type type = ctor.type;

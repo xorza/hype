@@ -197,7 +197,7 @@ static Expr *indexed(Checker *c, const Node *n) {
     if (base.kind == ITEM_BASE) {
         check_error(c, n, "types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index");
     }
-    return make_expr(c, n, LITERAL, unknown_type(), NULL);
+    return wrong_expr(c, n, NULL);
 }
 static Expr *with_types(Checker *c, const Node *n, Expect expect) {
     const Base base = base_of(c, required(n, R_BASE));
@@ -210,7 +210,7 @@ static Expr *with_types(Checker *c, const Node *n, Expect expect) {
                check_as(c, required(n, R_BASE), wrong_place(PLACE))->type.kind != UNKNOWN) {
         check_error(c, n, TYPES_OF_VALUE);
     }
-    return make_expr(c, n, LITERAL, unknown_type(), NULL);
+    return wrong_expr(c, n, NULL);
 }
 static Expr *library_variable(Checker *c, const Node *n, Function *address) {
     signature(c->checked, address);
@@ -218,7 +218,7 @@ static Expr *library_variable(Checker *c, const Node *n, Function *address) {
         check_error(c, n, "a variable of a library is read and written in an `unsafe` block");
     }
     if (!pointer(address->result)) {
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     Expr *call = make_expr(c, n, CALL, address->result, NULL);
     call->value.callee = address;
@@ -243,14 +243,13 @@ static Expr *item_value(Checker *c, const Node *n, const Item *item, Expect expe
     if (!type_name(item) || named_type(c, item, n).kind != UNKNOWN) {
         check_error(c, n, "expected a value");
     }
-    return make_expr(c, n, LITERAL, unknown_type(), NULL);
+    return wrong_expr(c, n, NULL);
 }
 static Expr *field_value(Checker *c, const Node *n, Expect expect) {
     const ItemPath path = read_path(c, n);
     if (path.module) {
         const Item *item = item_at_path(c->module, n, path);
-        return item ? item_value(c, n, item, expect)
-                    : make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return item ? item_value(c, n, item, expect) : wrong_expr(c, n, NULL);
     }
     if (n->last->kind == T_MOVE || n->last->kind == T_DROP) {
         const char *written = copy_text(c->arena, span_text(c->syntax, span_of(n)));
@@ -259,7 +258,7 @@ static Expr *field_value(Checker *c, const Node *n, Expect expect) {
             combine(c->arena,
                     combine(c->arena, "`", token_text(c->syntax, n->last), "` is called: `"),
                     written, "()`"));
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     Expr *constant = associated_value(c, n);
     if (constant) {
@@ -324,20 +323,19 @@ static Expr *name_value(Checker *c, const Node *n, Expect expect) {
             } else if (owner.kind != UNKNOWN) {
                 self_is_no_struct(c, n, owner);
             }
-            return make_expr(c, n, LITERAL, unknown_type(), NULL);
+            return wrong_expr(c, n, NULL);
         }
         const ItemPath path = read_path(c, n);
         if (path.item || path.kind == PATH_LANG || path.kind == PATH_WRONG) {
             const Item *item = item_at_path(c->module, n, path);
-            return item ? item_value(c, n, item, expect)
-                        : make_expr(c, n, LITERAL, unknown_type(), NULL);
+            return item ? item_value(c, n, item, expect) : wrong_expr(c, n, NULL);
         }
         if (path.kind == PATH_BODY || !strcmp(name, "Array") || primitive(name).kind != UNKNOWN) {
             check_error(c, n, "expected a value");
         } else {
             not_declared(c->module, n->first);
         }
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     if (b->constant) {
         return computed(c, b->constant, n);
@@ -346,14 +344,14 @@ static Expr *name_value(Checker *c, const Node *n, Expect expect) {
         check_error(c, n,
                     combine(c->arena, "`", b->name,
                             "` is no comptime value: it is known only as the program runs"));
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     if (b->payload) {
         const char *start =
             combine(c->arena, "`", b->name,
                     "` is no value: it stands for all that a variant holds, read by `");
         check_error(c, n, combine(c->arena, start, b->name, ".field<name>()`"));
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     Expr *e = make_expr(c, n, BINDING, b->type, NULL);
     e->value.binding = b;
@@ -423,7 +421,7 @@ static Expr *wait_call(Checker *c, const Node *node, Expect expect) {
                     combine(c->arena, name,
                             callee->waits ? " is `async`, and " : " is not `async`, and ", why));
     }
-    return make_expr(c, node, LITERAL, unknown_type(), NULL);
+    return wrong_expr(c, node, NULL);
 }
 
 // Whether what an expression of the kind gives is what one in it does, which its place takes.
@@ -542,7 +540,7 @@ static Expr *check_inner(Checker *c, const Node *n, Expect expect) {
         return for_loop(c, n);
     case N_REST:
         rest_outside_pattern(c, n);
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     case N_RANGE:
         return range_value(c, n, expect);
     case N_WHILE:

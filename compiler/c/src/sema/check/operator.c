@@ -149,7 +149,7 @@ Expr *unary_expr(Checker *c, const Node *n, Expect expect) {
         check_error(c, n,
                     "`*mut` writes a type: `&mut x` is taken where a `*mut T` is, and `*x` "
                     "reads what `x` refers to");
-        Expr *none = make_expr(c, operand, LITERAL, unknown_type(), NULL);
+        Expr *none = wrong_expr(c, operand, NULL);
         return make_expr(c, n, DEREF, unknown_type(), none);
     }
     if (op == V_DEREF) {

@@ -136,7 +136,7 @@ Expr *no_value(Checker *c, const Node *n) {
     } else {
         check_error(c, n, "expected a value");
     }
-    return make_expr(c, n, LITERAL, unknown_type(), NULL);
+    return wrong_expr(c, n, NULL);
 }
 // The `Some` or the `Ok` that is a side of the pattern, or LI_NONE.
 static Lang opened_by(const Expr *pattern) {
@@ -288,7 +288,7 @@ Expr *return_expr(Checker *c, const Node *n) {
         if (v) {
             check_aside(c, v, wrong_place(PLACE));
         }
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     const Type result = result_type(c);
     Expr *value = NULL;
@@ -353,7 +353,7 @@ Expr *attribute_value(Checker *c, const Node *n, Expect expect) {
             marker_form(c, n);
         }
         if (ctor.base) {
-            return make_expr(c, n, LITERAL, unknown_type(), NULL);
+            return wrong_expr(c, n, NULL);
         }
         const ItemPath path = read_module_path(c->module, head);
         const Item *item = path.item ? item_at_path(c->module, head, path) : NULL;

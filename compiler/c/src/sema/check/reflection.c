@@ -156,8 +156,7 @@ Expr *turns_block(Checker *c, const Node *n, const Node *loop) {
     LoopFrame frame = {.kind = UNROLLED, .outer = c->frame};
     c->frame = &frame;
     const Turns list = turns(c, loop);
-    Expr *block =
-        list.is_known ? statements(c, n, NULL) : make_expr(c, n, LITERAL, unknown_type(), NULL);
+    Expr *block = list.is_known ? statements(c, n, NULL) : wrong_expr(c, n, NULL);
     Expr **tail = &block->first;
     for (size_t i = 0; i < list.count; ++i) {
         c->turn = &list.first[i];
@@ -194,7 +193,7 @@ Expr *reflected_value(Checker *c, const Node *n) {
         check_error(c, n, "expected a value");
         break;
     }
-    return make_expr(c, n, LITERAL, unknown_type(), NULL);
+    return wrong_expr(c, n, NULL);
 }
 
 static const char *field_argument(Checker *c, const Node *arg) {
@@ -261,12 +260,12 @@ static Expr *payload_field(Checker *c, const Node *n, const Expr *payload, const
     const char *start =
         combine(c->arena, "`", variant_name(c->arena, payload->type, variant), "` has no field `");
     check_error(c, asked_for(n), combine(c->arena, start, name, "`"));
-    return make_expr(c, n, LITERAL, unknown_type(), NULL);
+    return wrong_expr(c, n, NULL);
 }
 
 static Expr *projection(Checker *c, const Node *n, Expr *value, const Member *field, Span at) {
     if (field->declaration && !check_field_visibility(c, value->type, field, at, IMPLICIT_FIELD)) {
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     Expr *e = make_expr(c, n, PROJECT, field->type, value);
     e->value.member = field;
@@ -280,14 +279,14 @@ Expr *field_by_name(Checker *c, const Node *n, const Node *callee, Expr *value) 
     }
     const char *name = known_right(c, n, callee) ? field_argument(c, arg) : NULL;
     if (!name) {
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     value = owner_of_fields(c, value);
     const Member *field = member_of(value->type, name);
     if (!field) {
         const char *start = combine(c->arena, "`", value->type.name, "` has no field `");
         check_error(c, arg, combine(c->arena, start, name, "`"));
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     return projection(c, n, value, field, span_of(arg));
 }
@@ -303,7 +302,7 @@ static Expr *marker_call(Checker *c, const Node *n, const Node *callee, const No
         return NULL;
     }
     if (!known_right(c, n, callee)) {
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     Type type = type_expression(c, arg);
     if (type.kind != UNKNOWN) {
@@ -313,7 +312,7 @@ static Expr *marker_call(Checker *c, const Node *n, const Node *callee, const No
             return option_value(c, n, type, value ? computed(c, value, n) : NULL, "`attr` gives");
         }
     }
-    return make_expr(c, n, LITERAL, unknown_type(), NULL);
+    return wrong_expr(c, n, NULL);
 }
 
 Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
@@ -325,7 +324,7 @@ Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
             return counted(c, n, list_count(list));
         }
         if (list.kind == INVALID_REFLECTION) {
-            return make_expr(c, n, LITERAL, unknown_type(), NULL);
+            return wrong_expr(c, n, NULL);
         }
         return NULL;
     }
@@ -345,6 +344,5 @@ Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
         return NULL;
     }
     const char *name = known_right(c, n, callee) ? field_argument(c, arg) : NULL;
-    return name ? payload_field(c, n, binding->payload, name)
-                : make_expr(c, n, LITERAL, unknown_type(), NULL);
+    return name ? payload_field(c, n, binding->payload, name) : wrong_expr(c, n, NULL);
 }

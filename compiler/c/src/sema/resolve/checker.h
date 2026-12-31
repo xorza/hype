@@ -74,6 +74,9 @@ typedef struct {
 
 void check_error(Checker *c, const Node *n, const char *message);
 Expr *make_expr(Checker *c, const Node *n, ExprKind kind, Type type, Expr *first);
+// What stands for the expression `n`, of which it is told that it is wrong, with the `parts` of it
+// that were checked, or NULL.
+Expr *wrong_expr(Checker *c, const Node *n, Expr *parts);
 size_t node_count(const Node *nodes);
 
 void name_error(Checker *c, const Token *at, const char *reason);

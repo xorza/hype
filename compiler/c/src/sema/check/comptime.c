@@ -362,7 +362,7 @@ Expr *local_check(Checker *c, const Node *n) {
 }
 static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
     if (!member_owner(c, n, f, &owner)) {
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     Generics g = fresh_arguments(c->arena, f->generics);
     infer(g, f->owner, owner);
@@ -375,7 +375,7 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
         return make_expr(c, n, LITERAL, result, NULL);
     }
     if (!accepts_owner(c, token_of(n, R_NAME), f, owner, g)) {
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     return constant_instance(c, n, f, g);
 }
@@ -385,7 +385,7 @@ Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g) {
     }
     if (f->constant->state == EVALUATING && f->result.kind == UNKNOWN) {
         value_cycle(c, f->constant->item, n);
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     if (f->constant->state == PENDING) {
         compute_item(c, f->constant->item, n);
@@ -393,11 +393,11 @@ Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g) {
     if (f->result.kind == UNKNOWN) {
         // Its type may have stated them.
         abandon_arguments(g);
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     if (oversized_list(argument_types(g))) {
         check_error(c, n, combine(c->arena, "`", f->name, "` is asked here of a type " OVERSIZED));
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     Function *instance = function_instance(c->arena, f, g);
     if (instance->constant == f->constant) {
@@ -435,5 +435,5 @@ Expr *associated_value(Checker *c, const Node *n) {
     if (found.member && found.member->constant) {
         return member_value(c, n, found.member, found.owner);
     }
-    return refuse_member(c, n, &found) ? make_expr(c, n, LITERAL, unknown_type(), NULL) : NULL;
+    return refuse_member(c, n, &found) ? wrong_expr(c, n, NULL) : NULL;
 }

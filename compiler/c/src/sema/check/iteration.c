@@ -42,7 +42,7 @@ Expr *range_value(Checker *c, const Node *n, Expect expect) {
             check_aside(c, end,
                         beside.kind == UNKNOWN ? wrong_place(PLACE) : expects(beside, GIVEN));
         }
-        return make_expr(c, n, STRUCT, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     Record *record = item->value.record;
     Type bound = unknown_type();
@@ -57,7 +57,7 @@ Expr *range_value(Checker *c, const Node *n, Expect expect) {
     Expr *first = start ? check_as(c, start, of_part(expect, bound, GIVEN))
                         : make_expr(c, n, LITERAL, bound, NULL);
     if (bound.kind != UNKNOWN && !could_be(bound, first->type)) {
-        return make_expr(c, n, STRUCT, unknown_type(), first);
+        return wrong_expr(c, n, first);
     }
     if (end) {
         const Type beside = first->type.kind == NEVER ? bound : first->type;
@@ -72,7 +72,7 @@ Expr *range_value(Checker *c, const Node *n, Expect expect) {
         limit = first->next->type;
     }
     if (limit.kind == UNKNOWN) {
-        return make_expr(c, n, STRUCT, unknown_type(), first);
+        return wrong_expr(c, n, first);
     }
     Generics args = fresh_arguments(c->arena, record->generics);
     args.args[0].type = limit;
@@ -218,12 +218,12 @@ static Expr *unlooped(Checker *c, const Node *n) {
     Binding *outer = c->bindings;
     LoopFrame frame = {.kind = RUNS, .outer = c->frame};
     c->frame = &frame;
-    Expr *item = make_expr(c, n, LITERAL, unknown_type(), NULL);
+    Expr *item = wrong_expr(c, n, NULL);
     (void)let_pattern(c, n, required(n, R_PATTERN), item, item->type);
     check_aside(c, required(n, R_BODY), expects(unit_type(), DISCARD));
     c->frame = frame.outer;
     c->bindings = outer;
-    return make_expr(c, n, LOOP, unknown_type(), NULL);
+    return wrong_expr(c, n, NULL);
 }
 // Tells that what `into_iter` gives, of the type `type`, is no `Iterator`.
 static void refuse_iterator(Checker *c, const Node *n, Type type) {

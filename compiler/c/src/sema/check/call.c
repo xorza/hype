@@ -77,7 +77,7 @@ Expr *check_argument(Checker *c, const Node *n, Expect expect) {
                     "variant's value, and what a function takes has no names: a value picked by "
                     "one is put in parentheses of its own");
         abandon_inference(expect.want);
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     if (n->kind == N_LABELED) {
         check_error(c, n, "a call does not name its arguments");
@@ -96,8 +96,7 @@ Expr *check_argument(Checker *c, const Node *n, Expect expect) {
 }
 Expr *failed_call(Checker *c, const Node *n) {
     // What it gives away is given all the same, as a closure's capture.
-    Expr *failed = make_expr(c, n, BLOCK, unknown_type(), NULL);
-    Expr **tail = &failed->first;
+    Expr *parts = NULL, **tail = &parts;
     for (const Node *arg = child(n, R_ARGS); arg; arg = arg->next) {
         // A word of a loop, as `f` of `value.field<f.name>()`, may be right, were what takes it
         // known.
@@ -107,7 +106,7 @@ Expr *failed_call(Checker *c, const Node *n) {
             tail = &(*tail)->next;
         }
     }
-    return failed;
+    return wrong_expr(c, n, parts);
 }
 // Whether generic arguments are written after the name that the call `n` is by, which takes none.
 static bool refuse_arguments(Checker *c, const Node *n) {
@@ -120,10 +119,8 @@ static bool refuse_arguments(Checker *c, const Node *n) {
 // The call `n` that gives nothing, beside whose arguments stands `taken`, which it names: a closure
 // captures that.
 static Expr *failed_beside(Checker *c, const Node *n, Expr *taken) {
-    Expr *failed = failed_call(c, n);
-    taken->next = failed->first;
-    failed->first = taken;
-    return failed;
+    taken->next = failed_call(c, n)->first;
+    return wrong_expr(c, n, taken);
 }
 static void has_no_method(Checker *c, const char *owner, const Token *at, const Brought *found) {
     const char *start = combine(c->arena, owner, " has no method `", "");
@@ -672,8 +669,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Expect e
         Expr *value = check_as(c, base, expects(unknown_type(), PLACE));
         (void)arguments(c, n, 0);
         if (value->type.kind == UNKNOWN) {
-            return drop ? make_expr(c, n, DROP, unit_type(), value)
-                        : make_expr(c, n, LITERAL, unknown_type(), NULL);
+            return drop ? make_expr(c, n, DROP, unit_type(), value) : wrong_expr(c, n, NULL);
         }
         const PlaceReach reach = reach_of(c, value);
         if (drop) {
@@ -706,7 +702,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Expect e
             value = make_expr(c, value->node, TAKE, value->type, value);
         } else if (!drop) {
             check_error(c, base, "this value is in no place, and is given away without `.move()`");
-            return make_expr(c, n, LITERAL, unknown_type(), NULL);
+            return wrong_expr(c, n, NULL);
         }
         return drop ? make_expr(c, n, DROP, unit_type(), value) : value;
     }
@@ -772,7 +768,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Expect e
                 return failed_call(c, n);
             }
             // What it gives is known without the implementation.
-            object = make_expr(c, n, LITERAL, unknown_type(), NULL);
+            object = wrong_expr(c, n, NULL);
         }
         return invoke(c, n, operation_fn, (CallSite){.receiver = object, .expect = expect});
     }
@@ -882,8 +878,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Expect e
     if (!number_method(op, type)) {
         Expr *failed = no_method(c, n, type, at);
         value->next = failed->first;
-        failed->first = value;
-        return failed;
+        return wrong_expr(c, n, value);
     }
     if (refuse_arguments(c, n)) {
         return failed_call(c, n);

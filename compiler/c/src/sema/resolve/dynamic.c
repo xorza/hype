@@ -223,7 +223,7 @@ Expr *erase_reference(Checker *c, const Node *n, Type want, Expr *value) {
     }
     if (!want.open && !value->type.open && !check_erasure(c, n, object, *element_of(value->type))) {
         c->function->invalid = true;
-        return make_expr(c, n, ERASE, unknown_type(), value);
+        return wrong_expr(c, n, value);
     }
     return make_expr(c, n, ERASE, want, value);
 }

@@ -798,7 +798,7 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
     const bool misplaced = expect.state == MISPLACED;
     const bool unstated = misplaced || called_wrong(c);
     if (misplaced && named) {
-        return make_expr(c, n, CLOSURE, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     const bool boxed = expect.boxed_fn;
     const Type want = boxed ? reference_to(c->arena, SHARED_REF, *expect.boxed_fn) : expect.want;
@@ -811,16 +811,16 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
             check_error(c, n,
                         "a function that takes more arguments, past `...`, is no value: no "
                         "`extern fn` type says so");
-            return make_expr(c, n, CLOSURE, unknown_type(), NULL);
+            return wrong_expr(c, n, NULL);
         }
         if (external) {
             if (!read_arguments(c, n, named->name, (Generics){0}, 0, 0)) {
-                return make_expr(c, n, CLOSURE, unknown_type(), NULL);
+                return wrong_expr(c, n, NULL);
             }
             Expr *unused = NULL;
             (void)pass_effects(c, n, named, (Generics){0}, &unused);
             if (is_misread(named)) {
-                return make_expr(c, n, FUNCTION_ADDRESS, unknown_type(), NULL);
+                return wrong_expr(c, n, NULL);
             }
             Expr *address =
                 make_expr(c, n, FUNCTION_ADDRESS, signature_type(c->arena, named, NULL), NULL);
@@ -831,20 +831,20 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
             check_error(c, n,
                         "a function is given to C where it is declared `extern fn`, by which it is "
                         "called as C's are");
-            return make_expr(c, n, CLOSURE, unknown_type(), NULL);
+            return wrong_expr(c, n, NULL);
         }
         if (tag_of(named->node, R_SAFETY) == V_UNSAFE) {
             check_error(c, n,
                         "an `unsafe fn` is no value of a `fn` type, which is called outside an "
                         "`unsafe` block");
-            return make_expr(c, n, CLOSURE, unknown_type(), NULL);
+            return wrong_expr(c, n, NULL);
         }
         if (held_to_none(named)) {
-            return make_expr(c, n, CLOSURE, unknown_type(), NULL);
+            return wrong_expr(c, n, NULL);
         }
         // Where no `fn` is taken, all that is known of its type is what it writes.
         if (!target && holds_unknown(named)) {
-            return make_expr(c, n, CLOSURE, unknown_type(), NULL);
+            return wrong_expr(c, n, NULL);
         }
     }
     const bool waits = named ? named->waits : tag_of(n, R_ASYNCNESS) == V_ASYNC;
@@ -852,7 +852,7 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
         check_error(c, n,
                     "an `async` closure or function is a value only where an `async fn` is taken, "
                     "as its run lies in what holds it");
-        return make_expr(c, n, CLOSURE, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     if (target && waits != target->waits) {
         if (named) {
@@ -863,7 +863,7 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
                 waits ? "a `fn` that is not `async` is taken here, and nothing awaits this closure"
                       : "an `async fn` is taken here, whose closure is written `async ||`");
         }
-        return make_expr(c, n, CLOSURE, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     const size_t before = c->syntax->error_count;
     Function *root = c->function->enclosing ? c->function->enclosing : c->function;
@@ -890,7 +890,7 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
     const Generics opened = named ? fresh_arguments(c->arena, named->generics) : (Generics){0};
     if (named && !read_arguments(c, n, named->name, opened, 0,
                                  named->generics.count - named->effects.direct)) {
-        return make_expr(c, n, CLOSURE, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     if (named && is_misread(named)) {
         root->calls_misread = true;
@@ -900,7 +900,7 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
         args.count -= named->effects.direct;
         abandon_misread(named, args);
         if (!infer_missing(c, n, args)) {
-            return make_expr(c, n, CLOSURE, unknown_type(), NULL);
+            return wrong_expr(c, n, NULL);
         }
         infer_stated(c, n, args, true);
         inferred.arity = named->arity - named->effects.passed;
@@ -916,7 +916,7 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
         f->result = named->result;
     }
     if (!closure_params(&inner, f, want, target, named, unstated, &tail)) {
-        return make_expr(c, n, CLOSURE, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     const bool valid_params = before == c->syntax->error_count;
     if (!named) {
@@ -996,7 +996,7 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
     Expr *closure = environment(c, f, want, NULL);
     if (record_of(closure->type)->captured_types > TYPE_NODES_MAX) {
         f->invalid = true;
-        return make_expr(c, n, CLOSURE, unknown_type(), NULL);
+        return wrong_expr(c, n, NULL);
     }
     if (prior != c->syntax->error_count) {
         // Its type is known whatever it may not capture.
@@ -1006,7 +1006,7 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
     if (misplaced || !valid_params) {
         // What it is made of is still a part of the body around it.
         c->function->invalid = true;
-        return make_expr(c, n, BLOCK, unknown_type(), closure);
+        return wrong_expr(c, n, closure);
     }
     return target && !boxed ? coerce_closure(c, n, closure, want) : closure;
 }
@@ -1060,7 +1060,7 @@ Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
             }
             if (!target.open && !may_upcast(target, given)) {
                 (void)check_erasure(c, n, target, given);
-                return make_expr(c, n, ERASE, unknown_type(), value);
+                return wrong_expr(c, n, value);
             }
             return make_expr(c, n, ERASE, want, value);
         }
