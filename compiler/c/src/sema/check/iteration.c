@@ -30,16 +30,17 @@ Lang range_kind(const Node *n) {
            : tag_of(n, R_LIMITS) == V_CLOSED ? LI_RANGE_INCLUSIVE
                                              : LI_RANGE;
 }
-Expr *range_value(Checker *c, const Node *n, Type want) {
+Expr *range_value(Checker *c, const Node *n, Expect expect) {
     const Node *start = child(n, R_START), *end = child(n, R_END);
     const Lang lang = range_kind(n);
     const Item *item =
         require_lang(c->syntax, &c->checked->lang, lang, span_of(n), "this range is");
     if (!item || declared_type(c, item).kind == UNKNOWN) {
-        Expr *first = start ? check_as(c, start, unknown_type(), GIVEN) : NULL;
+        Expr *first = start ? check_as(c, start, of_part(expect, unknown_type(), GIVEN)) : NULL;
         if (end) {
-            check_aside(c, end, first ? first->type : primitive("usize"),
-                        first && first->type.kind == UNKNOWN ? INVALID_HINT : GIVEN);
+            const Type beside = first ? first->type : primitive("usize");
+            check_aside(c, end,
+                        beside.kind == UNKNOWN ? wrong_place(PLACE) : expects(beside, GIVEN));
         }
         return make_expr(c, n, STRUCT, unknown_type(), NULL);
     }
@@ -47,20 +48,21 @@ Expr *range_value(Checker *c, const Node *n, Type want) {
     Type bound = unknown_type();
     if (!start) {
         bound = primitive("usize");
-    } else if (is_lang(want, lang)) {
-        bound = named_record(want)->generics.args[0].type;
+    } else if (is_lang(expect.want, lang)) {
+        bound = named_record(expect.want)->generics.args[0].type;
     }
     if (bound.kind == NEVER) {
         bound = unknown_type();
     }
-    Expr *first = start ? check_as(c, start, bound, GIVEN) : make_expr(c, n, LITERAL, bound, NULL);
+    Expr *first = start ? check_as(c, start, of_part(expect, bound, GIVEN))
+                        : make_expr(c, n, LITERAL, bound, NULL);
     if (bound.kind != UNKNOWN && !could_be(bound, first->type)) {
         return make_expr(c, n, STRUCT, unknown_type(), first);
     }
     if (end) {
-        const Expect end_usage = first->type.kind == UNKNOWN ? INVALID_HINT : GIVEN;
         const Type beside = first->type.kind == NEVER ? bound : first->type;
-        first->next = check_as(c, end, beside, end_usage);
+        first->next = check_as(
+            c, end, first->type.kind == UNKNOWN ? wrong_place(PLACE) : expects(beside, GIVEN));
     }
     // One of a `Never` fits what is stated, or what the other is.
     Type limit = first->type;
@@ -127,7 +129,7 @@ static Expr *body(Checker *c, const Node *n, Expr *item, Expr *update, Expr *con
     while (tail->next) {
         tail = tail->next;
     }
-    tail->next = check_as(c, required(n, R_BODY), unit_type(), DISCARD);
+    tail->next = check_as(c, required(n, R_BODY), expects(unit_type(), DISCARD));
     cond->next = statements(c, n, let);
     return make_expr(c, n, WHILE, unit_type(), cond);
 }
@@ -201,7 +203,7 @@ static Expr *iterate(Checker *c, const Node *n, Binding *var, Function *method) 
     Expr *pat = check_pattern(c, pattern, item, c->bindings);
     record_match(c, make_expr(c, n, UNPACK, item, pat));
     Expr *some = make_variant(c, n, option, 0, pat);
-    Expr *block = check_as(c, required(n, R_BODY), unit_type(), DISCARD);
+    Expr *block = check_as(c, required(n, R_BODY), expects(unit_type(), DISCARD));
     Expr *arm = match_arm(c, n, some, block);
     Expr *none = make_variant(c, n, option, 1, NULL);
     arm->next = match_arm(c, n, none, make_expr(c, n, BREAK, primitive("Never"), NULL));
@@ -218,7 +220,7 @@ static Expr *unlooped(Checker *c, const Node *n) {
     c->frame = &frame;
     Expr *item = make_expr(c, n, LITERAL, unknown_type(), NULL);
     (void)let_pattern(c, n, required(n, R_PATTERN), item, item->type);
-    check_aside(c, required(n, R_BODY), unit_type(), DISCARD);
+    check_aside(c, required(n, R_BODY), expects(unit_type(), DISCARD));
     c->frame = frame.outer;
     c->bindings = outer;
     return make_expr(c, n, LOOP, unknown_type(), NULL);
@@ -235,7 +237,7 @@ static void refuse_iterator(Checker *c, const Node *n, Type type) {
 }
 Expr *for_loop(Checker *c, const Node *n) {
     const Node *source = required(n, R_ITERABLE);
-    Expr *value = check_as(c, source, unknown_type(), GIVEN);
+    Expr *value = check_expr(c, source, unknown_type());
     Type type = value->type;
     if (!known_for(c, type, LI_INTO_ITERATOR, source)) {
         return unlooped(c, n);

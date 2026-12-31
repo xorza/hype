@@ -4,6 +4,7 @@
 #include "comptime.h"
 #include "expect.h"
 #include "expr.h"
+#include "fallible.h"
 #include "inference.h"
 #include "loop_frame.h"
 #include "reflection.h"
@@ -88,17 +89,16 @@ FoundMember find_member(Checker *c, Type type, const Token *at) {
     }
     return (FoundMember){.member = field, .is_seen = is_seen};
 }
-Expr *tuple_value(Checker *c, const Node *n, Type want) {
+Expr *tuple_value(Checker *c, const Node *n, Expect expect) {
     const Node *fields = child(n, R_FIELDS);
     const size_t total = node_count(fields);
     Member *items = NEW(c->arena, Member, total);
     Expr **expressions = (Expr **)NEW(c->arena, Expr *, total);
     size_t length = 0;
     bool is_right = true;
+    const Type want = expect.want;
     Expr *value = make_expr(c, n, TUPLE, unknown_type(), NULL);
     Expr **tail = &value->first;
-    const bool invalid = c->invalid_hint;
-    c->invalid_hint = false;
     for (const Node *field = fields; field; field = field->next) {
         const char *name = field_name(c, field);
         if (!name) {
@@ -106,7 +106,7 @@ Expr *tuple_value(Checker *c, const Node *n, Type want) {
             if (field->kind == N_COMPTIME) {
                 (void)expand_list(c, field, R_FIELDS);
             } else if (field->kind != N_REST) {
-                check_aside(c, field, unknown_type(), INVALID_HINT);
+                check_aside(c, field, wrong_place(PLACE));
             }
             continue;
         }
@@ -124,7 +124,6 @@ Expr *tuple_value(Checker *c, const Node *n, Type want) {
         *tail = item;
         tail = &item->next;
     }
-    c->invalid_hint = invalid;
     if (!sort_fields(c, items, length) || !is_right) {
         // It is no value that anything else can be wrong with.
         return make_expr(c, n, BLOCK, unknown_type(), value->first);
@@ -158,7 +157,7 @@ void self_is_no_struct(Checker *c, const Node *at, Type self) {
 static Expr *wrong_value(Checker *c, const Node *n) {
     return n->kind == N_CALL ? failed_call(c, n) : make_expr(c, n, LITERAL, unknown_type(), NULL);
 }
-Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
+Expr *construct(Checker *c, const Node *n, Constructor ctor, Expect expect) {
     Type type = ctor.type;
     const Variant *variant = ctor.variant;
     const ExprKind kind = variant ? VARIANT : type.kind == TUPLE_TYPE ? TUPLE : STRUCT;
@@ -198,7 +197,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         g = record->generics;
     }
     if (declared && record->derived && !record->invalid_fields) {
-        infer(g, type, want);
+        infer(g, type, expect.want);
         if (!inferred(g)) {
             check_error(c, n,
                         combine(c->arena, "which fields `",
@@ -227,9 +226,10 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     const Turn *saved = c->turn;
     Binding *bindings = c->bindings;
     const UnrolledList fields = expand_list(c, written, R_FIELDS);
-    want = resolve_type(c->arena, want);
+    const Type want = resolve_type(c->arena, expect.want);
     // In a closure whose error nothing states yet, `fail` returns none.
-    if (n == c->returned_call && ctor.fields == DECLARED_FIELDS && variant && variant->index == 1 &&
+    if (expect.use == RETURNED && same_type(expect.want, result_type(c)) &&
+        ctor.fields == DECLARED_FIELDS && variant && variant->index == 1 &&
         is_lang(want, LI_RESULT) && !record_of(want)->members[1].type.open &&
         is_lang(type, LI_RESULT)) {
         check_error(c, n, "an error is returned by `fail`, as `fail e` in place of `Err(e)`");
@@ -264,26 +264,27 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         if (!field) {
             named = named && written_field.named;
             if (item->kind != N_REST) {
-                check_aside(c, item, unknown_type(), INVALID_HINT);
+                check_aside(c, item, wrong_place(PLACE));
             }
             continue;
         }
         const Type expected =
             written_field.is_seen ? substitute(c->arena, g, field->type) : unknown_type();
-        const Expect usage = expected.kind == UNKNOWN ? INVALID_GIVEN : GIVEN;
+        const Expect taken =
+            expected.kind == UNKNOWN ? wrong_place(GIVEN) : expects(expected, GIVEN);
         if (seen[field->index - start] && seen[field->index - start] <= it.prefix) {
             duplicate_field(
                 c, arg->kind == N_FIELD_VALUE ? span_of(required(arg, R_NAME)) : arg->first->span,
                 field->name);
-            check_aside(c, item, expected, usage);
+            check_aside(c, item, taken);
             continue;
         }
         if (!it.selected) {
-            check_aside(c, item, expected, usage);
+            check_aside(c, item, taken);
             continue;
         }
         seen[field->index - start] = it.prefix + 1;
-        *tail = check_as(c, item, expected, usage);
+        *tail = check_as(c, item, taken);
         infer(g, field->type, (*tail)->type);
         infer_stated(c, n, g, false);
         if (!unmet && (open_arguments(g) || !inferred(g)) &&
@@ -312,7 +313,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         abandon_arguments(g);
     }
     if (declared && g.count &&
-        (inferred(g) || (!broken && !c->invalid_hint && infer_missing(c, n, g)))) {
+        (inferred(g) || (!broken && expect.state == SOUND && infer_missing(c, n, g)))) {
         infer_stated(c, n, g, true);
         value->type = record_instance(c->arena, declared->value.record, g);
         // One that is not known yet is asked of once it is, in `settle_expr`.
@@ -350,7 +351,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     }
     return value;
 }
-Expr *constructed_value(Checker *c, const Node *n, Type want) {
+Expr *constructed_value(Checker *c, const Node *n, Expect expect) {
     const Node *head = n->kind == N_CALL ? required(n, R_CALLEE) : n;
     const Turn *turn = variant_call(c, n);
     if (turn) {
@@ -362,25 +363,25 @@ Expr *constructed_value(Checker *c, const Node *n, Type want) {
                                               .base = head,
                                               .variant = turn->value.part.variant,
                                               .fields = REFLECTED_FIELDS},
-                                want);
+                                expect);
         if (empty) {
             value->kind = LITERAL;
             value->type = owner;
         }
         return value;
     }
-    const Constructor ctor = constructor(c, n, want, VALUE_CONSTRUCTOR);
+    const Constructor ctor = constructor(c, n, expect.want, VALUE_CONSTRUCTOR);
     if (ctor.base) {
-        return construct(c, n, ctor, want);
+        return construct(c, n, ctor, expect);
     }
     if (head->kind == N_VARIANT_NAME) {
         const char *name =
             combine(c->arena, "`.", token_text(c->syntax, token_of(head, R_NAME)), "`");
-        if (want.kind != UNKNOWN) {
+        if (expect.want.kind != UNKNOWN) {
             const char *start =
                 combine(c->arena, name, " names a variant of an enum, and its place takes ", "");
-            check_error(c, head, combine(c->arena, start, type_phrase(c->arena, want), ""));
-        } else if (!c->invalid_hint) {
+            check_error(c, head, combine(c->arena, start, type_phrase(c->arena, expect.want), ""));
+        } else if (expect.state == SOUND) {
             check_error(c, head,
                         combine(c->arena, "nothing here states the enum of ", name,
                                 ": it is written with it, as `Shape.Circle`"));

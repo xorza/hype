@@ -38,36 +38,35 @@ static Type of_operand(Checker *c, Type want) {
     want = resolve_type(c->arena, want);
     return want.kind == INFER_TYPE || builtin_operand(want) ? want : unknown_type();
 }
-Expr *binary_expr(Checker *c, const Node *n, Type want) {
+Expr *binary_expr(Checker *c, const Node *n, Expect expect) {
     const Tag op = tag_of(n, R_OP);
     const Node *left = required(n, R_LHS), *right = required(n, R_RHS);
     const bool compare = op >= V_EQ && op <= V_GE;
     const bool logic = op == V_AND || op == V_OR;
     const bool assign = op >= V_ASSIGN;
     const bool overloaded = !logic && op != V_ASSIGN;
-    Type expected = compare || assign ? unknown_type() : of_operand(c, want);
+    Type expected = compare || assign ? unknown_type() : of_operand(c, expect.want);
     if (logic) {
         expected = primitive("bool");
     }
     // Beside a wrong place, which states a number's type, nothing is told of what an operand lacks.
-    const bool misplaced = c->invalid_hint && !compare && !logic && !assign;
-    const Expect operand = misplaced ? INVALID_HINT : PLACE;
-    Expr *lhs = infer_expression(c, left, expected, operand);
+    const Expect operand =
+        compare || logic || assign ? expects(expected, PLACE) : of_part(expect, expected, PLACE);
+    Expr *lhs = infer_expression(c, left, operand);
     if (overloaded && !builtin_operand(lhs->type)) {
         return binary_trait(c, n, lhs);
     }
     // The operand beside it states a number's type.
     const bool stated = logic || (!assign && lhs->type.kind == NEVER);
     const bool beside_wrong = !stated && lhs->type.kind == UNKNOWN;
-    Expect usage = op == V_ASSIGN ? (beside_wrong ? INVALID_GIVEN : GIVEN)
-                   : beside_wrong ? INVALID_HINT
-                                  : PLACE;
-    Expr *rhs = infer_expression(c, right, stated ? expected : lhs->type, usage);
+    Expect beside = expects(stated ? expected : lhs->type, op == V_ASSIGN ? GIVEN : PLACE);
+    beside.state = beside_wrong ? MISPLACED : SOUND;
+    Expr *rhs = infer_expression(c, right, beside);
     if (overloaded && mixed_operator(c, op, lhs->type, rhs->type)) {
         return mixed_call(c, n, lhs, rhs);
     }
     // The operator is the number's own, whose type the place does state.
-    lhs = hold_to(c, left, lhs, expected, operand);
+    lhs = hold_to(c, left, lhs, operand);
     if (assign) {
         changeable(c, lhs, ASSIGN_VALUE);
         if ((lhs->kind == DEREF || lhs->kind == SLICE) && unsized(lhs->type)) {
@@ -79,11 +78,13 @@ Expr *binary_expr(Checker *c, const Node *n, Type want) {
         }
         if (op != V_ASSIGN && !takes(assignment_op(op), lhs->type)) {
             wrong_operand(c, left, lhs->type);
-            usage = INVALID_HINT;
+            beside = wrong_place(PLACE);
         }
     }
-    const Type beside = stated ? expected : usage == INVALID_HINT ? unknown_type() : lhs->type;
-    rhs = hold_to(c, right, rhs, beside, usage);
+    if (!stated && !(beside.use == PLACE && beside.state == MISPLACED)) {
+        beside.want = lhs->type;
+    }
+    rhs = hold_to(c, right, rhs, beside);
     lhs->next = rhs;
     Type type = !assign && lhs->type.kind == NEVER ? rhs->type : lhs->type;
     if (!logic && !assign && !takes(op, type)) {
@@ -109,24 +110,25 @@ static bool is_number(const Node *n) {
     }
     return n->kind == N_INT || n->kind == N_FLOAT;
 }
-Expr *unary_expr(Checker *c, const Node *n, Type want, Expect expect) {
+Expr *unary_expr(Checker *c, const Node *n, Expect expect) {
     const Tag op = tag_of(n, R_OP);
     const Node *operand = required(n, R_OPERAND);
     if (op == V_NEG && (operand->kind == N_INT || operand->kind == N_FLOAT)) {
-        return number_literal(c, n, want, NEGATIVE);
+        return number_literal(c, n, expect, NEGATIVE);
     }
     if (op == V_REF || op == V_REF_MUT) {
+        const Type want = expect.want;
         Type hint_type = reference(want) || pointer(want) ? *element_of(want) : unknown_type();
         // What is lent as a `fn` or a `dyn` is of a type of its own.
         if (hint_type.kind == FUNCTION_TYPE || hint_type.kind == DYN_TYPE) {
             hint_type = unknown_type();
         }
-        const Expect usage = invalid_place(expect) ? INVALID_HINT : PLACE;
         // It is the reference that is held to its place, as one to an array is taken where a slice
         // is stated.
         const bool number = hint_type.kind == SLICE_TYPE && is_number(operand);
-        Expr *place = infer_expression(c, operand, number ? unknown_type() : hint_type, usage);
-        place = hold_to(c, operand, place, unknown_type(), usage);
+        const Type stated = number ? unknown_type() : hint_type;
+        Expr *place = infer_expression(c, operand, of_part(expect, stated, PLACE));
+        place = hold_to(c, operand, place, of_part(expect, unknown_type(), PLACE));
         if (place->type.kind == UNKNOWN) {
             if (op == V_REF_MUT) {
                 changeable(c, place, BORROW_VALUE);
@@ -151,7 +153,7 @@ Expr *unary_expr(Checker *c, const Node *n, Type want, Expect expect) {
         return make_expr(c, n, DEREF, unknown_type(), none);
     }
     if (op == V_DEREF) {
-        Expr *arg = check_as(c, operand, unknown_type(), PLACE);
+        Expr *arg = check_as(c, operand, expects(unknown_type(), PLACE));
         if (!known_for(c, arg->type, LI_NONE, operand)) {
             return make_expr(c, n, DEREF, unknown_type(), arg);
         }
@@ -160,13 +162,12 @@ Expr *unary_expr(Checker *c, const Node *n, Type want, Expect expect) {
     if (op != V_NEG && op != V_NOT) {
         return no_value(c, n);
     }
-    const Expect usage = c->invalid_hint ? INVALID_HINT : PLACE;
-    want = of_operand(c, want);
-    Expr *arg = infer_expression(c, operand, want, usage);
+    const Expect taken = of_part(expect, of_operand(c, expect.want), PLACE);
+    Expr *arg = infer_expression(c, operand, taken);
     if (!builtin_operand(arg->type)) {
         return unary_trait(c, n, arg);
     }
-    arg = hold_to(c, operand, arg, want, usage);
+    arg = hold_to(c, operand, arg, taken);
     const Type type = arg->type;
     if (type.kind != UNKNOWN && type.kind != NEVER &&
         (op == V_NEG ? type.kind != SIGNED && type.kind != FLOAT && !unbound_number(type)

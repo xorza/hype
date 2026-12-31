@@ -20,14 +20,14 @@
 #include <string.h>
 
 static void convert_number(Checker *c, Expr *e, Number parsed);
-Expr *number_literal(Checker *c, const Node *n, Type want, Sign sign) {
+Expr *number_literal(Checker *c, const Node *n, Expect expect, Sign sign) {
     const Node *token = sign == NEGATIVE ? required(n, R_OPERAND) : n;
     const Number parsed = number_token(c, token);
-    const Type type = parsed.suffix.kind == UNKNOWN ? want : parsed.suffix;
+    const Type type = parsed.suffix.kind == UNKNOWN ? expect.want : parsed.suffix;
     const bool floating = token->kind == N_FLOAT || parsed.suffix.kind == FLOAT;
     const Type inferred = floating ? (Type){.kind = UNBOUND_FLOAT, .bits = 0, .name = "a float"}
                                    : (Type){.kind = UNBOUND_INT, .bits = 0, .name = "an integer"};
-    if (type.kind == UNKNOWN && c->invalid_hint) {
+    if (type.kind == UNKNOWN && expect.state != SOUND) {
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     // One whose place states no number's type is told of there.
@@ -71,10 +71,7 @@ Expr *number_conversion(Checker *c, const Node *n, const Node *base, Type to, Bu
     }
     const Node *arg = required(n, R_ARGS);
     // It states its own type, whatever is wrong with the place of the call.
-    const bool outer = c->invalid_hint;
-    c->invalid_hint = false;
-    Expr *value = check_argument(c, arg, unknown_type(), GIVEN);
-    c->invalid_hint = outer;
+    Expr *value = check_argument(c, arg, expects(unknown_type(), GIVEN));
     if (!known_for(c, value->type, LI_NONE, arg)) {
         return make_expr(c, n, CALL, unknown_type(), NULL);
     }

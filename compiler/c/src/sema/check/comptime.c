@@ -201,13 +201,15 @@ void check_value(Checker *c) {
         }
         return;
     }
-    const Expect expect = (before != c->syntax->error_count && holds_error(f->result, 0)) ||
-                                  (n->kind == N_FIELD_DECL && f->result.kind == UNKNOWN)
-                              ? INVALID_HINT
-                          : standalone_constant(f) ? GIVEN
-                          : f->result.kind == UNIT ? DISCARD
-                                                   : RETURNED;
-    f->body = n->kind == N_IF ? condition_body(c, value) : check_as(c, value, f->result, expect);
+    Expect expect = expects(f->result, standalone_constant(f)   ? GIVEN
+                                       : f->result.kind == UNIT ? DISCARD
+                                                                : RETURNED);
+    if ((before != c->syntax->error_count && holds_error(f->result, 0)) ||
+        (n->kind == N_FIELD_DECL && f->result.kind == UNKNOWN)) {
+        expect.use = PLACE;
+        expect.state = MISPLACED;
+    }
+    f->body = n->kind == N_IF ? condition_body(c, value) : check_as(c, value, expect);
     bool is_whole = settle_body(c);
     if (constant->setting) {
         const OptionSetting *setting = constant->setting;
@@ -218,8 +220,10 @@ void check_value(Checker *c) {
         const size_t errors = from.syntax->error_count;
         const Type declared = f->body->type;
         const bool is_known = is_whole && before == c->syntax->error_count;
-        Expr *set = check_as(&from, required(setting->field, R_VALUE), declared,
-                             is_known ? GIVEN : INVALID_HINT);
+        const Expect stated = {.want = declared,
+                               .use = is_known ? GIVEN : PLACE,
+                               .state = is_known ? SOUND : MISPLACED};
+        Expr *set = check_as(&from, required(setting->field, R_VALUE), stated);
         is_whole = settle_body(&from) && is_whole;
         if (errors != from.syntax->error_count || set->kind != LITERAL) {
             f->invalid = true;

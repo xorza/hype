@@ -5,4 +5,4 @@
 #include "sema/resolve/checker.h"
 #include "syntax/node.h"
 
-Expr *comptime_expr(Checker *c, const Node *n, Type want, Expect expect);
+Expr *comptime_expr(Checker *c, const Node *n, Expect expect);

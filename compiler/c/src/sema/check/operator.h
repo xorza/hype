@@ -7,5 +7,5 @@
 
 void wrong_operand(Checker *c, const Node *n, Type type);
 
-Expr *binary_expr(Checker *c, const Node *n, Type want);
-Expr *unary_expr(Checker *c, const Node *n, Type want, Expect expect);
+Expr *binary_expr(Checker *c, const Node *n, Expect expect);
+Expr *unary_expr(Checker *c, const Node *n, Expect expect);

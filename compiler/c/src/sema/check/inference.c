@@ -559,8 +559,8 @@ void take_branch(Checker *c, BranchType *of, const Expr *value) {
         of->type = type;
     }
     // Beside a wrong type stated for them, that may be why the branches differ.
-    if (of->want.kind == UNKNOWN && !c->invalid_hint) {
-        of->want = of->type;
+    if (of->place.want.kind == UNKNOWN && of->place.state == SOUND) {
+        of->place.want = of->type;
     }
 }
 // Whether `type` waits for an argument, or did and is wrong.

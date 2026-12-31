@@ -1,5 +1,6 @@
 #pragma once
 #include "base/arena.h"
+#include "sema/check/expect.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
@@ -17,10 +18,11 @@ bool could_be(Type expected, Type found);
 void abandon_arguments(Generics args);
 void abandon_inference(Type type);
 // The type of branches one of which gives the value: the first that one has, `Never` before any,
-// and the unknown one where one has an error and none a type. `want` is what the next is checked
+// and the unknown one where one has an error and none a type. `place` is what the next is checked
 // with.
 typedef struct {
-    Type type, want;
+    Type type;
+    Expect place;
 } BranchType;
 // Takes the value of the next branch. After one with an error, what it leaves open, as a number
 // with no type, is not told of: the other may have stated it.

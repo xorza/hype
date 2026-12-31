@@ -98,7 +98,7 @@ static Expr *piece(Checker *c, const Node *n, Type type, PieceKind kind, Expr *v
 static Expr *substitution(Checker *c, const Node *p, Type type) {
     assert(record_if_any(type));
     const Node *n = required(p, R_VALUE);
-    Expr *value = check_as(c, n, unknown_type(), PLACE);
+    Expr *value = check_as(c, n, expects(unknown_type(), PLACE));
     const Type original = value->type;
     if (original.kind == UNKNOWN || original.kind == UNBOUND_INT ||
         original.kind == UNBOUND_FLOAT) {

@@ -14,15 +14,15 @@ Expr *coerce(Checker *c, const Node *n, Expr *e, Type want);
 void type_mismatch(Checker *c, const Node *n, Type want, Type actual);
 bool require_type(Checker *c, const Node *n, Type want, Type actual);
 // What a block or an arm gives: a value, also where the whole may be a place.
-Expr *check_tail(Checker *c, const Node *n, Type want, Expect expect);
-Expr *check_as(Checker *c, const Node *n, Type want, Expect expect);
+Expr *check_tail(Checker *c, const Node *n, Expect expect);
+Expr *check_as(Checker *c, const Node *n, Expect expect);
 // Whether `n` names a binding or a generic parameter, where one of a type is told of as a value.
 bool stands_for_value(const Checker *c, const Node *n);
 
 Expr *check_expr(Checker *c, const Node *n, Type want);
 void mismatch(Checker *c, const Node *n, Type want, const char *found);
-Expr *infer_expression(Checker *c, const Node *n, Type want, Expect expect);
+Expr *infer_expression(Checker *c, const Node *n, Expect expect);
 // Holds what is inferred of an expression to what its place takes, or tells of it.
-Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect);
+Expr *hold_to(Checker *c, const Node *n, Expr *e, Expect expect);
 // Checks what is written where no value has a place, which the tree of the body leaves out.
-void check_aside(Checker *c, const Node *n, Type want, Expect expect);
+void check_aside(Checker *c, const Node *n, Expect expect);

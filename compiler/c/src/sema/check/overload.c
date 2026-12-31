@@ -202,16 +202,13 @@ Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
     if (!decl) {
         // An open range only has a meaning once the index operation is known.
         if (index->kind != N_RANGE) {
-            check_aside(c, index, unknown_type(), PLACE);
+            check_aside(c, index, expects(unknown_type(), PLACE));
         }
         return call_expr(c, n, NULL, NULL);
     }
     Expr *place = borrow(c, base->node, base, SHARED_REF);
     const OperandHint hint = rhs_hint(c, LI_INDEX, owner, index);
-    const bool outer = c->invalid_hint;
-    c->invalid_hint = false;
-    Expr *value = check_as(c, index, hint.type, PLACE);
-    c->invalid_hint = outer;
+    Expr *value = check_as(c, index, expects(hint.type, PLACE));
     settle_operand(c, LI_INDEX, owner, value);
     const Type other = operand_type(c->arena, owner, value, hint);
     place->next = given(c, value, other, GIVEN);
@@ -356,18 +353,18 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
     if (!op.name) {
         check_error(c, left->node,
                     combine(c->arena, "this operator does not take `", type.name, "`"));
-        left->next = check_as(c, rhs, unknown_type(), PLACE);
+        left->next = check_as(c, rhs, expects(unknown_type(), PLACE));
         return make_expr(c, n, CALL, unknown_type(), left);
     }
     Function *decl = operator_decl(c, n, op);
     if (!decl) {
-        left->next = check_as(c, rhs, unknown_type(), PLACE);
+        left->next = check_as(c, rhs, expects(unknown_type(), PLACE));
         return call_expr(c, n, NULL, left);
     }
     const bool compare = op.lang == LI_EQ || op.lang == LI_ORD;
     const OperandHint hint =
         compare ? (OperandHint){.type = type} : rhs_hint(c, op.lang, type, rhs);
-    Expr *right = check_as(c, rhs, hint.type, PLACE);
+    Expr *right = check_as(c, rhs, expects(hint.type, PLACE));
     if (!compare) {
         settle_operand(c, op.lang, type, right);
     }

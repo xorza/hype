@@ -57,13 +57,6 @@ typedef struct {
     size_t type_depth, variant_patterns;
     const Node *field, *picking;
     Record *layout;
-    bool invalid_hint;
-    // The argument whose type a wrong place of the call's result may have stated.
-    const Node *unstated_arg;
-    const Node *boxed_arg;
-    Type boxed_fn;
-    // The call whose value the function returns.
-    const Node *returned_call;
     const Called *called;
     // The last first, and those of the innermost call before the others'.
     const Asked *asked;

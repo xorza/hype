@@ -11,6 +11,6 @@ bool arguments(Checker *c, const Node *n, size_t arity);
 // of a wrong type leaves what each call states unknown.
 bool held_to_none(const Function *f);
 
-Expr *check_argument(Checker *c, const Node *n, Type type, Expect expect);
+Expr *check_argument(Checker *c, const Node *n, Expect expect);
 Expr *failed_call(Checker *c, const Node *n);
-Expr *check_call(Checker *c, const Node *n, Type want);
+Expr *check_call(Checker *c, const Node *n, Expect expect);

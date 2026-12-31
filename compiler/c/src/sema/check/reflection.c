@@ -161,7 +161,7 @@ Expr *turns_block(Checker *c, const Node *n, const Node *loop) {
     Expr **tail = &block->first;
     for (size_t i = 0; i < list.count; ++i) {
         c->turn = &list.first[i];
-        *tail = check_as(c, required(loop, R_BODY), unit_type(), DISCARD);
+        *tail = check_as(c, required(loop, R_BODY), expects(unit_type(), DISCARD));
         tail = &(*tail)->next;
     }
     c->turn = outer;
@@ -203,7 +203,7 @@ static const char *field_argument(Checker *c, const Node *arg) {
         return name;
     }
     const Type text = reference_to(c->arena, SHARED_REF, primitive("Str"));
-    const Expr *value = check_as(c, arg, text, GIVEN);
+    const Expr *value = check_expr(c, arg, text);
     if (!same_type(text, value->type)) {
         return NULL;
     }

@@ -54,7 +54,7 @@
 #include <string.h>
 
 Expr *check_expr(Checker *c, const Node *n, Type want) {
-    return check_as(c, n, want, GIVEN);
+    return check_as(c, n, expects(want, GIVEN));
 }
 // Keeps `e` as it is now, for what the body holds is asked of what is wrong in it too.
 static void set_aside(Checker *c, const Expr *e) {
@@ -65,8 +65,8 @@ static void set_aside(Checker *c, const Expr *e) {
         c->function->aside = kept;
     }
 }
-void check_aside(Checker *c, const Node *n, Type want, Expect expect) {
-    set_aside(c, check_as(c, n, want, expect));
+void check_aside(Checker *c, const Node *n, Expect expect) {
+    set_aside(c, check_as(c, n, expect));
 }
 void mismatch(Checker *c, const Node *n, Type want, const char *found) {
     const char *prefix = combine(c->arena, "expected ", type_phrase(c->arena, want), ", found ");
@@ -199,16 +199,15 @@ static Expr *indexed(Checker *c, const Node *n) {
     }
     return make_expr(c, n, LITERAL, unknown_type(), NULL);
 }
-static Expr *with_types(Checker *c, const Node *n, Type want) {
+static Expr *with_types(Checker *c, const Node *n, Expect expect) {
     const Base base = base_of(c, required(n, R_BASE));
     if (base.item && base.item->node->kind == N_FN) {
-        return check_closure(c, n, want, base.item->value.function);
+        return check_closure(c, n, expect, base.item->value.function);
     }
     if (base.kind == ITEM_BASE) {
         check_error(c, n, "expected a value");
     } else if (base.kind == VALUE_BASE &&
-               check_as(c, required(n, R_BASE), unknown_type(), INVALID_HINT)->type.kind !=
-                   UNKNOWN) {
+               check_as(c, required(n, R_BASE), wrong_place(PLACE))->type.kind != UNKNOWN) {
         check_error(c, n, TYPES_OF_VALUE);
     }
     return make_expr(c, n, LITERAL, unknown_type(), NULL);
@@ -227,7 +226,7 @@ static Expr *library_variable(Checker *c, const Node *n, Function *address) {
 }
 
 // What `item`, which `n` names, is as a value.
-static Expr *item_value(Checker *c, const Node *n, const Item *item, Type want) {
+static Expr *item_value(Checker *c, const Node *n, const Item *item, Expect expect) {
     const NodeKind kind = item->node->kind;
     if (kind == N_COMPTIME_LET && !type_name(item)) {
         return computed(c, item->value.constant, n);
@@ -236,7 +235,7 @@ static Expr *item_value(Checker *c, const Node *n, const Item *item, Type want) 
         return library_variable(c, n, item->value.function);
     }
     if (kind == N_FN) {
-        return check_closure(c, n, want, item->value.function);
+        return check_closure(c, n, expect, item->value.function);
     }
     if (kind == N_EFFECT) {
         return effect_value(c, n, item->value.trait);
@@ -246,11 +245,12 @@ static Expr *item_value(Checker *c, const Node *n, const Item *item, Type want) 
     }
     return make_expr(c, n, LITERAL, unknown_type(), NULL);
 }
-static Expr *field_value(Checker *c, const Node *n, Type want) {
+static Expr *field_value(Checker *c, const Node *n, Expect expect) {
     const ItemPath path = read_path(c, n);
     if (path.module) {
         const Item *item = item_at_path(c->module, n, path);
-        return item ? item_value(c, n, item, want) : make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return item ? item_value(c, n, item, expect)
+                    : make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     if (n->last->kind == T_MOVE || n->last->kind == T_DROP) {
         const char *written = copy_text(c->arena, span_text(c->syntax, span_of(n)));
@@ -273,7 +273,7 @@ static Expr *field_value(Checker *c, const Node *n, Type want) {
             of = head;
         }
     }
-    Expr *base = check_as(c, of, unknown_type(), PLACE);
+    Expr *base = check_as(c, of, expects(unknown_type(), PLACE));
     const Node *written = base->node;
     base = auto_deref(c, base);
     if (!known_for(c, base->type, LI_NONE, written)) {
@@ -289,7 +289,7 @@ static Expr *field_value(Checker *c, const Node *n, Type want) {
     e->value.member = field;
     return e;
 }
-static Expr *name_value(Checker *c, const Node *n, Type want) {
+static Expr *name_value(Checker *c, const Node *n, Expect expect) {
     const char *name = token_text(c->syntax, n->first);
     if ((!strcmp(name, "test") || !strcmp(name, "bench")) && c->function->constant &&
         condition_operand(c->function->node, n)) {
@@ -329,7 +329,7 @@ static Expr *name_value(Checker *c, const Node *n, Type want) {
         const ItemPath path = read_path(c, n);
         if (path.item || path.kind == PATH_LANG || path.kind == PATH_WRONG) {
             const Item *item = item_at_path(c->module, n, path);
-            return item ? item_value(c, n, item, want)
+            return item ? item_value(c, n, item, expect)
                         : make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
         if (path.kind == PATH_BODY || !strcmp(name, "Array") || primitive(name).kind != UNKNOWN) {
@@ -380,16 +380,16 @@ static const char *wait_refusal(Checker *c) {
     return combine(c->arena, "`", name, "`, which calls it, is not");
 }
 
-static Expr *wait_call(Checker *c, const Node *node, Type want) {
+static Expr *wait_call(Checker *c, const Node *node, Expect expect) {
     const bool awaited = node->kind == N_AWAIT;
     const Node *call = awaited ? required(node, R_VALUE) : node;
     if (call->kind != N_CALL) {
-        return check_expr(c, call, want);
+        return check_as(c, call, expect);
     }
     const Asked *around = c->asked;
-    Expr *value = constructed_value(c, call, want);
+    Expr *value = constructed_value(c, call, expect);
     if (!value) {
-        value = check_call(c, call, want);
+        value = check_call(c, call, expect);
     }
     hold_to_named(c, call, around, value);
     if (value->kind != CALL && value->kind != CALL_FN) {
@@ -428,10 +428,10 @@ static Expr *wait_call(Checker *c, const Node *node, Type want) {
 
 // Each form of more than a few lines has a function of its own: expressions nest through this one,
 // and a compiler that does not optimize gives every form of a function room in its frame.
-static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
+static Expr *check_inner(Checker *c, const Node *n, Expect expect) {
     if (c->function->node && c->function->node->kind == N_ATTRIBUTE &&
         n == required(c->function->node, R_VALUE)) {
-        Expr *made = attribute_value(c, n, want);
+        Expr *made = attribute_value(c, n, expect);
         if (made) {
             return made;
         }
@@ -443,26 +443,26 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
         }
     }
     if (n->kind == N_FIELD || n->kind == N_VARIANT_NAME || n->kind == N_NAME) {
-        Expr *made = constructed_value(c, n, want);
+        Expr *made = constructed_value(c, n, expect);
         if (made) {
             return made;
         }
     }
     switch (n->kind) {
     case N_BLOCK:
-        return check_block(c, n, want, expect);
+        return check_block(c, n, expect);
     case N_UNSAFE: {
         check_unsafe(c->module, n->first->span);
         const bool previous = c->in_unsafe;
         c->in_unsafe = true;
-        Expr *body = check_block(c, required(n, R_BODY), want, expect);
+        Expr *body = check_block(c, required(n, R_BODY), expect);
         c->in_unsafe = previous;
         return body;
     }
     case N_WITH:
-        return with_effect(c, n, want, expect);
+        return with_effect(c, n, expect);
     case N_COMPTIME:
-        return comptime_expr(c, n, want, expect);
+        return comptime_expr(c, n, expect);
     case N_COMPTIME_LET:
         return local_constant(c, n);
     case N_COMPTIME_CHECK:
@@ -470,28 +470,28 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
     case N_LET:
         return let_statement(c, n);
     case N_ARRAY:
-        return array_literal(c, n, want, expect);
+        return array_literal(c, n, expect);
     case N_INDEX:
         return indexed(c, n);
     case N_GENERIC:
-        return with_types(c, n, want);
+        return with_types(c, n, expect);
     case N_TUPLE:
-        return tuple_value(c, n, want);
+        return tuple_value(c, n, expect);
     case N_FIELD:
-        return field_value(c, n, want);
+        return field_value(c, n, expect);
     case N_NAME:
-        return name_value(c, n, want);
+        return name_value(c, n, expect);
     case N_PAREN:
-        return check_inner(c, required(n, R_INNER), want, expect);
+        return check_inner(c, required(n, R_INNER), expect);
     case N_UNIT:
         return make_expr(c, n, LITERAL, unit_type(), NULL);
     case N_INT:
     case N_FLOAT:
-        return number_literal(c, n, want, POSITIVE);
+        return number_literal(c, n, expect, POSITIVE);
     case N_CLOSURE:
-        return check_closure(c, n, want, NULL);
+        return check_closure(c, n, expect, NULL);
     case N_STR:
-        return check_string(c, n, want);
+        return check_string(c, n, expect.want);
     case N_CHAR: {
         Expr *e = make_expr(c, n, LITERAL, primitive("char"), NULL);
         e->value.bits = token_character(n->first);
@@ -505,27 +505,27 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
     }
     case N_CALL:
     case N_AWAIT:
-        return wait_call(c, n, want);
+        return wait_call(c, n, expect);
     case N_UNARY:
-        return unary_expr(c, n, want, expect);
+        return unary_expr(c, n, expect);
     case N_MATCH:
-        return match_expr(c, n, want, expect);
+        return match_expr(c, n, expect);
     case N_IS:
         return check_condition(c, n, false);
     case N_BINARY:
         if (tag_of(n, R_OP) == V_AND) {
             return check_condition(c, n, false);
         }
-        return binary_expr(c, n, want);
+        return binary_expr(c, n, expect);
     case N_IF:
-        return if_expr(c, n, want, expect);
+        return if_expr(c, n, expect);
     case N_FOR:
         return for_loop(c, n);
     case N_REST:
         rest_outside_pattern(c, n);
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     case N_RANGE:
-        return range_value(c, n, want);
+        return range_value(c, n, expect);
     case N_WHILE:
     case N_LOOP:
         return while_loop(c, n);
@@ -535,7 +535,7 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
     case N_TRY:
     case N_ELSE:
     case N_CATCH:
-        return split_fallible(c, n);
+        return split_fallible(c, n, expect);
     case N_FAIL:
         return fail_expr(c, n);
     case N_RETURN:
@@ -546,33 +546,17 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
         return no_value(c, n);
     }
 }
-Expr *infer_expression(Checker *c, const Node *n, Type want, Expect expect) {
-    Type inner = want;
-    if (expect == RETURNED && same_type(want, result_type(c))) {
-        const Node *written = n;
-        while (written->kind == N_PAREN) {
-            written = required(written, R_INNER);
-        }
-        if (written->kind == N_CALL) {
-            c->returned_call = written;
-        }
+Expr *infer_expression(Checker *c, const Node *n, Expect expect) {
+    Expect stated = expect;
+    if (stated.want.kind == INFER_TYPE) {
+        stated.want = unknown_type();
     }
-    if (inner.kind == INFER_TYPE) {
-        inner = unknown_type();
-    }
-    const bool previous = c->invalid_hint;
-    if (invalid_place(expect)) {
-        c->invalid_hint = true;
-    } else if (want.kind != UNKNOWN || expect == PLACE || expect == DISCARD) {
-        c->invalid_hint = false;
-    }
-    Expr *e = check_inner(c, n, inner, expect);
+    Expr *e = check_inner(c, n, stated);
     e->type = resolve_type(c->arena, e->type);
-    c->invalid_hint = previous;
-    if (invalid_place(expect)) {
+    if (expect.state == MISPLACED) {
         // There is no parameter or field layout to lower this value into.
         c->function->invalid = true;
-        if (expect == INVALID_HINT) {
+        if (expect.use == PLACE) {
             abandon_inference(e->type);
         }
     }
@@ -598,19 +582,22 @@ static bool gives_inner(const Expr *e) {
            (e->kind == BLOCK && e->node->kind == N_BLOCK && e->type.kind != UNIT) ||
            (e->kind == IF && e->first->next->next);
 }
-Expr *check_tail(Checker *c, const Node *n, Type want, Expect expect) {
-    Expr *e = check_as(c, n, want, expect);
-    return expect == PLACE && !gives_inner(e) ? given(c, e, unknown_type(), GIVEN) : e;
+Expr *check_tail(Checker *c, const Node *n, Expect expect) {
+    Expr *e = check_as(c, n, expect);
+    return expect.use == PLACE && expect.state == SOUND && !gives_inner(e)
+               ? given(c, e, unknown_type(), GIVEN)
+               : e;
 }
-Expr *check_as(Checker *c, const Node *n, Type want, Expect expect) {
-    const Type stated = want;
+Expr *check_as(Checker *c, const Node *n, Expect expect) {
+    const Type stated = expect.want;
     // What is discarded is held to nothing.
-    want = expect == DISCARD ? unknown_type() : resolve_type(c->arena, want);
-    if (want.kind == UNKNOWN && stated.kind != UNKNOWN && expect == GIVEN) {
+    expect.want = expect.use == DISCARD ? unknown_type() : resolve_type(c->arena, stated);
+    if (expect.want.kind == UNKNOWN && stated.kind != UNKNOWN && expect.use == GIVEN &&
+        expect.state == SOUND) {
         // What was to say its type is reported.
-        expect = INVALID_GIVEN;
+        expect.state = MISPLACED;
     }
-    return hold_to(c, n, infer_expression(c, n, want, expect), want, expect);
+    return hold_to(c, n, infer_expression(c, n, expect), expect);
 }
 // `e` as a value of `want`, or NULL where it is none, which is told of at `at`.
 static Expr *fitted(Checker *c, const Node *n, const Node *at, Expr *e, Type want) {
@@ -632,12 +619,11 @@ static Expr *fitted(Checker *c, const Node *n, const Node *at, Expr *e, Type wan
 // of another type, which is told: `.move()` would not make it fit. A type with no size of its own
 // and a closure where a `fn` is taken are lent, which `given` tells. What a `dyn` asks of the value
 // of a `Box` with its allocator is asked once that is given away.
-static bool given_other(Checker *c, const Node *n, const Expr *e, Type want, Expect expect) {
+static bool given_other(Checker *c, const Node *n, const Expr *e, Type want, Use use) {
     const Type type = e->type;
     if (want.kind == INFER_TYPE || !is_place(e) || type.kind == MUT_REF || unsized(type) ||
         (type.open ? !never_copied(type) : copyable(type)) ||
-        (is_closure(type) &&
-         (expect == RETURNED || without_reference(want).kind == FUNCTION_TYPE)) ||
+        (is_closure(type) && (use == RETURNED || without_reference(want).kind == FUNCTION_TYPE)) ||
         (is_lang(type, LI_BOX) && boxed_type(want).kind == DYN_TYPE &&
          could_be(box_allocator(want), box_allocator(type)))) {
         return false;
@@ -651,8 +637,9 @@ static bool of_call(const Expr *e) {
     const NodeKind kind = e->node->kind;
     return (kind == N_CALL || kind == N_TRY || kind == N_AWAIT) && e->kind != TAKE;
 }
-Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
-    want = resolve_type(c->arena, want);
+Expr *hold_to(Checker *c, const Node *n, Expr *e, Expect expect) {
+    const Type want = resolve_type(c->arena, expect.want);
+    const Use use = expect.use;
     if (gives_inner(e)) {
         if (want.kind == INFER_TYPE) {
             require_type(c, n, want, e->type);
@@ -671,11 +658,11 @@ Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
         n = required(n, R_BODY);
     }
     const Node *at = e->kind == TAKE ? e->node : n;
-    if ((expect == DISCARD || (expect == RETURNED && want.kind == UNIT)) && must_close(e->type)) {
+    if ((use == DISCARD || (use == RETURNED && want.kind == UNIT)) && must_close(e->type)) {
         check_error(c, at, "this value is must-close, and is neither closed nor passed on here");
         return e;
     }
-    if (expect == DISCARD) {
+    if (use == DISCARD) {
         if (e->type.kind == INFER_TYPE || unresolved_projection(e->type)) {
             need_known(c, e->type, at);
         } else if (e->type.kind == MUT_REF && of_call(e)) {
@@ -691,21 +678,21 @@ Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
         }
         return e;
     }
-    if (expect == INVALID_GIVEN || expect == INVALID_RETURNED) {
+    if (use != PLACE && expect.state == MISPLACED) {
         const Type type = e->type;
-        e = given(c, e, unknown_type(), expect == INVALID_GIVEN ? GIVEN : RETURNED);
+        e = given(c, e, unknown_type(), use);
         abandon_inference(type);
-    } else if (expect != PLACE && expect != INVALID_HINT) {
-        if (given_other(c, n, e, want, expect)) {
+    } else if (use != PLACE) {
+        if (given_other(c, n, e, want, use)) {
             set_aside(c, e);
             e->type = unknown_type();
             return e;
         }
-        e = given(c, e, want, expect);
+        e = given(c, e, want, use);
         Expr *view = viewed(c, e, want);
         e = view ? view : e;
     }
-    if (expect == PLACE && can_unsize(c->arena, want, e->type)) {
+    if (use == PLACE && can_unsize(c->arena, want, e->type)) {
         return e;
     }
     Expr *held = fitted(c, n, at, e, want);

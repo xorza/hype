@@ -121,6 +121,8 @@ fn shapes{Out}(heap: Heap, say: &fn(i64)) {
     Out.print(all[0].area())
 }
 
+fn n_is_odd(n: i64) -> bool { n % 2 == 1 }
+
 fn closures{Out}(heap: Heap, say: &fn(i64)) {
     let add = make_adder(heap, 10)
     Out.print(add(5))
@@ -129,6 +131,16 @@ fn closures{Out}(heap: Heap, say: &fn(i64)) {
     Out.print((button.on_click)(9))
     let double: Box<fn(i64) -> i64> = Box.new(heap, twice)
     Out.print(double(4))
+    // What a box is made of may stand within something else.
+    let within: Box<fn(i64) -> i64> = Box.new(heap, (|x| x + 40))
+    Out.print(within(2))
+    let last: Box<fn(i64) -> i64> = Box.new(heap, if n_is_odd(5) {
+        let more = 1_i64
+        move |x| x - more
+    } else {
+        return
+    })
+    Out.print(last(43))
     let area = area_later(heap, Square(side: 6, say:))
     Out.print(area())
     Out.print(area())

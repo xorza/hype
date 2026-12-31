@@ -345,11 +345,11 @@ static bool hold_asked(Checker *c, const Node *n, Trait *effect, Type type, Effe
     return held;
 }
 
-Expr *with_effect(Checker *c, const Node *n, Type want, Expect expect) {
+Expr *with_effect(Checker *c, const Node *n, Expect expect) {
     const Node *name = required(n, R_EFFECT);
     const Node *source = required(n, R_VALUE);
     Trait *effect = read_bound(c, unknown_type(), name, EFFECT_ONLY).trait;
-    Expr *value = check_as(c, source, unknown_type(), GIVEN);
+    Expr *value = check_expr(c, source, unknown_type());
     if (!effect || value->type.kind == UNKNOWN) {
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
@@ -391,7 +391,7 @@ Expr *with_effect(Checker *c, const Node *n, Type want, Expect expect) {
     Expr *start = make_expr(c, n, LET, unit_type(), ref);
     start->value.binding = current;
     const Node *body = required(n, R_BODY);
-    start->next = check_as(c, body, want, expect);
+    start->next = check_as(c, body, expect);
     c->bindings = outer;
     Expr *block = make_expr(c, n, BLOCK, start->next->type, start);
     Expr *arm = match_arm(c, n, pattern, block);

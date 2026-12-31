@@ -316,7 +316,7 @@ static Expr *patterns_alone(Pattern p, const Node *n) {
     const Type error = {.name = "?"};
     if (n->kind == N_INT || n->kind == N_FLOAT || n->kind == N_UNARY) {
         // Its suffix is held to all the same.
-        return infer_expression(p.c, n, error, INVALID_HINT);
+        return infer_expression(p.c, n, wrong_place(PLACE));
     }
     p.via = UNKNOWN;
     Expr *recovery = make_expr(p.c, n, WILD, error, NULL);
@@ -705,7 +705,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         return text;
     }
     const size_t before = c->syntax->error_count;
-    Expr *value = check_as(c, n, type, GIVEN);
+    Expr *value = check_expr(c, n, type);
     if (before != c->syntax->error_count) {
         // What is matched is told of here, and not again where nothing states its type.
         abandon_inference(type);

@@ -13,13 +13,13 @@ Binding *bind_name(Checker *c, const Token *at, Type type);
 Binding *bind_local(Checker *c, const Node *pat, Type type);
 Expr *let_pattern(Checker *c, const Node *n, const Node *pat, Expr *value, Type type);
 
-Expr *check_block(Checker *c, const Node *n, Type want, Expect expect);
+Expr *check_block(Checker *c, const Node *n, Expect expect);
 Expr *no_value(Checker *c, const Node *n);
 Expr *let_statement(Checker *c, const Node *n);
-Expr *if_expr(Checker *c, const Node *n, Type want, Expect expect);
+Expr *if_expr(Checker *c, const Node *n, Expect expect);
 Expr *while_loop(Checker *c, const Node *n);
 Expr *leave_loop(Checker *c, const Node *n);
 Expr *return_expr(Checker *c, const Node *n);
 Expr *defer_call(Checker *c, const Node *n);
 // What a type given to an attribute makes, or null where none is.
-Expr *attribute_value(Checker *c, const Node *n, Type want);
+Expr *attribute_value(Checker *c, const Node *n, Expect expect);

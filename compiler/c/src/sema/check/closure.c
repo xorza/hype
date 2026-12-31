@@ -793,17 +793,15 @@ static bool states_nothing(const Checker *c, Type result) {
     const Type known = resolve_type(c->arena, result);
     return known.kind == UNKNOWN || (known.open && c->called && c->called->wrong_place);
 }
-Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
+Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
     // What the place is of is told, and says nothing of the closure but that its body is checked.
-    const bool misplaced = c->invalid_hint && c->unstated_arg != n;
+    const bool misplaced = expect.state == MISPLACED;
     const bool unstated = misplaced || called_wrong(c);
     if (misplaced && named) {
         return make_expr(c, n, CLOSURE, unknown_type(), NULL);
     }
-    const bool boxed = c->boxed_arg == n;
-    if (boxed) {
-        want = reference_to(c->arena, SHARED_REF, c->boxed_fn);
-    }
+    const bool boxed = expect.boxed_fn;
+    const Type want = boxed ? reference_to(c->arena, SHARED_REF, *expect.boxed_fn) : expect.want;
     const Type expected = without_reference(want);
     const Function *target = expected.kind == FUNCTION_TYPE ? signature_of(expected) : NULL;
     if (named) {
@@ -921,15 +919,17 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
         return make_expr(c, n, CLOSURE, unknown_type(), NULL);
     }
     const bool valid_params = before == c->syntax->error_count;
-    inner.invalid_hint = false;
     if (!named) {
         f->result = stated_result(c, f->result, required(n, R_BODY));
     }
+    Expect returned = expects(f->result, RETURNED);
+    if (misplaced) {
+        returned.state = MISPLACED;
+    } else if (f->result.kind == UNIT) {
+        returned.use = DISCARD;
+    }
     Expr *body = named ? named_body(&inner, named, opened, target)
-                       : check_as(&inner, required(n, R_BODY), f->result,
-                                  misplaced                ? INVALID_RETURNED
-                                  : f->result.kind == UNIT ? DISCARD
-                                                           : RETURNED);
+                       : check_as(&inner, required(n, R_BODY), returned);
     if (f->result.kind == UNKNOWN && !f->misread_result) {
         f->result = body->type;
     } else {

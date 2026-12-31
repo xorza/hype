@@ -89,7 +89,7 @@ Expr *fail_expr(Checker *c, const Node *n) {
         // It is told of.
     } else if (!standalone_constant(c->function) && wraps(result, LI_RESULT)) {
         const Type error = record_of(result)->members[1].type;
-        Expr *given_error = check_as(c, required(n, R_VALUE), error, RETURNED);
+        Expr *given_error = check_as(c, required(n, R_VALUE), expects(error, RETURNED));
         value = make_variant(c, n, result, 1, given_error);
     } else {
         diagnose(
@@ -98,7 +98,7 @@ Expr *fail_expr(Checker *c, const Node *n) {
                       .text = "`fail` returns an error, and what it leaves returns no `Result`"});
     }
     if (!value) {
-        check_aside(c, required(n, R_VALUE), unknown_type(), INVALID_HINT);
+        check_aside(c, required(n, R_VALUE), wrong_place(PLACE));
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     return make_expr(c, n, RETURN, primitive("Never"), value);
@@ -213,7 +213,7 @@ static Expr *wrong_type(Checker *c, const Node *n, Expr *source) {
     }
     const Node *handler = child(n, n->kind == N_CATCH ? R_HANDLER : R_OTHERWISE);
     if (handler) {
-        check_aside(c, handler, unknown_type(), INVALID_HINT);
+        check_aside(c, handler, wrong_place(PLACE));
     }
     return make_expr(c, n, BLOCK, unknown_type(), source);
 }
@@ -277,9 +277,9 @@ static void refuse_fallback(Checker *c, const Node *n, Type type) {
         check_error(c, n, "a value after an `else` takes no braces, as `x else 0`");
     }
 }
-Expr *split_fallible(Checker *c, const Node *n) {
+Expr *split_fallible(Checker *c, const Node *n, Expect expect) {
     const Node *operand = required(n, R_VALUE);
-    Expr *source = pattern_subject(c, check_as(c, operand, unknown_type(), PLACE));
+    Expr *source = pattern_subject(c, check_as(c, operand, expects(unknown_type(), PLACE)));
     const Type type = source->type;
     if (!known_for(c, type, LI_NONE, operand)) {
         return make_expr(c, n, BLOCK, unknown_type(), source);
@@ -329,7 +329,10 @@ Expr *split_fallible(Checker *c, const Node *n) {
         other = early_return(c, n, result_type(c), error);
     } else {
         const Role role = n->kind == N_ELSE ? R_OTHERWISE : R_HANDLER;
-        other = check_as(c, required(n, role), success, GIVEN);
+        const Node *otherwise = required(n, role);
+        other = check_as(c, otherwise,
+                         success.kind == UNKNOWN ? of_part(expect, success, GIVEN)
+                                                 : expects(success, GIVEN));
         if (n->kind == N_ELSE) {
             refuse_fallback(c, required(n, role), other->type);
         }

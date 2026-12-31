@@ -6,6 +6,6 @@
 #include "source/source.h"
 #include "syntax/node.h"
 
-Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect);
+Expr *match_expr(Checker *c, const Node *n, Expect expect);
 Expr *check_condition(Checker *c, const Node *n, bool guarded);
 Span list_span(const Node *items);

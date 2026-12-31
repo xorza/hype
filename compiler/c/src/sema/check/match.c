@@ -63,9 +63,9 @@ Expr *check_condition(Checker *c, const Node *n, bool guarded) {
         return e;
     }
     if (n->kind != N_IS) {
-        return check_as(c, n, boolean, PLACE);
+        return check_as(c, n, expects(boolean, PLACE));
     }
-    Expr *value = check_as(c, required(n, R_VALUE), unknown_type(), PLACE);
+    Expr *value = check_as(c, required(n, R_VALUE), expects(unknown_type(), PLACE));
     if (destructures(c, required(n, R_PATTERN))) {
         value = pattern_subject(c, value);
     }
@@ -97,7 +97,7 @@ static void wrong_count(Checker *c, const Node *patterns, size_t arity) {
     diagnose(c->syntax, (Problem){.span = list_span(patterns), .text = text.data});
 }
 
-Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
+Expr *match_expr(Checker *c, const Node *n, Expect expect) {
     const Node *sources = required(n, R_SCRUTINEES);
     const Node *arms = child(n, R_ARMS);
     const size_t arity = node_count(sources);
@@ -107,7 +107,7 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
     const bool picking = n == c->picking;
     size_t index = 0;
     for (const Node *source = sources; source; source = source->next) {
-        *tail = check_as(c, source, unknown_type(), PLACE);
+        *tail = check_as(c, source, expects(unknown_type(), PLACE));
         needs_ownership =
             needs_ownership || must_close((*tail)->type) || has_destructor((*tail)->type);
         tail = &(*tail)->next;
@@ -150,7 +150,7 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
     for (size_t i = 0; i < arity; i++) {
         lent[i] = false;
     }
-    BranchType given = {.type = primitive("Never"), .want = want};
+    BranchType given = {.type = primitive("Never"), .place = expect};
     Expr *e = make_expr(c, n, MATCH, given.type, NULL);
     e->value.arity = arity;
     tail = &e->first;
@@ -223,7 +223,7 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
             *parts = make_expr(c, arm, LITERAL, primitive("usize"), NULL);
             (*parts)->value.bits = index++;
         } else {
-            *parts = check_tail(c, required(arm, R_VALUE), given.want, expect);
+            *parts = check_tail(c, required(arm, R_VALUE), given.place);
         }
         branch->type = (*parts)->type;
         c->bindings = outer;

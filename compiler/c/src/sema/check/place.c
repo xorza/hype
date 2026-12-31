@@ -324,7 +324,7 @@ void lent_alone(Checker *c, const Node *n, Type type) {
                     ? "a `Str` is reached through a reference alone, as `&text[i..j]`"
                     : "a slice is reached through a reference alone, as `&a[i..j]`");
 }
-Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
+Expr *given(Checker *c, Expr *value, Type want, Use use) {
     const Type type = resolve_type(c->arena, value->type);
     if (type.kind == MUT_REF && (is_place(value) || want.kind == SHARED_REF)) {
         Expr *place = deref(c, value->node, value);
@@ -337,7 +337,7 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
     if (type.open && !never_copied(type)) {
         // One with no type yet is what `?`, `else` or `catch` gives, which is read once, or a
         // closure's parameter.
-        if (expect == RETURNED && reach.kind == OWNED && !c->body->open_names) {
+        if (use == RETURNED && reach.kind == OWNED && !c->body->open_names) {
             delay_use(c, GIVE_RESULT, value, want);
         } else {
             need_known(c, type, value->node);
@@ -347,7 +347,7 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
     if (copyable(type)) {
         return value;
     }
-    if (reach.kind == OWNED && expect == RETURNED) {
+    if (reach.kind == OWNED && use == RETURNED) {
         (void)cannot_take(c, value, reach);
         return make_expr(c, value->node, TAKE, type, value);
     }

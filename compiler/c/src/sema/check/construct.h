@@ -1,4 +1,5 @@
 #pragma once
+#include "sema/check/expect.h"
 #include "sema/check/variant.h"
 #include "sema/hir/hir.h"
 #include "sema/program/ty.h"
@@ -20,9 +21,9 @@ bool check_field_visibility(Checker *c, Type type, const Member *field, Span at,
 const char *declared_name(Type type);
 FoundMember find_member(Checker *c, Type type, const Token *at);
 
-Expr *tuple_value(Checker *c, const Node *n, Type want);
+Expr *tuple_value(Checker *c, const Node *n, Expect expect);
 bool known_fields(Checker *c, const Node *at, Type type);
-Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want);
+Expr *construct(Checker *c, const Node *n, Constructor ctor, Expect expect);
 void self_is_no_struct(Checker *c, const Node *at, Type self);
 // The value of a type or of a variant that is written so, or null where it is none.
-Expr *constructed_value(Checker *c, const Node *n, Type want);
+Expr *constructed_value(Checker *c, const Node *n, Expect expect);

@@ -70,25 +70,24 @@ static bool argument_count(Checker *c, const Node *n, size_t arity, Arity mode) 
 bool arguments(Checker *c, const Node *n, size_t arity) {
     return argument_count(c, n, arity, FIXED_ARITY);
 }
-Expr *check_argument(Checker *c, const Node *n, Type type, Expect expect) {
+Expr *check_argument(Checker *c, const Node *n, Expect expect) {
     if (n->kind == N_COMPTIME) {
         check_error(c, n,
                     "a `comptime` block in parentheses holds the fields of a struct's or a "
                     "variant's value, and what a function takes has no names: a value picked by "
                     "one is put in parentheses of its own");
-        abandon_inference(type);
+        abandon_inference(expect.want);
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     if (n->kind == N_LABELED) {
         check_error(c, n, "a call does not name its arguments");
         n = required(n, R_VALUE);
-        type = unknown_type();
-        expect = INVALID_HINT;
+        expect = wrong_place(PLACE);
     }
-    Expr *e = check_as(c, n, type, expect);
-    if (expect == INVALID_HINT) {
-        // Even a parameter of unknown_type() type takes its argument by value.
-        e = given(c, e, type, GIVEN);
+    Expr *e = check_as(c, n, expect);
+    if (expect.use == PLACE) {
+        // Even a parameter whose type is not known takes its argument by value.
+        e = given(c, e, expect.want, GIVEN);
     }
     if (e->kind == BORROW && e->type.kind == MUT_REF && e->node == e->first->node) {
         e->value.reserved = true;
@@ -104,7 +103,7 @@ Expr *failed_call(Checker *c, const Node *n) {
         // known.
         if (arg->kind != N_COMPTIME && arg->kind != N_FIELD_VALUE && !turn_named(c, arg)) {
             const Node *value = arg->kind == N_LABELED ? required(arg, R_VALUE) : arg;
-            *tail = check_as(c, value, unknown_type(), INVALID_HINT);
+            *tail = check_as(c, value, wrong_place(PLACE));
             tail = &(*tail)->next;
         }
     }
@@ -158,7 +157,7 @@ static Expr *no_method(Checker *c, const Node *n, Type type, const Token *at) {
 typedef struct {
     Expr *receiver;
     Type owner;
-    Type want;
+    Expect expect;
     // `Conv<i32>` of `Conv<i32>.conv(x)`, whose function is called by the name of its trait.
     const Node *trait;
 } CallSite;
@@ -205,14 +204,6 @@ static bool owner_arguments(Checker *c, const Node *id, const Function *f, Gener
         infer(g, f->owner, *owner);
     }
     return true;
-}
-static Expr *boxed_argument(Checker *c, const Node *n, Type expected, Type box) {
-    Checker boxed = *c;
-    boxed.boxed_arg = n;
-    boxed.boxed_fn = box;
-    Expr *given = check_argument(&boxed, n, expected, GIVEN);
-    c->history = boxed.history;
-    return given;
 }
 // Of an argument past `...`, that C takes a value of its type so.
 static void check_variadic(Checker *c, const Expr *arg) {
@@ -309,7 +300,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         warn_at(c->module, n, "`not_implemented` is called: a run that comes here ends");
     }
     Expr *receiver = site.receiver;
-    const Type want = site.want;
+    const Type want = site.expect.want;
     if (tag_of(f->node, R_SAFETY) == V_UNSAFE && !c->in_unsafe && !f->unread_signature) {
         check_error(c, n, "an `unsafe fn` is called in an `unsafe` block");
     }
@@ -360,7 +351,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         bound_arguments(f->trait, g);
     }
     const Generics stated = stated_by_call(f, g);
-    const bool misplaced = c->invalid_hint && want.kind == UNKNOWN;
+    const bool misplaced = site.expect.state != SOUND && want.kind == UNKNOWN;
     const Type box = boxed_type(want);
     const Type held = boxed_type(f->result);
     const bool bare_array =
@@ -371,7 +362,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         (void)infer_missing(c, required(id, R_BASE), owner);
     }
     const Node *inference_site = f->owner.name || f->trait ? n : callee;
-    const bool abandoned = !inferred(g) && c->invalid_hint;
+    const bool abandoned = !inferred(g) && site.expect.state != SOUND;
     if (!inferred(g)) {
         if (!receiver && f->impl_count && !f->trait && id->kind == N_FIELD) {
             Generics owner = g;
@@ -401,20 +392,21 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
             const bool of_place = pattern.kind == TYPE_PARAM && want.kind != UNKNOWN &&
                                   holds_error(want, 0) &&
                                   resolve_type(c->arena, expected).kind == UNKNOWN;
-            if (!unknown && (open || of_place)) {
-                c->unstated_arg = a;
-            }
+            Expect taken = expects(expected, GIVEN);
             if (pattern.kind == UNKNOWN ||
                 (unknown && depends_on_arguments(pattern) && expected.open) ||
                 (expected.kind == INFER_TYPE && resolve_type(c->arena, expected).kind == UNKNOWN)) {
-                *tail = check_argument(c, a, unknown_type(), INVALID_GIVEN);
+                taken = wrong_place(GIVEN);
             } else if (box.kind == FUNCTION_TYPE &&
                        (expected.kind == UNKNOWN || expected.kind == INFER_TYPE) &&
                        same_type(pattern, held)) {
-                *tail = boxed_argument(c, a, expected, box);
-            } else {
-                *tail = check_argument(c, a, expected, GIVEN);
+                taken.boxed_fn = &box;
             }
+            if (open || of_place) {
+                // What is wrong with the function itself says nothing of it either.
+                taken.state = unknown ? MISPLACED : UNSTATED;
+            }
+            *tail = check_argument(c, a, taken);
             if ((*tail)->type.kind == UNKNOWN) {
                 if (pattern.kind != UNKNOWN && depends_on_arguments(pattern)) {
                     // What it would have stated is asked of no other argument. What it was held to
@@ -434,9 +426,9 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
                 }
             }
         } else if (mode == FIXED_ARITY) {
-            *tail = check_argument(c, a, unknown_type(), INVALID_GIVEN);
+            *tail = check_argument(c, a, wrong_place(GIVEN));
         } else {
-            *tail = check_argument(c, a, unknown_type(), GIVEN);
+            *tail = check_argument(c, a, expects(unknown_type(), GIVEN));
             check_variadic(c, *tail);
         }
         tail = &(*tail)->next;
@@ -613,10 +605,10 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
     site.receiver = base;
     return invoke(c, n, f, site);
 }
-static Expr *type_method(Checker *c, const Node *n, Type owner, const Token *at, Type want) {
+static Expr *type_method(Checker *c, const Node *n, Type owner, const Token *at, Expect expect) {
     Function *f = bound_method(c, owner, at);
     if (f) {
-        return call_method(c, n, f, at, (CallSite){.owner = owner, .want = want});
+        return call_method(c, n, f, at, (CallSite){.owner = owner, .expect = expect});
     }
     f = method_named(c->checked, owner, token_text(c->syntax, at));
     if (!f && (numeric(owner) || owner.kind == CHARACTER)) {
@@ -643,11 +635,11 @@ static Expr *type_method(Checker *c, const Node *n, Type owner, const Token *at,
             }
         }
     }
-    return f ? call_method(c, n, f, at, (CallSite){.owner = owner, .want = want})
+    return f ? call_method(c, n, f, at, (CallSite){.owner = owner, .expect = expect})
              : no_method(c, n, owner, at);
 }
 static Expr *record_method(Checker *c, const Node *n, const Node *base, const Item *item,
-                           const Token *at, Type want) {
+                           const Token *at, Expect expect) {
     Type owner = declared_type(c, item);
     if (owner.kind == ENUM_TYPE && variant_named(record_of(owner), token_text(c->syntax, at)) &&
         refuse_arguments(c, n)) {
@@ -656,7 +648,7 @@ static Expr *record_method(Checker *c, const Node *n, const Node *base, const It
     if (owner.kind != UNKNOWN && !associated_item(c->checked, owner, token_text(c->syntax, at))) {
         owner = infer_instance(c, base, item->value.record);
     }
-    return owner.kind == UNKNOWN ? failed_call(c, n) : type_method(c, n, owner, at, want);
+    return owner.kind == UNKNOWN ? failed_call(c, n) : type_method(c, n, owner, at, expect);
 }
 static Type receiver_type(Type type) {
     while (reference(type)) {
@@ -665,7 +657,7 @@ static Type receiver_type(Type type) {
     }
     return type;
 }
-static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type want) {
+static Expr *method_call(Checker *c, const Node *n, const Node *callee, Expect expect) {
     const Node *base = required(callee, R_BASE);
     const Token *at = token_of(callee, R_NAME);
     const Text name = spelling(c->syntax, at);
@@ -677,7 +669,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         if (refuse_arguments(c, n)) {
             return failed_call(c, n);
         }
-        Expr *value = check_as(c, base, unknown_type(), PLACE);
+        Expr *value = check_as(c, base, expects(unknown_type(), PLACE));
         (void)arguments(c, n, 0);
         if (value->type.kind == UNKNOWN) {
             return drop ? make_expr(c, n, DROP, unit_type(), value)
@@ -746,7 +738,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
     if (turn) {
         const Type owner = reflected_type(c, base);
         if (owner.kind != UNKNOWN) {
-            return type_method(c, n, owner, at, want);
+            return type_method(c, n, owner, at, expect);
         }
     }
     const Builtin op = builtin_method(name);
@@ -759,7 +751,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         const char *member = token_text(c->syntax, at);
         Function *function = named_method(trait->functions, member);
         if (function) {
-            return call_method(c, n, function, at, (CallSite){.want = want});
+            return call_method(c, n, function, at, (CallSite){.expect = expect});
         }
         Function *operation_fn = method_of(trait, member);
         if (!operation_fn) {
@@ -782,12 +774,12 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
             // What it gives is known without the implementation.
             object = make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
-        return invoke(c, n, operation_fn, (CallSite){.receiver = object, .want = want});
+        return invoke(c, n, operation_fn, (CallSite){.receiver = object, .expect = expect});
     }
     if (head && head->node->kind == N_TRAIT) {
         Function *f = method_of(head->value.trait, token_text(c->syntax, at));
         if (f) {
-            return call_method(c, n, f, at, (CallSite){.want = want, .trait = base});
+            return call_method(c, n, f, at, (CallSite){.expect = expect, .trait = base});
         }
         has_no_method(c, combine(c->arena, "`", head->name, "`"), at, &(Brought){0});
         return failed_call(c, n);
@@ -801,17 +793,17 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
                 return failed_call(c, n);
             }
         }
-        return type_method(c, n, array, at, want);
+        return type_method(c, n, array, at, expect);
     }
     if (path.kind == PATH_MODULE && root == base) {
         return NULL;
     }
     if (head && (head->node->kind == N_STRUCT || head->node->kind == N_ENUM)) {
-        return record_method(c, n, base, head, at, want);
+        return record_method(c, n, base, head, at, expect);
     }
     if (type_name(head)) {
         const Type owner = named_owner(c, head, base);
-        return owner.kind == UNKNOWN ? failed_call(c, n) : type_method(c, n, owner, at, want);
+        return owner.kind == UNKNOWN ? failed_call(c, n) : type_method(c, n, owner, at, expect);
     }
     if (root->kind == N_NAME) {
         const char *id = token_text(c->syntax, root->first);
@@ -821,7 +813,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
             return failed_call(c, n);
         }
         if (to.kind != UNKNOWN) {
-            return type_method(c, n, to, at, want);
+            return type_method(c, n, to, at, expect);
         }
         if (root == base && !local_binding(c, id) && !strcmp(id, "Self")) {
             if (!c->function->owner.name) {
@@ -833,14 +825,14 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
                 self_is_no_struct(c, base, c->function->owner);
                 return failed_call(c, n);
             }
-            return type_method(c, n, c->function->owner, at, want);
+            return type_method(c, n, c->function->owner, at, expect);
         }
         const Parameter *p = parameter_named(c->generics, id);
         if (root == base && p && !local_binding(c, id) && p->node->kind == N_TYPE_PARAM) {
-            return type_method(c, n, c->generics.args[p->index].type, at, want);
+            return type_method(c, n, c->generics.args[p->index].type, at, expect);
         }
     }
-    Expr *value = check_as(c, base, unknown_type(), PLACE);
+    Expr *value = check_as(c, base, expects(unknown_type(), PLACE));
     Type type = receiver_type(value->type);
     if (type.kind == INFER_TYPE) {
         type_needed(c, type, base);
@@ -864,7 +856,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
             return failed_call(c, n);
         }
         if (fn) {
-            return call_method(c, n, fn, at, (CallSite){.receiver = value, .want = want});
+            return call_method(c, n, fn, at, (CallSite){.receiver = value, .expect = expect});
         }
         if (!is_lang(type, LI_BOX)) {
             break;
@@ -913,13 +905,13 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
     }
     Expr *tail = value;
     for (const Node *arg = child(n, R_ARGS); arg; arg = arg->next) {
-        tail->next = check_argument(c, arg, type, GIVEN);
+        tail->next = check_argument(c, arg, expects(type, GIVEN));
         tail = tail->next;
     }
     return builtin_expr(c, n, op, type, value);
 }
 static Expr *call_value(Checker *c, const Node *n, const Node *callee) {
-    Expr *fn = check_as(c, callee, unknown_type(), PLACE);
+    Expr *fn = check_as(c, callee, expects(unknown_type(), PLACE));
     fn = closure_receiver(c, callee, fn);
     Type type = fn->type;
     while (reference(type) && reference(*element_of(type))) {
@@ -978,7 +970,7 @@ static Expr *call_value(Checker *c, const Node *n, const Node *callee) {
     Expr **tail = &fn->next;
     size_t index = 0;
     for (const Node *a = child(n, R_ARGS); a; a = a->next) {
-        *tail = check_argument(c, a, f->params[index++].type, GIVEN);
+        *tail = check_argument(c, a, expects(f->params[index++].type, GIVEN));
         tail = &(*tail)->next;
     }
     if (target.kind == FUNCTION_TYPE) {
@@ -986,7 +978,7 @@ static Expr *call_value(Checker *c, const Node *n, const Node *callee) {
     }
     return e;
 }
-Expr *check_call(Checker *c, const Node *n, Type want) {
+Expr *check_call(Checker *c, const Node *n, Expect expect) {
     const Node *callee = required(n, R_CALLEE);
     while (callee->kind == N_PAREN) {
         callee = required(callee, R_INNER);
@@ -1006,7 +998,7 @@ Expr *check_call(Checker *c, const Node *n, Type want) {
         callee = base;
     }
     if (callee->kind == N_FIELD) {
-        Expr *result = method_call(c, n, callee, want);
+        Expr *result = method_call(c, n, callee, expect);
         if (result) {
             return result;
         }
@@ -1024,7 +1016,7 @@ Expr *check_call(Checker *c, const Node *n, Type want) {
             check_error(c, written, "this takes no generic arguments");
             return failed_call(c, n);
         }
-        return construct(c, n, (Constructor){.type = owner, .base = callee}, want);
+        return construct(c, n, (Constructor){.type = owner, .base = callee}, expect);
     }
     if (callee->kind == N_NAME &&
         (primitive(token_text(c->syntax, callee->first)).kind != UNKNOWN ||
@@ -1043,7 +1035,7 @@ Expr *check_call(Checker *c, const Node *n, Type want) {
     if (type_name(item)) {
         Type owner = named_owner(c, item, required(n, R_CALLEE));
         if (owner.kind == STRUCT_TYPE) {
-            return construct(c, n, (Constructor){.type = owner, .base = callee}, want);
+            return construct(c, n, (Constructor){.type = owner, .base = callee}, expect);
         }
         if (owner.kind != UNKNOWN) {
             check_error(c, callee, "expected a function");
@@ -1053,7 +1045,7 @@ Expr *check_call(Checker *c, const Node *n, Type want) {
     if (item->node->kind == N_STRUCT) {
         return construct(
             c, n, (Constructor){.type = declared_type(c, item), .base = required(n, R_CALLEE)},
-            want);
+            expect);
     }
     if (item->node->kind == N_COMPTIME_LET) {
         if (generic) {
@@ -1068,5 +1060,5 @@ Expr *check_call(Checker *c, const Node *n, Type want) {
         check_error(c, required(n, R_CALLEE), "expected a function");
         return failed_call(c, n);
     }
-    return invoke(c, n, item->value.function, (CallSite){.want = want});
+    return invoke(c, n, item->value.function, (CallSite){.expect = expect});
 }

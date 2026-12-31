@@ -364,10 +364,9 @@ void check_body(Checked *checked, Function *f) {
     }
     c->history = c->bindings = f->arity ? &f->params[f->arity - 1] : NULL;
     const size_t before = c->syntax->error_count;
-    const Expect usage = f->result.kind == UNIT      ? DISCARD
-                         : f->result.kind == UNKNOWN ? INVALID_RETURNED
-                                                     : RETURNED;
-    f->body = check_as(c, body, f->result, usage);
+    Expect returned = expects(f->result, f->result.kind == UNIT ? DISCARD : RETURNED);
+    returned.state = f->result.kind == UNKNOWN ? MISPLACED : SOUND;
+    f->body = check_as(c, body, returned);
     const bool is_whole = settle_body(c);
     for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {
         // What one with an error in it captures is not all known.

@@ -1,4 +1,5 @@
 #pragma once
+#include "sema/check/expect.h"
 #include "sema/hir/hir.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
@@ -18,6 +19,6 @@ Expr *checked_conversion(Checker *c, const Node *n, Type to, Expr *value);
 // `Some(value)`, or `None` where that is NULL, of an `Option` of a `type`, as what `gives` names
 // does.
 Expr *option_value(Checker *c, const Node *n, Type type, Expr *value, const char *gives);
-Expr *split_fallible(Checker *c, const Node *n);
+Expr *split_fallible(Checker *c, const Node *n, Expect expect);
 Expr *make_variant(Checker *c, const Node *n, Type type, size_t which, Expr *value);
 Expr *fail_expr(Checker *c, const Node *n);
