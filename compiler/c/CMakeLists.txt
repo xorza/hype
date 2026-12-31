@@ -162,6 +162,7 @@ add_library(compiler OBJECT
     src/sema/resolve/reflection.c
     src/sema/resolve/requirements.c
     src/sema/resolve/scope.c
+    src/sema/resolve/shape.c
     src/sema/resolve/sources.c
     src/sema/resolve/stated_types.c
     src/sema/resolve/traits.c

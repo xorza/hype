@@ -1,0 +1,15 @@
+//- package.hon
+Package(name: "hype.std")
+//- src/main.hype
+// What makes a test's cases and what times a bench are structs of the library's own, with no parameters: neither a number
+// nor one of a parameter is.
+struct Many<T> { a: T }
+
+@lang(test_cases)
+fn test_cases(heap: Heap, name: &Str, count: u32) -> u8 { 0 }
+
+@lang(next_case)
+fn next_case(cases: &mut u8) -> bool { false }
+
+@lang(bench_of)
+fn bench_of(heap: Heap) -> Many<u8> { Many(a: 1) }

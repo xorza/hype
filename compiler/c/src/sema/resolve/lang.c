@@ -2,6 +2,7 @@
 #include "marker_kind.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
+#include "shape.h"
 #include "source/source.h"
 #include "source/text.h"
 #include "syntax/node.h"
@@ -9,105 +10,189 @@
 #include <assert.h>
 #include <string.h>
 
+// What the library declares for the compiler: the name by which `@lang` marks it, and its shape.
 typedef struct {
-    const char *marker;
-    const char *name;
-    NodeKind kind;
+    const char *marker, *shape;
 } Spec;
-
+#define BINARY(trait, function)                                                                    \
+    "trait " trait "<Rhs> {\n"                                                                     \
+    "type Output\n"                                                                                \
+    "fn " function "(self: Self, rhs: Rhs) -> Self.Output\n"                                       \
+    "}"
+#define ASSIGNING(trait, function)                                                                 \
+    "trait " trait "<Rhs> {\n"                                                                     \
+    "fn " function "(self: &mut Self, rhs: Rhs)\n"                                                 \
+    "}"
 static const Spec specs[LI_COUNT] = {
-    [LI_OPTION] = {.marker = "option", .name = "Option", .kind = N_ENUM},
-    [LI_RESULT] = {.marker = "result", .name = "Result", .kind = N_ENUM},
-    [LI_SHARED] = {.marker = "shared", .name = "Shared", .kind = N_STRUCT},
-    [LI_COPY] = {.marker = "copy", .name = "Copy", .kind = N_TRAIT},
-    [LI_SEND] = {.marker = "send", .name = "Send", .kind = N_TRAIT},
-    [LI_SYNC] = {.marker = "sync", .name = "Sync", .kind = N_TRAIT},
-    [LI_DESTROY] = {.marker = "destroy", .name = "Destroy", .kind = N_TRAIT},
-    [LI_ADD] = {.marker = "add", .name = "Add", .kind = N_TRAIT},
-    [LI_SUB] = {.marker = "sub", .name = "Sub", .kind = N_TRAIT},
-    [LI_MUL] = {.marker = "mul", .name = "Mul", .kind = N_TRAIT},
-    [LI_DIV] = {.marker = "div", .name = "Div", .kind = N_TRAIT},
-    [LI_REM] = {.marker = "rem", .name = "Rem", .kind = N_TRAIT},
-    [LI_NEG] = {.marker = "neg", .name = "Neg", .kind = N_TRAIT},
-    [LI_BIT_AND] = {.marker = "bit_and", .name = "BitAnd", .kind = N_TRAIT},
-    [LI_BIT_OR] = {.marker = "bit_or", .name = "BitOr", .kind = N_TRAIT},
-    [LI_BIT_XOR] = {.marker = "bit_xor", .name = "BitXor", .kind = N_TRAIT},
-    [LI_SHL] = {.marker = "shl", .name = "Shl", .kind = N_TRAIT},
-    [LI_SHR] = {.marker = "shr", .name = "Shr", .kind = N_TRAIT},
-    [LI_NOT] = {.marker = "not", .name = "Not", .kind = N_TRAIT},
-    [LI_ADD_ASSIGN] = {.marker = "add_assign", .name = "AddAssign", .kind = N_TRAIT},
-    [LI_SUB_ASSIGN] = {.marker = "sub_assign", .name = "SubAssign", .kind = N_TRAIT},
-    [LI_MUL_ASSIGN] = {.marker = "mul_assign", .name = "MulAssign", .kind = N_TRAIT},
-    [LI_DIV_ASSIGN] = {.marker = "div_assign", .name = "DivAssign", .kind = N_TRAIT},
-    [LI_REM_ASSIGN] = {.marker = "rem_assign", .name = "RemAssign", .kind = N_TRAIT},
-    [LI_BIT_AND_ASSIGN] = {.marker = "bit_and_assign", .name = "BitAndAssign", .kind = N_TRAIT},
-    [LI_BIT_OR_ASSIGN] = {.marker = "bit_or_assign", .name = "BitOrAssign", .kind = N_TRAIT},
-    [LI_BIT_XOR_ASSIGN] = {.marker = "bit_xor_assign", .name = "BitXorAssign", .kind = N_TRAIT},
-    [LI_SHL_ASSIGN] = {.marker = "shl_assign", .name = "ShlAssign", .kind = N_TRAIT},
-    [LI_SHR_ASSIGN] = {.marker = "shr_assign", .name = "ShrAssign", .kind = N_TRAIT},
-    [LI_EQ] = {.marker = "eq", .name = "Eq", .kind = N_TRAIT},
-    [LI_ORD] = {.marker = "ord", .name = "Ord", .kind = N_TRAIT},
-    [LI_ORDERING] = {.marker = "ordering", .name = "Ordering", .kind = N_ENUM},
-    [LI_INDEX] = {.marker = "index", .name = "Index", .kind = N_TRAIT},
-    [LI_INDEX_MUT] = {.marker = "index_mut", .name = "IndexMut", .kind = N_TRAIT},
-    [LI_VIEW] = {.marker = "view", .name = "View", .kind = N_TRAIT},
-    [LI_VIEW_MUT] = {.marker = "view_mut", .name = "ViewMut", .kind = N_TRAIT},
-    [LI_FROM] = {.marker = "from", .name = "From", .kind = N_TRAIT},
-    [LI_RANGE] = {.marker = "range", .name = "Range", .kind = N_STRUCT},
-    [LI_RANGE_INCLUSIVE] = {.marker = "range_inclusive",
-                            .name = "RangeInclusive",
-                            .kind = N_STRUCT},
-    [LI_RANGE_FROM] = {.marker = "range_from", .name = "RangeFrom", .kind = N_STRUCT},
-    [LI_ITERATOR] = {.marker = "iterator", .name = "Iterator", .kind = N_TRAIT},
-    [LI_INTO_ITERATOR] = {.marker = "into_iterator", .name = "IntoIterator", .kind = N_TRAIT},
-    [LI_ARCH] = {.marker = "arch", .name = "Arch", .kind = N_ENUM},
-    [LI_OS] = {.marker = "os", .name = "Os", .kind = N_ENUM},
-    [LI_HEAP] = {.marker = "heap", .name = "Heap", .kind = N_STRUCT},
-    [LI_RUNTIME_ALLOC] = {.marker = "runtime_alloc", .name = NULL, .kind = N_FN},
-    [LI_RUNTIME_FREE] = {.marker = "runtime_free", .name = NULL, .kind = N_FN},
-    [LI_RUNTIME_COPY] = {.marker = "runtime_copy", .name = NULL, .kind = N_FN},
-    [LI_RUNTIME_PANIC] = {.marker = "runtime_panic", .name = NULL, .kind = N_FN},
-    [LI_RUNTIME_LOCK] = {.marker = "runtime_lock", .name = NULL, .kind = N_FN},
-    [LI_RUNTIME_UNLOCK] = {.marker = "runtime_unlock", .name = NULL, .kind = N_FN},
-    [LI_RUNTIME_START_THREAD] = {.marker = "runtime_start_thread", .name = NULL, .kind = N_FN},
-    [LI_RUNTIME_THREAD] = {.marker = "runtime_thread", .name = NULL, .kind = N_FN},
-    [LI_RUNTIME_FAULT] = {.marker = "runtime_fault", .name = NULL, .kind = N_FN},
-    [LI_RUNTIME_CHILD] = {.marker = "runtime_child", .name = NULL, .kind = N_FN},
-    [LI_RUNTIME_PANIC_LOCK] = {.marker = "runtime_panic_lock", .name = NULL, .kind = N_FN},
-    [LI_RUNTIME_START] = {.marker = "runtime_start", .name = NULL, .kind = N_FN},
-    [LI_RUNTIME_RUN] = {.marker = "runtime_run", .name = NULL, .kind = N_FN},
-    [LI_RUNTIME_RANDOM] = {.marker = "runtime_random", .name = NULL, .kind = N_FN},
-    [LI_START_LINKED_THREAD] = {.marker = "start_linked_thread", .name = NULL, .kind = N_FN},
-    [LI_WAIT_LINKED_THREAD] = {.marker = "wait_linked_thread", .name = NULL, .kind = N_FN},
-    [LI_START_THREAD] = {.marker = "start_thread", .name = NULL, .kind = N_FN},
-    [LI_WAIT_THREAD] = {.marker = "wait_thread", .name = NULL, .kind = N_FN},
-    [LI_BOX] = {.marker = "box", .name = "Box", .kind = N_STRUCT},
-    [LI_BOX_GET] = {.marker = "box_get", .name = NULL, .kind = N_FN},
-    [LI_BOX_GET_MUT] = {.marker = "box_get_mut", .name = NULL, .kind = N_FN},
-    [LI_SHOW] = {.marker = "show", .name = "Show", .kind = N_TRAIT},
-    [LI_WRITER] = {.marker = "writer", .name = "Writer", .kind = N_STRUCT},
-    [LI_FMT] = {.marker = "fmt", .name = "Fmt", .kind = N_STRUCT},
-    [LI_FILL] = {.marker = "fill", .name = "Fill", .kind = N_ENUM},
-    [LI_PIECE] = {.marker = "piece", .name = "Piece", .kind = N_ENUM},
-    [LI_SHOW_PIECE] = {.marker = "show_piece", .name = NULL, .kind = N_FN},
-    [LI_PANIC_AT] = {.marker = "panic_at", .name = NULL, .kind = N_FN},
-    [LI_MAIN_FAILED] = {.marker = "main_failed", .name = NULL, .kind = N_FN},
-    [LI_ASSERT_FAILED_AT] = {.marker = "assert_failed_at", .name = NULL, .kind = N_FN},
-    [LI_IS_TEST] = {.marker = "is_test", .name = NULL, .kind = N_FN},
-    [LI_NO_TEST] = {.marker = "no_test", .name = NULL, .kind = N_FN},
-    [LI_TEST_CASES] = {.marker = "test_cases", .name = NULL, .kind = N_FN},
-    [LI_NEXT_CASE] = {.marker = "next_case", .name = NULL, .kind = N_FN},
-    [LI_MADE_VALUE] = {.marker = "made_value", .name = NULL, .kind = N_FN},
-    [LI_BENCH_OF] = {.marker = "bench_of", .name = NULL, .kind = N_FN},
-    [LI_PARSE] = {.marker = "parse", .name = "Parse", .kind = N_TRAIT},
-    [LI_PARSE_ERROR] = {.marker = "parse_error", .name = "ParseError", .kind = N_ENUM},
-    [LI_PARSE_NUMBER] = {.marker = "parse_number", .name = NULL, .kind = N_FN},
-    [LI_HASH] = {.marker = "hash", .name = "Hash", .kind = N_TRAIT},
-    [LI_HASH_NUMBER] = {.marker = "hash_number", .name = NULL, .kind = N_FN},
-    [LI_SIMD] = {.marker = "simd", .name = "Simd", .kind = N_STRUCT},
+    [LI_OPTION] = {"option", "enum Option<T> { Some(any: T), None }"},
+    [LI_RESULT] = {"result", "enum Result<T, E> { Ok(any: T), Err(any: E) }"},
+    [LI_SHARED] = {"shared", "struct Shared<T> { value: T }"},
+    [LI_COPY] = {"copy", "trait Copy { }"},
+    [LI_SEND] = {"send", "trait Send { }"},
+    [LI_SYNC] = {"sync", "trait Sync { }"},
+    [LI_DESTROY] = {"destroy", "trait Destroy {\n"
+                               "fn destroy(self: &mut Self)\n"
+                               "}"},
+    [LI_ADD] = {"add", BINARY("Add", "add")},
+    [LI_SUB] = {"sub", BINARY("Sub", "sub")},
+    [LI_MUL] = {"mul", BINARY("Mul", "mul")},
+    [LI_DIV] = {"div", BINARY("Div", "div")},
+    [LI_REM] = {"rem", BINARY("Rem", "rem")},
+    [LI_NEG] = {"neg", "trait Neg {\n"
+                       "type Output\n"
+                       "fn neg(self: Self) -> Self.Output\n"
+                       "}"},
+    [LI_BIT_AND] = {"bit_and", BINARY("BitAnd", "bit_and")},
+    [LI_BIT_OR] = {"bit_or", BINARY("BitOr", "bit_or")},
+    [LI_BIT_XOR] = {"bit_xor", BINARY("BitXor", "bit_xor")},
+    [LI_SHL] = {"shl", BINARY("Shl", "shl")},
+    [LI_SHR] = {"shr", BINARY("Shr", "shr")},
+    [LI_NOT] = {"not", "trait Not {\n"
+                       "type Output\n"
+                       "fn not(self: Self) -> Self.Output\n"
+                       "}"},
+    [LI_ADD_ASSIGN] = {"add_assign", ASSIGNING("AddAssign", "add_assign")},
+    [LI_SUB_ASSIGN] = {"sub_assign", ASSIGNING("SubAssign", "sub_assign")},
+    [LI_MUL_ASSIGN] = {"mul_assign", ASSIGNING("MulAssign", "mul_assign")},
+    [LI_DIV_ASSIGN] = {"div_assign", ASSIGNING("DivAssign", "div_assign")},
+    [LI_REM_ASSIGN] = {"rem_assign", ASSIGNING("RemAssign", "rem_assign")},
+    [LI_BIT_AND_ASSIGN] = {"bit_and_assign", ASSIGNING("BitAndAssign", "bit_and_assign")},
+    [LI_BIT_OR_ASSIGN] = {"bit_or_assign", ASSIGNING("BitOrAssign", "bit_or_assign")},
+    [LI_BIT_XOR_ASSIGN] = {"bit_xor_assign", ASSIGNING("BitXorAssign", "bit_xor_assign")},
+    [LI_SHL_ASSIGN] = {"shl_assign", ASSIGNING("ShlAssign", "shl_assign")},
+    [LI_SHR_ASSIGN] = {"shr_assign", ASSIGNING("ShrAssign", "shr_assign")},
+    [LI_EQ] = {"eq", "trait Eq {\n"
+                     "fn eq(self: &Self, other: &Self) -> bool\n"
+                     "fn ne(self: &Self, other: &Self) -> bool\n"
+                     "}"},
+    [LI_ORD] = {"ord", "trait Ord {\n"
+                       "fn cmp(self: &Self, other: &Self) -> Ordering\n"
+                       "fn lt(self: &Self, other: &Self) -> bool\n"
+                       "fn le(self: &Self, other: &Self) -> bool\n"
+                       "fn gt(self: &Self, other: &Self) -> bool\n"
+                       "fn ge(self: &Self, other: &Self) -> bool\n"
+                       "}"},
+    [LI_ORDERING] = {"ordering", "enum Ordering { Less, Equal, Greater }"},
+    [LI_INDEX] = {"index", "trait Index<Idx> {\n"
+                           "type Output\n"
+                           "fn index(self: &Self, index: Idx) -> &Self.Output\n"
+                           "}"},
+    [LI_INDEX_MUT] = {"index_mut", "trait IndexMut<Idx> {\n"
+                                   "fn index_mut(self: &mut Self, index: Idx) -> &mut Self.Output\n"
+                                   "}"},
+    [LI_VIEW] = {"view", "trait View {\n"
+                         "type Of\n"
+                         "fn view(self: &Self) -> &Self.Of\n"
+                         "}"},
+    [LI_VIEW_MUT] = {"view_mut", "trait ViewMut {\n"
+                                 "fn view_mut(self: &mut Self) -> &mut Self.Of\n"
+                                 "}"},
+    [LI_FROM] = {"from", "trait From<T> {\n"
+                         "fn from(value: T) -> Self\n"
+                         "}"},
+    [LI_RANGE] = {"range", "struct Range<T> { start: T, end: T }"},
+    [LI_RANGE_INCLUSIVE] = {"range_inclusive", "struct RangeInclusive<T> { start: T, end: T }"},
+    [LI_RANGE_FROM] = {"range_from", "struct RangeFrom<T> { start: T }"},
+    [LI_ITERATOR] = {"iterator", "trait Iterator {\n"
+                                 "type Item\n"
+                                 "fn next(self: &mut Self) -> Option<Self.Item>\n"
+                                 "}"},
+    [LI_INTO_ITERATOR] = {"into_iterator", "trait IntoIterator {\n"
+                                           "type IntoIter\n"
+                                           "fn into_iter(self: Self) -> Self.IntoIter\n"
+                                           "}"},
+    [LI_ARCH] = {"arch", "enum Arch { Aarch64, X86_64 }"},
+    [LI_OS] = {"os", "enum Os { Linux, Macos, Windows }"},
+    [LI_HEAP] = {"heap", "struct Heap { private: () }"},
+    [LI_RUNTIME_ALLOC] =
+        {"runtime_alloc",
+         "fn runtime_alloc(state: *mut S, size: usize, align: usize) -> Option<*mut u8>"},
+    [LI_RUNTIME_FREE] =
+        {"runtime_free",
+         "fn runtime_free(state: *mut S, pointer: *mut u8, size: usize, align: usize)"},
+    [LI_RUNTIME_COPY] = {"runtime_copy", "fn runtime_copy(from: *u8, to: *mut u8, size: usize)"},
+    [LI_RUNTIME_PANIC] = {"runtime_panic", "fn runtime_panic(text: &Str)"},
+    [LI_RUNTIME_LOCK] = {"runtime_lock", "fn runtime_lock(word: *mut u64)"},
+    [LI_RUNTIME_UNLOCK] = {"runtime_unlock", "fn runtime_unlock(word: *mut u64)"},
+    [LI_RUNTIME_START_THREAD] =
+        {"runtime_start_thread",
+         "fn runtime_start_thread(thread: *mut u64, argument: *mut u8) -> bool"},
+    [LI_RUNTIME_THREAD] = {"runtime_thread", "fn runtime_thread(argument: *mut u8)"},
+    [LI_RUNTIME_FAULT] = {"runtime_fault", "fn runtime_fault(info: *mut u8, context: *mut u8)"},
+    [LI_RUNTIME_CHILD] = {"runtime_child", "fn runtime_child(argument: *mut u8)"},
+    [LI_RUNTIME_PANIC_LOCK] = {"runtime_panic_lock", "fn runtime_panic_lock()"},
+    [LI_RUNTIME_START] = {"runtime_start", "fn runtime_start()"},
+    [LI_RUNTIME_RUN] = {"runtime_run", "fn runtime_run(job: &mut async fn())"},
+    [LI_RUNTIME_RANDOM] = {"runtime_random", "fn runtime_random() -> u64"},
+    [LI_START_LINKED_THREAD] =
+        {"start_linked_thread",
+         "fn start_linked_thread(thread: *mut u64, argument: *mut u8) -> bool"},
+    [LI_WAIT_LINKED_THREAD] = {"wait_linked_thread", "fn wait_linked_thread(thread: *mut u64)"},
+    [LI_START_THREAD] = {"start_thread",
+                         "fn start_thread(thread: *mut u64, argument: *mut u8) -> bool"},
+    [LI_WAIT_THREAD] = {"wait_thread", "fn wait_thread(thread: *mut u64)"},
+    [LI_BOX] = {"box", "struct Box<T, A> { pointer: *mut T, alloc: A }"},
+    [LI_BOX_GET] = {"box_get", "fn box_get<@unsized T, A>(of: &Box<T, A>) -> &T"},
+    [LI_BOX_GET_MUT] = {"box_get_mut",
+                        "fn box_get_mut<@unsized T, A>(of: &mut Box<T, A>) -> &mut T"},
+    [LI_SHOW] = {"show", "trait Show {\n"
+                         "fn show(self: &Self, out: &mut Writer)\n"
+                         "}"},
+    [LI_WRITER] = {"writer", "struct Writer { sink: &mut fn(&Str), is_inside: bool }"},
+    [LI_FMT] = {"fmt", "struct Fmt { pieces: &[Piece] }"},
+    [LI_FILL] = {"fill", "enum Fill { Spaces, Zeros }"},
+    [LI_PIECE] = {"piece", "enum Piece {\n"
+                           "Text(value: &Str, width: usize),\n"
+                           "Signed(value: i64, width: usize, fill: Fill),\n"
+                           "Unsigned(value: u64, width: usize, fill: Fill),\n"
+                           "Hex(value: u64, width: usize, fill: Fill),\n"
+                           "F16(value: f32, width: usize, fill: Fill),\n"
+                           "F32(value: f32, width: usize, fill: Fill),\n"
+                           "F64(value: f64, width: usize, fill: Fill),\n"
+                           "Fixed(value: f64, width: usize, fill: Fill, precision: usize),\n"
+                           "Bool(value: bool, width: usize),\n"
+                           "Char(value: char, width: usize),\n"
+                           "Value(value: &dyn Show),\n"
+                           "}"},
+    [LI_SHOW_PIECE] = {"show_piece", "fn show_piece(piece: &Piece, out: &mut Writer)"},
+    [LI_PANIC_AT] = {"panic_at", "fn panic_at(place: &Str, message: Fmt) -> Never"},
+    [LI_MAIN_FAILED] = {"main_failed", "fn main_failed(error: &dyn Show)"},
+    [LI_ASSERT_FAILED_AT] = {"assert_failed_at",
+                             "fn assert_failed_at(place: &Str, comparison: &Str, left: &dyn Show, "
+                             "right: &dyn Show) -> Never"},
+    [LI_IS_TEST] = {"is_test", "fn is_test(name: &Str) -> bool"},
+    [LI_NO_TEST] = {"no_test", "fn no_test() -> u8"},
+    [LI_TEST_CASES] = {"test_cases", "fn test_cases(heap: Heap, name: &Str, count: u32) -> Cases"},
+    [LI_NEXT_CASE] = {"next_case", "fn next_case(cases: &mut Cases) -> bool"},
+    [LI_MADE_VALUE] = {"made_value",
+                       "fn made_value<T: Made + Show>(heap: Heap, name: &Str, cases: &Cases) -> T"},
+    [LI_BENCH_OF] = {"bench_of", "fn bench_of(heap: Heap) -> Bench"},
+    [LI_PARSE] = {"parse", "trait Parse {\n"
+                           "type Error\n"
+                           "fn parse(text: &Str) -> Result<Self, Self.Error>\n"
+                           "}"},
+    [LI_PARSE_ERROR] = {"parse_error",
+                        "enum ParseError { Empty, NotANumber(at: usize), OutOfRange }"},
+    [LI_PARSE_NUMBER] = {"parse_number", "fn parse_number<T>(text: &Str) -> Result<T, ParseError>"},
+    [LI_HASH] = {"hash", "trait Hash {\n"
+                         "fn hash(self: &Self, into: &mut Hasher)\n"
+                         "}"},
+    [LI_HASH_NUMBER] = {"hash_number", "fn hash_number<T>(value: &T, into: &mut Hasher)"},
+    [LI_SIMD] = {"simd", "struct Simd<T, N: usize> { parts: Array<T, N> }"},
 };
 const char *lang_label(Lang kind) {
     return specs[kind].marker;
+}
+const char *lang_shape(Lang kind) {
+    return specs[kind].shape;
+}
+Lang lang_named(Text name) {
+    for (Lang i = LI_OPTION; i < LI_COUNT; ++i) {
+        if (same_text(shape_head(specs[i].shape).name, name)) {
+            return i;
+        }
+    }
+    return LI_NONE;
 }
 Lang implicit_type(const char *name) {
     if (!strcmp(name, "Option")) {
@@ -169,22 +254,23 @@ static Lang named_item(Syntax *s, const Node *n, const Node *arg) {
         if (!equals(name, spec.marker)) {
             continue;
         }
-        if (n->kind != spec.kind) {
-            const char *what = spec.kind == N_ENUM     ? ")` marks an enum"
-                               : spec.kind == N_STRUCT ? ")` marks a struct"
-                               : spec.kind == N_FN     ? ")` marks a function"
+        const ShapeHead head = shape_head(spec.shape);
+        if (n->kind != head.kind) {
+            const char *what = head.kind == N_ENUM     ? ")` marks an enum"
+                               : head.kind == N_STRUCT ? ")` marks a struct"
+                               : head.kind == N_FN     ? ")` marks a function"
                                                        : ")` marks a trait";
             diagnose(s, (Problem){.span = span_of(arg),
                                   .text = combine(s->arena, "`@lang(", spec.marker, what)});
             return LI_NONE;
         }
         const Token *at = token_of(n, R_NAME);
-        const char *expected = spec.name ? spec.name : spec.marker;
-        if (!equals(spelling(s, at), expected)) {
+        if (!same_text(spelling(s, at), head.name)) {
             const char *prefix =
                 combine(s->arena, "the item `@lang(", spec.marker, ")` marks is named `");
-            diagnose(s,
-                     (Problem){.span = at->span, .text = combine(s->arena, prefix, expected, "`")});
+            diagnose(s, (Problem){.span = at->span,
+                                  .text = combine(s->arena, prefix, copy_text(s->arena, head.name),
+                                                  "`")});
             return LI_NONE;
         }
         return i;
@@ -222,8 +308,9 @@ const Item *require_lang(Syntax *s, const LangItems *items, Lang kind, Span span
     if (!item) {
         const char *prefix =
             combine(s->arena, use,
-                    specs[kind].kind == N_TRAIT && kind != LI_SHOW ? " the trait marked `@lang("
-                                                                   : " the item marked `@lang(",
+                    shape_head(specs[kind].shape).kind == N_TRAIT && kind != LI_SHOW
+                        ? " the trait marked `@lang("
+                        : " the item marked `@lang(",
                     specs[kind].marker);
         diagnose(s, (Problem){.span = span,
                               .text = combine(s->arena, prefix,

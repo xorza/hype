@@ -236,6 +236,14 @@ fn the_strings_of_a_file_in_c_are_read() {
     assert_eq!(strings_in_c(code), ["one two\n", "\"q\\", "x", "z"]);
 }
 
+/// Whether a text is an item of the library in Hype, by which its shape is told, and no sentence.
+fn is_shape(text: &str) -> bool {
+    let text = text.strip_prefix("async ").unwrap_or(text);
+    let text = text.strip_prefix("unsafe ").unwrap_or(text);
+    let declares = ["enum ", "fn ", "struct ", "trait "];
+    declares.iter().any(|word| text.starts_with(word)) && text.contains(['(', '{'])
+}
+
 #[test]
 fn each_text_of_the_bootstrap_is_shown_by_a_test() {
     let blanks_as_one = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -245,7 +253,7 @@ fn each_text_of_the_bootstrap_is_shown_by_a_test() {
         texts.extend(strings_in_c(&String::from_utf8(code).unwrap()));
     }
     // One of one word is a name, of an item or a register, and one with bytes is machine code.
-    texts.retain(|text| text.trim().contains(' ') && !text.contains(BYTE));
+    texts.retain(|text| text.trim().contains(' ') && !text.contains(BYTE) && !is_shape(text));
     assert!(texts.len() > 1000, "{}", texts.len());
     let mut unshown: Vec<String> = texts.iter().map(|text| blanks_as_one(text)).collect();
     unshown.retain(|text| !expected.contains(text));
