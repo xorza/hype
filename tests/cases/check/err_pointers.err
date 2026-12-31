@@ -94,7 +94,7 @@ fn panic_text(text: Str)
 src/main.hype:108:4: error: the compiler supplies `panic_end` as `fn panic_end() -> Never`
 fn panic_end()
    ^^^^^^^^^
-src/main.hype:112:11: error: the compiler supplies `start_data` as `unsafe fn start_data() -> *mut Array<usize, 11>`
+src/main.hype:112:11: error: the compiler supplies `start_data` as `unsafe fn start_data() -> *mut Array<usize, 12>`
 unsafe fn start_data() -> *mut Array<usize, 8>
           ^^^^^^^^^^
 src/main.hype:115:4: error: the compiler supplies `library_files` as `fn library_files() -> &[&Str]`

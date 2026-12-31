@@ -33,6 +33,7 @@
 - **UTF-8 positions where the client offers them, UTF-16 where not**, as every client has the second. The whole text comes at each change, not pieces.
 - **A message is a struct of what the server reads of it, or says in it**, by [`hype.serial`](../../../library/serial/AGENTS.md), which passes the members that no struct has. A message is gone through twice, for its method and then for the parameters of that method.
 - **A server that panics ends, and the editor starts it again**, as gopls and clangd do. VS Code does so by itself, and Zed by its command.
+- **The server's heap has a limit of 4 GiB**, so that a mistake in it ends the server and not the machine. It takes 1.2 GB at the most for the 248,000 lines of this repository. An editor that starts one again that ended would meet the same limit, so it is far above what is needed. The user asked for one.
 - **One that finds no memory between two messages ends too**, with the error on its standard error, and a request that finds none is answered with an error. The user's choice.
   - Refused: to drop what was read and read it again, by which the queue and each lent program need an owner that no failed step takes them from; to undo each step of a check.
 - **The gate holds the server to changed copies of each case**, by a fixed sequence, and to few, as each takes long.

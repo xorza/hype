@@ -1,8 +1,11 @@
 //! What the system and the heap tell of the program.
 
 use clock.Duration
-use platform.{clock, memory}
+use core.cmp.max
+use intrinsics.atomic_store
+use platform.{clock, memory, program}
 use runtime.heap_counts
+use threads.Threads
 use usage.{HeapUsage, Usage}
 
 struct SystemUsage { }
@@ -20,6 +23,11 @@ impl Usage for SystemUsage {
     fn heap(self: &Self) -> Option<HeapUsage> {
         let counts = unsafe { heap_counts() }?
         Some(HeapUsage(blocks: counts.blocks, bytes: counts.bytes, mapped_max: counts.mapped_max))
+    }
+
+    fn limit_heap(self: &Self, bytes: u64) {
+        // 0 says that there is none, and no page is as small as 1.
+        unsafe { atomic_store(program.shared_word(program.HEAP_LIMIT), max(bytes, 1)) }
     }
 }
 
@@ -44,5 +52,45 @@ test "the heap and the system tell of what a program takes" fn{Usage}(
     assert(has >= u64.from(size))
     assert(has >= had)
     assert(Usage.processor_time().ns > start.ns)
+    Ok(())
+}
+
+/// A list with room for `size` bytes.
+@when(test)
+fn room(heap: Heap, size: usize) -> Result<Vec<u8>, OutOfMemory> {
+    mut bytes = Vec<u8>.new(heap)
+    bytes.reserve(size)?
+    Ok(bytes.move())
+}
+
+test "a program goes on after its heap was at the limit" fn{Threads, Usage}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let mib = 1024 * 1024_usize
+    Usage.limit_heap(u64.from(32 * mib))
+    assert(room(heap, 33 * mib) is Err(_))
+    {
+        let most = room(heap, 24 * mib)?
+        assert(room(heap, 24 * mib) is Err(_))
+        assert(most.is_empty())
+    }
+    let again = room(heap, 24 * mib)?
+    again.move().drop()
+    // Threads that ask at once do not pass it together.
+    mut seen = [0_usize, 0, 0, 0]
+    Threads.each(&mut seen, |count| {
+        mut held = Vec<Vec<u8>>.new(heap)
+        for _ in 0..32_u32 {
+            let block = room(heap, 2 * mib) catch _ { break }
+            held.push(block.move())?
+        }
+        *count = held.len()
+        Ok(())
+    })?
+    for count in &seen {
+        assert(*count < 16)
+    }
+    let usage = Usage.heap() else { panic("a test counts its heap") }
+    assert(usage.mapped_max <= u64.from(32 * mib))
     Ok(())
 }

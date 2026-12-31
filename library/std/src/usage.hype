@@ -1,8 +1,8 @@
-//! What the program took of the machine up to now.
+//! What the program took of the machine up to now, and how much it may take.
 
 use clock.Duration
 
-/// Asked of the system, and of the program's own heap. Its operations are `&Self`, so threads share it.
+/// Asked of the system, and of the program's own heap, which it limits too. Its operations are `&Self`, so threads share it.
 export effect Usage {
     /// How long all threads together had a processor, in the program's code and the system's. Windows counts it in steps of some
     /// 16 ms.
@@ -14,6 +14,11 @@ export effect Usage {
     /// `None` where nothing counts it: a build has the option `counts_heap` of this package set for that, or is one of tests or of
     /// benches.
     export fn heap(self: &Self) -> Option<HeapUsage>
+
+    /// Has the heap ask the system for nothing by which it would have more than `bytes` at once, so what needs more gets
+    /// `OutOfMemory`. There is no limit until then, and the system may end a program that takes more than there is. What the
+    /// heap has already stays. The stacks of threads and what a library in C takes are no part of it.
+    export fn limit_heap(self: &Self, bytes: u64)
 }
 
 /// What the heap was asked for since the program started.

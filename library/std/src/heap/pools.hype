@@ -3,7 +3,6 @@
 
 use core.mem.size_of
 use core.ptr.from_address
-use heap.pool
 use heap.pool.{PAGE, Pages, Pool, RUN, is_large, mark_of}
 use intrinsics.{atomic_compare_swap, atomic_load}
 use options
@@ -25,10 +24,10 @@ pub struct Pools { slots: Array<Slot, 64>, mapped: Mapped }
 /// A pool, once a call has made one, for whoever holds the lock, and what it was asked for where that `IS_COUNTED`.
 struct Slot { lock: u64, is_started: bool, pool: Pool<SystemPages>, blocks: u64, bytes: u64 }
 
-/// How many bytes of pages all pools have, and the most that they had at once.
+/// How many bytes of pages all pools have, and the most that they had at once, which is told where that `IS_COUNTED`.
 struct Mapped { now: u64, max: u64 }
 
-/// The pages of the system the program is compiled for, which are counted where that `IS_COUNTED`.
+/// The pages of the system the program is compiled for, up to the limit that it set.
 struct SystemPages {
     mapped: *mut Mapped,
     /// How many bytes were asked for up to now.
@@ -43,22 +42,24 @@ comptime CHUNK = 0x40_0000_usize
 
 impl Pages for SystemPages {
     unsafe fn map(self: &mut Self, size: usize, align: usize) -> Option<*mut u8> {
-        let pages = unsafe { self.next(size, align) } else { return None }
-        comptime if IS_COUNTED {
-            unsafe {
-                let now = program.add(&mut (*self.mapped).now, u64.from(size))
+        unsafe {
+            let now = self.count(u64.from(size)) else { return None }
+            let pages = self.next(size, align)
+            if pages is None {
+                self.uncount(size)
+                return None
+            }
+            comptime if IS_COUNTED {
                 raise(&mut (*self.mapped).max, now)
             }
+            pages
         }
-        Some(pages)
     }
 
     unsafe fn unmap(self: &mut Self, pointer: *mut u8, size: usize) {
         unsafe {
-            comptime if IS_COUNTED {
-                program.add(&mut (*self.mapped).now, 0_u64.wrapping_sub(u64.from(size))).drop()
-            }
             memory.unmap(pointer, size)
+            self.uncount(size)
         }
     }
 }
@@ -66,6 +67,31 @@ impl Pages for SystemPages {
 impl SystemPages {
     fn new(mapped: *mut Mapped) -> Self {
         SystemPages(mapped:, asked: 0, chunk_at: 0, chunk_end: 0)
+    }
+
+    /// Counts `size` bytes more, and gives how many that makes, or `None` and counts none where they pass the limit. In one step, so
+    /// threads that ask at once do not pass it together, and none is refused for what another was.
+    unsafe fn count(self: &Self, size: u64) -> Option<u64> {
+        unsafe {
+            let word: *mut u64 = &mut (*self.mapped).now
+            let limit = atomic_load(program.shared_word(program.HEAP_LIMIT))
+            mut held = atomic_load(word)
+            loop {
+                if limit != 0 && (held > limit || size > limit - held) {
+                    return None
+                }
+                let sum = held.wrapping_add(size)
+                let now = atomic_compare_swap(word, held, sum)
+                if now == held {
+                    return Some(sum)
+                }
+                held = now
+            }
+        }
+    }
+
+    unsafe fn uncount(self: &Self, size: usize) {
+        unsafe { program.add(&mut (*self.mapped).now, 0_u64.wrapping_sub(u64.from(size))).drop() }
     }
 
     /// Pages of a chunk, or of their own where the pool is small yet, they could not be given back apart from others, or they are
@@ -138,8 +164,36 @@ pub unsafe fn counts(pools: *mut Pools) -> Counts {
     }
 }
 
-/// What `Pool.alloc` gives, of the pool `nth`.
+/// What `Pool.alloc` gives, of the pool `nth`. Where that is nothing, all pools give back what they keep for later, and it is
+/// asked once more.
 pub unsafe fn alloc(pools: *mut Pools, nth: usize, size: usize, align: usize) -> Option<*mut u8> {
+    unsafe {
+        let block = asked(pools, nth, size, align)
+        if block is None && unmap_kept(pools) {
+            return asked(pools, nth, size, align)
+        }
+        block
+    }
+}
+
+/// Has each pool give back the pages in which no block is in use, and gives whether there were any.
+@cold
+unsafe fn unmap_kept(pools: *mut Pools) -> bool {
+    mut has_unmapped = false
+    unsafe {
+        for nth in 0..COUNT {
+            let slot: *mut Slot = &mut (*pools).slots[nth]
+            threads.lock(&mut (*slot).lock)
+            if (*slot).is_started && (*slot).pool.unmap_kept() {
+                has_unmapped = true
+            }
+            threads.unlock(&mut (*slot).lock)
+        }
+    }
+    has_unmapped
+}
+
+unsafe fn asked(pools: *mut Pools, nth: usize, size: usize, align: usize) -> Option<*mut u8> {
     unsafe {
         let slot = locked(pools, nth)
         let block = (*slot).pool.alloc(size, align)
@@ -232,8 +286,44 @@ test "a block goes back to the pool it came from" {
         free(pools, 7, again, 24, 8)
         free(pools, 7, other, 24, 8)
         free(pools, 7, next, 24, 8)
-        pool.unmap_spare_runs(&mut (*pools).slots[3].pool)
-        pool.unmap_spare_runs(&mut (*pools).slots[63].pool)
+        assert(unmap_kept(pools))
+        assert((*pools).mapped.now == 0)
+        memory.unmap(pages, 65536)
+    }
+}
+
+test "the heap has no more pages than its limit, and gives back what lies unused first" {
+    let word = unsafe { program.shared_word(program.HEAP_LIMIT) }
+    unsafe {
+        let pages = memory.map(65536, PAGE) else { panic("no memory") }
+        let pools: *mut Pools = pages.cast()
+        *word = 65536 + 8192
+        let small = given(pools, 3, 24, 8)
+        let large = given(pools, 5, 8192, 8)
+        // Nothing lies unused.
+        assert(alloc(pools, 5, 8192, 8) is None)
+        assert((*pools).mapped.now == 65536 + 8192)
+        // More of the run takes no page.
+        let more = given(pools, 3, 24, 8)
+        free(pools, 3, more, 24, 8)
+        free(pools, 5, large, 8192, 8)
+        // The two pages that pool 5 keeps are in the way of another pool, and go.
+        let other = given(pools, 9, 8192, 8)
+        assert((*pools).slots[5].pool.unmap_kept() == false)
+        assert((*pools).mapped.now == 65536 + 8192)
+        // By a byte less there is no room for it, once what pool 9 keeps has gone.
+        free(pools, 9, other, 8192, 8)
+        *word = 65536 + 8191
+        assert(alloc(pools, 11, 8192, 8) is None)
+        assert((*pools).mapped.now == 65536)
+        assert(alloc(pools, 9, !0_usize / PAGE * PAGE, 8) is None)
+        assert((*pools).mapped.now == 65536)
+        *word = 0
+        let free_of_it = given(pools, 9, 0x20_0000, 8)
+        free(pools, 9, free_of_it, 0x20_0000, 8)
+        free(pools, 3, small, 24, 8)
+        assert(unmap_kept(pools))
+        assert((*pools).mapped.now == 0)
         memory.unmap(pages, 65536)
     }
 }

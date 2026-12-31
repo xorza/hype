@@ -220,6 +220,8 @@ impl Usage for SteadyUsage {
             None
         }
     }
+
+    fn limit_heap(self: &Self, _bytes: u64) { }
 }
 
 test "what each stage took is one line" fn(heap: Heap) -> Result<(), OutOfMemory> {

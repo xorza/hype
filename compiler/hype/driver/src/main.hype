@@ -80,7 +80,7 @@ fn work{In, Loading, Random, Terminal, Threads, Usage}(
     Ok(status)
 }
 
-fn command_work{In, Loading, Metrics, Random, Terminal, Threads}(
+fn command_work{In, Loading, Metrics, Random, Terminal, Threads, Usage}(
     heap: Heap,
     asked: &Command,
 ) -> Result<u8, OutOfMemory> {

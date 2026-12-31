@@ -18,10 +18,15 @@ use std.input.In
 use std.out.Out
 use std.terminal.Terminal
 use std.threads.Threads
+use std.usage.Usage
+
+/// A program of 850,000 lines takes as much. The server ends where it would take more, and not the machine that it is on.
+comptime HEAP_BYTES_MAX = 0x1_0000_0000_u64
 
 /// Answers an editor until it ends, and gives the status of the process. An input that ends, or that no
 /// message can be read from, is an editor that is gone.
-pub fn serve{In, Loading, Terminal, Threads}(heap: Heap) -> Result<u8, OutOfMemory> {
+pub fn serve{In, Loading, Terminal, Threads, Usage}(heap: Heap) -> Result<u8, OutOfMemory> {
+    Usage.limit_heap(HEAP_BYTES_MAX)
     // It is asked for at each read of a program, and stays the same.
     let library = library_hash(heap)?
     mut disk = Disk(

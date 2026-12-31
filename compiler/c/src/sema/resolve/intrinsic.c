@@ -31,7 +31,7 @@ typedef struct {
     const char *shape;
 } Supplied;
 // The words in the shape of `start_data`.
-enum { START_WORDS_ARE_STATED = 1 / (START_WORDS == 11) };
+enum { START_WORDS_ARE_STATED = 1 / (START_WORDS == 12) };
 static const Supplied supplies[INTRINSIC_COUNT] = {
     [TARGET_OS] = {OF_MODULE, "fn target_os() -> Os"},
     [TARGET_ARCH] = {OF_MODULE, "fn target_arch() -> Arch"},
@@ -91,7 +91,7 @@ static const Supplied supplies[INTRINSIC_COUNT] = {
     [RANDOM_WORD] = {OF_MODULE, "unsafe fn random_word() -> u64"},
     [ARRAY_FILLED] = {OF_ARRAY, "fn filled(value: T) -> Array<T, N>"},
     [FORGET] = {OF_MODULE, "fn forget<T>(value: T)"},
-    [START_DATA] = {OF_MODULE, "unsafe fn start_data() -> *mut Array<usize, 11>"},
+    [START_DATA] = {OF_MODULE, "unsafe fn start_data() -> *mut Array<usize, 12>"},
     [OUT_OF_MEMORY] = {OF_MODULE, "fn out_of_memory() -> Never"},
     [UNREACHABLE_CODE] = {OF_MODULE, "fn unreachable() -> Never"},
     [NOT_IMPLEMENTED] = {OF_MODULE, "fn not_implemented() -> Never"},

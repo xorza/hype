@@ -1,0 +1,71 @@
+//! A part of a program that may take no more than so much memory.
+
+use alloc.Alloc
+use sync.Atomic
+
+/// Gives what another allocator does, up to a number of bytes in use at once, so that one request or one file takes no
+/// memory that others need. It is lent, as an `Arena`: `Vec.new(&limited)`.
+export struct Limited<A: Alloc = Heap> {
+    alloc: A,
+    /// How many more bytes may be asked for.
+    left: Atomic<usize>,
+}
+
+impl<A: Alloc> Limited<A> {
+    export fn new(alloc: A, bytes: usize) -> Limited<A> {
+        Limited(alloc:, left: Atomic.new(bytes))
+    }
+}
+
+unsafe impl<A: Alloc> Alloc for &Limited<A> {
+    fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
+        mut left = self.left.load()
+        loop {
+            if size > left {
+                fail OutOfMemory()
+            }
+            match self.left.compare_swap(left, left - size) {
+                Ok(_) => break,
+                Err(now) => left = now,
+            }
+        }
+        let block = self.alloc.alloc(size, align)
+        if block is Err(_) {
+            self.left.add(size).drop()
+        }
+        block
+    }
+
+    unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) {
+        unsafe { self.alloc.free(pointer, size, align) }
+        self.left.add(size).drop()
+    }
+}
+
+test "as many bytes are given as it was made with, and again once they are back" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let limited = Limited.new(heap, 24)
+    let first = Box.new(&limited, [1_u64, 2])?
+    // 8 of the 24 are left.
+    assert(Box.new(&limited, [3_u64, 4]) is Err(_))
+    let second = Box.new(&limited, 5_u64)?
+    assert(Box.new(&limited, 6_u8) is Err(_))
+    assert(first[1] + *second == 7)
+    first.move().drop()
+    let third = Box.new(&limited, [7_u64, 8])?
+    assert(third[0] == 7)
+    // None is left.
+    assert(Box.new(&limited, 9_u8) is Err(_))
+    Ok(())
+}
+
+test "what the allocator below refuses is not taken from the limit" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let below = Limited.new(heap, 4)
+    let limited = Limited.new(&below, 8)
+    assert(Box.new(&limited, 1_u64) is Err(_))
+    assert(*Box.new(&limited, 2_u32)? == 2)
+    Ok(())
+}

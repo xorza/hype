@@ -182,6 +182,28 @@ impl<P: Pages> Pool<P> {
         true
     }
 
+    /// Gives back all that it keeps for later, and tells whether that was anything.
+    pub unsafe fn unmap_kept(self: &mut Self) -> bool {
+        if self.kept == 0 {
+            return false
+        }
+        unsafe {
+            while self.spare is Some(run) {
+                self.spare = (*run).next
+                self.pages.unmap(run.cast(), RUN)
+            }
+            for at in 0..self.large.len() {
+                while self.large[at] is Some(block) {
+                    let link: *mut Option<*mut u8> = block.cast()
+                    self.large[at] = *link
+                    self.pages.unmap(block, block_of(self.ready.len() + at))
+                }
+            }
+        }
+        self.kept = 0
+        true
+    }
+
     /// Gives back a live block with the size and alignment passed to `alloc`.
     pub unsafe fn free(self: &mut Self, pointer: *mut u8, size: usize, align: usize) {
         let wanted = max(size, align)
@@ -240,7 +262,7 @@ fn block_of(class: usize) -> usize {
 
 /// The bytes of the whole pages `wanted` bytes take.
 pub fn pages_of(wanted: usize) -> usize {
-    (wanted + PAGE - 1) / PAGE * PAGE
+    (wanted + (PAGE - 1)) / PAGE * PAGE
 }
 
 test "a size takes the smallest block that holds it" {
@@ -269,6 +291,9 @@ test "pages are whole" {
     assert(pages_of(1) == 4096)
     assert(pages_of(4096) == 4096)
     assert(pages_of(4097) == 8192)
+    // The most that `alloc` asks for.
+    let most = !0_usize / PAGE * PAGE
+    assert(pages_of(most) == most)
 }
 
 /// The system's pages, and how many bytes of them are mapped.
@@ -374,24 +399,11 @@ test "empty runs change class and share the limit with larger blocks" fn(
         pool.free(small, 2048, 8)
         assert(pool.kept == KEPT_MAX - RUN + 8192)
         assert(pool.pages.mapped == pool.kept)
-        let reused = pool.alloc(8192, 8) else { panic("no memory") }
-        pool.pages.unmap(reused, 8192)
-        unmap_spare_runs(&mut pool)
+        assert(pool.unmap_kept())
+        assert(pool.kept == 0)
         assert(pool.pages.mapped == 0)
     }
     Ok(())
-}
-
-@when(test)
-pub unsafe fn unmap_spare_runs<P: Pages>(pool: &mut Pool<P>) {
-    unsafe {
-        while pool.spare is Some(run) {
-            pool.spare = (*run).next
-            pool.kept -= RUN
-            pool.pages.unmap(run.cast(), RUN)
-        }
-        assert(pool.kept == 0)
-    }
 }
 
 /// How many bytes apart two blocks of `size` bytes at `align` lie, given one after the other.
@@ -430,7 +442,8 @@ test "blocks lie one after the other by size and alignment" {
         assert(again.address() == address)
         pool.free(again, 32, 1)
         pool.free(next, 24, 8)
-        unmap_spare_runs(&mut pool)
+        assert(pool.unmap_kept())
+        assert(!pool.unmap_kept())
         assert(pool.pages.mapped == 0)
         assert(pool.alloc(1, 2 * PAGE) is None)
         assert(pool.alloc(1, 24) is None)

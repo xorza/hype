@@ -1,7 +1,7 @@
 #pragma once
 
 #define RANDOM_BITS UINT64_C(0x243f6a8885a308d3)
-enum { START_WORDS = 11 };
+enum { START_WORDS = 12 };
 
 typedef enum {
     NO_INTRINSIC,

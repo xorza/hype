@@ -31,7 +31,7 @@ pub unsafe fn start() {
 }
 
 /// The words a program starts with: how many arguments it has, where their pointers are,
-/// where the environment's are, a null after them, and eight that are the library's. Windows has the arguments and the
+/// where the environment's are, a null after them, and nine that are the library's. Windows has the arguments and the
 /// environment made of its own texts first.
 pub unsafe fn start_words() -> Result<*mut usize, OutOfMemory> {
     let words: *mut usize = unsafe { start_data() }.cast()
@@ -67,6 +67,9 @@ pub comptime CHANGE = 9_usize
 
 /// The `thread_id` of the thread that the program starts on.
 pub comptime FIRST = 10_usize
+
+/// How many bytes of pages the heap may have at once, 0 where nothing limits it.
+pub comptime HEAP_LIMIT = 11_usize
 
 /// One of the words that are the library's, which threads change.
 pub unsafe fn shared_word(which: usize) -> *mut u64 {
