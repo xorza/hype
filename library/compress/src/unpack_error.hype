@@ -1,5 +1,7 @@
+use std.log.logged.Logged
+
 /// Why bytes were not unpacked.
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, Logged)
 @non_exhaustive
 export enum UnpackError {
     /// The byte at this place, counted from 0, or one of the few before it, is not what the format has there. Of zstd and xz it is the block, the
@@ -15,4 +17,36 @@ export enum UnpackError {
     WindowTooLarge(bytes: u64),
     /// The format has it, and this library does not: of zlib and zstd a dictionary, and of xz another filter than LZMA2 and another sum than CRC-32 and CRC-64.
     Unsupported,
+}
+
+impl Show for UnpackError {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .Malformed(at) => out.write("the packed data is malformed at byte ${at}"),
+            .WrongChecksum => out.write("the checksum is wrong"),
+            .CutShort => out.write("the packed data is cut short"),
+            .TooLarge => out.write("it unpacks to more than is allowed"),
+            .WindowTooLarge(bytes) =>
+                out.write("it needs a window of ${bytes} bytes, more than is allowed"),
+            .Unsupported => out.write("it is packed in a way that is not supported"),
+        }
+    }
+}
+
+test "each error of what is unpacked is told in words" fn(heap: Heap) {
+    assert(
+        String.from(heap, UnpackError.Malformed(12)).as_str() ==
+            "the packed data is malformed at byte 12",
+    )
+    assert(String.from(heap, UnpackError.WrongChecksum).as_str() == "the checksum is wrong")
+    assert(String.from(heap, UnpackError.CutShort).as_str() == "the packed data is cut short")
+    assert(String.from(heap, UnpackError.TooLarge).as_str() == "it unpacks to more than is allowed")
+    assert(
+        String.from(heap, UnpackError.WindowTooLarge(4096)).as_str() ==
+            "it needs a window of 4096 bytes, more than is allowed",
+    )
+    assert(
+        String.from(heap, UnpackError.Unsupported).as_str() ==
+            "it is packed in a way that is not supported",
+    )
 }

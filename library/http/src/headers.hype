@@ -3,6 +3,7 @@
 use core.character.encode
 use core.letter_case.is_same_ascii
 use std.bench.{Bench, hidden}
+use std.log.logged.Logged
 use syntax.{is_of_value, is_token, to_lower, trimmed}
 
 /// The headers of a message, each a name and a value, in their order. A name stands in lower case, by whatever case it was made
@@ -49,7 +50,7 @@ impl RawHeader {
 
 /// Why a program may not send a header.
 @non_exhaustive
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
 export enum HeaderError {
     /// The name is empty, or has a byte that no name has.
     BadName,

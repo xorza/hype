@@ -9,6 +9,7 @@ use zip.written.{Written, write_end}
 
 /// How the files of a zip are packed. One that would not be shorter is stored.
 @derive(Copy)
+@non_exhaustive
 export enum ZipMethod {
     Stored,
     /// What every program reads.

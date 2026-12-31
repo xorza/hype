@@ -7,6 +7,7 @@ use core.path.{join, name, parent}
 use core.target
 use fs.Seen
 use fs.system.real_path_of
+use log.logged.Logged
 use platform.files
 use platform.folders.{Names, OpenFolder}
 use tasks.{Tasks, WaitError}
@@ -93,7 +94,7 @@ export struct Change {
 }
 
 /// Why nothing is told.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
 @non_exhaustive
 export enum WatchError {
     /// As `tasks.Stopped`.

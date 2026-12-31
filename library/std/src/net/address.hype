@@ -1,6 +1,7 @@
 //! Where a socket is on a network.
 
 use core.number.{Parse, parse_digits}
+use log.logged.Logged
 use net.family.Family
 
 /// The address of a machine, its bytes in the order they are written. The internet has these two kinds and gets no third.
@@ -12,7 +13,7 @@ export enum Ip { V4(bytes: Array<u8, 4>), V6(bytes: Array<u8, 16>) }
 export struct Address { export ip: Ip, export port: u16 }
 
 /// A text is no `Ip`, or no `Address`.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
 export struct AddressError { }
 
 impl Show for AddressError {

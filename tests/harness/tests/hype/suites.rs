@@ -462,7 +462,7 @@ fn the_examples_run() {
                 "fib 0 is 0\nfib 1 is 1\nfib 2 is 1\nfib 3 is 2\nfib 4 is 3\nfib 5 is 5\nfib 6 is 8\n\
                  fib 7 is 13\nfib 8 is 21\nfib 9 is 34\nfib 10 is 55\n8 steps from 6 to 1\n\
                  the room is 6 by 5, and a square of 5 fits its area\n\
-                 5by5 is no rectangle: NotANumber(4)\n3 shapes of 58.14 in all\n",
+                 5by5 is no rectangle: not a number, at byte 4\n3 shapes of 58.14 in all\n",
             ),
             stderr: String::new(),
         }

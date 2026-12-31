@@ -4,6 +4,7 @@ use core.alloc.Alloc
 use core.io_error.IoError
 use core.path
 use core.path.parent
+use log.logged.Logged
 use new_name.make_anew
 use random.Random
 use reading.{all_bytes, all_text}
@@ -65,7 +66,7 @@ export struct FileInfo {
 export struct Entry { export name: String, export kind: EntryKind }
 
 /// The name of a file or a folder that is no text. No path leads to it, as each is one.
-@derive(Eq, Ord)
+@derive(Eq, Logged, Ord)
 export struct NotUtf8Name {
     /// The name with U+FFFD for what is no text of it.
     export shown: String,

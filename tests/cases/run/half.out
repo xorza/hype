@@ -12,7 +12,7 @@ Some(65500.0) None None
 0.3333 None -7.0
 -2 None Some(255)
 65504 0.0999755859375 0.099975586 None
-Ok(0.1) Ok(-65500.0) Err(OutOfRange) Err(NotANumber(2))
+Ok(0.1) Ok(-65500.0) Err(the number does not fit its type) Err(not a number, at byte 2)
 Ok(-inf) Ok(NaN)
 55.9
 1000.0 1000006.5

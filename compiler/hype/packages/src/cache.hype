@@ -340,8 +340,7 @@ fn root{Env}(heap: Heap) -> Result<String, LoadError> {
     }
     match Folder.Cache.of{Env}(heap, "hype") {
         Ok(folder) => Ok(folder.move()),
-        Err(.NotSet(variable)) => fail .NoCache(String.from(heap, variable)),
-        Err(.NotUtf8(variable)) => fail .Variable(String.from(heap, variable)),
+        Err(error) => fail .NoCache(String.from(heap, error)),
     }
 }
 

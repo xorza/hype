@@ -22,13 +22,23 @@ export trait Parse {
 
 /// Why a text is no number of the type asked for.
 @lang(parse_error)
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq)
 @non_exhaustive
 export enum ParseError {
     Empty,
     /// The first byte that cannot stand where it does, or the text's end where more is missing.
     NotANumber(at: usize),
     OutOfRange,
+}
+
+impl Show for ParseError {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .Empty => out.write("the text is empty"),
+            .NotANumber(at) => out.write("not a number, at byte ${at}"),
+            .OutOfRange => out.write("the number does not fit its type"),
+        }
+    }
 }
 
 @lang(integer)

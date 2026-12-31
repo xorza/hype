@@ -1,6 +1,7 @@
 use core.alloc.Alloc
 
 /// What the numbers of a picture mean, as its file says it.
+@non_exhaustive
 export enum Color<A: Alloc = Heap> {
     /// [IEC 61966-2-1](https://www.w3.org/TR/css-color-4/#predefined-sRGB), as a program that knows of no other takes every picture to be.
     Srgb,

@@ -9,6 +9,7 @@ use msgs.handshake.{CertificateChain, CertificateDer}
 use pki_types.pem
 use pki_types.pem.SliceIter
 use provider.sign.SigningKey
+use std.log.logged.Logged
 use webpki.cert.Cert
 use webpki.test_pki.{Party, authority, pem_of}
 
@@ -21,7 +22,7 @@ export struct CertifiedKey {
 
 /// Why a certificate and its key are not taken.
 @non_exhaustive
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
 export enum KeyError {
     /// The text of PEM has something wrong.
     Pem(error: pem.Error),

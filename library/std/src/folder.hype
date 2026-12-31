@@ -3,6 +3,7 @@
 use core.alloc.Alloc
 use core.{path, target}
 use env.Env
+use log.logged.Logged
 
 /// What a program keeps, by who made it and who would miss it.
 @derive(Copy, Eq)
@@ -18,7 +19,8 @@ export enum Folder {
 }
 
 /// The variable of the environment that `variable` names says no place.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
+@non_exhaustive
 export enum FolderError {
     /// It is not set, or to no path from the root.
     NotSet(variable: &Str),

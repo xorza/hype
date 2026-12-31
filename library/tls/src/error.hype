@@ -4,10 +4,11 @@
 
 use certificate_error.CertificateError
 use enums.{AlertDescription, ContentType, HandshakeType}
+use std.log.logged.Logged
 
 /// Why a connection failed.
 @non_exhaustive
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
 export enum Error {
     /// A TLS message was received that isn't valid right now.
     InappropriateMessage(got: ContentType),

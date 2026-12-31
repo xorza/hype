@@ -9,6 +9,7 @@ use native_certs.{CERTIFICATE_DIRS, CERTIFICATE_FILE_NAMES, load_native_certs}
 use server_name.ServerName
 use std.clock.Duration
 use std.fs.Fs
+use std.log.logged.Logged
 use std.time.Time
 use verification.{system, webpki}
 use webpki.test_pki.{
@@ -31,7 +32,7 @@ enum Judge {
 
 /// Why no authority of the system's is known.
 @non_exhaustive
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
 export enum TrustError {
     /// The system has no list of authorities where one is looked for: on Debian its package is `ca-certificates`.
     NoAuthorities,

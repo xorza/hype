@@ -2,14 +2,22 @@
 //!
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/cipher/gcm.go
 
+use std.log.logged.Logged
+
 export comptime NONCE_SIZE = 12_usize
 
 /// The bytes a sealed text is longer by.
 export comptime TAG_SIZE = 16_usize
 
 /// What was to be opened, or the data beside it, is not what was sealed, by this key and this nonce.
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, Logged)
 export struct OpenError { }
+
+impl Show for OpenError {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("it is not what was sealed by this key")
+    }
+}
 
 /// A cipher that encrypts a text and authenticates it and data beside it, which is not secret.
 export trait Aead {

@@ -255,3 +255,55 @@ fn each_text_of_the_bootstrap_is_shown_by_a_test() {
     known.sort_unstable();
     assert_eq!(unshown, known);
 }
+
+/// By the notes of the library: a program shows each to a person and logs it, and another case breaks none.
+#[test]
+fn every_error_of_the_library_is_shown_and_logged() {
+    // It holds what is to be closed, which no trait shows.
+    const HOLDS_A_CHILD: &str = "StopError";
+    // Its notes say why it gains no case.
+    const CLOSED: [&str; 2] = [HOLDS_A_CHILD, "WaitError"];
+
+    let read = |path: &str| fs::read_to_string(repository().join(path)).unwrap();
+    // `core` names nothing of `std`, which has the log.
+    let of_core = read("library/std/src/log/logged.hype");
+    let mut wrong = Vec::new();
+    let mut count = 0;
+    for path in hype_files() {
+        if !path.starts_with("library/") || !path.contains("/src/") || path.contains("/tests/") {
+            continue;
+        }
+        let code = read(&path);
+        let lines: Vec<&str> = code.lines().collect();
+        for (nth, line) in lines.iter().enumerate() {
+            let is_enum = line.starts_with("export enum ");
+            if !is_enum && !line.starts_with("export struct ") {
+                continue;
+            }
+            let name = line.split([' ', '<']).nth(2).unwrap();
+            if !name.ends_with("Error") {
+                continue;
+            }
+            count += 1;
+            let above = lines[..nth].iter().rev();
+            let attributes: Vec<_> = above.take_while(|line| line.starts_with('@')).collect();
+            let derives = attributes.iter().find(|line| line.starts_with("@derive("));
+            let is_derived = |name| derives.is_some_and(|line| line.contains(name));
+            let mut lacks = |what: &str| wrong.push(format!("{path}: `{name}` {what}"));
+            if is_enum && !CLOSED.contains(&name) && !attributes.contains(&&"@non_exhaustive") {
+                lacks("is not `@non_exhaustive`");
+            }
+            if name == HOLDS_A_CHILD {
+                continue;
+            }
+            if is_derived("Show") || !code.contains(&format!("impl Show for {name} {{")) {
+                lacks("has no `Show` in words");
+            }
+            if !is_derived("Logged") && !of_core.contains(&format!("impl Logged for {name} {{")) {
+                lacks("has no `Logged`");
+            }
+        }
+    }
+    assert!(count > 30, "{count}");
+    assert_eq!(wrong, [""; 0], "{}", wrong.join("\n"));
+}

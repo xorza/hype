@@ -5,6 +5,7 @@ use clock.Duration
 use core.marker.{Send, Sync}
 use erased.Erased
 use given.Given
+use log.logged.Logged
 use tasks.place.{Handed, Original, Place}
 use tasks.scheduler.Scheduler
 
@@ -57,7 +58,7 @@ export struct Job { pub closure: Erased }
 export enum Until { BothEnd, OneEnds }
 
 /// The error of a wait that has none of its own, which whatever has one is made `From`.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
 export enum WaitError {
     /// The task was stopped, by the end of a `race` or of a `timeout` around the wait.
     Stopped,

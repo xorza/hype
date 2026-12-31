@@ -2,9 +2,10 @@
 //!
 //! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/error.rs
 
+use std.log.logged.Logged
 use std.time.Time
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
 @non_exhaustive
 export enum Error {
     /// The encoding of some ASN.1 DER-encoded item is invalid.

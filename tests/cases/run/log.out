@@ -8,6 +8,8 @@ info "" byte=255 least=-9223372036854775808 most=18446744073709551615
 info floats f=0.1 g=0.1 h=inf
 info others c=c no=false none=none place="Place(x: 1, y: -2)" some=s
 info ways a=there b="back=\n"
+error not saved error="no space left" path=a
+warn no number error="not a number, at byte 2"
 info served request=17 user=ann path=/b status=404 took_ms=1.5
 debug nothing kept request=17 user=ann
 debug asked request=17 user=ann part=db rows=3

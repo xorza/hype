@@ -1,5 +1,8 @@
+use std.log.logged.Logged
+
 /// Why bytes give no picture. Nothing is given of one that is broken in part.
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, Logged)
+@non_exhaustive
 export enum ImageError {
     /// They do not start as this format does.
     NotThisFormat,
@@ -12,8 +15,21 @@ export enum ImageError {
     Unsupported(what: Unsupported),
 }
 
+impl Show for ImageError {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .NotThisFormat => out.write("not a file of this format"),
+            .Malformed(at) => out.write("the picture is malformed at byte ${at}"),
+            .CutShort => out.write("the picture is cut short"),
+            .TooLarge => out.write("the picture is larger than is allowed"),
+            .Unsupported(what) => out.write("${what} is not supported"),
+        }
+    }
+}
+
 /// What a right file may ask for that is not read here.
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq)
+@non_exhaustive
 export enum Unsupported {
     /// A part of a PNG that says it is needed, and that no version of the format so far has.
     PngChunk,
@@ -31,8 +47,23 @@ export enum Unsupported {
     JpegSampling,
 }
 
+impl Show for Unsupported {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .PngChunk => out.write("a PNG with a needed part that is not known"),
+            .JpegArithmetic => out.write("a JPEG with arithmetic coding"),
+            .JpegLossless => out.write("a JPEG without loss or in layers"),
+            .JpegBits => out.write("a JPEG with other than 8 bits a sample"),
+            .JpegColors => out.write("a JPEG of two or four colors"),
+            .JpegLateHeight => out.write("a JPEG that says its height after its first scan"),
+            .JpegSampling => out.write("a JPEG with uneven sampling"),
+        }
+    }
+}
+
 /// Why a picture cannot be a file of a format that has less than it.
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, Logged)
+@non_exhaustive
 export enum UnwritableError {
     /// A side is longer than the format has numbers for, which for a JPEG is 65,535.
     TooLarge,
@@ -40,4 +71,31 @@ export enum UnwritableError {
     HasAlpha,
     /// The format cannot say what the numbers mean.
     Color,
+}
+
+impl Show for UnwritableError {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .TooLarge => out.write("a side is longer than the format allows"),
+            .HasAlpha => out.write("the format has no alpha"),
+            .Color => out.write("the format cannot say what the colors mean"),
+        }
+    }
+}
+
+test "each error of a picture is told in words" fn(heap: Heap) {
+    assert(String.from(heap, ImageError.NotThisFormat).as_str() == "not a file of this format")
+    assert(
+        String.from(heap, ImageError.Malformed(33)).as_str() ==
+            "the picture is malformed at byte 33",
+    )
+    assert(String.from(heap, ImageError.CutShort).as_str() == "the picture is cut short")
+    assert(
+        String.from(heap, ImageError.TooLarge).as_str() == "the picture is larger than is allowed",
+    )
+    assert(
+        String.from(heap, ImageError.Unsupported(.JpegColors)).as_str() ==
+            "a JPEG of two or four colors is not supported",
+    )
+    assert(String.from(heap, UnwritableError.HasAlpha).as_str() == "the format has no alpha")
 }

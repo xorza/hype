@@ -5,11 +5,13 @@ use core.alloc.Alloc
 use core.mem.size_of
 use core.{slice, target}
 use linux.dynamic_library
+use std.log.logged.Logged
 use vulkan.{InstanceCommands, VkDevice, VkInstance}
 use windows.system_library
 
 /// Why there is no table of Vulkan's commands.
-@derive(Copy)
+@derive(Copy, Logged)
+@non_exhaustive
 export enum LoadError {
     /// The machine has no Vulkan.
     NoVulkan,

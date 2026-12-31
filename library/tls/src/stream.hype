@@ -16,6 +16,7 @@ use server_name.ServerName
 use state.Traffic
 use std.channel.{Channel, ChannelError}
 use std.clock.{Clock, Duration, Instant}
+use std.log.logged.Logged
 use std.net.Net
 use std.net.net_error.NetError
 use std.net.stream.{Peer, Stream}
@@ -40,7 +41,7 @@ export struct TlsStream {
 
 /// Why a connection is of no more use, or a task did not wait for it to be.
 @non_exhaustive
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
 export enum TlsError {
     /// One of the two ends does not keep to TLS, or does not trust the other.
     Tls(error: Error),

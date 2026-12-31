@@ -5,6 +5,7 @@
 use core.iter.DoubleEndedIterator
 use core.mem.wipe
 use pki_types.base64
+use std.log.logged.Logged
 
 /// The sections of a text, in turn. Those of a kind that is not known are passed over.
 pub struct SliceIter { current: &[u8], heap: Heap, b64_buf: Vec<u8> }
@@ -171,7 +172,7 @@ impl SectionKind {
 
 /// Some handling of a PEM file failed.
 @non_exhaustive
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
 export enum Error {
     /// a section is missing its "END marker" line
     MissingSectionEnd,

@@ -2,6 +2,7 @@
 //! take the keys.
 
 use core.io_error.IoError
+use log.logged.Logged
 use tasks.WaitError
 use terminal.event.Event
 use terminal.screen.shown.Shown
@@ -33,7 +34,8 @@ export struct ScreenOptions {
 }
 
 /// Why there is no `Screen`.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
+@non_exhaustive
 export enum OpenError {
     /// Nobody sees what the program prints, or can type.
     NoTerminal,

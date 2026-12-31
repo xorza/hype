@@ -1,5 +1,7 @@
+use std.log.logged.Logged
+
 /// Why bytes are no archive that is read here.
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, Logged)
 @non_exhaustive
 export enum ArchiveError {
     /// What starts at this byte, counted from 0, is not what the format has there, or says two things of one file.
@@ -13,8 +15,20 @@ export enum ArchiveError {
     Unsupported(what: Unsupported),
 }
 
+impl Show for ArchiveError {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .Malformed(at) => out.write("the archive is malformed at byte ${at}"),
+            .WrongChecksum => out.write("the checksum is wrong"),
+            .CutShort => out.write("the archive is cut short"),
+            .TooLarge => out.write("the archive holds more than is allowed"),
+            .Unsupported(what) => out.write("${what} is not supported"),
+        }
+    }
+}
+
 /// What a right archive may have that is not read here.
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq)
 @non_exhaustive
 export enum Unsupported {
     /// A name in another coding than UTF-8.
@@ -29,4 +43,17 @@ export enum Unsupported {
     Method,
     /// A zip in several parts.
     SeveralDisks,
+}
+
+impl Show for Unsupported {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .NameCoding => out.write("a name that is not UTF-8"),
+            .EntryKind => out.write("a device or a pipe"),
+            .SparseFile => out.write("a sparse file"),
+            .Encrypted => out.write("an encrypted file"),
+            .Method => out.write("a method other than Deflate and zstd"),
+            .SeveralDisks => out.write("a zip in several parts"),
+        }
+    }
 }

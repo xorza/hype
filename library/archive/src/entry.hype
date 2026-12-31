@@ -16,6 +16,7 @@ export struct Entry<A: Alloc = Heap> {
 
 impl<A: Alloc> Show for Entry<A> { }
 
+@non_exhaustive
 export enum EntryKind<A: Alloc = Heap> {
     File,
     Folder,

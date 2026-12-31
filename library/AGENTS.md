@@ -22,6 +22,9 @@ Packages kept beside the compiler, as the items the compiler finds in `core` and
 - **An effect and its types are in one file and what asks the system for them in another**, `fs.hype` and `fs/system.hype`, so `platform` names the types of the first and is named by the second alone.
 - **A type has a `View` where it is one more way to hold what it gives**, as `Vec` a slice and `String` a text. One that means more, as a key or a signature, is asked for its bytes by name, so a reader sees where they leave it.
 - **An error's text is short, in lower case, with no full stop**, as it follows `error: `.
+- **An exported error is `@non_exhaustive`, has `Show` in words, and `Logged`**, so a program shows it to a person, `Log.error("not saved", (path:, error:))` takes it, and it gains a case with no program broken. `every_error_of_the_library_is_shown_and_logged` of the harness holds each to it.
+  - `StopError` has none of the three, as it holds the child, which no trait shows; the error in each of its cases has them. `WaitError` stays closed, by [its notes](std/src/tasks/AGENTS.md).
+- **An error of the system is turned to "nothing there" by the case that says so, and never by `_`**, as `Err(.NotFound) => None`: a file that may not be read is no missing one.
 - **One thing has one word in every package**: `finish` ends a digest or an encoder and gives what came of it, `bytes_max` is the most bytes that a call takes or gives, and the field of an error that holds another is `error`.
 - **Options and limits are given by value**, a struct that is `Copy` and whose fields have defaults, so a call reads `ReadLimits(bytes_max: 100_000)` and no `&`.
 - **A limit is stated in what it protects**: bytes that are held, bytes that are copied, or time in all, as `ReadLimits` of `image`. An input gets past one that counts something else by costing what is not counted.

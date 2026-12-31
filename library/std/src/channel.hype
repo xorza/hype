@@ -4,6 +4,7 @@ use core.alloc.Alloc
 use core.marker.{Send, Sync}
 use core.mem.replace
 use core.sync.Mutex
+use log.logged.Logged
 use tasks.WaitError
 use tasks.task.{Caller, Task, begin, this_task}
 use tasks.waiters.{Waiter, Waiters, wait_in_line}
@@ -13,7 +14,7 @@ use tasks.waiters.{Waiter, Waiters, wait_in_line}
 export struct Channel<T, A: Alloc = Heap> { state: Mutex<State<T, A>> }
 
 /// Why a `Channel` took a value no more, or gave none.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
 @non_exhaustive
 export enum ChannelError {
     Closed,

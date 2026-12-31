@@ -1,4 +1,4 @@
-Number(NotANumber(0))
+Number(not a number, at byte 0)
 0
 no side
 --- status 0

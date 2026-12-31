@@ -1,7 +1,9 @@
 //! Why a text writes no value.
 
+use log.logged.Logged
+
 /// The byte of the text that cannot stand where it does, or its length where more is missing.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
 export struct TextError { export at: usize }
 
 impl Show for TextError {

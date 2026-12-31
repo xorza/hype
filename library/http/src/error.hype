@@ -2,6 +2,7 @@
 
 use status.Status
 use std.channel.ChannelError
+use std.log.logged.Logged
 use std.net.net_error.NetError
 use std.tasks.WaitError
 use tls.error.Error
@@ -9,7 +10,7 @@ use tls.stream.TlsError
 use url.UrlError
 
 @non_exhaustive
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
 export enum HttpError {
     /// The connection failed, `TimedOut` where the other end left this one waiting, or the task was stopped.
     Net(error: NetError),

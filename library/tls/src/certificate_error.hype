@@ -4,13 +4,14 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/webpki/mod.rs
 
 use core.target
+use std.log.logged.Logged
 use std.time.Time
 use verification.system
 use webpki.error.Error
 
 /// The ways in which certificate validators can express errors.
 @non_exhaustive
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
 export enum CertificateError {
     /// The certificate is not correctly encoded.
     BadEncoding,

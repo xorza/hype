@@ -6,6 +6,7 @@ Package(
 // The library's `Log`: a record is one line whatever it holds, a tuple's names are its fields, `under` puts more before them, and
 // a log of its own stands in for each part of a program. What goes to the standard error, `tests/cases/packages/children` holds.
 use core.io_error.IoError
+use core.number.ParseError
 use std.clock.Clock
 use std.fs.{File, Fs, OpenMode}
 use std.log.{Level, Log, NoLog, Record}
@@ -55,6 +56,9 @@ fn kept{Out}(heap: Heap) {
         let none: Option<u8> = None
         Log.info("others", (c: 'c', no: false, none:, place: Place(x: 1, y: -2), some: Some("s")))
         Log.info("ways", (a: Way.There, b: Way.Back))
+        // As the notes of `Log` have it.
+        Log.error("not saved", (path: "a", error: IoError.NoSpace))
+        Log.warn("no number", (error: ParseError.NotANumber(2)))
         with Log = Log.under((request: 17_u32, user: "ann")) {
             serve("/b", 404)
             with Log = Log.under((part: "db")) { Log.debug("asked", (rows: 3_u32)) }

@@ -1,9 +1,10 @@
 //! Why what is read is no value of its type.
 
 use form.Form
+use std.log.logged.Logged
 
 /// It is one pointer, as each value that is read comes back beside one, as serde_json's.
-@derive(Eq)
+@derive(Eq, Logged)
 export struct ReadError { told: Box<Told> }
 
 @derive(Eq)
@@ -16,6 +17,7 @@ struct Told {
 }
 
 @derive(Copy, Eq)
+@non_exhaustive
 export enum ReadErrorKind {
     /// It ends within a value.
     CutShort,

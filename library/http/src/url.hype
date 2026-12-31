@@ -1,6 +1,7 @@
 //! Where a request goes.
 
 use core.number.Parse
+use std.log.logged.Logged
 use std.net.address.Ip
 use syntax.{ByteSet, PATH, QUERY, decimal, is_escaped}
 
@@ -30,7 +31,7 @@ pub struct Origin {
 
 /// Why a text is no `Url`.
 @non_exhaustive
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
 export enum UrlError {
     /// It does not start with a scheme, as `example.org/a`.
     NoScheme,

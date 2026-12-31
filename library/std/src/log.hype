@@ -69,7 +69,7 @@ export effect Log {
 }
 
 impl Log {
-    /// Logs `text` with `fields`, a tuple whose names are theirs: `Log.error("not saved", (path:, why: error))`. `()` is for none.
+    /// Logs `text` with `fields`, a tuple whose names are theirs: `Log.error("not saved", (path:, error:))`. `()` is for none.
     /// They stand in the order of their names, whichever they are written in.
     export fn error<M: Show, T>{Log}(text: M, fields: T) {
         Log.put(.Error, &text, &fields)

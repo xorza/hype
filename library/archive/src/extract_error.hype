@@ -1,9 +1,10 @@
 use archive_error.ArchiveError
 use compress.unpack_error.UnpackError
 use core.io_error.IoError
+use std.log.logged.Logged
 
 /// Why an archive was not unpacked to its end. The folder holds what came before.
-@derive(Eq, Show)
+@derive(Eq, Logged)
 @non_exhaustive
 export enum ExtractError {
     /// It starts as no format that is read here, or is a zip in pieces, of which the end is read first.
@@ -28,6 +29,24 @@ export enum ExtractError {
     File(path: String, error: IoError),
 }
 
+impl Show for ExtractError {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .UnknownFormat => out.write("not an archive of a known format"),
+            .Archive(error) => error.show(out),
+            .Packing(error) => error.show(out),
+            .TooManyFiles => out.write("the archive holds more files than are allowed"),
+            .TooManyBytes => out.write("the archive holds more bytes than are allowed"),
+            .FolderNotEmpty(path) => out.write("the folder `${path}` is not empty"),
+            .BadName(name) => out.write("`${name}` is no name in the folder"),
+            .BadLink(name:, to:) =>
+                out.write("the link `${name}` to `${to}` leads to nothing in the folder"),
+            .NameTaken(name) => out.write("the name `${name}` is there twice"),
+            .File(path:, error:) => out.write("`${path}`: ${error}"),
+        }
+    }
+}
+
 impl ExtractError {
     pub fn of_file(heap: Heap, path: &Str, why: IoError) -> ExtractError {
         ExtractError.File(path: String.from(heap, path), error: why)
@@ -44,4 +63,51 @@ impl From<UnpackError> for ExtractError {
     fn from(why: UnpackError) -> ExtractError {
         ExtractError.Packing(why)
     }
+}
+
+test "each error of what is extracted is told in words" fn(heap: Heap) {
+    assert(
+        String.from(heap, ExtractError.UnknownFormat).as_str() ==
+            "not an archive of a known format",
+    )
+    assert(
+        String.from(heap, ExtractError.Archive(.Malformed(7))).as_str() ==
+            "the archive is malformed at byte 7",
+    )
+    assert(
+        String.from(heap, ExtractError.Archive(.Unsupported(.SparseFile))).as_str() ==
+            "a sparse file is not supported",
+    )
+    assert(
+        String.from(heap, ExtractError.Packing(.CutShort)).as_str() ==
+            "the packed data is cut short",
+    )
+    assert(
+        String.from(heap, ExtractError.TooManyFiles).as_str() ==
+            "the archive holds more files than are allowed",
+    )
+    assert(
+        String.from(heap, ExtractError.FolderNotEmpty(String.from(heap, "a"))).as_str() ==
+            "the folder `a` is not empty",
+    )
+    assert(
+        String.from(heap, ExtractError.BadName(String.from(heap, "../a"))).as_str() ==
+            "`../a` is no name in the folder",
+    )
+    assert(
+        String.from(
+            heap,
+            ExtractError.BadLink(name: String.from(heap, "a"), to: String.from(heap, "/b")),
+        )
+            .as_str() ==
+            "the link `a` to `/b` leads to nothing in the folder",
+    )
+    assert(
+        String.from(heap, ExtractError.NameTaken(String.from(heap, "a"))).as_str() ==
+            "the name `a` is there twice",
+    )
+    assert(
+        String.from(heap, ExtractError.of_file(heap, "a/b", .NoSpace)).as_str() ==
+            "`a/b`: no space left",
+    )
 }

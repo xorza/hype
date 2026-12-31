@@ -1,5 +1,7 @@
+use std.log.logged.Logged
+
 /// Why a command line is none. Each name is as it is typed: `--jobs`, and `<package>` of a place.
-@derive(Eq)
+@derive(Eq, Logged)
 @non_exhaustive
 export enum UsageError {
     NoCommand,

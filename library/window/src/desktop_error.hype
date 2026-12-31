@@ -1,6 +1,8 @@
 //! Why there are no windows.
 
-@derive(Copy, Eq)
+use std.log.logged.Logged
+
+@derive(Copy, Eq, Logged)
 @non_exhaustive
 export enum DesktopError {
     /// The program was not started where windows can be shown.

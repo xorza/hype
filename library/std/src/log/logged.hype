@@ -1,6 +1,8 @@
 //! What a record holds beside its text.
 
 use core.alloc.Alloc
+use core.io_error.IoError
+use core.number.ParseError
 use time.Time
 
 /// The fields of a record.
@@ -28,6 +30,10 @@ export trait Logged: Show {
         LogValue.Other(self)
     }
 }
+
+impl Logged for IoError { }
+
+impl Logged for ParseError { }
 
 impl Logged for bool {
     fn logged(self: &Self) -> LogValue {

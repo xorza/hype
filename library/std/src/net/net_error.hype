@@ -1,8 +1,9 @@
 //! Why a network did not do what a program asked of it.
 
+use log.logged.Logged
 use tasks.WaitError
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
 @non_exhaustive
 export enum NetError {
     /// The task was stopped, by the end of a `race` or of a `timeout` around it.

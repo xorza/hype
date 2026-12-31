@@ -100,10 +100,10 @@ def decode(file):
 
 # What each of those that are wrong is.
 WRONG = {
-    "xs1n0g01": "NotThisFormat", "xs2n0g01": "NotThisFormat", "xs4n0g01": "NotThisFormat", "xs7n0g01": "NotThisFormat",
-    "xcrn0g04": "NotThisFormat", "xlfn0g04": "NotThisFormat", "xhdn0g08": "Malformed(8)", "xcsn0g01": "Malformed(49)",
-    "xc1n0g08": "Malformed(8)", "xc9n2c08": "Malformed(8)", "xd0n2c08": "Malformed(8)", "xd3n2c08": "Malformed(8)",
-    "xd9n2c08": "Malformed(8)", "xdtn0g01": "Malformed(49)",
+    "xs1n0g01": "not a file of this format", "xs2n0g01": "not a file of this format", "xs4n0g01": "not a file of this format", "xs7n0g01": "not a file of this format",
+    "xcrn0g04": "not a file of this format", "xlfn0g04": "not a file of this format", "xhdn0g08": "the picture is malformed at byte 8", "xcsn0g01": "the picture is malformed at byte 49",
+    "xc1n0g08": "the picture is malformed at byte 8", "xc9n2c08": "the picture is malformed at byte 8", "xd0n2c08": "the picture is malformed at byte 8", "xd3n2c08": "the picture is malformed at byte 8",
+    "xd9n2c08": "the picture is malformed at byte 8", "xdtn0g01": "the picture is malformed at byte 49",
 }
 
 

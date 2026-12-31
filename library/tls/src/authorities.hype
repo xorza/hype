@@ -4,6 +4,7 @@ use certificate_error.CertificateError
 use msgs.deframer.buffers.MAX_HANDSHAKE_SIZE
 use msgs.handshake.{CertificateChain, DistinguishedName}
 use pki_types.pem.{Error, SliceIter}
+use std.log.logged.Logged
 use std.time.Time
 use verification.roots.RootCertStore
 use verification.webpki
@@ -19,7 +20,7 @@ export struct Authorities { heap: Heap, pub roots: RootCertStore }
 
 /// Why a certificate is not added to those trusted.
 @non_exhaustive
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
 export enum AddError {
     /// The text of PEM has something wrong.
     Pem(error: Error),

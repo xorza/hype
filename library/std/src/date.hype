@@ -2,6 +2,7 @@
 
 use core.number.{Parse, parse_digits}
 use date.weekday.Weekday
+use log.logged.Logged
 use time.Time
 
 /// A day of the calendar and a time of it, in UTC: that of a `Time`, and one for each. The calendar is the
@@ -207,7 +208,7 @@ impl Date {
 }
 
 /// A text is no `Date`.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Logged)
 export struct DateError { }
 
 impl Show for DateError {
