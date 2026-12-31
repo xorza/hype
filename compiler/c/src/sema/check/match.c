@@ -4,7 +4,6 @@
 #include "expect.h"
 #include "expr.h"
 #include "inference.h"
-#include "loop_frame.h"
 #include "pattern.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
@@ -12,7 +11,6 @@
 #include "sema/program/ty.h"
 #include "sema/resolve/branches.h"
 #include "sema/resolve/checker.h"
-#include "sema/resolve/names.h"
 #include "sema/resolve/reflection.h"
 #include "sema/types/type.h"
 #include "sema/types/variance.h"
@@ -112,7 +110,6 @@ Expr *match_expr(Checker *c, const Node *n, Expect expect) {
             needs_ownership || must_close((*tail)->type) || has_destructor((*tail)->type);
         tail = &(*tail)->next;
     }
-    const Turn *saved = c->turn;
     Binding *outer = c->bindings;
     const UnrolledList items = expand_list(c, arms, R_ARMS);
     if (needs_ownership) {
@@ -120,19 +117,17 @@ Expr *match_expr(Checker *c, const Node *n, Expect expect) {
         for (size_t i = 0; i < arity; i++) {
             split[i] = false;
         }
-        for (Expansion it = items.first; it.node; advance(&it)) {
-            if (!it.selected) {
+        ListCursor cursor = items_of(c, &items);
+        while (next_item(c, &cursor)) {
+            if (!cursor.item.selected) {
                 continue;
             }
-            enter_item(c, &it);
             size_t i = 0;
-            for (const Node *pat = child(it.node, R_PATTERNS); pat && i < arity;
+            for (const Node *pat = child(cursor.item.node, R_PATTERNS); pat && i < arity;
                  pat = pat->next, i++) {
                 split[i] = split[i] || destructures(c, pat);
             }
         }
-        c->turn = saved;
-        c->bindings = outer;
         size_t column = 0;
         for (Expr **subject = &values; *subject; subject = &(*subject)->next) {
             assert(column < arity);
@@ -155,11 +150,10 @@ Expr *match_expr(Checker *c, const Node *n, Expect expect) {
     e->value.arity = arity;
     tail = &e->first;
     bool looped = false;
-    LoopFrame unrolled = {.kind = UNROLLED, .outer = c->frame};
-    for (Expansion it = items.first; it.node; advance(&it)) {
+    ListCursor cursor = items_of(c, &items);
+    while (next_item(c, &cursor)) {
+        const Expansion it = cursor.item;
         const Node *arm = it.node;
-        enter_item(c, &it);
-        c->frame = it.turn == saved ? unrolled.outer : &unrolled;
         const Node *patterns = required(arm, R_PATTERNS);
         const bool aligned = node_count(patterns) == arity;
         if (!aligned) {
@@ -225,17 +219,12 @@ Expr *match_expr(Checker *c, const Node *n, Expect expect) {
             *parts = check_tail(c, required(arm, R_VALUE), given.place);
         }
         branch->type = (*parts)->type;
-        c->bindings = outer;
-        if (!it.selected) {
-            continue;
+        if (it.selected) {
+            take_branch(c, &given, branch);
         }
-        take_branch(c, &given, branch);
     }
     // Of arms that are not all read it is not known what they give.
     e->type = items.is_whole ? given.type : unknown_type();
-    c->turn = saved;
-    c->bindings = outer;
-    c->frame = unrolled.outer;
     *tail = values;
     record_match(c, e);
     return e;

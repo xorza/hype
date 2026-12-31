@@ -6,7 +6,6 @@
 #include "expr.h"
 #include "fallible.h"
 #include "inference.h"
-#include "loop_frame.h"
 #include "reflection.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
@@ -17,7 +16,6 @@
 #include "sema/resolve/branches.h"
 #include "sema/resolve/checker.h"
 #include "sema/resolve/generics.h"
-#include "sema/resolve/reflection.h"
 #include "sema/resolve/requirements.h"
 #include "sema/resolve/scope.h"
 #include "sema/resolve/tuple.h"
@@ -223,8 +221,6 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Expect expect) {
     }
     ctor.type = type;
     const size_t length = variant ? variant->count : record->count;
-    const Turn *saved = c->turn;
-    Binding *bindings = c->bindings;
     const UnrolledList fields = expand_list(c, written, R_FIELDS);
     const Type want = resolve_type(c->arena, expect.want);
     // In a closure whose error nothing states yet, `fail` returns none.
@@ -252,10 +248,9 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Expect expect) {
     Expr **tail = &value->first;
     bool unmet = false;
     bool named = fields.is_whole;
-    LoopFrame unrolled = {.kind = UNROLLED, .outer = c->frame};
-    for (Expansion it = fields.first; it.node; advance(&it)) {
-        enter_item(c, &it);
-        c->frame = it.turn == saved ? unrolled.outer : &unrolled;
+    ListCursor cursor = items_of(c, &fields);
+    while (next_item(c, &cursor)) {
+        const Expansion it = cursor.item;
         const Node *arg = it.node;
         const NamedField written_field = named_field(c, ctor, arg);
         const Member *field = written_field.field;
@@ -295,9 +290,6 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Expect expect) {
         (*tail)->label = field;
         tail = &(*tail)->next;
     }
-    c->turn = saved;
-    c->bindings = bindings;
-    c->frame = unrolled.outer;
     bool lacks = false;
     if (named) {
         for (size_t i = 0; i < length; i++) {

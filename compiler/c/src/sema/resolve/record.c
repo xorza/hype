@@ -126,9 +126,9 @@ static bool declared_fields(Checker *c, DerivedFields *fields, const Node *of, T
     }
     fields->members = NEW(c->arena, Member, count);
     bool are_right = all.is_whole;
-    for (Expansion it = all.first; it.node; advance(&it)) {
-        enter_item(c, &it);
-        are_right = declared_field(c, fields, of, it.node, visibility) && are_right;
+    ListCursor cursor = items_of(c, &all);
+    while (next_item(c, &cursor)) {
+        are_right = declared_field(c, fields, of, cursor.item.node, visibility) && are_right;
     }
     return are_right;
 }
@@ -151,14 +151,14 @@ static void set_field_type(Checker *c, Record *record, Member *member, Type type
         record->holds_ref = record->holds_ref || holds_reference(type);
     }
 }
-// Reads the field that `it` declares, whose default is `fallback`. Whether it is one: what is wrong
-// with its type alone leaves it there, but in one type of a struct with a `comptime` block.
+// Reads the field that `it`, which the checker is at, declares, whose default is `fallback`.
+// Whether it is one: what is wrong with its type alone leaves it there, but in one type of a struct
+// with a `comptime` block.
 static bool read_field(Declaration *declaration, Variant *variant, Expansion it,
                        Constant *fallback) {
     Checker *c = &declaration->checker;
     Record *record = declaration->record;
     const Node *d = it.node;
-    enter_item(c, &it);
     if (variant && d->kind != N_FIELD_DECL) {
         check_error(c, d,
                     "a variant's fields are written out: a struct's are what a `comptime if` "
@@ -247,13 +247,14 @@ static void read_fields(Declaration *declaration, Variant *variant, const Node *
     }
     bool are_right = list.is_whole;
     const Item *pending = record->defaults;
-    for (Expansion it = list.first; it.node; advance(&it)) {
+    ListCursor cursor = items_of(c, &list);
+    while (next_item(c, &cursor)) {
         Constant *fallback = NULL;
-        if (pending && pending->node == it.node) {
+        if (pending && pending->node == cursor.item.node) {
             fallback = pending->value.constant;
             pending = pending->next;
         }
-        are_right = read_field(declaration, variant, it, fallback) && are_right;
+        are_right = read_field(declaration, variant, cursor.item, fallback) && are_right;
     }
     if (record->derived && record->holds_ref) {
         derived_regions(c->arena, declaration->type, record, list.first);

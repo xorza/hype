@@ -3,6 +3,7 @@
 #include "checker.h"
 #include "condition.h"
 #include "constant.h"
+#include "loop_frame.h"
 #include "names.h"
 #include "reflection.h"
 #include "sema/hir/hir.h"
@@ -160,7 +161,20 @@ UnrolledList expand_list(Checker *c, const Node *list, Role role) {
                           .is_whole = true};
 }
 
-void enter_item(Checker *c, const Expansion *item) {
-    c->turn = item->turn;
-    c->bindings = item->bindings;
+ListCursor items_of(const Checker *c, const UnrolledList *list) {
+    return (ListCursor){.item = list->first,
+                        .turn = c->turn,
+                        .bindings = c->bindings,
+                        .unrolled = {.kind = UNROLLED, .outer = c->frame}};
+}
+bool next_item(Checker *c, ListCursor *cursor) {
+    if (cursor->is_begun) {
+        advance(&cursor->item);
+    }
+    cursor->is_begun = true;
+    const bool is_item = cursor->item.node;
+    c->turn = is_item ? cursor->item.turn : cursor->turn;
+    c->bindings = is_item ? cursor->item.bindings : cursor->bindings;
+    c->frame = c->turn == cursor->turn ? cursor->unrolled.outer : &cursor->unrolled;
+    return is_item;
 }
