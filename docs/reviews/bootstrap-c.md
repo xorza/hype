@@ -19,8 +19,8 @@ wrongly**: a value is never ended, the size of a struct is 0, and a struct over 
 
 Behind these are a few causes, each with a structure that removes it. In most of them Hype has the structure already, so the target is its shape, written in C.
 
-What changes, in short: how far the program is read becomes one value that is asserted. Each question gets one function that answers it. An instruction of MIR says itself
-what it does. Folders of `sema` get Hype's order, held by a test.
+What changes, in short: how far the program is read becomes one value that is asserted. Each question gets one function that answers it. Folders of `sema`
+get Hype's order, held by a test.
 
 ## 1.1 What is not known yet reads like an answer
 
@@ -54,22 +54,6 @@ struct Vast { bytes: …4 GiB…, last: u8 }
 
 The limit itself misses what a call gives C by value, and such a program ends with "out of stack". The after: `imm32` aborts on what does not fit, as `placed` does already,
 and `access`, a stride and a copy take a register where the field is too small.
-
-## 1.5 An instruction of MIR does not say what it does
-
-An `Instruction` has a kind, and the rest stands in the expression that `at` points to. Some 20 files read `at->kind`, `at->type` or `at->value` to learn the type of the
-result, the number of operands, or whether a call goes through a table. So lowering makes up expressions that no source has, 32 times, and a specialization copies one for
-each instruction whose type changes.
-
-```
-before                                              after
-Instruction ── at ──> Expr                          Instruction
-  type, count and kind of call are read there       ├─ owns dest, type, args + arg_count, a payload by kind
-                                                    └─ borrows at: the place an error names, and nothing else
-```
-
-`Operand`, `Projection` and the switch are half tagged in the same way, and "nothing runs here" is said in two. From the last come blocks that Hype's MIR does not
-have.
 
 ## 1.9 Work grows faster than the program
 
@@ -115,33 +99,6 @@ typedef enum { GIVEN, PLACE, RETURNED, DISCARD } Use;
 typedef struct { Type want; Use use; bool misplaced; const Called *call; bool unstated; Type boxed_fn; } Expect;
 Expr *check_as(Checker *c, const Node *n, Expect expect);
 Expr *wrong_expr(Checker *c, const Node *n, Expr *parts);     // asserts that an error was told
-```
-
-### MIR: `mir/mir.h`
-
-```c
-typedef struct { size_t slot; const Projection *path; } Place;
-typedef struct { uint64_t value; BasicBlock *target; } SwitchCase;
-typedef struct { SwitchCase *cases; size_t count; BasicBlock *other; } Switch;
-typedef struct {
-    enum { CALL_DIRECT, CALL_TABLE, CALL_POINTER } kind;
-    Function *callee;                 // the signature, for the other two
-    size_t slot;                      // CALL_TABLE
-} Invocation;
-struct Instruction {
-    InstructionKind kind;
-    const Expr *at;                   // what an error or a line table names
-    Place dest;
-    Type type;                        // of what is written, ended or measured
-    Operand *args;
-    size_t arg_count;
-    Instruction *next;
-    BasicBlock *target;
-    union { … } data;                 // by `kind`, a named member for each
-};
-size_t successor_count(const Instruction *end);
-BasicBlock *successor(const Instruction *end, size_t nth);
-Instruction *emit(Builder *b, Instruction value);             // asserts that a block is open
 ```
 
 ### Source and code
@@ -214,7 +171,6 @@ bootstrap-c build
   - Refused: a body that assumes nothing. A function over a `Linked<&i64>` would be refused where every caller is right, and Hype writes no lifetimes by which it could say so.
 - **One walk finds what is reached, for a value and for the program**, as the [collector](https://rustc-dev-guide.rust-lang.org/backend/monomorph.html) of rustc is the one place that decides
   what is made.
-- **A switch is a list of cases and one other target**, as rustc's [`SwitchTargets`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_middle/mir/struct.SwitchTargets.html).
 - **A message is a whole sentence with holes, by a macro over a list of texts.** It can be searched for, and a wrong number of texts is an assert, which every test of a message runs into.
   It was tried on TinyCC.
   - Refused: `stdarg`, which checks no count under TinyCC; a macro that joins its arguments, as the sentence stays in pieces.
@@ -231,20 +187,9 @@ bootstrap-c build
 The bugs came first, and are mended. What is left builds the insides, in an order where each finds its code in place. No batch here changes what the compiler does: `hype` as it builds it for three systems, and the dumps of its HIR and MIR, stay the same, byte for byte.
 A test comes with each bug: a case in `tests/cases/`, which holds both compilers.
 
-## Batch 12: MIR says what it does
-
-`mir/`, and its readers in `borrowck/`, `machine/`, `drive/`, `codegen/`. The dumps stay the same, byte for byte.
-
-- [ ] Design the payload of each kind, by `Rvalue`, `Terminator` and `Callee` of Hype.
-- [ ] The switch first: one array of cases, `successor`. Then `Projection`.
-- [ ] `arg_count`, then `type`, then the kind of a call, each set by `emit` and read by all. `written_type`, `input_count`, `operand_count`, `calls_address` go.
-- [ ] `at` is read by errors and line tables alone. The made-up expressions and the copies of specialization go. Then `Operand`.
-- [ ] `mir/builder.c`, with `Lowering` around it for what lowering alone keeps. The helpers that five files wrote again merge.
-- [ ] `lower.c` splits by Hype's names: scopes, operands, conditions, calls, values. Moves only, last.
-
 ## Batch 13: the inside of the borrow checker
 
-`borrowck/`, `types/regions.c`. After 12.
+`borrowck/`, `types/regions.c`.
 
 - [ ] Design where the regions of a type lie, which ten places write out by hand, and the graph's two lives: built, then asked.
 - [ ] A search has its own state, so asking changes no graph. `Loans.at` becomes an argument.
@@ -281,7 +226,7 @@ A test comes with each bug: a case in `tests/cases/`, which holds both compilers
 
 ## Batch 17: the emitters
 
-`codegen/`. After 12. The executables stay the same, byte for byte, for each target.
+`codegen/`. The executables stay the same, byte for byte, for each target.
 
 - [ ] `Sites`: the format converts an address once. `code_delta`, `ImageData.delta` and the test of which pointer it is go.
 - [ ] `Code`, and in it each rule that stands in both: how an argument is passed, when a check only counts, the text of a trap, what makes a callback.
@@ -303,3 +248,7 @@ A test comes with each bug: a case in `tests/cases/`, which holds both compilers
 ## Declined
 
 - **A `kind` for `Parameter`**: that one is an associated type or a reflected one is told by the pointer that holds what it is of, and a kind beside it would have to agree with it.
+- **An `Operand` stays as it is.** A slot of `SIZE_MAX` is "no local" at each place that has a slot, where nothing is written and what is lent among them, so a kind that tells it again would be a second home. A union of its parts would spare 8 bytes of 64.
+- **An instruction holds its type, its count and its data by itself, and takes 112 bytes for 64**: a build of Hype peaks at 1,303 MiB for 1,219, and takes 1 to 2% longer.
+- **`builder.c` knows a block, a place and a temporary; `Lowering` holds one**, with the scopes, the loops and the branches. What a maker writes for the compiler names no place: the builder has one for all of it.
+- **`lower.c` keeps a body, a block, a loop and `into`**, as those are what the parts call back. `lower_operator.c` and `lower_show.c` keep their names, as they write what a built-in does once a body is lowered.

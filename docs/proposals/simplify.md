@@ -29,11 +29,11 @@ An item leaves this file when it lands. A missing number is of one that was refu
 
 ## Order
 
-This is the one order of two documents. C12 is batch 12 of the review of the [C compiler](../reviews/bootstrap-c.md#2-plan), and a bare number an item of this file.
+This is the one order of two documents. C13 is batch 13 of the review of the [C compiler](../reviews/bootstrap-c.md#2-plan), and a bare number an item of this file.
 
 Each batch changes both compilers, the shared cases, `hype fmt` and the grammars of `editors/` where it touches them, and leaves the gate green.
 
-Left are **the insides of the C compiler**: C12 to C17, which keep what it does.
+Left are **the insides of the C compiler**: C13 to C17, which keep what it does.
 
 ## Looked at, and to stay
 
