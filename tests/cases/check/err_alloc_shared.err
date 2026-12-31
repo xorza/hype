@@ -1,0 +1,18 @@
+src/main.hype:7:13: error: `*mut u32` does not implement `Sync`
+unsafe impl Alloc for &ByPointer {
+            ^^^^^
+hype.core/src/alloc.hype:LL:COL: note: required by this bound
+export unsafe trait Alloc: Copy + Send + Sync {
+                                  ^^^^
+src/main.hype:5:32: note: held by this field
+struct ByPointer { heap: Heap, count: *mut u32 }
+                               ^^^^^
+src/main.hype:20:13: error: `fn(usize)` does not implement `Sync`, as it does not end with `+ Sync`
+unsafe impl Alloc for &Told {
+            ^^^^^
+hype.core/src/alloc.hype:LL:COL: note: required by this bound
+export unsafe trait Alloc: Copy + Send + Sync {
+                                  ^^^^
+src/main.hype:18:27: note: held by this field
+struct Told { heap: Heap, tell: &fn(usize) }
+                          ^^^^

@@ -6,7 +6,7 @@
 
 use answer_head.AnswerHead
 use core.alloc.Alloc
-use core.marker.{Send, Sync}
+use core.marker.Send
 use core.sync.Atomic
 use end.End
 use error.HttpError
@@ -51,7 +51,7 @@ struct Outgoing<A: Alloc = Heap> { bytes: Vec<u8, A>, done: usize }
 /// Two of the longest frames.
 comptime ROOM: usize = 2 * (HEADER_LENGTH + PAYLOAD_MAX)
 
-impl<A: Alloc + Send + Sync> Mux<A> {
+impl<A: Alloc> Mux<A> {
     /// `transport` is closed where there is no memory for it.
     pub fn new{Net}(
         alloc: A,
@@ -539,7 +539,7 @@ impl<A: Alloc + Send + Sync> Mux<A> {
 }
 
 /// What a connection has beside its transport.
-fn parts<A: Alloc + Send + Sync>(
+fn parts<A: Alloc>(
     alloc: A,
     end: End,
 ) -> Result<

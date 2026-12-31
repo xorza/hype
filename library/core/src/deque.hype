@@ -27,8 +27,8 @@ export struct Deque<T, A: Alloc = Heap> {
 }
 
 // A deque owns its values and its allocator alone, as a struct that holds them.
-unsafe impl<T: Send, A: Alloc + Send> Send for Deque<T, A> { }
-unsafe impl<T: Sync, A: Alloc + Sync> Sync for Deque<T, A> { }
+unsafe impl<T: Send, A: Alloc> Send for Deque<T, A> { }
+unsafe impl<T: Sync, A: Alloc> Sync for Deque<T, A> { }
 
 impl<T, A: Alloc> Deque<T, A> {
     /// A deque of no value, which holds no memory yet.

@@ -3,7 +3,7 @@
 `std.tasks` is what an `async` `main` runs on. A `Scheduler` has a `Worker` for each processor, each with a `Queue` of the tasks that are ready and the `Timers` of those it ran, and there is a `Pool` of threads for what does not wait. Which worker waits and which is called is `Idle`'s to say, which asks the system nothing, so a test drives it over chance. A task lies in the frame of who waits for it, and all that waits goes on by `Task.call`.
 
 - **`join`, `race`, `timeout` and `blocking` are functions of the effect over its operations**, as `join` and `each` are of `Threads`: a generic operation has no place in the effect's table. An implementation is `std`'s alone, as nobody else can run a `Job`. `join` and `race` are the two ends of one operation for two closures, `both`, which needs no memory.
-- **`timeout` runs its closure in the task it is called in**, and a timer marks what waits in it as stopped. So the closure is not asked to be `Send`, and may use the caller's arena.
+- **`timeout` runs its closure in the task it is called in**, and a timer marks what waits in it as stopped. So the closure is not asked to be `Send`, and may use a raw pointer or an unmarked `dyn` of the caller's.
   - Refused: a task beside a `sleep`, as a `race`.
 - **A wait that is stopped or late is one `WaitError`**, so an error of a library's own is made from one type, and a `timeout` around a `sleep` needs no error of its own. It has these two cases for good, so a program that makes its error of one names both.
   - Refused: `Stopped` and `TimedOut` each a type, by which `sleep` says that it is never late, and every error is made from both.

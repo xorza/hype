@@ -1,5 +1,4 @@
 use core.alloc.Alloc
-use core.marker.{Send, Sync}
 use encode.Encode
 use json
 use json.WriteError
@@ -22,7 +21,7 @@ impl<A: Alloc> JsonForm<A> {
     }
 }
 
-impl<A: Alloc + Send + Sync> LogForm for JsonForm<A> {
+impl<A: Alloc> LogForm for JsonForm<A> {
     fn write(self: &Self, time: Time, record: &Record, out: &mut Writer) {
         match line_of(self.alloc, time, record) {
             Ok(line) => out.put(&line),

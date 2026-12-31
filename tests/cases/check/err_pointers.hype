@@ -54,6 +54,12 @@ unsafe fn atomic_load(from: *u64) -> u64
 unsafe fn atomic_store(to: *mut u32, value: u32)
 
 @intrinsic
+unsafe fn atomic_load_pointer(from: *mut *mut u8) -> *mut u8
+
+@intrinsic
+unsafe fn atomic_store_pointer(to: *mut *mut u8, value: *mut u8)
+
+@intrinsic
 unsafe fn atomic_compare_swap(at: *mut u64, expected: u64, new: u64)
 
 @intrinsic

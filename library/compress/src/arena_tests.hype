@@ -13,7 +13,7 @@ use zstd
 test "what is packed and unpacked on an arena is what it is on the heap" fn(
     heap: Heap,
 ) -> Result<(), OutOfMemory> {
-    let arena = Arena.new(heap)?
+    let arena = Arena.new(heap)
     let bytes = log_of(heap, 500)?
     let len = bytes.len()
     for effort in &[Effort.Fast, .Default, .Best] {

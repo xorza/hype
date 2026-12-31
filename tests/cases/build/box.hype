@@ -36,7 +36,7 @@ pub fn made_outlives(heap: Heap) -> Result<Box<fn() -> i64>, OutOfMemory> {
 pub fn not_a_shape(heap: Heap) -> Result<Box<dyn Shape>, OutOfMemory> { Ok(Box.new(heap, 5_i64)?) }
 
 pub fn another_alloc(heap: Heap) -> Result<(), OutOfMemory> {
-    let arena = Arena.new(heap)?
+    let arena = Arena.new(heap)
     let b: Box<dyn Shape> = Box.new(&arena, Square(side: 1))?
     Ok(())
 }

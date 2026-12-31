@@ -884,6 +884,16 @@ static void the_system(Arm *a) {
     IS(a->code.out,
        "\xe9\x07\x40\xa9"   // ldp x9, x1, [sp]
        "\x21\xfd\x9f\xc8"); // stlr x1, [x9]
+    arm_atomic(a, ATOMIC_LOAD_POINTER);
+    IS(a->code.out,
+       "\xea\x27\x40\xa9"   // ldp x10, x9, [sp]
+       "\x20\xfd\xdf\xc8"   // ldar x0, [x9]
+       "\x40\x01\x00\xf9"); // str x0, [x10]
+    arm_atomic(a, ATOMIC_STORE_POINTER);
+    IS(a->code.out,
+       "\xe9\x07\x40\xa9"   // ldp x9, x1, [sp]
+       "\x21\x00\x40\xf9"   // ldr x1, [x1]
+       "\x21\xfd\x9f\xc8"); // stlr x1, [x9]
     arm_atomic(a, ATOMIC_SWAP);
     IS(a->code.out,
        "\xe9\x07\x40\xa9"   // ldp x9, x1, [sp]

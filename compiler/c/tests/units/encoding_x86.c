@@ -1117,6 +1117,20 @@ static void starts(X86 *e) {
        "\x48\x8b\x44\x24\x08" // mov rax, [rsp + 8]
        "\x48\x8b\x00"         // mov rax, [rax]
        "\xc3");               // ret
+    body_of(e, ATOMIC_LOAD_POINTER);
+    IS(e->code.out,
+       "\x48\x8b\x44\x24\x10" // mov rax, [rsp + 16]
+       "\x48\x8b\x00"         // mov rax, [rax]
+       "\x48\x8b\x54\x24\x08" // mov rdx, [rsp + 8]
+       "\x48\x89\x02"         // mov [rdx], rax
+       "\xc3");               // ret
+    body_of(e, ATOMIC_STORE_POINTER);
+    IS(e->code.out,
+       "\x48\x8b\x54\x24\x08" // mov rdx, [rsp + 8]
+       "\x48\x8b\x44\x24\x10" // mov rax, [rsp + 16]
+       "\x48\x8b\x00"         // mov rax, [rax]
+       "\x48\x87\x02"         // xchg [rdx], rax
+       "\xc3");               // ret
     body_of(e, ATOMIC_SWAP);
     IS(e->code.out,
        "\x48\x8b\x54\x24\x08" // mov rdx, [rsp + 8]

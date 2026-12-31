@@ -11,7 +11,9 @@ What every program has, and which asks the system for nothing. What holds for ea
 - **`text.replace(heap, wanted, other)` gives a `String`, and an empty `wanted` panics**, as `split` does.
 - **A `Map` fills three in four of its places.**
   - Refused: seven in eight, as a search for a key that is not there goes through 32 of them then and not 8, a tenth of the compiler's check.
-- **An `Arena` keeps where it is behind a pointer**, as it allocates through `&`.
+- **Threads share an `Arena`, and cut a block from its run by one atomic operation, with no lock.** As [Zig's](https://codeberg.org/ziglang/zig/pulls/31320) since 0.16. The user's choice, so that every allocator is `Sync`.
+  - A lock is held to add a run, so the heap is asked for one alone where several threads want it. Zig's asks with no lock, and gives back what it did not need.
+  - Cost: a block takes [10 ns in place of 3](../../docs/research/2026-12-31-arena.md), where the heap takes 24. Four threads that do nothing but ask one arena wait for each other, 70 ns a block, so each of such has one of its own.
 - **`Secret(value: key)` of `core.mem` wipes the bytes of a value as it ends, also where nobody reads them after**, where the compiler may leave out other such writes. So no function has to remember a key, as with Rust's [`Zeroizing`](https://docs.rs/zeroize/latest/zeroize/struct.Zeroizing.html). `wipe(&mut bytes)` does the same at once, for a text.
   - Nothing more is promised: a value that moves leaves its bytes behind, and one in a register leaves them there.
   - Refused: a type of `hype.crypto`, which has no `unsafe` code and would need a trait for the zero of each type; registers and the stack wiped too, as Go's [`runtime/secret`](https://pkg.go.dev/runtime/secret), an experiment on Linux alone.
@@ -26,6 +28,7 @@ What every program has, and which asks the system for nothing. What holds for ea
 - **`Once<T>` is a value that the first thread to ask for it makes, and that changes no more**: `table.get_or_make(|| made())` gives a `&T`, for which others wait while it is made. As Rust's [`OnceLock`](https://doc.rust-lang.org/std/sync/struct.OnceLock.html), Go's [`sync.OnceValue`](https://pkg.go.dev/sync#OnceValue) and C++'s [`call_once`](https://en.cppreference.com/w/cpp/thread/call_once). A closure that asks the `Once` it makes the value of never returns or ends the program, as one that locks its own `Mutex`.
   - Refused: a value that one thread sets and others wait for, as the locks of macOS and Windows are given back by the thread that took them, so it needs a thing more of each system.
 - **An `Atomic` is 8 bytes whatever it holds**, so one form of each operation serves all. Linux waits on the low 4 of such a word, as in [glibc's semaphore](https://sourceware.org/git/?p=glibc.git;a=blob;f=nptl/sem_waitcommon.c).
+- **A pointer that threads change is an `AtomicPointer`, which loads and stores it as a pointer**, as Rust has [`AtomicPtr`](https://doc.rust-lang.org/std/sync/atomic/struct.AtomicPtr.html) beside its numbers. As a `u64` it would be none in comptime code, whose pointers have no address.
 - **`Atomic.compare_swap` gives a `Result`, with what is held where it is refused**, as Rust's `compare_exchange`, so a loop goes on from there.
 - **The containers are written in Hype over raw pointers.**
 - **What holds values in a row has `Eq`, `Ord`, `Hash` and `Show` where they have it, and has it by the slice's own**: `[T]`, `Array` and `Vec` compare, hash and show alike, and a `Deque` as they do, so one stands for another in a test or a `Map`. A `Box` has what its value has, and `()` all four.

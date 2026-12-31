@@ -101,7 +101,7 @@ async fn serve{Clock, Net, Random, Tasks}(
     config: &ServerConfig,
     protocols: &[&Str],
 ) -> Result<Seen, TlsError> {
-    let arena = Arena.new(heap) catch _ { panic("no memory for a test") }
+    let arena = Arena.new(heap)
     let tls = TlsStream.accept(&arena, tcp.move(), config, protocols, TIME).await()?
     defer tls.move().close()
     let text = read_all(heap, &tls).await()?
@@ -118,7 +118,7 @@ async fn ask{Clock, Net, Random, Tasks}(
     protocols: &[&Str],
 ) -> Result<Seen, TlsError> {
     let name = named(name)
-    let arena = Arena.new(heap) catch _ { panic("no memory for a test") }
+    let arena = Arena.new(heap)
     let tls = TlsStream.connect(&arena, tcp.move(), config, name, protocols, TIME).await()?
     defer tls.move().close()
     tls.write("the question".as_bytes()).await()?

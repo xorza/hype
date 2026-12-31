@@ -85,6 +85,14 @@ local fn declare_intrinsics(shapes: &mut ShapeBuilder) -> Result<(), OutOfMemory
     shapes.supplied(.AtomicLoad, module, "atomic_load", UNSAFE, &[], &from, number)?
     let to = [stated("to", word), stated("value", number)]
     shapes.supplied(.AtomicStore, module, "atomic_store", UNSAFE, &[], &to, .Unit)?
+    let maybe_bytes = LangTy.OptionTy(shapes.push_ty(bytes)?)
+    let at_pointer = shapes.pointer(.Mutable, maybe_bytes)?
+    let from = [stated("from", at_pointer)]
+    let loaded = Intrinsic.AtomicLoadPointer
+    shapes.supplied(loaded, module, "atomic_load_pointer", UNSAFE, &[], &from, maybe_bytes)?
+    let to = [stated("to", at_pointer), stated("value", maybe_bytes)]
+    let stored = Intrinsic.AtomicStorePointer
+    shapes.supplied(stored, module, "atomic_store_pointer", UNSAFE, &[], &to, .Unit)?
     let at = [stated("at", word), stated("new", number)]
     shapes.supplied(.AtomicSwap, module, "atomic_swap", UNSAFE, &[], &at, number)?
     let at = [stated("at", word), stated("expected", number), stated("new", number)]
@@ -109,8 +117,7 @@ local fn declare_intrinsics(shapes: &mut ShapeBuilder) -> Result<(), OutOfMemory
     shapes.supplied(.CurrentTask, module, "current_task", SAFE_ASYNC, &[], &[], bytes)?
     shapes.supplied(.EndTurn, module, "end_turn", UNSAFE_ASYNC, &[], &[], .Unit)?
 
-    let block = LangTy.OptionTy(shapes.push_ty(bytes)?)
-    shapes.supplied(.HeapAlloc, module, "heap_alloc", UNSAFE, &[], &sized, block)?
+    shapes.supplied(.HeapAlloc, module, "heap_alloc", UNSAFE, &[], &sized, maybe_bytes)?
     let freed = [stated("pointer", bytes), sized[0], sized[1]]
     shapes.supplied(.HeapFree, module, "heap_free", UNSAFE, &[], &freed, .Unit)?
     let copied = [stated("from", read_bytes), stated("to", bytes), sized[0]]

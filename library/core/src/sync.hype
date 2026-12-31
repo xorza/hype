@@ -1,6 +1,9 @@
 //! What several threads change through a `&`.
 
-use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, atomic_swap, lock, unlock}
+use intrinsics.{
+    atomic_compare_swap, atomic_load, atomic_load_pointer, atomic_store, atomic_store_pointer,
+    atomic_swap, lock, unlock,
+}
 use marker.{Send, Sync}
 use ops.{AddAssign, SubAssign}
 use shared.Shared
@@ -91,6 +94,33 @@ unsafe impl<T: Send + Sync> Sync for Once<T> { }
 /// A number or a `bool` that several threads change, with no lock. Every operation on every
 /// `Atomic` runs in one order for all threads.
 export struct Atomic<T> { word: Shared<u64> }
+
+/// A pointer that several threads read and change, with no lock, in the one order of every `Atomic`. It is held as a
+/// pointer and not as a number, which the interpreter has none for.
+pub struct AtomicPointer<T> { pointer: Shared<Option<*mut T>> }
+
+impl<T> AtomicPointer<T> {
+    pub fn new(pointer: Option<*mut T>) -> AtomicPointer<T> {
+        AtomicPointer(pointer: Shared.new(pointer))
+    }
+
+    pub fn load(self: &Self) -> Option<*mut T> {
+        let pointer = unsafe { atomic_load_pointer(self.pointer.at().cast()) }?
+        Some(pointer.cast())
+    }
+
+    pub fn store(self: &Self, pointer: Option<*mut T>) {
+        let pointer: Option<*mut u8> = match pointer {
+            Some(pointer) => Some(pointer.cast()),
+            None => None,
+        }
+        unsafe { atomic_store_pointer(self.pointer.at().cast(), pointer) }
+    }
+}
+
+// What it leads to is reached by `unsafe` code alone, which says what threads may do there.
+unsafe impl<T> Send for AtomicPointer<T> { }
+unsafe impl<T> Sync for AtomicPointer<T> { }
 
 /// What an `Atomic` holds: each value as a `u64` of its own.
 export trait AtomicValue {

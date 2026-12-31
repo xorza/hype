@@ -4,6 +4,7 @@
 use base64
 use core.alloc.Alloc
 use core.arena.Arena
+use core.failing_alloc.FailingAlloc
 use core.sync.Atomic
 use hex
 use leases.Leases
@@ -15,12 +16,13 @@ use net.address.Ip
 use percent
 use random.{Random, SeededRandom}
 use tasks.world.{Weather, World}
+use threads.Threads
 
 @must_close
 struct Number { value: u32 }
 
 test "what a text stands for is read on an arena" fn(heap: Heap) -> Result<(), OutOfMemory> {
-    let arena = Arena.new(heap)?
+    let arena = Arena.new(heap)
     let bytes: Vec<u8, &Arena> = hex.read(&arena, "00fF") catch _ { panic("it is base 16") }
     assert(bytes.as_slice() == &[0_u8, 0xff])
     let bytes: Vec<u8, &Arena> = base64.read(&arena, "AP8=", .Standard) catch _ {
@@ -35,7 +37,7 @@ test "what a text stands for is read on an arena" fn(heap: Heap) -> Result<(), O
 }
 
 test "leases lie on an arena" fn(heap: Heap) -> Result<(), OutOfMemory> {
-    let arena = Arena.new(heap)?
+    let arena = Arena.new(heap)
     let leases = Leases<Number, &Arena>.new(&arena, 1)
     let lease = leases.put(Number(value: 7)) catch number {
         let Number(..) = number.move()
@@ -49,6 +51,82 @@ test "leases lie on an arena" fn(heap: Heap) -> Result<(), OutOfMemory> {
     leases.move().close(|number| {
         let Number(..) = number.move()
     })
+    Ok(())
+}
+
+/// Asks the arena for `lens` in turn, a thousand times over, and writes `mark` to each byte. It gives how many blocks hold
+/// something else at the end.
+fn overwritten(arena: &Arena<&Counted>, heap: Heap, mark: u8) -> Result<usize, OutOfMemory> {
+    // One of them is longer than the first runs, so some have a run of their own.
+    let lens = [1_usize, 24, 300, 9000]
+    mut blocks = Vec<Vec<u8, &Arena<&Counted>>>.new(heap)
+    for _ in 0..1000_u32 {
+        for len in &lens {
+            blocks.push(Vec.filled(arena, *len, mark)?)?
+        }
+    }
+    let is_whole = |block: &Vec<u8, &Arena<&Counted>>| block.iter().all(|byte| *byte == mark)
+    Ok(blocks.iter().filter(|block| !is_whole(*block)).count())
+}
+
+test "threads that share an arena are given blocks of their own" fn{Threads}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let counted = Counted(heap:, count: Atomic.new(0))
+    {
+        let arena = Arena.new(&counted)
+        assert(counted.count.load() == 0)
+        mut marks = [
+            (mark: 1_u8, wrong: 1_usize),
+            (mark: 2, wrong: 1),
+            (mark: 3, wrong: 1),
+            (mark: 4, wrong: 1),
+        ]
+        Threads.each(&mut marks, |each| {
+            each.wrong = overwritten(&arena, heap, each.mark)?
+            Ok(())
+        })?
+        for (wrong:, ..) in &marks {
+            assert(*wrong == 0)
+        }
+    }
+    // Every run went back, whichever thread added it.
+    assert(counted.count.load() == 0)
+    Ok(())
+}
+
+test "an arena goes on where a run was refused to it" fn(heap: Heap) {
+    FailingAlloc.each(heap, |alloc| {
+        let arena = Arena.new(alloc)
+        let first = Box.new(&arena, 1_u64)
+        // Of a run of its own.
+        let long = Vec.filled(&arena, 9000, 2_u8)
+        let last = Box.new(&arena, 3_u64)
+        if &first is Ok(first) {
+            assert(**first == 1)
+        }
+        if &last is Ok(last) {
+            assert(**last == 3)
+        }
+        if &long is Ok(long) {
+            assert(long.iter().all(|byte| *byte == 2))
+        }
+        if first is Ok(_) && long is Ok(_) && last is Ok(_) { Ok(()) } else { fail OutOfMemory() }
+    })
+}
+
+test "what lies on an arena is made on one thread and ends on another" fn{Threads}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let arena = Arena.new(heap)
+    let made = Threads.join(|| Box.new(&arena, 7_u32), || Vec.filled(&arena, 3, 8_u32))
+    let (left:, right:) = made.move()
+    let one = left.move()?
+    let several = right.move()?
+    assert(*one + several[2] == 15)
+    let sums = Threads.join(move || *one, move || several[0] + several[1])
+    assert(sums.left == 7)
+    assert(sums.right == 16)
     Ok(())
 }
 

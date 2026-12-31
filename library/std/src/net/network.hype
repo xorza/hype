@@ -64,7 +64,7 @@ pub struct Network<A: Alloc = Heap> {
 }
 
 // Its pointers lead to what lies in it, and to the worker of a `run`, which nothing outside of that asks for.
-unsafe impl<A: Alloc + Send> Send for Network<A> { }
+unsafe impl<A: Alloc> Send for Network<A> { }
 
 struct Late { ip: Ip, after_ns: i64 }
 

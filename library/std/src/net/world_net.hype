@@ -4,7 +4,7 @@ use bench.allocation_count
 use channel.Channel
 use clock.{Clock, Duration}
 use core.alloc.Alloc
-use core.marker.{Send, Sync}
+use core.marker.Sync
 use core.sync.Atomic
 use net.{Accepted, Bound, Net, Received}
 use net.address.{Address, Ip, LOCAL_V4, LOCAL_V6}
@@ -97,7 +97,7 @@ async unsafe fn ready(
     Ok(())
 }
 
-impl<A: Alloc + Send> Net for WorldNet<A> {
+impl<A: Alloc> Net for WorldNet<A> {
     fn listen_tcp(self: &Self, at: Address) -> Result<Bound, NetError> {
         self.world.network(|network| network.listen(at))
     }

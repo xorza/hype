@@ -2,7 +2,6 @@
 
 use answer_head.AnswerHead
 use core.alloc.Alloc
-use core.marker.{Send, Sync}
 use core.mem.replace
 use core.sync.Atomic
 use end.End
@@ -61,7 +60,7 @@ enum Written {
     Failed,
 }
 
-impl<A: Alloc + Send + Sync> Connection<A> {
+impl<A: Alloc> Connection<A> {
     /// `transport` is closed where there is no memory for it.
     pub fn new{Net}(
         alloc: A,
@@ -375,7 +374,7 @@ impl<A: Alloc + Send + Sync> Connection<A> {
 }
 
 /// What the one that reads and the one that writes take out.
-fn turns<A: Alloc + Send + Sync>(
+fn turns<A: Alloc>(
     alloc: A,
     end: End,
 ) -> Result<(reading: Channel<Reader<A>, A>, writing: Channel<Writer<A>, A>), OutOfMemory> {

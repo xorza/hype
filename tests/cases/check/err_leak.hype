@@ -6,7 +6,7 @@ use core.arena.Arena
 use core.mem.forget
 
 fn of_arena(heap: Heap) -> Result<&[i64], OutOfMemory> {
-    let arena = Arena.new(heap)?
+    let arena = Arena.new(heap)
     let list = Vec.from(&arena, [1_i64])?
     Ok(list.move().into_box()?.leak())
 }

@@ -5,7 +5,7 @@
 use core.alloc.Alloc
 use core.cmp.{max, min}
 use core.failing_alloc.FailingAlloc
-use core.marker.{Send, Sync}
+use core.marker.Sync
 use core.sync.{Atomic, Mutex}
 use error.HttpError
 use headers.Headers
@@ -540,10 +540,7 @@ test "a request longer than it may be is refused" fn{Random, Tasks}(
 }
 
 /// Answers with the body of the request behind a header, all of it in the memory of the connection.
-async fn give_back<A: Alloc + Send + Sync>{Web}(
-    alloc: A,
-    request: Request<A>,
-) -> Result<(), HttpError> {
+async fn give_back<A: Alloc>{Web}(alloc: A, request: Request<A>) -> Result<(), HttpError> {
     mut request = request.move()
     let body = request.body.read_all(alloc, 100).await() catch error {
         request.move().close()

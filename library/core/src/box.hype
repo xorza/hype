@@ -59,8 +59,8 @@ impl<@unsized T, A: Alloc> Box<T, A> {
 }
 
 // A `Box` owns its value and its allocator alone, as a struct that holds both.
-unsafe impl<@unsized T: Send, A: Alloc + Send> Send for Box<T, A> { }
-unsafe impl<@unsized T: Sync, A: Alloc + Sync> Sync for Box<T, A> { }
+unsafe impl<@unsized T: Send, A: Alloc> Send for Box<T, A> { }
+unsafe impl<@unsized T: Sync, A: Alloc> Sync for Box<T, A> { }
 
 impl<@unsized T: Eq, A: Alloc> Eq for Box<T, A> {
     fn eq(self: &Self, other: &Self) -> bool {

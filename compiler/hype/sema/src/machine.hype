@@ -921,6 +921,16 @@ impl Machine {
                 let bits = self.scalar(body, args[1])?.bits
                 self.memory.write(at, 8, bits)
             },
+            .AtomicLoadPointer => {
+                let found = self.memory.read_pointer(self.word(body, args[0])?)?
+                let to = self.place(body, dest)?
+                self.memory.write_pointer(to.at, found)
+            },
+            .AtomicStorePointer => {
+                let at = self.word(body, args[0])?
+                let pointer = self.held_pointer(body, args[1])?.to
+                self.memory.write_pointer(at, pointer)
+            },
             .AtomicSwap => {
                 let at = self.word(body, args[0])?
                 let found = self.memory.read(at, 8)?

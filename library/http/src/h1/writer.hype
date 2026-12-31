@@ -2,7 +2,6 @@
 
 use core.alloc.Alloc
 use core.cmp.min
-use core.marker.{Send, Sync}
 use error.HttpError
 use h1.head.{Version, put_header, put_headers, put_shown}
 use headers.HeaderView
@@ -38,7 +37,7 @@ enum Rest {
     Failed(error: HttpError),
 }
 
-impl<A: Alloc + Send + Sync> Writer<A> {
+impl<A: Alloc> Writer<A> {
     pub fn new(alloc: A, pace: Pace) -> Writer<A> {
         Writer(pace: pace.move(), out: Vec.new(alloc), rest: .Nothing, is_silent: false)
     }

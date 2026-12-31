@@ -2,7 +2,6 @@
 
 use core.alloc.Alloc
 use core.cmp.min
-use core.marker.{Send, Sync}
 use error.HttpError
 use pace.Pace
 use std.clock.{Clock, Duration}
@@ -35,7 +34,7 @@ comptime PROTOCOLS: Array<&Str, 2> = [H2, "http/1.1"]
 
 comptime H2 = "h2"
 
-impl<A: Alloc + Send + Sync> Transport<A> {
+impl<A: Alloc> Transport<A> {
     /// Has the server that `stream` leads to show that it is `name`. `stream` is closed where that fails, or takes longer than `time`.
     pub async fn connect{Web}(
         alloc: A,

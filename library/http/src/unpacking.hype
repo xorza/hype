@@ -5,7 +5,6 @@ use compress.step.Step
 use compress.unpack_error.UnpackError
 use core.alloc.Alloc
 use core.cmp.min
-use core.marker.{Send, Sync}
 use error.HttpError
 use message.PIECE_MAX
 use std.channel.Channel
@@ -24,7 +23,7 @@ enum Unpacker<A: Alloc = Heap> {
     Zstd(unpacker: zstd.Unpacker<A>),
 }
 
-impl<A: Alloc + Send + Sync> Unpacker<A> {
+impl<A: Alloc> Unpacker<A> {
     fn new(alloc: A, by: PackedBy) -> Result<Unpacker<A>, OutOfMemory> {
         match by {
             .Gzip => Ok(.Gzip(deflate.Unpacker.new(alloc, .Gzip)?)),
@@ -61,7 +60,7 @@ struct Packed<A: Alloc = Heap> {
     failed: Option<HttpError>,
 }
 
-impl<A: Alloc + Send + Sync> Unpacking<A> {
+impl<A: Alloc> Unpacking<A> {
     pub fn new(alloc: A, by: PackedBy) -> Result<Unpacking<A>, OutOfMemory> {
         let turn = Channel<Packed<A>>.new(alloc, 1)?
         turn
@@ -90,7 +89,7 @@ impl<A: Alloc + Send + Sync> Unpacking<A> {
     }
 }
 
-impl<A: Alloc + Send + Sync> Packed<A> {
+impl<A: Alloc> Packed<A> {
     async fn read{Web}(self: &mut Self, way: Way<A>, into: &mut [u8]) -> Result<usize, HttpError> {
         if self.failed is Some(why) {
             fail why

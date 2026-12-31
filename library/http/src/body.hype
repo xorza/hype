@@ -2,7 +2,6 @@
 
 use core.alloc.Alloc
 use core.cmp.{max, min}
-use core.marker.{Send, Sync}
 use error.HttpError
 use headers.Headers
 use pool.Held
@@ -26,7 +25,7 @@ pub enum Source<A: Alloc = Heap> {
     Lent(way: Way<A>),
 }
 
-impl<A: Alloc + Send + Sync> Body<A> {
+impl<A: Alloc> Body<A> {
     pub fn new(of: Source<A>) -> Body<A> {
         Body(of: of.move(), unpacking: None)
     }

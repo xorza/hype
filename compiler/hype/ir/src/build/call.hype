@@ -168,11 +168,11 @@ fn instruction(
             return Ok(true)
         },
         .CurrentTask => TASK,
-        .AtomicLoad => {
+        .AtomicLoad | .AtomicLoadPointer => {
             let at = b.scalar(args[0])?.value
             b.push(.AtomicLoad(at), .Word)?
         },
-        .AtomicStore => {
+        .AtomicStore | .AtomicStorePointer => {
             let at = b.scalar(args[0])?.value
             let value = b.scalar(args[1])?.value
             b.push(.AtomicStore(at:, value:), .Nothing)?.drop()

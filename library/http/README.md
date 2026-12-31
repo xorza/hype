@@ -84,7 +84,7 @@ serve{Clock, Net, Random, Tasks}(
 ).await()?
 ```
 
-- **The second `heap` is the allocator of what the connections and their requests hold**, as is that of `Client.new`. Any that threads may share does.
+- **The second `heap` is the allocator of what the connections and their requests hold**, as is that of `Client.new`.
 - **`Over.Plain` speaks `http`**, and a program that has both calls `serve` twice, by `Tasks.join`.
 - **The listener is one of `Net.listen` or of `Net.listen_at`**, by which a proxy of the same machine asks over a path, and `request.peer()` says which it was.
 - **It goes on until the closure before the handler ends**, here by a request to stop. Then it takes no more connections, gives the requests that are there 30 s

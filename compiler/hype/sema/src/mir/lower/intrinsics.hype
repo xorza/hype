@@ -135,6 +135,8 @@ local fn lower_intrinsic(
         .Syscall |
         .AtomicLoad |
         .AtomicStore |
+        .AtomicLoadPointer |
+        .AtomicStorePointer |
         .AtomicSwap |
         .AtomicCompareSwap |
         .Lock |

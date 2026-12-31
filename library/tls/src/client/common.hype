@@ -31,43 +31,24 @@ pub struct AwaitedVerdict<A: Alloc = Heap> {
 }
 
 impl<A: Alloc> AwaitedVerdict<A> {
-    pub fn question(self: Self) -> Result<TrustQuestion, OutOfMemory> {
+    /// Asks the authorities that are trusted, as `Trust.verify_server_within` does.
+    pub fn ask(
+        self: Self,
+        alloc: A,
+        now: Time,
+        network_time: Duration,
+    ) -> Result<(), CertificateError> {
         let chain = &self.server_cert.cert_chain
-        mut intermediates = Vec<&[u8]>.new(self.config.heap)
+        mut intermediates = Vec<&[u8], A>.new(alloc)
         for certificate in &chain[1..] {
             intermediates.push(&certificate.bytes)?
         }
-        Ok(
-            TrustQuestion(
-                config: self.config,
-                server_name: self.server_name,
-                end_entity: &chain[0].bytes,
-                intermediates: intermediates.move(),
-                ocsp_response: &self.server_cert.ocsp_response,
-            ),
-        )
-    }
-}
-
-/// What is asked about a certificate. It has nothing of the connection's allocator, which may be of one thread alone, so another
-/// thread may ask it.
-pub struct TrustQuestion {
-    config: &ClientConfig,
-    server_name: ServerName,
-    end_entity: &[u8],
-    intermediates: Vec<&[u8]>,
-    ocsp_response: &[u8],
-}
-
-impl TrustQuestion {
-    /// Asks the authorities that are trusted, as `Trust.verify_server_within` does.
-    pub fn ask(self: &Self, now: Time, network_time: Duration) -> Result<(), CertificateError> {
         self.config.trust.verify_server_within(
-            self.config.heap,
-            self.end_entity,
-            &self.intermediates,
+            alloc,
+            &chain[0].bytes,
+            &intermediates,
             self.server_name,
-            self.ocsp_response,
+            &self.server_cert.ocsp_response,
             now,
             network_time,
         )

@@ -2,7 +2,6 @@
 
 use body.Body
 use core.alloc.Alloc
-use core.marker.{Send, Sync}
 use error.HttpError
 use headers.Headers
 use length.Length
@@ -41,7 +40,7 @@ export struct Request<A: Alloc = Heap> {
 @must_close
 export struct Reply<A: Alloc = Heap> { body: Body<A> }
 
-impl<A: Alloc + Send + Sync> Request<A> {
+impl<A: Alloc> Request<A> {
     pub fn new(way: Way<A>, asked: Asked<A>, answer_headers: Headers<A>) -> Request<A> {
         let Asked(method:, target:, host:, headers:, length:, ..) = asked.move()
         Request(
@@ -146,7 +145,7 @@ impl<A: Alloc + Send + Sync> Request<A> {
     }
 }
 
-impl<A: Alloc + Send + Sync> Reply<A> {
+impl<A: Alloc> Reply<A> {
     /// What the client sends still.
     export fn body(self: &Self) -> &Body<A> {
         &self.body

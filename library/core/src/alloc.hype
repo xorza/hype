@@ -1,6 +1,7 @@
 //! Memory a program asks for and gives back: what any allocator does, and the program's heap.
 
 use intrinsics.{heap_alloc, heap_free}
+use marker.{Send, Sync}
 use mem.{align_of, size_of}
 
 /// There is no more memory to give.
@@ -25,13 +26,14 @@ impl From<OutOfMemory> for OutOfMemory {
 /// What gives memory and takes it back. An allocator is passed as an argument, and a type
 /// that holds memory holds the allocator it came from. It is `Copy`, so a type with several
 /// containers gives each the same one: an allocator with a state of its own is lent, and
-/// `Alloc` is implemented for the reference to it, as for `&Arena`.
+/// `Alloc` is implemented for the reference to it, as for `&Arena`. It is `Send` and `Sync`, so
+/// whatever holds memory goes to another thread, or is shared, where what it holds may.
 ///
 /// An implementation promises that each block it gives is as large and as aligned as asked, overlaps
 /// no other that is in use, and stays where it is until `free`, wherever the allocator is copied to:
 /// safe code writes to what `alloc` gives, and nothing checks it. A copy of it is the same allocator:
-/// what one gave, the other takes back.
-export unsafe trait Alloc: Copy {
+/// what one gave, the other takes back, on whatever thread.
+export unsafe trait Alloc: Copy + Send + Sync {
     /// `size` bytes at a multiple of `align`, a power of two.
     fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory>
 

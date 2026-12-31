@@ -13,9 +13,9 @@ struct File { fd: i32 }
 pub struct Files { all: Vec<File> }
 
 pub fn outlives(heap: Heap) -> Result<i64, OutOfMemory> {
-    mut kept = Vec<i64, &Arena>.new(&Arena.new(heap)?)
+    mut kept = Vec<i64, &Arena>.new(&Arena.new(heap))
     {
-        let arena = Arena.new(heap)?
+        let arena = Arena.new(heap)
         mut v = Vec<i64, &Arena>.new(&arena)
         v.push(1_i64)?
         kept = v.move()
@@ -24,7 +24,7 @@ pub fn outlives(heap: Heap) -> Result<i64, OutOfMemory> {
 }
 
 pub fn returned(heap: Heap) -> Result<Vec<i64, &Arena>, OutOfMemory> {
-    let arena = Arena.new(heap)?
+    let arena = Arena.new(heap)
     Ok(Vec.from(&arena, [1_i64])?)
 }
 

@@ -61,6 +61,11 @@ static const Supplied supplies[INTRINSIC_COUNT] = {
                             "usize, e: usize, f: usize) -> isize"},
     [ATOMIC_LOAD] = {OF_MODULE, "unsafe fn atomic_load(from: *mut u64) -> u64"},
     [ATOMIC_STORE] = {OF_MODULE, "unsafe fn atomic_store(to: *mut u64, value: u64)"},
+    [ATOMIC_LOAD_POINTER] =
+        {OF_MODULE, "unsafe fn atomic_load_pointer(from: *mut Option<*mut u8>) -> Option<*mut u8>"},
+    [ATOMIC_STORE_POINTER] =
+        {OF_MODULE,
+         "unsafe fn atomic_store_pointer(to: *mut Option<*mut u8>, value: Option<*mut u8>)"},
     [ATOMIC_SWAP] = {OF_MODULE, "unsafe fn atomic_swap(at: *mut u64, new: u64) -> u64"},
     [ATOMIC_COMPARE_SWAP] =
         {OF_MODULE, "unsafe fn atomic_compare_swap(at: *mut u64, expected: u64, new: u64) -> u64"},

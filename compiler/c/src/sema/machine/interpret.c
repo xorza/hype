@@ -328,6 +328,24 @@ static void synchronization(const Stack *stack, const Instruction *call, Cells d
         put_number(dest, 8, current);
     }
 }
+static void pointer_access(const Stack *stack, const Instruction *call, Cells dest) {
+    Storage *s = stack->storage;
+    const Mir *mir = stack->frame->function->mir;
+    const Operand *args = call->args;
+    const Word ptr = operand_word(mir, stack, &args[0]);
+    if (call->data.call.callee->intrinsic == ATOMIC_LOAD_POINTER) {
+        const Word found = get_word(s, access_memory(s, ptr, laid_out(8, 8), OBSERVE));
+        if (!s->fault && dest.bytes) {
+            put_word(dest, found);
+        }
+        return;
+    }
+    const Word value = operand_word(mir, stack, &args[1]);
+    const Cells at = access_memory(s, ptr, laid_out(8, 8), MODIFY);
+    if (!s->fault) {
+        put_word(at, value);
+    }
+}
 static bool primitive_call(const Externals *externals, const Stack *stack, const Instruction *call,
                            Cells dest, Execution *out) {
     Storage *s = stack->storage;
@@ -395,6 +413,10 @@ static bool primitive_call(const Externals *externals, const Stack *stack, const
         append(&out->message, text);
         break;
     }
+    case ATOMIC_LOAD_POINTER:
+    case ATOMIC_STORE_POINTER:
+        pointer_access(stack, call, dest);
+        break;
     case ATOMIC_LOAD:
     case ATOMIC_STORE:
     case ATOMIC_COMPARE_SWAP:

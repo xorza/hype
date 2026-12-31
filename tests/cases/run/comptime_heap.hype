@@ -7,6 +7,7 @@ Package(
 // Comptime values that a function given the heap computes: what it allocates ends with it, but for what it leaks,
 // which is the program's data.
 use core.alloc.Alloc
+use core.arena.Arena
 use core.mem.size_of
 use core.slice.from_parts
 use core.sync.Atomic
@@ -31,6 +32,19 @@ comptime PRIME_COUNT = fn(heap: Heap) -> Result<usize, OutOfMemory> {
         }
     }
     Ok(count)
+}
+
+// Its runs lead to each other by pointers, and a run has 4096 bytes at first.
+comptime IN_ARENA = fn(heap: Heap) -> Result<usize, OutOfMemory> {
+    let arena = Arena.new(heap)
+    mut sum = 0_usize
+    for n in 0..3_usize {
+        let block = Vec.filled(&arena, 300, n)?
+        for value in &block {
+            sum += *value + 1
+        }
+    }
+    Ok(sum)
 }
 
 // The heap by another name, and the value of a `return`.
@@ -222,6 +236,7 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print("${WIDE.len()} ${WIDE[0]} ${WIDE[1]}")
     Out.print("${*REFS.a} ${*REFS.b} ${NO_ATOMIC is None} ${OUTER.n}")
     Out.print("${PARSED} ${size_of<Array<u8, PARSED>>()} ${WORDS_LENT[0]} ${WORDS_LENT[1]}")
+    Out.print(IN_ARENA)
     if MAYBE is Some(length) {
         Out.print(length)
     }

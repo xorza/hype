@@ -85,8 +85,8 @@ export struct OrderedMap<K, V, A: Alloc = Heap> {
 }
 
 // A map owns its keys, its values and its allocator alone, as a struct that holds them.
-unsafe impl<K: Send, V: Send, A: Alloc + Send> Send for OrderedMap<K, V, A> { }
-unsafe impl<K: Sync, V: Sync, A: Alloc + Sync> Sync for OrderedMap<K, V, A> { }
+unsafe impl<K: Send, V: Send, A: Alloc> Send for OrderedMap<K, V, A> { }
+unsafe impl<K: Sync, V: Sync, A: Alloc> Sync for OrderedMap<K, V, A> { }
 
 impl<K: Ord, V, A: Alloc> OrderedMap<K, V, A> {
     export fn new(alloc: A) -> OrderedMap<K, V, A> {

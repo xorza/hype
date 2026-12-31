@@ -3,7 +3,6 @@
 use answer_head.{AnswerHead, moved_to}
 use body.Body
 use core.alloc.Alloc
-use core.marker.{Send, Sync}
 use error.HttpError
 use headers.{HeaderView, Headers}
 use length.Length
@@ -43,7 +42,7 @@ export struct Answer<A: Alloc = Heap> {
 @must_close
 export struct Exchange<A: Alloc = Heap> { body: Body<A> }
 
-impl<A: Alloc + Send + Sync> Client<A> {
+impl<A: Alloc> Client<A> {
     /// A client that takes a server of https to be who it says where `config` does. `heap` is for what it asks of `Net`, and `alloc` for
     /// all else.
     export fn new{Net}(
@@ -207,7 +206,7 @@ impl<A: Alloc + Send + Sync> Client<A> {
     }
 }
 
-impl<A: Alloc + Send + Sync> Answer<A> {
+impl<A: Alloc> Answer<A> {
     /// Ends it, read or not. It neither waits nor fails. The connection is kept where the body was read to its end.
     export fn close{Net}(self: Self) {
         let Answer(body:, ..) = self.move()
@@ -246,7 +245,7 @@ comptime LEFT_TIME: Duration = Duration.from_ms(100)
 /// How often a request is sent again, as it did not come to the server or was refused unseen.
 comptime AGAIN_COUNT_MAX = 3_usize
 
-impl<A: Alloc + Send + Sync> Exchange<A> {
+impl<A: Alloc> Exchange<A> {
     /// What is answered, behind what `answer` gives.
     export fn body(self: &Self) -> &Body<A> {
         &self.body
@@ -289,7 +288,7 @@ impl<A: Alloc + Send + Sync> Exchange<A> {
 }
 
 /// Asks, and gives the start of the answer.
-async fn ask<A: Alloc + Send + Sync>{Web}(
+async fn ask<A: Alloc>{Web}(
     alloc: A,
     way: Way<A>,
     head: &RequestHead,
@@ -329,10 +328,7 @@ async fn ask<A: Alloc + Send + Sync>{Web}(
 }
 
 /// Writes what is left of a body, and its end.
-async fn write_rest<A: Alloc + Send + Sync>{Web}(
-    way: Way<A>,
-    rest: &[u8],
-) -> Result<(), HttpError> {
+async fn write_rest<A: Alloc>{Web}(way: Way<A>, rest: &[u8]) -> Result<(), HttpError> {
     way.write(rest).await()?
     way.finish(None).await()
 }

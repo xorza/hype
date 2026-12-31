@@ -1,7 +1,6 @@
 //! The connections that a client keeps open.
 
 use core.alloc.Alloc
-use core.marker.{Send, Sync}
 use error.HttpError
 use limits.ClientLimits
 use std.clock.Clock
@@ -80,7 +79,7 @@ pub struct Held<A: Alloc = Heap> {
 @derive(Copy, Eq)
 pub enum Choice { Any, New }
 
-impl<A: Alloc + Send + Sync> Pool<A> {
+impl<A: Alloc> Pool<A> {
     pub fn new{Net}(
         heap: Heap,
         alloc: A,
@@ -309,7 +308,7 @@ impl<A: Alloc + Send + Sync> Pool<A> {
     }
 }
 
-impl<A: Alloc + Send + Sync> PoolState<A> {
+impl<A: Alloc> PoolState<A> {
     fn trial_of(self: &Self, origin: OriginView) -> Option<u64> {
         for trial in &self.trials {
             if trial.origin.view() == origin {
@@ -335,7 +334,7 @@ impl<A: Alloc + Send + Sync> PoolState<A> {
     }
 }
 
-impl<A: Alloc + Send + Sync> Held<A> {
+impl<A: Alloc> Held<A> {
     pub fn way(self: &Self) -> Way<A> {
         self.lease.value().http.way(self.place)
     }
@@ -355,7 +354,7 @@ impl<A: Alloc + Send + Sync> Held<A> {
 }
 
 /// Ends the use of a connection, which is closed once nobody has it where no more requests may go over it.
-fn give_back<A: Alloc + Send + Sync>{Net}(lease: Lease<Kept<A>, A>, state: &Monitor<PoolState<A>>) {
+fn give_back<A: Alloc>{Net}(lease: Lease<Kept<A>, A>, state: &Monitor<PoolState<A>>) {
     if !lease.value().http.is_of_use() {
         lease.retire()
     }
@@ -367,7 +366,7 @@ fn give_back<A: Alloc + Send + Sync>{Net}(lease: Lease<Kept<A>, A>, state: &Moni
 }
 
 /// Closes a connection that was taken out of those that are kept, by which there may be another.
-fn close_kept<A: Alloc + Send + Sync>{Net}(kept: Kept<A>, state: &Monitor<PoolState<A>>) {
+fn close_kept<A: Alloc>{Net}(kept: Kept<A>, state: &Monitor<PoolState<A>>) {
     let is_of_two = kept.is_of_two()
     kept.move().close()
     state.lock(|state| {
@@ -378,7 +377,7 @@ fn close_kept<A: Alloc + Send + Sync>{Net}(kept: Kept<A>, state: &Monitor<PoolSt
     })
 }
 
-impl<A: Alloc + Send + Sync> Kept<A> {
+impl<A: Alloc> Kept<A> {
     fn is_of_two(self: &Self) -> bool {
         self.http is .Two(_)
     }

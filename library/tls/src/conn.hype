@@ -4,7 +4,7 @@
 
 use authorities.Authorities
 use certificate_error.CertificateError
-use client.common.{Sessions, TrustQuestion}
+use client.common.Sessions
 use client.hs.ClientHelloInput
 use client_config.ClientConfig
 use common_state.{CommonState, HandshakeKind}
@@ -21,7 +21,7 @@ use server.hs.{ExpectClientHello, ServerState}
 use server_config.ServerConfig
 use server_name.ServerName
 use state.{Handler, State, Traffic}
-use std.clock.Clock
+use std.clock.{Clock, Duration}
 use std.clock.set_clock.SetClock
 use std.random.Random
 use std.time.Time
@@ -94,11 +94,11 @@ impl<A: Alloc> ConnectionCore<State<A>, A> {
         (core: core.move(), sessions: sessions.move())
     }
 
-    /// What to ask about the certificate that waits for a verdict. The answer is for `handle_verdict`, and so is an error here, as the
-    /// other side is to be told of either.
-    pub fn trust_question(self: &Self) -> Result<TrustQuestion, CertificateError> {
+    /// Judges the certificate that waits for it, on whatever thread. The verdict is for `handle_verdict`, as the other side is to be
+    /// told of it.
+    pub fn verdict(self: &Self, now: Time, network_time: Duration) -> Result<(), CertificateError> {
         let awaiting = self.state.awaited_verdict() else { panic("no certificate is awaited") }
-        Ok(awaiting.question()?)
+        awaiting.ask(self.common_state.alloc, now, network_time)
     }
 
     pub fn handle_verdict{Clock, Random}(
@@ -561,10 +561,7 @@ impl<A: Alloc> Connection<A> {
     /// Looks at the certificate of the other side, for which `is_certificate_awaited`. `process` goes on after it.
     export fn verify_certificate{Clock, Random}(self: &mut Self) -> Result<(), Error> {
         self.core.check_error()?
-        let verdict = match self.core.trust_question() {
-            Ok(question) => question.ask(Clock.time(), NETWORK_TIME_MAX),
-            Err(error) => Err(error),
-        }
+        let verdict = self.core.verdict(Clock.time(), NETWORK_TIME_MAX)
         self.core.handle_verdict(verdict)
     }
 

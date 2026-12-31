@@ -5,6 +5,7 @@ use cmp.{max, min}
 use marker.Send
 use mem.{align_of, size_of}
 use ops.Destroy
+use sync.{Atomic, AtomicPointer, Mutex}
 
 /// The bytes of the first run an arena cuts from. Each next one is twice as large, up to `RUN_MAX`,
 /// so no more than that lies unused.
@@ -13,70 +14,80 @@ comptime RUN_MAX = 0x20_0000_usize
 
 /// Memory of another allocator that many values share and that goes back at once where the
 /// arena ends: what is freed before lies unused until then. Containers take a `&` to it, as
-/// `Vec.new(&arena)`, so none outlives it.
+/// `Vec.new(&arena)`, so none outlives it. Threads that share one cut from the same run with no lock, and one alone adds the
+/// next.
 export struct Arena<A: Alloc = Heap> {
-    /// Where it is in its runs, apart from the arena, as an allocator is lent with `&`.
-    cursor: *mut Cursor,
     alloc: A,
+    /// The run cut from now, which changes only while `runs` is locked.
+    current: AtomicPointer<Run>,
+    runs: Mutex<Runs>,
 }
 
-/// The run cut from now, its free bytes from `next` on, `left` of them, and the size of the next run.
-struct Cursor { run: Option<*mut Run>, next: *mut u8, left: usize, size_next: usize }
+/// The run added last, from which each leads to the one before it, and the size of the next.
+struct Runs { last: Option<*mut Run>, size_next: usize }
 
-/// What stands at the start of each run: the one before it, and what it was asked with, its
-/// bytes, these among them, and their alignment.
-struct Run { before: Option<*mut Run>, size: usize, align: usize }
+/// What stands at the start of each run: the one added before it, what it was asked with, its bytes, these among them, and
+/// their alignment, and how many of the bytes are given.
+struct Run { before: Option<*mut Run>, size: usize, align: usize, used: Atomic<usize> }
 
 impl<A: Alloc> Arena<A> {
     /// An arena that holds no run yet.
-    export fn new(alloc: A) -> Result<Arena<A>, OutOfMemory> {
-        let block = alloc.alloc(size_of<Cursor>(), align_of<Cursor>())?
-        let cursor: *mut Cursor = block.cast()
-        unsafe { cursor.write(Cursor(run: None, next: block, left: 0, size_next: RUN_MIN)) }
-        Ok(Arena(cursor:, alloc:))
+    export fn new(alloc: A) -> Arena<A> {
+        Arena(
+            alloc:,
+            current: AtomicPointer.new(None),
+            runs: Mutex.new(Runs(last: None, size_next: RUN_MIN)),
+        )
+    }
+
+    /// A block of the current run, where there is one with room.
+    fn cut(self: &Self, size: usize, align: usize) -> Option<*mut u8> {
+        let run = self.current.load()?
+        unsafe { cut(run, size, align) }
+    }
+
+    /// The block at the start of a run made for it.
+    fn add_run(
+        self: &Self,
+        runs: &mut Runs,
+        size: usize,
+        align: usize,
+    ) -> Result<*mut u8, OutOfMemory> {
+        let start = up_to(size_of<Run>(), align)
+        let used = bytes_of(size, 1)? + start
+        let run_size = max(runs.size_next, used)
+        let run_align = max(align, align_of<Run>())
+        let bytes = self.alloc.alloc(run_size, run_align)?
+        let run: *mut Run = bytes.cast()
+        let head = Run(before: runs.last, size: run_size, align: run_align, used: Atomic.new(used))
+        unsafe { run.write(head.move()) }
+        runs.last = Some(run)
+        // The free bytes of the current one stay in use beside a block that takes a run of its own.
+        if self.current.load() is None || used <= runs.size_next {
+            self.current.store(Some(run))
+        }
+        // Also after one of its own, so blocks that are all a little larger than a run come to share them.
+        runs.size_next = min(runs.size_next * 2, RUN_MAX)
+        Ok(unsafe { bytes.add(start) })
     }
 }
 
-// Its runs go where it goes. Two threads that share it would cut from one run at once.
-unsafe impl<A: Alloc + Send> Send for Arena<A> { }
+// The runs are the arena's alone, on whatever thread it is.
+unsafe impl Send for Runs { }
 
+// A run is given back only where the arena ends, when nobody shares it, so one that a thread cuts from is there.
 unsafe impl<A: Alloc> Alloc for &Arena<A> {
     fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
-        let cursor = unsafe { &mut *self.cursor }
-        if cursor.run is Some(run) {
-            let run = unsafe { &*run }
-            let used = run.size - cursor.left
-            let skipped = up_to(used, align) - used
-            if align <= run.align && skipped <= cursor.left && size <= cursor.left - skipped {
-                let block = unsafe { cursor.next.add(skipped) }
-                cursor.next = unsafe { block.add(size) }
-                cursor.left -= skipped + size
+        if self.cut(size, align) is Some(block) {
+            return Ok(block)
+        }
+        self.runs.lock(|runs| {
+            // Another thread may have added one while this one waited.
+            if self.cut(size, align) is Some(block) {
                 return Ok(block)
             }
-        }
-        let run_align = max(align, align_of<Run>())
-        let start = up_to(size_of<Run>(), align)
-        let size_next = cursor.size_next
-        let run_size = max(size_next, bytes_of(size, 1)? + start)
-        let bytes = self.alloc.alloc(run_size, run_align)?
-        // Also after one of its own, so blocks that are all a little larger than a run come to share them.
-        cursor.size_next = min(size_next * 2, RUN_MAX)
-        let run: *mut Run = bytes.cast()
-        let block = unsafe { bytes.add(start) }
-        match cursor.run {
-            // A block that no run has room for has one of its own behind the one that is cut from, whose free bytes stay.
-            Some(current) if start + size > size_next => unsafe {
-                run.write(Run(before: (*current).before, size: run_size, align: run_align))
-                (*current).before = Some(run)
-            },
-            before => {
-                unsafe { run.write(Run(before:, size: run_size, align: run_align)) }
-                cursor.run = Some(run)
-                cursor.next = unsafe { block.add(size) }
-                cursor.left = run_size - start - size
-            },
-        }
-        Ok(block)
+            self.add_run(runs, size, align)
+        })
     }
 
     /// Its bytes go back with the arena's.
@@ -85,18 +96,37 @@ unsafe impl<A: Alloc> Alloc for &Arena<A> {
 
 impl<A: Alloc> Destroy for Arena<A> {
     fn destroy(self: &mut Self) {
-        mut run = unsafe { (*self.cursor).run }
+        mut last = self.runs.lock(|runs| runs.last)
         loop {
-            match run {
-                Some(last) => {
-                    let Run(before:, size:, align:) = unsafe { last.read() }
-                    unsafe { self.alloc.free(last.cast(), size, align) }
-                    run = before
-                },
-                None => break,
+            let run = last else { break }
+            let (before:, size:, align:) = unsafe {
+                (before: (*run).before, size: (*run).size, align: (*run).align)
             }
+            unsafe { self.alloc.free(run.cast(), size, align) }
+            last = before
         }
-        unsafe { self.alloc.free(self.cursor.cast(), size_of<Cursor>(), align_of<Cursor>()) }
+    }
+}
+
+/// A block of a run, where it has room for one.
+unsafe fn cut(run: *mut Run, size: usize, align: usize) -> Option<*mut u8> {
+    let head = unsafe { &*run }
+    if align > head.align {
+        return None
+    }
+    mut used = head.used.load()
+    loop {
+        let start = up_to(used, align)
+        if start > head.size || size > head.size - start {
+            return None
+        }
+        match head.used.compare_swap(used, start + size) {
+            Ok(_) => {
+                let bytes: *mut u8 = run.cast()
+                return Some(unsafe { bytes.add(start) })
+            },
+            Err(now) => used = now,
+        }
     }
 }
 

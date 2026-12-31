@@ -79,7 +79,7 @@ test "both ends agree, and each opens what the other seals" fn{Random}(
                 for kind in &[HandshakeKind.Full, .Resumed] {
                     if *is_on_arena {
                         // It ends with the connections, and the session that they leave does not.
-                        let arena = Arena.new(heap)?
+                        let arena = Arena.new(heap)
                         agree(heap, &arena, &by_client, &by_server, *kind)?
                     } else {
                         agree(heap, heap, &by_client, &by_server, *kind)?

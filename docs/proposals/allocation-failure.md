@@ -44,7 +44,7 @@ fn Box.new(alloc: A, value: T) -> Result<Box<T, A>, OutOfMemory>
 fn String.from<T: Show>(alloc: A, value: T) -> Result<String<A>, OutOfMemory>
 ```
 
-`new` of a container keeps its type, as it asks for nothing. That of an `Arena` asks for its cursor, and gives a `Result`.
+`new` of a container keeps its type, as it asks for nothing. So does that of an `Arena`.
 
 ## Decisions
 

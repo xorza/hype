@@ -232,7 +232,7 @@ fn main{Fs}(heap: Heap) -> Result<(), IoError> { // the heap comes in as an argu
     mut names = Vec<String>.new(heap)            // a container is given its allocator, and keeps it
     names.push(make_name(heap)?)?                // so adding needs none, and tells where there is no more memory
 
-    let arena = Arena.new(heap)?
+    let arena = Arena.new(heap)
     mut tmp = Vec<i32, &Arena>.new(&arena)       // tied to arena
     mut ids = Vec<u32, &Arena>.new(&arena)       // a second container on the same arena
     Ok(())
@@ -248,15 +248,16 @@ export fn joined<A: Alloc>(alloc: A, parts: &[&Str]) -> Result<String<A>, OutOfM
   - Refused: `&dyn Alloc`, as C++'s [`std::pmr`](https://en.cppreference.com/w/cpp/memory/polymorphic_allocator), 16 bytes in each container and an indirect call at each allocation; one choice for a program, as Rust's [`#[global_allocator]`](https://doc.rust-lang.org/std/alloc/index.html), by which a test chooses for no call of its own.
 - **The allocator is part of the container's type**: `Vec<T>` is on the heap, `Vec<T, &Arena>` on an arena. So the compiler stops a container from outliving its arena.
 - `Heap` takes zero bytes, so a heap container stores nothing for it. An arena container stores a reference.
-- **An allocator is `Copy`, by `trait Alloc: Copy`, and a copy is the same allocator**, so `A: Alloc` is all that a type with several containers asks. One with a state of its own implements `Alloc` for the reference to it, `impl Alloc for &Arena`, and is given as `&arena`. As in C++, whose [`Allocator`](https://en.cppreference.com/w/cpp/named_req/Allocator) is copied and equals its copies, and in Zig, which passes one by value. Allocators are written in unsafe code.
-  - Cost: no container owns its arena.
+- **An allocator is `Copy`, `Send` and `Sync`, by `trait Alloc: Copy + Send + Sync`, and a copy is the same allocator**, so `A: Alloc` is all that a type asks which has several containers, or which threads share. One with a state of its own implements `Alloc` for the reference to it, `impl Alloc for &Arena`, and is given as `&arena`. As in C++, whose [`Allocator`](https://en.cppreference.com/w/cpp/named_req/Allocator) is copied and equals its copies, and in Zig, which passes one by value. Allocators are written in unsafe code.
+  - Refused: one for a single thread beside it, as Rust's [`Allocator`](https://doc.rust-lang.org/std/alloc/trait.Allocator.html) may be, by which each function that threads share memory through asks for `Alloc + Send + Sync`, and an arena is refused there.
+  - Cost: no container owns its arena, and an arena gives [each block by an atomic operation](../library/core/AGENTS.md).
 
 **Where there is no more memory**
 
 - **An allocation that fails is an error like any other, `OutOfMemory`, of every allocator, the heap too.** Whatever asks for memory gives a `Result`, `names.push(x)?`, so a program goes on after any that fails: a server refuses one request and serves the next. As in [Zig](https://ziglang.org/documentation/master/#Heap-Allocation-Failure).
   - Refused: a panic, by which a library ends the program that uses it; a call that reports beside one that panics, as Rust's [`try_reserve`](https://rust-lang.github.io/rfcs/2116-alloc-me-maybe.html), two ways to do one thing, of which libraries take the shorter; an error that belongs to the allocator, by which code on the heap still panics.
   - Cost: each function that allocates, or calls one that does, returns a `Result`: a third of those of the compiler and the library.
-- **What asks for nothing says so by its type.** `Vec.new(heap)` gives a `Vec`, as it takes its first memory with its first value. `Arena.new(heap)` gives a `Result`.
+- **What asks for nothing says so by its type.** `Vec.new(heap)` gives a `Vec`, as it takes its first memory with its first value, and `Arena.new(heap)` an `Arena`. `Box.new(heap, 1)` gives a `Result`.
 - **What failed changed nothing, and a value that was to be added ends**, as in the [`Vec` of Rust in Linux](https://rust.docs.kernel.org/src/kernel/alloc/kvec.rs.html). Who wants to keep the value calls `reserve` first, after which the adding does not fail. A must-close value is given back.
 - **An error type of a function that allocates has a variant `OutOfMemory`, and a `From` for it**, so `?` converts it. One that holds another's lifts it out of that by its `From`, so it is in one place, and a `match` for it misses none. A function that gives an `Option` and allocates gives a `Result` of one: `None` says that there is no such value.
 - **A text reports once, at its end.** A `Show` writes to a `Writer` and returns nothing. The `String` that is written to takes no more once there is no memory, and `append` tells it.
@@ -384,16 +385,16 @@ next.add(1)                                                   // an Atomic takes
 **What crosses to another thread**
 
 ```
-unsafe impl Send for Arena {}                              // it holds raw pointers, so it says so itself
+unsafe impl Send for Database {}                           // it holds raw pointers, so it says so itself
 
 struct Work<T> { job: &fn(&mut T) + Sync }                 // a closure that several threads share
 fn start(shape: Box<dyn Shape + Send>)                     // a value that moves to another
 ```
 
 - **A value moves to another thread where its type is `Send`, and two threads share a `&` to it where it is `Sync`.** The compiler derives both from a type's fields: a raw pointer is neither, and as `&` is read-only every other type is both. A derived struct has the fields its arguments give it, so with a parameter for one neither is known. A type built on raw pointers states them itself, as both are an `unsafe trait`.
-  - Refused: one trait for both, where an arena a thread does not compile, as an arena moves and is not shared.
+  - Refused: one trait for both, as a handle of a C library may move and not be shared, such as a [connection of SQLite](https://www.sqlite.org/threadsafe.html).
 - **A type that hides what it holds, a `fn(...)` type or a `dyn Trait`, is neither unless it says so at its end**: `f: &fn(&mut T) + Sync`, `Box<dyn Shape + Send>`, `Box<async fn{dyn Net}(&Request) -> Response + Send + Sync>`. Only these two traits follow a `+` there, and a value is given where such a type is expected only if it is so itself. `Threads` and `Tasks` declare their closures this way.
-  - Refused: every such type both, which refuses a closure that pushes to an arena.
+  - Refused: every such type both, which refuses a closure that uses such a handle.
 - **Every effect is made for sharing**: its operations take `self: &Self`, so an implementation is reached from several threads through a `&`, and is `Sync`. What a closure holds for an effect is `Send` and `Sync`, so a thread's closure uses any effect, and one passed to an operation may use that effect: threads start threads.
   - Refused: effects whose operations take `&mut Self` beside them, for the first thread alone, a second kind with rules of its own for closures and handles, which one effect of the library had.
   - Cost: a clock made for a test counts in an `Atomic`, the list of the program's arguments, made at the first call, needs a lock, and what belongs to the first thread is asked for as the program runs.
@@ -431,7 +432,7 @@ let page = Tasks.timeout(Duration.from_s(5), async || fetch(url).await()).await(
   - Cost: a task that never waits is not stopped, and delays what stopped it.
 - **A task may run on any thread**, and goes on after a wait on whichever is free, so a closure handed to `Tasks` is a thread's closure: what it captures is `Send`. The task of `main` stays on the thread the program starts on.
   - Where every task waits for another, the program panics, as Go's does.
-- **What goes into a task is `Send`, and what is made in it is not asked.** A closure's captures are, and so is what one task gives another. All else a task holds goes with it to the next thread, so an arena, a raw pointer or an unmarked `dyn` is held across an `await` with no word.
+- **What goes into a task is `Send`, and what is made in it is not asked.** A closure's captures are, and so is what one task gives another. All else a task holds goes with it to the next thread, so a raw pointer or an unmarked `dyn` is held across an `await` with no word.
   - Refused: each value held across an `await`, as Rust, by which safe code is an error, and [an edit of a body fails a caller](https://rust-lang.github.io/rfcs/3654-return-type-notation.html).
 - **This is sound as a task is a thread to the rules, and the system's threads are what runs it**: it does one step after another, and hands them on under a lock.
   - `Send` says that owning a value does not depend on which thread does ([RustBelt](https://plv.mpi-sws.org/rustbelt/popl18/paper.pdf), 1.2 and 4.1), so nothing may tell a task from a thread: safe code asks nothing of the thread it is on, and there are no thread-locals and no globals, now or later.

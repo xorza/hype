@@ -4,7 +4,7 @@ Package(
 )
 //- src/main.hype
 // What goes into a task goes to another thread, and what is made in it is not asked.
-use core.arena.Arena
+use core.ptr
 use core.sync.Mutex
 use std.channel.Channel
 use std.clock.Duration
@@ -14,13 +14,20 @@ effect Count { fn next(self: &Self) -> u32 }
 
 trait Named { fn name(self: &Self) -> &Str }
 
+// Of a library in C, whose value one thread uses at a time.
+struct Handle { at: *u8 }
+
+impl Handle {
+    fn used(self: &Self) { }
+}
+
 async fn wait{Tasks}() {
     Tasks.sleep(Duration(ns: 0)).await().drop()
 }
 
 // Lent to two threads.
-async fn arena{Tasks}(arena: &Arena) {
-    Tasks.join(async || Box.new(arena, 1_u8).drop(), async || 1_u8).await().drop()
+async fn handle{Tasks}(handle: &Handle) {
+    Tasks.join(async || handle.used(), async || 1_u8).await().drop()
 }
 
 async fn hidden{Tasks}(named: &dyn Named) {
@@ -44,8 +51,8 @@ async fn given{Tasks}(byte: u8) {
     ).await().drop()
 }
 
-async fn blocked{Tasks}(arena: &Arena) {
-    Tasks.blocking(|| Box.new(arena, 1_u8).drop()).await()
+async fn blocked{Tasks}(handle: &Handle) {
+    Tasks.blocking(|| handle.used()).await()
 }
 
 // What implements an effect is `Sync`.
@@ -53,17 +60,18 @@ async fn counted{Count, Tasks}() {
     Tasks.join(async || Count.next(), async || Count.next()).await().drop()
 }
 
-async fn within{Tasks}(arena: &Arena, named: &dyn Named) -> Result<usize, WaitError> {
-    let length = Box.new(arena, named.name().len()) catch _ { fail .Stopped }
+async fn within{Tasks}(handle: &Handle, named: &dyn Named) -> Result<usize, WaitError> {
+    let length = named.name().len()
     wait().await()
-    Ok(*length)
+    handle.used()
+    Ok(length)
 }
 
 async fn no_item() -> Option<*u8> { None }
 
-async fn items{Tasks}(heap: Heap, arena: &Arena) {
+async fn items{Tasks}(heap: Heap, handle: &Handle) {
     Tasks.each(heap, 1, async || no_item().await(), async |_| { }).await().drop()
-    Tasks.each(heap, 1, async || Some(1_u8), async |n| Box.new(arena, n).drop()).await().drop()
+    Tasks.each(heap, 1, async || Some(1_u8), async |_| handle.used()).await().drop()
 }
 
 // What tasks share is `Sync`, which these are where what they hold is `Send`.
@@ -74,9 +82,9 @@ async fn shared{Tasks}(channel: &Channel<*u8>, locked: &Mutex<*u8>, well: &Chann
 
 // In one task all of these stay with it.
 async fn well{Count, Tasks}(heap: Heap, named: &dyn Named) -> Result<(), OutOfMemory> {
-    let arena = Arena.new(heap)?
+    let handle = Handle(at: ptr.dangling())
     wait().await()
-    Tasks.timeout(Duration(ns: 1), async || within(&arena, named).await()).await().drop()
+    Tasks.timeout(Duration(ns: 1), async || within(&handle, named).await()).await().drop()
     Count.next().drop()
     Ok(())
 }

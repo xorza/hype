@@ -771,8 +771,18 @@ static void arm_atomic(Arm *a, Intrinsic op) {
         inst(a, 0xc8dffd20);
         return;
     }
+    // An `Option` is returned through the first word given, and given by its address.
+    if (op == ATOMIC_LOAD_POINTER) {
+        inst(a, 0xa94027ea);
+        inst(a, 0xc8dffd20);
+        inst(a, 0xf9000140);
+        return;
+    }
     inst(a, 0xa94007e9);
-    if (op == ATOMIC_STORE) {
+    if (op == ATOMIC_STORE_POINTER) {
+        inst(a, 0xf9400021);
+    }
+    if (op == ATOMIC_STORE || op == ATOMIC_STORE_POINTER) {
         inst(a, 0xc89ffd21);
         return;
     }
@@ -823,6 +833,8 @@ static bool primitive_body(Arm *a, const Function *f) {
         return true;
     case ATOMIC_LOAD:
     case ATOMIC_STORE:
+    case ATOMIC_LOAD_POINTER:
+    case ATOMIC_STORE_POINTER:
     case ATOMIC_SWAP:
     case ATOMIC_COMPARE_SWAP:
         arm_atomic(a, f->intrinsic);

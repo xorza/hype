@@ -38,7 +38,7 @@ fn page_on<A: Alloc>(alloc: A) -> Result<Page<A>, OutOfMemory> {
 test "a value that lies on an arena is written there as one of the heap is on the heap" fn(
     heap: Heap,
 ) -> Result<(), OutOfMemory> {
-    let arena = Arena.new(heap)?
+    let arena = Arena.new(heap)
     let there = page_on(&arena)?
     let here = page_on(heap)?
     let text: String<&Arena> = json.write(&arena, &there, .OneLine) catch _ {

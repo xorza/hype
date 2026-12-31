@@ -10,7 +10,7 @@ use read_limits.ReadLimits
 test "a picture of the heap is written and read on an arena" fn(
     heap: Heap,
 ) -> Result<(), OutOfMemory> {
-    let arena = Arena.new(heap)?
+    let arena = Arena.new(heap)
     let samples = Vec.from(heap, [10_u8, 20, 30, 40, 50, 60])?
     let picture = Image.new(2, 1, .Rgb, .Bits8(samples.move()))
 

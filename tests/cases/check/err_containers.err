@@ -44,8 +44,8 @@ hype.core/src/ordered_map.hype:LL:COL: note: held by this field
 export struct Iter<K, V, A: Alloc> { map: &OrderedMap<K, V, A>, places: Places<K, V> }
                                      ^^^
 hype.core/src/ordered_map.hype:LL:COL: note: required by this impl
-unsafe impl<K: Sync, V: Sync, A: Alloc + Sync> Sync for OrderedMap<K, V, A> { }
-                                               ^^^^
+unsafe impl<K: Sync, V: Sync, A: Alloc> Sync for OrderedMap<K, V, A> { }
+                                        ^^^^
 src/main.hype:45:5: error: `*u8` does not implement `Sync`
     sent(map.iter_from(&1_i32))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -56,8 +56,8 @@ hype.core/src/ordered_map.hype:LL:COL: note: held by this field
 export struct IterFrom<K, V, A: Alloc> { map: &OrderedMap<K, V, A>, next: Option<Place<K, V>> }
                                          ^^^
 hype.core/src/ordered_map.hype:LL:COL: note: required by this impl
-unsafe impl<K: Sync, V: Sync, A: Alloc + Sync> Sync for OrderedMap<K, V, A> { }
-                                               ^^^^
+unsafe impl<K: Sync, V: Sync, A: Alloc> Sync for OrderedMap<K, V, A> { }
+                                        ^^^^
 src/main.hype:46:5: error: `*u8` does not implement `Send`
     sent(map.iter_mut())
     ^^^^^^^^^^^^^^^^^^^^
@@ -68,8 +68,8 @@ hype.core/src/ordered_map.hype:LL:COL: note: held by this field
 export struct IterMut<K, V, A: Alloc> { map: &mut OrderedMap<K, V, A>, places: Places<K, V> }
                                         ^^^
 hype.core/src/ordered_map.hype:LL:COL: note: required by this impl
-unsafe impl<K: Send, V: Send, A: Alloc + Send> Send for OrderedMap<K, V, A> { }
-                                               ^^^^
+unsafe impl<K: Send, V: Send, A: Alloc> Send for OrderedMap<K, V, A> { }
+                                        ^^^^
 src/main.hype:47:5: error: `*u8` does not implement `Send`
     sent(map.move().into_iter())
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -80,5 +80,5 @@ hype.core/src/ordered_map.hype:LL:COL: note: held by this field
 export struct Drain<K, V, A: Alloc> { map: OrderedMap<K, V, A> }
                                       ^^^
 hype.core/src/ordered_map.hype:LL:COL: note: required by this impl
-unsafe impl<K: Send, V: Send, A: Alloc + Send> Send for OrderedMap<K, V, A> { }
-                                               ^^^^
+unsafe impl<K: Send, V: Send, A: Alloc> Send for OrderedMap<K, V, A> { }
+                                        ^^^^

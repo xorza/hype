@@ -24,8 +24,8 @@ pub struct Runs<T, A: Alloc = Heap> {
 }
 
 // It owns its values and its allocator alone, as a struct that holds them.
-unsafe impl<T: Send, A: Alloc + Send> Send for Runs<T, A> { }
-unsafe impl<T: Sync, A: Alloc + Sync> Sync for Runs<T, A> { }
+unsafe impl<T: Send, A: Alloc> Send for Runs<T, A> { }
+unsafe impl<T: Sync, A: Alloc> Sync for Runs<T, A> { }
 
 impl<T, A: Alloc> Runs<T, A> {
     /// Runs of no value, which hold no memory yet.

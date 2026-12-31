@@ -133,7 +133,7 @@ async fn sum{Tasks}(heap: Heap, numbers: &[u64]) -> Result<u64, OutOfMemory> {
 
 // Lent and allocated here, and used by whichever thread goes on.
 async fn held{Tasks}(heap: Heap) -> Result<u64, Error> {
-    let arena = Arena.new(heap)?
+    let arena = Arena.new(heap)
     let first = Box.new(&arena, 20_u64)?
     mut buffer = [0_u8, 0, 0, 0]
     fill(&mut buffer[1..3]).await()

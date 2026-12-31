@@ -884,6 +884,13 @@ static bool primitive_body(X86 *e, const Function *f) {
     case ATOMIC_LOAD:
         BYTES(out, "\x48\x8b\x44\x24\x08\x48\x8b\x00\xc3");
         break;
+    // An `Option` is returned through the first word given, and given by its address.
+    case ATOMIC_LOAD_POINTER:
+        BYTES(out, "\x48\x8b\x44\x24\x10\x48\x8b\x00\x48\x8b\x54\x24\x08\x48\x89\x02\xc3");
+        break;
+    case ATOMIC_STORE_POINTER:
+        BYTES(out, "\x48\x8b\x54\x24\x08\x48\x8b\x44\x24\x10\x48\x8b\x00\x48\x87\x02\xc3");
+        break;
     case ATOMIC_STORE:
     case ATOMIC_SWAP:
         BYTES(out, "\x48\x8b\x54\x24\x08\x48\x8b\x44\x24\x10\x48\x87\x02\xc3");

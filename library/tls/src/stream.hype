@@ -492,10 +492,7 @@ async fn shake_on<A: Alloc>{Clock, Random, Tasks}(
         // Nothing stops it there, so it is told how long it may ask.
         let left = min(time - (Clock.now() - since), NETWORK_TIME_MAX)
         let now = Clock.time()
-        let verdict = match connection.core.trust_question() {
-            Ok(question) => Tasks.blocking(|| question.ask(now, left)).await(),
-            Err(error) => Err(error),
-        }
+        let verdict = Tasks.blocking(|| connection.core.verdict(now, left)).await()
         connection.core.handle_verdict(verdict)?
         connection.process()?
     }

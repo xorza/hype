@@ -59,6 +59,9 @@ export enum Intrinsic {
     AtomicLoad,
     /// `value` goes there at once.
     AtomicStore,
+    /// As the two before, of a pointer that may be missing, which is no number where it is interpreted.
+    AtomicLoadPointer,
+    AtomicStorePointer,
     /// What is there, and `new` in its place.
     AtomicSwap,
     /// What is there, and `new` in its place where that is `expected`, with nothing between the two.
@@ -179,6 +182,8 @@ impl Intrinsic {
             .Syscall |
                 .AtomicLoad |
                 .AtomicStore |
+                .AtomicLoadPointer |
+                .AtomicStorePointer |
                 .AtomicSwap |
                 .AtomicCompareSwap |
                 .Lock |

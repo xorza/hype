@@ -10,6 +10,7 @@ use core.alloc.Alloc
 use core.arena.Arena
 use core.mem.size_of
 use core.ops.Destroy
+use core.sync.Atomic
 use std.out.Out
 
 // A destructor uses no effect. What its value holds may: a closure that prints, of the function
@@ -26,22 +27,18 @@ impl Destroy for Loud {
 struct Empty { }
 
 // The allocator is counted: what is asked, and what has not come back.
-struct Counted { asked: *mut i64, held: *mut i64, heap: Heap }
+struct Counted { asked: &Atomic<i64>, held: &Atomic<i64>, heap: Heap }
 
 unsafe impl Alloc for &Counted {
     fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
-        unsafe {
-            *self.asked += 1
-            *self.held += i64.from(size)
-        }
+        self.asked.add(1).drop()
+        self.held.add(i64.from(size)).drop()
         self.heap.alloc(size, align)
     }
 
     unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) {
-        unsafe {
-            *self.held -= i64.from(size)
-            self.heap.free(pointer, size, align)
-        }
+        self.held.sub(i64.from(size)).drop()
+        unsafe { self.heap.free(pointer, size, align) }
     }
 }
 
@@ -129,28 +126,28 @@ fn strings{Out}(heap: Heap) -> Result<(), OutOfMemory> {
 
 fn counted{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print("counted")
-    mut asked = 0_i64
-    mut held = 0_i64
+    let asked = Atomic.new(0_i64)
+    let held = Atomic.new(0_i64)
     {
-        let alloc = Counted(asked: &mut asked, held: &mut held, heap:)
+        let alloc = Counted(asked: &asked, held: &held, heap:)
         mut v = Vec<i64, &Counted>.new(&alloc)
         // None is asked for before the first value, and the room doubles: 4, 8, 16.
-        Out.print(unsafe { *alloc.asked })
+        Out.print(alloc.asked.load())
         for n in 0_i64..9 {
             v.push(n)?
         }
-        Out.print(unsafe { *alloc.asked })
-        Out.print(unsafe { *alloc.held })
+        Out.print(alloc.asked.load())
+        Out.print(alloc.held.load())
         v.reserve(7)?
-        Out.print(unsafe { *alloc.asked })
+        Out.print(alloc.asked.load())
         v.reserve(91)?
-        Out.print(unsafe { *alloc.held })
+        Out.print(alloc.held.load())
     }
-    Out.print(held)
-    asked = 0
+    Out.print(held.load())
+    asked.store(0)
     {
-        let alloc = Counted(asked: &mut asked, held: &mut held, heap:)
-        let arena = Arena.new(&alloc)?
+        let alloc = Counted(asked: &asked, held: &held, heap:)
+        let arena = Arena.new(&alloc)
         mut a = Vec<i64, &Arena<&Counted>>.new(&arena)
         mut b = Vec<i64, &Arena<&Counted>>.new(&arena)
         for n in 0_i64..1000 {
@@ -158,8 +155,8 @@ fn counted{Out}(heap: Heap) -> Result<(), OutOfMemory> {
             b.push(n * 2)?
         }
         Out.print(a[999] + b[999])
-        // Of 40, 80 and on to 10240 bytes each: where the arena is, 32, and runs of 4096 to 32768.
-        Out.print(unsafe { *alloc.held })
+        // Of 40, 80 and on to 10240 bytes each: runs of 4096 to 32768.
+        Out.print(alloc.held.load())
         // A block larger than any run, and one of another alignment.
         let large = Alloc.alloc(&&arena, 100000, 1)?
         let paged = Alloc.alloc(&&arena, 8, 1024)?
@@ -168,36 +165,36 @@ fn counted{Out}(heap: Heap) -> Result<(), OutOfMemory> {
             paged.write(8)
             Out.print(i64.from(large.add(99999).read()) + i64.from(paged.read()))
         }
-        // One too large for a run has its own, of 24 bytes more, and the run that was cut from has its room yet.
-        let before = unsafe { *alloc.held }
+        // One too large for a run has its own, of 32 bytes more, and the run that was cut from has its room yet.
+        let before = alloc.held.load()
         Alloc.alloc(&&arena, 0x40_0000, 1)?.drop()
-        Out.print(unsafe { *alloc.held } - before)
+        Out.print(alloc.held.load() - before)
         Alloc.alloc(&&arena, 1, 1)?.drop()
-        Out.print(unsafe { *alloc.held } - before - 0x40_0018)
+        Out.print(alloc.held.load() - before - 0x40_0020)
         // A run is twice the one before, and 2 MiB at the most.
         for _ in 0..0x1_0000_usize {
             Alloc.alloc(&&arena, 1024, 1)?.drop()
         }
-        let before = unsafe { *alloc.held }
-        while unsafe { *alloc.held } == before {
+        let before = alloc.held.load()
+        while alloc.held.load() == before {
             Alloc.alloc(&&arena, 1024, 1)?.drop()
         }
-        Out.print(unsafe { *alloc.held } - before)
+        Out.print(alloc.held.load() - before)
         // The list's bytes are given to the arena, which holds them until it ends.
-        Out.print(if unsafe { *alloc.held } > 100000 { 1_i64 } else { 0 })
+        Out.print(if alloc.held.load() > 100000 { 1_i64 } else { 0 })
     }
-    Out.print(held)
+    Out.print(held.load())
     {
         // The first block is larger than a run, and is given back with the others.
-        let alloc = Counted(asked: &mut asked, held: &mut held, heap:)
-        let arena = Arena.new(&alloc)?
-        let empty = unsafe { *alloc.held }
+        let alloc = Counted(asked: &asked, held: &held, heap:)
+        let arena = Arena.new(&alloc)
+        let empty = alloc.held.load()
         Alloc.alloc(&&arena, 5000, 1)?.drop()
-        Out.print(unsafe { *alloc.held } - empty)
+        Out.print(alloc.held.load() - empty)
         Alloc.alloc(&&arena, 1, 1)?.drop()
-        Out.print(unsafe { *alloc.held } - empty)
+        Out.print(alloc.held.load() - empty)
     }
-    Out.print(held)
+    Out.print(held.load())
     Ok(())
 }
 

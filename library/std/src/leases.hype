@@ -40,10 +40,10 @@ struct Place<@must_close T> {
 // Whoever has a `&` asks the allocator.
 // The list, and what a place counts, are reached under the lock. The value is shared by those who have a lease of it, each
 // of which may be the one that ends it.
-unsafe impl<@must_close T: Send + Sync, A: Alloc + Send + Sync> Send for Leases<T, A> { }
-unsafe impl<@must_close T: Send + Sync, A: Alloc + Send + Sync> Sync for Leases<T, A> { }
-unsafe impl<@must_close T: Send + Sync, A: Alloc + Send + Sync> Send for Lease<T, A> { }
-unsafe impl<@must_close T: Send + Sync, A: Alloc + Send + Sync> Sync for Lease<T, A> { }
+unsafe impl<@must_close T: Send + Sync, A: Alloc> Send for Leases<T, A> { }
+unsafe impl<@must_close T: Send + Sync, A: Alloc> Sync for Leases<T, A> { }
+unsafe impl<@must_close T: Send + Sync, A: Alloc> Send for Lease<T, A> { }
+unsafe impl<@must_close T: Send + Sync, A: Alloc> Sync for Lease<T, A> { }
 
 impl<@must_close T, A: Alloc> Leases<T, A> {
     /// None yet, and `count_max` at the most.

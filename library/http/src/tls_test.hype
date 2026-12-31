@@ -3,6 +3,7 @@
 @when(test) module
 
 use client.Client
+use core.arena.Arena
 use core.sync.Mutex
 use error.HttpError
 use headers.Headers
@@ -10,6 +11,7 @@ use limits.{ClientLimits, ServerLimits}
 use pace.Pace
 use request.Request
 use script.there
+use server.serve
 use status.Status
 use std.channel.Channel
 use std.clock.{Clock, Duration}
@@ -90,6 +92,53 @@ test "https goes over one connection as http does, and each end knows the other"
                 },
             ).await()?
         }
+        Ok(())
+    })
+}
+
+test "a server lies on one arena, and a client on another" fn{Random, Tasks}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let trust = trust_in_it(heap)?
+    let config = ClientConfig.new(heap, &trust)
+    at_home(heap, CALM, 443, async |listener| {
+        let settings = ServerConfig.new{Clock, Random}(heap, certificate(heap)?)?
+        let of_server = Arena.new(heap)
+        let of_client = Arena.new(heap)
+        let stop = Channel<()>.new(heap, 0)?
+        let both = Tasks.join(
+            async || serve(
+                heap,
+                &of_server,
+                listener,
+                .Tls(&settings),
+                ServerLimits(),
+                async || stop.receive().await().drop(),
+                |_| { },
+                async |request| {
+                    let body = request.body.read_all(&of_server, 100).await() catch why {
+                        panic("${why}")
+                    }
+                    request.move().answer(Status.OK, &body).await().drop()
+                },
+            ).await(),
+            async || {
+                let client = Client.new(heap, &of_client, &config, ClientLimits())
+                let url = Url.parse(&of_client, "https://a/") catch why { panic("${why}") }
+                let answer = client.send(
+                    .Post,
+                    &url,
+                    &Headers.new(heap),
+                    "back".as_bytes(),
+                ).await() catch why { panic("${why}") }
+                let body = answer.body.read_all(heap, 100).await() catch why { panic("${why}") }
+                assert(body.as_slice() == "back".as_bytes())
+                answer.move().close()
+                client.move().close()
+                stop.close()
+            },
+        ).await()
+        assert(both.left == Ok(()))
         Ok(())
     })
 }

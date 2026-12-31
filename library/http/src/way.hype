@@ -2,7 +2,6 @@
 
 use answer_head.AnswerHead
 use core.alloc.Alloc
-use core.marker.{Send, Sync}
 use end.End
 use error.HttpError
 use h1.connection.Connection
@@ -26,7 +25,7 @@ pub enum Http<A: Alloc = Heap> { One(http: Connection<A>), Two(http: Mux<A>) }
 @derive(Copy)
 pub enum Way<A: Alloc = Heap> { One(http: &Connection<A>), Two(http: &Mux<A>, place: usize) }
 
-impl<A: Alloc + Send + Sync> Http<A> {
+impl<A: Alloc> Http<A> {
     /// Speaks over `transport` what its two ends agreed on. It is closed where there is no memory for that.
     pub fn new{Clock, Net}(
         alloc: A,
@@ -94,7 +93,7 @@ impl<A: Alloc + Send + Sync> Http<A> {
     }
 }
 
-impl<A: Alloc + Send + Sync> Way<A> {
+impl<A: Alloc> Way<A> {
     /// Whether the other end is there for a request, as far as was heard of it by now.
     pub async fn is_open{Web}(self: Self) -> Result<bool, HttpError> {
         match self {

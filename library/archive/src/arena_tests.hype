@@ -12,7 +12,7 @@ use zip_writer.{ZipMethod, ZipWriter}
 test "an archive is written and read on an arena, of entries that lie on the heap" fn(
     heap: Heap,
 ) -> Result<(), OutOfMemory> {
-    let arena = Arena.new(heap)?
+    let arena = Arena.new(heap)
     let name = String.from(
         heap,
         "notes/a name that is longer than the head of a tar has room for, so that a line of its own is written before it, as it has to be.txt",

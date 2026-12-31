@@ -1,67 +1,67 @@
-src/main.hype:18:16: error: `*mut Cursor` does not implement `Sync`
-    Tasks.join(async || Box.new(arena, 1_u8).drop(), async || 1_u8).await().drop()
-               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:18:16: note: this closure captures `arena`
-    Tasks.join(async || Box.new(arena, 1_u8).drop(), async || 1_u8).await().drop()
+src/main.hype:25:16: error: `*u8` does not implement `Sync`
+    Tasks.join(async || handle.used(), async || 1_u8).await().drop()
+               ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:25:16: note: this closure captures `handle`
+    Tasks.join(async || handle.used(), async || 1_u8).await().drop()
                ^^^^^
-hype.core/src/arena.hype:LL:COL: note: held by this field
-    cursor: *mut Cursor,
-    ^^^^^^
-src/main.hype:22:16: error: `dyn Named` does not implement `Sync`, as it does not end with `+ Sync`
+src/main.hype:13:17: note: held by this field
+struct Handle { at: *u8 }
+                ^^
+src/main.hype:29:16: error: `dyn Named` does not implement `Sync`, as it does not end with `+ Sync`
     Tasks.join(async || named.name().len(), async || 1_u8).await().drop()
                ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:22:16: note: this closure captures `named`
+src/main.hype:29:16: note: this closure captures `named`
     Tasks.join(async || named.name().len(), async || 1_u8).await().drop()
                ^^^^^
-src/main.hype:28:16: error: `T` does not implement `Sync`
+src/main.hype:35:16: error: `T` does not implement `Sync`
     Tasks.race(async || read(&value), async || 1_u8).await().drop()
                ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:28:16: note: this closure captures `value`
+src/main.hype:35:16: note: this closure captures `value`
     Tasks.race(async || read(&value), async || 1_u8).await().drop()
                ^^^^^
-src/main.hype:33:5: error: `*u8` does not implement `Send`
+src/main.hype:40:5: error: `*u8` does not implement `Send`
     Tasks.join(
     ^^^^^^^^^^^
 hype.std/src/tasks.hype:LL:COL: note: required by this bound
     export async fn join<@must_close A: Send, @must_close B: Send>{Tasks}(
                                         ^^^^
-src/main.hype:43:20: error: `*mut Cursor` does not implement `Sync`
-    Tasks.blocking(|| Box.new(arena, 1_u8).drop()).await()
-                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:43:20: note: this closure captures `arena`
-    Tasks.blocking(|| Box.new(arena, 1_u8).drop()).await()
+src/main.hype:50:20: error: `*u8` does not implement `Sync`
+    Tasks.blocking(|| handle.used()).await()
+                   ^^^^^^^^^^^^^^^^
+src/main.hype:50:20: note: this closure captures `handle`
+    Tasks.blocking(|| handle.used()).await()
                    ^^
-hype.core/src/arena.hype:LL:COL: note: held by this field
-    cursor: *mut Cursor,
-    ^^^^^^
-src/main.hype:60:5: error: `*u8` does not implement `Send`
+src/main.hype:13:17: note: held by this field
+struct Handle { at: *u8 }
+                ^^
+src/main.hype:68:5: error: `*u8` does not implement `Send`
     Tasks.each(heap, 1, async || no_item().await(), async |_| { }).await().drop()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 hype.std/src/tasks.hype:LL:COL: note: required by this bound
     export async fn each<@must_close T: Send>{Tasks}(
                                         ^^^^
-src/main.hype:61:46: error: `*mut Cursor` does not implement `Sync`
-    Tasks.each(heap, 1, async || Some(1_u8), async |n| Box.new(arena, n).drop()).await().drop()
-                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:61:46: note: this closure captures `arena`
-    Tasks.each(heap, 1, async || Some(1_u8), async |n| Box.new(arena, n).drop()).await().drop()
+src/main.hype:69:46: error: `*u8` does not implement `Sync`
+    Tasks.each(heap, 1, async || Some(1_u8), async |_| handle.used()).await().drop()
+                                             ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:69:46: note: this closure captures `handle`
+    Tasks.each(heap, 1, async || Some(1_u8), async |_| handle.used()).await().drop()
                                              ^^^^^
-hype.core/src/arena.hype:LL:COL: note: held by this field
-    cursor: *mut Cursor,
-    ^^^^^^
-src/main.hype:66:16: error: `*u8` does not implement `Send`
+src/main.hype:13:17: note: held by this field
+struct Handle { at: *u8 }
+                ^^
+src/main.hype:74:16: error: `*u8` does not implement `Send`
     Tasks.join(async || channel.close(), async || locked.lock(|_| 1_u8)).await().drop()
                ^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:66:16: note: this closure captures `channel`
+src/main.hype:74:16: note: this closure captures `channel`
     Tasks.join(async || channel.close(), async || locked.lock(|_| 1_u8)).await().drop()
                ^^^^^
 hype.std/src/channel.hype:LL:COL: note: required by this impl
-unsafe impl<T: Send, A: Alloc + Send> Sync for Channel<T, A> { }
-                                      ^^^^
-src/main.hype:66:42: error: `*u8` does not implement `Send`
+unsafe impl<T: Send, A: Alloc> Sync for Channel<T, A> { }
+                               ^^^^
+src/main.hype:74:42: error: `*u8` does not implement `Send`
     Tasks.join(async || channel.close(), async || locked.lock(|_| 1_u8)).await().drop()
                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:66:42: note: this closure captures `locked`
+src/main.hype:74:42: note: this closure captures `locked`
     Tasks.join(async || channel.close(), async || locked.lock(|_| 1_u8)).await().drop()
                                          ^^^^^
 hype.core/src/sync.hype:LL:COL: note: required by this impl

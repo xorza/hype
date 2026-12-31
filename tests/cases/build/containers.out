@@ -2,12 +2,12 @@
 containers/src/main.hype:8:29: error: `File` is must-close, and `T` of `Vec` takes no must-close type: a parameter marked `@must_close` does
 pub struct Files { all: Vec<File> }
                             ^^^^
-containers/src/main.hype:11:37: error: `Arena.new(heap)?` ends while a reference to it is still used
-    mut kept = Vec<i64, &Arena>.new(&Arena.new(heap)?)
-                                    ^^^^^^^^^^^^^^^^^
+containers/src/main.hype:11:37: error: `Arena.new(heap)` ends while a reference to it is still used
+    mut kept = Vec<i64, &Arena>.new(&Arena.new(heap))
+                                    ^^^^^^^^^^^^^^^^
 containers/src/main.hype:11:5: note: a value in no place ends with its statement
-    mut kept = Vec<i64, &Arena>.new(&Arena.new(heap)?)
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    mut kept = Vec<i64, &Arena>.new(&Arena.new(heap))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 containers/src/main.hype:14:38: error: `arena` ends while a reference to it is still used
         mut v = Vec<i64, &Arena>.new(&arena)
                                      ^^^^^^

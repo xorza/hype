@@ -1,5 +1,4 @@
 use core.alloc.Alloc
-use core.marker.{Send, Sync}
 use core.sync.Mutex
 use log.{Level, Log, Record}
 use log.log_line.LogLine
@@ -46,7 +45,7 @@ impl<A: Alloc> KeptLog<A> {
     }
 }
 
-impl<A: Alloc + Send + Sync> Log for KeptLog<A> {
+impl<A: Alloc> Log for KeptLog<A> {
     fn is_on(self: &Self, _level: Level) -> bool {
         true
     }

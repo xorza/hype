@@ -3,7 +3,6 @@
 use answer_head.AnswerHead
 use core.alloc.Alloc
 use core.cmp.min
-use core.marker.{Send, Sync}
 use error.HttpError
 use h1.head.{
     Folding, Framing, RequestLine, StatusLine, Version, chunk_size, framing, machine_of, push_line,
@@ -56,7 +55,7 @@ enum Next {
     Failed(error: HttpError),
 }
 
-impl<A: Alloc + Send + Sync> Reader<A> {
+impl<A: Alloc> Reader<A> {
     pub fn new(alloc: A, limits: MessageLimits) -> Result<Reader<A>, OutOfMemory> {
         Ok(
             Reader(

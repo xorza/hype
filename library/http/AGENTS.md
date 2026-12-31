@@ -40,7 +40,7 @@ A `Client` keeps `Http`s in a `Pool`, and `serve` runs a task for each connectio
 - **A request that failed before its answer is sent again only where the connection had been used before, its method may be repeated and its body is whole, or where the server says that it has not looked at it**, three times at most and at once, as [Go](https://pkg.go.dev/net/http#Transport) and the [RFC](https://www.rfc-editor.org/rfc/rfc9113#section-8.7) have it.
 - **What a connection holds, and a client, is generic over its allocator, and what is only read goes as a view**, `HeaderView`, `OriginView` or `UrlView`: a copyable value that says nothing of whose memory it lies in, so no function has a parameter for each allocator it reads from.
   - `Client.new` and `serve` take a `heap` too, which goes on to operations of `Net` and `Tasks`.
-  - Cost: threads share a connection, so an `Arena` is refused, as it is not `Sync`.
+  - An arena suits a client or a server that ends soon: what a connection gives back stays in it until then.
 - **The connections of a client lie in a `Leases` of `std`**, as no list of the language holds a must-close value and none is shared but by who outlives its users; [why it is no `Arc`](../std/src/tasks/AGENTS.md).
 - **The connection that was unused for the longest makes room for one to another server**, as its server is the likeliest to have closed it.
 - **A request waits for its turn at a `Monitor`, by a closure that says whether it may go on**, and whoever gives something back changes the state after that, so nobody waits for what is already there.
