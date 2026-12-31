@@ -1,0 +1,232 @@
+//! What each container holds after a block that it asked for was refused: what it held before.
+
+@when(test) module
+
+use deque.Deque
+use failing_alloc.FailingAlloc
+use ordered_map.OrderedMap
+use path
+use side_table.SideTable
+use slot_map.{Id, SlotMap}
+
+/// A value whose memory shows whether it ended, and once.
+comptime Number = Box<usize, &FailingAlloc>
+
+/// How many are there, of `nth` and the one that was to be added.
+fn count_after(nth: usize, added: &Result<(), OutOfMemory>) -> usize {
+    if *added is Ok(_) { nth + 1 } else { nth }
+}
+
+test "a list without memory for one more has those it had" fn(heap: Heap) {
+    FailingAlloc.each(heap, |alloc| {
+        mut list = Vec<Number>.new(alloc)
+        for nth in 0..20_usize {
+            // At the end and at the start in turn.
+            let number = Box.new(alloc, nth)?
+            let added = if nth % 2 == 0 {
+                list.push(number.move())
+            } else {
+                list.insert(0, number.move())
+            }
+            let count = count_after(nth, &added)
+            assert(list.len() == count)
+            for (at:, item: number) in list.iter().enumerate() {
+                // 3, 1, 0, 2 of four.
+                let below = count / 2
+                let wanted = if at < below { (below - at) * 2 - 1 } else { (at - below) * 2 }
+                assert(**number == wanted)
+            }
+            added?
+        }
+        let boxed = list.move().into_box()?
+        assert(boxed.len() == 20)
+        Ok(())
+    })
+}
+
+test "a list of numbers without memory for more has those it had" fn(heap: Heap) {
+    FailingAlloc.each(heap, |alloc| {
+        mut list = Vec.from(alloc, [1_u8, 2, 3])?
+        for added in [
+            list.push_all(&Array<u8, 40>.filled(4)),
+            list.resize(200, 5),
+            list.reserve(1000),
+        ].iter() {
+            assert(list.as_slice().starts_with(&[1, 2, 3]))
+            (*added)?
+        }
+        assert(list.len() == 200)
+        // By its comment it is empty then.
+        let filled = list.refill(5000, 6)
+        assert(list.len() == if filled is Ok(_) { 5000 } else { 0 })
+        filled
+    })
+}
+
+test "a deque without memory for one more has those it had" fn(heap: Heap) {
+    FailingAlloc.each(heap, |alloc| {
+        mut deque = Deque<Number>.new(alloc)
+        for nth in 0..20_usize {
+            let added = deque.push_back(Box.new(alloc, nth + 5)?)
+            let count = count_after(nth, &added)
+            assert(deque.len() == count)
+            for (at:, item: number) in deque.iter().enumerate() {
+                assert(**number == at + 5)
+            }
+            added?
+        }
+        for nth in 0..5_usize {
+            // Its room is a ring that starts somewhere else by then.
+            deque.push_front(Box.new(alloc, 4 - nth)?)?
+        }
+        let grown = deque.reserve(40)
+        for (at:, item: number) in deque.iter().enumerate() {
+            assert(**number == at)
+        }
+        assert(deque.len() == 25)
+        grown
+    })
+}
+
+test "a map without memory for one more has those it had" fn(heap: Heap) {
+    FailingAlloc.each(heap, |alloc| {
+        mut map = Map<usize, Number>.new(alloc)
+        for nth in 0..40_usize {
+            let added = if nth % 2 == 0 {
+                map.insert(nth, Box.new(alloc, nth * 3)?)
+            } else {
+                let number = Box.new(alloc, nth * 3)?
+                match map.get_or_make(nth, move || number.move()) {
+                    Ok(_) => Ok(()),
+                    Err(why) => Err(why),
+                }
+            }
+            let count = count_after(nth, &added)
+            assert(map.len() == count)
+            for nth in 0..40_usize {
+                let wanted = if nth < count { Some(nth * 3) } else { None }
+                assert(map.get(&nth).map(|number| **number) == wanted)
+            }
+            added?
+        }
+        // What was removed leaves gaps, which are closed as the 49th is to have its place. Of no more than these 24, as a map that
+        // is half gaps closes them at a removal, which has no error to give.
+        for nth in 0..24_usize {
+            assert(map.remove(&nth) is Some(_))
+        }
+        for nth in 40..100_usize {
+            let added = map.insert(nth, Box.new(alloc, nth * 3)?)
+            let count = count_after(nth, &added) - 24
+            assert(map.len() == count)
+            for (at:, item: (key:, value:)) in map.iter().enumerate() {
+                assert(*key == at + 24)
+                assert(**value == *key * 3)
+            }
+            added?
+        }
+        let grown = map.reserve(1000)
+        assert(map.len() == 76)
+        assert(map.get(&99_usize).map(|number| **number) == Some(297))
+        grown
+    })
+}
+
+test "a set without memory for one more has those it had" fn(heap: Heap) {
+    FailingAlloc.each(heap, |alloc| {
+        mut set = Set<Number>.new(alloc)
+        for nth in 0..10_usize {
+            let added = match set.insert(Box.new(alloc, nth)?) {
+                Ok(is_new) => {
+                    assert(is_new)
+                    Ok(())
+                },
+                Err(why) => Err(why),
+            }
+            assert(set.len() == count_after(nth, &added))
+            assert(set.iter().enumerate().all(|(at:, item: number)| **number == at))
+            added?
+        }
+        Ok(())
+    })
+}
+
+test "an ordered map without memory for one more has those it had" fn(heap: Heap) {
+    FailingAlloc.each(heap, |alloc| {
+        mut map = OrderedMap<usize, Number>.new(alloc)
+        // From the last on, by which the first node is parted each time, up to a tree of three nodes one above the other.
+        for nth in 0..200_usize {
+            let key = 200 - nth
+            let added = if nth % 2 == 0 {
+                map.insert(key, Box.new(alloc, key * 3)?)
+            } else {
+                let number = Box.new(alloc, key * 3)?
+                match map.get_or_make(key, move || number.move()) {
+                    Ok(_) => Ok(()),
+                    Err(why) => Err(why),
+                }
+            }
+            let count = count_after(nth, &added)
+            assert(map.len() == count)
+            // All of them take their time, so of most the ends alone.
+            if added is Err(_) || nth % 50 == 0 {
+                for (at:, item: (key:, value:)) in map.iter().enumerate() {
+                    assert(*key == 201 - count + at)
+                    assert(**value == *key * 3)
+                }
+            }
+            added?
+        }
+        Ok(())
+    })
+}
+
+test "a slot map and what is said of its values have those they had" fn(heap: Heap) {
+    FailingAlloc.each(heap, |alloc| {
+        mut map = SlotMap<Number>.new(alloc)
+        mut table = SideTable<Number, Number>.new(alloc)
+        mut ids = Vec<Id<Number>>.new(heap)
+        for nth in 0..70_usize {
+            let number = Box.new(alloc, nth)?
+            let id = map.add(number.move())
+            assert(map.len() == if id is Ok(_) { nth + 1 } else { nth })
+            for (at:, item: id) in ids.iter().enumerate() {
+                assert(map.get(*id).map(|number| **number) == Some(at))
+            }
+            let id = id?
+            ids.push(id)?
+            let said = table.insert(id, Box.new(alloc, nth * 3)?)
+            assert(table.contains(id) == (said is Ok(_)))
+            assert(table.len() == if said is Ok(_) { nth + 1 } else { nth })
+            for at in 0..nth {
+                assert(table.get(ids[at]).map(|number| **number) == Some(at * 3))
+            }
+            said.move()?.drop()
+        }
+        Ok(())
+    })
+}
+
+test "a text without memory for more is what it was" fn(heap: Heap) {
+    FailingAlloc.each(heap, |alloc| {
+        mut text = String.new(alloc)
+        for nth in 0..10_usize {
+            let before = String.from(heap, text.as_str())?
+            // Of several pieces, of which some have room.
+            let added = text.append("${nth} and ${nth * 1000}, ")
+            if added is Err(_) {
+                assert(text.as_str() == before.as_str())
+            }
+            added?
+        }
+        assert(text.as_str().starts_with("0 and 0, 1 and 1000, 2 and 2000, "))
+        assert("a-b-c".replace(alloc, "-", "++")?.as_str() == "a++b++c")
+        assert("Größe".to_upper(alloc)?.as_str() == "GRÖSSE")
+        assert("Größe".to_lower(alloc)?.as_str() == "größe")
+        assert(path.join(alloc, "a", "b")?.as_str() == "a/b")
+        let squares = (1..=5_u32).map(|n| n * n).collect(alloc)?
+        assert(squares.as_slice() == &[1, 4, 9, 16, 25])
+        let text = text.move().into_box()?
+        assert(text.starts_with("0 and"))
+        Ok(())
+    })
+}

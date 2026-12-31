@@ -7,11 +7,20 @@ use iter.DoubleEndedIterator
 use ordered_map.OrderedMap
 use sync.Atomic
 
-/// A heap that counts the bytes it was asked for.
-struct Counted { heap: Heap, asked: Atomic<usize> }
+/// A heap that counts the bytes it was asked for, and has none for as long as it `is_shut`.
+struct Counted { heap: Heap, asked: Atomic<usize>, is_shut: Atomic<bool> }
+
+impl Counted {
+    fn new(heap: Heap) -> Counted {
+        Counted(heap:, asked: Atomic.new(0), is_shut: Atomic.new(false))
+    }
+}
 
 unsafe impl Alloc for &Counted {
     fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
+        if self.is_shut.load() {
+            fail OutOfMemory()
+        }
         self.asked.add(size).drop()
         self.heap.alloc(size, align)
     }
@@ -22,7 +31,7 @@ unsafe impl Alloc for &Counted {
 }
 
 test "gaps are closed in place" fn(heap: Heap) -> Result<(), OutOfMemory> {
-    let counted = Counted(heap:, asked: Atomic.new(0))
+    let counted = Counted.new(heap)
     mut map = Map<u64, u64, &Counted>.new(&counted)
     for key in 0..1000_u64 {
         map.insert(key, key * 7)?
@@ -47,12 +56,39 @@ test "gaps are closed in place" fn(heap: Heap) -> Result<(), OutOfMemory> {
     Ok(())
 }
 
+test "gaps stay where there is no memory to close them, and are closed once there is" fn(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let counted = Counted.new(heap)
+    mut map = Map<u64, u64, &Counted>.new(&counted)
+    for key in 0..1000_u64 {
+        map.insert(key, key * 7)?
+    }
+    let asked = counted.asked.load()
+    counted.is_shut.store(true)
+    // Past the 495 left of which the gaps would be closed.
+    for key in 0..900_u64 {
+        assert(map.remove(&key) == Some(key * 7))
+        assert(map.get(&key) is None)
+    }
+    counted.is_shut.store(false)
+    assert(map.remove(&900_u64) == Some(6300))
+    assert(counted.asked.load() - asked == 4 * 1000)
+    assert(map.len() == 99)
+    for (at:, item: (key:, value:)) in map.iter().enumerate() {
+        assert(*key == 901 + u64.from(at))
+        assert(*value == *key * 7)
+        assert(map.get(key) == Some(value))
+    }
+    Ok(())
+}
+
 test "a map asks once for the room of as many as it is told of" fn(
     heap: Heap,
 ) -> Result<(), OutOfMemory> {
     // With the one before them 6 of 8 places, one more, 12 of 16, one more, and as near a block of places.
     for count in &[0_u64, 5, 6, 11, 12, 383, 384, 5000] {
-        let counted = Counted(heap:, asked: Atomic.new(0))
+        let counted = Counted.new(heap)
         mut map = Map<u64, u64, &Counted>.new(&counted)
         map.insert(1_000_000, 1)?
         map.reserve(usize.from(*count))?
