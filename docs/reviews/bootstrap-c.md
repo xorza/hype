@@ -161,15 +161,6 @@ bootstrap-c build
 The bugs came first, and are mended. What is left builds the insides, in an order where each finds its code in place. No batch here changes what the compiler does: `hype` as it builds it for three systems, and the dumps of its HIR and MIR, stay the same, byte for byte.
 A test comes with each bug: a case in `tests/cases/`, which holds both compilers.
 
-## Batch 16: diagnostics and texts
-
-`syntax/token.*`, `source/`, then each file with a message. Last, as it touches some 400 lines everywhere.
-
-- [ ] `source/diagnostic.*` and `syntax/syntax_error.*` out of `syntax/token.*`. One way to add a note.
-- [ ] `TEXT` in place of nested `combine`, file by file. The expected files hold the words.
-- [ ] A sentence that several rules say is one function, as "expected a type", which stands at 18 places.
-- [ ] `scan_number` for the form of a number, which is read twice. `child` asserts that a node has the role it is asked for.
-
 ## Batch 17: the emitters
 
 `codegen/`. The executables stay the same, byte for byte, for each target.
@@ -196,6 +187,9 @@ A test comes with each bug: a case in `tests/cases/`, which holds both compilers
 - **Nine functions walk the parts of a type, not 20.** The others treat a result, a length or an argument in a way of its own, or make a type of the parts. `part_value` is new: the value of an argument, or the length of an array.
 - **`wrong_expr` asks also whether its function is marked as wrong**, which the end of a build holds to an error: what a closure lets go untold is told of by its place later.
 - **A shape is told and matched from the one text**, so `lang.c` has it beside the marker, and `shape.c` the matcher that intrinsics share: 985 lines for 1,662. A name `any` stands for a field that the library names as it likes.
+- **A problem's notes are one list, which `with_note` adds to**, and a syntax error is a text from where it is found on. `TEXT` replaced `combine` of three strings everywhere, a macro that counts its arguments, so none has to end the list.
+- **What several rules say has a function where it is a whole sentence**, in `resolve/refusals.c`. A phrase that sentences share, as "has no field", stays with them.
+- **`child` aborts for a role that nodes of the kind never have, and `child_if_any` asks a node of any kind**, at 33 places. The changed copies of the cases were run over it.
 
 ## Declined
 
