@@ -68,7 +68,8 @@ static Run *plan(const Flow *flow) {
         } else if (i->kind == DESTROY) {
             const Drop drop = flow->drops[b->id];
             if (drop.at.exact) {
-                const Type type = i->field ? i->field->member->type : drop.at.path->local->type;
+                const Type type =
+                    i->field ? i->field->step.member->type : drop.at.path->local->type;
                 decide(flow->arena, &runs[b->id], drop.at.path, drop.states,
                        (Operand){.slot = i->dest, .field = i->field, .type = type});
             } else {
@@ -123,8 +124,9 @@ static void end_drop(const Flow *flow, BasicBlock *out, Mir *extra, const Instru
         make_instruction(arena, after, (Instruction){.kind = GOTO, .target = i->target});
     }
     for (const Step *step = last; step; step = step->previous) {
-        const Type type =
-            step->field && step->field->kind == FIELD_PATH ? step->field->member->type : i->type;
+        const Type type = step->field && step->field->kind == FIELD_PATH
+                              ? step->field->step.member->type
+                              : i->type;
         Instruction end = {
             .kind = DESTROY, .type = type, .dest = i->dest, .field = step->field, .target = after};
         BasicBlock *drop = step->guard || step->previous ? additional(arena, extra) : out;

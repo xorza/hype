@@ -34,7 +34,7 @@ static Operand number(Type type, uint64_t value) {
 
 static Operand part(Run *r, Operand base, size_t offset, Type type) {
     Projection *path = NEW(r->b.storage, Projection, 1);
-    *path = (Projection){.kind = BYTE_PATH, .parent = base.field, .offset = offset};
+    *path = (Projection){.kind = BYTE_PATH, .parent = base.field, .step.offset = offset};
     return (Operand){.slot = base.slot, .field = path, .type = type};
 }
 
@@ -77,11 +77,8 @@ static Operand closure_room(Run *r, Operand job) {
                               .data.measured.word = TABLE_ROOM});
     Operand bytes = pointed_to(r->b.storage, part(r, job, 0, ptr));
     Projection *index = NEW(r->b.storage, Projection, 1);
-    *index = (Projection){.kind = INDEX_PATH,
-                          .parent = bytes.field,
-                          .container = ptr,
-                          .start = at.slot,
-                          .end = SIZE_MAX};
+    *index = (Projection){
+        .kind = INDEX_PATH, .parent = bytes.field, .container = ptr, .step.range.start = at.slot};
     bytes.field = index;
     return address(r, bytes);
 }
@@ -263,13 +260,13 @@ static const Projection *remap_path(Run *r, const Projection *root, const Projec
     *copy = *path;
     copy->parent = remap_path(r, root, path->parent);
     if (path->kind == INDEX_PATH || path->kind == RANGE_PATH) {
-        assert(path->start != SIZE_MAX);
-        assert(!r->homes[path->start].field);
-        copy->start = r->homes[path->start].slot;
-        if (path->end != SIZE_MAX) {
-            assert(!r->homes[path->end].field);
-            copy->end = r->homes[path->end].slot;
-        }
+        assert(path->step.range.start != SIZE_MAX);
+        assert(!r->homes[path->step.range.start].field);
+        copy->step.range.start = r->homes[path->step.range.start].slot;
+    }
+    if (path->kind == RANGE_PATH) {
+        assert(!r->homes[path->step.range.end].field);
+        copy->step.range.end = r->homes[path->step.range.end].slot;
     }
     return copy;
 }

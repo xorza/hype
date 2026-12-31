@@ -36,8 +36,7 @@ static void check_bound(Builder *b, const Expr *at, Tag op, Operand left, Operan
 static Operand part(Builder *b, Operand base, size_t start, size_t end, const Expr *at) {
     Projection *path = NEW(b->storage, Projection, 1);
     *path = (Projection){.kind = end == SIZE_MAX ? INDEX_PATH : RANGE_PATH,
-                         .start = start,
-                         .end = end,
+                         .step.range = {.start = start, .end = end},
                          .container = base.type,
                          .parent = base.field};
     return (Operand){.slot = base.slot,
@@ -107,11 +106,11 @@ void recheck(Builder *b, Operand target, const Expr *at) {
     }
     target.type = step->container;
     Operand length = length_of(b, target, at);
-    Operand start = {.type = length.type, .slot = step->start};
+    Operand start = {.type = length.type, .slot = step->step.range.start};
     if (step->kind == INDEX_PATH) {
         check_bound(b, at, V_LT, start, length, INDEX_BOUNDS);
     } else {
-        Operand end = {.type = length.type, .slot = step->end};
+        Operand end = {.type = length.type, .slot = step->step.range.end};
         check_range(b, at, target, start, end, length);
     }
 }

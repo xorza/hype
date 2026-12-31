@@ -172,7 +172,7 @@ static void address(Arm *a, size_t slot, const Projection *field) {
             inst(a, 0x8b0c0129);
         }
     } else {
-        local_address(a, 11, field->start);
+        local_address(a, 11, field->step.range.start);
         inst(a, 0xf940016b);
         immediate(a, 12, stride_of(field));
         inst(a, 0x9b0c7d6b);
@@ -323,9 +323,9 @@ static void length(Arm *a, Operand of) {
     if (of.type.kind == ARRAY_TYPE) {
         immediate(a, 0, array_length(of.type));
     } else if (of.field->kind == RANGE_PATH) {
-        local_address(a, 9, of.field->end);
+        local_address(a, 9, of.field->step.range.end);
         inst(a, 0xf9400120);
-        local_address(a, 9, of.field->start);
+        local_address(a, 9, of.field->step.range.start);
         inst(a, 0xf9400121);
         inst(a, 0xcb010000);
     } else {

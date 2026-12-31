@@ -20,7 +20,7 @@
 static void slot(Buffer *out, size_t index, const Projection *field) {
     if (field) {
         const bool parens = field->parent && field->parent->kind == DEREF_PATH;
-        const Variant *variant = field->kind == FIELD_PATH ? field->member->variant : NULL;
+        const Variant *variant = field->kind == FIELD_PATH ? field->step.member->variant : NULL;
         if (variant) {
             repeat(out, '(', 1);
         }
@@ -41,13 +41,13 @@ static void slot(Buffer *out, size_t index, const Projection *field) {
         }
         if (field->kind == FIELD_PATH) {
             repeat(out, '.', 1);
-            write_string(out, field->member->name);
+            write_string(out, field->step.member->name);
         } else if (field->kind == INDEX_PATH || field->kind == RANGE_PATH) {
             write_string(out, "[");
-            slot(out, field->start, NULL);
+            slot(out, field->step.range.start, NULL);
             if (field->kind == RANGE_PATH) {
                 write_string(out, "..");
-                slot(out, field->end, NULL);
+                slot(out, field->step.range.end, NULL);
             }
             write_string(out, "]");
         }

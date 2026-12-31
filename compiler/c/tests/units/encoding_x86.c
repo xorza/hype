@@ -67,18 +67,18 @@ static void places(Emitter *e) {
     const Type numbers = tested_numbers(out->arena), slice = {.kind = SLICE_TYPE};
     assert(numbers.kind == ARRAY_TYPE);
     const Member member = {.offset = 24};
-    const Projection field = {.kind = FIELD_PATH, .member = &member};
+    const Projection field = {.kind = FIELD_PATH, .step.member = &member};
     const Projection pointer = {.kind = DEREF_PATH};
-    const Projection target = {.kind = BYTE_PATH, .parent = &pointer, .offset = 1024};
-    const Projection item = {.kind = INDEX_PATH, .start = FAR, .container = numbers};
+    const Projection target = {.kind = BYTE_PATH, .parent = &pointer, .step.offset = 1024};
+    const Projection item = {.kind = INDEX_PATH, .step.range.start = FAR, .container = numbers};
     const Projection item_there = {
-        .kind = INDEX_PATH, .parent = &target, .start = FAR, .container = numbers};
-    const Projection inner = {.kind = FIELD_PATH, .parent = &item_there, .member = &member};
+        .kind = INDEX_PATH, .parent = &target, .step.range.start = FAR, .container = numbers};
+    const Projection inner = {.kind = FIELD_PATH, .parent = &item_there, .step.member = &member};
     const Type vast = array_of(out->arena, primitive("u8"), (Argument){.bits = UINT64_C(1) << 31U});
     const Projection vast_item = {.kind = INDEX_PATH,
-                                  .start = FAR,
+                                  .step.range.start = FAR,
                                   .container = array_of(out->arena, vast, (Argument){.bits = 2})};
-    const Projection range = {.kind = RANGE_PATH, .start = FAR, .end = NEAR};
+    const Projection range = {.kind = RANGE_PATH, .step.range = {.start = FAR, .end = NEAR}};
     const Place near_place = slot_place(e, NEAR);
     // The registers that stand for a place, each of which has a form of its own, and the ends of a
     // distance of one byte.

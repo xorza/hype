@@ -175,8 +175,8 @@ static const Binding *capture(Loans *loans, const Lifetime *region, const Lifeti
             continue;
         }
         for (const Projection *q = i->args[0].field; q; q = q->parent) {
-            if (q->kind == FIELD_PATH && q->member->capture) {
-                return q->member->capture;
+            if (q->kind == FIELD_PATH && q->step.member->capture) {
+                return q->step.member->capture;
             }
         }
     }

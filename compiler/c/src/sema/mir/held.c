@@ -53,8 +53,10 @@ static uint64_t indices(size_t first, const Projection *field) {
     uint64_t used = 0;
     for (; field; field = field->parent) {
         if (field->kind == INDEX_PATH || field->kind == RANGE_PATH) {
-            used |= mask(first, field->start);
-            used |= mask(first, field->end);
+            used |= mask(first, field->step.range.start);
+        }
+        if (field->kind == RANGE_PATH) {
+            used |= mask(first, field->step.range.end);
         }
     }
     return used;

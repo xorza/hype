@@ -101,10 +101,10 @@ static void immediates(Arm *a) {
 static void places(Arm *a) {
     const Type numbers = tested_numbers(a->code->arena), slice = {.kind = SLICE_TYPE};
     const Member member = {.offset = 24};
-    const Projection field = {.kind = FIELD_PATH, .member = &member};
+    const Projection field = {.kind = FIELD_PATH, .step.member = &member};
     const Projection target = {.kind = DEREF_PATH};
-    const Projection item = {.kind = INDEX_PATH, .start = FAR, .container = numbers};
-    const Projection range = {.kind = RANGE_PATH, .start = FAR, .end = NEAR};
+    const Projection item = {.kind = INDEX_PATH, .step.range.start = FAR, .container = numbers};
+    const Projection range = {.kind = RANGE_PATH, .step.range = {.start = FAR, .end = NEAR}};
     const Instruction near = {.kind = COPY, .dest = NEAR};
     local_address(a, 9, NEAR);
     IS(a->code,

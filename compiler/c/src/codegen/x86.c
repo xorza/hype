@@ -184,9 +184,9 @@ static Place place(const Emitter *e, size_t slot, const Projection *field) {
         take_address(out, R11, from);
         if (stride > INT32_MAX) {
             constant64(out, R10, stride);
-            access(out, wide | 0x0fafU, R10, slot_place(e, field->start));
+            access(out, wide | 0x0fafU, R10, slot_place(e, field->step.range.start));
         } else {
-            access(out, wide | 0x69U, R10, slot_place(e, field->start));
+            access(out, wide | 0x69U, R10, slot_place(e, field->step.range.start));
             imm32(out, stride);
         }
         BYTES(out, "\x4d\x01\xd3");
@@ -770,8 +770,8 @@ static void sequence_length(const Emitter *e, Operand of) {
         BYTES(out, "\x48\xb8");
         little(out, array_length(of.type), 8);
     } else if (of.field->kind == RANGE_PATH) {
-        access(out, wide | mov_in, RAX, slot_place(e, of.field->end));
-        access(out, wide | 0x2bU, RAX, slot_place(e, of.field->start));
+        access(out, wide | mov_in, RAX, slot_place(e, of.field->step.range.end));
+        access(out, wide | 0x2bU, RAX, slot_place(e, of.field->step.range.start));
     } else {
         access(out, wide | mov_in, RAX, after(place(e, of.slot, of.field->parent), 8));
     }

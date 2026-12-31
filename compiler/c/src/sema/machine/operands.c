@@ -60,7 +60,8 @@ static Location locate(const Stack *stack, const Mir *mir, size_t slot, const Pr
     }
     const bool fixed = field->kind == FIELD_PATH || field->kind == BYTE_PATH;
     const size_t stride = fixed ? 1 : stride_of(field);
-    const size_t index = fixed ? member_offset(field) : read_index(stack, mir, field->start);
+    const size_t index =
+        fixed ? member_offset(field) : read_index(stack, mir, field->step.range.start);
     if (stride && index > (SIZE_MAX - parent.offset) / stride) {
         storage_error(s, PAST_END);
         return (Location){0};
@@ -92,7 +93,8 @@ size_t sequence_length(const Stack *stack, const Mir *mir, const Operand *of) {
     const Projection *field = of->field;
     assert(field);
     if (field->kind == RANGE_PATH) {
-        return read_index(stack, mir, field->end) - read_index(stack, mir, field->start);
+        return read_index(stack, mir, field->step.range.end) -
+               read_index(stack, mir, field->step.range.start);
     }
     assert(field->kind == DEREF_PATH);
     const Cells descriptor =

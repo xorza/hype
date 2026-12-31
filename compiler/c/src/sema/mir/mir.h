@@ -12,13 +12,21 @@ typedef struct Instruction Instruction;
 typedef struct BasicBlock BasicBlock;
 typedef struct Mir Mir;
 
+// One step of a path from a local to a part of what it leads to.
 struct Projection {
     enum { FIELD_PATH, BYTE_PATH, DEREF_PATH, INDEX_PATH, RANGE_PATH } kind;
-    const Member *member;
-    size_t offset;
     const Projection *parent;
-    size_t start, end;
+    // Of what the step goes into.
     Type container;
+    union {
+        const Member *member;
+        // Of a `BYTE_PATH`.
+        size_t offset;
+        // The locals with the positions: an `INDEX_PATH` has a start alone.
+        struct {
+            size_t start, end;
+        } range;
+    } step;
 };
 
 typedef struct {
@@ -226,7 +234,7 @@ typedef struct {
 void measure_pointee(Instruction *i);
 LayoutQuery value_layout(const Instruction *i);
 static inline size_t member_offset(const Projection *p) {
-    return p->kind == FIELD_PATH ? p->member->offset : p->offset;
+    return p->kind == FIELD_PATH ? p->step.member->offset : p->step.offset;
 }
 const char *trap_message(Trap trap);
 // The relocations of a program, by their offsets.

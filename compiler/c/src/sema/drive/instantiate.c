@@ -37,7 +37,7 @@ static const Projection *projected(const Instance *in, const Projection *field) 
     path->parent = projected(in, field->parent);
     path->container = substitute(in->arena, in->function->generics, field->container);
     if (field->kind == FIELD_PATH) {
-        path->member = &record_of(path->container)->members[field->member->index];
+        path->step.member = &record_of(path->container)->members[field->step.member->index];
     }
     return path;
 }

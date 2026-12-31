@@ -66,7 +66,7 @@ Lifetime *place_lifetime(Loans *loans, size_t slot, const Projection *field, siz
     while (field && position != SIZE_MAX) {
         if (field->kind == FIELD_PATH) {
             const SourceRegion of =
-                field_regions(loans->scratch, field->container, field->member, position);
+                field_regions(loans->scratch, field->container, field->step.member, position);
             position = of.position;
             if (of.next) {
                 Lifetime *first = place_lifetime(loans, slot, field->parent, position);
@@ -218,12 +218,12 @@ static void field_values(Loans *loans, const Instruction *i) {
         }
         const size_t regions = region_count(arg.type);
         for (size_t j = 0; j < regions; ++j) {
-            const Projection part = {.kind = FIELD_PATH,
-                                     .parent = i->field,
-                                     .container = type,
-                                     .member = record_if_any(type)
-                                                   ? &record_of(type)->members[first_member(i) + n]
-                                                   : NULL};
+            const Projection part = {
+                .kind = FIELD_PATH,
+                .parent = i->field,
+                .container = type,
+                .step.member =
+                    record_if_any(type) ? &record_of(type)->members[first_member(i) + n] : NULL};
             Lifetime *into =
                 record_if_any(type) ? place_lifetime(loans, i->dest, &part, j) : dest(loans, i, j);
             relate(loans, argument_lifetime(loans, arg, j), into,

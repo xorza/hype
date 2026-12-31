@@ -25,7 +25,7 @@ Found find_path(Path *local, const Projection *field) {
     if (!parent.exact) {
         return parent;
     }
-    Path *inner = inner_path(parent.path, field->member);
+    Path *inner = inner_path(parent.path, field->step.member);
     return inner ? (Found){.path = inner, .exact = true}
                  : (Found){.path = parent.path, .exact = false};
 }
@@ -49,7 +49,7 @@ static Path *record_path(Flow *flow, Path *local, const Projection *field) {
     if (!outer) {
         return NULL;
     }
-    const Member *member = field->member;
+    const Member *member = field->step.member;
     Path **slot = &outer->inner;
     while (*slot && (*slot)->member->index < member->index) {
         slot = &(*slot)->sibling;

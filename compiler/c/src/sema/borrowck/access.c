@@ -58,10 +58,12 @@ static bool overlaps(const Projection *lent, const Projection *used, Access how)
         assert(used);
         if (lent->kind != used->kind) {
             overlap = lent->kind >= INDEX_PATH && used->kind >= INDEX_PATH;
-        } else if (lent->kind == FIELD_PATH && lent->member->index != used->member->index) {
-            overlap = lent->member->variant != used->member->variant;
+        } else if (lent->kind == FIELD_PATH &&
+                   lent->step.member->index != used->step.member->index) {
+            overlap = lent->step.member->variant != used->step.member->variant;
         } else if (lent->kind >= INDEX_PATH &&
-                   (lent->start != used->start || lent->end != used->end)) {
+                   (lent->step.range.start != used->step.range.start ||
+                    (lent->kind == RANGE_PATH && lent->step.range.end != used->step.range.end))) {
             overlap = true;
         }
         lent = step_out(lent);
@@ -192,7 +194,7 @@ static bool overwritten(const Projection *lent, const Projection *written) {
     }
     for (; written; written = step_out(written), lent = step_out(lent)) {
         if (written->kind >= INDEX_PATH || written->kind != lent->kind ||
-            (written->kind == FIELD_PATH && written->member != lent->member)) {
+            (written->kind == FIELD_PATH && written->step.member != lent->step.member)) {
             return false;
         }
     }

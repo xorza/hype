@@ -38,7 +38,7 @@ Operand pointed_to(Arena *arena, Operand base) {
 Operand project(Arena *arena, Operand base, const Member *field) {
     Projection *path = NEW(arena, Projection, 1);
     *path = (Projection){
-        .kind = FIELD_PATH, .member = field, .container = base.type, .parent = base.field};
+        .kind = FIELD_PATH, .step.member = field, .container = base.type, .parent = base.field};
     base.type = field->type;
     base.field = path;
     base.moving = !copyable(field->type);

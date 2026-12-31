@@ -135,8 +135,10 @@ static BasicBlock *end_elements(Builder *b, Operand values, BasicBlock *next) {
                           .at = b->body});
     jump(b, test);
     Projection *at = NEW(b->storage, Projection, 1);
-    *at = (Projection){
-        .kind = INDEX_PATH, .container = sequence, .start = index.slot, .parent = values.field};
+    *at = (Projection){.kind = INDEX_PATH,
+                       .container = sequence,
+                       .step.range.start = index.slot,
+                       .parent = values.field};
     test->last->data.branch.cases->target =
         end_part(b, (Operand){.type = element, .slot = values.slot, .field = at}, advance);
     BasicBlock *first = fresh(b);
