@@ -6,6 +6,7 @@
 #include "effects.h"
 #include "generics.h"
 #include "on_demand.h"
+#include "refusals.h"
 #include "requirements.h"
 #include "scope.h"
 #include "sema/program/checked.h"
@@ -355,11 +356,14 @@ static void check_header(Checker *c, const Implementation *impl) {
     const Type owner = header->args.args[0].type;
     const bool unsafe_impl = impl->node->kind == N_IMPL && tag_of(impl->node, R_SAFETY) == V_UNSAFE;
     if (unsafe_impl != (!is_effect(trait) && tag_of(trait->item->node, R_SAFETY) == V_UNSAFE)) {
-        check_error(c, at,
-                    unsafe_impl ? "an `unsafe impl` is of an `unsafe trait` alone"
-                                : TEXT(c->arena, "`", trait->item->name,
-                                       "` is an `unsafe trait`, implemented by an `unsafe "
-                                       "impl`: no check finds that what it asks holds"));
+        if (unsafe_impl) {
+            unsafe_impl_of_safe(c, at);
+        } else {
+            check_error(c, at,
+                        TEXT(c->arena, "`", trait->item->name,
+                             "` is an `unsafe trait`, implemented by an `unsafe "
+                             "impl`: no check finds that what it asks holds"));
+        }
     } else if ((trait->lang == LI_SEND || trait->lang == LI_SYNC) && owner.kind != STRUCT_TYPE &&
                owner.kind != ENUM_TYPE) {
         check_error(c, at,

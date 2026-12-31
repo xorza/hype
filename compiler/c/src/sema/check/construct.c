@@ -17,6 +17,7 @@
 #include "sema/resolve/checker.h"
 #include "sema/resolve/generics.h"
 #include "sema/resolve/reflection.h"
+#include "sema/resolve/refusals.h"
 #include "sema/resolve/requirements.h"
 #include "sema/resolve/scope.h"
 #include "sema/resolve/tuple.h"
@@ -132,15 +133,18 @@ Expr *tuple_value(Checker *c, const Node *n, Expect expect) {
     value->type = tuple_of(c->arena, items, length);
     return value;
 }
+static void fields_unknown(Checker *c, const Node *n, const char *name) {
+    check_error(
+        c, n,
+        TEXT(c->arena, "which fields `", name, "` has is known once each of its arguments is"));
+}
 bool known_fields(Checker *c, const Node *at, Type type) {
     const Record *record = whole_record(type);
     if (!record || !record->derived || record->invalid_fields) {
         return true;
     }
     if (depends_on_arguments(type)) {
-        check_error(c, at,
-                    TEXT(c->arena, "which fields `", type.name,
-                         "` has is known once each of its arguments is"));
+        fields_unknown(c, at, type.name);
         return false;
     }
     return true;
@@ -197,9 +201,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Expect expect) {
     if (declared && record->derived && !record->invalid_fields) {
         infer(g, type, expect.want);
         if (!inferred(g)) {
-            check_error(c, n,
-                        TEXT(c->arena, "which fields `", instance_name(c->arena, declared->name, g),
-                             "` has is known once each of its arguments is"));
+            fields_unknown(c, n, instance_name(c->arena, declared->name, g));
             return wrong_value(c, n);
         }
         type = record_instance(c->arena, declared->value.record, g);
@@ -295,7 +297,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Expect expect) {
             const Member *field = &record->members[start + i];
             if (!seen[i] && !field->fallback) {
                 lacks = true;
-                check_error(c, n, TEXT(c->arena, "the field `", field->name, "` is missing"));
+                field_missing(c, n, field->name);
             }
         }
     }

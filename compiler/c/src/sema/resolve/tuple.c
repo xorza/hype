@@ -3,6 +3,7 @@
 #include "branches.h"
 #include "checker.h"
 #include "reflection.h"
+#include "refusals.h"
 #include "sema/program/reflected.h"
 #include "sema/program/ty.h"
 #include "sema/types/type.h"
@@ -30,8 +31,7 @@ const char *field_name(Checker *c, const Node *n) {
             return info.part.text;
         }
         if (info.kind != INVALID_REFLECTION) {
-            check_error(
-                c, id, "a field is named by a name, or by the `name` of a type's field or variant");
+            no_field_name(c, id);
         }
         return NULL;
     }

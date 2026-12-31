@@ -20,6 +20,7 @@
 #include "sema/resolve/path.h"
 #include "sema/resolve/record.h"
 #include "sema/resolve/reflection.h"
+#include "sema/resolve/refusals.h"
 #include "sema/resolve/scope.h"
 #include "sema/resolve/type_name.h"
 #include "sema/resolve/type_read.h"
@@ -341,9 +342,7 @@ Expr *local_constant(Checker *c, const Node *n) {
         (infer && info.kind == NOT_REFLECTED && starts_type(c, expr))) {
         if (info.kind == NOT_REFLECTED) {
             info.kind = INVALID_REFLECTION;
-            check_error(c, expr,
-                        "a name for a type is declared in a module, outside its functions and its "
-                        "`impl` blocks");
+            type_named_in_body(c, span_of(expr));
         }
         const char *name = token_text(c->syntax, id);
         if (!check_name(c->syntax, id, name)) {

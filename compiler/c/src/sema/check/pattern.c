@@ -21,6 +21,7 @@
 #include "sema/resolve/names.h"
 #include "sema/resolve/path.h"
 #include "sema/resolve/record.h"
+#include "sema/resolve/refusals.h"
 #include "sema/resolve/scope.h"
 #include "sema/resolve/tuple.h"
 #include "sema/resolve/type_name.h"
@@ -280,7 +281,7 @@ static const Item *pattern_item(Checker *c, const Node *id) {
     const char *name = token_text(c->syntax, head->first);
     // A value that the body declares hides no type, but what stands before a dot.
     if (is_field && read_path(c, head).kind == PATH_BODY) {
-        check_error(c, base, "expected a type");
+        not_a_type(c, base);
         return NULL;
     }
     const ItemPath path = read_module_path(c->module, id);
@@ -289,14 +290,14 @@ static const Item *pattern_item(Checker *c, const Node *id) {
     }
     const ItemPath of = read_module_path(c->module, head);
     if (head->kind != N_NAME && !of.module) {
-        check_error(c, base, "expected a type");
+        not_a_type(c, base);
         return NULL;
     }
     const bool of_impl = !strcmp(name, "Self");
     if (primitive(name).kind != UNKNOWN || of_impl || !strcmp(name, "Array") ||
         parameter_named(c->generics, name)) {
         if (!of_impl || type_expression(c, base).kind != UNKNOWN) {
-            check_error(c, base, "expected a type");
+            not_a_type(c, base);
         }
         return NULL;
     }
@@ -305,7 +306,7 @@ static const Item *pattern_item(Checker *c, const Node *id) {
         return declared;
     }
     if (!type_name(declared) || named_owner(c, declared, base).kind != UNKNOWN) {
-        check_error(c, base, "expected a type");
+        not_a_type(c, base);
     }
     return NULL;
 }
@@ -415,7 +416,7 @@ static Expr *aggregate(Pattern p, const Node *n, Type type, const Variant *varia
         Expr *binding = patterns[i];
         if (!binding && !complete) {
             whole = false;
-            check_error(c, n, TEXT(c->arena, "the field `", m->name, "` is missing"));
+            field_missing(c, n, m->name);
         }
         if (!binding && rest_visible) {
             rest_visible = check_field_visibility(c, type, m, span_of(rest), IMPLICIT_FIELD);
@@ -656,7 +657,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
             } else {
                 const Node *id = callee->kind == N_GENERIC ? required(callee, R_BASE) : callee;
                 if (id != callee && names_variant(c, id)) {
-                    check_error(c, callee, "this takes no generic arguments");
+                    takes_no_arguments(c, callee);
                     c->function->invalid = true;
                     return patterns_alone(p, n);
                 }
@@ -667,7 +668,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                         renamed ? named_owner(c, item, callee) : declared_type(c, item);
                     if (named.kind != STRUCT_TYPE) {
                         if (named.kind != UNKNOWN) {
-                            check_error(c, callee, "expected a type");
+                            not_a_type(c, callee);
                         }
                     } else if (n->kind != N_CALL) {
                         check_error(c, n,
@@ -678,7 +679,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                                              (Constructor){.type = named, .base = callee});
                     }
                 } else if (item) {
-                    check_error(c, callee, "expected a type");
+                    not_a_type(c, callee);
                 }
             }
         }

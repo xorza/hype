@@ -13,6 +13,7 @@
 #include "path.h"
 #include "record.h"
 #include "reflection.h"
+#include "refusals.h"
 #include "requirements.h"
 #include "scope.h"
 #include "sema/hir/hir.h"
@@ -334,9 +335,7 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
         const Parameter *param = parameter_named(c->generics, name);
         if (binding) {
             if (!binding->constant) {
-                check_error(c, n,
-                            TEXT(c->arena, "`", name,
-                                 "` is no comptime value: it is known only as the program runs"));
+                no_comptime_value(c, n, name);
                 return false;
             }
             constant = binding->constant;
@@ -538,7 +537,7 @@ void refuse_generic(Checker *c, const Node *at, Type type) {
         defer_argument(c, USED_AS_GENERIC, at, NULL, NULL, type);
         return;
     }
-    check_error(c, at, "this takes no generic arguments");
+    takes_no_arguments(c, at);
 }
 bool accepts_argument(Checker *c, const Node *at, const char *name, const Parameter *p, Type type) {
     const bool too_large = unsized(type) && !p->unsized;

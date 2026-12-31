@@ -34,6 +34,7 @@
 #include "sema/resolve/on_demand.h"
 #include "sema/resolve/path.h"
 #include "sema/resolve/reflection.h"
+#include "sema/resolve/refusals.h"
 #include "sema/resolve/scope.h"
 #include "sema/resolve/tuple.h"
 #include "sema/resolve/type_name.h"
@@ -205,7 +206,7 @@ static Expr *with_types(Checker *c, const Node *n, Expect expect) {
         return check_closure(c, n, expect, base.item->value.function);
     }
     if (base.kind == ITEM_BASE) {
-        check_error(c, n, "expected a value");
+        not_a_value(c, n);
     } else if (base.kind == VALUE_BASE &&
                check_as(c, required(n, R_BASE), wrong_place(PLACE))->type.kind != UNKNOWN) {
         check_error(c, n, TYPES_OF_VALUE);
@@ -241,7 +242,7 @@ static Expr *item_value(Checker *c, const Node *n, const Item *item, Expect expe
         return effect_value(c, n, item->value.trait);
     }
     if (!type_name(item) || named_type(c, item, n).kind != UNKNOWN) {
-        check_error(c, n, "expected a value");
+        not_a_value(c, n);
     }
     return wrong_expr(c, n, NULL);
 }
@@ -317,7 +318,7 @@ static Expr *name_value(Checker *c, const Node *n, Expect expect) {
         if (!strcmp(name, "Self")) {
             const Type owner = type_expression(c, n);
             if (record_if_any(owner) || owner.kind == TYPE_PARAM) {
-                check_error(c, n, "expected a value");
+                not_a_value(c, n);
             } else if (owner.kind != UNKNOWN) {
                 self_is_no_struct(c, n, owner);
             }
@@ -329,7 +330,7 @@ static Expr *name_value(Checker *c, const Node *n, Expect expect) {
             return item ? item_value(c, n, item, expect) : wrong_expr(c, n, NULL);
         }
         if (path.kind == PATH_BODY || !strcmp(name, "Array") || primitive(name).kind != UNKNOWN) {
-            check_error(c, n, "expected a value");
+            not_a_value(c, n);
         } else {
             not_declared(c->module, n->first);
         }
@@ -339,9 +340,7 @@ static Expr *name_value(Checker *c, const Node *n, Expect expect) {
         return computed(c, b->constant, n);
     }
     if (c->function->constant && b->function != c->function) {
-        check_error(c, n,
-                    TEXT(c->arena, "`", b->name,
-                         "` is no comptime value: it is known only as the program runs"));
+        no_comptime_value(c, n, b->name);
         return wrong_expr(c, n, NULL);
     }
     if (b->payload) {

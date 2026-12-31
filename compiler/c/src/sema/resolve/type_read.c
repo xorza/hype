@@ -10,6 +10,7 @@
 #include "path.h"
 #include "record.h"
 #include "reflection.h"
+#include "refusals.h"
 #include "scope.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
@@ -113,6 +114,13 @@ static Type function_type(Checker *c, const Node *n) {
     }
     return thread_type(c->arena, signature_type(c->arena, f, NULL), marks);
 }
+static void no_type_named(Checker *c, const Node *n) {
+    if (n->kind == N_GENERIC) {
+        takes_no_arguments(c, n);
+    } else {
+        not_a_type(c, n);
+    }
+}
 static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
     if (!n) {
         return unknown_type();
@@ -129,7 +137,7 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
                 return found.owner;
             }
             if (found.kind != INVALID_REFLECTION) {
-                check_error(c, n, of == n ? "expected a type" : "this takes no generic arguments");
+                no_type_named(c, n);
             }
             return unknown_type();
         }
@@ -197,7 +205,7 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
         const Parameter *param = parameter_named(c->generics, name);
         if (param) {
             if (param->node->kind != N_TYPE_PARAM) {
-                check_error(c, n, "expected a type");
+                not_a_type(c, n);
                 return unknown_type();
             }
             return c->generics.args[param->index].type;
@@ -210,12 +218,12 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
         stated_elsewhere(c, n);
         return unknown_type();
     } else if (n->kind != N_FIELD && n->kind != N_GENERIC) {
-        check_error(c, n, "expected a type");
+        not_a_type(c, n);
         return unknown_type();
     }
     const Node *base = n->kind == N_GENERIC ? required(n, R_BASE) : n;
     if (base->kind != N_NAME && base->kind != N_FIELD) {
-        check_error(c, base, "expected a type");
+        not_a_type(c, base);
         return unknown_type();
     }
     if (n->kind == N_GENERIC && base->kind == N_NAME) {
@@ -225,7 +233,7 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
         }
         if (primitive(name).kind != UNKNOWN || !strcmp(name, "Self") ||
             parameter_named(c->generics, name)) {
-            check_error(c, n, "this takes no generic arguments");
+            takes_no_arguments(c, n);
             return unknown_type();
         }
     }
@@ -249,7 +257,7 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
                                                  : substitute(c->arena, c->generics, selected);
             }
             if (param) {
-                check_error(c, root, "expected a type");
+                not_a_type(c, root);
                 return unknown_type();
             }
             if (read_path(c, root).kind == PATH_BODY) {
@@ -259,8 +267,7 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
         }
     }
     if (base->kind == N_NAME && implicit_variant(spelling(c->syntax, base->first)) != LI_NONE) {
-        check_error(c, n,
-                    n->kind == N_GENERIC ? "this takes no generic arguments" : "expected a type");
+        no_type_named(c, n);
         return unknown_type();
     }
     const Item *item = item_at_path(c->module, base, read_module_path(c->module, base));
@@ -275,7 +282,7 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
         check_exposure(c->module, base->last, c->exposure, item);
         return read_instance(c, item, n);
     }
-    check_error(c, n, n->kind == N_GENERIC ? "this takes no generic arguments" : "expected a type");
+    no_type_named(c, n);
     return unknown_type();
 }
 Type type_expression(Checker *c, const Node *n) {
@@ -301,7 +308,7 @@ Type read_array(Checker *c, const Node *n) {
     if (n->kind == N_ARRAY) {
         const Node *element = child(n, R_ITEMS);
         if (!element || element->next) {
-            check_error(c, n, "expected a type");
+            not_a_type(c, n);
             return unknown_type();
         }
         const Type item = read_type(c, element);

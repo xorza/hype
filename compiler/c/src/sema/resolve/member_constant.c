@@ -3,6 +3,7 @@
 #include "generics.h"
 #include "path.h"
 #include "record.h"
+#include "refusals.h"
 #include "scope.h"
 #include "sema/program/checked.h"
 #include "sema/program/ty.h"
@@ -166,7 +167,7 @@ bool refuse_member(Checker *c, const Node *n, const MemberConstant *found) {
         return false;
     }
     if (found->kind == EFFECT_OWNER) {
-        check_error(c, required(n, R_BASE), "expected a value");
+        not_a_value(c, required(n, R_BASE));
     } else {
         no_member_constant(c, n, named_record(found->owner)->item->name);
     }

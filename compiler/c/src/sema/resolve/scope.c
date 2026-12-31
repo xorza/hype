@@ -46,9 +46,12 @@ bool reserved_name(const char *name) {
            implicit_type(name) != LI_NONE ||
            implicit_variant((Text){.data = name, .length = strlen(name)}) != LI_NONE;
 }
+static void name_of_language(Syntax *s, const Token *at, const char *name) {
+    named(s, at, name, "` is the language's name, and a program cannot declare it");
+}
 bool check_name(Syntax *s, const Token *at, const char *name) {
     if (reserved_name(name)) {
-        named(s, at, name, "` is the language's name, and a program cannot declare it");
+        name_of_language(s, at, name);
         return false;
     }
     return true;
@@ -67,7 +70,7 @@ bool check_member(Syntax *s, const Node *n, const char *name) {
         return false;
     }
     if (refused_member(s, n)) {
-        named(s, token, name, "` is the language's name, and a program cannot declare it");
+        name_of_language(s, token, name);
         return false;
     }
     return true;

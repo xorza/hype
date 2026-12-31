@@ -11,6 +11,7 @@
 #include "named_values.h"
 #include "on_demand.h"
 #include "reflection.h"
+#include "refusals.h"
 #include "scope.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
@@ -93,8 +94,7 @@ static bool declared_field(Checker *c, DerivedFields *fields, const Node *of, co
     }
     const Node *id = required(d, R_NAME);
     if (id->kind != N_NAME && id->kind != N_FIELD) {
-        check_error(c, id,
-                    "a field is named by a name, or by the `name` of a type's field or variant");
+        no_field_name(c, id);
         return false;
     }
     const char *name = token_text(c->syntax, id->first);
@@ -166,12 +166,10 @@ static bool read_field(Declaration *declaration, Variant *variant, Expansion it,
     const size_t before = c->syntax->problems.error_count;
     const char *name = id->kind == N_NAME ? token_text(c->syntax, token) : reflected_name(c, id);
     if (!name) {
-        if (before == c->syntax->problems.error_count) {
-            check_error(
-                c, id,
-                record->derived
-                    ? "a field is named by a name, or by the `name` of a type's field or variant"
-                    : "expected a name");
+        if (before == c->syntax->problems.error_count && record->derived) {
+            no_field_name(c, id);
+        } else if (before == c->syntax->problems.error_count) {
+            check_error(c, id, "expected a name");
         }
         return false;
     }

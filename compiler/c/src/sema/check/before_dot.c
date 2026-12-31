@@ -11,6 +11,7 @@
 #include "sema/resolve/path.h"
 #include "sema/resolve/record.h"
 #include "sema/resolve/reflection.h"
+#include "sema/resolve/refusals.h"
 #include "sema/resolve/type_name.h"
 #include "sema/resolve/type_read.h"
 #include "sema/types/instance.h"
@@ -25,7 +26,7 @@ bool refuse_arguments(Checker *c, const Node *n) {
     if (required(n, R_CALLEE)->kind != N_GENERIC) {
         return false;
     }
-    check_error(c, required(n, R_CALLEE), "this takes no generic arguments");
+    takes_no_arguments(c, required(n, R_CALLEE));
     return true;
 }
 static void names_nothing(Checker *c, const Node *base) {
@@ -59,7 +60,7 @@ static BeforeDot of_item(Checker *c, const Node *n, const Node *base, const Item
         return (BeforeDot){.kind = WRONG_BEFORE};
     case N_EFFECT:
         if (base->kind == N_GENERIC) {
-            check_error(c, n, "this takes no generic arguments");
+            takes_no_arguments(c, n);
             return (BeforeDot){.kind = WRONG_BEFORE};
         }
         return (BeforeDot){.kind = EFFECT_BEFORE, .item = item};
@@ -129,7 +130,7 @@ BeforeDot before_dot(Checker *c, const Node *n, const Node *callee) {
     }
     const Type built_in = is_declared ? unknown_type() : primitive(name);
     if (built_in.kind != UNKNOWN && root != base) {
-        check_error(c, base, "this takes no generic arguments");
+        takes_no_arguments(c, base);
         return (BeforeDot){.kind = WRONG_BEFORE};
     }
     if (built_in.kind != UNKNOWN) {

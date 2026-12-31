@@ -6,6 +6,7 @@
 #include "marker_kind.h"
 #include "on_demand.h"
 #include "path.h"
+#include "refusals.h"
 #include "scope.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
@@ -592,8 +593,7 @@ bool implement(Checker *c, const Node *block) {
         bare = *element_of(bare);
     }
     if (bare.kind == TUPLE_TYPE) {
-        check_error(c, at,
-                    "a tuple with fields has no traits and no methods of its own: a struct does");
+        impl_of_tuple(c, at);
         return false;
     }
     const char *full = bound_name(c->arena, &header);

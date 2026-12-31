@@ -76,6 +76,9 @@ static bool was_linked(const KeptBlock *block, size_t offset) {
     return was;
 }
 
+static const char holds_no_value[] =
+    "` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does";
+
 static bool is_number(Type type) {
     return !reference(type) && !pointer(type) && type.bits;
 }
@@ -96,8 +99,7 @@ static void retain_reference(Retention *keep, KeptBlock *block, size_t offset, T
     Storage *s = keep->storage;
     const Type of = *element_of(type);
     if (of.kind == DYN_TYPE || of.kind == FUNCTION_TYPE) {
-        keep->reason =
-            "` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does";
+        keep->reason = holds_no_value;
         return;
     }
     const Cells at = cells_at(block->cells, offset);
@@ -186,8 +188,7 @@ static void retain_item(Retention *keep, KeptBlock *block, size_t offset, Type t
             retain_reference(keep, block, offset, type);
         }
     } else if (type.kind == FUNCTION_TYPE || is_closure(type)) {
-        keep->reason =
-            "` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does";
+        keep->reason = holds_no_value;
     } else if (type.kind == ARRAY_TYPE) {
         reach(keep, block, offset, *element_of(type), array_length(type));
     } else if (record_if_any(type)) {
@@ -244,8 +245,7 @@ static bool retain_blocks(Checked *checked, KeptBlock *root, Retention *keep) {
     Buffer *pool = &checked->constants;
     for (KeptBlock *b = keep->blocks; b; b = b->next) {
         if (!seen) {
-            keep->reason =
-                "` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does";
+            keep->reason = holds_no_value;
             return false;
         }
         --seen;

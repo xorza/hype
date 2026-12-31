@@ -15,6 +15,7 @@
 #include "sema/resolve/member_constant.h"
 #include "sema/resolve/named_values.h"
 #include "sema/resolve/path.h"
+#include "sema/resolve/refusals.h"
 #include "sema/resolve/scope.h"
 #include "sema/resolve/traits.h"
 #include "sema/resolve/type_name.h"
@@ -64,9 +65,7 @@ static bool names_type(Checker *c, const Node *n) {
     if (child(n, R_TY) || !starts_type(c, required(n, R_VALUE))) {
         return false;
     }
-    diagnose(c->syntax, (Problem){.span = token_of(n, R_NAME)->span,
-                                  .text = "a name for a type is declared in a module, outside its "
-                                          "functions and its `impl` blocks"});
+    type_named_in_body(c, token_of(n, R_NAME)->span);
     return true;
 }
 static bool methods(Checker *c, const Node *block, ImplMark mark) {
@@ -104,7 +103,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
     c->indirect = false;
     c->reading_header = false;
     if (tag_of(block, R_SAFETY) == V_UNSAFE) {
-        check_error(c, block, "an `unsafe impl` is of an `unsafe trait` alone");
+        unsafe_impl_of_safe(c, block);
     }
     if (effect) {
         if (ty->kind == N_GENERIC) {
@@ -121,8 +120,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
         return false;
     }
     if (owner.kind == TUPLE_TYPE) {
-        check_error(c, ty,
-                    "a tuple with fields has no traits and no methods of its own: a struct does");
+        impl_of_tuple(c, ty);
         return false;
     }
     if (!effect && !record_if_any(owner) && !builtin) {

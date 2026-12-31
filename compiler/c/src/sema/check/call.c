@@ -27,6 +27,7 @@
 #include "sema/resolve/path.h"
 #include "sema/resolve/record.h"
 #include "sema/resolve/reflection.h"
+#include "sema/resolve/refusals.h"
 #include "sema/resolve/requirements.h"
 #include "sema/resolve/scope.h"
 #include "sema/resolve/type_name.h"
@@ -849,7 +850,7 @@ static Expr *call_value(Checker *c, const Node *n, const Node *callee) {
     }
     if (!has_signature(target)) {
         if (type.kind != UNKNOWN) {
-            check_error(c, required(n, R_CALLEE), "expected a function");
+            not_a_function(c, required(n, R_CALLEE));
         }
         return failed_beside(c, n, fn);
     }
@@ -931,7 +932,7 @@ Expr *check_call(Checker *c, const Node *n, Expect expect) {
         }
         const Node *written = required(n, R_CALLEE);
         if (written->kind == N_GENERIC) {
-            check_error(c, written, "this takes no generic arguments");
+            takes_no_arguments(c, written);
             return failed_call(c, n);
         }
         return construct(c, n, (Constructor){.type = owner, .base = callee}, expect);
@@ -939,11 +940,11 @@ Expr *check_call(Checker *c, const Node *n, Expect expect) {
     if (callee->kind == N_NAME &&
         (primitive(token_text(c->syntax, callee->first)).kind != UNKNOWN ||
          equals(spelling(c->syntax, callee->first), "Array"))) {
-        check_error(c, required(n, R_CALLEE), "expected a function");
+        not_a_function(c, required(n, R_CALLEE));
         return failed_call(c, n);
     }
     if (callee != required(n, R_CALLEE) && names_variant(c, callee)) {
-        check_error(c, required(n, R_CALLEE), "this takes no generic arguments");
+        takes_no_arguments(c, required(n, R_CALLEE));
         return failed_call(c, n);
     }
     const Item *item = item_at_path(c->module, callee, read_module_path(c->module, callee));
@@ -956,7 +957,7 @@ Expr *check_call(Checker *c, const Node *n, Expect expect) {
             return construct(c, n, (Constructor){.type = owner, .base = callee}, expect);
         }
         if (owner.kind != UNKNOWN) {
-            check_error(c, callee, "expected a function");
+            not_a_function(c, callee);
         }
         return failed_call(c, n);
     }
@@ -975,7 +976,7 @@ Expr *check_call(Checker *c, const Node *n, Expect expect) {
         }
     }
     if (item->node->kind != N_FN) {
-        check_error(c, required(n, R_CALLEE), "expected a function");
+        not_a_function(c, required(n, R_CALLEE));
         return failed_call(c, n);
     }
     return invoke(c, n, item->value.function, (CallSite){.expect = expect});

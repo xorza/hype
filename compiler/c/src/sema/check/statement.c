@@ -21,6 +21,7 @@
 #include "sema/resolve/names.h"
 #include "sema/resolve/path.h"
 #include "sema/resolve/record.h"
+#include "sema/resolve/refusals.h"
 #include "sema/resolve/scope.h"
 #include "sema/resolve/stated_types.h"
 #include "sema/resolve/type_name.h"
@@ -135,7 +136,7 @@ Expr *no_value(Checker *c, const Node *n) {
     if (n->kind == N_STATED_TYPE) {
         stated_elsewhere(c, n);
     } else {
-        check_error(c, n, "expected a value");
+        not_a_value(c, n);
     }
     return wrong_expr(c, n, NULL);
 }
@@ -343,7 +344,7 @@ Expr *attribute_value(Checker *c, const Node *n, Expect expect) {
     if (root->kind == N_NAME ? primitive(token_text(c->syntax, root->first)).kind != UNKNOWN ||
                                    equals(spelling(c->syntax, root->first), "Array")
                              : root != head) {
-        check_error(c, root, "expected a type");
+        not_a_type(c, root);
         return failed_call(c, n);
     }
     if (head->kind == N_NAME || head->kind == N_FIELD) {
@@ -364,7 +365,7 @@ Expr *attribute_value(Checker *c, const Node *n, Expect expect) {
             const Item *of = read_module_path(c->module, base).item;
             if (of || reserved_name(token_text(c->syntax, root->first))) {
                 if (!type_name(of) || named_owner(c, of, base).kind != UNKNOWN) {
-                    check_error(c, base, "expected a type");
+                    not_a_type(c, base);
                 }
                 return failed_call(c, n);
             }
@@ -373,7 +374,7 @@ Expr *attribute_value(Checker *c, const Node *n, Expect expect) {
             const Type owner = named_owner(c, item, written);
             if (owner.kind != STRUCT_TYPE) {
                 if (owner.kind != UNKNOWN) {
-                    check_error(c, written, "expected a type");
+                    not_a_type(c, written);
                 }
                 return failed_call(c, n);
             }
@@ -383,7 +384,7 @@ Expr *attribute_value(Checker *c, const Node *n, Expect expect) {
             return construct(c, n, (Constructor){.type = owner, .base = written}, expect);
         }
         if (item && !type_name(item)) {
-            check_error(c, written, "expected a type");
+            not_a_type(c, written);
             return failed_call(c, n);
         }
     }

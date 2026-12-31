@@ -159,6 +159,7 @@ add_library(compiler OBJECT
     src/sema/resolve/packages.c
     src/sema/resolve/path.c
     src/sema/resolve/record.c
+    src/sema/resolve/refusals.c
     src/sema/resolve/reflection.c
     src/sema/resolve/requirements.c
     src/sema/resolve/scope.c
