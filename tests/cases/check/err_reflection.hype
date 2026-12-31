@@ -86,6 +86,18 @@ fn lists<E>() {
     comptime for v in E.variants { let d: u32 = v.index }
     comptime for v in E.variants { let e = v.fields.first }
 }
+// What is read of a type is no value, but for what `name` and the like give.
+fn take<F>(f: F) { }
+fn as_values<T, E>() {
+    let a = T.fields
+    for f in T.fields { }
+    let b = T.fields[0]
+    let c = (E.variants)
+    comptime for f in T.fields { take(f) }
+    comptime for v in E.variants { take(v) }
+    comptime for v in E.variants { let d = &v.fields }
+    comptime for f in T.fields { take(f.type) }
+}
 fn mix<T, U>(a: &T, b: &U) {
     comptime for f in T.fields { let a = b.field<f.name>() }
 }
@@ -124,6 +136,7 @@ fn main() {
     forms(&v)
     of_enum<Shape>()
     lists<Shape>()
+    as_values<Vec2, Shape>()
     defaults<Given>()
     defaults<(a: i32)>()
     variant_defaults<Shape>()

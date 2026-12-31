@@ -17,7 +17,6 @@
 #include "sema/resolve/marker.h"
 #include "sema/resolve/names.h"
 #include "sema/resolve/reflection.h"
-#include "sema/resolve/refusals.h"
 #include "sema/resolve/type_read.h"
 #include "sema/types/instance.h"
 #include "sema/types/type.h"
@@ -191,7 +190,7 @@ Expr *reflected_value(Checker *c, const Node *n) {
     case INVALID_REFLECTION:
         break;
     default:
-        not_a_value(c, n);
+        no_reflected_value(c, n, value);
         break;
     }
     return wrong_expr(c, n, NULL);

@@ -2,6 +2,7 @@
 #include "base/arena.h"
 #include "checker.h"
 #include "names.h"
+#include "refusals.h"
 #include "scope.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
@@ -76,12 +77,49 @@ static Reflected reflected_base(Checker *c, const Node *n) {
     return (Reflected){0};
 }
 
-static Reflected no_property(Checker *c, const Node *n, const char *subject, const char *why) {
+typedef struct {
+    const char *subject, *has;
+} Reading;
+
+// How a message names `of`, and what is read of one.
+static Reading reading(Reflected of) {
+    switch (of.kind) {
+    case REFLECT_TYPE:
+        return (Reading){
+            "a type",
+            "`name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read "
+            "of one"};
+    case REFLECT_FIELD:
+        return (Reading){"a field of a type", "`name`, `type` and `default` are read of one"};
+    case REFLECT_VARIANT:
+        return (Reading){"a variant of a type", "`name`, `index` and `fields` are read of one"};
+    case REFLECT_FIELDS:
+    case REFLECT_VARIANTS:
+        return (Reading){"a list of fields or of variants",
+                         "`len()` counts one, and a `comptime for` goes through it"};
+    default:
+        return (Reading){"what is read of a type",
+                         "it is a text, a `bool`, a number or the default of a field"};
+    }
+}
+
+void no_reflected_value(Checker *c, const Node *n, Reflected of) {
+    if (of.kind == REFLECT_FIELD || of.kind == REFLECT_VARIANT || of.kind == REFLECT_FIELDS ||
+        of.kind == REFLECT_VARIANTS) {
+        const Reading is = reading(of);
+        check_error(c, n, COMBINE(c->arena, is.subject, " is no value: ", is.has));
+    } else {
+        not_a_value(c, n);
+    }
+}
+
+static Reflected no_property(Checker *c, const Node *n, Reflected of) {
+    const Reading is = reading(of);
     const Token *at = token_of(n, R_NAME);
     const char *name = token_text(c->syntax, at);
     diagnose(c->syntax,
              (Problem){.span = at->span,
-                       .text = COMBINE(c->arena, subject, " has no `", name, "`: ", why)});
+                       .text = COMBINE(c->arena, is.subject, " has no `", name, "`: ", is.has)});
     return (Reflected){.kind = INVALID_REFLECTION};
 }
 
@@ -162,10 +200,7 @@ Reflected read_reflected(Checker *c, const Node *n) {
         if (ident(c, base, "Self") && c->function && !c->function->trait) {
             return (Reflected){0};
         }
-        return no_property(
-            c, n, "a type",
-            "`name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read "
-            "of one");
+        return no_property(c, n, of);
     case REFLECT_FIELD:
         if (asks(c, n, "name")) {
             return (Reflected){.kind = REFLECT_TEXT, .part.text = of.part.field->name};
@@ -176,8 +211,7 @@ Reflected read_reflected(Checker *c, const Node *n) {
         if (asks(c, n, "default")) {
             return (Reflected){.kind = REFLECT_DEFAULT, .owner = type, .part = of.part};
         }
-        return no_property(c, n, "a field of a type",
-                           "`name`, `type` and `default` are read of one");
+        return no_property(c, n, of);
     case REFLECT_VARIANT:
         if (asks(c, n, "name")) {
             return (Reflected){.kind = REFLECT_TEXT,
@@ -191,19 +225,15 @@ Reflected read_reflected(Checker *c, const Node *n) {
             return (Reflected){
                 .kind = REFLECT_FIELDS, .owner = type, .part.variant = of.part.variant};
         }
-        return no_property(c, n, "a variant of a type",
-                           "`name`, `index` and `fields` are read of one");
+        return no_property(c, n, of);
     case REFLECT_FIELDS:
     case REFLECT_VARIANTS:
-        return no_property(c, n, "a list of fields or of variants",
-                           "`len()` counts one, and a `comptime for` goes through it");
     case REFLECT_TEXT:
     case REFLECT_BOOL:
     case REFLECT_INDEX:
     case REFLECT_ID:
     case REFLECT_DEFAULT:
-        return no_property(c, n, "what is read of a type",
-                           "it is a text, a `bool`, a number or the default of a field");
+        return no_property(c, n, of);
     }
     return (Reflected){0};
 }

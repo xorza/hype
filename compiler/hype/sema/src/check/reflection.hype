@@ -11,6 +11,7 @@ use check.literal.{constant, usize_constant}
 use check.place.field_of
 use hir.{BindingId, ExprId}
 use program.adt.field
+use program.error.comptime_error.Reflecting
 use program.local.Local
 use program.module.ModuleId
 use program.reflected.{FieldsIn, Reflected, default_of}
@@ -50,11 +51,21 @@ local fn reflected_value(
         },
         .OfParam =>
             panic("a body that asks what a type parameter is, is read in an instance of it"),
-        .Ty(..) | .Fields(..) | .Field(..) | .Variants(..) | .Variant(..) => {
+        .Ty(..) => {
             checker.expected(.Value, node)?
             checker.error_expr(node)
         },
+        .Fields(..) | .Variants(..) => no_value(checker, .List, node),
+        .Field(..) => no_value(checker, .Field, node),
+        .Variant(..) => no_value(checker, .Variant, node),
     }
+}
+
+/// Tells that `what` stands at `node`, where a value is.
+fn no_value(checker: &mut Checker, what: Reflecting, node: NodeId) -> Result<ExprId, OutOfMemory> {
+    let at = checker.names.at(node)
+    checker.names.error(.Comptime(.NoReflectedValue(what:, at:)))?.drop()
+    checker.error_expr(node)
 }
 
 /// `base.len()`, where `base` is the fields or the variants of a type: how many there are.

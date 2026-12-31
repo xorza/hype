@@ -21,6 +21,7 @@
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
+#include "sema/program/reflected.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/brought.h"
 #include "sema/resolve/checker.h"
@@ -330,7 +331,11 @@ static Expr *name_value(Checker *c, const Node *n, Expect expect) {
             const Item *item = item_at_path(c->module, n, path);
             return item ? item_value(c, n, item, expect) : wrong_expr(c, n, NULL);
         }
-        if (path.kind == PATH_BODY || !strcmp(name, "Array") || primitive(name).kind != UNKNOWN) {
+        const Turn *turn = turn_named(c, n);
+        if (turn) {
+            no_reflected_value(c, n, turn->value);
+        } else if (path.kind == PATH_BODY || !strcmp(name, "Array") ||
+                   primitive(name).kind != UNKNOWN) {
             not_a_value(c, n);
         } else {
             not_declared(c->module, n->first);

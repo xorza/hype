@@ -61,13 +61,13 @@ src/main.hype:26:23: error: `N` is no module: a type, a trait or a value is name
 src/main.hype:31:28: error: a field of a type has no `open`: `name`, `type` and `default` are read of one
             let a = shapes.open
                            ^^^^
-src/main.hype:32:13: error: expected a value
+src/main.hype:32:13: error: a field of a type is no value: `name`, `type` and `default` are read of one
             shapes.open(1)
             ^^^^^^
-src/main.hype:33:21: error: expected a value
+src/main.hype:33:21: error: a field of a type is no value: `name`, `type` and `default` are read of one
             let b = shapes<i32>
                     ^^^^^^
-src/main.hype:34:21: error: expected a value
+src/main.hype:34:21: error: a field of a type is no value: `name`, `type` and `default` are read of one
             let c = shapes[1]
                     ^^^^^^
 src/main.hype:35:27: error: expected a type

@@ -25,6 +25,8 @@ const Turn *turn_named(const Checker *c, const Node *node);
 Turns turns(Checker *c, const Node *loop);
 // The value that `of`, a text, a `bool`, a number or an `id`, stands for at `n`.
 Expr *reflected_literal(Checker *c, const Node *n, Reflected of);
+// Tells that `of`, which is no value, stands at `n` where one does.
+void no_reflected_value(Checker *c, const Node *n, Reflected of);
 const char *reflected_name(Checker *c, const Node *n);
 
 // Whether the place is in a turn of a `comptime for`. A name for a type is no turn.

@@ -82,19 +82,19 @@ src/main.hype:54:17: error: what is known as the program is compiled stands in `
 src/main.hype:61:12: note: found in the instance `asks<Fine>`
 fn ask() { asks<Fine>() }
            ^^^^^^^^^^^^
-src/main.hype:55:17: error: expected a value
+src/main.hype:55:17: error: a field of a type is no value: `name`, `type` and `default` are read of one
         let o = f.attr()
                 ^
 src/main.hype:61:12: note: found in the instance `asks<Fine>`
 fn ask() { asks<Fine>() }
            ^^^^^^^^^^^^
-src/main.hype:56:17: error: expected a value
+src/main.hype:56:17: error: a field of a type is no value: `name`, `type` and `default` are read of one
         let q = f.has<Range>()
                 ^
 src/main.hype:61:12: note: found in the instance `asks<Fine>`
 fn ask() { asks<Fine>() }
            ^^^^^^^^^^^^
-src/main.hype:57:17: error: expected a value
+src/main.hype:57:17: error: a field of a type is no value: `name`, `type` and `default` are read of one
         let p = f.other(Range)
                 ^
 src/main.hype:61:12: note: found in the instance `asks<Fine>`

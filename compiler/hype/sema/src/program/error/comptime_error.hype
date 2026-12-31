@@ -33,6 +33,8 @@ pub enum ComptimeError {
     FieldsOfEnum(ty: TyId, at: Location),
     /// The name at `at`, read of a `what`, which has nothing of the name.
     NoReflection(what: Reflecting, at: Location),
+    /// A `what`, at `at` where a value stands: a list, a field or a variant.
+    NoReflectedValue(what: Reflecting, at: Location),
     /// `x.field<name>()` with a name known only as the program runs.
     FieldNameUnknown(at: Location),
     /// `name(of)` of a function that the compiler answers, whose argument is known as the program is
@@ -168,30 +170,17 @@ impl ComptimeError {
                 )?,
                 location: at,
             ),
-            .NoReflection(what:, at:) => {
-                let shown = match what {
-                    .Ty => "a type",
-                    .Field => "a field of a type",
-                    .Variant => "a variant of a type",
-                    .List => "a list of fields or of variants",
-                    .Value => "what is read of a type",
-                }
-                let has = match what {
-                    .Ty =>
-                        "`name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read of one",
-                    .Field => "`name`, `type` and `default` are read of one",
-                    .Variant => "`name`, `index` and `fields` are read of one",
-                    .List => "`len()` counts one, and a `comptime for` goes through it",
-                    .Value => "it is a text, a `bool`, a number or the default of a field",
-                }
-                (
-                    message: String.from(
-                        program.heap,
-                        "${shown} has no `${text_at(program, at)}`: ${has}",
-                    )?,
-                    location: at,
-                )
-            },
+            .NoReflection(what:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${what} has no `${text_at(program, at)}`: ${what.has()}",
+                )?,
+                location: at,
+            ),
+            .NoReflectedValue(what:, at:) => (
+                message: String.from(program.heap, "${what} is no value: ${what.has()}")?,
+                location: at,
+            ),
             .FieldNameUnknown(at) => (
                 message: String.from(
                     program.heap,
@@ -386,6 +375,32 @@ pub enum Reflecting {
     List,
     /// A name, an index, or what a type is asked.
     Value,
+}
+
+impl Show for Reflecting {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put(match self {
+            .Ty => "a type",
+            .Field => "a field of a type",
+            .Variant => "a variant of a type",
+            .List => "a list of fields or of variants",
+            .Value => "what is read of a type",
+        })
+    }
+}
+
+impl Reflecting {
+    /// What is read of one, as a message says it.
+    fn has(self: Self) -> &Str {
+        match self {
+            .Ty =>
+                "`name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read of one",
+            .Field => "`name`, `type` and `default` are read of one",
+            .Variant => "`name`, `index` and `fields` are read of one",
+            .List => "`len()` counts one, and a `comptime for` goes through it",
+            .Value => "it is a text, a `bool`, a number or the default of a field",
+        }
+    }
 }
 
 /// What a message calls the `comptime` item `def`: a `comptime if`'s condition and a `comptime

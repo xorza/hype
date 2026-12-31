@@ -280,7 +280,7 @@ src/main.hype:57:28: error: the field `n` is written twice
 src/main.hype:69:5: note: found in the instance `made<Mark>`
     made(Mark.Owned(Own(n: 1))).drop()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:58:17: error: expected a value
+src/main.hype:58:17: error: a variant of a type is no value: `name`, `index` and `fields` are read of one
         let d = v
                 ^
 src/main.hype:69:5: note: found in the instance `made<Mark>`

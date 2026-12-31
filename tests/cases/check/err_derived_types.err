@@ -40,7 +40,7 @@ struct Holds<T> { comptime for f in T.fields { f.name: Holds<T> } }
 src/main.hype:21:20: error: this field makes `Player` hold itself
 struct Player { n: Net<Player> }
                    ^^^^^^^^^^^
-src/main.hype:22:30: error: expected a value
+src/main.hype:22:30: error: a list of fields or of variants is no value: `len()` counts one, and a `comptime for` goes through it
 struct Fail<T> { comptime if T.fields { a: i32 } comptime if 1_i32 { b: i32 } else if missing { c: i32 } }
                              ^^^^^^^^
 note: found in the instance `Fail<Vec2>`

@@ -1,157 +1,157 @@
 src/main.hype:6:41: error: expected `i32`, found `f32`
     comptime for f in T.fields { sum += x.field<f.name>() }
                                         ^^^^^^^^^^^^^^^^^
-src/main.hype:119:5: note: found in the instance `total<Vec2>`
+src/main.hype:131:5: note: found in the instance `total<Vec2>`
     total(&v).drop()
     ^^^^^^^^^
 src/main.hype:13:38: error: `break` does not leave a `comptime for`, which is unrolled as the program is compiled
         comptime for f in T.fields { break }
                                      ^^^^^
-src/main.hype:120:5: note: found in the instance `jumps<Vec2>`
+src/main.hype:132:5: note: found in the instance `jumps<Vec2>`
     jumps<Vec2>()
     ^^^^^^^^^^^^^
 src/main.hype:14:40: error: `continue` does not leave a `comptime for`, which is unrolled as the program is compiled
         comptime for v in T.variants { continue }
                                        ^^^^^^^^
-src/main.hype:120:5: note: found in the instance `jumps<Vec2>`
+src/main.hype:132:5: note: found in the instance `jumps<Vec2>`
     jumps<Vec2>()
     ^^^^^^^^^^^^^
 src/main.hype:17:13: error: `continue` does not leave a `comptime for`, which is unrolled as the program is compiled
             continue
             ^^^^^^^^
-src/main.hype:120:5: note: found in the instance `jumps<Vec2>`
+src/main.hype:132:5: note: found in the instance `jumps<Vec2>`
     jumps<Vec2>()
     ^^^^^^^^^^^^^
 src/main.hype:23:25: error: a type has no `nothing`: `name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read of one
     comptime for f in T.nothing { }
                         ^^^^^^^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:24:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
     comptime for f in x { }
                       ^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:25:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
     comptime for f in T { }
                       ^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:26:18: error: `Some` is the language's name, and a program cannot declare it
     comptime for Some in T.fields { }
                  ^^^^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:27:18: error: expected a name
     comptime for (a:, b:) in T.fields { }
                  ^^^^^^^^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:29:22: error: a list of fields or of variants has no `len`: `len()` counts one, and a `comptime for` goes through it
     comptime of = Of.len
                      ^^^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:32:19: error: a field of a type has no `what`: `name`, `type` and `default` are read of one
         let a = f.what
                   ^^^^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
-src/main.hype:33:17: error: expected a value
+src/main.hype:33:17: error: a field of a type is no value: `name`, `type` and `default` are read of one
         let b = f
                 ^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:34:16: error: expected a type
         let c: f.name = 3
                ^^^^^^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:35:16: error: this takes no generic arguments
         let d: f.type<i32> = 3
                ^^^^^^^^^^^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:36:25: error: expected `&Str`, found `&Vec2`
         let e = x.field<x>()
                         ^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:37:25: error: `Vec2` has no field `none`
         let g = x.field<"none">()
                         ^^^^^^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:41:24: error: what is read of a type has no `size`: it is a text, a `bool`, a number or the default of a field
         let j = f.name.size
                        ^^^^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:43:25: error: `field` takes a name in `< >` that is known as the program is compiled, as a field's `name`
         let j = x.field<name>()
                         ^^^^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:44:19: error: `Vec2` has no method `get`
         let k = x.get<T>()
                   ^^^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:45:19: error: `Vec2` has no method `get`
         let l = x.get(f)
                   ^^^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:46:17: error: what is known as the program is compiled stands in `< >`: `field<"none">()`
         let m = x.field("none")
                 ^^^^^^^^^^^^^^^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
-src/main.hype:47:17: error: expected a value
+src/main.hype:47:17: error: a field of a type is no value: `name`, `type` and `default` are read of one
         let n = f.has(Of)
                 ^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:48:19: error: `Vec2` has no method `field`
         let o = x.field<"none">(1)
                   ^^^^^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:49:19: error: `Vec2` has no method `get`
         let p = x.get<f, f>()
                   ^^^
-src/main.hype:121:5: note: found in the instance `forms<Vec2>`
+src/main.hype:133:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:53:46: error: a variant of a type has no `type`: `name`, `index` and `fields` are read of one
     comptime for v in E.variants { let a = v.type }
                                              ^^^^
-src/main.hype:122:5: note: found in the instance `of_enum<Shape>`
+src/main.hype:134:5: note: found in the instance `of_enum<Shape>`
     of_enum<Shape>()
     ^^^^^^^^^^^^^^^^
 src/main.hype:54:25: error: `Shape` is an enum: which fields a value of it has, its variant says
     comptime for f in E.fields { }
                         ^^^^^^
-src/main.hype:122:5: note: found in the instance `of_enum<Shape>`
+src/main.hype:134:5: note: found in the instance `of_enum<Shape>`
     of_enum<Shape>()
     ^^^^^^^^^^^^^^^^
 src/main.hype:57:59: error: `missing` is not declared
@@ -160,118 +160,166 @@ struct Given { given: i32 = 2, without: i32, wrong: i32 = missing }
 src/main.hype:60:23: error: expected `bool`, found `Option<i32>`
         let a: bool = f.default
                       ^^^^^^^^^
-src/main.hype:124:5: note: found in the instance `defaults<Given>`
+src/main.hype:137:5: note: found in the instance `defaults<Given>`
     defaults<Given>()
     ^^^^^^^^^^^^^^^^^
 src/main.hype:62:27: error: what is read of a type has no `size`: it is a text, a `bool`, a number or the default of a field
         let b = f.default.size
                           ^^^^
-src/main.hype:124:5: note: found in the instance `defaults<Given>`
+src/main.hype:137:5: note: found in the instance `defaults<Given>`
     defaults<Given>()
     ^^^^^^^^^^^^^^^^^
-src/main.hype:63:17: error: expected a value
+src/main.hype:63:17: error: a field of a type is no value: `name`, `type` and `default` are read of one
         let c = f.default()
                 ^
-src/main.hype:124:5: note: found in the instance `defaults<Given>`
+src/main.hype:137:5: note: found in the instance `defaults<Given>`
     defaults<Given>()
     ^^^^^^^^^^^^^^^^^
 src/main.hype:64:19: error: a field of a type has no `has_default`: `name`, `type` and `default` are read of one
         let e = f.has_default
                   ^^^^^^^^^^^
-src/main.hype:124:5: note: found in the instance `defaults<Given>`
+src/main.hype:137:5: note: found in the instance `defaults<Given>`
     defaults<Given>()
     ^^^^^^^^^^^^^^^^^
 src/main.hype:65:16: error: expected a type
         let d: f.default = 1
                ^^^^^^^^^
-src/main.hype:124:5: note: found in the instance `defaults<Given>`
+src/main.hype:137:5: note: found in the instance `defaults<Given>`
     defaults<Given>()
     ^^^^^^^^^^^^^^^^^
 src/main.hype:74:18: error: expected `u32`, found `u64`
     let a: u32 = T.id
                  ^^^^
-src/main.hype:127:5: note: found in the instance `ids<Vec2>`
+src/main.hype:140:5: note: found in the instance `ids<Vec2>`
     ids<Vec2>()
     ^^^^^^^^^^^
 src/main.hype:75:18: error: what is read of a type has no `size`: it is a text, a `bool`, a number or the default of a field
     let b = T.id.size
                  ^^^^
-src/main.hype:127:5: note: found in the instance `ids<Vec2>`
+src/main.hype:140:5: note: found in the instance `ids<Vec2>`
     ids<Vec2>()
     ^^^^^^^^^^^
 src/main.hype:76:44: error: a field of a type has no `id`: `name`, `type` and `default` are read of one
     comptime for f in T.fields { let c = f.id }
                                            ^^
-src/main.hype:127:5: note: found in the instance `ids<Vec2>`
+src/main.hype:140:5: note: found in the instance `ids<Vec2>`
     ids<Vec2>()
     ^^^^^^^^^^^
-src/main.hype:80:13: error: expected a value
+src/main.hype:80:13: error: a list of fields or of variants is no value: `len()` counts one, and a `comptime for` goes through it
     let a = E.variants.count()
             ^^^^^^^^^^
-src/main.hype:123:5: note: found in the instance `lists<Shape>`
+src/main.hype:135:5: note: found in the instance `lists<Shape>`
     lists<Shape>()
     ^^^^^^^^^^^^^^
 src/main.hype:81:24: error: a list of fields or of variants has no `len`: `len()` counts one, and a `comptime for` goes through it
     let b = E.variants.len
                        ^^^
-src/main.hype:123:5: note: found in the instance `lists<Shape>`
+src/main.hype:135:5: note: found in the instance `lists<Shape>`
     lists<Shape>()
     ^^^^^^^^^^^^^^
-src/main.hype:82:13: error: expected a value
+src/main.hype:82:13: error: a list of fields or of variants is no value: `len()` counts one, and a `comptime for` goes through it
     let c = E.variants.len(1)
             ^^^^^^^^^^
-src/main.hype:123:5: note: found in the instance `lists<Shape>`
+src/main.hype:135:5: note: found in the instance `lists<Shape>`
     lists<Shape>()
     ^^^^^^^^^^^^^^
 src/main.hype:83:49: error: expected `u32`, found `usize`
     comptime for v in E.variants { let d: u32 = v.index }
                                                 ^^^^^^^
-src/main.hype:123:5: note: found in the instance `lists<Shape>`
+src/main.hype:135:5: note: found in the instance `lists<Shape>`
     lists<Shape>()
     ^^^^^^^^^^^^^^
 src/main.hype:84:53: error: a list of fields or of variants has no `first`: `len()` counts one, and a `comptime for` goes through it
     comptime for v in E.variants { let e = v.fields.first }
                                                     ^^^^^
-src/main.hype:123:5: note: found in the instance `lists<Shape>`
+src/main.hype:135:5: note: found in the instance `lists<Shape>`
     lists<Shape>()
     ^^^^^^^^^^^^^^
-src/main.hype:87:50: error: `(a: i32)` has no field `x`
+src/main.hype:89:13: error: a list of fields or of variants is no value: `len()` counts one, and a `comptime for` goes through it
+    let a = T.fields
+            ^^^^^^^^
+src/main.hype:136:5: note: found in the instance `as_values<Vec2, Shape>`
+    as_values<Vec2, Shape>()
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:90:14: error: a list of fields or of variants is no value: `len()` counts one, and a `comptime for` goes through it
+    for f in T.fields { }
+             ^^^^^^^^
+src/main.hype:136:5: note: found in the instance `as_values<Vec2, Shape>`
+    as_values<Vec2, Shape>()
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:91:13: error: a list of fields or of variants is no value: `len()` counts one, and a `comptime for` goes through it
+    let b = T.fields[0]
+            ^^^^^^^^
+src/main.hype:136:5: note: found in the instance `as_values<Vec2, Shape>`
+    as_values<Vec2, Shape>()
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:92:14: error: a list of fields or of variants is no value: `len()` counts one, and a `comptime for` goes through it
+    let c = (E.variants)
+             ^^^^^^^^^^
+src/main.hype:136:5: note: found in the instance `as_values<Vec2, Shape>`
+    as_values<Vec2, Shape>()
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:93:39: error: a field of a type is no value: `name`, `type` and `default` are read of one
+    comptime for f in T.fields { take(f) }
+                                      ^
+src/main.hype:136:5: note: found in the instance `as_values<Vec2, Shape>`
+    as_values<Vec2, Shape>()
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:94:41: error: a variant of a type is no value: `name`, `index` and `fields` are read of one
+    comptime for v in E.variants { take(v) }
+                                        ^
+src/main.hype:136:5: note: found in the instance `as_values<Vec2, Shape>`
+    as_values<Vec2, Shape>()
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:95:45: error: a list of fields or of variants is no value: `len()` counts one, and a `comptime for` goes through it
+    comptime for v in E.variants { let d = &v.fields }
+                                            ^^^^^^^^
+src/main.hype:136:5: note: found in the instance `as_values<Vec2, Shape>`
+    as_values<Vec2, Shape>()
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:96:39: error: expected a value
+    comptime for f in T.fields { take(f.type) }
+                                      ^^^^^^
+src/main.hype:136:5: note: found in the instance `as_values<Vec2, Shape>`
+    as_values<Vec2, Shape>()
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:99:50: error: `(a: i32)` has no field `x`
     comptime for f in T.fields { let a = b.field<f.name>() }
                                                  ^^^^^^
-src/main.hype:128:5: note: found in the instance `mix<Vec2, (a: i32)>`
+src/main.hype:141:5: note: found in the instance `mix<Vec2, (a: i32)>`
     mix(&v, &(a: 1_i32))
     ^^^^^^^^^^^^^^^^^^^^
-src/main.hype:87:50: error: `(a: i32)` has no field `y`
+src/main.hype:99:50: error: `(a: i32)` has no field `y`
     comptime for f in T.fields { let a = b.field<f.name>() }
                                                  ^^^^^^
-src/main.hype:128:5: note: found in the instance `mix<Vec2, (a: i32)>`
+src/main.hype:141:5: note: found in the instance `mix<Vec2, (a: i32)>`
     mix(&v, &(a: 1_i32))
     ^^^^^^^^^^^^^^^^^^^^
-src/main.hype:92:42: error: the result refers to `b`, and what a result holds of a type parameter comes from the values given of that type alone
+src/main.hype:104:42: error: the result refers to `b`, and what a result holds of a type parameter comes from the values given of that type alone
     comptime if T.is_number { a } else { b }
                                          ^
-src/main.hype:129:5: note: found in the instance `pick<&Str, &Str>`
+src/main.hype:142:5: note: found in the instance `pick<&Str, &Str>`
     pick("a", "b").drop()
     ^^^^^^^^^^^^^^
-src/main.hype:98:40: error: a reference from `from` is stored in what `to` reaches, which no signature can show: the function returns a new value instead
+src/main.hype:110:40: error: a reference from `from` is stored in what `to` reaches, which no signature can show: the function returns a new value instead
     comptime if T.is_number { } else { *to = from }
                                        ^^^^^^^^^^
-src/main.hype:132:5: note: found in the instance `keep_other<&Str, &Str>`
+src/main.hype:145:5: note: found in the instance `keep_other<&Str, &Str>`
     keep_other(&mut t, "a")
     ^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:105:18: error: `N` needs its own value
+src/main.hype:117:18: error: `N` needs its own value
     comptime N = circle<T>()
                  ^^^^^^^^^^^
-src/main.hype:105:14: note: declared here
+src/main.hype:117:14: note: declared here
     comptime N = circle<T>()
              ^
-src/main.hype:133:5: note: found in the instance `circle<i32>`
+src/main.hype:146:5: note: found in the instance `circle<i32>`
     circle<i32>().drop()
     ^^^^^^^^^^^^^
-src/main.hype:111:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/main.hype:123:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
     comptime for f in Vec2.fields { }
                       ^^^^^^^^^^^
-src/main.hype:112:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/main.hype:124:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
     comptime for f in x.fields { }
                       ^^^^^^^^
 src/private.hype:5:42: error: the field `held` is private to its module

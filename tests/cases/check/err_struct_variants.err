@@ -70,7 +70,7 @@ src/main.hype:13:22: error: `Vec2` has no field `zz`
 src/main.hype:66:5: note: found in the instance `made<Vec2>`
     made(Vec2(x: 1.0, y: 2.0))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:14:17: error: expected a value
+src/main.hype:14:17: error: a variant of a type is no value: `name`, `index` and `fields` are read of one
         let d = v
                 ^
 src/main.hype:66:5: note: found in the instance `made<Vec2>`
