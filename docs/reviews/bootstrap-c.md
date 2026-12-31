@@ -187,14 +187,6 @@ bootstrap-c build
 The bugs came first, and are mended. What is left builds the insides, in an order where each finds its code in place. No batch here changes what the compiler does: `hype` as it builds it for three systems, and the dumps of its HIR and MIR, stay the same, byte for byte.
 A test comes with each bug: a case in `tests/cases/`, which holds both compilers.
 
-## Batch 13: the inside of the borrow checker
-
-`borrowck/`, `types/regions.c`.
-
-- [ ] Design where the regions of a type lie, which ten places write out by hand, and the graph's two lives: built, then asked.
-- [ ] A search has its own state, so asking changes no graph. `Loans.at` becomes an argument.
-- [ ] `same_regions`: the answer is kept with the callee, and the queue that has to be read in the order it was written goes.
-
 ## Batch 14: the inside of `check/`
 
 `check/`.
@@ -244,6 +236,7 @@ A test comes with each bug: a case in `tests/cases/`, which holds both compilers
 - **The loop that schedules a function's closures before it stays**, as an `async` body that waits for itself is told of from the closure on, in both compilers alike. The borrows of a closure are checked before those of the body around it wherever that is.
 - **The walk of what is reached is `reach_value` and `reach_program`**, over one `Reach`, as `reach(checked, run_by, root)` would take a root that the program has none of, and a checker that only a value has. Either tells of a limit itself, so a caller asks only whether all can run.
 - **How a value went wrong stays a flag for each fact**, less two that others gave: one may name a value that is wrong, name one that needs itself and need one around it at once, and each decides another thing, so one `state` would have to say every mix of them.
+- **The regions that a body's `dyn` hides are asked for where it is made**, and not kept: an instance keeps what its callers ask of it, and nothing owns the pair of types that hides one.
 
 ## Declined
 
