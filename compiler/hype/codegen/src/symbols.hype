@@ -117,7 +117,7 @@ impl Symbols {
         self.queue.push(item)
         match self.alike.set(item) {
             Some(set) => self.stands[set] = Some(id),
-            None => self.functions.insert(item, id).drop(),
+            None => self.functions.insert(item, id),
         }
         id
     }
