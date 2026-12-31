@@ -1,3 +1,4 @@
+use program.entry.Entry
 use program.ty.TyId
 
 /// What a closure's body has of its own, apart from the body it is written in.
@@ -21,6 +22,9 @@ impl Flow {
 pub enum Leaving {
     /// A function or a closure, which returns this.
     Returned(ty: TyId),
+    /// A test or a bench that states no result: an error is told by the library's `test_failed`, and `return` has
+    /// no value.
+    Run(entry: Entry),
     /// A `comptime` value, which no function is around: an error is told by the library's `comptime_failed`,
     /// and there is no `return`.
     Computed,

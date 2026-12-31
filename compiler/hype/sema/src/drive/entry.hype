@@ -35,7 +35,7 @@ use value.symbol.Symbol
 /// What a `main` or a test returns.
 @derive(Copy)
 enum EntryResult {
-    /// Nothing, or a `u8` of a `main`.
+    /// Nothing, or a `u8` of a `main` or of a run.
     Status,
     /// A `Result` of either, whose `Err` is of the type `error`.
     Fallible(error: TyId),
@@ -232,7 +232,11 @@ fn entry_instance(
     let is_taken = heap_count <= 1 &&
         bench_count == (if entry == .Bench { 1 } else { 0 }) &&
         (values.is_empty() || cases is Some(_))
-    let ends = entry_result(program, entry, signature.ret)?
+    let ends = if program.is_run(def) {
+        Some(EntryResult.Status)
+    } else {
+        entry_result(program, entry, signature.ret)?
+    }
     if !is_taken || ends is None {
         program.report(.Instance(.EntrySignature(entry:, at:)))?.drop()
     }

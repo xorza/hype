@@ -58,6 +58,16 @@ File
         UsedEffect form=Plain
           effect: Name Clock
       body: Block
+    Test kind=Test asyncness=Plain name=the rest is on the next line
+      params:
+        Param mutability=Shared name=heap
+          ty: Name Heap
+      effects:
+        UsedEffect form=Plain
+          effect: Name Clock
+      body: Block
+    Test kind=Test asyncness=Async name=and with a comment before it
+      body: Block
     Use
       path: Field name=test
         base: Name std

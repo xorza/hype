@@ -8,6 +8,7 @@ use check.effects.{InForce, InForceBy, enter_effect}
 use check.expect.Expect
 use check.impl_constant.constant_ty
 use check.kept.{leave_body, note_asked, take_body}
+use check.literal.run_status
 use check.lowering.{keep_lowered, lower_body}
 use check.marker.markers
 use check.pending.settle_body
@@ -17,6 +18,7 @@ use program.Program
 use program.body_state.BodyState
 use program.def.{Def, DefId, DefKind}
 use program.effect_packages.note_effect_use
+use program.entry.Entry
 use program.marker.MarkerKind
 use program.member_key.TraitItem
 use program.progress.Part
@@ -216,7 +218,10 @@ pub fn body(
 ) -> Result<BodyState, Stopped> {
     let written = checker.names.function(node)
     let signature = body_head(checker, def, kind, &written)?
-    checker.flow.leaving = .Returned(signature.ret)
+    checker.flow.leaving = match checker.names.node(node) {
+        .Test(kind:, ret: None, ..) => .Run(Entry.of_test(kind)),
+        _ => .Returned(signature.ret),
+    }
     body_params(checker, &written, signature)?
     // The body of one that asks what its parameters are is each instance's own. What it may use counts for its
     // package without one, so the answer does not hang on who calls it.
@@ -325,7 +330,8 @@ fn body_block(
     body: NodeId,
     signature: Signature,
 ) -> Result<ExprId, OutOfMemory> {
-    let expect = if signature.ret == checker.unit {
+    let is_run = checker.flow.leaving is .Run(_)
+    let expect = if is_run || signature.ret == checker.unit {
         Expect.Discard
     } else {
         Expect.Returned(signature.ret)
@@ -352,7 +358,12 @@ fn body_block(
         let source = InForceBy.Kept(BindingId.new(0))
         checker.walk.in_force.push(InForce(effect_def: used.def, source:))?
     }
-    let root = checker.expr(body, expect)?
+    mut root = checker.expr(body, expect)?
+    if is_run {
+        let stmts = checker.body.hir.lists.push(&[root])?
+        let passed = run_status(checker, 0, body)?
+        root = checker.push(.Block(stmts:, tail: Some(passed)), signature.ret, body)?
+    }
     checker.walk.in_force.clear()
     settle_body(checker)?
     Ok(root)

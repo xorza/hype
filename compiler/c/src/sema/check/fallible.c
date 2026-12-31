@@ -6,6 +6,7 @@
 #include "pattern.h"
 #include "place.h"
 #include "sema/hir/hir.h"
+#include "sema/mir/mir.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
 #include "sema/program/ty.h"
@@ -74,50 +75,90 @@ static bool missing_result(Checker *c, Lang lang, const Token *site) {
                          "... }`"});
     return true;
 }
-// Whether an `error` that leaves a `comptime` value at `at` is known, and the library tells of it.
+// Whether the library tells of an error that leaves what is being checked: it is a `comptime` value
+// or a run, which return none.
+static bool tells(const Checker *c) {
+    return c->function->constant || c->function->is_run;
+}
+static Lang teller_of(const Checker *c) {
+    return c->function->is_run ? LI_TEST_FAILED : LI_COMPTIME_FAILED;
+}
+// Whether an `error` that leaves a `comptime` value or a run at `at` is known, and the library
+// tells of it.
 static bool is_error_told(Checker *c, const Node *n, const Token *at, Type error) {
-    static const char printed[] = "an error that leaves a `comptime` value is printed";
+    const Function *f = c->function;
+    const char *left = !f->is_run                           ? "a `comptime` value"
+                       : tag_of(f->node, R_KIND) == V_BENCH ? "a bench"
+                                                            : "a test";
+    const char *leaving = COMBINE(c->arena, "an error that leaves ", left, " is ");
     need_known(c, error, n);
-    const char *why = COMBINE(c->arena, printed, " by");
+    const char *why = COMBINE(c->arena, leaving, "printed by");
     const Item *show = require_lang(c->syntax, &c->checked->lang, LI_SHOW, at->span, why);
-    if (!show || !require_lang(c->syntax, &c->checked->lang, LI_COMPTIME_FAILED, at->span, why)) {
+    if (!show || !require_lang(c->syntax, &c->checked->lang, teller_of(c), at->span, why)) {
         return false;
     }
     if (error.open || error.kind == UNKNOWN) {
         return false;
     }
+    if (f->is_run && must_close(error)) {
+        diagnose(c->syntax,
+                 (Problem){.span = at->span,
+                           .text = COMBINE(c->arena, leaving, "dropped once it is printed, and `",
+                                           error.name, "` is must-close")});
+        return false;
+    }
     const Bound goal = goal_for(c->arena, show->value.trait, error);
     if (select_impl(c->arena, &goal).kind == MISSING) {
         diagnose(c->syntax, (Problem){.span = at->span,
-                                      .text = COMBINE(c->arena, printed, ", and `", error.name,
-                                                      "` has no impl of `Show`")});
+                                      .text = COMBINE(c->arena, leaving, "printed, and `",
+                                                      error.name, "` has no impl of `Show`")});
         return false;
     }
     return true;
 }
-// The end of a `comptime` value by `error`, which leaves it at `at`: the library's
-// `comptime_failed`, which is lent it, does not come back.
+Expr *run_status(Checker *c, const Node *n, uint64_t status) {
+    Expr *value = make_expr(c, n, LITERAL, c->function->result, NULL);
+    value->value.bits = status;
+    return value;
+}
+// The end of a `comptime` value or a run by `error`, which leaves it at `at`. The library is lent
+// it to tell of it: it does not come back to a `comptime` value, and a run ends with the status 1.
 static Expr *failed(Checker *c, const Node *n, const Token *at, Expr *error) {
     if (!is_error_told(c, n, at, resolve_type(c->arena, error->type))) {
         return wrong_expr(c, n, error);
     }
-    Function *teller = lang_function(c->checked, LI_COMPTIME_FAILED);
+    Function *teller = lang_function(c->checked, teller_of(c));
+    const bool is_run = c->function->is_run;
     Expr *lent = borrow(c, n, error, SHARED_REF);
-    Expr *call = make_expr(c, n, CALL, teller->result, coerce(c, n, lent, teller->params[0].type));
+    Expr *args = coerce(c, n, lent, teller->params[is_run].type);
+    if (is_run) {
+        Buffer text = {.arena = c->arena};
+        write_location(&text, c->function, at->span);
+        write_string(&text, ": error: ");
+        Expr *place = make_expr(c, n, LITERAL, teller->params[0].type, NULL);
+        place->value.text = (Text){.data = text.data, .length = text.length};
+        place->next = args;
+        args = place;
+    }
+    Expr *call = make_expr(c, n, CALL, teller->result, args);
     call->value.callee = teller;
-    return call;
+    if (!is_run) {
+        return call;
+    }
+    call->next = make_expr(c, n, RETURN, primitive("Never"), run_status(c, n, 1));
+    return make_expr(c, n, BLOCK, primitive("Never"), call);
 }
 Expr *fail_expr(Checker *c, const Node *n) {
-    if (c->function->constant) {
+    if (in_deferred(c)) {
+        diagnose(c->syntax,
+                 (Problem){.span = n->first->span, .text = "`fail` cannot leave a deferred call"});
+    }
+    if (tells(c)) {
         return failed(c, n, n->first,
                       check_as(c, required(n, R_VALUE), expects(unknown_type(), GIVEN)));
     }
     const Type result = result_type(c);
     Expr *value = NULL;
-    if (in_deferred(c)) {
-        diagnose(c->syntax,
-                 (Problem){.span = n->first->span, .text = "`fail` cannot leave a deferred call"});
-    }
     if (returns_wrong_type(c) || missing_result(c, LI_RESULT, n->first)) {
         // It is told of.
     } else if (wraps(result, LI_RESULT)) {
@@ -227,10 +268,13 @@ static Expr *field_pattern(Checker *c, const Node *n, const Expr *source, const 
     }
     return field;
 }
-static Expr *field_value(Checker *c, const Node *n, const Expr *field) {
+static Expr *bound_field(Checker *c, const Node *n, const Expr *field) {
     Expr *value = make_expr(c, n, BINDING, field->type, NULL);
     value->value.binding = field->value.binding;
-    return given(c, value, field->type, RETURNED);
+    return value;
+}
+static Expr *field_value(Checker *c, const Node *n, const Expr *field) {
+    return given(c, bound_field(c, n, field), field->type, RETURNED);
 }
 static Expr *wrong_type(Checker *c, const Node *n, Expr *source) {
     const Type type = source->type;
@@ -331,7 +375,7 @@ Expr *split_fallible(Checker *c, const Node *n, Expect expect) {
         if (returns_wrong_type(c) || missing_result(c, expected, op)) {
             return wrong_expr(c, n, source);
         }
-        if (c->function->constant ? option : !wraps(result_type(c), expected)) {
+        if (tells(c) ? option : !wraps(result_type(c), expected)) {
             diagnose(c->syntax,
                      (Problem){.span = op->span,
                                .text = option ? "`?` on an `Option` returns its `None`, and what "
@@ -362,8 +406,8 @@ Expr *split_fallible(Checker *c, const Node *n, Expect expect) {
     Expr *absent = make_variant(c, n, type, 1, error);
     Expr *other = NULL;
     if (n->kind == N_TRY) {
-        other = c->function->constant ? failed(c, n, op, field_value(c, n, error))
-                                      : early_return(c, n, result_type(c), error);
+        other = tells(c) ? failed(c, n, op, bound_field(c, n, error))
+                         : early_return(c, n, result_type(c), error);
     } else {
         const Role role = n->kind == N_ELSE ? R_OTHERWISE : R_HANDLER;
         const Node *otherwise = required(n, role);

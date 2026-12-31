@@ -21,8 +21,10 @@
 #include "syntax/token.h"
 #include "when.h"
 
-static void entry_error(Checker *c, const char *entry, Span at, Type error) {
-    const char *prefix = COMBINE(c->arena, "the error ", entry, " returns is ");
+static void entry_error(Checker *c, const Function *f, const char *entry, Span at, Type error) {
+    const char *prefix = f->node->kind == N_TEST
+                             ? COMBINE(c->arena, "an error that leaves ", entry, " is ")
+                             : "the error `main` returns is ";
     const char *why = COMBINE(c->arena, prefix, "printed by");
     const Item *show = require_lang(c->syntax, &c->checked->lang, LI_SHOW, at, why);
     if (!show || !require_lang(c->syntax, &c->checked->lang, LI_MAIN_FAILED, at, why)) {
@@ -174,7 +176,7 @@ void check_entry(Checker *c, Function *f, const Token *at) {
     const bool takes = heaps <= 1 && timers == (bench ? 1U : 0U) && (!values || run->count);
     const bool result = is_lang(f->result, LI_RESULT);
     const Type value = result ? success_type(f->result) : f->result;
-    const bool status = main && same_type(value, primitive("u8"));
+    const bool status = (main || f->is_run) && same_type(value, primitive("u8"));
     const bool ends = status || value.kind == UNIT;
     if (!takes || !ends) {
         const char *why =
@@ -188,7 +190,7 @@ void check_entry(Checker *c, Function *f, const Token *at) {
         diagnose(c->syntax, (Problem){.span = at->span, .text = why});
     }
     if (ends && result) {
-        entry_error(c, entry, at->span, record_of(f->result)->members[1].type);
+        entry_error(c, f, entry, at->span, record_of(f->result)->members[1].type);
     }
     const Function *cases = !main && !bench ? lang_function(c->checked, LI_TEST_CASES) : NULL;
     if (!defaults(c, f, entry, at->span, cases) || (!run->draws && !run->count)) {

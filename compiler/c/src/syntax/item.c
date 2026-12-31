@@ -460,6 +460,13 @@ static Node *extern_let(Parser *p, const Token *start, Marks m, Words w) {
                 TAG_OF(SAFETY, w.safety), TOKEN_OF(LIBRARY, w.library),
                 TAG_OF(MUTABILITY, mutability), TOKEN_OF(NAME, id), CHILD_OF(TY, type));
 }
+// Ends the line of a test's name where its `fn` starts the next: one with a name is another item.
+static void head_below(Parser *p) {
+    const size_t fn = nth(p, 1) == T_ASYNC ? 2 : 1;
+    if (peek(p) == T_NL && nth(p, fn) == T_FN && nth(p, fn + 1) != T_IDENT) {
+        bump(p);
+    }
+}
 static Node *test_item(Parser *p, const Token *start, Marks m) {
     const Tag kind = at_word(p, "bench") ? V_BENCH : V_TEST;
     bump(p);
@@ -467,6 +474,7 @@ static Node *test_item(Parser *p, const Token *start, Marks m) {
     const Token *id = plain_text(p, kind == V_TEST ? ERR_TEST_NAME : ERR_BENCH_NAME);
     Tag asyncness = V_PLAIN;
     Node *params = NULL, *ret = NULL, *named = NULL;
+    head_below(p);
     if (peek(p) == T_FN || peek(p) == T_ASYNC) {
         if (eat(p, T_ASYNC)) {
             asyncness = V_ASYNC;

@@ -9,9 +9,11 @@
 #include "sema/check/comptime.h"
 #include "sema/check/expect.h"
 #include "sema/check/expr.h"
+#include "sema/check/fallible.h"
 #include "sema/check/inference.h"
 #include "sema/check/methods.h"
 #include "sema/check/reflection.h"
+#include "sema/hir/hir.h"
 #include "sema/mir/lower.h"
 #include "sema/program/checked.h"
 #include "sema/program/intrinsic.h"
@@ -365,10 +367,14 @@ void check_body(Checked *checked, Function *f) {
     }
     c->history = c->bindings = f->arity ? &f->params[f->arity - 1] : NULL;
     const size_t before = c->syntax->problems.error_count;
-    const Use use = f->result.kind == UNIT ? DISCARD : RETURNED;
-    Expect returned = expects(f->result, use);
+    const Type given = f->is_run ? unit_type() : f->result;
+    Expect returned = expects(given, given.kind == UNIT ? DISCARD : RETURNED);
     returned.state = f->result.kind == UNKNOWN ? MISPLACED : SOUND;
     f->body = check_as(c, body, returned);
+    if (f->is_run) {
+        f->body->next = run_status(c, body, 0);
+        f->body = make_expr(c, body, BLOCK, f->result, f->body);
+    }
     const bool is_whole = settle_body(c);
     for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {
         // What one with an error in it captures is not all known.

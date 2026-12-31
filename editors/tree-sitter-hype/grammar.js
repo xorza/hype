@@ -238,6 +238,7 @@ module.exports = grammar({
 
     _test_head: ($) =>
       seq(
+        optional($._newline),
         optional(field("asyncness", "async")),
         "fn",
         optional($._effects),

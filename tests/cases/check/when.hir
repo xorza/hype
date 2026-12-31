@@ -6,20 +6,24 @@ fmt.no_test() -> u8
     value: Literal 1: u8
 limits.ROWS_MAX() -> i32
   Literal 16: i32
-main."on one system"() -> ()
-  Block: ()
-    Let _n: i32
-      Add: i32
-        Call of_linux: i32
-        Call of_tests: i32
-main."tests see what is there for them"() -> ()
-  Block: ()
-    Let _map: Map
-      Call Map.sample: Map
-    Let _now: i32
-      Call Clock.now<Fake>: i32
-        Ref: &Fake
-          Call Fake.made: Fake
+main."on one system"() -> u8
+  Block: u8
+    Block: ()
+      Let _n: i32
+        Add: i32
+          Call of_linux: i32
+          Call of_tests: i32
+    value: Literal 0: u8
+main."tests see what is there for them"() -> u8
+  Block: u8
+    Block: ()
+      Let _map: Map
+        Call Map.sample: Map
+      Let _now: i32
+        Call Clock.now<Fake>: i32
+          Ref: &Fake
+            Call Fake.made: Fake
+    value: Literal 0: u8
 main.<Fake as Clock>.now(self: &Fake) -> i32
   Block: i32
     value: Call of_tests: i32

@@ -465,6 +465,12 @@ test "a part of a body is taken out as a function" fn(heap: Heap) -> Result<(), 
                 "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\ntest \"one\" {\n    let a = taken_out()\n    seen(a).drop()\n}\n\n@when(test)\nfn taken_out() -> u8 {\n    let a = seen(1)\n    a\n}\n",
         ),
         (
+            text:
+                "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@lang(test_failed)\nfn test_failed(place: &Str, error: &dyn Show) { }\nfn g() -> Result<u8, u8> { Ok(1) }\ntest \"one\" fn() { ‹let a = seen(1)›\n    seen(a + g()?).drop() }\n",
+            written:
+                "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@lang(test_failed)\nfn test_failed(place: &Str, error: &dyn Show) { }\nfn g() -> Result<u8, u8> { Ok(1) }\ntest \"one\" fn() {\n    let a = taken_out()\n    seen(a + g()?).drop()\n}\n\n@when(test)\nfn taken_out() -> u8 {\n    let a = seen(1)\n    a\n}\n",
+        ),
+        (
             text: "@when(test)\nfn f(a: u8) -> u8 { ‹a + 1› }\n",
             written:
                 "@when(test)\nfn f(a: u8) -> u8 {\n    taken_out(a)\n}\n\n@when(test)\nfn taken_out(a: u8) -> u8 {\n    a + 1\n}\n",
@@ -503,6 +509,7 @@ test "a part of a body is taken out as a function" fn(heap: Heap) -> Result<(), 
         "fn f(a: u8) -> u8 { ‹if a > 1 { return 2 }›\n    a }\n",
         "fn f(a: Option<u8>) -> Option<u8> { ‹let b = a?›\n    Some(b) }\n",
         "fn g() -> Result<u8, u8> { Ok(1) }\nfn f() -> u8 { comptime A = ‹g()? + 1›\n    A }\n",
+        "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@lang(test_failed)\nfn test_failed(place: &Str, error: &dyn Show) { }\nfn g() -> Result<u8, u8> { Ok(1) }\ntest \"one\" fn() { ‹let a = g()?›\n    seen(a).drop() }\n",
         "fn f(mut a: u8) { while a > 1 { a -= 1\n        ‹if a == 3 { continue }›\n        a -= 1 } }\n",
         "fn f(a: &mut u8) { ‹defer change(a).drop()›\n    seen(1).drop() }\n",
         // What it binds would end sooner, and so would what it is given.

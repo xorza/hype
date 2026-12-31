@@ -136,8 +136,10 @@ main.options(flag: bool) -> Option<i32>
           value: Literal 2: i32
       else: Block: Option<i32>
         value: Variant None: Option<i32>
-other."core is checked without a test runner"() -> ()
-  Block: ()
+other."core is checked without a test runner"() -> u8
+  Block: u8
+    Block: ()
+    value: Literal 0: u8
 other.matched(r: Result<i32, bool>) -> i32
   Block: i32
     value: Match: i32

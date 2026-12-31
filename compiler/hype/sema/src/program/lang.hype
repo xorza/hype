@@ -89,6 +89,7 @@ export enum LangItem {
     PanicAt,
     MainFailed,
     ComptimeFailed,
+    TestFailed,
     AssertFailedAt,
     IsTest,
     NoTest,

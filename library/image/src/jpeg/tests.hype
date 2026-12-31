@@ -87,11 +87,8 @@ test "nothing that is wrong stops the program" fn(heap: Heap) {
 }
 
 @cases(1_000)
-test "whatever comes is an error or a picture that can be written" fn(
-    heap: Heap,
-    pick: u8,
-    edits: Vec<u32>,
-) {
+test "whatever comes is an error or a picture that can be written"
+fn(heap: Heap, pick: u8, edits: Vec<u32>) {
     mut file = SUITE[usize.from(pick) % SUITE.len()].bytes(heap)
     change(&mut file, &edits)
     let first = read(heap, &file, ReadLimits(bytes_max: 1 << 20)) catch _ { return }

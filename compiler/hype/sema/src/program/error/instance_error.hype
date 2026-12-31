@@ -117,14 +117,14 @@ impl InstanceError {
             .EntryErrorHidden(entry:, ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "the error ${entry} returns is printed, and ${ty_phrase(program, ty)?} has no impl of `Show`",
+                    "${left_by(entry)} is printed, and ${ty_phrase(program, ty)?} has no impl of `Show`",
                 )?,
                 location: at,
             ),
             .EntryErrorKept(entry:, ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "the error ${entry} returns is dropped once it is printed, and ${ty_phrase(program, ty)?} is must-close",
+                    "${left_by(entry)} is dropped once it is printed, and ${ty_phrase(program, ty)?} is must-close",
                 )?,
                 location: at,
             ),
@@ -223,4 +223,13 @@ pub struct RingStep { pub instance: InstanceId, pub at: Location }
 fn call_of(program: &Program, instance: InstanceId) -> Location {
     let caller = program.instances.caller(instance)
     (caller else { panic("an instance with arguments is called") }).at
+}
+
+/// The error that ends a run of an `entry`.
+fn left_by(entry: Entry) -> &Str {
+    match entry {
+        .Main => "the error `main` returns",
+        .Test => "an error that leaves a test",
+        .Bench => "an error that leaves a bench",
+    }
 }

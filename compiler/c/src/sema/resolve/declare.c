@@ -229,7 +229,10 @@ static size_t declare(Checker *c, Function *f) {
         return 0;
     }
     function_bounds(c, f);
-    f->result = child(n, R_RET) ? read_type(c, child(n, R_RET)) : unit_type();
+    f->is_run = test && !child(n, R_RET);
+    f->result = child(n, R_RET) ? read_type(c, child(n, R_RET))
+                : f->is_run     ? primitive("u8")
+                                : unit_type();
     const Node *params = child(n, R_PARAMS);
     f->arity = node_count(params);
     f->params = NEW(c->arena, Binding, f->arity + effects_named(c->module, child(n, R_EFFECTS)));

@@ -11,7 +11,7 @@ use hir.{Expr, ExprId}
 use program.ty.{TyId, VarKind}
 use syntax.node.{NodeId, NodeList}
 use syntax.number_literal.NumberLiteral
-use syntax.number_type.NumberType
+use syntax.number_type.{NumberType, U8}
 use value.{Value, float_value, int_value}
 
 local fn constant(
@@ -32,6 +32,16 @@ local fn usize_constant(
 ) -> Result<ExprId, OutOfMemory> {
     let value = Value.Int(ty: .Usize, bits: u64.from(count))
     constant(checker, value, checker.usize_ty, node)
+}
+
+/// The status that a run gives, a `u8` written at `node`.
+local fn run_status(
+    checker: &mut Checker,
+    status: u8,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
+    let ty = checker.names.intern(.Int(U8))?
+    constant(checker, .Int(ty: U8, bits: u64.from(status)), ty, node)
 }
 
 /// A string literal, a `&Str` to its text. One with a substitution is a `Fmt`, and so is

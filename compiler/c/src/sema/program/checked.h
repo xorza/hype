@@ -120,6 +120,9 @@ struct Function {
     const Implementation *implementation, *default_of;
     Intrinsic intrinsic;
     bool waits;
+    // Of a test or a bench that states no result: its body gives a status, which no source writes,
+    // and the library tells of an error that leaves it.
+    bool is_run;
     // Of a closure, whether what takes it calls it again, so that it gives nothing it holds away.
     bool called_again;
     // Of a closure whose place states a wrong type for what it returns.

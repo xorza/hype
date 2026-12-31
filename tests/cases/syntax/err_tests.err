@@ -31,16 +31,28 @@ test "no parentheses" fn { }
 err_tests.hype:14:51: error: expected `{`, found the end of the line
 test "a result with no body" fn() -> Result<(), A>
                                                   ^
-err_tests.hype:15:1: error: expected an item, found `unsafe`
+err_tests.hype:15:25: error: expected `{`, found the end of the line
+test "before a function"
+                        ^
+err_tests.hype:17:37: error: expected `{`, found the end of the line
+bench "before a function that waits"
+                                    ^
+err_tests.hype:19:28: error: expected `:`, found `)`
+test "before a type" fn(i32)
+                           ^
+err_tests.hype:19:29: error: expected `{`, found the end of the line
+test "before a type" fn(i32)
+                            ^
+err_tests.hype:20:1: error: expected an item, found `unsafe`
 unsafe test "unsafe" { }
 ^^^^^^
-err_tests.hype:17:5: error: an item cannot stand inside a body
+err_tests.hype:22:5: error: an item cannot stand inside a body
     test "in a body" { }
     ^^^^
-err_tests.hype:20:7: error: a bench is named by a text of one line, which is not empty and has no `${}` and no `\`
+err_tests.hype:25:7: error: a bench is named by a text of one line, which is not empty and has no `${}` and no `\`
 bench "" { }
       ^
-err_tests.hype:21:16: error: expected `{`, found the end of the line
+err_tests.hype:26:16: error: expected `{`, found the end of the line
 bench "no body"
                ^
 
@@ -65,6 +77,13 @@ File
           ty: Name Heap
       body: Block
     Test kind=Test asyncness=Plain name=no parentheses
+      body: Block
+    Error
+    Error
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=after_one
+      body: Block
+    Error
+    Fn visibility=Private stage=Any asyncness=Async safety=Safe linkage=Own name=after_other
       body: Block
     Error
     Error

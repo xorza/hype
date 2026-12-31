@@ -12,6 +12,11 @@ test "no `fn`"(heap: Heap) { }
 test "no `fn` after `async`" async (heap: Heap) { }
 test "no parentheses" fn { }
 test "a result with no body" fn() -> Result<(), A>
+test "before a function"
+fn after_one() { }
+bench "before a function that waits"
+async fn after_other() { }
+test "before a type" fn(i32)
 unsafe test "unsafe" { }
 fn f() {
     test "in a body" { }

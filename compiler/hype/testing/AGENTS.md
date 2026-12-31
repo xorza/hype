@@ -17,7 +17,7 @@ The tests of the packages it is given are compiled into one executable a package
   - Cost: one that passes finds nothing smaller to say of a hand-picked value.
 - **All the cases of a test run in one process, and the one that failed is found by halving them.** Which it is no process tells.
   - Cost: the cases run once more at most.
-- **A try is a process that is handed its numbers as its input**, so a crash and a full stack are made smaller too. Two failures are the same where the process ends alike, by one status or signal, and where that is a panic's, at the place it prints.
+- **A try is a process that is handed its numbers as its input**, so a crash and a full stack are made smaller too. Two failures are the same where the process ends alike, by one status or signal, and where that is a panic's or an error's, at the place it prints.
 - **Tries run once all the tests have**, one test after another in the order they are declared, 16 at once at most and no more than `--jobs`. Of those the first in order that fails counts, not the first to end, so the end is the same on every machine. One that the system does not start ends the search, unless one before it fails, as it may be the first itself. A test that uses an effect beside `Random` has one at a time, as two would share a file or a port.
   - Cost: what follows a failure in the list is printed after its search.
 - **A failure is told with what it wrote also where no more is found of it**: the system may start none of the runs that look for the case, and says why under it.

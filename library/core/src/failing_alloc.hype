@@ -62,9 +62,8 @@ unsafe impl Alloc for &FailingAlloc {
     }
 }
 
-test "each block that is asked for is refused once alone and once with those after it" fn(
-    heap: Heap,
-) {
+test "each block that is asked for is refused once alone and once with those after it"
+fn(heap: Heap) {
     mut seen = String.new(heap)
     FailingAlloc.each(heap, |alloc| {
         let first = Alloc.alloc(&alloc, 8, 8)

@@ -142,3 +142,14 @@ test "a die is a 5 in the end" fn{Out, Random}() {
 
 @cases(100)
 test "a made die is a 5 in the end" fn(five: Five) { }
+
+/// A lesser number fails by another error, which is told at another place.
+@cases(100)
+test "a number is no error" fn(number: u8) {
+    if number > 9 {
+        fail "it is ${number}"
+    }
+    if number > 0 {
+        fail "it is low"
+    }
+}

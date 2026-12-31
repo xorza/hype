@@ -1,9 +1,11 @@
 corpus.lib/work.later() -> i32
   Block: Never
     value: Call not_implemented: Never
-main."loads"() -> ()
-  Block: Never
-    value: Call not_implemented: Never
+main."loads"() -> u8
+  Block: u8
+    Block: Never
+      value: Call not_implemented: Never
+    value: Literal 0: u8
 main.calls(n: i32) -> i32
   Block: i32
     value: Match: i32

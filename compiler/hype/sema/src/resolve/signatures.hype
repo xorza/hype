@@ -19,6 +19,7 @@ use resolve.intrinsics.intrinsic
 use resolve.markers.own_marker
 use resolve.types.ty
 use syntax.function.Function
+use syntax.number_type.U8
 use syntax.token.TokenId
 use types.named_values.signature_with_values
 use types.open_fns.DeclaredTypes
@@ -195,6 +196,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Stop
     let returned = Returned(ret:, from:)
     let ret = match ret {
         Some(ret) => ty(resolver, ret, audience)?,
+        None if resolver.program.is_run(def) => resolver.intern(.Int(U8))?,
         None => resolver.intern(.Unit)?,
     }
     let has_receiver = receiver?

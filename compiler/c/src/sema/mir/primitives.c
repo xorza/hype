@@ -31,7 +31,7 @@ static Operand literal_text(Lowering *l, const Expr *call, Type type, Text text)
 }
 static Operand panic_place(Lowering *l, const Expr *call, Type type) {
     Buffer text = {.arena = l->b.storage};
-    write_location(&text, l->function, call);
+    write_location(&text, l->function, call->node->first->span);
     write_string(&text, ": panic: ");
     return literal_text(l, call, type, (Text){.data = text.data, .length = text.length});
 }

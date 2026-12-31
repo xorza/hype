@@ -13,7 +13,7 @@ bench "takes a number" fn(bench: Bench, a: u8) { bench.move().run(|| a).drop() }
 src/main.hype:24:8: error: a bench takes what times it, `bench: Bench`, and may take the heap, `heap: Heap`, and returns nothing or a `Result` of nothing
 bench "returns a number" fn(bench: Bench) -> u8 { 1 }
        ^^^^^^^^^^^^^^^^
-src/main.hype:26:8: error: the error a bench returns is printed, and `Bare` has no impl of `Show`
+src/main.hype:26:8: error: an error that leaves a bench is printed, and `Bare` has no impl of `Show`
 bench "fails by what is not shown" fn(bench: Bench) -> Result<(), Bare> { Ok(()) }
        ^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:28:8: error: a bench uses `Own`, and no impl of `Own` is marked `@default`, which the program would start with

@@ -1222,6 +1222,7 @@ impl Parser {
         mut params = NO_NODES
         mut ret: Option<NodeId> = None
         mut used_effects = NO_NODES
+        self.head_below()
         if self.kind() is .KwFn | .KwAsync {
             if self.eat(.KwAsync) {
                 asyncness = .Async
@@ -1254,6 +1255,14 @@ impl Parser {
                 body:,
             ),
         )
+    }
+
+    /// Ends the line of a test's name where its `fn` starts the next: one with a name is another item.
+    fn head_below(self: &mut Self) {
+        let fn_at: usize = if self.nth(1) == .KwAsync { 2 } else { 1 }
+        if self.at(.Newline) && self.nth(fn_at) == .KwFn && self.nth(fn_at + 1) != .Ident {
+            self.skip()
+        }
     }
 
     /// The text of the string here, which is plain, or `wrong`.

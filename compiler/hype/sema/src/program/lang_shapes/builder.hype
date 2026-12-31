@@ -616,6 +616,13 @@ impl ShapeBuilder {
         self.begin_fn(.MainFailed, "main_failed", &[stated("error", shown)], .Unit)?
         // What tells of an error that leaves a `comptime` value.
         self.begin_fn(.ComptimeFailed, "comptime_failed", &[stated("error", shown)], .NeverTy)?
+        // What tells of an error that leaves a test, given its place.
+        self.begin_fn(
+            .TestFailed,
+            "test_failed",
+            &[stated("place", text), stated("error", shown)],
+            .Unit,
+        )?
         // What an `assert` of a comparison runs where it does not hold, given its place.
         self.begin_fn(
             .AssertFailedAt,

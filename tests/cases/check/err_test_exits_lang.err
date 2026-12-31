@@ -1,0 +1,3 @@
+src/main.hype:2:21: error: an error that leaves a test is printed by the item marked `@lang(test_failed)`, which no package of the program declares
+test "fails" fn() { fail 1_i32 }
+                    ^^^^

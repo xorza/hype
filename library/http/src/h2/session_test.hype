@@ -1220,9 +1220,8 @@ fn talked<A: Alloc>(
     Ok(())
 }
 
-test "where either end finds no memory the request fails, and the client does not wait for more" fn(
-    heap: Heap,
-) {
+test "where either end finds no memory the request fails, and the client does not wait for more"
+fn(heap: Heap) {
     FailingAlloc.each(heap, |alloc| {
         mut client = Session.new(alloc, .Client, MessageLimits())?
         mut server = Session.new(alloc, .Server, MessageLimits())?

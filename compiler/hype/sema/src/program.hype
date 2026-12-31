@@ -883,6 +883,12 @@ impl Program {
         }
     }
 
+    /// Whether `def` is a test or a bench that states no result: its body gives a status, a `u8`, which no source
+    /// writes, and the library tells of an error that leaves it.
+    pub fn is_run(self: &Self, def: DefId) -> bool {
+        self.sources.ast(self.def_file(def)).node(self.defs[def].node) is .Test(ret: None, ..)
+    }
+
     /// Whether an instance is of an external function or variable, which has no body.
     export fn is_extern(self: &Self, instance: InstanceId) -> bool {
         self.defs[self.instances[instance].def].kind is .ExternFn | .ExternLet

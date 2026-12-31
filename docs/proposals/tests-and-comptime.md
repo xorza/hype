@@ -31,7 +31,7 @@ pub enum Leaving {
     /// A function or a closure, which returns this.
     Returned(TyId),
     /// A test or a bench: an error is told by `test_failed`, and `return` has no value.
-    Run,
+    Run(entry: Entry),
     /// A `comptime` value: an error is told by `comptime_failed`, and there is no `return`.
     Computed,
 }
@@ -57,28 +57,20 @@ export comptime fn at_comptime() -> Heap { Heap(private: ()) }
 - **The body of a test gives a status, a `u8`**, which no source writes: 0 at its end and at a `return`, 1 where an error leaves it. What starts a run takes a `u8` from `main` already, so its start asks for the error of `main` alone.
   - Refused: a `test_failed` that ends the process, as `panic` does, by which a test that fails leaves its folder behind.
 - **`test_failed` takes its place as `assert_failed_at` does**, `src/main.hype:4:18: error: ` as far as the message. `main_failed` keeps its `error: `, as who runs a program has no use for a line of it.
-- **An error is alike by its place, as a panic is.** `Outcome.is_like` reads the place before the first `: panic: ` or `: error: `, whichever of the two statuses the run ended with.
 - **That an error can be shown, and is not must-close, is asked at each `?` and `fail`**, where it is known, and no more of the whole test. For `main` the start asks it, as now.
 - **A failed `comptime` value has its place from the machine**, which passes over the call of `comptime_failed` as it does over that of `panic`. So the body around a `comptime` function, `of_fallible`, goes, and with it the second type that `compute` keeps a value under.
 - **Whether a `comptime fn` may be called is asked where its name is resolved**, for a call and a bare name alike, by what the body being checked is: `Leaving` does not tell, as a closure in a `comptime` value returns.
 - **A name after `fn` ends the head of a test**, so with a half-written `test "…"` above it, a function stays declared, and the error is at the test.
-- **The formatter breaks a head before its `fn` only where it does not fit on a line**, and the `fn` starts at the column of `test`. Only a signature that is too long alone has a parameter a line. About 170 of the 1,900 heads break.
-  - Refused: a break before each `fn`, which costs 1,750 lines more.
 - **The words before `fn` stand as `comptime async unsafe extern`**, `comptime` first, as it says where the function runs at all. The parser takes it beside each other word, and that it is `async`, `extern` or has an effect is an error of the checker, which says why.
 - **The action that takes a function out of a body writes `comptime fn` where the part calls one**, and is not offered for a `?` or a `fail` of a `comptime` value, which the function would not leave.
 - **Reflection stays as it is.** `T.fields` and a field's description are no values, so nothing of them is left as a program runs, and `T.name`, `T.fields.len()` and `x.field<f.name>()` are of use in code that runs, where no `comptime fn` could be called.
 
 ## The plan
 
-1. **A test and a bench may leave out their result, and break before `fn`**, in both compilers, the formatter and the grammars. `Outcome.is_like` goes by the place of an error. Shared cases:
-   - two kinds of error in one body, one that refers to a local, one that leaves while a value with a destructor and a `defer` are held;
-   - a bare `return`, an `async` test, a test that ends in a `Result`, a bench that fails;
-   - a `test "…"` with a function on the next line, which stays declared;
-   - what a failed test prints, and a case of `@cases` that is made smaller where a lesser one fails by another error.
-2. **Every test and bench is written anew by a script that is not kept**, the programs inside the harness's texts by hand. It lands as a commit of its own. Beside taking the result away it:
+1. **Every test and bench is written anew by a script that is not kept**, the programs inside the harness's texts by hand. It lands as a commit of its own. Beside taking the result away it:
    - writes the missing `fn()`;
    - drops an `Ok(())` at the end, and puts a `?` after any other `Result` there, of which there are some 380;
    - names the enum of a bare `fail .Missing`, of which there are about 10.
 
    Before and after, `hype test` and `hype bench` list the same names, and every test passes under `--rerun`.
-3. **A result and a missing `fn` are errors.** The rules of the formatter and of what makes two failures alike go to the `AGENTS.md` of `fmt` and `testing`, and this file is deleted.
+2. **A result and a missing `fn` are errors.** This file is deleted.

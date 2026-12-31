@@ -13,6 +13,8 @@ Its measures are in [`DESIGN.md`](../../../docs/DESIGN.md#formatting).
 - `match` arms, and the members of an `impl`, a `trait` or an `effect`, take a line each. The fields of a struct and the variants of an enum are a list.
 - An array of numbers or characters alone fills its lines, as rustfmt's [short items](https://github.com/rust-lang/rustfmt/blob/master/Configurations.md#short_array_element_width_threshold) do.
 - The head of a function that does not fit its line breaks at its parameters, and with none at its effects, so its result stays whole.
+- The head of a test that does not fit its line breaks before its `fn`, which starts at the column of `test`, so a name stays whole. Only a signature too long for that line has a parameter a line.
+  - Refused: a break before each `fn`, a line more for nine tests of ten.
 - A line of documentation has no blanks at its end, where two of them would end a line in Markdown: `\` [does that too](https://spec.commonmark.org/0.31.2/#hard-line-breaks), and is seen.
 - **The outermost value of the two manifests has a line for each field, however short**, as they grow by a field at a time, and a change is then a line. The rest of them is laid out as code is. Any other `.hon` file is left alone, as a program writes those in a layout of its choice.
 - An attribute stands on a line above an item, and before a field, a variant or a parameter on its line.

@@ -223,9 +223,9 @@ const char *trap_message(Trap trap) {
     return messages[trap];
 }
 
-void write_location(Buffer *out, const Function *f, const Expr *at) {
+void write_location(Buffer *out, const Function *f, Span at) {
     const Source *file = &f->module->syntax->file;
-    const size_t offset = at->node->first->span.start;
+    const size_t offset = at.start;
     size_t line = 0;
     while (line + 1 < file->count && file->lines[line + 1] <= offset) {
         line++;
@@ -250,7 +250,7 @@ void trap_text(Buffer *out, const Function *f, const Expr *at, Trap trap) {
         write_string(out, "\n");
         return;
     }
-    write_location(out, f, at);
+    write_location(out, f, at->node->first->span);
     write_string(out, trap == STACK_FULL ? ": error: " : ": panic: ");
     write_string(out, trap_message(trap));
     write_string(out, "\n");

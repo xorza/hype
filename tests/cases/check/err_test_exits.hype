@@ -1,0 +1,49 @@
+//- package.hon
+Package(name: "corpus.err_test_exits")
+//- src/main.hype
+// What a test that states no result may not end by. No source writes the status that it gives.
+use std.bench.Bench
+
+struct Unshown { }
+
+@must_close
+struct Open { }
+
+fn unshown() -> Result<i32, Unshown> { Ok(1) }
+
+fn open() -> Result<i32, Open> { Ok(1) }
+
+fn none() -> Option<i32> { Some(1) }
+
+fn shown() -> Result<i32, i32> { Ok(1) }
+
+test "an error with no text" fn() { unshown()?.drop() }
+
+test "the same by `fail`" fn() { fail Unshown() }
+
+test "an error to close" fn() { open()?.drop() }
+
+bench "a bench" fn(bench: Bench) {
+    bench.move().run(|| 1_i32).drop()
+    unshown()?.drop()
+    open()?.drop()
+}
+
+test "a `None`" fn() { none()?.drop() }
+
+test "a value" fn() { 1_i32 }
+
+test "a status" fn() { 0_u8 }
+
+test "a result" fn() { shown() }
+
+test "a returned value" fn() { return 1_u8 }
+
+test "an enum that nothing says" fn() { fail .Missing }
+
+test "in a deferred call" fn() { defer shown()?.drop() }
+
+test "in a closure" fn() {
+    let one = || shown()?
+    one().drop()
+}

@@ -5,7 +5,7 @@ bb0:
     _0 = 7_i32
     return
 corpus.other/tests."other"
-    _0: ()
+    _0: u8
     _1: &impl Clock Clock
     _2: i32
 bb0:
@@ -13,9 +13,10 @@ bb0:
     _2 = call corpus.other/clock.Clock.value<impl Clock>(_1) -> bb1
 bb1:
     StorageDead(_2)
+    _0 = 0_u8
     return
 corpus.other/tests."other"<corpus.other/clock.Base>
-    _0: ()
+    _0: u8
     _1: &Base Clock
     _2: i32
 bb0:
@@ -23,6 +24,7 @@ bb0:
     _2 = call corpus.other/clock.<corpus.other/clock.Base as corpus.other/clock.Clock>.value(_1) -> bb1
 bb1:
     StorageDead(_2)
+    _0 = 0_u8
     return
 corpus.other/tests.when
     _0: bool
@@ -30,7 +32,7 @@ bb0:
     _0 = false
     return
 main."root"
-    _0: ()
+    _0: u8
     _1: &impl Clock Clock
     _2: i32
 bb0:
@@ -38,9 +40,10 @@ bb0:
     _2 = call corpus.other/clock.Clock.value<impl Clock>(_1) -> bb1
 bb1:
     StorageDead(_2)
+    _0 = 0_u8
     return
 main."root"<corpus.other/clock.Base>
-    _0: ()
+    _0: u8
     _1: &Base Clock
     _2: i32
 bb0:
@@ -48,6 +51,7 @@ bb0:
     _2 = call corpus.other/clock.<corpus.other/clock.Base as corpus.other/clock.Clock>.value(_1) -> bb1
 bb1:
     StorageDead(_2)
+    _0 = 0_u8
     return
 main.when
     _0: bool

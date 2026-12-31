@@ -84,9 +84,8 @@ async fn hello<A: Alloc>{Web}(alloc: A, client: &Client<A>) -> Result<(), HttpEr
     Ok(())
 }
 
-test "what a client and its answers hold is of the allocator that it is given" fn{Random, Tasks}(
-    heap: Heap,
-) {
+test "what a client and its answers hold is of the allocator that it is given"
+fn{Random, Tasks}(heap: Heap) {
     let trust = Trust.of(Authorities.new(heap))
     let config = ClientConfig.new(heap, &trust)
     mut run_count = 0_usize

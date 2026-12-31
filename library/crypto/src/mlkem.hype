@@ -352,11 +352,8 @@ test "two keys are equal where all of their bytes are" {
     }
 }
 
-test "a key with a number that is not reduced is refused, and each byte of a ciphertext counts" fn{
-    Random,
-}(
-    heap: Heap,
-) {
+test "a key with a number that is not reduced is refused, and each byte of a ciphertext counts"
+fn{Random}(heap: Heap) {
     let dk = DecapsulationKey.generate()
     let ek = dk.encapsulation_key().bytes()
     assert(EncapsulationKey.from_bytes(&ek[1..]) is None)

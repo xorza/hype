@@ -386,9 +386,8 @@ test "an answer has a status alone before its headers" fn(heap: Heap) {
     }
 }
 
-test "a name that starts with a colon is one of five, by its bytes, once and before all others" fn(
-    heap: Heap,
-) {
+test "a name that starts with a colon is one of five, by its bytes, once and before all others"
+fn(heap: Heap) {
     let bad = HttpError.Malformed(.BadFirstLine)
     let of = |names: &Str| {
         mut fields = Fields.new(heap, MessageLimits())
@@ -430,11 +429,8 @@ test "each piece of a cookie counts as a header" fn(heap: Heap) {
 }
 
 @cases(300)
-test "whatever headers come, they are a message or an error" fn(
-    heap: Heap,
-    picks: Vec<u8>,
-    bytes: Vec<u8>,
-) {
+test "whatever headers come, they are a message or an error"
+fn(heap: Heap, picks: Vec<u8>, bytes: Vec<u8>) {
     let names: Array<&Str, 12> = [
         ":method",
         ":scheme",

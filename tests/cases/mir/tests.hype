@@ -6,6 +6,13 @@ Package(name: "hype.core")
 test "first" { }
 
 test "second" fn() -> Result<(), i64> { Ok(()) }
+
+fn whole() -> Result<(), i64> { Ok(()) }
+
+// Its status is 1 where the error leaves it, and else 0.
+test "states no result" fn() {
+    whole()?
+}
 //- src/world/map.hype
 test "third" { }
 
@@ -48,6 +55,9 @@ fn show_piece(piece: &Piece, out: &mut Writer) { }
 
 @lang(main_failed)
 fn main_failed(error: &dyn Show) { }
+
+@lang(test_failed)
+fn test_failed(place: &Str, error: &dyn Show) { }
 
 @lang(is_test)
 fn is_test(name: &Str) -> bool { name.len() == 0 }

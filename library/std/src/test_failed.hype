@@ -1,0 +1,15 @@
+//! What a test says that ends by an error.
+
+use core.text_buffer.show_buffered
+use platform.terminal
+
+/// Prints `place` and the error, which leaves a test or a bench there, on the standard error: `place` holds the file, the
+/// line and the column, and what stands before the error. The run ends with the status 1, whether or not anyone
+/// reads it.
+@lang(test_failed)
+fn test_failed(place: &Str, error: &dyn Show) {
+    show_buffered(
+        "${place}${error}\n",
+        |text| unsafe { terminal.print(2, text.as_bytes()) } catch _ { },
+    )
+}

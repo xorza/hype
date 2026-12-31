@@ -1,18 +1,222 @@
-corpus.lib/main."of a dependency"() -> ()
-  Block: ()
-main."returns nothing"() -> ()
-  Block: ()
-main."same"(Clock: &impl Clock) -> ()
-  Block: ()
-    Let _now: i64
-      Call same<impl Clock>: i64
-        Binding Clock: &impl Clock
+async main."may wait"(heap: Heap) -> u8
+  Block: u8
+    Block: ()
+      value: Drop: ()
+        Match: String<Heap>
+          Arm: String<Heap>
+            Variant Ok: Result<String<Heap>, OutOfMemory>
+              value: Binding ?: String<Heap>
+            Move: String<Heap>
+              Binding ?: String<Heap>
+          Arm: Never
+            Variant Err: Result<String<Heap>, OutOfMemory>
+              error: Binding ?#1: OutOfMemory
+            Block: Never
+              Call test_failed: ()
+                Literal "src/main.hype:39:46: error: ": &Str
+                Unsize: &dyn Show
+                  Ref: &OutOfMemory
+                    Binding ?#1: OutOfMemory
+              value: Return: Never
+                Literal 1: u8
+          Call String.from<Heap, &Str>: Result<String<Heap>, OutOfMemory>
+            Binding heap: Heap
+            Literal "a": &Str
+    value: Literal 0: u8
+corpus.lib/main."of a dependency"() -> u8
+  Block: u8
+    Block: ()
+    value: Literal 0: u8
+main."ends by an error"(heap: Heap) -> u8
+  Block: u8
+    Block: Never
+      Let mut names: Vec<String<Heap>, Heap>
+        Call Vec.new<String<Heap>, Heap>: Vec<String<Heap>, Heap>
+          Binding heap: Heap
+      Match: ()
+        Arm: ()
+          Variant Ok: Result<(), OutOfMemory>
+            value: Binding ?#2: ()
+          Binding ?#2: ()
+        Arm: Never
+          Variant Err: Result<(), OutOfMemory>
+            error: Binding ?#3: OutOfMemory
+          Block: Never
+            Call test_failed: ()
+              Literal "src/main.hype:29:40: error: ": &Str
+              Unsize: &dyn Show
+                Ref: &OutOfMemory
+                  Binding ?#3: OutOfMemory
+            value: Return: Never
+              Literal 1: u8
+        Call Vec.push<String<Heap>, Heap>: Result<(), OutOfMemory>
+          Ref mut: &mut Vec<String<Heap>, Heap>
+            Binding names: Vec<String<Heap>, Heap>
+          Match: String<Heap>
+            Arm: String<Heap>
+              Variant Ok: Result<String<Heap>, OutOfMemory>
+                value: Binding ?: String<Heap>
+              Move: String<Heap>
+                Binding ?: String<Heap>
+            Arm: Never
+              Variant Err: Result<String<Heap>, OutOfMemory>
+                error: Binding ?#1: OutOfMemory
+              Block: Never
+                Call test_failed: ()
+                  Literal "src/main.hype:29:38: error: ": &Str
+                  Unsize: &dyn Show
+                    Ref: &OutOfMemory
+                      Binding ?#1: OutOfMemory
+                value: Return: Never
+                  Literal 1: u8
+            Call String.from<Heap, &Str>: Result<String<Heap>, OutOfMemory>
+              Binding heap: Heap
+              Literal "a": &Str
+      If: ()
+        cond: Eq: bool
+          Match: i32
+            Arm: i32
+              Variant Ok: Result<i32, Wrong>
+                value: Binding ?#4: i32
+              Binding ?#4: i32
+            Arm: Never
+              Variant Err: Result<i32, Wrong>
+                error: Binding ?#5: Wrong
+              Block: Never
+                Call test_failed: ()
+                  Literal "src/main.hype:30:20: error: ": &Str
+                  Unsize: &dyn Show
+                    Ref: &Wrong
+                      Binding ?#5: Wrong
+                value: Return: Never
+                  Literal 1: u8
+            Call number: Result<i32, Wrong>
+              Literal true: bool
+          Literal 2: i32
+        then: Block: Never
+          value: Return: Never
+            Literal 0: u8
+      If: ()
+        cond: Eq: bool
+          Call Vec.len<String<Heap>, Heap>: usize
+            Ref: &Vec<String<Heap>, Heap>
+              Binding names: Vec<String<Heap>, Heap>
+          Literal 2: usize
+        then: Block: Never
+          value: Block: Never
+            Call test_failed: ()
+              Literal "src/main.hype:31:27: error: ": &Str
+              Unsize: &dyn Show
+                Ref: &Wrong
+                  Variant Missing: Wrong
+            value: Return: Never
+              Literal 1: u8
+      value: Block: Never
+        Call test_failed: ()
+          Literal "src/main.hype:32:5: error: ": &Str
+          Unsize: &dyn Show
+            Ref: &&Str
+              Call String.as_str<Heap>: &Str
+                Ref: &String<Heap>
+                  Deref: String<Heap>
+                    Call Index.index<Vec<String<Heap>, Heap>, usize>: &String<Heap>
+                      Ref: &Vec<String<Heap>, Heap>
+                        Binding names: Vec<String<Heap>, Heap>
+                      Literal 0: usize
+        value: Return: Never
+          Literal 1: u8
+    value: Literal 0: u8
+main."ends by one too"(bench: Bench) -> u8
+  Block: u8
+    Block: ()
+      Let one: i32
+        Match: i32
+          Arm: i32
+            Variant Ok: Result<i32, Wrong>
+              value: Binding ?: i32
+            Binding ?: i32
+          Arm: Never
+            Variant Err: Result<i32, Wrong>
+              error: Binding ?#1: Wrong
+            Block: Never
+              Call test_failed: ()
+                Literal "src/main.hype:42:27: error: ": &Str
+                Unsize: &dyn Show
+                  Ref: &Wrong
+                    Binding ?#1: Wrong
+              value: Return: Never
+                Literal 1: u8
+          Call number: Result<i32, Wrong>
+            Literal true: bool
+      value: Drop: ()
+        Call Bench.run<i32>: Result<(), OutOfMemory>
+          Move: Bench
+            Binding bench: Bench
+          Unsize: &mut fn() -> i32
+            Ref mut: &mut main."ends by one too".{closure#0}
+              Closure: main."ends by one too".{closure#0}
+                one: Ref: &i32
+                  Binding one: i32
+    value: Literal 0: u8
+main."ends by one too".{closure#0}() -> i32
+  captures &one
+  Binding one: i32
+main."its `fn` stands on the next line"(Clock: &impl Clock) -> u8
+  Block: u8
+    Block: ()
+      value: Drop: ()
+        Match: i32
+          Arm: i32
+            Variant Ok: Result<i32, Wrong>
+              value: Binding ?: i32
+            Binding ?: i32
+          Arm: Never
+            Variant Err: Result<i32, Wrong>
+              error: Binding ?#1: Wrong
+            Block: Never
+              Call test_failed: ()
+                Literal "src/main.hype:36:34: error: ": &Str
+                Unsize: &dyn Show
+                  Ref: &Wrong
+                    Binding ?#1: Wrong
+              value: Return: Never
+                Literal 1: u8
+          Call number: Result<i32, Wrong>
+            Eq: bool
+              Call same<impl Clock>: i64
+                Binding Clock: &impl Clock
+              Literal 1: i64
+    value: Literal 0: u8
+main."returns nothing"() -> u8
+  Block: u8
+    Block: ()
+    value: Literal 0: u8
+main."same"(Clock: &impl Clock) -> u8
+  Block: u8
+    Block: ()
+      Let _now: i64
+        Call same<impl Clock>: i64
+          Binding Clock: &impl Clock
+    value: Literal 0: u8
 main.<SystemClock as Clock>.now(self: &SystemClock) -> i64
   Block: i64
     value: Literal 1: i64
+main.number(is_there: bool) -> Result<i32, Wrong>
+  Block: Result<i32, Wrong>
+    If: ()
+      cond: Not: bool
+        Binding is_there: bool
+      then: Block: Never
+        value: Return: Never
+          Variant Err: Result<i32, Wrong>
+            error: Variant Missing: Wrong
+    value: Variant Ok: Result<i32, Wrong>
+      value: Literal 1: i32
 main.same(Clock: &impl Clock) -> i64
   Block: i64
     value: Call Clock.now<impl Clock>: i64
       Binding Clock: &impl Clock
-other."same"() -> ()
-  Block: ()
+other."same"() -> u8
+  Block: u8
+    Block: ()
+    value: Literal 0: u8

@@ -433,7 +433,7 @@ static int status_of(const Checked *checked, Execution out) {
         break;
     case INVALID_REFERENCE:
         if (out.at && out.at->at) {
-            write_location(diagnostics, out.function, out.at->at);
+            write_location(diagnostics, out.function, out.at->at->node->first->span);
             write_string(diagnostics, ": ");
         }
         write_string(diagnostics, "error: ");

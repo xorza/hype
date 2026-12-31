@@ -38,34 +38,67 @@ test "overflows" {
 use std.fs.File
 use std.fs.Fs
 use std.fs.OpenMode
-use core.io_error.IoError
+use core.ops.Destroy
+use core.sync.Atomic
 use std.out.Out
 
-test "fails" fn() -> Result<(), i64> { fail 7 }
+test "fails" fn() { fail 7_i64 }
 
-test "finds the file of its package" fn{Fs}() -> Result<(), IoError> {
+test "finds the file of its package" fn{Fs}() {
     let mark = File.open{Fs}("mark", OpenMode.Read)?
     mark.move().close{Fs}()
-    Ok(())
 }
 
 test "prints" fn{Out}() { Out.print("a line\nand the start of one") }
 
-test "prints and fails" fn{Out}() -> Result<(), &Str> {
+test "prints and fails" fn{Out}() {
     Out.print("a line\nand the start of one")
     fail "no more"
 }
-//- src/world/wait.hype
-use std.clock.Duration
-use std.tasks.{Tasks, WaitError}
 
-test "waits" async fn{Tasks}() -> Result<(), WaitError> {
-    Tasks.sleep(Duration.from_us(1)).await()
+struct Held { ended: &Atomic<u32> }
+
+impl Destroy for Held {
+    fn destroy(self: &mut Self) { self.ended.add(1).drop() }
 }
 
-test "waits and fails" async fn{Tasks}() -> Result<(), u8> {
-    Tasks.sleep(Duration.from_us(1)).await().drop()
-    fail 9
+@derive(Show)
+enum Wrong { Missing, Bad(at: u8) }
+
+fn checked(at: u8) -> Result<u8, Wrong> {
+    if at == 3 { fail .Bad(at) }
+    Ok(at)
+}
+
+test "one error or another leaves it, of what it holds itself"
+fn{Out}(heap: Heap) {
+    let ended = Atomic<u32>.new(0)
+    defer Out.print("${ended.load()} ended")
+    {
+        let _held = Held(ended: &ended)
+        checked(2)?.drop()
+        let text = String.from(heap, "it is held")?
+        fail text.as_str()
+    }
+}
+
+test "an error of a call" fn() { checked(3)?.drop() }
+
+test "returns" fn() {
+    if checked(1)? == 1 { return }
+    fail Wrong.Missing
+}
+//- src/world/wait.hype
+use std.clock.Duration
+use std.tasks.Tasks
+
+test "waits" async fn{Tasks}() {
+    Tasks.sleep(Duration.from_us(1)).await()?
+}
+
+test "waits and fails" async fn{Tasks}() {
+    Tasks.sleep(Duration.from_us(1)).await()?
+    fail 9_u8
 }
 "#;
 
@@ -176,18 +209,24 @@ test main: is not equal ... failed
 test main: overflows ... failed
     src/main.hype:13:5: panic: integer overflow
 test world.map: fails ... failed
-    error: 7
+    src/world/map.hype:8:21: error: 7
 test world.map: finds the file of its package ... ok
 test world.map: prints ... ok
 test world.map: prints and fails ... failed
     a line
     and the start of one
-    error: no more
+    src/world/map.hype:19:5: error: no more
+test world.map: one error or another leaves it, of what it holds itself ... failed
+    1 ended
+    src/world/map.hype:44:9: error: it is held
+test world.map: an error of a call ... failed
+    src/world/map.hype:48:44: error: Bad(3)
+test world.map: returns ... ok
 test world.wait: waits ... ok
 test world.wait: waits and fails ... failed
-    error: 9
+    src/world/wait.hype:10:5: error: 9
 
-5 of 9 tests failed
+7 of 12 tests failed
 ";
     let failed = |stdout: &str| gave(1, stdout, "");
     // From above the package: a test runs in the package's folder all the same.
@@ -232,7 +271,7 @@ fn the_tests_whose_name_holds_a_text_are_run() {
         gave(
             1,
             "test world.map: prints ... ok\ntest world.map: prints and fails ... failed\n    \
-             a line\n    and the start of one\n    error: no more\n\n1 of 2 tests failed, 7 not run\n",
+             a line\n    and the start of one\n    src/world/map.hype:19:5: error: no more\n\n1 of 2 tests failed, 10 not run\n",
             ""
         )
     );
@@ -240,7 +279,7 @@ fn the_tests_whose_name_holds_a_text_are_run() {
         tests_of(&folder, &["--only", "counts"]),
         gave(
             0,
-            "test main: counts ... ok\n\n1 test passed, 8 not run\n",
+            "test main: counts ... ok\n\n1 test passed, 11 not run\n",
             ""
         )
     );
@@ -259,7 +298,7 @@ fn a_failure_is_made_smaller() {
     let folder = package_beside("tests-smaller", "properties");
     let ran = |only: &str, more: &[&str], expected: &str| {
         let args = [&["--only", only][..], more].concat();
-        let expected = format!("{expected}\n1 of 1 test failed, 10 not run\n");
+        let expected = format!("{expected}\n1 of 1 test failed, 11 not run\n");
         assert_eq!(tests_of(&folder, &args), gave(1, &expected, ""));
     };
     let expected = "\
@@ -269,6 +308,13 @@ test main: a list is empty ... failed at case 2 of 100
 ";
     ran("is empty", &[], expected);
     ran("is empty", &["--jobs", "1"], expected);
+    // 1 fails by the error of another line.
+    let expected = "\
+test main: a number is no error ... failed at case 1 of 100
+    number: 10
+    src/main.hype:150:9: error: it is 10
+";
+    ran("is no error", &[], expected);
     // Another seed fails in another case, of twice as many.
     let expected = "\
 test main: a wait passes ... failed at case 4 of 100 with --seed 1
@@ -356,7 +402,7 @@ fn a_case_of_a_test_runs_alone() {
         tests_of(&folder, &["--only", "is itself"]),
         gave(
             0,
-            "test main: an order is itself ... ok\n\n1 test passed, 10 not run\n",
+            "test main: an order is itself ... ok\n\n1 test passed, 11 not run\n",
             ""
         )
     );
@@ -423,7 +469,7 @@ bench "a block" fn(heap: Heap, bench: Bench) {
     bench.move().run(|| Vec.filled(heap, 9, 0_u8)).drop()
 }
 
-bench "fails" fn(bench: Bench) -> Result<(), i64> { fail 7 }
+bench "fails" fn(bench: Bench) { fail 7_i64 }
 
 bench "times nothing" fn(bench: Bench) { }
 
@@ -449,7 +495,8 @@ fn the_benches_of_a_package_are_run_and_an_older_build_is_held_to_be_one() {
         format!("bench main: times nothing ... failed\n{nothing}\n1 of 1 bench failed\n");
     let only = |text| ["bench", "benched", "--only", text];
     assert_eq!(hype(above, &only("times")), gave(1, &expected, ""));
-    let expected = "bench main: fails ... failed\n    error: 7\n\n1 of 1 bench failed\n";
+    let expected =
+        "bench main: fails ... failed\n    src/main.hype:7:34: error: 7\n\n1 of 1 bench failed\n";
     assert_eq!(hype(above, &only("fail")), gave(1, expected, ""));
     let no_name = "error: no bench's name holds `is not`\n";
     assert_eq!(hype(above, &only("is not")), gave(1, "", no_name));

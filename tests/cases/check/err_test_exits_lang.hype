@@ -1,0 +1,5 @@
+//- package.hon
+Package(name: "hype.std")
+//- src/main.hype
+// An error leaves a test where the package that is `std` does not say how it is told.
+test "fails" fn() { fail 1_i32 }

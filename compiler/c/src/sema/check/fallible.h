@@ -22,3 +22,5 @@ Expr *option_value(Checker *c, const Node *n, Type type, Expr *value, const char
 Expr *split_fallible(Checker *c, const Node *n, Expect expect);
 Expr *make_variant(Checker *c, const Node *n, Type type, size_t which, Expr *value);
 Expr *fail_expr(Checker *c, const Node *n);
+// The status that a run gives, a constant.
+Expr *run_status(Checker *c, const Node *n, uint64_t status);

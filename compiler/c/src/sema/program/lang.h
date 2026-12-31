@@ -79,6 +79,7 @@ typedef enum {
     LI_PANIC_AT,
     LI_MAIN_FAILED,
     LI_COMPTIME_FAILED,
+    LI_TEST_FAILED,
     LI_ASSERT_FAILED_AT,
     LI_IS_TEST,
     LI_NO_TEST,

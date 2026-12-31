@@ -7,7 +7,7 @@ use check.expect.{Expect, Names}
 use check.fallible.fallible
 use check.fit.fits
 use check.generic_args.forget_ty
-use check.literal.{Marks, marks, settle, usize_constant}
+use check.literal.{Marks, marks, run_status, settle, usize_constant}
 use check.pattern.{
     Bound, Part, bound_by, is_partial, opened_by, pattern_beside, pattern_top, push_pat, rest_of,
     scrutinee,
@@ -622,6 +622,14 @@ local fn return_(
 ) -> Result<ExprId, OutOfMemory> {
     let token = checker.names.first_token(node)
     jump_from_defer(checker, .Function, token)?.drop()
+    if checker.flow.leaving is .Run(_) {
+        let passed = run_status(checker, 0, node)?
+        let end = checker.push(.Return(Some(passed)), checker.never, node)?
+        let value = value else { return Ok(end) }
+        let value = checker.expr(value, .Returned(checker.unit))?
+        let stmts = checker.body.hir.lists.push(&[value])?
+        return checker.push(.Block(stmts:, tail: Some(end)), checker.never, node)
+    }
     let .Returned(ret) = checker.flow.leaving else {
         let at = checker.names.at_token(token)
         checker.names.error(.Check(.OutsideFunction(at)))?.drop()

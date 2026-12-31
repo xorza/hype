@@ -51,6 +51,11 @@ impl RunPlace {
     pub fn panicked(self: &Self, heap: Heap) -> Result<String, OutOfMemory> {
         String.from(heap, "${self}: panic: ")
     }
+
+    /// What a line of an error that leaves a test here starts with, `path:line:col: error: `.
+    pub fn failed(self: &Self, heap: Heap) -> Result<String, OutOfMemory> {
+        String.from(heap, "${self}: error: ")
+    }
 }
 
 /// The file of a function that ran, shown as `hype.std/src/vec.hype`.

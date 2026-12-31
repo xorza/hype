@@ -10,6 +10,14 @@ test "a page is fetched" async fn{Net}() -> Result<(), NetError> { }
 
 test "an effect alone" fn{Clock}() { }
 
+test "the rest is on the next line"
+fn{Clock}(heap: Heap) { }
+
+test "and with a comment before it" // of the name
+
+// of the rest
+async fn() { }
+
 // A name anywhere else.
 use std.test
 fn test(test: test.Test) { test("a") }

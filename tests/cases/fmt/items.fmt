@@ -289,6 +289,24 @@ test "a  file is moved" async fn{Fs, dyn Net}(heap: Heap) -> Result<(), IoError>
 test "a head longer than a line has room for, which breaks between its parameters" fn(
     heap: Heap,
 ) -> Result<(), IoError> { }
+test "a head as wide as a line is stays on it, with its braces: this is 100 wide" fn(heap: Heap) { }
+test "a head wider than a line breaks before its `fn`: this one would be 101 wide"
+fn(heap: Heap) { }
+test "it breaks there for a word before it as well, as it is a part of the signature"
+async fn{Net}(heap: Heap) { }
+test "a signature that is too long for a line itself"
+fn{Fs, Net}(first_order: Order, second_order: Order, heap: Heap) { }
+test "one too long for a line of its own has a parameter a line"
+async fn{Fs, Net}(
+    first_order: Order,
+    second_order: Order,
+    third_order: Order,
+    fourth_order: Order,
+    heap: Heap,
+) { }
+test "short" fn() { }
+test "said of" // the name
+fn(heap: Heap) { }
 // The comma after the dots is dropped, and what is said of them stays.
 unsafe extern fn f(
     a: i32,

@@ -243,5 +243,5 @@ typedef struct {
     Relocation *items;
     size_t count;
 } Links;
-void write_location(Buffer *out, const Function *f, const Expr *at);
+void write_location(Buffer *out, const Function *f, Span at);
 void trap_text(Buffer *out, const Function *f, const Expr *at, Trap trap);

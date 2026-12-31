@@ -5,6 +5,8 @@ Package(
 )
 //- src/main.hype
 // Every shape a test may have. Those of a dependency are checked as any function is.
+use std.bench.Bench
+
 effect Clock { fn now(self: &Self) -> i64 }
 
 struct SystemClock {}
@@ -18,6 +20,34 @@ test "returns nothing" { }
 test "same" fn{Clock}() { let _now = same() }
 
 fn same{Clock}() -> i64 { Clock.now() }
+
+@derive(Show)
+enum Wrong { Missing }
+
+fn number(is_there: bool) -> Result<i32, Wrong> {
+    if !is_there { fail .Missing }
+    Ok(1)
+}
+
+// What leaves it may be of several types, and may refer to what it holds.
+test "ends by an error" fn(heap: Heap) {
+    mut names = Vec<String>.new(heap)
+    names.push(String.from(heap, "a")?)?
+    if number(true)? == 2 { return }
+    if names.len() == 2 { fail Wrong.Missing }
+    fail names[0].as_str()
+}
+
+test "its `fn` stands on the next line"
+fn{Clock}() { number(same() == 1)?.drop() }
+
+test "may wait"
+async fn(heap: Heap) { String.from(heap, "a")?.drop() }
+
+bench "ends by one too" fn(bench: Bench) {
+    let one = number(true)?
+    bench.move().run(|| one).drop()
+}
 //- src/other.hype
 // One of a kind in its module.
 test "same" { }

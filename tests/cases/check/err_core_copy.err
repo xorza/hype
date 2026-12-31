@@ -19,6 +19,6 @@ src/main.hype:20:9: error: `Copy` is implemented where every field is copied, an
 src/main.hype:21:17: note: this field
 struct Holder { text: Text }
                 ^^^^
-src/main.hype:23:7: error: the error a test returns is printed by the item marked `@lang(show)`, which no package of the program declares
+src/main.hype:23:7: error: an error that leaves a test is printed by the item marked `@lang(show)`, which no package of the program declares
 test "gives an error" fn() -> Result<(), Text> { Ok(()) }
       ^^^^^^^^^^^^^^

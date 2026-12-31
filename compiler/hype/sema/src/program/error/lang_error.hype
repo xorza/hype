@@ -108,8 +108,8 @@ impl LangError {
                     .Parse => "a number is read by the item",
                     .Hash => "a number is hashed by the item",
                     .EntryError(.Main) => "the error `main` returns is printed by the item",
-                    .EntryError(.Test) => "the error a test returns is printed by the item",
-                    .EntryError(.Bench) => "the error a bench returns is printed by the item",
+                    .EntryError(.Test) => "an error that leaves a test is printed by the item",
+                    .EntryError(.Bench) => "an error that leaves a bench is printed by the item",
                     .ComptimeError =>
                         "an error that leaves a `comptime` value is printed by the item",
                     .AsyncEntry(.Main) => "a `main` that may wait is run by the item",

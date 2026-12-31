@@ -643,6 +643,7 @@ Function *function_instance(Arena *arena, Function *master, Generics args) {
                     .generics = args,
                     .origin = master,
                     .contract = master->contract,
+                    .is_run = master->is_run,
                     .enclosing = master->enclosing,
                     .callable = master->callable,
                     .given_count = master->given_count,

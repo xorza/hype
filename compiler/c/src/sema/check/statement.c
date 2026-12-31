@@ -291,6 +291,15 @@ Expr *return_expr(Checker *c, const Node *n) {
         }
         return wrong_expr(c, n, NULL);
     }
+    if (c->function->is_run) {
+        Expr *end = make_expr(c, n, RETURN, primitive("Never"), run_status(c, n, 0));
+        if (!v) {
+            return end;
+        }
+        Expr *given = check_as(c, v, expects(unit_type(), RETURNED));
+        given->next = end;
+        return make_expr(c, n, BLOCK, end->type, given);
+    }
     const Type result = result_type(c);
     Expr *value = NULL;
     if (v) {
