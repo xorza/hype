@@ -122,8 +122,8 @@ pub fn verify_certificate<A: Alloc>(
             kCFStringEncodingUTF8,
             0,
         )
-    })
-    let policy = Object.made(unsafe { SecPolicyCreateSSL(1, host.at) })
+    })?
+    let policy = Object.made(unsafe { SecPolicyCreateSSL(1, host.at) })?
 
     // Create our trust evaluation context/chain.
     //
@@ -134,15 +134,15 @@ pub fn verify_certificate<A: Alloc>(
     let certificates = Object.array(alloc, &certificates)?
     mut trust: Option<*mut u8> = None
     done(unsafe { SecTrustCreateWithCertificates(certificates.at, policy.at, &mut trust) })?
-    let trust = Object.made(trust)
+    let trust = Object.made(trust)?
 
     let date = f64.from(now.unix_s() - kCFAbsoluteTimeIntervalSince1970)
-    let date = Object.made(unsafe { CFDateCreate(None, date) })
+    let date = Object.made(unsafe { CFDateCreate(None, date) })?
     done(unsafe { SecTrustSetVerifyDate(trust.at, date.at) })?
 
     // If we have OCSP response data, make sure the system makes use of it.
     if ocsp_response.len() > 0 {
-        let data = Object.data(ocsp_response)
+        let data = Object.data(ocsp_response)?
         done(unsafe { SecTrustSetOCSPResponse(trust.at, data.at) })?
     }
 
@@ -165,7 +165,7 @@ pub fn verify_certificate<A: Alloc>(
     if unsafe { SecTrustEvaluateWithError(trust.at, &mut error) } {
         return Ok(())
     }
-    let error = Object.made(error)
+    let error = Object.made(error)?
     let code = i32.wrapping_from(unsafe { CFErrorGetCode(error.at) })
     fail if code == errSecHostNameMismatch {
         CertificateError.NotValidForName
@@ -194,16 +194,16 @@ struct Object { at: *mut u8 }
 
 impl Object {
     /// One that a call made, which gives none only where no memory is left.
-    fn made(at: Option<*mut u8>) -> Object {
-        Object(at: at else { panic("the system has no memory left to verify a certificate") })
+    fn made(at: Option<*mut u8>) -> Result<Object, OutOfMemory> {
+        Ok(Object(at: at else { fail OutOfMemory() }))
     }
 
-    fn data(bytes: &[u8]) -> Object {
+    fn data(bytes: &[u8]) -> Result<Object, OutOfMemory> {
         Object.made(unsafe { CFDataCreate(None, bytes.as_ptr(), isize.from(bytes.len())) })
     }
 
     fn certificate(der: &[u8]) -> Result<Object, CertificateError> {
-        let data = Object.data(der)
+        let data = Object.data(der)?
         let at = unsafe { SecCertificateCreateWithData(None, data.at) } else { fail .BadEncoding }
         Ok(Object(at:))
     }
@@ -215,11 +215,9 @@ impl Object {
             values.push(object.at.address())?
         }
         let count = isize.from(values.len())
-        Ok(
-            Object.made(unsafe {
-                CFArrayCreate(None, values.as_slice().as_ptr(), count, &kCFTypeArrayCallBacks)
-            }),
-        )
+        Object.made(unsafe {
+            CFArrayCreate(None, values.as_slice().as_ptr(), count, &kCFTypeArrayCallBacks)
+        })
     }
 }
 
