@@ -4,7 +4,6 @@ use add_run.Wanted
 use args.about.About
 use args.arg.{Arg, Place, Rest}
 use args.args.Args
-use args.commands.Commands
 use args.stop.Stop
 use args.value.Value
 use core.number.Parse
@@ -17,7 +16,7 @@ use packages.intrinsics.library_files
 use target.platform.Target
 use testing.test_run.TestOptions
 
-@derive(Commands)
+@derive(Args)
 pub enum Command {
     @Arg(help: "Report every error in a package") Check(of: Check),
     @Arg(help: "Compile a package's program to an executable") Build(of: Build),
@@ -346,15 +345,6 @@ pub fn text(given: &Option<String>) -> Option<&Str> {
         Some(text) => Some(text),
         None => None,
     }
-}
-
-pub fn texts(heap: Heap, given: &[String]) -> Vec<&Str> {
-    mut texts = Vec<&Str>.new(heap)
-    texts.reserve(given.len())
-    for text in given {
-        texts.push(text)
-    }
-    texts.move()
 }
 
 comptime MORE: &Str = "

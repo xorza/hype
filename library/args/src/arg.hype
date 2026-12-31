@@ -23,6 +23,6 @@ export struct Place { }
 @derive(Copy)
 export struct Rest { }
 
-/// A field that is a command, an enum with `Commands`, whose options may stand beside those of the struct it is in.
+/// A field that is a command, an enum with `Args`, whose options may stand beside those of the struct it is in.
 @derive(Copy)
 export struct Sub { }

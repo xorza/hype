@@ -2,7 +2,7 @@
 //! stages in order; no stage does I/O.
 
 use add_run.add
-use args.commands.Commands
+use args.args.Args
 use cache_run.cache
 use checked_packages.{CheckedPackages, ReadPackages}
 use collections.table.Table
@@ -99,7 +99,7 @@ fn command_work{In, Loading, Metrics, Terminal, Threads}(heap: Heap, asked: &Com
             )
         },
         .Run(asked) => {
-            let args = command.texts(heap, &asked.args)
+            let args = asked.args.iter().map(|text| text.as_str()).collect(heap)
             with_made(heap, true, |made| run(heap, command.folder(&asked.package), &args, made))
         },
         .Test(asked) => {
@@ -135,7 +135,7 @@ fn command_work{In, Loading, Metrics, Terminal, Threads}(heap: Heap, asked: &Com
             0
         },
         .Update(asked) => {
-            let labels = command.texts(heap, &asked.labels)
+            let labels = asked.labels.iter().map(|text| text.as_str()).collect(heap)
             let is_written = update(heap, &labels) catch error {
                 return not_read(heap, error.move())
             }
@@ -147,7 +147,7 @@ fn command_work{In, Loading, Metrics, Terminal, Threads}(heap: Heap, asked: &Com
         .Cache(asked) => ended(heap, cache(heap, asked.limit, asked.clear)),
         .Lsp => serve(heap),
         .Syntax(asked) => {
-            let files = command.texts(heap, &asked.files)
+            let files = asked.files.iter().map(|text| text.as_str()).collect(heap)
             syntax(heap, &files)
         },
     }

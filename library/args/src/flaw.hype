@@ -5,7 +5,7 @@ use args.times_of
 use name.Typed
 use value.Value
 
-/// Why a struct cannot have `Args`, or an enum `Commands`.
+/// Why a type cannot have `Args`.
 @derive(Copy, Eq)
 pub enum Flaw {
     NoArg(name: &Str),
@@ -28,6 +28,8 @@ pub enum Flaw {
     NoVec(field: &Str),
     AlwaysTrue(field: &Str),
     OneSub(field: &Str),
+    /// A `Sub` that is a struct.
+    NoCommands(field: &Str),
     PlaceBesideSub,
     RestBesideSub,
     /// A command with several fields.
@@ -60,6 +62,8 @@ impl Show for Flaw {
             .NoVec(field) => out.write("`${field}` is a `Rest` and no `Vec`"),
             .AlwaysTrue(field) => out.write("`${field}` is `true` whether it is given or not"),
             .OneSub(field) => out.write("`${field}` is a second `Sub`"),
+            .NoCommands(field) =>
+                out.write("`${field}` is a `Sub` and no enum, whose variants are commands"),
             .PlaceBesideSub =>
                 out.put("a struct with a `Sub` has no `Place`, as a word would be either"),
             .RestBesideSub => out.put(
@@ -78,8 +82,16 @@ pub fn hold(flaw: Option<Flaw>) {
     }
 }
 
-/// The first of `T`, a struct.
-pub fn flaw_of_fields<T>() -> Option<Flaw> {
+/// The first of `T`.
+pub fn flaw_of<T>() -> Option<Flaw> {
+    comptime if T.is_enum { flaw_of_variants<T>() } else { flaw_of_fields<T>() }
+}
+
+fn is_enum<T>() -> bool {
+    T.is_enum
+}
+
+fn flaw_of_fields<T>() -> Option<Flaw> {
     mut has_sub = false
     mut has_rest = false
     mut has_place = false
@@ -92,6 +104,9 @@ pub fn flaw_of_fields<T>() -> Option<Flaw> {
                 return Some(.OneSub(f.name))
             }
             has_sub = true
+            if !is_enum<f.type>() {
+                return Some(.NoCommands(f.name))
+            }
         } else if f.attr<Arg>() is Some(arg) {
             let times = times_of<f.type>()
             let is_place = f.attr<Place>() is Some(_)
@@ -174,8 +189,7 @@ pub fn flaw_of_fields<T>() -> Option<Flaw> {
     if has_sub && has_rest { Some(.RestBesideSub) } else { None }
 }
 
-/// The first of `T`, an enum.
-pub fn flaw_of_variants<T>() -> Option<Flaw> {
+fn flaw_of_variants<T>() -> Option<Flaw> {
     comptime for v in T.variants {
         comptime if v.attr<Arg>() is Some(arg) {
             if !is_name(arg.name) {

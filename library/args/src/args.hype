@@ -1,7 +1,6 @@
 use about.About
 use arg.{Arg, Place, Rest, Sub}
-use commands.Commands
-use flaw.{flaw_of_fields, hold}
+use flaw.{flaw_of, hold}
 use line.Line
 use name.Typed
 use page.Page
@@ -12,10 +11,14 @@ use stop.Stop
 use usage_error.UsageError
 use value.{Times, Value}
 
-/// A struct whose fields are what a command line holds: `@derive(Args)` gives it all of this. A field is an option of its name,
-/// `dry_run` as `--dry-run`, but for those that are a `Place`, a `Rest` or a `Sub`, and its type says how often it stands: `bool` is
-/// an option with no value, an `Option` may be left out, a `Vec` stands any number of times, and all else is given once, or left out where
-/// the field has a default.
+/// What a command line holds: `@derive(Args)` gives a type all of this.
+///
+/// A field of a struct is an option of its name, `dry_run` as `--dry-run`, but for those that are a `Place`, a `Rest` or a `Sub`, and its
+/// type says how often it stands: `bool` is an option with no value, an `Option` may be left out, a `Vec` stands any number of times,
+/// and all else is given once, or left out where the field has a default.
+///
+/// The variants of an enum are commands, `DryRun` typed as `dry-run`, each with what may stand after it, another type that has `Args`,
+/// or with nothing.
 export trait Args {
     /// What the line says that the program was started with.
     fn from_env{Env, Terminal}(heap: Heap, about: &About) -> Result<Self, Stop> {
@@ -36,57 +39,113 @@ export trait Args {
 
     /// The library's own: what a line may hold.
     fn shape(heap: Heap) -> Shape {
-        comptime _ = hold(flaw_of_fields<Self>())
-        mut parts = Vec<Part>.new(heap)
-        mut commands = Vec<Command>.new(heap)
-        comptime for f in Self.fields {
-            comptime if f.attr<Sub>() is Some(_) {
-                commands = commands_of<f.type>(heap)
-            } else if f.attr<Arg>() is Some(arg) {
-                mut fallback: Option<String> = None
-                comptime if f.default is Some(default) {
-                    fallback = shown(heap, &default)
-                }
-                let times = times_of<f.type>()
-                parts.push(
-                    Part(
-                        name: String.from(heap, "${Typed(name: f.name, given: arg.name)}"),
-                        told: Told.new(heap, arg),
-                        kind: kind_of(f.attr<Place>() is Some(_), f.attr<Rest>() is Some(_)),
-                        times:,
-                        fallback: fallback.move(),
-                        is_required: times is .Once && f.default is None,
-                    ),
-                )
-            }
+        comptime _ = hold(flaw_of<Self>())
+        comptime if Self.is_enum {
+            shape_of_variants<Self>(heap)
+        } else {
+            shape_of_fields<Self>(heap)
         }
-        Shape(parts: parts.move(), commands: commands.move())
     }
 
     /// The library's own: the value that `line` holds below `level` commands.
     fn of_line(heap: Heap, shape: &Shape, line: &Line, level: usize) -> Result<Self, UsageError> {
-        mut parts = Parts(shape:, line:, level:, at: 0)
-        Ok(
-            Self(comptime for f in Self.fields {
-                comptime if f.attr<Sub>() is Some(_) {
-                    f.name: command_of<f.type>(heap, shape, line, level)?,
-                } else {
-                    f.name: match field_of<f.type>(heap, &mut parts)? {
-                        Some(value) => value.move(),
-                        None => comptime if f.default is Some(default) {
-                            default
-                        } else {
-                            unset<f.type>(heap)
+        comptime if Self.is_enum {
+            of_variants(heap, shape, line, level)
+        } else {
+            mut parts = Parts(shape:, line:, level:, at: 0)
+            Ok(
+                Self(comptime for f in Self.fields {
+                    comptime if f.attr<Sub>() is Some(_) {
+                        f.name: args_of<f.type>(heap, shape, line, level)?,
+                    } else {
+                        f.name: match field_of<f.type>(heap, &mut parts)? {
+                            Some(value) => value.move(),
+                            None => comptime if f.default is Some(default) {
+                                default
+                            } else {
+                                unset<f.type>(heap)
+                            },
                         },
-                    },
-                }
-            }),
-        )
+                    }
+                }),
+            )
+        }
     }
 }
 
+fn shape_of_fields<T>(heap: Heap) -> Shape {
+    mut parts = Vec<Part>.new(heap)
+    mut commands = Vec<Command>.new(heap)
+    comptime for f in T.fields {
+        comptime if f.attr<Sub>() is Some(_) {
+            commands = shape_of<f.type>(heap).commands.move()
+        } else if f.attr<Arg>() is Some(arg) {
+            mut fallback: Option<String> = None
+            comptime if f.default is Some(default) {
+                fallback = shown(heap, &default)
+            }
+            let times = times_of<f.type>()
+            parts.push(
+                Part(
+                    name: String.from(heap, "${Typed(name: f.name, given: arg.name)}"),
+                    told: Told.new(heap, arg),
+                    kind: kind_of(f.attr<Place>() is Some(_), f.attr<Rest>() is Some(_)),
+                    times:,
+                    fallback: fallback.move(),
+                    is_required: times is .Once && f.default is None,
+                ),
+            )
+        }
+    }
+    Shape(parts: parts.move(), commands: commands.move())
+}
+
+fn shape_of_variants<T>(heap: Heap) -> Shape {
+    mut commands = Vec<Command>.new(heap)
+    comptime for v in T.variants {
+        comptime if v.attr<Arg>() is Some(arg) {
+            mut shape = Shape(parts: Vec.new(heap), commands: Vec.new(heap))
+            comptime for f in v.fields {
+                shape = shape_of<f.type>(heap)
+            }
+            commands.push(
+                Command(
+                    name: String.from(heap, "${Typed(name: v.name, given: arg.name)}"),
+                    told: Told.new(heap, arg),
+                    shape: shape.move(),
+                ),
+            )
+        }
+    }
+    Shape(parts: Vec.new(heap), commands: commands.move())
+}
+
+/// The command that `line` names below `level` others.
+fn of_variants<T>(heap: Heap, shape: &Shape, line: &Line, level: usize) -> Result<T, UsageError> {
+    let chosen = line.commands[level]
+    let below = &shape.commands[chosen].shape
+    comptime for v in T.variants {
+        if v.index == chosen {
+            return Ok(
+                v(comptime for f in v.fields {
+                    f.name: args_of<f.type>(heap, below, line, level + 1)?,
+                }),
+            )
+        }
+    }
+    panic("a line names one of the commands")
+}
+
+fn shape_of<T: Args>(heap: Heap) -> Shape {
+    T.shape(heap)
+}
+
+fn args_of<T: Args>(heap: Heap, shape: &Shape, line: &Line, level: usize) -> Result<T, UsageError> {
+    T.of_line(heap, shape, line, level)
+}
+
 /// The arguments after the program's name.
-pub fn args_of_env{Env}(heap: Heap, about: &About) -> Result<&[&Str], Stop> {
+fn args_of_env{Env}(heap: Heap, about: &About) -> Result<&[&Str], Stop> {
     match Env.args() {
         Ok(args) => if args.is_empty() { Ok(args) } else { Ok(&args[1..]) },
         Err(error) =>
@@ -96,19 +155,6 @@ pub fn args_of_env{Env}(heap: Heap, about: &About) -> Result<&[&Str], Stop> {
 
 fn kind_of(is_place: bool, is_rest: bool) -> Kind {
     if is_place { Kind.Place } else if is_rest { Kind.Rest } else { Kind.Named }
-}
-
-fn commands_of<T: Commands>(heap: Heap) -> Vec<Command> {
-    T.shape(heap).commands.move()
-}
-
-fn command_of<T: Commands>(
-    heap: Heap,
-    shape: &Shape,
-    line: &Line,
-    level: usize,
-) -> Result<T, UsageError> {
-    T.of_line(heap, shape, line, level)
 }
 
 pub fn times_of<T: Value>() -> Times {

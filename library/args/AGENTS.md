@@ -2,13 +2,14 @@
 
 A command line, read into a struct that the program declares, with its help and its errors. `hype` itself goes by it, in [`command.hype`](../../compiler/hype/driver/src/command.hype).
 
-`Args` and `Commands` are derived, and alone see a program's types.
+`Args` is derived, and alone sees a program's types.
 
 - **The help stands in a marker, and what a field is where it is not given is the field's own default**, `@Arg(help: "...") jobs: u32 = 4`, as in Swift's [ArgumentParser](https://github.com/apple/swift-argument-parser). So `Test()` in a test and a command line leave out the same, and the help prints it.
 - **A declared type and no builder.** clap has both, and [advises the first](https://docs.rs/clap/latest/clap/_faq/).
 - **How often a field stands is its type's**: `bool` a flag, `T` once, `Option<T>` at most once, `Vec<T>` any number.
 - **One trait of a value, `Value`**, that also says how often its field stands.
-- **A command is a variant that holds one struct, or nothing**, so a function takes a `&Test`.
+- **The one trait is of a struct, whose fields are options, and of an enum, whose variants are commands**, as [serde](https://serde.rs/derive.html) has one of both. A command is a variant that holds one type with `Args`, or nothing, so a function takes a `&Test`, and commands of commands are an enum in an enum.
+  - Refused: a trait of each, as clap's [`Parser` and `Subcommand`](https://docs.rs/clap/latest/clap/_derive/index.html), whose six functions were the same.
 - **A struct with a `Sub` has no `Place`**, as a word would be either, and no `Rest`, as what follows `--` is the command's. Its options stand before and after the command, and one of the same name below it wins.
 - **A text is a `String`.** A `&Str` of the command line cannot be given [through a trait](../../docs/research/2026-12-26-args-math-images-desktop.md#what-reflection-reads-today).
 - **The library never ends the program**: it gives a `Stop`, and `main` returns what `tell` says, so each `defer` runs and a test reads the text. The status is a `u8`, as that of `main`: 2 for a wrong line, and 1 where nothing could be printed.

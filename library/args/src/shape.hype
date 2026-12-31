@@ -3,7 +3,7 @@
 use arg.Arg
 use value.Times
 
-/// Of a struct with `Args`, or of an enum with `Commands`, which has commands alone. The library's own: a program sees it in the
+/// Of a type with `Args`: an enum has commands alone. The library's own: a program sees it in the
 /// signatures of what `@derive` gives it.
 export struct Shape { pub parts: Vec<Part>, pub commands: Vec<Command> }
 

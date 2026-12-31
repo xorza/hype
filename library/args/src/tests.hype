@@ -3,11 +3,10 @@
 use about.About
 use arg.{Arg, Place, Rest, Sub}
 use args.Args
-use commands.Commands
 use core.io_error.IoError
 use core.number.Parse
 use core.sync.Mutex
-use flaw.{flaw_of_fields, flaw_of_variants}
+use flaw.flaw_of
 use page.Page
 use std.env.{ArgsError, Env, VarError}
 use std.out.Out
@@ -232,7 +231,7 @@ struct Tool {
     @Sub command: Command,
 }
 
-@derive(Commands, Show)
+@derive(Args, Show)
 enum Command {
     @Arg(help: "Run the tests of a package") Test(of: Test),
     @Arg(help: "What the package knows of others") Remote(of: Remote),
@@ -243,7 +242,7 @@ enum Command {
 @derive(Args, Show)
 struct Remote { @Sub command: RemoteCommand }
 
-@derive(Commands, Show)
+@derive(Args, Show)
 enum RemoteCommand { @Arg(help: "Add one") Add(of: Address), @Arg(help: "Name each") List }
 
 @derive(Args, Show)
@@ -290,6 +289,24 @@ test "a command is one of an enum's, and its options stand with those above it" 
         _ => panic("a list is asked for"),
     }
     assert(!(Command.parse(heap, &ABOUT, &["--verbose", "clean-up"]) is Ok(_)))
+}
+
+@derive(Args, Show)
+enum Nested {
+    @Arg(help: "What the package knows of others") Remote(of: RemoteCommand),
+    @Arg(help: "Name all") List,
+}
+
+test "an enum in an enum is commands of a command" fn(heap: Heap) {
+    for case in &[
+        Case(args: &["list"], says: "List"),
+        Case(args: &["remote", "list"], says: "Remote(List)"),
+        Case(args: &["remote", "add", "b"], says: "Remote(Add(Address(address: \"b\")))"),
+        Case(args: &["remote"], says: "tool remote: no command"),
+        Case(args: &["remote", "remote"], says: "tool remote: no command `remote`"),
+    ] {
+        assert(read<Nested>(heap, case.args).as_str() == case.says)
+    }
 }
 
 test "the help is told whatever else is wrong" fn(heap: Heap) {
@@ -625,6 +642,8 @@ struct RequiredAfterOptional { @Place @Arg(help: "") a: i32 = 1, @Place @Arg(hel
 struct OneRest { @Rest @Arg(help: "") a: Vec<String>, @Rest @Arg(help: "") b: Vec<String> }
 struct NoVec { @Rest @Arg(help: "") a: Option<String> }
 struct AlwaysTrue { @Arg(help: "") a: bool = true }
+struct NoCommands { @Sub a: Test }
+
 struct OneSub { @Sub a: Command, @Sub b: Command }
 struct PlaceBesideSub { @Place @Arg(help: "") a: String, @Sub b: Command }
 struct RestBesideSub { @Rest @Arg(help: "") a: Vec<String>, @Sub b: Command }
@@ -640,79 +659,77 @@ enum NoStruct { @Arg(help: "") A(of: Well, by: Well) }
 
 test "what no line can fill is found" fn(heap: Heap) {
     for case in &[
-        (found: flaw_of_fields<NameOfPlace>(), says: "None"),
+        (found: flaw_of<NameOfPlace>(), says: "None"),
         (
-            found: flaw_of_fields<NoName>(),
+            found: flaw_of<NoName>(),
             says:
                 "Some(`A` of `a` is not made of small letters, digits and dashes, a letter first)",
         ),
         (
-            found: flaw_of_fields<DashFirst>(),
+            found: flaw_of<DashFirst>(),
             says:
                 "Some(`-a` of `a` is not made of small letters, digits and dashes, a letter first)",
         ),
-        (found: flaw_of_fields<SameName>(), says: "Some(`a` and `b` have one name)"),
-        (found: flaw_of_fields<SameTyped>(), says: "Some(`dryRun` and `dry_run` have one name)"),
-        (found: flaw_of_variants<SameCommand>(), says: "Some(`A` and `B` have one name)"),
-        (found: flaw_of_fields<Test>(), says: "None"),
-        (found: flaw_of_fields<Tool>(), says: "None"),
-        (found: flaw_of_fields<Well>(), says: "None"),
-        (found: flaw_of_variants<Command>(), says: "None"),
-        (found: flaw_of_fields<NoArg>(), says: "Some(`b` has no `Arg`)"),
-        (found: flaw_of_fields<Taken>(), says: "Some(`version` is a name of the library's own)"),
+        (found: flaw_of<SameName>(), says: "Some(`a` and `b` have one name)"),
+        (found: flaw_of<SameTyped>(), says: "Some(`dryRun` and `dry_run` have one name)"),
+        (found: flaw_of<SameCommand>(), says: "Some(`A` and `B` have one name)"),
+        (found: flaw_of<Test>(), says: "None"),
+        (found: flaw_of<Tool>(), says: "None"),
+        (found: flaw_of<Well>(), says: "None"),
+        (found: flaw_of<Command>(), says: "None"),
+        (found: flaw_of<NoArg>(), says: "Some(`b` has no `Arg`)"),
+        (found: flaw_of<Taken>(), says: "Some(`version` is a name of the library's own)"),
         (
-            found: flaw_of_fields<NoLetter>(),
+            found: flaw_of<NoLetter>(),
             says: "Some(`ab` of `a` is not one letter of `a` to `z` or `A` to `Z`, but for `h`)",
         ),
         (
-            found: flaw_of_fields<Digit>(),
+            found: flaw_of<Digit>(),
             says: "Some(`1` of `a` is not one letter of `a` to `z` or `A` to `Z`, but for `h`)",
         ),
         (
-            found: flaw_of_fields<OwnLetter>(),
+            found: flaw_of<OwnLetter>(),
             says: "Some(`h` of `a` is not one letter of `a` to `z` or `A` to `Z`, but for `h`)",
         ),
-        (found: flaw_of_fields<SameLetter>(), says: "Some(`a` and `b` have one letter)"),
+        (found: flaw_of<SameLetter>(), says: "Some(`a` and `b` have one letter)"),
         (
-            found: flaw_of_fields<PlaceWithLetter>(),
+            found: flaw_of<PlaceWithLetter>(),
             says: "Some(`a` is told by its place, and has no letter)",
         ),
         (
-            found: flaw_of_fields<PlaceOfNoValue>(),
+            found: flaw_of<PlaceOfNoValue>(),
             says: "Some(`a` is told by its place, and a `bool` by its name)",
         ),
-        (found: flaw_of_fields<PlaceAndRest>(), says: "Some(`a` is a `Place` or a `Rest`)"),
+        (found: flaw_of<PlaceAndRest>(), says: "Some(`a` is a `Place` or a `Rest`)"),
         (
-            found: flaw_of_fields<AfterAll>(),
+            found: flaw_of<AfterAll>(),
             says: "Some(nothing is left for `b`, as the place before it takes all)",
         ),
         (
-            found: flaw_of_fields<RequiredAfterOptional>(),
+            found: flaw_of<RequiredAfterOptional>(),
             says: "Some(`b` has to be given, and the place before it may be left out)",
         ),
-        (found: flaw_of_fields<OneRest>(), says: "Some(`b` is a second `Rest`)"),
-        (found: flaw_of_fields<NoVec>(), says: "Some(`a` is a `Rest` and no `Vec`)"),
+        (found: flaw_of<OneRest>(), says: "Some(`b` is a second `Rest`)"),
+        (found: flaw_of<NoVec>(), says: "Some(`a` is a `Rest` and no `Vec`)"),
+        (found: flaw_of<AlwaysTrue>(), says: "Some(`a` is `true` whether it is given or not)"),
+        (found: flaw_of<OneSub>(), says: "Some(`b` is a second `Sub`)"),
         (
-            found: flaw_of_fields<AlwaysTrue>(),
-            says: "Some(`a` is `true` whether it is given or not)",
+            found: flaw_of<NoCommands>(),
+            says: "Some(`a` is a `Sub` and no enum, whose variants are commands)",
         ),
-        (found: flaw_of_fields<OneSub>(), says: "Some(`b` is a second `Sub`)"),
         (
-            found: flaw_of_fields<PlaceBesideSub>(),
+            found: flaw_of<PlaceBesideSub>(),
             says: "Some(a struct with a `Sub` has no `Place`, as a word would be either)",
         ),
         (
-            found: flaw_of_fields<RestBesideSub>(),
+            found: flaw_of<RestBesideSub>(),
             says:
                 "Some(a struct with a `Sub` has no `Rest`, as what follows `--` is the command's)",
         ),
-        (found: flaw_of_variants<NoCommandArg>(), says: "Some(`B` has no `Arg`)"),
+        (found: flaw_of<NoCommandArg>(), says: "Some(`B` has no `Arg`)"),
+        (found: flaw_of<CommandTaken>(), says: "Some(`Help` is a name of the library's own)"),
         (
-            found: flaw_of_variants<CommandTaken>(),
-            says: "Some(`Help` is a name of the library's own)",
-        ),
-        (
-            found: flaw_of_variants<NoStruct>(),
+            found: flaw_of<NoStruct>(),
             says: "Some(`A` holds more than one struct, that of its arguments)",
         ),
     ] {

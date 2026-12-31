@@ -1,8 +1,8 @@
 @when(test) module
 
 use add_run.Wanted
-use args.commands.Commands
-use command.{Command, Dump, Formatted, about, folder, target, text, texts}
+use args.args.Args
+use command.{Command, Dump, Formatted, about, folder, target, text}
 use manifest.release.CommitId
 use manifest.repository.Repository
 use manifest.version.Version
@@ -111,7 +111,8 @@ test "what follows two dashes is the program's" fn(heap: Heap) {
         match asked(heap, case.args) {
             .Run(run) => {
                 assert(folder(&run.package) == case.package)
-                assert(texts(heap, &run.args).as_slice() == &case.args[case.rest..])
+                let rest = run.args.iter().map(|text| text.as_str()).collect(heap)
+                assert(rest.as_slice() == &case.args[case.rest..])
             },
             _ => panic("a run is asked for"),
         }
@@ -250,8 +251,10 @@ test "an update names what moves" fn(heap: Heap) {
     let args = ["update", "json", "std"]
     for count in &[0_usize, 2] {
         match asked(heap, &args[..*count + 1]) {
-            .Update(update) =>
-                assert(texts(heap, &update.labels).as_slice() == &args[1..*count + 1]),
+            .Update(update) => {
+                let labels = update.labels.iter().map(|text| text.as_str()).collect(heap)
+                assert(labels.as_slice() == &args[1..*count + 1])
+            },
             _ => panic("an update is asked for"),
         }
     }
