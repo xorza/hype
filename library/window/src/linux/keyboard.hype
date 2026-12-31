@@ -116,9 +116,9 @@ impl Keyboard {
         match &mut self.layout {
             Some(layout) => {
                 let Typed(press:, text:) = layout.key(number, key_state)
-                events.push_back(.Key(window:, press:))
+                events.push(.Key(window:, press:))
                 if !text.is_empty() {
-                    events.push_back(.Text(window:, text: text.move()))
+                    events.push(.Text(window:, text: text.move()))
                 }
             },
             None => {
@@ -129,7 +129,7 @@ impl Keyboard {
                     code: code_of(number),
                     modifiers: Modifiers(),
                 )
-                events.push_back(.Key(window:, press:))
+                events.push(.Key(window:, press:))
             },
         }
     }

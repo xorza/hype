@@ -200,11 +200,9 @@ impl Presenter for VulkanSwapchain {
         // After a loss nothing is left to be waited for, and all is ended the same.
         self.give_back().drop()
         device.wait_idle().drop()
-        if replace(&mut self.chain, None) is Some(chain) {
-            self.retired.push(chain.move())
-        }
         unsafe {
-            while self.retired.pop() is Some(chain) {
+            loop {
+                let chain = replace(&mut self.chain, None) else (self.retired.pop() else { break })
                 self.is_released(&chain, true).drop()
                 self.end_chain(chain.move())
             }
@@ -486,17 +484,13 @@ impl VulkanSwapchain {
     fn end_retired(self: &mut Self, count_max: usize) -> Result<(), GpuError> {
         while !self.retired.is_empty() {
             let must_wait = self.retired.len() >= count_max
+            if !self.is_released(&self.retired[0], must_wait)? {
+                return Ok(())
+            }
             let chain = self.retired.remove(0)
-            match self.is_released(&chain, must_wait) {
-                Ok(true) => { },
-                Ok(false) => {
-                    self.retired.insert(0, chain.move())
-                    return Ok(())
-                },
-                Err(error) => {
-                    self.retired.insert(0, chain.move())
-                    fail error
-                },
+            if must_wait && !self.presenting.has_fences && self.released < chain.presented {
+                // It waited for all, and the frame that begins now was not presented yet.
+                self.released = self.frame.number - 1
             }
             unsafe { self.end_chain(chain.move()) }
         }
@@ -523,7 +517,7 @@ impl VulkanSwapchain {
     }
 
     /// Whether the GPU and the system are done with each picture of `chain`.
-    fn is_released(self: &mut Self, chain: &Chain, must_wait: bool) -> Result<bool, GpuError> {
+    fn is_released(self: &Self, chain: &Chain, must_wait: bool) -> Result<bool, GpuError> {
         let device = self.device
         let of = &self.of
         if must_wait {
@@ -532,16 +526,14 @@ impl VulkanSwapchain {
             return Ok(false)
         }
         if !self.presenting.has_fences {
-            if self.released < chain.presented {
-                if !must_wait {
-                    return Ok(false)
-                }
+            if self.released >= chain.presented {
+                return Ok(true)
+            }
+            if must_wait {
                 // Nothing is promised to say it of a picture that is not given again, and no driver is known to need more.
                 device.wait_idle()?
-                // The frame that begins now was not presented yet.
-                self.released = self.frame.number - 1
             }
-            return Ok(true)
+            return Ok(must_wait)
         }
         for image in chain.images.iter() {
             if !image.is_presented {

@@ -115,7 +115,7 @@ unsafe fn take_own(state: *mut State, of: Message) -> isize {
     unsafe {
         if of.says(message_alarm.WM_ALARM) {
             message_alarm.take((*state).waker.alarm().number)
-            (*state).inbox.events.push_back(.Woken)
+            (*state).inbox.events.push(.Woken)
             return 0
         }
         if of.says(message_alarm.WM_PADS) {
@@ -134,7 +134,7 @@ unsafe fn take_own(state: *mut State, of: Message) -> isize {
             return 0
         }
         if of.says(user32.WM_DISPLAYCHANGE) {
-            (*state).inbox.events.push_back(.MonitorsChanged)
+            (*state).inbox.events.push(.MonitorsChanged)
         }
         if of.says(user32.WM_SETTINGCHANGE) {
             let is_dark = theme.is_dark((*state).heap)

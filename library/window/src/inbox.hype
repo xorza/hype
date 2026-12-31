@@ -1,7 +1,7 @@
 //! What a program is still to be told of its windows and of what a person does to them, in the order it is told.
 
-use core.deque.Deque
 use event.Event
+use event_queue.EventQueue
 use fingers.Fingers
 use held_keys.HeldKeys
 use keyboard.KeyState
@@ -18,7 +18,7 @@ pub comptime FOREIGN = "the window is not of this session, or it was closed"
 /// It knows no system: each says what came, and this what of it is news, for which window, and which comes first.
 pub struct Inbox {
     /// What is told in the order that it came, before anything of `news`.
-    pub events: Deque<Event>,
+    pub events: EventQueue,
     /// One for each window that is open.
     news: Vec<News>,
     /// The place in `news` of the window that is asked first for something to tell: the one behind that which last drew, so that one
@@ -39,7 +39,7 @@ pub struct ToldKey { pub window: WindowId, pub state: KeyState }
 impl Inbox {
     pub fn new(heap: Heap) -> Inbox {
         Inbox(
-            events: Deque.new(heap),
+            events: EventQueue.new(heap),
             news: Vec.new(heap),
             asked_first: 0,
             focus: None,
@@ -101,14 +101,14 @@ impl Inbox {
             self.pads.read(*pad, reading, &mut self.events)
         }
         self.focus = Some(Focus(window:, keys: HeldKeys.none()))
-        self.events.push_back(.Focused(window:, is_focused: true))
+        self.events.push(.Focused(window:, is_focused: true))
     }
 
     /// The keys go to `window` no longer.
     pub fn blur(self: &mut Self, window: WindowId) {
         if self.has_keys(window) {
             self.focus = None
-            self.events.push_back(.Focused(window:, is_focused: false))
+            self.events.push(.Focused(window:, is_focused: false))
         }
     }
 
@@ -134,7 +134,7 @@ impl Inbox {
 
     /// What is to be told next.
     pub fn next(self: &mut Self) -> Option<Event> {
-        while self.events.pop_front() is Some(event) {
+        while self.events.pop() is Some(event) {
             // Not of a window that was closed since.
             let is_told = match event.window() {
                 Some(id) => self.news.iter().any(|it| it.id == id),

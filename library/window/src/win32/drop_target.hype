@@ -2,10 +2,10 @@
 
 @when(target.os == .Windows) module
 
-use core.deque.Deque
 use core.mem.replace
 use core.target
 use event.Event
+use event_queue.EventQueue
 use placed.{end_placed, room}
 use platform.windows.ole32
 use platform.windows.ole32.{
@@ -32,7 +32,7 @@ pub struct DropTarget {
     handle: isize,
     window: WindowId,
     /// Whom it tells, until the window is closed.
-    events: Option<*mut Deque<Event>>,
+    events: Option<*mut EventQueue>,
     /// Where files are held over the window now.
     over: Option<Place>,
 }
@@ -46,7 +46,7 @@ impl DropTarget {
         heap: Heap,
         handle: isize,
         window: WindowId,
-        events: *mut Deque<Event>,
+        events: *mut EventQueue,
     ) -> Result<*mut DropTarget, i32> {
         unsafe {
             let table = IDropTargetVtbl(
@@ -95,7 +95,7 @@ impl DropTarget {
 
     fn tell(self: &Self, event: Event) {
         if self.events is Some(events) {
-            unsafe { (*events).push_back(event.move()) }
+            unsafe { (*events).push(event.move()) }
         }
     }
 

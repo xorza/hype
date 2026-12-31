@@ -171,7 +171,7 @@ impl Keyboard {
         if is_alt_graph && message.is_up() {
             self.has_alt_graph = false
         }
-        inbox.events.push_back(.Key(window:, press:))
+        inbox.events.push(.Key(window:, press:))
     }
 
     /// What is held beside the key of `message`, which counts itself as it goes up and not as it goes down.
@@ -231,7 +231,7 @@ impl Keyboard {
             return
         }
         let text = String.from(self.heap, typed)
-        inbox.events.push_back(.Text(window:, text: text.move()))
+        inbox.events.push(.Text(window:, text: text.move()))
     }
 }
 

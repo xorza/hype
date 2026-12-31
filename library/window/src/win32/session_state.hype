@@ -112,14 +112,14 @@ impl State {
                 if at is Some(at) {
                     (*state).choosers.remove(at).end()
                 }
-                (*state).inbox.events.push_back(.FilesChosen(window:, paths: paths.move()))
+                (*state).inbox.events.push(.FilesChosen(window:, paths: paths.move()))
             }
         }
     }
 
     pub unsafe fn tell_clipboard(state: *mut State, event: Option<Event>) {
         if event.move() is Some(event) {
-            unsafe { (*state).inbox.events.push_back(event.move()) }
+            unsafe { (*state).inbox.events.push(event.move()) }
         }
     }
 

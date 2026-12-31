@@ -3,10 +3,10 @@
 @when(target.os == .Macos) module
 
 use core.cmp.{max, min}
-use core.deque.Deque
 use core.mem.replace
 use core.target
 use event.Event
+use event_queue.EventQueue
 use geometry.Points
 use platform.macos.app_kit.{NOWHERE, NSNotFound}
 use platform.macos.core_graphics.{CGPoint, CGRect, CGSize}
@@ -102,7 +102,7 @@ pub struct Composition {
     len: usize,
     selected: NSRange,
     /// What was typed while the system deals with a key, or None while it does not.
-    typed: Option<Deque<Event>>,
+    typed: Option<EventQueue>,
     /// The system said what the key does that types nothing.
     is_command: bool,
 }
@@ -113,7 +113,7 @@ pub struct TypedKey {
     pub is_taken: bool,
     /// What it brings comes before the key itself: it ended what was composed, and does what it does besides.
     pub is_after: bool,
-    pub events: Deque<Event>,
+    pub events: EventQueue,
 }
 
 impl Composition {
@@ -146,13 +146,13 @@ impl Composition {
 
     /// The system is given a key, after which `end_key` says what became of it.
     pub fn begin_key(self: &mut Self) {
-        self.typed = Some(Deque.new(self.heap))
+        self.typed = Some(EventQueue.new(self.heap))
         self.is_command = false
     }
 
     /// `is_handled` is what the system said, and `was_shown` whether something was composed before.
     pub fn end_key(self: &mut Self, is_handled: bool, was_shown: bool) -> TypedKey {
-        let events = replace(&mut self.typed, None) else Deque.new(self.heap)
+        let events = replace(&mut self.typed, None) else EventQueue.new(self.heap)
         let is_shown = was_shown || self.is_shown()
         TypedKey(
             // One that neither types nor does anything is one that a list of words is gone through by.
@@ -173,7 +173,7 @@ impl Composition {
         range: NSRange,
         area: Option<&KeptArea>,
         window: WindowId,
-        events: &mut Deque<Event>,
+        events: &mut EventQueue,
     ) {
         self.end(window, events)
         self.take_back(range, area, window, events)
@@ -196,7 +196,7 @@ impl Composition {
         range: NSRange,
         area: Option<&KeptArea>,
         window: WindowId,
-        events: &mut Deque<Event>,
+        events: &mut EventQueue,
     ) {
         if text.is_empty() {
             self.end(window, events)
@@ -221,7 +221,7 @@ impl Composition {
     }
 
     /// Nothing is composed any more.
-    pub fn end(self: &mut Self, window: WindowId, events: &mut Deque<Event>) {
+    pub fn end(self: &mut Self, window: WindowId, events: &mut EventQueue) {
         if self.len > 0 {
             self.len = 0
             let text = String.new(self.heap)
@@ -234,7 +234,7 @@ impl Composition {
         range: NSRange,
         area: Option<&KeptArea>,
         window: WindowId,
-        events: &mut Deque<Event>,
+        events: &mut EventQueue,
     ) {
         let area = area else { return }
         if area.around(range) is Some(Sides(before:, after:)) {
@@ -242,10 +242,10 @@ impl Composition {
         }
     }
 
-    fn tell(self: &mut Self, event: Event, events: &mut Deque<Event>) {
+    fn tell(self: &mut Self, event: Event, events: &mut EventQueue) {
         match &mut self.typed {
-            Some(typed) => typed.push_back(event.move()),
-            None => events.push_back(event.move()),
+            Some(typed) => typed.push(event.move()),
+            None => events.push(event.move()),
         }
     }
 }
@@ -329,7 +329,7 @@ test "what is composed takes the place of what was, and a key is the program's u
 ) {
     let id = WindowId(number: 7)
     let area = text_area(heap)
-    mut events = Deque<Event>.new(heap)
+    mut events = EventQueue.new(heap)
     mut composition = Composition.new(heap)
     // A letter that is typed as it is.
     composition.begin_key()
@@ -337,7 +337,7 @@ test "what is composed takes the place of what was, and a key is the program's u
     let typed = composition.end_key(true, false)
     assert(!typed.is_taken)
     assert(!typed.is_after)
-    assert(typed.events.first() == Some(&.Text(window: id, text: String.from(heap, "x"))))
+    assert(typed.events.events().first() == Some(&.Text(window: id, text: String.from(heap, "x"))))
     assert(events.is_empty())
     // One by which something is composed, before which the emoji goes.
     composition.begin_key()
@@ -345,13 +345,13 @@ test "what is composed takes the place of what was, and a key is the program's u
     composition.compose("éa", caret, NSRange(location: 1, length: 2), Some(&area), id, &mut events)
     let typed = composition.end_key(true, false)
     assert(typed.is_taken)
-    assert(typed.events.first() == Some(&.DeleteAround(window: id, before: 4, after: 0)))
+    assert(typed.events.events().first() == Some(&.DeleteAround(window: id, before: 4, after: 0)))
     let shown = Event.Composing(
         window: id,
         text: String.from(heap, "éa"),
         caret: Some(Caret(start: 2, end: 2)),
     )
-    assert(typed.events.last() == Some(&shown))
+    assert(typed.events.events().last() == Some(&shown))
     assert(composition.marked(Some(&area)) == NSRange(location: 3, length: 2))
     assert(composition.selected(Some(&area)) == NSRange(location: 4, length: 0))
     // Enter ends it and does what it does besides.
@@ -361,7 +361,7 @@ test "what is composed takes the place of what was, and a key is the program's u
     let typed = composition.end_key(true, true)
     assert(!typed.is_taken)
     assert(typed.is_after)
-    assert(typed.events.len() == 2)
+    assert(typed.events.events().len() == 2)
     assert(!composition.is_shown())
     assert(composition.marked(Some(&area)) == NOWHERE)
     // One that goes through a list, and one that the system has nothing for.
@@ -371,6 +371,6 @@ test "what is composed takes the place of what was, and a key is the program's u
     assert(!composition.end_key(false, false).is_taken)
     // With no key it is told at once.
     composition.insert("\u{7f}é", NOWHERE, None, id, &mut events)
-    assert(events.pop_front() == Some(.Text(window: id, text: String.from(heap, "é"))))
+    assert(events.pop() == Some(.Text(window: id, text: String.from(heap, "é"))))
     assert(events.is_empty())
 }

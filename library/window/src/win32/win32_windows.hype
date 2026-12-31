@@ -440,7 +440,7 @@ impl Windows for Win32Windows {
                 PostMessageW((*state).own, message_alarm.WM_FILES, 0, 0).drop()
             } else {
                 let paths = Vec<String>.new((*state).heap)
-                (*state).inbox.events.push_back(.FilesChosen(window:, paths: paths.move()))
+                (*state).inbox.events.push(.FilesChosen(window:, paths: paths.move()))
             }
         }
     }

@@ -2,9 +2,8 @@
 
 @when(target.os == .Linux) module
 
-use core.deque.Deque
 use core.{mem, target}
-use event.Event
+use event_queue.EventQueue
 use linux.clipboard.Clipboard
 use linux.drag.Drag
 use linux.listener.Listener
@@ -43,7 +42,7 @@ impl DataDevice {
         )
     }
 
-    pub unsafe fn end(self: Self, events: &mut Deque<Event>) {
+    pub unsafe fn end(self: Self, events: &mut EventQueue) {
         let DataDevice(object:, offered:, clipboard:, drag:, ..) = self.move()
         unsafe {
             if offered is Some(offer) {
@@ -59,7 +58,7 @@ impl DataDevice {
         self: &mut Self,
         event: &wayland_protocol.Event,
         windows: &[Toplevel],
-        events: &mut Deque<Event>,
+        events: &mut EventQueue,
     ) {
         unsafe {
             match event {
@@ -104,7 +103,7 @@ impl DataDevice {
     }
 
     /// Goes on with each pipe that is ready.
-    pub unsafe fn go_on(self: &mut Self, events: &mut Deque<Event>) {
+    pub unsafe fn go_on(self: &mut Self, events: &mut EventQueue) {
         unsafe {
             self.clipboard.go_on(events)
             self.drag.go_on(events)

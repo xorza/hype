@@ -1,7 +1,7 @@
 //! The fingers on a screen, as the windows are told of them.
 
-use core.deque.Deque
 use event.Event
+use event_queue.EventQueue
 use pointer.{Place, TouchPhase}
 use window.WindowId
 
@@ -22,41 +22,41 @@ impl Fingers {
         number: i32,
         window: WindowId,
         place: Place,
-        events: &mut Deque<Event>,
+        events: &mut EventQueue,
     ) {
         // A number is given anew once its finger is gone, of which the system may have said nothing.
         self.cancel(number, events)
         let finger = Finger(number:, window:, place:)
         self.list.push(finger)
-        events.push_back(finger.event(.Down))
+        events.push(finger.event(.Down))
     }
 
     /// Windows says it of a finger that is held still too.
-    pub fn move_to(self: &mut Self, number: i32, place: Place, events: &mut Deque<Event>) {
+    pub fn move_to(self: &mut Self, number: i32, place: Place, events: &mut EventQueue) {
         let finger = self.list.iter_mut().find(|it| it.number == number) else { return }
         if finger.place != place {
             finger.place = place
-            events.push_back(finger.event(.Moved))
+            events.push(finger.event(.Moved))
         }
     }
 
     /// It goes up at `place`, or where it last was, where the system says none.
-    pub fn lift(self: &mut Self, number: i32, place: Option<Place>, events: &mut Deque<Event>) {
+    pub fn lift(self: &mut Self, number: i32, place: Option<Place>, events: &mut EventQueue) {
         let at = self.list.iter().position(|it| it.number == number) else { return }
         mut finger = self.list.remove(at)
         finger.place = place else finger.place
-        events.push_back(finger.event(.Up))
+        events.push(finger.event(.Up))
     }
 
     /// The system took it for something of its own.
-    pub fn cancel(self: &mut Self, number: i32, events: &mut Deque<Event>) {
+    pub fn cancel(self: &mut Self, number: i32, events: &mut EventQueue) {
         let at = self.list.iter().position(|it| it.number == number) else { return }
-        events.push_back(self.list.remove(at).event(.Cancelled))
+        events.push(self.list.remove(at).event(.Cancelled))
     }
 
-    pub fn cancel_all(self: &mut Self, events: &mut Deque<Event>) {
+    pub fn cancel_all(self: &mut Self, events: &mut EventQueue) {
         for finger in &self.list {
-            events.push_back(finger.event(.Cancelled))
+            events.push(finger.event(.Cancelled))
         }
         self.list.clear()
     }
@@ -75,7 +75,7 @@ impl Finger {
 
 test "a finger is told from when it is down until it is up, and once of each place" fn(heap: Heap) {
     mut fingers = Fingers.new(heap)
-    mut events = Deque<Event>.new(heap)
+    mut events = EventQueue.new(heap)
     let first = WindowId(number: 1)
     let second = WindowId(number: 2)
     let place = |x: f64| { Place(x:, y: 5.0) }
@@ -112,7 +112,7 @@ test "a finger is told from when it is down until it is up, and once of each pla
     ]
     for (window:, finger:, phase:, x:) in &expected {
         let event = Event.Touched(window: *window, finger: *finger, phase: *phase, place: place(*x))
-        assert(events.pop_front() == Some(event.move()))
+        assert(events.pop() == Some(event.move()))
     }
     assert(events.is_empty())
 }

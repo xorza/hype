@@ -2,10 +2,9 @@
 
 @when(target.os == .Macos) module
 
-use core.deque.Deque
 use core.mem.size_of
 use core.target
-use event.Event
+use event_queue.EventQueue
 use macos.session_state.State
 use pad.PadId
 use pads.{PadReading, Pads}
@@ -76,7 +75,7 @@ impl PadDevices {
         self: &mut Self,
         app_kit: &AppKitMethods,
         pads: &mut Pads,
-        events: &mut Deque<Event>,
+        events: &mut EventQueue,
     ) {
         unsafe {
             let list = self.methods.controllers
@@ -94,12 +93,12 @@ impl PadDevices {
         app_kit: &AppKitMethods,
         note: Id,
         pads: &mut Pads,
-        events: &mut Deque<Event>,
+        events: &mut EventQueue,
     ) {
         unsafe { self.add(app_kit, get(note, &self.methods.object), pads, events) }
     }
 
-    pub unsafe fn go(self: &mut Self, note: Id, pads: &mut Pads, events: &mut Deque<Event>) {
+    pub unsafe fn go(self: &mut Self, note: Id, pads: &mut Pads, events: &mut EventQueue) {
         unsafe {
             let controller = get(note, &self.methods.object).number
             let at = self.open.iter().position(|it| it.controller.number == controller) else {
@@ -116,7 +115,7 @@ impl PadDevices {
         app_kit: &AppKitMethods,
         controller: Id,
         pads: &mut Pads,
-        events: &mut Deque<Event>,
+        events: &mut EventQueue,
     ) {
         // One that is there may be told of again.
         if self.open.iter().any(|it| it.controller.number == controller.number) {
@@ -150,7 +149,7 @@ impl PadDevices {
         readings.move()
     }
 
-    unsafe fn read(self: &Self, gamepad: Id, pads: &mut Pads, events: &mut Deque<Event>) {
+    unsafe fn read(self: &Self, gamepad: Id, pads: &mut Pads, events: &mut EventQueue) {
         let device = self.open.iter().find(|it| it.gamepad.number == gamepad.number) else { return }
         pads.read(device.id, &unsafe { reading_of(&self.methods, gamepad) }, events)
     }

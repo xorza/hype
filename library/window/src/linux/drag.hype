@@ -2,9 +2,9 @@
 
 @when(target.os == .Linux) module
 
-use core.deque.Deque
 use core.{mem, target}
 use event.Event
+use event_queue.EventQueue
 use linux.offer.{FILES, Offer}
 use linux.pipe.Reading
 use linux.toplevel.{Toplevel, zone_of}
@@ -40,7 +40,7 @@ impl Drag {
         Drag(heap:, over: None, dropped: None)
     }
 
-    pub unsafe fn end(self: Self, events: &mut Deque<Event>) {
+    pub unsafe fn end(self: Self, events: &mut EventQueue) {
         mut drag = self.move()
         unsafe {
             drag.leave(events)
@@ -49,10 +49,10 @@ impl Drag {
     }
 
     /// Ends what was dropped before all its names came.
-    unsafe fn give_up(self: &mut Self, events: &mut Deque<Event>) {
+    unsafe fn give_up(self: &mut Self, events: &mut EventQueue) {
         if mem.replace(&mut self.dropped, None) is Some(dropped) {
             unsafe { dropped.over.offer.end() }
-            events.push_back(.FilesLeft(dropped.over.window))
+            events.push(.FilesLeft(dropped.over.window))
         }
     }
 
@@ -64,7 +64,7 @@ impl Drag {
         surface: Option<WlSurface>,
         place: Place,
         windows: &[Toplevel],
-        events: &mut Deque<Event>,
+        events: &mut EventQueue,
     ) {
         unsafe {
             if offer.has_files &&
@@ -75,17 +75,17 @@ impl Drag {
                 offer.object.accept(serial, Some(FILES.as_bytes().as_ptr()))
                 offer.object.set_actions(copy, copy)
                 self.over = Some(Over(offer:, window:, place:, is_copied: false))
-                events.push_back(.FilesOver(window:, place:))
+                events.push(.FilesOver(window:, place:))
             } else {
                 offer.end()
             }
         }
     }
 
-    pub fn move_to(self: &mut Self, place: Place, events: &mut Deque<Event>) {
+    pub fn move_to(self: &mut Self, place: Place, events: &mut EventQueue) {
         if &mut self.over is Some(over) {
             over.place = place
-            events.push_back(.FilesOver(window: over.window, place:))
+            events.push(.FilesOver(window: over.window, place:))
         }
     }
 
@@ -96,20 +96,20 @@ impl Drag {
     }
 
     /// It comes after a drop too, of which nothing is over the window any more.
-    pub unsafe fn leave(self: &mut Self, events: &mut Deque<Event>) {
+    pub unsafe fn leave(self: &mut Self, events: &mut EventQueue) {
         if mem.replace(&mut self.over, None) is Some(over) {
             unsafe { over.offer.end() }
-            events.push_back(.FilesLeft(over.window))
+            events.push(.FilesLeft(over.window))
         }
     }
 
-    pub unsafe fn drop_files(self: &mut Self, events: &mut Deque<Event>) {
+    pub unsafe fn drop_files(self: &mut Self, events: &mut EventQueue) {
         let over = mem.replace(&mut self.over, None) else { return }
         unsafe {
             let reading = if over.is_copied { over.offer.read(self.heap, FILES) } else { None }
             let reading = reading.move() else {
                 over.offer.end()
-                events.push_back(.FilesLeft(over.window))
+                events.push(.FilesLeft(over.window))
                 return
             }
             // One that is still being read is given up for it.
@@ -124,7 +124,7 @@ impl Drag {
         }
     }
 
-    pub unsafe fn go_on(self: &mut Self, events: &mut Deque<Event>) {
+    pub unsafe fn go_on(self: &mut Self, events: &mut EventQueue) {
         unsafe {
             let dropped = match &mut self.dropped {
                 Some(dropped) => dropped,
@@ -141,7 +141,7 @@ impl Drag {
                 _ => Vec.new(self.heap),
             }
             let Over(window:, place:, ..) = over
-            events.push_back(
+            events.push(
                 if paths.is_empty() {
                     Event.FilesLeft(window)
                 } else {

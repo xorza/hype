@@ -133,7 +133,7 @@ unsafe fn start_application(heap: Heap, methods: &AppKitMethods, application: Id
 /// Another thread raised the alarm.
 extern fn woken(info: *mut u8) {
     let state: *mut State = info.cast()
-    unsafe { (*state).inbox.events.push_back(.Woken) }
+    unsafe { (*state).inbox.events.push(.Woken) }
 }
 
 /// The thread is about to wait for the person, in this loop or in one of AppKit's.
@@ -386,7 +386,7 @@ impl Windows for MacWindows {
         let state = self.state
         in_pool(|| unsafe {
             let text = clipboard.text((*state).heap, &(*state).methods)
-            (*state).inbox.events.push_back(.ClipboardRead(text.move()))
+            (*state).inbox.events.push(.ClipboardRead(text.move()))
         })
     }
 

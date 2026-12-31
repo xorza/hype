@@ -2,12 +2,11 @@
 
 @when(target.os == .Windows) module
 
-use core.deque.Deque
 use core.mem.replace
 use core.ptr.from_address
 use core.sync.Mutex
 use core.target
-use event.Event
+use event_queue.EventQueue
 use pad.PadId
 use pads.{PadReading, Pads}
 use placed.{end_placed, place}
@@ -110,7 +109,7 @@ impl PadDevices {
     }
 
     /// Takes what is news, which `WM_PADS` told of.
-    pub unsafe fn go_on(self: &mut Self, pads: &mut Pads, events: &mut Deque<Event>) {
+    pub unsafe fn go_on(self: &mut Self, pads: &mut Pads, events: &mut EventQueue) {
         unsafe {
             message_alarm.take((*self.shared).alarm)
             for (device: address, is_there:) in taken(self.heap, self.shared) {
@@ -179,7 +178,7 @@ impl Device {
         input: *mut IGameInput,
         device: *mut IGameInputDevice,
         pads: &mut Pads,
-        events: &mut Deque<Event>,
+        events: &mut EventQueue,
     ) -> Device {
         mut made = Device(id: PadId(number: 0), device:, last: None, reading: PadReading())
         unsafe {
@@ -203,7 +202,7 @@ impl Device {
         self: &mut Self,
         input: *mut IGameInput,
         pads: &mut Pads,
-        events: &mut Deque<Event>,
+        events: &mut EventQueue,
     ) {
         for _ in 0..READINGS_MAX {
             let is_new = unsafe { self.take_next(input) }

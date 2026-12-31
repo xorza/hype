@@ -163,7 +163,7 @@ unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result<(), De
             *portal = None
         }
         if alarm.take(alarm_file) {
-            (*state).inbox.events.push_back(.Woken)
+            (*state).inbox.events.push(.Woken)
         }
     }
     Ok(())
@@ -265,7 +265,7 @@ impl State {
                     self.remove_monitor(name)
                 },
                 .WlOutput(object:, event:) => if self.monitors.take(object, &event) {
-                    self.inbox.events.push_back(.MonitorsChanged)
+                    self.inbox.events.push(.MonitorsChanged)
                 },
                 .WlBuffer(object:, ..) => for window in &mut *self.windows.as_mut_slice() {
                     if window.release(object, self.inbox.news_mut(window.id)) {
@@ -305,7 +305,7 @@ impl State {
             window.leave_output(output)
         }
         unsafe { self.monitors.remove(name) }
-        self.inbox.events.push_back(.MonitorsChanged)
+        self.inbox.events.push(.MonitorsChanged)
     }
 
     unsafe fn end_seat(self: &mut Self) {
@@ -433,7 +433,7 @@ impl Windows for LinuxWindows {
             if &mut state.seat is Some(seat) && &mut seat.data is Some(data) {
                 data.clipboard.ask(&mut state.inbox.events)
             } else {
-                state.inbox.events.push_back(.ClipboardRead(None))
+                state.inbox.events.push(.ClipboardRead(None))
             }
         }
     }
@@ -593,7 +593,7 @@ impl Windows for LinuxWindows {
             let surface = state.window(window).surface
             if !state.has_files() {
                 let paths = Vec<String>.new(state.heap)
-                state.inbox.events.push_back(.FilesChosen(window:, paths: paths.move()))
+                state.inbox.events.push(.FilesChosen(window:, paths: paths.move()))
                 return
             }
             if &state.portal is Some(portal) && portal.has_asked(window) {
@@ -626,7 +626,7 @@ impl Windows for LinuxWindows {
                 if exported is Some(exported) {
                     exported.destroy()
                 }
-                inbox.events.push_back(.FilesChosen(window:, paths: Vec.new(*heap)))
+                inbox.events.push(.FilesChosen(window:, paths: Vec.new(*heap)))
             }
         }
     }

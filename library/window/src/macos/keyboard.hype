@@ -92,7 +92,7 @@ impl Keyboard {
             code: code_of(place_of(number, unsafe { KBGetLayoutType(i16.from(LMGetKbdType())) })),
             modifiers: modifiers_of(flags),
         )
-        inbox.events.push_back(.Key(window:, press:))
+        inbox.events.push(.Key(window:, press:))
     }
 }
 

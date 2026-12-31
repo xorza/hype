@@ -2,10 +2,9 @@
 
 @when(target.os == .Linux) module
 
-use core.deque.Deque
 use core.number.Parse
 use core.target
-use event.Event
+use event_queue.EventQueue
 use linux.pad_layout.{AXIS_COUNT, Abilities, KEYS_LEN, PadLayout, Raw}
 use linux.pipe.{File, is_later}
 use pad.PadId
@@ -30,7 +29,7 @@ impl PadDevices {
     }
 
     /// None where the system has none.
-    pub fn new(heap: Heap, pads: &mut Pads, events: &mut Deque<Event>) -> Option<PadDevices> {
+    pub fn new(heap: Heap, pads: &mut Pads, events: &mut EventQueue) -> Option<PadDevices> {
         // It is watched first, so none that comes meanwhile is missed.
         mut devices = PadDevices(heap:, folder: watched()?, open: Vec.new(heap))
         devices.find_all(pads, events)
@@ -45,7 +44,7 @@ impl PadDevices {
     }
 
     /// Reads what there is, of a gamepad before what comes in its place.
-    pub fn go_on(self: &mut Self, pads: &mut Pads, events: &mut Deque<Event>) {
+    pub fn go_on(self: &mut Self, pads: &mut Pads, events: &mut EventQueue) {
         self.open.keep(|device| {
             let is_there = device.read(pads, events)
             if !is_there {
@@ -56,7 +55,7 @@ impl PadDevices {
         self.read_folder(pads, events)
     }
 
-    fn read_folder(self: &mut Self, pads: &mut Pads, events: &mut Deque<Event>) {
+    fn read_folder(self: &mut Self, pads: &mut Pads, events: &mut EventQueue) {
         mut news = Array<u64, NEWS_LEN>.filled(0)
         loop {
             let start: *mut u8 = news.as_mut_slice().as_mut_ptr().cast()
@@ -79,7 +78,7 @@ impl PadDevices {
         }
     }
 
-    fn find_all(self: &mut Self, pads: &mut Pads, events: &mut Deque<Event>) {
+    fn find_all(self: &mut Self, pads: &mut Pads, events: &mut EventQueue) {
         unsafe {
             let folder = evdev.opendir(FOLDER.as_bytes().as_ptr()) else { return }
             while evdev.readdir(folder) is Some(entry) {
@@ -92,7 +91,7 @@ impl PadDevices {
 
     /// Opens the device of this name, where it is a gamepad that is not open yet and the system lets the person have it. A new one is
     /// the system's alone for a moment, and is news again once it is not.
-    fn find(self: &mut Self, name: &Str, pads: &mut Pads, events: &mut Deque<Event>) {
+    fn find(self: &mut Self, name: &Str, pads: &mut Pads, events: &mut EventQueue) {
         let number = name.strip_prefix("event") else { return }
         let number = u32.parse(number) catch _ { return }
         if self.open.iter().any(|it| it.number == number) {
@@ -132,7 +131,7 @@ struct Device {
 }
 
 impl Device {
-    fn open(heap: Heap, number: u32, pads: &mut Pads, events: &mut Deque<Event>) -> Option<Device> {
+    fn open(heap: Heap, number: u32, pads: &mut Pads, events: &mut EventQueue) -> Option<Device> {
         let path = String.from(heap, "/dev/input/event${number}\0")
         let how = evdev.O_RDONLY | system.O_NONBLOCK | system.O_CLOEXEC
         let file = File(number: unsafe { evdev.open(path.as_str().as_bytes().as_ptr(), how) })
@@ -151,7 +150,7 @@ impl Device {
     }
 
     /// Whether it is still there.
-    fn read(self: &mut Self, pads: &mut Pads, events: &mut Deque<Event>) -> bool {
+    fn read(self: &mut Self, pads: &mut Pads, events: &mut EventQueue) -> bool {
         mut news = Array<input_event, EVENTS_MAX>.filled(input_event())
         let start: *mut u8 = news.as_mut_slice().as_mut_ptr().cast()
         let count = unsafe { system.read(self.file.number, start, EVENTS_MAX * 24) }

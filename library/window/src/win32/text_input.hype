@@ -3,9 +3,8 @@
 @when(target.os == .Windows) module
 
 use core.cmp.{max, min}
-use core.deque.Deque
 use core.target
-use event.Event
+use event_queue.EventQueue
 use geometry.Points
 use platform.windows.imm32
 use platform.windows.imm32.{
@@ -106,7 +105,7 @@ impl Composition {
         what: isize,
         handle: isize,
         window: WindowId,
-        events: &mut Deque<Event>,
+        events: &mut EventQueue,
     ) {
         let what = u32.wrapping_from(what)
         let heap = self.heap
@@ -126,12 +125,12 @@ impl Composition {
         })
         if text.move() is Some(text) && !text.is_empty() {
             self.end(window, events)
-            events.push_back(.Text(window:, text: text.move()))
+            events.push(.Text(window:, text: text.move()))
         }
         match composing.move() {
             Some((text:, caret:)) if !text.is_empty() => {
                 self.is_shown = true
-                events.push_back(.Composing(window:, text: text.move(), caret: Some(caret)))
+                events.push(.Composing(window:, text: text.move(), caret: Some(caret)))
             },
             Some(_) => self.end(window, events),
             // With neither of the two it is given up.
@@ -140,10 +139,10 @@ impl Composition {
     }
 
     /// Nothing is composed any more.
-    pub fn end(self: &mut Self, window: WindowId, events: &mut Deque<Event>) {
+    pub fn end(self: &mut Self, window: WindowId, events: &mut EventQueue) {
         if self.is_shown {
             self.is_shown = false
-            events.push_back(.Composing(window:, text: String.new(self.heap), caret: None))
+            events.push(.Composing(window:, text: String.new(self.heap), caret: None))
         }
     }
 }

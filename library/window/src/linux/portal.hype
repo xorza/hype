@@ -2,9 +2,8 @@
 
 @when(target.os == .Linux) module
 
-use core.deque.Deque
 use core.target
-use event.Event
+use event_queue.EventQueue
 use file_dialog.{FileDialog, FileFilter}
 use linux.bus.connection.Connection
 use linux.bus.message.{Body, Broken, Method}
@@ -109,7 +108,7 @@ impl Portal {
     }
 
     /// Whether the desktop has dialogs, for which it is waited until `end_ns` the first time that this is asked.
-    pub fn has_files(self: &mut Self, end_ns: u64, events: &mut Deque<Event>) -> bool {
+    pub fn has_files(self: &mut Self, end_ns: u64, events: &mut EventQueue) -> bool {
         while self.has_files is None {
             let now_ns = system.monotonic_ns()
             if now_ns >= end_ns {
@@ -172,7 +171,7 @@ impl Portal {
     }
 
     /// Whether the bus is still there. Where it is not, each dialog is answered with nothing.
-    pub fn go_on(self: &mut Self, events: &mut Deque<Event>) -> bool {
+    pub fn go_on(self: &mut Self, events: &mut EventQueue) -> bool {
         if self.hear(events) is Ok(_) {
             return true
         }
@@ -180,7 +179,7 @@ impl Portal {
         false
     }
 
-    fn hear(self: &mut Self, events: &mut Deque<Event>) -> Result<(), Broken> {
+    fn hear(self: &mut Self, events: &mut EventQueue) -> Result<(), Broken> {
         self.bus.go_on()?
         let heap = self.heap
         while self.bus.next()? is Some(message) {
@@ -216,19 +215,14 @@ impl Asked {
 }
 
 /// Tells what came of what was asked at `at`, if anything was.
-fn finish(
-    asked: &mut Vec<Asked>,
-    at: Option<usize>,
-    events: &mut Deque<Event>,
-    paths: Vec<String>,
-) {
+fn finish(asked: &mut Vec<Asked>, at: Option<usize>, events: &mut EventQueue, paths: Vec<String>) {
     let at = at else { return }
     let asked = asked.remove(at)
     unsafe { asked.end() }
-    events.push_back(.FilesChosen(window: asked.window, paths: paths.move()))
+    events.push(.FilesChosen(window: asked.window, paths: paths.move()))
 }
 
-fn finish_all(heap: Heap, asked: &mut Vec<Asked>, events: &mut Deque<Event>) {
+fn finish_all(heap: Heap, asked: &mut Vec<Asked>, events: &mut EventQueue) {
     while !asked.is_empty() {
         finish(asked, Some(0), events, Vec.new(heap))
     }
@@ -391,7 +385,7 @@ fn write_answer(heap: Heap, out: &mut Vec<u8>, to: u32, types: &Str, body: &Writ
 test "a desktop that says nothing is waited for once, and is believed once it speaks" fn(
     heap: Heap,
 ) {
-    mut events = Deque<Event>.new(heap)
+    mut events = EventQueue.new(heap)
     mut files: Array<i32, 2> = [-1, -1]
     let kind = system.SOCK_STREAM | system.SOCK_NONBLOCK | system.SOCK_CLOEXEC
     let made = unsafe {

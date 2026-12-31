@@ -4,9 +4,8 @@
 @when(target.os == .Linux) module
 
 use core.cmp.min
-use core.deque.Deque
 use core.{mem, target}
-use event.Event
+use event_queue.EventQueue
 use linux.offer.{KINDS, Offer}
 use linux.pipe.{End, File, Reading, TURN_LEN, is_later}
 use platform.linux.system
@@ -99,16 +98,16 @@ impl Clipboard {
     }
 
     /// Has `Event.ClipboardRead` told, once the text is there. One that is still being read is given up for it.
-    pub unsafe fn ask(self: &mut Self, events: &mut Deque<Event>) {
+    pub unsafe fn ask(self: &mut Self, events: &mut EventQueue) {
         self.reading = None
         if &self.given is Some(given) {
             let text = String.from(self.heap, given.text.as_str())
-            events.push_back(.ClipboardRead(Some(text.move())))
+            events.push(.ClipboardRead(Some(text.move())))
             return
         }
         self.reading = unsafe { self.start_reading() }
         if self.reading is None {
-            events.push_back(.ClipboardRead(None))
+            events.push(.ClipboardRead(None))
         }
     }
 
@@ -128,14 +127,14 @@ impl Clipboard {
     }
 
     /// Goes on with each pipe that is ready.
-    pub unsafe fn go_on(self: &mut Self, events: &mut Deque<Event>) {
+    pub unsafe fn go_on(self: &mut Self, events: &mut EventQueue) {
         if &mut self.reading is Some(reading) && unsafe { reading.go_on() } is Some(end) {
             let read = mem.replace(&mut self.reading, None)
             let text = match read.move() {
                 Some(read) if end == .Whole => read.move().text(),
                 _ => None,
             }
-            events.push_back(.ClipboardRead(text.move()))
+            events.push(.ClipboardRead(text.move()))
         }
         self.sendings.keep(|sending| unsafe { sending.go_on() } is None)
     }
