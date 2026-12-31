@@ -175,6 +175,14 @@ static void check_own_value(Checker *c) {
     }
 }
 
+// `f` gives no value, which the problems from `first` on tell.
+static void computed_nothing(Function *f, size_t first) {
+    f->invalid = true;
+    if (f->origin) {
+        note_instance(f, first);
+    }
+}
+
 static void evaluate(Checker *c) {
     Function *f = c->function;
     Constant *constant = f->constant;
@@ -204,24 +212,18 @@ static void evaluate(Checker *c) {
         c->function = run;
     }
     if (f->invalid || !reach_value(c)) {
-        f->invalid = true;
-        if (f->origin) {
-            note_instance(f, first);
-        }
+        computed_nothing(f, first);
         return;
     }
     const Execution result = evaluate_mir(c->checked, run, NULL);
     if (result.status != FINISHED) {
         failed(c, result);
-        if (f->origin) {
-            note_instance(f, first);
-        }
-        f->invalid = true;
+        computed_nothing(f, first);
         return;
     }
     constant->value = keep_result(c->checked, run);
     if (!constant->value) {
-        f->invalid = true;
+        computed_nothing(f, first);
         return;
     }
     constant->type = constant->value->type;

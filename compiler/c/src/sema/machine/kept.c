@@ -6,6 +6,7 @@
 #include "sema/hir/hir.h"
 #include "sema/mir/constants.h"
 #include "sema/program/checked.h"
+#include "sema/program/lang.h"
 #include "sema/program/ty.h"
 #include "sema/types/instance.h"
 #include "sema/types/layout.h"
@@ -48,11 +49,22 @@ struct Reached {
     Reached *next;
 };
 
+typedef struct Sizeless Sizeless;
+
+// A type of no size that was looked into. All values of one are alike, so one is looked at.
+struct Sizeless {
+    Type type;
+    Sizeless *next;
+};
+
 typedef struct {
     Storage *storage;
     KeptBlock *blocks;
     Reached *open;
+    Sizeless *sizeless;
     const char *reason;
+    // Whether a `Heap` is among the values.
+    bool holds_heap;
 } Retention;
 
 static bool refused(const Retention *keep) {
@@ -116,7 +128,14 @@ static void retain_reference(Retention *keep, KeptBlock *block, size_t offset, T
     if (reference(type)) {
         (void)access_memory(s, word, laid_out(count * part.size, part.alignment), OBSERVE);
     }
-    if (!word.address || s->fault) {
+    if (s->fault) {
+        return;
+    }
+    if (!word.address) {
+        // What has no size lies nowhere.
+        if (reference(type) && !part.size) {
+            reach(keep, block, offset, elem, count);
+        }
         return;
     }
     const StoredBlock to = stored_block(s, word);
@@ -191,6 +210,8 @@ static void retain_item(Retention *keep, KeptBlock *block, size_t offset, Type t
         keep->reason = holds_no_value;
     } else if (type.kind == ARRAY_TYPE) {
         reach(keep, block, offset, *element_of(type), array_length(type));
+    } else if (is_lang(type, LI_HEAP)) {
+        keep->holds_heap = true;
     } else if (record_if_any(type)) {
         const Record *r = record_of(type);
         size_t first = 0, count = r->count;
@@ -210,12 +231,28 @@ static void retain_item(Retention *keep, KeptBlock *block, size_t offset, Type t
     }
 }
 
+// Whether a value of `type`, which has no size, was looked at before, as one is from here on.
+static bool was_sizeless(Retention *keep, Type type) {
+    for (const Sizeless *seen = keep->sizeless; seen; seen = seen->next) {
+        if (same_type(seen->type, type)) {
+            return true;
+        }
+    }
+    Sizeless *seen = NEW(keep->storage->arena, Sizeless, 1);
+    *seen = (Sizeless){.type = type, .next = keep->sizeless};
+    keep->sizeless = seen;
+    return false;
+}
+
 static bool retain_blocks(Checked *checked, KeptBlock *root, Retention *keep) {
     while (keep->open) {
         const Reached *item = keep->open;
         keep->open = item->next;
         const size_t stride = layout_of(item->element).size;
-        // A zero-sized closure still has a type a constant may not retain.
+        // There may be any number of values of no size, and a closure or a `Heap` is one.
+        if (!stride && was_sizeless(keep, item->element)) {
+            continue;
+        }
         const size_t count = stride ? item->count : 1;
         if (is_number(item->element)) {
             retain_numbers(keep, cells_at(item->block->cells, item->offset), item->element, count);
@@ -255,6 +292,11 @@ static bool retain_blocks(Checked *checked, KeptBlock *root, Retention *keep) {
         append(pool, (Text){.data = (const char *)b->cells.bytes, .length = length});
         b->layout.size = align_up(length, b->layout.alignment);
         repeat(pool, 0, b->layout.size - length);
+    }
+    if (keep->holds_heap) {
+        keep->reason = "` holds a `Heap`, which no comptime value does: a function that allocates "
+                       "is given one";
+        return false;
     }
     for (const KeptBlock *b = keep->blocks; b; b = b->next) {
         for (const KeptLink *link = b->links; link; link = link->next) {

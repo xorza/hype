@@ -164,13 +164,15 @@ pub fn compute(program: &mut Program, instance: InstanceId) -> Result<Comptime, 
                     let value = ComptimeValue.Value(program.types.values.intern(text)?)
                     return Ok(Comptime(ty:, value:))
                 },
-                Ok(.Constant(value:, blocks:, kept:)) => {
+                Ok(.Constant(value:, blocks:, kept:, holds_heap:)) => {
                     mut copied = 0_usize
                     while copied < kept.len() && is_copy(program, kept[copied], NO_RUN)? {
                         copied += 1
                     }
                     if copied < kept.len() {
                         SemaError.Comptime(.ComptimeMoved(def:, ty: kept[copied]))
+                    } else if holds_heap {
+                        SemaError.Comptime(.ComptimeHeap(def))
                     } else {
                         for block in &blocks {
                             program.data.push_block(&mut program.types, block.align, &block.data)?

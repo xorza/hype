@@ -58,6 +58,47 @@ comptime LAST = fn(heap: Heap) -> Result<Refs<Last>, OutOfMemory> {
     Ok(Refs(a: Box.new(heap, 1_i32)?.leak(), b: Box.new(heap, Atomic.new(2_i32))?.leak()))
 }
 
+// Nor is a heap, by which a function that names it would allocate and not say so.
+@derive(Copy)
+struct Pool { heap: Heap }
+@derive(Copy)
+struct Named { id: u8, heap: Heap }
+@derive(Copy)
+enum Source { Nothing, One(heap: Heap) }
+comptime HEAP = fn(heap: Heap) -> Heap { heap }
+comptime POOL = fn(heap: Heap) -> Pool { Pool(heap:) }
+comptime NAMED = fn(heap: Heap) -> Named { Named(id: 1, heap:) }
+comptime SOURCE = fn(heap: Heap) -> Source { Source.One(heap) }
+comptime PAIR = fn(heap: Heap) -> (heap: Heap, count: u8) { (heap:, count: 1) }
+comptime EVERY = fn(heap: Heap) -> Array<Heap, 1_000_000_000_000> { Array.filled(heap) }
+comptime LEAKED = fn(heap: Heap) -> Result<&Heap, OutOfMemory> { Ok(Box.new(heap, heap)?.leak()) }
+comptime LEAKED_NAMED = fn(heap: Heap) -> Result<&Named, OutOfMemory> {
+    Ok(Box.new(heap, Named(id: 1, heap:))?.leak())
+}
+comptime LEAKED_LIST = fn(heap: Heap) -> Result<&[Heap], OutOfMemory> {
+    mut list = Vec<Heap>.new(heap)
+    list.push(heap)?
+    Ok(list.move().into_box()?.leak())
+}
+comptime EMPTY_LIST = fn(heap: Heap) -> Vec<i32> { Vec.new(heap) }
+comptime EMPTY_TEXT = fn(heap: Heap) -> String { String.new(heap) }
+// What could hold one and does not is a value.
+comptime NO_SOURCE = fn(heap: Heap) -> Source { Source.Nothing }
+comptime NO_HEAP = fn(heap: Heap) -> Option<Heap> { None }
+comptime NO_HEAPS = fn(heap: Heap) -> Array<Heap, 0> { [] }
+comptime NO_LIST = fn(heap: Heap) -> Result<&[Heap], OutOfMemory> {
+    Ok(Vec<Heap>.new(heap).into_box()?.leak())
+}
+// Values of no size, 4,294,967,296 of them by four types in one another.
+@derive(Copy)
+struct Two<T> { a: T, b: T }
+@derive(Copy)
+struct Eight<T> { of: Two<Two<Two<Two<Two<Two<Two<Two<T>>>>>>>> }
+fn two<T: Copy>(of: T) -> Two<T> { Two(a: of, b: of) }
+fn eight<T: Copy>(of: T) -> Eight<T> { Eight(of: two(two(two(two(two(two(two(two(of))))))))) }
+comptime MANY = eight(eight(eight(eight(()))))
+comptime MANY_HEAPS = fn(heap: Heap) -> Eight<Eight<Eight<Eight<Heap>>>> { eight(eight(eight(eight(heap)))) }
+
 comptime FREED = fn(heap: Heap) -> Result<u8, OutOfMemory> {
     let at = heap.alloc(1, 1)?
     Ok(unsafe {
@@ -88,7 +129,8 @@ comptime ADDRESSES = fn(heap: Heap) -> Array<usize, 1> {
 }
 @derive(Copy)
 struct Bytes { a: u8, b: u8 }
-comptime HALF_WRITTEN = fn(heap: Heap) -> Result<Bytes, OutOfMemory> {
+comptime HALF_WRITTEN = fn(heap: Heap) -> Result<Bytes, OutOfMemory> { half_written(heap) }
+fn half_written(heap: Heap) -> Result<Bytes, OutOfMemory> {
     let at = heap.alloc(2, 1)?
     Ok(unsafe {
         *at = 1
@@ -102,6 +144,7 @@ effect Log {
 
 fn main() {
     comptime TWICE = fn(heap: Heap, heap: Heap) -> i32 { 1 }
+    comptime IN_BODY = fn(heap: Heap) -> Heap { heap }
 }
 
 // An error that the function returns is one of the compiler, by what it shows.
@@ -127,5 +170,11 @@ struct Table<T> { value: T }
 impl<T> Table<T> {
     comptime NONE = fn(heap: Heap) -> Result<usize, Wrong> { length("") }
     comptime SHOWN = fn(heap: Heap) -> Result<usize, T> { Ok(1) }
+    comptime EMPTY = fn(heap: Heap) -> Vec<T> { Vec.new(heap) }
+    comptime BOXED = fn(heap: Heap) -> Result<Box<u8>, OutOfMemory> { Box.new(heap, 1) }
+    comptime HALF = fn(heap: Heap) -> Result<Bytes, OutOfMemory> { half_written(heap) }
 }
 comptime ASKED = Table<u8>.NONE
+comptime ASKED_EMPTY = Table<u8>.EMPTY.len()
+comptime ASKED_BOXED = *Table<u8>.BOXED
+comptime ASKED_HALF = Table<u8>.HALF.a

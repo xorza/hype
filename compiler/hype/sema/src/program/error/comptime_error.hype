@@ -79,6 +79,8 @@ pub enum ComptimeError {
     ComptimeSyscall(def: DefId),
     /// A comptime value, `def`, that has a pointer or a `&mut` to a block of the heap.
     ComptimeHeld(def: DefId),
+    /// A comptime value, `def`, that holds a `Heap`, by which any function that names it would allocate.
+    ComptimeHeap(def: DefId),
     /// A comptime value, `def`, that refers to a block of the heap and to a `ty`, which is not `Copy`.
     ComptimeMoved(def: DefId, ty: TyId),
     /// A comptime value, `def`, that holds a `fn`, a `dyn` or a reference into itself.
@@ -300,6 +302,13 @@ impl ComptimeError {
                 message: String.from(
                     program.heap,
                     "${computed_name(program, def)?} holds memory of the heap, which ends with its computing: `Box.leak` gives what lives on",
+                )?,
+                location: program.def_location(def),
+            ),
+            .ComptimeHeap(def) => (
+                message: String.from(
+                    program.heap,
+                    "${computed_name(program, def)?} holds a `Heap`, which no comptime value does: a function that allocates is given one",
                 )?,
                 location: program.def_location(def),
             ),

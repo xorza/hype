@@ -29,6 +29,10 @@ local struct Kept {
     types: Vec<TyId>,
     /// Where each of `parts` stands in `order`. The result, the first, stands nowhere.
     nths: Vec<usize>,
+    /// The types of no size that were looked into. All values of one are alike, so one is looked at.
+    sizeless: Set<TyId>,
+    /// Whether a `Heap` is among the values.
+    holds_heap: bool,
 }
 
 /// What is kept of one allocation, from its start on.
@@ -72,6 +76,8 @@ impl Kept {
             order: Vec.new(heap),
             types: Vec.new(heap),
             nths: Vec.new(heap),
+            sizeless: Set.new(heap),
+            holds_heap: false,
         )
         mut seen = Set<Reached>.new(heap)
         mut open = Vec.from(heap, [Reached(of: 0, at:, ty:, count: 1)])?
@@ -134,14 +140,25 @@ impl Kept {
     ) -> Result<Option<Reached>, Unkept> {
         let program = self.program
         let memory = self.memory
-        let Reached(of:, at:, ty:, count:) = reached
-        let size = known_layout(program, ty).size
-        // Values of no size refer to nothing, and there may be any number of them.
-        if size == 0 {
+        Reached(let of:, let at:, let ty:, mut count:) = reached
+        if count == 0 {
             return Ok(None)
+        }
+        let size = known_layout(program, ty).size
+        if size == 0 {
+            // There may be any number of them.
+            if !self.sizeless.insert(ty)? {
+                return Ok(None)
+            }
+            count = 1
         }
         // Of a pointer there is no `reference`.
         let (reference:, pointee:) = match program.types[ty] {
+            .Adt(def:, ..) if program.lang.get(.Heap) == Some(def) => {
+                self.holds_heap = true
+                return Ok(None)
+            },
+            .Unit => return Ok(None),
             .ArrayTy(elem:, ..) => {
                 let len = array_len(program, ty) else { panic("a type of a run states a length") }
                 open.push(Reached(of:, at:, ty: elem, count: len * count))?
@@ -149,10 +166,8 @@ impl Kept {
             },
             .Adt(..) | .Tuple(..) | .Ref(..) | .Ptr(..) if count != 1 => {
                 // Those before the last wait as one, so what waits is no longer than the type is deep.
-                if count > 0 {
-                    open.push(Reached(of:, at:, ty:, count: count - 1))?
-                    open.push(Reached(of:, at: at.along(count - 1, size)?, ty:, count: 1))?
-                }
+                open.push(Reached(of:, at:, ty:, count: count - 1))?
+                open.push(Reached(of:, at: at.along(count - 1, size)?, ty:, count: 1))?
                 return Ok(None)
             },
             .Adt(..) if is_enum(program, ty) => {
@@ -210,7 +225,9 @@ impl Kept {
             memory.aligned(to, align)?
         }
         if to.is_number() {
-            return Ok(None)
+            // What has no size lies nowhere.
+            let is_sizeless = reference is Some(_) && size == 0
+            return Ok(is_sizeless.then(|| Reached(of:, at: to, ty: elem, count:)))
         }
         self.parts[of].links.push(Link(at: at.offset(), to:))?
         if memory.data_at(to)? is Some(_) {
@@ -302,7 +319,7 @@ pub enum Returned {
     /// not freed. `blocks` are the program's next globals, in their order: each refers to those
     /// before it alone.
     /// `kept` are the types of the values in the blocks, each once.
-    Constant(value: Constant, blocks: Vec<BlockData>, kept: Vec<TyId>),
+    Constant(value: Constant, blocks: Vec<BlockData>, kept: Vec<TyId>, holds_heap: bool),
 }
 
 /// Why comptime keeps nothing of what the function called first returned.
@@ -366,6 +383,7 @@ local fn kept_result(
             value: value.move(),
             blocks: kept.blocks()?,
             kept: Vec.from_slice(program.heap, kept.types())?,
+            holds_heap: kept.holds_heap,
         ),
     )
 }
