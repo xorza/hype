@@ -51,7 +51,7 @@ src/main.hype:4:12: error: ...        # how an error starts; the source line fol
   - Refused: `--release`, as Cargo and Zig have, by which programs run several times slower until someone asks.
   - Cost: a debugger steps back and forth between lines.
 - **What `hype` checked, built and saw pass is kept, and taken again where nothing it was made of has changed**, for all projects of a person in one folder. It changes no error, no warning and no byte of what is built. `hype cache` prints the folder and what it holds, `--limit 10GB` sets the most it holds, 5 GB by default and 0 for nothing, and `--clear` empties it. [The driver](../compiler/hype/driver/AGENTS.md#what-the-compiler-made) says how it is held.
-- **The library is [`core` and `std`](#packages)**, whose text is in the compiler and which every program has, the first asking the system for nothing and the second asking it. The rest is packages fetched from a repository like any other: `crypto`, cryptography, `tls`, `http` and more, which most programs do not name. It is not compatible with Rust's libraries.
+- **The library is [`core` and `std`](#packages)**, whose text is in the compiler: `core`, which every program has and which asks the system for nothing, and `std`, which asks it and which a package names where it uses it. The rest is packages fetched from a repository like any other: `crypto`, cryptography, `tls`, `http` and more, which most programs do not name. It is not compatible with Rust's libraries.
 - **A command takes the folder of a package or a [workspace](#workspaces)**, the current one by default. Exceptions are `hype add` and `hype update`, which change what the current folder [depends on](#packages), and `hype lsp`, the language server an editor runs. `hype help` lists them all.
 - **`hype build` builds for the machine it runs on, or for `--target <arch>-<os>`**, as `aarch64-linux`, and `hype check` takes the same option. The executable goes to `build/<target>/<name>` in the folder of the package, or of the [workspace](#workspaces) that lists it, or to the path that `--output` names, as it is written. For Windows it ends in `.exe`, without which Windows runs no file.
 - **`hype run` builds for the machine it runs on, waits for the program and ends with its status.**
@@ -109,7 +109,7 @@ fn copy_page{Fs, Net}(url: &Str) -> Result<(), Error> {
     let config = load("a.toml")?                    // the same package: names nothing
     let page = http.fetch{Net}(url)?                // another package: names what it uses
     Out.print("done")                               // error: copy_page does not declare Out
-    save(&page)
+    save(&page)?
 }
 ```
 
@@ -235,7 +235,6 @@ fn main{Fs}(heap: Heap) -> Result<(), IoError> { // the heap comes in as an argu
     let arena = Arena.new(heap)
     mut tmp = Vec<i32, &Arena>.new(&arena)       // tied to arena
     mut ids = Vec<u32, &Arena>.new(&arena)       // a second container on the same arena
-    Ok(())
 }                                                // tmp and ids are freed before arena
 
 // a library's function
@@ -270,12 +269,11 @@ export fn joined<A: Alloc>(alloc: A, parts: &[&Str]) -> Result<String<A>, OutOfM
 fn read{Fs}(heap: Heap, path: &Str) -> Result<Config, Error> {
     let f = File.open(path)?
     defer f.move().close()              // on every way out, `?` and `fail` among them
-    parse(&f.read_text(heap)?)
+    return parse(&f.read_text(heap)?)?
 }                                       // the text's memory is freed by itself
 
 fn bad{Fs}() -> Result<(), Error> {
     let f = File.open("a.txt")?
-    Ok(())
 }                                       // error: f is neither closed nor passed on
 
 @must_close
@@ -283,7 +281,7 @@ struct File { fd: i32, fs: &dyn Fs }
 
 impl File {
     fn open{Fs}(path: &Str) -> Result<File, IoError> from Fs {
-        Ok(File(fd: Fs.open(path)?, fs: Fs))
+        return File(fd: Fs.open(path)?, fs: Fs)
     }
 
     fn close{Fs}(self: Self) {
@@ -370,7 +368,7 @@ async fn both{Net, Tasks}() -> Result<Pages, NetError> {
         async || fetch("a").await(),                          // the word stands where it waits
         async || fetch("b").await(),
     ).await()
-    Ok(Pages(a: left?, b: right?))
+    return Pages(a: left?, b: right?)
 }
 
 counts.lock(|c| c.push(x))?                                   // a Mutex holds its lock for the closure
@@ -443,13 +441,12 @@ let page = Tasks.timeout(Duration.from_s(5), async || fetch(url).await()).await(
 
 ```
 async fn crawl{Net}(heap: Heap, url: &Str, depth: u32) -> Result<(), Error> {
-    if depth == 0 { return Ok(()) }
+    if depth == 0 { return }
     let page = fetch(url).await()?
     for link in page.links() {
         let next = Box.new(heap, async || crawl(heap, link, depth - 1).await())?
         next().await()?
     }
-    Ok(())
 }
 ```
 
@@ -656,7 +653,7 @@ let origin = Point(x: 0, y: 0)                  // a struct value has parenthese
 
 **Expressions**
 
-- **The last expression of a block is its value.** A statement's value must be `()`, and so must the last expression of a block whose own value is dropped: a function that returns nothing, a loop's body, an `if` without `else`.
+- **The last expression of a block is its value.** A statement's value must be `()`, and so must the last expression of a block whose own value is dropped: a function that returns nothing, a loop's body, an `if` without `else`, and [a function that returns a `Result` or an `Option`](#errors), whose value stands after `return`.
 - **A value cannot be lost silently: an unused result is an error.** It is discarded only explicitly, with `.drop()` or `let _ =`. A `&mut` that a call gives may be left, as it is lent and nothing is lost with it. So a builder that changes itself, `fn size(self: &mut Self, …) -> &mut Self`, is written `if wide { b.size(800, 600) }`, as Rust's [guidelines](https://rust-lang.github.io/api-guidelines/type-safety.html) prefer them.
 - **A name of a `Result` that nothing reads is a warning**, as an error in it is lost with no word: that of a `let` or a `mut`, which a later one of its name may hide, of a pattern or a loop. To be assigned to is not to be read. `let _ = save()`, `save().drop()` and `catch _` lose it on purpose. A parameter is no such name, as the caller chose what it holds.
   - Refused: an error, as what is half written has many.
@@ -699,6 +696,11 @@ let origin = Point(x: 0, y: 0)                  // a struct value has parenthese
 - **The last type parameters of a struct or an enum may have a default**, `struct Vec<T, A: Alloc = Heap>`. A type written with fewer arguments takes it, as `Vec<String>`; in an expression an omitted argument is found [within the statement](#bindings): `Vec.new(&arena)` is on that arena, and what it holds is said by the type of the place it is given to. The impl of a trait's function called on the type states it too, as `Vec<u8>.made(heap)` where `Made` is implemented for `Vec<T>`; where several impls may be of the type and differ in the argument, it is written.
 - The type of a field writes out an argument whose default gives or takes another parameter through a `fn`: `Deferred<i32, &fn() -> i32>` of `struct Deferred<T, F = &fn() -> T>`.
 - **A fixed-size array is an ordinary generic, `Array<T, N>`.** A slice is written `[u8]`, a literal `[1, 2, 3]`. A reference to an array is taken where one to a slice is expected: `total(&buf)`, `sum(&[1, 2, 3])`.
+- **An array of several dimensions is an array of arrays, and `Array<u8, (2, 3)>` is short for `Array<Array<u8, 3>, 2>`**, 2 rows of 3, as [Go](https://go.dev/ref/spec#Array_types) has `[2][3]uint8`. The sizes stand in the order of the indices, and `a[(y, x)]` is `a[y][x]`. So a row lies in one piece, a literal is written as the array lies, `[[1, 2, 3], [4, 5, 6]]`, and `a[y]` is a row.
+  - A list without names stands in these two places alone, and is no [tuple](#tuples). It holds two numbers or more.
+  - On a type of the program `g[(y, x)]` is the [`Index`](#traits) of the array `[y, x]`, an `Index<Array<usize, 2>>` or one of another number, and `g[[y, x]]` is an error that shows it.
+  - Refused: `a[y, x]`, as C# and [C++](https://en.cppreference.com/w/cpp/container/mdspan) have it, where the type has its sizes in parentheses; the first index the fastest, as in Fortran, by which a literal lies in memory in another order than it is written; a type of its own beside the array of arrays.
+  - Cost: `(x, y)` of a picture is written `(y, x)`.
 - **So is a `&Vec<T>` where a `&[T]` is stated, a `&mut Vec<T>` where a `&mut [T]` is, and a `&String` where a `&Str` is**, at an argument, a field, a result and an annotation, whose type is written, as at Rust's [coercion sites](https://doc.rust-lang.org/reference/type-coercions.html#coercion-sites).
   - It is done once, not through a second such type, and never finds a method, a field or an operand of `==`, before which `.as_str()` and `.as_slice()` are written.
   - Any type may have it, by the library's trait `View`, which has an `@unsized type Of` and a `fn view(self: &Self) -> &Self.Of`, and by `ViewMut`.
@@ -741,7 +743,7 @@ mut n = 0_usize                         // `mut n = 0` is an error, whatever a l
   - A closure's parameter is told by an argument after the closure too, `applied(|a, b| b, 1_u8, name)`, as that is one statement. What needs its type in the closure's body asks for it before that, and is an error.
   - The library writes a type once, on the call that takes its arguments, `Vec<String>.new(heap)`, and on the name where none does, `mut found: Option<i32> = None`.
   - Refused: a type taken from what later lines do, as Rust's, by which a reader looks below for what a name holds, and an error stands far from its cause.
-- **A value of a generic struct or enum takes the arguments that its place states**, and each part of it is given to what it holds there: `let all: Option<&[u8]> = Some(&buf)`, `Ok(Box.new(heap, dog)?)` where a `Result<Box<dyn Animal>, E>` is returned. So what does not fit is told of itself, and not the whole value.
+- **A value of a generic struct or enum takes the arguments that its place states**, and each part of it is given to what it holds there: `let all: Option<&[u8]> = Some(&buf)`, `return Box.new(heap, dog)?` where a `Result<Box<dyn Animal>, E>` is returned. So what does not fit is told of itself, and not the whole value.
   - What stands before a `?`, an `else` or a `catch` holds what its place states: a closure in `let job: Box<fn(i32) -> i32> = Box.new(heap, |n| n + 1)?` takes an `i32`.
   - An operator's first operand takes none, `Scaled(by: x) * 2.0`, as an operator may give a type other than it is given.
 - **A pattern of a `match`, an `is`, a `for` or a closure binds names that do not change**, and a `mut` before one is of that one alone. `let` has no place there.
@@ -819,7 +821,7 @@ mut counter = 0_i32                // error outside a function
 - **A package is a folder with a manifest, `package.hon`, and a `src/` folder, and a file is a module.** It is declared nowhere: the path in `use` matches the path to the file.
 - **`main` returns nothing, a `u8` that is the program's status, or a `Result` of either**: an error is printed on standard error after `error: ` and the status is 1. A program ends with a status only by returning from `main`.
   - Refused: an `exit` beside it, which leaves a must-close value unclosed with no panic.
-- **The manifest is one value of Hype, a `Package`, in the format [`.hon`](HON.md).** `dependencies` has a field for each package that this one uses, whose name `use` paths start with. [`core` and `std`](#packages) are listed nowhere, as every package has them.
+- **The manifest is one value of Hype, a `Package`, in the format [`.hon`](HON.md).** `dependencies` has a field for each package that this one uses, whose name `use` paths start with. [`core`](#packages) is listed nowhere, as every package has it, and `std: Compiler` is the entry of a package that uses `std`.
 - **Data that people write has one format, a value as it stands in Hype, and its files end with `.hon`**: the two manifests, and what a program reads and writes by `hype.serial`. A `.hype` file is code and nothing else. So who reads Hype reads a manifest, and `hype fmt` and an editor need no second grammar, as Zig parts [`.zig` and `.zon`](https://ziglang.org/documentation/0.17.1/#import).
   - Refused: TOML and JSON, a second syntax, and JSON has no comment; a manifest that is a program, as Swift's `Package.swift` and Zig's `build.zig`, by which to look at a package is to run its code, and `hype add` cannot change what was computed.
 - **A file names the type of its value**, `Package(...)` or `Workspace(...)`, so one in the wrong place is an error.
@@ -901,13 +903,21 @@ hype update                               # every entry with a tag to the newest
 **The library**
 
 - **`core` holds what can be written without the system, and `std` the rest**: `Option`, the traits of the operators, the text of a value, `Vec` and `Map` are in `core`, and files, the clock, threads and the memory behind the heap in `std`.
-- **Every package sees both by those names, and no manifest names them.** A dependency or a module at the top of `src/` named so is an error, and their `unsafe` code and their effects need no grant, as the compiler needs none. Their text is in the compiler, as Go has [its library in the toolchain](https://go.dev/doc/toolchain), so all of it always fits.
-  - Refused: an entry in each manifest, whose version can miss the compiler's; a package fetched at the compiler's version, by which the first build needs a network and each new compiler a change of every manifest.
+- **Every package has `core`, and `std` is optional**: a package that uses it says so by an entry, `dependencies: (std: Compiler)`, and a program holds it where a package of it does. So a manifest shows which package can ask the system for anything, and a program of `core` alone holds nothing of `std`, its start and its heap among it. As an [RFC of Cargo](https://rust-lang.github.io/rfcs/3875-build-std-explicit-dependencies.html) has it, `std = { builtin = true }`.
+  - `Compiler` says that the text is the compiler's own, as Go has [its library in the toolchain](https://go.dev/doc/toolchain). It takes no version, so all of it always fits and a new compiler changes no manifest.
+  - A `use` of `std` with no entry is an error that shows the entry. A `use` that only tests, benches and what stands under `@when(test)` read needs none: `std` is there to check and run them, and no program holds it for them.
+  - `Compiler` stands for `std` alone, and `std` takes no other place, in a workspace that has a `std` of its own too.
+  - Neither name is another package's or a module's at the top of `src/`, and their `unsafe` code and their effects need no grant, as the compiler needs none.
+  - Refused: `std` in every package but one that says `std: false`, by which a package that only forgot to say so shuts out each program without it; `std` where some file names it and no manifest does, by which one `use` changes what a package can be used in and nothing tells of it; a package fetched at the compiler's version, by which the first build needs a network.
+  - Cost: a line in the manifest of nearly every program.
+- **A program without `std` has what `core` has.** `main` takes no `Heap`, is no `async fn` and returns nothing or a `u8`, as `std` gives memory, runs what waits and prints an error: anything else is an error that shows the entry. It takes the effects that a package of the program has a `@default` for.
+  - A panic in it ends the program by the processor's trap and prints nothing, as there is nothing to print by. A package that stands in for `std` prints it by [`@lang(runtime_panic)`](#attributes).
+  - Refused: an error where such a program may panic, as nearly each does by an overflow.
   - Cost: a fix in `Vec` or in `File` comes with a compiler, which holds 1.2 MB of text more for `std`.
 - **`core` depends on nothing, and `std` on `core` alone**, so neither has `dependencies`.
 - **A name of the library has one home**, `core.vec.Vec`, and `std` exports none of `core` again.
   - Refused: `std.vec.Vec` beside it, as in [Rust](https://doc.rust-lang.org/core/), two spellings that a linter then [tells apart](https://rust-lang.github.io/rust-clippy/master/index.html#std_instead_of_core).
-- **A package named `hype.core` or `hype.std` in the workspace of what is built takes the place of the compiler's**, so each is changed and tested with no compiler built in between, and another package can stand in for `std`. Nowhere else is one replaced. The compiler's `std` comes with the compiler's `core` alone, whose items it is written with: a workspace with a `core` of its own brings a `std` too, or has none.
+- **A package named `hype.core` or `hype.std` in the workspace of what is built takes the place of the compiler's**, so each is changed and tested with no compiler built in between, and another package can stand in for `std`, for every `std: Compiler` of the build. Nowhere else is one replaced. The compiler's `std` comes with the compiler's `core` alone, whose items it is written with: a workspace with a `core` of its own brings a `std` too, or has none.
 
 **What a package says of itself**
 
@@ -975,7 +985,7 @@ Package(                        // game/package.hon
 - **A workspace is a folder with a file `workspace.hon`**, a value as the manifest is, which names the packages kept together in it and what they share. Its fields are `members`, `dependencies`, `set_options`, `pins`, `allow_unsafe` and `allow_effects`, and no other.
 - **`members` gives each package a name, and the others take it by that name**, as they do what stands in `dependencies`, which is left to what comes from elsewhere. The name is a label, as a dependency's is, and nothing of the package's own.
   - The folder is from the workspace's, with `/` between names. A name in both lists is an error, and so is a folder that is named twice.
-  - A fetched package reaches its neighbours by these names too, and `set_options` takes a name of either list, or `std`, which stands in none.
+  - A fetched package reaches its neighbours by these names too, and `set_options` takes a name of either list.
   - Refused: the last part of the package's name as the label, by which to find `audio` the manifest of each member is read, in a fetched repository too, and two members may share one.
 - **Every package is listed.**
   - Refused: globs, which take in packages that are wrong on purpose, as a test's are.
@@ -1077,7 +1087,7 @@ Ownership and borrowing work as in Rust, a model that is proven and familiar to 
 - **A bare name is a copy, or the loan of a `&mut`.** Copied so are numbers, `bool`, characters, `&T` references, raw pointers, and tuples and arrays of those. A struct or an enum is where it implements `Copy`, which each of its fields has to: `@derive(Copy)` is short for `impl Copy for Vec2 { }`. A `&mut T` is never copied.
 - **A place is given away only where `.move()` stands**, a variable or a field, to a method too: `b.move().open()`, and `b.open()` is an error that shows it. The place is unavailable afterwards, a copyable one's too. A chain has the word once at most, at its head and where that is a place, and a receiver that is copied takes none, `n.abs()`. A call of a closure by its name, `job()`, has no receiver and takes none.
   - Refused: no word on a receiver, as [Rust](https://doc.rust-lang.org/book/ch05-03-method-syntax.html) and [Swift](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0377-parameter-ownership-modifiers.md), where `b.open()` reads as `b.len()` does; a dot of its own, `b.>open()`, a second way to say it; a copyable variable left usable after `.move()`, as in Rust, by which a word means two things and `@derive(Copy)` changes what it does.
-- **It is not needed on a variable that a function ends in or returns**, `cfg`, and is in `Ok(cfg.move())`, where it is an argument as any. On a value in no place, as a call's result, it is an error: `store(make())`. A field of a temporary is a place: `make().name.move()`.
+- **It is not needed on a variable that a function ends in or returns**, `cfg`, and is in `Some(cfg.move())`, where it is an argument as any. On a value in no place, as a call's result, it is an error: `store(make())`. A field of a temporary is a place: `make().name.move()`.
 - **`.drop()` destroys a value immediately.** The variable is unavailable afterwards, whatever its type: a number's too.
 - **`move`, `drop` and `await` are keywords**, so nothing is named so, and `.move()` and `.drop()` are operations of the language that nothing overrides. `.clone()` is an ordinary method the type implements itself.
 - **An element of an array or of a list is never moved out**, so each holds a value always: `replace(&mut slots[i], other)` of the library gives it for another in its place, and a container's own method, as `pop`, closes the gap. A copyable element is copied by its bare place, `let n = xs[0]`.
@@ -1675,11 +1685,11 @@ apply(if is_fast { add } else { slow_add })
 
 **Leaving one**
 
-- **`return`, `?` and `fail` leave the innermost function or closure**, as in [Rust](https://doc.rust-lang.org/reference/expressions/return-expr.html), and what a closure ends in is `Ok(x)` and no `Err(e)`, as what a function does: `apply(|| Ok(parse(text)? + 1)) catch _ { 0 }` handles the error in the function around it. What they do in a test, a bench and a `comptime` value is said [there](#errors).
+- **`return`, `?` and `fail` leave the innermost function or closure**, as in [Rust](https://doc.rust-lang.org/reference/expressions/return-expr.html), and a closure with braces ends [as a function does](#errors): `apply(|| { return parse(text)? + 1 }) catch _ { 0 }` handles the error in the function around it. One without braces is the value it gives, whole: `|| Ok(parse(text)? + 1)`. What they do in a test, a bench and a `comptime` value is said [there](#errors).
   - Refused: a closure that runs to its last expression, by which each `?` of a task or a thread needs a function; a `return` that leaves the function around it, as in [Kotlin's inline functions](https://kotlinlang.org/docs/inline-functions.html#returns), which a stored closure cannot do.
 - **A closure may state what it returns, `|x: i32| -> Result<i32, Error> { … }`, and its body is a block then**, whose brace is where the type ends, as in [Rust](https://doc.rust-lang.org/reference/expressions/closure-expr.html). Where its place states a result too, both are one type. A reference in it is to what the closure is lent, or, where that is nothing, to what it captured.
   - Refused: `let f: &fn(i32) -> R = |x| …` for one that captures, by which a reference is to a value with no name.
-- **Where the function called states no type for what a closure returns**, as `fn lock<T>(f: fn(&mut S) -> T) -> T`, a closure with one of the three takes it from the place of the call: `let n: Result<i32, Error> = state.lock(|s| Ok(parse(s)? + 1))`. With no such place the closure states it, and so where the error alone is left open, as by `fn run<E>(f: fn() -> Result<(), E>) -> Result<(), E>`. It is an error else, as in a closure that a `let` holds.
+- **Where the function called states no type for what a closure returns**, as `fn lock<T>(f: fn(&mut S) -> T) -> T`, the place of the call does: `let n: Result<i32, Error> = state.lock(|s| { return parse(s)? + 1 })`. With no such place a closure that a `?` or a `fail` leaves states it, and so where the error alone is left open, as by `fn run<E>(f: fn() -> Result<(), E>) -> Result<(), E>`. It is an error else, as in a closure that a `let` holds. One that neither leaves returns what its value is, after a `return` too.
   - Refused: the type of the first exit, by which the order of two lines decides it. [Rust](https://doc.rust-lang.org/error_codes/E0282.html) refuses it too.
 
 **Keeping one**
@@ -1689,7 +1699,7 @@ struct Rule { check: &fn(&Player) -> bool }             // borrowed: cannot outl
 struct Button { label: String, on_click: Box<fn{dyn Out}()> }
 
 fn make_adder(heap: Heap, n: i32) -> Result<Box<fn(i32) -> i32>, OutOfMemory> {
-    Ok(Box.new(heap, move |x| x + n)?)
+    return Box.new(heap, move |x| x + n)?
 }
 
 fn press{Out}(b: &Button) {
@@ -1708,7 +1718,17 @@ fn press{Out}(b: &Button) {
 ```
 fn parse(s: &Str) -> Result<i32, Error> {
     if s.is_empty() { fail .Empty }                     // an error is returned with `fail`
-    Ok(42)                                              // a value is wrapped by hand
+    return 42                                           // and a value with `return`
+}
+
+fn save{Fs}(name: &Str) -> Result<(), Error> {
+    if name.is_empty() { return }
+    Fs.write(name)?                                     // the end is reached: there was no error
+}
+
+fn first(xs: &[i32]) -> Option<i32> {
+    if xs.is_empty() { return None }
+    return Some(xs[0])                                  // that there is one is said
 }
 
 fn find(id: u32) -> Option<Player>
@@ -1733,9 +1753,16 @@ if world.find(id) is Some(p) { Out.print(p.hp) }
 
 **`Option` and `Result`**
 
-- **They are ordinary generics with no special notation, and a value is wrapped by hand, `Some(x)`, `Ok(x)` and `Ok(())`.** An absent one is written `None`. So a line that returns shows what it returns, in a function and in a closure, and a bare value there is an error that shows it wrapped. As [Rust](https://doc.rust-lang.org/std/result/index.html).
-  - Refused: a value that is wrapped by itself, as in [Kotlin](https://kotlinlang.org/docs/null-safety.html) and [C#](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/nullable-value-types#conversion-from-a-nullable-value-type-to-an-underlying-type), by which the signature alone tells.
-- **An error is returned by `fail e` alone**: an `Err(e)` written as what the function or the closure returns is an error. The `v(…)` of a [loop over the variants](#reflection) is none, as one `return` is written for them all. A whole `Result` is handed on as it is, and an `Err(e)` is a value anywhere else.
+- **They are ordinary generics with no special notation**: a value of one is written `Some(x)`, `None`, `Ok(x)` or `Err(e)`.
+- **A function that returns a `Result` gives its value by `return v` and its error by `fail e`**, and `return Ok(v)` and `return Err(e)` are errors. So the two words say which of the two it is, and a function that gains an error changes in its signature alone, as [the case for it in Rust](https://without.boats/blog/why-ok-wrapping/) has it.
+  - One whose value is `()` returns by reaching its end, or by a bare `return`.
+  - The result of another call is handed on by its value, `return load(path)?`, and is not taken apart where both are of one type.
+- **A function that returns an `Option` returns it whole, `return Some(v)` or `return None`**, and a bare `v` is an error. So `return None` has one meaning, in a `Result<Option<T>, E>` too, and what may be absent is seen where it is returned.
+  - Refused: a value that is wrapped by itself, as in [Kotlin](https://kotlinlang.org/docs/null-safety.html) and [Zig](https://ziglang.org/documentation/master/#Type-Coercion-Optionals), by which the `None` of an `Option<Option<T>>` is either of two.
+- **In both, the value stands after a `return`, the last one too**, as nothing else says that `return v` gives a `Result`. A closure with braces does the same, and any other function ends in [its last expression](#syntax).
+  - Refused: the last expression there too, `{ 42 }` for a `Result<i32, E>`, by which the signature alone tells that it is wrapped.
+  - Cost: `return` in an `Option`'s function wraps nothing, and is there so that one rule holds for both.
+- **What is written as the result decides**, a [name for a type](#names-for-types) taken for what it names: a function that returns a `T` returns a `T`, whatever type that turns out to be. A closure is held to what it states, or to what [its place](#closures) says of its result, and where neither says that it is one of the two, it gives its value as any.
 - **`?` after an expression propagates the error or the absence upward.** On an `Option` it works only in a function that returns `Option`. It converts an error of a different type by itself where the conversion is declared through `From`.
 - **In a [test, a bench](#tests-and-benches) and a [`comptime` value](#comptime), which state no result, `?` and `fail` end it with the error, which only has to be shown.** So one body may end by an `IoError` and by an `OutOfMemory`, and no `From` is asked for. As in [Zig](https://ziglang.org/documentation/master/#Zig-Test), where a test's result is `anyerror!void` and never written.
   - A `?` on an `Option` is an error there, as a `None` tells nothing: `else { fail "no such row" }` does.
@@ -1845,7 +1872,7 @@ comptime PORT = parse_port("8080")?     // may fail, and needs no heap
 comptime fn joined(words: &[&Str]) -> Result<&Str, OutOfMemory> from static {
     mut text = String.new(Heap.at_comptime())
     for word in words { text.append(*word)? }
-    Ok(text.move().into_box()?.leak())
+    return text.move().into_box()?.leak()
 }
 ```
 
@@ -1959,7 +1986,7 @@ trait Clone {
     fn clone(self: &Self) -> Result<Self, OutOfMemory> {
         match self {
             comptime for v in Self.variants {   // an arm for each variant; a struct has one
-                v(a) => Ok(v(comptime for f in v.fields { f.name: a.field<f.name>().clone()? }))
+                v(a) => return v(comptime for f in v.fields { f.name: a.field<f.name>().clone()? })
             }
         }
     }
