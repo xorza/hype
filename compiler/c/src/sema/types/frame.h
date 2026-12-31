@@ -1,5 +1,6 @@
 #pragma once
 #include "sema/mir/mir.h"
+#include "sema/program/ty.h"
 
 enum { ASYNC_STATE_BYTES = 4, GIVEN_BYTES_MAX = 32, SAVED_BYTES_MAX = 64 };
 
@@ -29,6 +30,4 @@ bool names_room(Type type);
 bool holds_room(const Mir *mir);
 bool extend_frame(Layout *layout, Layout part, size_t *offset);
 bool lent_to_run(Type type);
-size_t param_offset(const Binding *params, size_t index);
 size_t result_offset(Type result);
-void lay_out_frames(Checked *checked);

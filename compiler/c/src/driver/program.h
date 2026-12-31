@@ -1,5 +1,8 @@
 #pragma once
+#include "graph.h"
 #include "programs.h"
+#include "sema/program/program.h"
+#include "source/text.h"
 
 Text library_version(void);
 // Reads the files of the packages that are asked for and of all that they depend on, the library

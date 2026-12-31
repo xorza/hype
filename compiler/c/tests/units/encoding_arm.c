@@ -1,4 +1,19 @@
+#include "base/arena.h"
+#include "codegen/abi.h"
+#include "codegen/arm.h"
+#include "codegen/data.h"
+#include "codegen/image.h"
 #include "encoding.h"
+#include "sema/hir/hir.h"
+#include "sema/mir/mir.h"
+#include "sema/program/checked.h"
+#include "sema/program/intrinsic.h"
+#include "sema/program/ty.h"
+#include "sema/types/type.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "target/platform.h"
+
 // What encodes one instruction is the files' own.
 #include "codegen/arm.c"     // NOLINT(bugprone-suspicious-include)
 #include "codegen/arm_ops.c" // NOLINT(bugprone-suspicious-include)

@@ -1,6 +1,20 @@
+#include "operator.h"
+#include "expect.h"
+#include "expr.h"
 #include "inference.h"
+#include "number.h"
+#include "overload.h"
+#include "place.h"
+#include "sema/hir/hir.h"
+#include "sema/program/lang.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "sema/types/layout.h"
+#include "sema/types/type.h"
+#include "source/text.h"
+#include "statement.h"
+#include "syntax/node.h"
 #include <assert.h>
-#include <string.h>
 
 void wrong_operand(Checker *c, const Node *n, Type type) {
     const char *name = unbound_number(type) ? type.name : combine(c->arena, "`", type.name, "`");

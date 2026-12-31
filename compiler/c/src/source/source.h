@@ -1,4 +1,5 @@
 #pragma once
+#include "base/arena.h"
 #include "text.h"
 
 typedef struct {

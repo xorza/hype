@@ -1,21 +1,51 @@
+// The trees of the values that wait on one another are checked on one stack: two may be as deep as
+// a text nests.
 #include "comptime.h"
+#include "base/arena.h"
 #include "circle.h"
+#include "dispatch.h"
+#include "expect.h"
+#include "expr.h"
 #include "inference.h"
+#include "match.h"
+#include "methods.h"
 #include "names.h"
 #include "reflection.h"
+#include "sema/drive/check.h"
 #include "sema/drive/instantiate.h"
 #include "sema/drive/reach.h"
+#include "sema/hir/hir.h"
 #include "sema/machine/interpret.h"
-#include "sema/resolve/condition.h"
-#include "sema/resolve/traits.h"
+#include "sema/machine/storage.h"
+#include "sema/mir/constants.h"
+#include "sema/mir/lower.h"
+#include "sema/mir/mir.h"
+#include "sema/mir/moves.h"
+#include "sema/program/checked.h"
+#include "sema/program/intrinsic.h"
+#include "sema/program/lang.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "sema/resolve/declare.h"
+#include "sema/resolve/generics.h"
+#include "sema/resolve/path.h"
+#include "sema/resolve/record.h"
+#include "sema/resolve/scope.h"
+#include "sema/resolve/type_name.h"
+#include "sema/resolve/type_read.h"
+#include "sema/resolve/warnings.h"
+#include "sema/resolve/when.h"
 #include "sema/types/instance.h"
+#include "sema/types/type.h"
+#include "source/text.h"
+#include "statement.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include <assert.h>
 #include <string.h>
 
-// The trees of the values that wait on one another are checked on one stack: two may be as deep as
-// a text nests.
-
-const Item *constant_item(const Checker *c, const Node *n) {
+// The constant that `n` names, also one that the module may not. Tells nothing.
+static const Item *constant_item(const Checker *c, const Node *n) {
     const Item *item = read_path(c, n).item;
     return item && item->node->kind == N_COMPTIME_LET && !type_name(item) ? item : NULL;
 }

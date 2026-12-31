@@ -1,5 +1,9 @@
 #pragma once
-#include "sema/drive/check.h"
+#include "checker.h"
+#include "sema/program/checked.h"
+#include "sema/program/program.h"
+#include "sema/program/ty.h"
+#include "syntax/node.h"
 
 // How a declaration is read.
 typedef struct {

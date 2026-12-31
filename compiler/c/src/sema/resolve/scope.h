@@ -1,52 +1,13 @@
 #pragma once
-#include "sema/hir/hir.h"
+#include "base/arena.h"
+#include "sema/program/checked.h"
+#include "sema/program/lang.h"
+#include "sema/program/program.h"
+#include "sema/program/ty.h"
+#include "source/source.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 
-struct Item {
-    const char *name;
-    const Token *at;
-    Module *module;
-    const Node *node;
-    union {
-        Function *function;
-        Constant *constant;
-        Trait *trait;
-        EffectSet *set;
-        Record *record;
-    } value;
-    Item *next;
-};
-
-typedef struct Deprecation Deprecation;
-void check_markers(Module *m, const Node *parent, const Node *n);
-void attach_marker(Module *m, const Node *declaration, const Node *attribute);
-void deprecated_blocks(Module *m);
-// Warns at `at` where what `owner` declares at `declared`, called `name`, is deprecated. A field
-// that a `comptime for` writes is named by a value there.
-void note_use(Module *from, const Token *at, const Module *owner, const Token *declared,
-              const char *name);
-void warn_at(Module *m, const Node *n, const char *text);
-void warn_unread_imports(Module *m);
-
-typedef struct Guard Guard;
-struct Scope {
-    Checked *checked;
-    Guard *guards;
-    struct Absent *absent;
-    Deprecation *deprecated;
-    struct Marker *markers;
-    Package *package;
-    const LangItems *lang;
-    Item *first;
-    Item *slots;
-    size_t capacity;
-    // Those that a name stands for here, in the order of the sources.
-    Trait **traits;
-    size_t trait_count;
-};
-
-void declare_options(Program *program);
-void set_options(Program *program);
-void note_effect_use(const Function *user, const Item *effect, Span at);
 void resolve(Checked *checked);
 size_t name_hash(const char *name);
 const Item *item_named(const Module *module, const char *name);
@@ -75,3 +36,5 @@ const char *privacy(Arena *arena, const Module *owner, Tag visible);
 bool visible_from(const Module *from, const Module *owner, const Node *item);
 bool check_visibility(Module *from, const Token *at, const Module *owner, const Node *item,
                       const Token *declared);
+
+bool is_lang(Type type, Lang kind);

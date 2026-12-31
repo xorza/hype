@@ -1,5 +1,6 @@
 #pragma once
 #include "image.h"
+#include "source/text.h"
 
 enum { ELF_SYMBOL_SIZE = 24, ELF_TABLE_BASE = SEGMENT_ALIGN };
 typedef struct {
@@ -21,5 +22,5 @@ typedef struct {
 size_t elf_section(ElfSections *sections, ElfSection section);
 size_t elf_name(Buffer *out, const char *name);
 void elf_align(Buffer *out, size_t multiple);
-Dynamic elf_tables(Buffer *image, Target target, const Imports *api, ElfSections *sections);
-void elf_imports(Buffer *image, Dynamic *d, const Imports *api, ElfSections *sections);
+
+bool elf_executable(const Link *link, Buffer *image);

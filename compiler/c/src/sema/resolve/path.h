@@ -1,5 +1,9 @@
 #pragma once
-#include "sema/drive/check.h"
+#include "checker.h"
+#include "sema/program/checked.h"
+#include "sema/program/program.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 
 typedef enum {
     // Neither a name nor one after a module's.

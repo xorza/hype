@@ -1,5 +1,16 @@
+#include "run.h"
+#include "base/arena.h"
 #include "held.h"
 #include "lower.h"
+#include "mir.h"
+#include "moves.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/intrinsic.h"
+#include "sema/program/ty.h"
+#include "sema/types/frame.h"
+#include "sema/types/layout.h"
+#include "sema/types/type.h"
 #include <assert.h>
 #include <stdlib.h>
 

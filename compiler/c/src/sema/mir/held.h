@@ -1,4 +1,8 @@
 #pragma once
+#include "base/arena.h"
+#include "mir.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
 #include "sema/types/frame.h"
 
 typedef struct HeldLocal HeldLocal;

@@ -1,5 +1,11 @@
 #include "base/bytes.h"
 #include "calls.h"
+#include "driver/host.h"
+#include "runtime.h"
+#include "sema/machine/storage.h"
+#include "source/text.h"
+#include "target/platform.h"
+#include <string.h>
 
 static uint64_t linux_open(System *io, const char *path, uint64_t flags, uint64_t mode) {
     const bool arm = io->program->target.arch == ARCH_AARCH64;

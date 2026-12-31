@@ -1,4 +1,9 @@
+#include "expression.h"
+#include "item.h"
+#include "node.h"
 #include "parser.h"
+#include "token.h"
+#include "type_lists.h"
 
 typedef enum {
     NONE,

@@ -1,6 +1,14 @@
 #include "elf.h"
 #include "arm.h"
 #include "base/bytes.h"
+#include "data.h"
+#include "elf_dynamic.h"
+#include "image.h"
+#include "sema/program/checked.h"
+#include "sema/types/layout.h"
+#include "source/text.h"
+#include "target/platform.h"
+#include "x86.h"
 #include <assert.h>
 #include <string.h>
 

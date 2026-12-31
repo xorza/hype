@@ -1,4 +1,18 @@
-#include "sema/drive/check.h"
+#include "coverage.h"
+#include "base/arena.h"
+#include "match.h"
+#include "pattern.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "sema/types/instance.h"
+#include "sema/types/layout.h"
+#include "sema/types/type.h"
+#include "source/source.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,7 +27,6 @@ typedef struct {
 } Column;
 typedef struct {
     const Expr *arm;
-    const Shape *patterns;
     const Choice *choices;
     size_t index;
     bool useful;
@@ -420,7 +433,6 @@ static void check_cases(Checker *c, Expr *expr) {
             Case *row = &cases[index];
             *row = (Case){.index = index,
                           .arm = arm,
-                          .patterns = patterns,
                           .choices = arm->value.arm->choices[i],
                           .covered = q.covered,
                           .useful = answer == REACHED};

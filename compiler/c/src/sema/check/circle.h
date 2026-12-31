@@ -1,5 +1,11 @@
 #pragma once
-#include "sema/drive/check.h"
+#include "base/arena.h"
+#include "sema/program/checked.h"
+#include "sema/program/program.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 
 // A value that is named, as one step of a circle.
 typedef struct {

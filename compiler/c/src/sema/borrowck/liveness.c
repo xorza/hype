@@ -1,4 +1,9 @@
+#include "liveness.h"
+#include "base/arena.h"
 #include "loans.h"
+#include "sema/mir/mir.h"
+#include "sema/mir/paths.h"
+#include "sema/types/variance.h"
 #include <assert.h>
 #include <string.h>
 

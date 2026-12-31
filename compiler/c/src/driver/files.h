@@ -1,5 +1,7 @@
 #pragma once
+#include "base/arena.h"
 #include "host.h"
+#include "source/text.h"
 #include "syntax/token.h"
 
 // The one way to the files that a program is read from: those of the disk, or, where the standard

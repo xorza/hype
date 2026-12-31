@@ -1,4 +1,11 @@
 #include "graph.h"
+#include "base/arena.h"
+#include "files.h"
+#include "folder.h"
+#include "host.h"
+#include "manifest/manifest.h"
+#include "sema/program/program.h"
+#include "source/text.h"
 #include <assert.h>
 #include <errno.h>
 #include <string.h>

@@ -1,4 +1,6 @@
 #include "source.h"
+#include "base/arena.h"
+#include "text.h"
 #include <assert.h>
 #include <string.h>
 

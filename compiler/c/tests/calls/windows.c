@@ -1,6 +1,8 @@
+#include "base/arena.h"
+#include "driver/host.h"
 #include "driver/windows_io.h"
 #include "runtime.h"
-#include <stdlib.h>
+#include "source/text.h"
 #include <string.h>
 
 const char *absolute_path(Arena *arena, const char *path) {

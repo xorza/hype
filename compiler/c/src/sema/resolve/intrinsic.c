@@ -1,4 +1,17 @@
-#include "sema/drive/check.h"
+#include "intrinsic.h"
+#include "base/arena.h"
+#include "generics.h"
+#include "scope.h"
+#include "sema/check/methods.h"
+#include "sema/program/checked.h"
+#include "sema/program/intrinsic.h"
+#include "sema/program/lang.h"
+#include "sema/program/program.h"
+#include "sema/program/ty.h"
+#include "sema/types/type.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include <string.h>
 
 typedef enum {

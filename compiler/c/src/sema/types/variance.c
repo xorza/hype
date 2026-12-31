@@ -1,6 +1,13 @@
+#include "variance.h"
+#include "associated.h"
 #include "regions.h"
-#include "sema/resolve/scope.h"
+#include "sema/program/checked.h"
+#include "sema/program/program.h"
+#include "sema/program/ty.h"
 #include "sema/resolve/traits.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
+#include "type.h"
 
 typedef struct {
     bool used, lent, invariant, by_value;

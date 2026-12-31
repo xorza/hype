@@ -1,6 +1,11 @@
 #pragma once
+#include "base/arena.h"
+#include "sema/hir/hir.h"
 #include "sema/mir/mir.h"
-#include "sema/resolve/traits.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "syntax/node.h"
 
 Type object_type(Arena *arena, Bound bound);
 Type boxed_type(Type box);
@@ -19,3 +24,6 @@ size_t method_slot(const Function *callee);
 const VTable *table_at(const Checked *checked, uint64_t offset);
 void set_table_layout(Checked *checked, const VTable *table);
 VTable *prepare_table(Checked *checked, const Function *caller, Instruction *i);
+
+size_t first_method(const Checked *checked);
+Layout table_layout(Type object);

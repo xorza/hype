@@ -1,5 +1,12 @@
 #pragma once
+#include "abi.h"
+#include "data.h"
 #include "image.h"
+#include "sema/mir/mir.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "source/text.h"
+#include "target/platform.h"
 
 typedef struct ArmFix ArmFix;
 typedef struct {
@@ -39,9 +46,5 @@ void arm_load(Arm *a, unsigned reg, Operand value);
 void arm_narrow(Arm *a, unsigned reg, Type type);
 void arm_operand_address(Arm *a, Operand value);
 void arm_trap(Arm *a, const Instruction *i, Condition condition, Trap trap);
-void arm_float_in(Arm *a, unsigned bits, unsigned to, unsigned from);
-void arm_float_out(Arm *a, unsigned bits);
-void arm_calculate(Arm *a, const Instruction *i);
-void arm_intrinsic(Arm *a, const Instruction *i);
 bool arm_code(Arm *a, const Checked *checked, const bool *reachable);
 bool arm_finish(const Arm *a);

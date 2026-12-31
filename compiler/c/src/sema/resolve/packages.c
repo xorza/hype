@@ -1,5 +1,15 @@
-#include "scope.h"
+#include "packages.h"
+#include "base/arena.h"
+#include "manifest/manifest.h"
+#include "options.h"
+#include "sema/program/checked.h"
+#include "sema/program/program.h"
+#include "source/source.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 
 static void check_package_name(const Program *program, Package *p) {

@@ -1,8 +1,11 @@
 #pragma once
+#include "base/arena.h"
+#include "graph.h"
 #include "host.h"
 #include "metrics.h"
-#include "program.h"
-#include "sema/hir/hir.h"
+#include "programs.h"
+#include "sema/program/checked.h"
+#include "source/text.h"
 
 enum { EXIT_USAGE = 2, STANDARD_OUTPUT = 1, STANDARD_ERROR = 2 };
 typedef int (*Action)(Arena *arena, HostArguments args);

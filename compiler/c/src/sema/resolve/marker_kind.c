@@ -1,4 +1,8 @@
 #include "marker_kind.h"
+#include "source/source.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include <assert.h>
 
 typedef struct {

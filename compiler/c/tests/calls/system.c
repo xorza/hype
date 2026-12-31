@@ -1,6 +1,21 @@
+#include "system.h"
+#include "base/arena.h"
 #include "base/bytes.h"
 #include "calls.h"
+#include "driver/host.h"
+#include "runtime.h"
+#include "sema/machine/interpret.h"
+#include "sema/machine/storage.h"
+#include "sema/mir/mir.h"
+#include "sema/program/checked.h"
+#include "sema/program/intrinsic.h"
+#include "sema/program/ty.h"
+#include "sema/types/layout.h"
+#include "source/text.h"
+#include "target/platform.h"
 #include <errno.h>
+#include <stdlib.h>
+#include <string.h>
 
 enum { FIRST_FILE = 3, FILES_MAX = 1024, READ_MAX = 1024 * 1024 };
 struct FileSlot {

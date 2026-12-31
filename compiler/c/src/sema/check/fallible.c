@@ -1,8 +1,29 @@
+#include "fallible.h"
 #include "comptime.h"
+#include "dispatch.h"
+#include "expect.h"
+#include "expr.h"
 #include "inference.h"
-#include "sema/drive/check.h"
-#include "sema/resolve/traits.h"
+#include "overload.h"
+#include "pattern.h"
+#include "place.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/lang.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "sema/resolve/declare.h"
+#include "sema/resolve/lang.h"
+#include "sema/resolve/record.h"
+#include "sema/resolve/scope.h"
 #include "sema/types/instance.h"
+#include "sema/types/solve.h"
+#include "sema/types/type.h"
+#include "sema/types/variance.h"
+#include "source/text.h"
+#include "statement.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include <string.h>
 
 static bool holds(Type type, Lang lang) {
@@ -209,7 +230,7 @@ static Expr *wrong_type(Checker *c, const Node *n, Expr *source) {
     }
     return make_expr(c, n, BLOCK, unknown_type(), source);
 }
-Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held) {
+static Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held) {
     if (unresolved_projection(held->type)) {
         need_known(c, held->type, n);
         return held;

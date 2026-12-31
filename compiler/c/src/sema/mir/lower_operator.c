@@ -1,5 +1,21 @@
+#include "lower_operator.h"
+#include "base/arena.h"
 #include "lower.h"
+#include "mir.h"
+#include "sema/check/format.h"
+#include "sema/drive/check.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/lang.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/lang.h"
 #include "sema/resolve/traits.h"
+#include "sema/types/instance.h"
+#include "sema/types/solve.h"
+#include "sema/types/type.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include <assert.h>
 
 static BasicBlock *assign_operator(Builder *b, Instruction value, BasicBlock *next) {

@@ -1,4 +1,8 @@
 #include "paths.h"
+#include "base/arena.h"
+#include "mir.h"
+#include "sema/program/ty.h"
+#include "sema/types/variance.h"
 #include <assert.h>
 #include <string.h>
 

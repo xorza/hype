@@ -1,5 +1,12 @@
 #include "manifest.h"
+#include "base/arena.h"
+#include "source/source.h"
+#include "source/text.h"
+#include "syntax/lexer.h"
+#include "syntax/node.h"
 #include "syntax/number_text.h"
+#include "syntax/parser.h"
+#include "syntax/token.h"
 #include <string.h>
 
 // Those of a package alone, those that a workspace has too, and that of a workspace alone.

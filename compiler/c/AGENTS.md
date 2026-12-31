@@ -17,7 +17,8 @@
 - **Only the host C library and system APIs.** Keep the compiler buildable directly from the checked-in C sources. Fetch nothing, and generate no required source at configure time.
 - **A manifest with `Git(…)` or `pins` is refused, on purpose**, as this compiler is there to build `hype`, whose packages all lie in folders, and to fetch one takes TLS, HTTP and the format of `git`.
 - **The driver owns I/O.** As in the [compiler in Hype](../hype/AGENTS.md#packages), each stage operates on data in memory.
-- **A folder of `src` includes from the folders that the harness lists for it**, in `a_folder_includes_from_what_is_listed_for_it`, and no two need each other. What a lower one needs of a higher one is handed to it, as the answers to system calls are to `interpret`.
+- **What a file uses it includes itself, and a header declares what the file of its name defines**, so the includes of a file say what it needs. clang-tidy holds the one and the harness the other.
+- **The folders of `src` stand in an order, and each includes from those before it**, which `a_folder_includes_from_those_before_it` of the harness holds, so no two need each other. What a lower one needs of a higher one is handed to it, as the answers to system calls are to `interpret`.
 - **The folders of `src/sema` have the names of the modules of `sema` in Hype**, so a change made in both is found in both by one name.
 - **Keep diagnostics on the `checks` target and promote warnings in the presets.** A plain build can use another compiler version without a new warning breaking it, as [OpenSSF recommends](https://best.openssf.org/Compiler-Hardening-Guides/Compiler-Options-Hardening-Guide-for-C-and-C++.html).
 - **Round once at the requested width.** Use whole numbers for [decimal input](../../library/core/src/decimal.hype) and the [rounding interval](../../library/core/src/float_text.hype) for output as in core.

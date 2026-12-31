@@ -1,6 +1,12 @@
 #pragma once
 #include "abi.h"
+#include "base/arena.h"
 #include "data.h"
+#include "sema/program/checked.h"
+#include "sema/program/intrinsic.h"
+#include "sema/program/lang.h"
+#include "source/text.h"
+#include "target/platform.h"
 
 typedef struct {
     const char **names, **libraries;
@@ -61,13 +67,9 @@ const Function *language_function(const Checked *checked, Lang item);
 const Function *runtime_function(const Checked *checked, Intrinsic op);
 void little(Buffer *out, uint64_t value, size_t bytes);
 void patch(Buffer *out, size_t at, uint64_t value, size_t bytes);
-bool x86_code(Emitter *e, const Checked *checked, const bool *reachable);
 typedef struct {
     const size_t *items;
     size_t count;
 } Offsets;
 Offsets relocation_offsets(Buffer *image, const Relocation *first, size_t data);
-bool elf_executable(const Link *link, Buffer *image);
-bool macho_executable(const Link *link, Buffer *image);
-bool pe_executable(const Link *link, Buffer *image);
 bool executable(const Checked *checked, Buffer *image);

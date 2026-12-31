@@ -1,6 +1,13 @@
+#include "base/arena.h"
 #include "driver/host.h"
 #include "driver/input.h"
 #include "dump.h"
+#include "source/source.h"
+#include "source/text.h"
+#include "syntax/lexer.h"
+#include "syntax/node.h"
+#include "syntax/parser.h"
+#include "syntax/token.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

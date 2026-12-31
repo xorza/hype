@@ -1,8 +1,23 @@
 #include "loans.h"
+#include "access.h"
+#include "base/arena.h"
+#include "kept_pointers.h"
+#include "liveness.h"
+#include "loan_call.h"
+#include "loan_signature.h"
+#include "loan_withs.h"
 #include "same_regions.h"
-#include "sema/mir/lower.h"
+#include "sema/hir/hir.h"
+#include "sema/mir/constants.h"
+#include "sema/mir/mir.h"
+#include "sema/mir/paths.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "sema/types/instance.h"
+#include "sema/types/regions.h"
+#include "sema/types/type.h"
+#include "syntax/node.h"
 #include <assert.h>
-#include <string.h>
 
 Lifetime *new_lifetimes(Loans *loans, size_t count) {
     Lifetime *values = NEW(loans->arena, Lifetime, count);

@@ -1,6 +1,6 @@
 //! What the compiler in C alone is held to: the tests that are written in C, what its folders include, and what a build of it says.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -171,35 +171,18 @@ fn a_build_knows_the_headers_of_each_file() {
     assert!(has_header, "{}{}", run.stdout, run.stderr);
 }
 
-/// The folders of its source, each after those that it includes from, so no two of them need each other.
-const FOLDERS: [(&str, &[&str]); 8] = [
-    ("base", &[]),
-    ("source", &["base"]),
-    ("target", &[]),
-    ("syntax", &["source"]),
-    ("manifest", &["syntax"]),
-    ("sema", &["base", "manifest", "syntax", "target"]),
-    ("codegen", &["base", "sema", "target"]),
-    (
-        "driver",
-        &["codegen", "manifest", "sema", "source", "syntax", "target"],
-    ),
+/// The folders of its source, each after those that it may include from, so no two of them need each other.
+const FOLDERS: [&str; 8] = [
+    "base", "source", "target", "syntax", "manifest", "sema", "codegen", "driver",
 ];
 
 #[test]
-fn a_folder_includes_from_what_is_listed_for_it() {
-    for (nth, (folder, uses)) in FOLDERS.iter().enumerate() {
-        for of in *uses {
-            let before = FOLDERS[..nth].iter().any(|(it, _)| it == of);
-            assert!(before, "{folder} stands before {of}");
-        }
-    }
+fn a_folder_includes_from_those_before_it() {
     let root = repository().join("compiler/c/src");
-    let mut found = BTreeMap::new();
+    let mut wrong = Vec::new();
     for entry in fs::read_dir(&root).unwrap() {
         let name = entry.unwrap().file_name().into_string().unwrap();
-        let mut uses = BTreeSet::new();
-        let mut has_file = false;
+        let place = |of: &str| FOLDERS.iter().position(|it| *it == of);
         let mut folders = vec![root.join(&name)];
         while let Some(folder) = folders.pop() {
             for entry in fs::read_dir(folder).unwrap() {
@@ -208,25 +191,73 @@ fn a_folder_includes_from_what_is_listed_for_it() {
                     folders.push(path);
                     continue;
                 }
-                has_file = true;
+                let at = place(&name).unwrap_or_else(|| panic!("{name} has no place"));
                 let text = fs::read_to_string(&path).unwrap();
-                let included = text.lines().filter_map(|line| {
-                    let (of, _) = line.strip_prefix("#include \"")?.split_once('/')?;
-                    (of != name).then(|| String::from(of))
-                });
-                uses.extend(included);
+                for line in text.lines() {
+                    let included = line.strip_prefix("#include \"");
+                    let Some((of, _)) = included.and_then(|it| it.split_once('/')) else {
+                        continue;
+                    };
+                    if place(of).is_none_or(|of| of > at) {
+                        wrong.push(format!("{}: {line}", path.display()));
+                    }
+                }
             }
         }
-        // Git keeps no folder that is empty, and a checkout may.
-        if has_file {
-            found.insert(name, uses);
+    }
+    assert_eq!(wrong, [""; 0]);
+}
+
+/// The function that a line at the start of a file's column declares or defines, and whether nothing but its file may call it.
+fn declared(line: &str) -> Option<(&str, bool)> {
+    let (head, _) = line.split_once('(')?;
+    let is_code = head.starts_with(|c: char| c.is_ascii_alphabetic())
+        && !head.contains('=')
+        && !["typedef ", "struct {", "union {", "enum {"]
+            .iter()
+            .any(|word| head.starts_with(word));
+    let name = head.rsplit([' ', '*']).next()?;
+    (is_code && name.len() < head.len()).then(|| (name, head.starts_with("static ")))
+}
+
+/// Those of the system, which has a file for each, and the one that says what the tests may see of Windows'.
+const OF_OTHER_FILES: [&str; 3] = ["driver/host.h", "driver/windows_io.h", "target/platform.h"];
+
+/// So an include says whose functions a file calls.
+#[test]
+fn a_header_declares_what_the_file_of_its_name_defines() {
+    let root = repository().join("compiler/c/src");
+    let mut folders = vec![root.clone()];
+    let (mut wrong, mut count) = (Vec::new(), 0);
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let name = path.strip_prefix(&root).unwrap().to_str().unwrap();
+            let name = name.replace('\\', "/");
+            if path.extension().is_none_or(|it| it != "h") || OF_OTHER_FILES.contains(&&*name) {
+                continue;
+            }
+            let source = fs::read_to_string(path.with_extension("c")).unwrap_or_default();
+            let defined: BTreeSet<_> = source
+                .lines()
+                .filter_map(declared)
+                .filter_map(|(function, is_static)| (!is_static).then_some(function))
+                .collect();
+            let header = fs::read_to_string(&path).unwrap();
+            for (function, is_static) in header.lines().filter_map(declared) {
+                count += 1;
+                if !is_static && !defined.contains(function) {
+                    wrong.push(format!("{name}: {function}"));
+                }
+            }
         }
     }
-    let listed = FOLDERS.map(|(folder, uses)| {
-        let uses = uses.iter().copied().map(String::from).collect();
-        (String::from(folder), uses)
-    });
-    assert_eq!(found, BTreeMap::from(listed));
+    assert!(count > 800, "{count} functions are found");
+    assert_eq!(wrong, [""; 0]);
 }
 
 /// Of what the one in Hype has more, nothing is taken for a command, and of the forms it prints only its own.

@@ -1,4 +1,8 @@
+#include "type_lists.h"
+#include "base/arena.h"
+#include "lexer.h"
 #include "parser.h"
+#include "token.h"
 #include <string.h>
 
 // Each `<` after a name that a look ahead passes is told by it to open a list of types or to be

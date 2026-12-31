@@ -1,5 +1,7 @@
 #pragma once
-#include "sema/drive/check.h"
+#include "base/arena.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
 
 // The names of two types that differ, `first`, which is asked for, and `second`, which stands
 // there, each as a sentence has it. `note` tells the types apart where the names do not.

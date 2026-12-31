@@ -1,6 +1,13 @@
 #include "type_pair.h"
+#include "associated.h"
+#include "base/arena.h"
 #include "instance.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
 #include "sema/resolve/traits.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "type.h"
 #include <string.h>
 
 typedef struct {

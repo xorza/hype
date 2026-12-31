@@ -1,6 +1,8 @@
 #pragma once
+#include "base/arena.h"
 #include "sema/check/reflection.h"
-#include "sema/mir/mir.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
 
 typedef struct SourceRegion SourceRegion;
 struct SourceRegion {
@@ -17,7 +19,6 @@ typedef struct {
     Type of;
 } RegionInfo;
 
-void analyze_regions(Program *program);
 RegionInfo region_info(Type type, size_t position);
 bool own_region(Type type);
 size_t region_count(Type type);
@@ -28,6 +29,7 @@ bool surely_refers(Type type);
 bool given_region(const Function *f, size_t position);
 void signature_regions(Arena *arena, const Function *declared, Function *actual);
 SourceRegion declared_region(Type pattern, Type type, size_t position);
-SourceRegion mapped_region(Arena *arena, SourceRegion source, Generics args);
 void derived_regions(Arena *arena, Type owner, Record *record, Expansion fields);
 SourceRegion field_regions(Arena *arena, Type owner, const Member *field, size_t position);
+
+bool holds_reference(Type type);

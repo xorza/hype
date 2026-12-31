@@ -1,7 +1,20 @@
+#include "choose.h"
+#include "base/arena.h"
 #include "comptime.h"
+#include "expect.h"
+#include "expr.h"
 #include "inference.h"
+#include "match.h"
 #include "reflection.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/program.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
 #include "sema/resolve/condition.h"
+#include "sema/resolve/when.h"
+#include "sema/types/type.h"
+#include "syntax/node.h"
 #include <assert.h>
 
 typedef struct {

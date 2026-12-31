@@ -284,28 +284,17 @@ What goes against the order, each a header that declares these functions and not
 - **The two emitters keep a walk of their own.** A shared one needs a table of some 22 functions, and what differs is most of each.
 - **`Record` and `Signature` are not split.** A declaration, an instance and a tuple share `Record`, and that costs some 250 places for no behavior. An instance is made by naming its fields,
   which takes the danger out of the copy.
-- **A bug that item 7 of `simplify.md` ends is not mended before it.** The mend would be a list of what is asked again at a body's end, which that item deletes.
-  - Cost: until then C takes one program that Hype refuses, compiles one wrongly, and fails at three.
-- **The insides wait until the language stands still**, so batches 9 to 17 come after batch 8 of `simplify.md`. Items 5, 7, 10, 12, 15 and 19 there delete branches that would be moved and split first.
 - **The result of an `extern fn` in a field does not make its `T` exact**, as `DESIGN.md` lists what does, and a result is not in the list. So `@exact` is right there.
 - **A `comptime if` with no last `else` is a `()`, in a turn too**, by the rule of `DESIGN.md` for an `if`. So `comptime if A { 5 } else if B { 6 }` is an error, whichever holds.
 
 # 2. Plan
 
-The bugs came first, and are mended. What is left builds the insides, after batch 8 of [`simplify.md`](../proposals/simplify.md#order), in an order where each finds its code in place.
+The bugs came first, and are mended. What is left builds the insides, in an order where each finds its code in place. No batch here changes what the compiler does: `hype` as it builds it for three systems, and the dumps of its HIR and MIR, stay the same, byte for byte.
 A test comes with each bug: a case in `tests/cases/`, which holds both compilers.
-
-## Batch 9: a header for each file (moves only)
-
-`drive/check.h`, `resolve/traits.h`, `mir/mir.h`, `types/callable.h`, some 40 new headers
-
-- [ ] Each `.c` that others use has a header of its name, which declares what it defines. `Checker` goes to `resolve/checker.h`. Some 700 lines of declarations move.
-- [ ] A test in `of_c.rs`: what `x.h` declares is defined in `x.c`.
-- [ ] `static` for `by_value`, `qualified_module`, `record_type`, `arm_float_in`, `arm_float_out`. Dead: `param_offset`, `Case.patterns`, `Invocation.contract`, `Function.too_large_told`, `R_KEY`.
 
 ## Batch 10: the order of the folders (moves only)
 
-All of `sema`. After 9. Some 320 functions, 5,300 lines, less what `simplify.md` deleted.
+All of `sema`. Some 320 functions, 5,300 lines, less what `simplify.md` deleted.
 
 - [ ] `program/`: the data, then `is_lang`, `module_path`, `trait_item` and their like.
 - [ ] Questions with no `Checker` go down to `types/`: unification, what a bound states, `goal_for`. Readings go up to `resolve/`: `dynamic_type`, `function_type`, `check_requirement`, `named_values`.
@@ -379,6 +368,8 @@ All of `sema`. After 9. Some 320 functions, 5,300 lines, less what `simplify.md`
 
 ## Changed
 
+- **The data of the program is two headers, `program/ty.h` and `program/checked.h`**, as a trait, an item and a function hold one another: a header for each would leave half of them unknown to who includes one. The names of HIR's and MIR's types stand with these, so the data names them by their tags.
+- **clang-tidy holds each file to include what it uses**, by `misc-include-cleaner`, which the plan did not have. Without it an include that is brought by another hides which folder a file needs.
 - **Where a reference is live is found by each local**, from the blocks that read it back to those that write it, and not by a row of bits for each block: the rows took memory by the square of a long function, which `the_check_of_a_long_function_takes_memory_by_its_length` refuses.
 - **What a path names is an `ItemPath`**, as `Path` is a part of a local in the MIR. It has the module that its last name is looked for in as well, by which a caller tells `shapes.missing` from `missing.shapes`, and a `PATH_WRONG` for the name of a `use` that is told of already.
 - **The reach of a place has no fourth way of changing it**: what a pattern lends as `&mut` starts the one walk past a `&mut`, by `lent_through`, as Hype does.

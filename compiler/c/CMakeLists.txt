@@ -114,11 +114,11 @@ add_library(compiler OBJECT
     src/sema/mir/paths.c
     src/sema/mir/primitives.c
     src/sema/mir/run.c
-    src/sema/program.c
+    src/sema/program/program.c
     src/sema/resolve/brought.c
     src/sema/resolve/condition.c
-    src/sema/resolve/context.c
     src/sema/resolve/conformance.c
+    src/sema/resolve/context.c
     src/sema/resolve/declare.c
     src/sema/resolve/generics.c
     src/sema/resolve/intrinsic.c
@@ -159,6 +159,7 @@ add_library(compiler OBJECT
     src/syntax/expression.c
     src/syntax/item.c
     src/syntax/lexer.c
+    src/syntax/node.c
     src/syntax/number_text.c
     src/syntax/parser.c
     src/syntax/token.c

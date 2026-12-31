@@ -1,5 +1,9 @@
 #pragma once
-#include "sema/drive/check.h"
+#include "base/arena.h"
+#include "sema/hir/hir.h"
+#include "sema/resolve/checker.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 
 typedef struct NameLink NameLink;
 typedef struct {
@@ -7,6 +11,7 @@ typedef struct {
     NameLink **buckets;
 } NameList;
 
+typedef struct BlockNames BlockNames;
 struct BlockNames {
     const BlockNames *outer;
     NameList visible, history;
@@ -20,3 +25,5 @@ void end_names(Checker *c, BlockNames *block);
 const Binding *shadowed_binding(const Checker *c, const Token *at);
 void check_binding_name(Syntax *syntax, Binding *binding);
 void remember_binding(Checker *c, Binding *binding);
+
+Binding *local_binding(const Checker *c, const char *name);

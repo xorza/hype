@@ -1,11 +1,34 @@
+#include "closure.h"
+#include "base/arena.h"
+#include "call.h"
 #include "comptime.h"
 #include "effects.h"
+#include "expect.h"
+#include "expr.h"
 #include "inference.h"
+#include "methods.h"
 #include "names.h"
+#include "place.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "sema/resolve/declare.h"
+#include "sema/resolve/generics.h"
+#include "sema/resolve/scope.h"
 #include "sema/resolve/traits.h"
+#include "sema/resolve/type_read.h"
 #include "sema/types/callable.h"
 #include "sema/types/instance.h"
+#include "sema/types/layout.h"
 #include "sema/types/regions.h"
+#include "sema/types/solve.h"
+#include "sema/types/type.h"
+#include "sema/types/variance.h"
+#include "source/text.h"
+#include "statement.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include <assert.h>
 #include <string.h>
 
@@ -187,7 +210,7 @@ void cannot_give(Checker *c, const Node *at, const Binding *b) {
     }
 }
 
-Expr *capture_value(Checker *c, Expr *value) {
+static Expr *capture_value(Checker *c, Expr *value) {
     const Node *at = value->node;
     Arena *arena = c->arena;
     if (resolve_type(arena, value->type).open) {

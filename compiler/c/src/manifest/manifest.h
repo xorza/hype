@@ -1,5 +1,8 @@
 #pragma once
+#include "source/source.h"
+#include "source/text.h"
 #include "syntax/node.h"
+#include "syntax/token.h"
 
 // The packages that every other one has and no manifest names, whose text is in the compiler.
 typedef enum { LIBRARY_NONE, LIBRARY_CORE, LIBRARY_STD, LIBRARY_COUNT } Library;

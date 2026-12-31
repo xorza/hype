@@ -1,6 +1,8 @@
 #pragma once
+#include "base/arena.h"
 #include "files.h"
-#include "sema/program.h"
+#include "sema/program/program.h"
+#include "source/text.h"
 
 // The folder that a command names. False where nothing is there, which is told.
 bool folder_asked(const Files *files, const char *path, Folder *folder, Buffer *told);

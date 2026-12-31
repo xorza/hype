@@ -1,4 +1,8 @@
 #include "float.h"
+#include "decimal.h"
+#include "sema/hir/hir.h"
+#include "sema/program/ty.h"
+#include "syntax/node.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>

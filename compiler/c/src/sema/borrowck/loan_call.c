@@ -1,6 +1,15 @@
+#include "loan_call.h"
+#include "base/arena.h"
 #include "loans.h"
 #include "same_regions.h"
-#include "sema/resolve/traits.h"
+#include "sema/hir/hir.h"
+#include "sema/mir/mir.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "sema/types/associated.h"
+#include "sema/types/associated_regions.h"
+#include "sema/types/regions.h"
+#include "sema/types/type.h"
 #include <assert.h>
 
 typedef enum { NOT_HELD, LENT_ONLY, HANDED } ParamUse;
@@ -227,8 +236,7 @@ static void relate_sources(Loans *loans, const Instruction *call, const Function
 }
 
 void constrain_call(Loans *loans, const Instruction *call) {
-    const Function *f =
-        call->data.call->contract ? call->data.call->contract : call->data.call->callee;
+    const Function *f = call->data.call->callee;
     const bool by_value = call->at->kind == CALL_FN;
     if (by_value) {
         indirect(loans, call, f);

@@ -1,11 +1,33 @@
+#include "declare.h"
+#include "base/arena.h"
+#include "checker.h"
+#include "generics.h"
+#include "intrinsic.h"
+#include "manifest/manifest.h"
 #include "marker_kind.h"
+#include "record.h"
+#include "scope.h"
 #include "sema/check/effects.h"
+#include "sema/check/expr.h"
+#include "sema/check/methods.h"
 #include "sema/check/names.h"
 #include "sema/drive/entry.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/lang.h"
+#include "sema/program/program.h"
+#include "sema/program/ty.h"
 #include "sema/types/callable.h"
+#include "sema/types/instance.h"
+#include "sema/types/layout.h"
+#include "sema/types/type.h"
+#include "source/text.h"
+#include "sources.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include "traits.h"
+#include "type_read.h"
 #include <assert.h>
-#include <stdlib.h>
 #include <string.h>
 
 static size_t declare(Checker *c, Function *f);
@@ -101,7 +123,7 @@ const char *module_path(Arena *arena, const Module *module) {
     }
     return path;
 }
-const char *qualified_module(Arena *arena, const Checked *checked, const Module *module) {
+static const char *qualified_module(Arena *arena, const Checked *checked, const Module *module) {
     const Package *package = module->scope->package;
     const char *path = module_path(arena, module);
     return !package->manifest.name || (checked->built == 1 && package->role == ROLE_BUILT)

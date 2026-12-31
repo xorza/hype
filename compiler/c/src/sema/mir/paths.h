@@ -1,5 +1,8 @@
 #pragma once
+#include "base/arena.h"
 #include "mir.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
 
 typedef struct Path Path;
 typedef struct Effect Effect;
@@ -40,5 +43,3 @@ Path *inner_path(const Path *path, const Member *member);
 Found find_path(Path *local, const Projection *field);
 void collect_paths(Flow *flow);
 bool may_drop(const Drop *drop);
-void check_loans(const Flow *paths);
-void elaborate_drops(const Flow *flow);

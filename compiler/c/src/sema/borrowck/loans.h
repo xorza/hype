@@ -1,6 +1,11 @@
 #pragma once
+#include "base/arena.h"
+#include "sema/mir/mir.h"
 #include "sema/mir/paths.h"
-#include "sema/types/regions.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 
 typedef struct Lifetime Lifetime;
 typedef struct Constraint Constraint;
@@ -91,19 +96,12 @@ typedef struct {
     size_t searches;
 } Loans;
 
-void liveness(Loans *loans, const Drop *drops);
 void add_constraint(Loans *loans, Lifetime *longer, Lifetime *shorter, const Instruction *at);
 void relate(Loans *loans, Lifetime *from, Lifetime *into, bool invariant, const Instruction *at);
 Lifetime *place_lifetime(Loans *loans, size_t slot, const Projection *field, size_t position);
 Lifetime *argument_lifetime(Loans *loans, Operand arg, size_t position);
 Lifetime *new_lifetimes(Loans *loans, size_t count);
 size_t reach(Loans *loans, Lifetime *start, const bool *through);
-bool holds_parameter(Type type, const Parameter *parameter);
-bool handed_parameter(const Function *f, const Parameter *parameter);
-void assume_contract(Loans *loans, Contract contract);
-Tie source_tie(const Binding *source, Type declared, Type type, size_t position, RegionInfo result);
-void constrain_call(Loans *loans, const Instruction *call);
-void check_signature(Loans *loans);
 
 typedef struct ClosureUse ClosureUse;
 struct ClosureUse {
@@ -135,10 +133,6 @@ typedef struct ClosureFacts {
     const ClosureTie *ties;
 } ClosureFacts;
 const ClosureFacts *closure_facts(const Function *closure);
-const ClosureTie *given_ties(Loans *loans, Arena *scratch);
 const Function *function_inside(Type type);
-const ClosureUse *check_withs(Loans *loans, Arena *scratch);
-void check_access(Loans *loans);
-void check_kept_pointers(Loans *loans);
-// That what the ADDRESS `loan` lends ends at `at`, with what outlives it.
-void ended_value(const Loans *loans, const Instruction *loan, Escape escape, const Node *at);
+
+void check_loans(const Flow *paths);

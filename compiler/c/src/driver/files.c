@@ -1,6 +1,11 @@
 #include "files.h"
+#include "base/arena.h"
 #include "given.h"
+#include "host.h"
 #include "input.h"
+#include "source/source.h"
+#include "source/text.h"
+#include "syntax/token.h"
 #include <errno.h>
 #include <string.h>
 

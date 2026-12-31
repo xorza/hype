@@ -1,5 +1,24 @@
+#include "moves.h"
+#include "base/arena.h"
+#include "destructor.h"
+#include "drops.h"
+#include "lower.h"
+#include "lower_operator.h"
+#include "mir.h"
 #include "paths.h"
+#include "sema/borrowck/loans.h"
 #include "sema/drive/instantiate.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "sema/types/instance.h"
+#include "sema/types/layout.h"
+#include "sema/types/type.h"
+#include "sema/types/variance.h"
+#include "source/source.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include <assert.h>
 #include <string.h>
 
@@ -49,7 +68,7 @@ typedef struct {
     size_t visited;
 } BlockState;
 
-static const Expr *place(const Expr *use) {
+static const Expr *place_of(const Expr *use) {
     return use->kind == TAKE ? use->first : use;
 }
 static void place_name(Buffer *message, const Expr *binding) {
@@ -64,7 +83,7 @@ static void place_name(Buffer *message, const Expr *binding) {
 static void report_move(Syntax *syntax, const MovedUse *found) {
     static const char here[] = "moved here",
                       earlier_turn[] = "moved here, in an earlier turn of the loop";
-    const Expr *binding = place(found->use), *moved = place(found->moved.at);
+    const Expr *binding = place_of(found->use), *moved = place_of(found->moved.at);
     const Span at = span_of(binding->node);
     for (size_t j = 0; j < syntax->problem_count; j++) {
         const Problem *earlier = &syntax->problems[j];
@@ -100,7 +119,7 @@ static void apply(Scan *scan, const Read *read, Move moved) {
     if (moved.at && read->use) {
         // Propagation visits paths out of order. Keep the first use in MIR order per move.
         for (MovedUse *use = scan->missing; use; use = use->next) {
-            if (place(use->moved.at)->node == place(moved.at)->node) {
+            if (place_of(use->moved.at)->node == place_of(moved.at)->node) {
                 if (use->order > read->order) {
                     use->order = read->order;
                     use->use = read->use;
@@ -412,7 +431,7 @@ static void require_path(Function *f, const Projection *path) {
                                                                       : path->container);
     }
 }
-// What is held, what is measured, what a place leads through, and what a pointer steps over or a
+// What is held, what is measured, what a place_of leads through, and what a pointer steps over or a
 // table tells the size of. A reference that is only passed on needs no size.
 static void require_layouts(Function *f) {
     for (const Local *l = f->mir->locals; l; l = l->next) {

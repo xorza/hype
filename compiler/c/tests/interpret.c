@@ -1,6 +1,14 @@
+#include "base/arena.h"
 #include "calls/system.h"
 #include "driver/files.h"
+#include "driver/graph.h"
+#include "driver/host.h"
+#include "driver/metrics.h"
 #include "driver/prepare.h"
+#include "driver/programs.h"
+#include "sema/program/checked.h"
+#include "sema/program/program.h"
+#include "target/platform.h"
 #include <stdlib.h>
 #include <string.h>
 

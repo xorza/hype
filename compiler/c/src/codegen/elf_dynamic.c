@@ -1,4 +1,9 @@
+#include "elf_dynamic.h"
+#include "base/arena.h"
 #include "elf.h"
+#include "image.h"
+#include "source/text.h"
+#include "target/platform.h"
 #include <string.h>
 
 enum { ENTRY_SIZE = 16, RELOCATION_SIZE = 24 };

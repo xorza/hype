@@ -1,5 +1,22 @@
-#include "comptime.h"
+#include "variant.h"
+#include "call.h"
+#include "construct.h"
+#include "expr.h"
+#include "methods.h"
+#include "sema/program/checked.h"
+#include "sema/program/lang.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "sema/resolve/lang.h"
 #include "sema/resolve/path.h"
+#include "sema/resolve/record.h"
+#include "sema/resolve/type_name.h"
+#include "sema/resolve/warnings.h"
+#include "sema/types/instance.h"
+#include "sema/types/type.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include <string.h>
 
 static Type owner_of(Checker *c, const Node *base) {

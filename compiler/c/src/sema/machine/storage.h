@@ -1,5 +1,9 @@
 #pragma once
-#include "sema/mir/mir.h"
+#include "base/arena.h"
+#include "sema/program/checked.h"
+#include "sema/program/intrinsic.h"
+#include "sema/program/ty.h"
+#include "source/text.h"
 
 typedef enum {
     NO_FAULT,

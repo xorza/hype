@@ -1,8 +1,11 @@
 #pragma once
-#include "loop_frame.h"
-#include "place.h"
-#include "sema/drive/check.h"
-#include "sema/resolve/path.h"
+#include "base/arena.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/lang.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "syntax/node.h"
 
 Type number_variable(Checker *c, const Node *n, Type type);
 bool infer_missing(Checker *c, const Node *n, Generics args);

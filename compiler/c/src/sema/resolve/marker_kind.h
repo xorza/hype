@@ -1,5 +1,6 @@
 #pragma once
-#include "lang.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 
 // What a marker is, by its name.
 typedef enum {

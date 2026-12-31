@@ -1,5 +1,7 @@
 #include "frame.h"
-#include <stdlib.h>
+#include "layout.h"
+#include "sema/mir/mir.h"
+#include "sema/program/ty.h"
 
 bool names_room(Type type) {
     while (element_if_any(type)) {
@@ -61,18 +63,6 @@ bool extend_frame(Layout *layout, Layout part, size_t *offset) {
 
 bool lent_to_run(Type type) {
     return is_closure(type) || layout_of(type).size > GIVEN_BYTES_MAX;
-}
-size_t param_offset(const Binding *params, size_t index) {
-    Layout given = laid_out(ASYNC_STATE_BYTES, ASYNC_STATE_BYTES);
-    size_t offset = 0;
-    for (size_t i = 0; i <= index; ++i) {
-        const Type t = params[i].type;
-        const Layout part = lent_to_run(t) ? laid_out(8, 8) : layout_of(t);
-        if (!extend_frame(&given, part, &offset)) {
-            abort();
-        }
-    }
-    return offset;
 }
 size_t result_offset(Type result) {
     return align_up(ASYNC_STATE_BYTES, layout_of(result).alignment);

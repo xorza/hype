@@ -1,4 +1,6 @@
+#include "base/arena.h"
 #include "host.h"
+#include "source/text.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -9,6 +11,7 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+
 #ifdef __APPLE__
 #include <sys/resource.h>
 #endif

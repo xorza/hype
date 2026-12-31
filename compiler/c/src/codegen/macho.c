@@ -1,6 +1,16 @@
+#include "macho.h"
 #include "arm.h"
+#include "base/arena.h"
 #include "base/bytes.h"
 #include "base/sha256.h"
+#include "data.h"
+#include "image.h"
+#include "manifest/manifest.h"
+#include "sema/program/checked.h"
+#include "sema/program/program.h"
+#include "sema/types/layout.h"
+#include "source/text.h"
+#include "target/platform.h"
 #include <assert.h>
 #include <string.h>
 

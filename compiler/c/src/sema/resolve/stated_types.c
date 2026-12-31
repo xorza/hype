@@ -1,8 +1,23 @@
 #include "stated_types.h"
+#include "base/arena.h"
+#include "checker.h"
+#include "declare.h"
+#include "path.h"
+#include "sema/check/expr.h"
 #include "sema/check/inference.h"
+#include "sema/program/checked.h"
+#include "sema/program/program.h"
+#include "sema/program/ty.h"
+#include "sema/types/associated.h"
 #include "sema/types/instance.h"
 #include "sema/types/regions.h"
+#include "sema/types/type.h"
 #include "sema/types/type_pair.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
+#include "traits.h"
+#include "type_read.h"
 #include <assert.h>
 #include <string.h>
 

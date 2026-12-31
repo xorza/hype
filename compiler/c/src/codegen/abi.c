@@ -1,4 +1,11 @@
 #include "abi.h"
+#include "base/arena.h"
+#include "sema/mir/mir.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "sema/types/instance.h"
+#include "sema/types/layout.h"
+#include "target/platform.h"
 #include <assert.h>
 
 typedef struct {

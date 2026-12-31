@@ -1,8 +1,26 @@
+#include "overload.h"
+#include "base/arena.h"
+#include "dispatch.h"
+#include "expect.h"
+#include "expr.h"
 #include "inference.h"
+#include "iteration.h"
+#include "place.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/lang.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "sema/resolve/declare.h"
+#include "sema/resolve/lang.h"
+#include "sema/resolve/scope.h"
 #include "sema/resolve/traits.h"
 #include "sema/types/instance.h"
+#include "sema/types/solve.h"
+#include "sema/types/type.h"
+#include "source/text.h"
+#include "syntax/node.h"
 #include <assert.h>
-#include <string.h>
 
 bool builtin_operand(Type type) {
     switch (type.kind) {

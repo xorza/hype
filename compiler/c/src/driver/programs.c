@@ -1,4 +1,14 @@
 #include "programs.h"
+#include "base/arena.h"
+#include "files.h"
+#include "folder.h"
+#include "graph.h"
+#include "host.h"
+#include "manifest/manifest.h"
+#include "sema/program/program.h"
+#include "source/text.h"
+#include "syntax/token.h"
+#include "target/platform.h"
 #include <string.h>
 
 // Whether the package in a folder has a module `main`, so a command takes it for a program. False

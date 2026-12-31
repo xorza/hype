@@ -1,4 +1,7 @@
 #include "token.h"
+#include "base/arena.h"
+#include "source/source.h"
+#include "source/text.h"
 #include <stdlib.h>
 #include <string.h>
 

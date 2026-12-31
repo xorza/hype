@@ -1,4 +1,5 @@
 #include "sema/value/float.h"
+#include "sema/value/decimal.h"
 #include "units.h"
 #include <inttypes.h>
 #include <stdio.h>

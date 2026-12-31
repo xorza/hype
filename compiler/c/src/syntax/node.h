@@ -1,4 +1,6 @@
 #pragma once
+#include "base/arena.h"
+#include "source/source.h"
 #include "token.h"
 
 typedef enum {
@@ -92,7 +94,6 @@ typedef enum {
     R_DOCS,
     R_WHEN,
     R_ITEMS,
-    R_KEY,
     R_VALUE,
     R_CONDITION,
     R_ATTRIBUTES,
@@ -236,7 +237,6 @@ struct Node {
 };
 
 typedef enum { MODULE, HON } Grammar;
-Node *parse(Syntax *s, Grammar grammar);
 const Token *token_of(const Node *node, Role role);
 Tag tag_of(const Node *node, Role role);
 Span span_of(const Node *node);

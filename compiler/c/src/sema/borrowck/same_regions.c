@@ -1,7 +1,23 @@
 #include "same_regions.h"
+#include "base/arena.h"
+#include "loans.h"
+#include "sema/hir/hir.h"
+#include "sema/mir/mir.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
 #include "sema/resolve/stated_types.h"
+#include "sema/resolve/traits.h"
+#include "sema/types/associated.h"
+#include "sema/types/associated_regions.h"
 #include "sema/types/dynamic.h"
 #include "sema/types/instance.h"
+#include "sema/types/regions.h"
+#include "sema/types/solve.h"
+#include "sema/types/type.h"
+#include "source/source.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include <assert.h>
 
 typedef struct {
@@ -607,8 +623,7 @@ void plan_regions(Loans *loans) {
     for (const BasicBlock *b = loans->function->mir->blocks; b; b = b->next) {
         for (const Instruction *i = b->first; i; i = i->next) {
             if (i->kind == INVOKE && i->at->kind != CALL_FN) {
-                const Function *f =
-                    i->data.call->contract ? i->data.call->contract : i->data.call->callee;
+                const Function *f = i->data.call->callee;
                 if (f->origin) {
                     plan_call(&plan, f->generics, i);
                 }

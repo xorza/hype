@@ -1,9 +1,20 @@
 #include "named_values.h"
+#include "associated.h"
+#include "base/arena.h"
 #include "instance.h"
 #include "sema/check/circle.h"
 #include "sema/check/comptime.h"
+#include "sema/check/expr.h"
 #include "sema/check/inference.h"
-#include "sema/resolve/traits.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/program.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "sema/resolve/generics.h"
+#include "sema/resolve/type_name.h"
+#include "syntax/node.h"
+#include "type.h"
 #include <assert.h>
 #include <stdlib.h>
 

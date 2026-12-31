@@ -1,5 +1,12 @@
+#include "arm_ops.h"
 #include "arm.h"
+#include "sema/hir/hir.h"
+#include "sema/mir/mir.h"
+#include "sema/program/ty.h"
+#include "sema/types/type.h"
+#include "sema/value/decimal.h"
 #include "sema/value/float.h"
+#include "syntax/node.h"
 #include <stdlib.h>
 
 static void result(Arm *a, Condition condition) {
@@ -35,7 +42,7 @@ static void checked_width(Arm *a, const Instruction *i, Type type) {
 static uint32_t float_width(unsigned bits) {
     return (bits == 16 ? 3U : bits == 64 ? 1U : 0U) << 22U;
 }
-void arm_float_in(Arm *a, unsigned bits, unsigned to, unsigned from) {
+static void arm_float_in(Arm *a, unsigned bits, unsigned to, unsigned from) {
     const uint32_t move = bits == 64 ? 0x9e270000U : 0x1e270000U;
     inst(a, move | float_width(bits) | (from << 5U) | to);
 }
@@ -44,7 +51,7 @@ static void float_args(Arm *a, unsigned bits, size_t count) {
         arm_float_in(a, bits, (unsigned)reg, (unsigned)reg);
     }
 }
-void arm_float_out(Arm *a, unsigned bits) {
+static void arm_float_out(Arm *a, unsigned bits) {
     inst(a, (bits == 64 ? 0x9e260000U : 0x1e260000U) | float_width(bits));
 }
 static void floating(Arm *a, const Instruction *i) {

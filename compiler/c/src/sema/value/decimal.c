@@ -1,4 +1,6 @@
+#include "decimal.h"
 #include "float.h"
+#include "source/text.h"
 #include <assert.h>
 #include <stdlib.h>
 

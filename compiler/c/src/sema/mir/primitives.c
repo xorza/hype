@@ -1,8 +1,25 @@
+#include "primitives.h"
+#include "base/arena.h"
+#include "constants.h"
 #include "lower.h"
-#include "sema/drive/check.h"
+#include "manifest/manifest.h"
+#include "mir.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/intrinsic.h"
+#include "sema/program/lang.h"
+#include "sema/program/program.h"
+#include "sema/program/ty.h"
 #include "sema/resolve/condition.h"
+#include "sema/resolve/declare.h"
 #include "sema/resolve/traits.h"
 #include "sema/types/instance.h"
+#include "sema/types/layout.h"
+#include "sema/types/solve.h"
+#include "sema/types/type.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "target/platform.h"
 #include <assert.h>
 #include <string.h>
 
@@ -316,31 +333,4 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
     }
     emit(b, i);
     return true;
-}
-void measure_pointee(Instruction *i) {
-    assert(element_if_any(i->args[0].type));
-    const Type pointee = *element_of(i->args[0].type);
-    if (unsized(pointee)) {
-        i->kind = DYNAMIC_LAYOUT;
-    } else {
-        i->kind = QUERY_LAYOUT;
-        i->args[0] = (Operand){.type = pointee, .slot = SIZE_MAX};
-    }
-}
-LayoutQuery value_layout(const Instruction *i) {
-    const Type arg = i->args[0].type;
-    const Type value = arg.kind == FUNCTION_TYPE ? arg : *element_of(arg);
-    if (value.kind == DYN_TYPE || value.kind == FUNCTION_TYPE) {
-        return (LayoutQuery){.kind = TABLE_LAYOUT};
-    }
-    const bool size = i->data.constant == TABLE_SIZE;
-    const Layout layout = layout_of(value.kind == SLICE_TYPE ? *element_of(value) : value);
-    if (size && (value.kind == STR_TYPE || value.kind == SLICE_TYPE)) {
-        return (LayoutQuery){.kind = SLICE_SIZE, .bytes = value.kind == STR_TYPE ? 1 : layout.size};
-    }
-    return (LayoutQuery){.kind = FIXED_LAYOUT, .bytes = size ? layout.size : layout.alignment};
-}
-size_t layout_value(const Instruction *i) {
-    const Layout layout = layout_of(i->args[0].type);
-    return i->data.constant == TABLE_SIZE ? layout.size : layout.alignment;
 }

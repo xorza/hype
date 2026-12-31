@@ -1,7 +1,26 @@
 #include "place.h"
+#include "base/arena.h"
+#include "closure.h"
+#include "expect.h"
+#include "expr.h"
 #include "inference.h"
-#include "sema/types/callable.h"
+#include "overload.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/lang.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "sema/resolve/declare.h"
+#include "sema/resolve/lang.h"
+#include "sema/resolve/scope.h"
 #include "sema/types/instance.h"
+#include "sema/types/layout.h"
+#include "sema/types/solve.h"
+#include "sema/types/type.h"
+#include "source/source.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include <assert.h>
 
 PlaceReach reach_of(const Checker *c, const Expr *place) {
@@ -32,12 +51,6 @@ void moved_part(Checker *c, const Node *site, Type owner) {
     DestroyedMove *move = NEW(c->arena, DestroyedMove, 1);
     *move = (DestroyedMove){.at = site, .owner = owner, .next = c->function->destroyed_moves};
     c->function->destroyed_moves = move;
-}
-const Binding *base_binding(const Expr *place) {
-    while (place->kind == PROJECT) {
-        place = place->first;
-    }
-    return place->kind == BINDING ? place->value.binding : NULL;
 }
 static const char *const out_of_array =
     "this is a value of an array, and what is not copyable is not moved out of one";

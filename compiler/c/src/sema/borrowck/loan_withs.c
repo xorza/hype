@@ -1,5 +1,17 @@
+#include "loan_withs.h"
+#include "base/arena.h"
 #include "loans.h"
+#include "sema/check/effects.h"
+#include "sema/hir/hir.h"
+#include "sema/mir/mir.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
 #include "sema/types/effect_holds.h"
+#include "sema/types/regions.h"
+#include "sema/types/type.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include <assert.h>
 
 typedef struct Via Via;
@@ -111,7 +123,7 @@ static void installed(Withs *w, const Installed *i) {
 
 static void direct(Withs *w, const Instruction *i) {
     const Invocation *call = i->data.call;
-    const Function *f = call->contract ? call->contract : call->callee;
+    const Function *f = call->callee;
     if (operation(f)) {
         // What a `with` put in force was held to answer there.
         const Expr *of = i->at->first;

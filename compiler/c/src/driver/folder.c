@@ -1,4 +1,9 @@
 #include "folder.h"
+#include "base/arena.h"
+#include "files.h"
+#include "host.h"
+#include "sema/program/program.h"
+#include "source/text.h"
 #include <string.h>
 
 const char *file_in(const Files *files, const Folder *folder, const char *name) {

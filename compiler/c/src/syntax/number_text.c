@@ -1,4 +1,5 @@
 #include "number_text.h"
+#include "source/text.h"
 
 static unsigned digit_value(char ch) {
     if (ch >= '0' && ch <= '9') {

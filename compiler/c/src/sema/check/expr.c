@@ -1,13 +1,50 @@
+#include "expr.h"
+#include "array.h"
+#include "base/arena.h"
+#include "call.h"
+#include "choose.h"
+#include "closure.h"
 #include "comptime.h"
+#include "construct.h"
 #include "effects.h"
+#include "expect.h"
+#include "fallible.h"
+#include "format.h"
 #include "inference.h"
+#include "iteration.h"
+#include "match.h"
+#include "names.h"
+#include "number.h"
+#include "operator.h"
+#include "overload.h"
+#include "place.h"
 #include "reflection.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/lang.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/brought.h"
+#include "sema/resolve/checker.h"
 #include "sema/resolve/condition.h"
-#include "sema/types/callable.h"
+#include "sema/resolve/declare.h"
+#include "sema/resolve/generics.h"
+#include "sema/resolve/lang.h"
+#include "sema/resolve/path.h"
+#include "sema/resolve/scope.h"
+#include "sema/resolve/type_name.h"
+#include "sema/resolve/type_read.h"
 #include "sema/types/dynamic.h"
+#include "sema/types/layout.h"
+#include "sema/types/solve.h"
+#include "sema/types/type.h"
 #include "sema/types/type_pair.h"
+#include "sema/types/variance.h"
+#include "source/text.h"
+#include "statement.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
+#include "variant.h"
 #include <assert.h>
-#include <stdlib.h>
 #include <string.h>
 
 void check_error(Checker *c, const Node *n, const char *message) {
@@ -560,7 +597,7 @@ Expr *infer_expression(Checker *c, const Node *n, Type want, Expect expect) {
     }
     return e;
 }
-void check_discard(Checker *c, const Node *at, Type type) {
+static void check_discard(Checker *c, const Node *at, Type type) {
     if (type.kind != UNIT && type.kind != UNKNOWN && type.kind != NEVER && !unbound_number(type)) {
         check_error(c, at, "this value is not used: `.drop()` discards it");
     }

@@ -1,5 +1,7 @@
 #pragma once
 #include "sema/hir/hir.h"
+#include "sema/program/ty.h"
+#include "syntax/node.h"
 
 // Halfway from the largest finite binary16 to 2^16.
 enum { HALF_LIMIT = 65520 };
@@ -9,11 +11,6 @@ enum { HALF_LIMIT = 65520 };
 typedef struct {
     uint64_t first, infinity;
 } FloatOverflow;
-FloatOverflow float_overflow(unsigned from, unsigned to);
-uint64_t narrow_half(uint64_t wide_bits);
-bool parse_float(unsigned width, Text digits, uint64_t *bits);
-uint64_t integer_float(unsigned width, uint64_t value);
-void show_float(Buffer *out, unsigned width, uint64_t bits);
 uint64_t float_op(Tag op, unsigned width, uint64_t left, uint64_t right);
 
 bool convert_float(Type from, Type to, uint64_t value, uint64_t *bits);

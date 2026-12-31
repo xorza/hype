@@ -1,3 +1,6 @@
+#include "lexer.h"
+#include "base/arena.h"
+#include "source/text.h"
 #include "token.h"
 #include <string.h>
 

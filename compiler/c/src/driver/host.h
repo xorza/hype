@@ -1,6 +1,8 @@
 #pragma once
+#include "base/arena.h"
 #include "source/text.h"
 #include <stdio.h>
+
 typedef struct {
     // From a start that the system chose, and of all threads in the program's code and the
     // system's.

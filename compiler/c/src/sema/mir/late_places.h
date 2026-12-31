@@ -1,5 +1,8 @@
 #pragma once
 #include "lower.h"
+#include "mir.h"
+#include "sema/hir/hir.h"
+#include "sema/program/ty.h"
 
 // A place that a call the compiler wrote lends, `index_mut` or that of a `Box`, is lent last: what
 // is written after it may use what it is lent from, as it may with a slice.

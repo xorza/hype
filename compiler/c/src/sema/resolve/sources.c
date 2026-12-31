@@ -1,6 +1,18 @@
+#include "sources.h"
+#include "base/arena.h"
+#include "checker.h"
 #include "sema/check/effects.h"
+#include "sema/check/expr.h"
+#include "sema/check/methods.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
 #include "sema/types/regions.h"
-#include <string.h>
+#include "sema/types/type.h"
+#include "source/source.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 
 bool several_sources(Checker *c, const Function *f) {
     if (child(f->node, R_FROM)) {

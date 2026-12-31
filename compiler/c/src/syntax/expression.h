@@ -1,0 +1,13 @@
+#pragma once
+#include "node.h"
+#include "parser.h"
+
+bool same_power(Tag a, Tag b);
+Node *statement(Parser *p);
+Node *expression(Parser *p);
+Node *ty(Parser *p);
+void refuse_unit(Parser *p, const Node *ret);
+Node *postfix(Parser *p);
+Node *string_literal(Parser *p);
+Node *block(Parser *p);
+Node *comptime(Parser *p, Body body);

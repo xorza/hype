@@ -1,5 +1,14 @@
 #include "regions.h"
+#include "associated_regions.h"
+#include "base/arena.h"
+#include "instance.h"
+#include "sema/check/choose.h"
+#include "sema/check/reflection.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
 #include "sema/resolve/traits.h"
+#include "syntax/node.h"
+#include "type.h"
 #include <stdlib.h>
 
 // The references a record declaration writes share one lifetime. Its type arguments

@@ -1,6 +1,11 @@
+#include "layout.h"
 #include "base/bytes.h"
 #include "frame.h"
-#include "sema/resolve/lang.h"
+#include "instance.h"
+#include "sema/program/lang.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/scope.h"
+#include "type.h"
 #include <assert.h>
 
 bool unsized(Type type) {

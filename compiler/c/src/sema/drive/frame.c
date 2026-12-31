@@ -1,6 +1,21 @@
+#include "frame.h"
+#include "base/arena.h"
+#include "sema/hir/hir.h"
 #include "sema/mir/held.h"
+#include "sema/mir/mir.h"
+#include "sema/mir/moves.h"
+#include "sema/program/checked.h"
+#include "sema/program/intrinsic.h"
+#include "sema/program/program.h"
+#include "sema/program/ty.h"
 #include "sema/types/dynamic.h"
+#include "sema/types/frame.h"
 #include "sema/types/instance.h"
+#include "sema/types/layout.h"
+#include "sema/types/type.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -71,11 +86,10 @@ static bool cycle(Frames *frames, const Function *f) {
     return false;
 }
 
-static bool too_large(const Frames *frames, Function *f) {
-    if (frames->quiet || f->too_large_told) {
+static bool too_large(const Frames *frames, const Function *f) {
+    if (frames->quiet) {
         return false;
     }
-    f->too_large_told = true;
     Syntax *s = f->module->syntax;
     const Token *at = f->node->kind == N_CLOSURE ? f->node->first : token_of(f->node, R_NAME);
     if (!at) {

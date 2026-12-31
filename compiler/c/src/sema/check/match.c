@@ -1,5 +1,22 @@
+#include "match.h"
+#include "base/arena.h"
+#include "choose.h"
+#include "coverage.h"
+#include "expect.h"
+#include "expr.h"
 #include "inference.h"
+#include "loop_frame.h"
+#include "pattern.h"
 #include "reflection.h"
+#include "sema/hir/hir.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "sema/types/type.h"
+#include "sema/types/variance.h"
+#include "source/source.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include <assert.h>
 
 Span list_span(const Node *items) {

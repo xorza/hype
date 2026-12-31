@@ -1,9 +1,21 @@
 #include "callable.h"
+#include "base/arena.h"
 #include "instance.h"
 #include "regions.h"
 #include "sema/check/effects.h"
+#include "sema/check/expr.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "sema/resolve/declare.h"
+#include "sema/resolve/sources.h"
 #include "sema/resolve/traits.h"
-#include <string.h>
+#include "sema/resolve/type_read.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
+#include "type.h"
 
 static void label(Buffer *out, size_t i) {
     repeat(out, 'p', 1);

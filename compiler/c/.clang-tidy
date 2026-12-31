@@ -48,7 +48,8 @@ CheckOptions:
   # A counter is as wide as its bound, whatever the bound can be.
   bugprone-too-small-loop-variable.MagnitudeBitsUpperLimit: 64
   cppcoreguidelines-init-variables.MathHeader: '<math.h>'
-  misc-include-cleaner.MissingIncludes: false
+  # What a file uses it includes itself, so its includes say which folders it needs. The headers of the system are left out.
+  misc-include-cleaner.IgnoreHeaders: '<.*>;.*[/\\][Ii]nclude[/\\].*'
   readability-identifier-naming.StructCase: CamelCase
   readability-identifier-naming.EnumCase: CamelCase
   readability-identifier-naming.TypedefCase: CamelCase

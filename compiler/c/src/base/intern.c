@@ -1,4 +1,5 @@
 #include "intern.h"
+#include "arena.h"
 #include <assert.h>
 #include <string.h>
 

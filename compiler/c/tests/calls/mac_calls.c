@@ -1,5 +1,13 @@
 #include "base/bytes.h"
 #include "calls.h"
+#include "driver/host.h"
+#include "runtime.h"
+#include "sema/machine/interpret.h"
+#include "sema/machine/storage.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "source/text.h"
+#include <string.h>
 
 static void mac_stat(System *io, HostInfo info, Word dest) {
     unsigned char bytes[144] = {0};

@@ -1,7 +1,20 @@
+#include "destructor.h"
+#include "base/arena.h"
 #include "lower.h"
+#include "mir.h"
+#include "sema/check/dispatch.h"
 #include "sema/drive/check.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/lang.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/declare.h"
 #include "sema/resolve/traits.h"
 #include "sema/types/instance.h"
+#include "sema/types/solve.h"
+#include "sema/types/type.h"
+#include "sema/types/variance.h"
+#include "syntax/node.h"
 #include <assert.h>
 
 // The most parts, itself among them, that the end of a part is written out for in place. One of

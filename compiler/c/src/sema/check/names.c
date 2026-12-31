@@ -1,5 +1,12 @@
 #include "names.h"
+#include "base/arena.h"
+#include "expr.h"
 #include "reflection.h"
+#include "sema/hir/hir.h"
+#include "sema/resolve/checker.h"
+#include "sema/resolve/scope.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include <assert.h>
 #include <string.h>
 

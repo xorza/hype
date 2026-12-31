@@ -1,6 +1,20 @@
+#include "array.h"
+#include "base/arena.h"
+#include "expect.h"
+#include "expr.h"
 #include "inference.h"
-#include "sema/drive/check.h"
+#include "overload.h"
+#include "place.h"
+#include "sema/hir/hir.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "sema/resolve/generics.h"
+#include "sema/resolve/record.h"
+#include "sema/resolve/type_read.h"
 #include "sema/types/dynamic.h"
+#include "sema/types/type.h"
+#include "source/text.h"
+#include "syntax/node.h"
 
 bool can_unsize(Arena *arena, Type want, Type found) {
     if (want.kind == DYN_TYPE && found.kind != UNKNOWN &&

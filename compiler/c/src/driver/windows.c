@@ -1,12 +1,15 @@
+#include "base/arena.h"
+#include "host.h"
+#include "source/text.h"
 #include "windows_io.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <io.h> // NOLINT(misc-include-cleaner): what declares `_setmode` is a header it includes
+#include <shellapi.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
-
-#include <shellapi.h>
 
 #ifdef __TINYC__
 // TinyCC omits the declaration from its headers.

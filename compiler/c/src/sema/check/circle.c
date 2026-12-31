@@ -1,5 +1,12 @@
 #include "circle.h"
-#include "sema/check/comptime.h"
+#include "base/arena.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "sema/resolve/type_name.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include <assert.h>
 
 const char *computed_name(Arena *arena, const Item *item) {

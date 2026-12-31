@@ -1,6 +1,8 @@
 #pragma once
+#include "base/arena.h"
 #include "host.h"
-#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "source/text.h"
 
 // What `--metrics` tells of a command, by the names that the compiler in Hype has for it. That one
 // has more stages: `optimize`, which this one does not, and `link`, which here is part of

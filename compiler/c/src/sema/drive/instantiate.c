@@ -1,9 +1,25 @@
 #include "instantiate.h"
+#include "base/arena.h"
+#include "check.h"
 #include "sema/check/comptime.h"
+#include "sema/hir/hir.h"
+#include "sema/mir/constants.h"
+#include "sema/mir/destructor.h"
 #include "sema/mir/lower.h"
+#include "sema/mir/lower_operator.h"
 #include "sema/mir/mir.h"
-#include "sema/resolve/traits.h" // IWYU pragma: keep: what a trait and an implementation hold
+#include "sema/mir/moves.h"
+#include "sema/program/checked.h"
+#include "sema/program/intrinsic.h"
+#include "sema/program/lang.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
 #include "sema/types/instance.h"
+#include "sema/types/type.h"
+#include "source/source.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include <assert.h>
 #include <string.h>
 

@@ -1,4 +1,6 @@
 #include "given.h"
+#include "base/arena.h"
+#include "source/text.h"
 #include <string.h>
 
 static const char mark[] = "//- ";

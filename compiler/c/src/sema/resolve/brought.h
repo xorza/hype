@@ -1,5 +1,8 @@
 #pragma once
-#include "scope.h"
+#include "base/arena.h"
+#include "sema/program/program.h"
+#include "source/source.h"
+#include "syntax/token.h"
 
 // A package that a file names something of. A path into its own starts with no label, as null.
 typedef struct {

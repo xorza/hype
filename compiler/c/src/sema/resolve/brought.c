@@ -1,5 +1,13 @@
 #include "brought.h"
-#include "sema/hir/hir.h"
+#include "base/arena.h"
+#include "manifest/manifest.h"
+#include "scope.h"
+#include "sema/program/checked.h"
+#include "sema/program/program.h"
+#include "source/source.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include <assert.h>
 #include <string.h>
 

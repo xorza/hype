@@ -1,5 +1,4 @@
 #pragma once
-
 #include <stdbool.h>
 
 typedef enum { ARCH_AARCH64, ARCH_X86_64 } Arch;

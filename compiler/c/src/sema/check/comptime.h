@@ -1,5 +1,11 @@
 #pragma once
-#include "sema/drive/check.h"
+#include "base/arena.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 
 // How many errors are told, and how many of them are of the declarations that the body of the value
 // being computed names: taken before one is read, and added to after.
@@ -20,16 +26,6 @@ bool standalone_constant(const Function *f);
 // The function that a body stands in, whose parameters it names: past each closure and each
 // constant of a body, itself for any other.
 Function *function_around(Function *f);
-Expr *keep_result(Checker *c);
-bool type_name(const Item *item);
-bool starts_type(Checker *c, const Node *n);
-bool declared_before(const Item *a, const Item *b);
-Type named_type(Checker *c, const Item *item, const Node *at);
-// As `named_type`, where its variants, its functions or a value of it are named by it: another type
-// is reported.
-Type named_owner(Checker *c, const Item *item, const Node *at);
-// The constant that `n` names, also one that the module may not. Tells nothing.
-const Item *constant_item(const Checker *c, const Node *n);
 Constant *constant_definition(Checker *c, const Node *n, const Token *id, const char *name);
 Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g);
 void declare_defaults(Checker *c, Record *record);
@@ -50,6 +46,5 @@ Expr *computed(Checker *c, Constant *constant, const Node *at);
 Constant *pick_value(Checker *c, const Node *n);
 // Binds the names that `condition`, which `n` declares and which holds, binds: each is a constant.
 void bind_what_is_found(Checker *c, const Node *n, const Constant *condition);
-Expr *comptime_expr(Checker *c, const Node *n, Type want, Expect expect);
 Expr *local_constant(Checker *c, const Node *n);
 Expr *local_check(Checker *c, const Node *n);

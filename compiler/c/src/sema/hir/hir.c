@@ -1,9 +1,17 @@
+#include "hir.h"
+#include "base/arena.h"
 #include "sema/mir/mir.h"
-#include "sema/value/float.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "sema/types/instance.h"
+#include "sema/types/type.h"
+#include "sema/value/decimal.h"
+#include "source/source.h"
+#include "source/text.h"
+#include "syntax/node.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
 uint64_t mask_of(Type type) {
     return type.bits == 64 ? UINT64_MAX : ((UINT64_C(1) << type.bits) - 1);

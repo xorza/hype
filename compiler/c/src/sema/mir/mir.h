@@ -1,7 +1,18 @@
 #pragma once
+#include "base/arena.h"
 #include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "source/text.h"
+#include "syntax/node.h"
 
 typedef struct Projection Projection;
+typedef struct Local Local;
+typedef struct Instruction Instruction;
+typedef struct BasicBlock BasicBlock;
+typedef struct SwitchCase SwitchCase;
+typedef struct Mir Mir;
+
 struct Projection {
     enum { FIELD_PATH, BYTE_PATH, DEREF_PATH, INDEX_PATH, RANGE_PATH } kind;
     const Member *member;
@@ -24,8 +35,6 @@ typedef struct {
     } source;
     const Projection *field;
 } Operand;
-
-typedef struct Local Local;
 struct Local {
     Type type;
     const char *name;
@@ -75,9 +84,6 @@ typedef enum {
     FINISH_PANIC,
     CHAR_EDGE
 } Trap;
-typedef struct Instruction Instruction;
-typedef struct BasicBlock BasicBlock;
-typedef struct SwitchCase SwitchCase;
 struct SwitchCase {
     uint64_t value;
     BasicBlock *target;
@@ -85,7 +91,6 @@ struct SwitchCase {
 };
 typedef struct {
     Function *callee;
-    const Function *contract;
     size_t arity, method_slot;
 } Invocation;
 typedef struct {
@@ -167,30 +172,12 @@ Type written_type(const Instruction *i);
 static inline size_t member_offset(const Projection *p) {
     return p->kind == FIELD_PATH ? p->member->offset : p->offset;
 }
-void lower_runs(Checked *checked);
-void lower_body(Checked *checked, Function *f, Arena *storage);
-void lower(Checked *checked, Function *first);
-bool lower_show(Checked *checked, Mir *mir, Instruction *call);
-void operator_method_body(Checked *checked, Function *f);
-bool lower_operator(Checked *checked, Mir *mir, Instruction *call);
-void prepare_frame(Function *f, Arena *arena);
-// Checks what `f` moves and lends, and decides what it drops: once for a generic function, whose
-// instances drop what it does.
-void check_mir(Checked *checked, Function *f);
-void finalize_mir(Checked *checked, Function *f, Arena *storage);
-size_t first_method(const Checked *checked);
-Layout table_layout(Type object);
-void drop_method(Checked *checked, Function *drop);
-void expand_destructors(Checked *checked, Function *f);
 const char *trap_message(Trap trap);
 // The relocations of a program, by their offsets.
 typedef struct {
     Relocation *items;
     size_t count;
 } Links;
-Links sort_links(const Checked *checked);
-// The place of the first link at `offset` or after it.
-size_t first_link(Links links, size_t offset);
 // A program whose bodies are dumped. Those of HIR show no link, so none is sorted for them.
 typedef struct {
     const Checked *checked;

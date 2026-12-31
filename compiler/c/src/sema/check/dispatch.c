@@ -1,7 +1,22 @@
+#include "dispatch.h"
+#include "base/arena.h"
 #include "inference.h"
+#include "methods.h"
+#include "sema/program/checked.h"
+#include "sema/program/lang.h"
+#include "sema/program/program.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/brought.h"
+#include "sema/resolve/checker.h"
+#include "sema/resolve/declare.h"
+#include "sema/resolve/scope.h"
 #include "sema/resolve/traits.h"
 #include "sema/types/instance.h"
-#include <string.h>
+#include "sema/types/solve.h"
+#include "sema/types/type.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 
 Function *named_method(Function *list, const char *name) {
     for (Function *f = list; f; f = f->next_method) {

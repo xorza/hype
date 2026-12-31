@@ -1,7 +1,18 @@
+#include "when.h"
+#include "base/arena.h"
+#include "checker.h"
 #include "condition.h"
 #include "marker_kind.h"
 #include "path.h"
 #include "sema/check/comptime.h"
+#include "sema/program/checked.h"
+#include "sema/program/lang.h"
+#include "sema/program/program.h"
+#include "source/source.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
+#include "warnings.h"
 
 struct Guard {
     Span region;

@@ -1,4 +1,6 @@
 #include "program.h"
+#include "manifest/manifest.h"
+#include "source/text.h"
 
 bool program_has_error(const Program *program) {
     for (const Workspace *ws = program->workspaces; ws; ws = ws->next) {

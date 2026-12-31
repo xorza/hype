@@ -1,4 +1,8 @@
+#include "unclosed.h"
+#include "base/arena.h"
+#include "item.h"
 #include "parser.h"
+#include "token.h"
 
 typedef struct {
     const Token *at;

@@ -1,3 +1,4 @@
+#include "base/arena.h"
 #include "driver/host.h"
 #include "units.h"
 #include <stdio.h>

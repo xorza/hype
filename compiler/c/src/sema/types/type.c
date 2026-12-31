@@ -1,5 +1,16 @@
+#include "type.h"
+#include "base/arena.h"
+#include "base/intern.h"
+#include "instance.h"
+#include "layout.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
 #include "sema/resolve/scope.h"
 #include "sema/resolve/traits.h"
+#include "solve.h"
+#include "source/text.h"
+#include "syntax/node.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>

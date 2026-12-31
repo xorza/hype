@@ -1,7 +1,17 @@
 #include "prepare.h"
+#include "base/arena.h"
 #include "codegen/image.h"
-#include "sema/mir/mir.h"
+#include "files.h"
+#include "host.h"
+#include "metrics.h"
+#include "program.h"
+#include "sema/drive/check.h"
+#include "sema/mir/run.h"
+#include "sema/program/checked.h"
+#include "sema/program/program.h"
+#include "source/text.h"
 #include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 // For what walks a tree, which calls itself for each of its `HEIGHT_MAX` levels.

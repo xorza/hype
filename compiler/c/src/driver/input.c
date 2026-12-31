@@ -1,6 +1,8 @@
 #include "input.h"
 #include "host.h"
+#include "source/text.h"
 #include <errno.h>
+#include <stdio.h>
 
 InputError read_stream(FILE *file, Buffer *out) {
     char block[8192] = {0};

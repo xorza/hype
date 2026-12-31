@@ -1,7 +1,22 @@
+#include "marker.h"
+#include "base/arena.h"
+#include "checker.h"
+#include "declare.h"
 #include "marker_kind.h"
 #include "sema/check/comptime.h"
+#include "sema/check/dispatch.h"
+#include "sema/check/expr.h"
+#include "sema/check/fallible.h"
 #include "sema/check/reflection.h"
-#include "traits.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/program.h"
+#include "sema/program/ty.h"
+#include "sema/types/type.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
+#include "type_read.h"
 #include <string.h>
 
 typedef struct Marker Marker;

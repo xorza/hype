@@ -1,4 +1,10 @@
+#include "item.h"
+#include "expression.h"
+#include "lexer.h"
+#include "node.h"
 #include "parser.h"
+#include "source/text.h"
+#include "token.h"
 
 typedef struct {
     Node *docs, *attributes, *when;

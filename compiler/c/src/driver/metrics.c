@@ -1,4 +1,10 @@
 #include "metrics.h"
+#include "base/arena.h"
+#include "host.h"
+#include "sema/program/checked.h"
+#include "sema/program/program.h"
+#include "source/text.h"
+#include "syntax/token.h"
 
 static Reading reading(const Metrics *metrics) {
     return (Reading){

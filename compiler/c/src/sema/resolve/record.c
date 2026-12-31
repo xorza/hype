@@ -1,12 +1,32 @@
+#include "record.h"
+#include "base/arena.h"
+#include "checker.h"
+#include "declare.h"
+#include "generics.h"
+#include "lang.h"
 #include "marker_kind.h"
+#include "scope.h"
+#include "sema/check/choose.h"
 #include "sema/check/circle.h"
 #include "sema/check/comptime.h"
+#include "sema/check/expr.h"
 #include "sema/check/inference.h"
 #include "sema/check/reflection.h"
 #include "sema/drive/instantiate.h"
+#include "sema/program/checked.h"
+#include "sema/program/lang.h"
+#include "sema/program/program.h"
+#include "sema/program/ty.h"
 #include "sema/types/instance.h"
+#include "sema/types/layout.h"
 #include "sema/types/named_values.h"
 #include "sema/types/regions.h"
+#include "sema/types/type.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
+#include "type_read.h"
+#include "warnings.h"
 #include <assert.h>
 
 static bool names_format(Type type) {
@@ -454,7 +474,7 @@ void begin_record(Checker *c, Item *item) {
         }
     }
 }
-Type record_type(Record *record) {
+static Type record_type(Record *record) {
     return (Type){.kind = record->item->node->kind == N_ENUM ? ENUM_TYPE : STRUCT_TYPE,
                   .name = record->name,
                   .data.record = record,

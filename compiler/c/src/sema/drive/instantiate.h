@@ -1,5 +1,8 @@
 #pragma once
+#include "base/arena.h"
 #include "sema/mir/mir.h"
+#include "sema/program/checked.h"
+#include "syntax/node.h"
 
 // The MIR of the function that `f` is an instance of, with the arguments put in, kept in `storage`.
 Mir *instance_mir(Arena *arena, Function *f, Arena *storage);

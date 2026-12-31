@@ -1,4 +1,10 @@
+#include "kept_pointers.h"
+#include "access.h"
+#include "base/arena.h"
 #include "loans.h"
+#include "sema/hir/hir.h"
+#include "sema/mir/mir.h"
+#include "sema/types/type.h"
 
 // A local that holds a raw pointer to a value in no place, or a struct with one in it. A pointer
 // holds no loan, so nothing but this check is told of it.

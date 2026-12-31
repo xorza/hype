@@ -1,4 +1,6 @@
+#include "base/arena.h"
 #include "host.h"
+#include "source/text.h"
 #include <assert.h>
 #include <errno.h>
 #include <stdlib.h>

@@ -1,5 +1,21 @@
+#include "lower.h"
+#include "arms.h"
+#include "base/arena.h"
+#include "bounds.h"
+#include "constants.h"
 #include "late_places.h"
+#include "mir.h"
+#include "primitives.h"
 #include "sema/drive/instantiate.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/intrinsic.h"
+#include "sema/program/ty.h"
+#include "sema/types/instance.h"
+#include "sema/types/layout.h"
+#include "sema/types/regions.h"
+#include "sema/types/type.h"
+#include "syntax/node.h"
 #include <assert.h>
 #include <stdlib.h>
 

@@ -1,4 +1,14 @@
+#include "codegen/abi.h"
+#include "codegen/image.h"
 #include "encoding.h"
+#include "sema/hir/hir.h"
+#include "sema/mir/mir.h"
+#include "sema/program/checked.h"
+#include "sema/program/intrinsic.h"
+#include "sema/program/ty.h"
+#include "sema/types/type.h"
+#include "source/text.h"
+#include "syntax/node.h"
 #include <assert.h>
 #include <string.h>
 

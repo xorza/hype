@@ -1,8 +1,21 @@
+#include "number.h"
+#include "base/arena.h"
+#include "call.h"
+#include "expect.h"
+#include "expr.h"
+#include "fallible.h"
 #include "inference.h"
-#include "sema/value/float.h"
+#include "sema/hir/hir.h"
+#include "sema/program/lang.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "sema/types/type.h"
+#include "sema/value/decimal.h"
+#include "source/text.h"
+#include "syntax/node.h"
 #include "syntax/number_text.h"
+#include "syntax/token.h"
 #include <assert.h>
-#include <stdlib.h>
 #include <string.h>
 
 typedef struct Number {

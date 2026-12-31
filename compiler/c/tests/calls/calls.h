@@ -1,7 +1,11 @@
 #pragma once
+#include "base/arena.h"
+#include "driver/host.h"
 #include "runtime.h"
 #include "sema/machine/interpret.h"
-#include "system.h"
+#include "sema/machine/storage.h"
+#include "sema/program/program.h"
+#include "source/text.h"
 #include <string.h>
 
 typedef enum {

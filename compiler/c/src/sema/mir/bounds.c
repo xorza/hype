@@ -1,4 +1,12 @@
+#include "bounds.h"
+#include "base/arena.h"
 #include "lower.h"
+#include "mir.h"
+#include "sema/hir/hir.h"
+#include "sema/program/ty.h"
+#include "sema/types/layout.h"
+#include "sema/types/type.h"
+#include "syntax/node.h"
 
 static Operand temp(Builder *b, Type type) {
     return (Operand){.slot = local(b, type, NULL), .type = type};

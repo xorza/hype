@@ -1,6 +1,8 @@
 #include "text.h"
+#include "base/arena.h"
 #include <stdlib.h>
 #include <string.h>
+
 char *copy_text(Arena *arena, Text text) {
     char *data = NEW(arena, char, text.length + 1);
     if (text.length) {

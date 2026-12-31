@@ -1,5 +1,7 @@
 #pragma once
 #include "graph.h"
+#include "sema/program/program.h"
+#include "target/platform.h"
 
 // A package that a command is asked for.
 typedef struct Request Request;

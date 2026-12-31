@@ -1,5 +1,7 @@
 #pragma once
-#include "sema/check/effects.h"
+#include "base/arena.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
 
 // Whether a value of the type holds one of a type parameter that `body` writes.
 bool holds_written(const Function *body, Type type);

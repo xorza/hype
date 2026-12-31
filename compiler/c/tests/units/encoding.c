@@ -1,5 +1,17 @@
 #include "encoding.h"
-#include "sema/resolve/scope.h" // NOLINT(misc-include-cleaner): it finds an `Item` where that is only named
+#include "base/arena.h"
+#include "sema/hir/hir.h"
+#include "sema/mir/mir.h"
+#include "sema/program/checked.h"
+#include "sema/program/intrinsic.h"
+#include "sema/program/lang.h"
+#include "sema/program/program.h"
+#include "sema/program/ty.h"
+#include "sema/types/type.h"
+#include "source/source.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include "units.h"
 #include <stdio.h>
 #include <stdlib.h>

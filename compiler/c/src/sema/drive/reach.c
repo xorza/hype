@@ -1,14 +1,27 @@
 #include "reach.h"
+#include "base/arena.h"
 #include "check.h"
+#include "entry.h"
 #include "instantiate.h"
 #include "sema/check/circle.h"
 #include "sema/check/comptime.h"
+#include "sema/check/dispatch.h"
+#include "sema/check/methods.h"
+#include "sema/hir/hir.h"
+#include "sema/mir/lower.h"
 #include "sema/mir/mir.h"
-#include "sema/resolve/traits.h"
+#include "sema/mir/moves.h"
+#include "sema/program/checked.h"
+#include "sema/program/intrinsic.h"
+#include "sema/program/program.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
 #include "sema/types/dynamic.h"
 #include "sema/types/frame.h"
 #include "sema/types/instance.h"
-#include <string.h>
+#include "sema/types/layout.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 
 enum { INSTANCE_COUNT_MAX = 262144, INSTANCE_DEPTH_MAX = 128 };
 static void pending_bodies(Checked *checked, Function *first) {
@@ -223,7 +236,6 @@ static void reach_call(Reach *r, Function *caller, const Instruction *at) {
             return;
         }
         Function **pending = checked->tail;
-        call->contract = callee;
         callee = resolve_method(checked->program->arena, callee);
         if (!r->value) {
             pending_bodies(checked, *pending);

@@ -1,5 +1,7 @@
 #pragma once
+#include "base/arena.h"
 #include "source/text.h"
+
 // Several files in one text.
 typedef struct GivenFile GivenFile;
 struct GivenFile {

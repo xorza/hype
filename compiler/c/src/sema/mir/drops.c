@@ -1,4 +1,10 @@
+#include "drops.h"
+#include "base/arena.h"
+#include "mir.h"
 #include "paths.h"
+#include "sema/program/ty.h"
+#include "sema/types/instance.h"
+#include "sema/types/type.h"
 #include <assert.h>
 #include <string.h>
 

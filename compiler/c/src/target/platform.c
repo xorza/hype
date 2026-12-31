@@ -1,5 +1,4 @@
 #include "platform.h"
-
 #include <string.h>
 
 static const char *const architectures[] = {[ARCH_AARCH64] = "aarch64", [ARCH_X86_64] = "x86_64"};

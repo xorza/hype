@@ -1,4 +1,11 @@
 #include "held.h"
+#include "base/arena.h"
+#include "mir.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/intrinsic.h"
+#include "sema/program/ty.h"
+#include "sema/types/frame.h"
 #include <assert.h>
 #include <string.h>
 

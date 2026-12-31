@@ -1,5 +1,16 @@
 #include "condition.h"
+#include "base/arena.h"
+#include "checker.h"
 #include "path.h"
+#include "scope.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/lang.h"
+#include "sema/program/program.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
+#include "target/platform.h"
 #include <assert.h>
 #include <string.h>
 

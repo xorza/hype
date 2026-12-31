@@ -1,6 +1,13 @@
+#include "pe.h"
+#include "base/arena.h"
+#include "data.h"
 #include "image.h"
+#include "sema/program/checked.h"
+#include "sema/program/program.h"
+#include "sema/types/layout.h"
+#include "source/text.h"
+#include "x86.h"
 #include <assert.h>
-#include <stdlib.h>
 #include <string.h>
 
 // PE32+ uses RVAs for every table except the relocated pointers in the data.

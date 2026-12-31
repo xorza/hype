@@ -1,6 +1,13 @@
+#include "associated_regions.h"
+#include "associated.h"
+#include "base/arena.h"
 #include "instance.h"
 #include "regions.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
 #include "sema/resolve/traits.h"
+#include "solve.h"
+#include "type.h"
 
 typedef struct {
     Arena *arena;

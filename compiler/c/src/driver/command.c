@@ -1,6 +1,7 @@
 #include "command.h"
 #include "program.h"
-
+#include "source/text.h"
+#include "target/platform.h"
 #include <string.h>
 
 typedef enum {

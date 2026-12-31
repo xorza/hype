@@ -1,8 +1,14 @@
 #pragma once
-#include "traits.h"
 
 // The associated types that a `dyn` or a bound states of its trait, and of those that one builds
 // on, each with the parameter whose node declares it.
+#include "base/arena.h"
+#include "checker.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
+#include "traits.h"
 
 void stated_elsewhere(Checker *c, const Node *n);
 // Has `bound` state what the brackets of `n` do, in the order of the declarations.

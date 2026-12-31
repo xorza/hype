@@ -1,5 +1,10 @@
 #pragma once
-#include "sema/drive/check.h"
+#include "expect.h"
+#include "sema/hir/hir.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "source/source.h"
+#include "syntax/node.h"
 
 // How a place is reached, or that a value is in none.
 typedef struct {
@@ -20,8 +25,6 @@ typedef struct {
     const Binding *binding;
 } PlaceReach;
 PlaceReach reach_of(const Checker *c, const Expr *place);
-// The binding that `place` is, or is a part of.
-const Binding *base_binding(const Expr *place);
 // The value of `place`, which is not copied, is taken: tells, and gives true, where a guard reads
 // it or the closure does not own it.
 bool cannot_take(Checker *c, const Expr *place, PlaceReach reach);
@@ -34,3 +37,16 @@ void changeable(Checker *c, Expr *place, Change change);
 // Tells at `at` where what `holder` or a part of it, a `&mut`, leads to is lent as `&mut`, and a
 // `&` stands on the way.
 void lent_through(Checker *c, Expr *holder, const Node *at);
+
+// Says that a value of `type`, a slice or a `Str`, is only lent.
+void lent_alone(Checker *c, const Node *n, Type type);
+Expr *borrow(Checker *c, const Node *n, Expr *place, TypeKind kind);
+// Tells that the `dyn` that `object` is has no value of its own to give away at `at`.
+void dyn_value(Checker *c, const Node *at, Type object);
+Expr *deref(Checker *c, const Node *n, Expr *value);
+Expr *box_get(Checker *c, const Node *n, Expr *box);
+Expr *through_boxes(Checker *c, Expr *value);
+// What a field named of `value` is a field of: behind each reference and each `Box`.
+Expr *owner_of_fields(Checker *c, Expr *value);
+Expr *auto_deref(Checker *c, Expr *value);
+Expr *given(Checker *c, Expr *value, Type want, Expect expect);

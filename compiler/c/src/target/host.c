@@ -1,4 +1,5 @@
 #include "platform.h"
+
 bool host_target(Target *out) {
     out->libc = DEFAULT_LIBC;
 #if defined(__x86_64__) || defined(_M_X64)

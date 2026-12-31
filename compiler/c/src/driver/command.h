@@ -1,5 +1,4 @@
 #pragma once
-
 #include "source/text.h"
 #include "target/platform.h"
 

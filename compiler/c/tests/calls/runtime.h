@@ -1,4 +1,5 @@
 #pragma once
+#include "base/arena.h"
 #include "driver/host.h"
 
 typedef struct {

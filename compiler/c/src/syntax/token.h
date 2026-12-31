@@ -1,5 +1,8 @@
 #pragma once
+#include "base/arena.h"
 #include "source/source.h"
+#include "source/text.h"
+
 typedef enum {
     T_EOF,
     T_INVALID,
@@ -241,10 +244,4 @@ const char *token_text(const Syntax *s, const Token *token);
 Kind keyword(Text word);
 Kind punctuation(Text rest, size_t *length);
 void report(Syntax *s, Buffer *out);
-void decode_piece(Syntax *s, const Token *token, Buffer *out);
-void lex(Syntax *s);
-// Whether a line may end after `k`, which ends a statement there.
-bool ends_statement(Kind k);
 bool is_local(const Syntax *s, const Token *at);
-// Whether `suffix` names an integer type, `u8` or `isize`.
-bool int_suffix(Text suffix);

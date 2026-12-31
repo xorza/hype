@@ -1,5 +1,6 @@
 #pragma once
-#include "sema/mir/mir.h"
+#include "sema/program/checked.h"
+#include "source/text.h"
 
 typedef struct ImageData ImageData;
 const ImageData *link_data(const Checked *checked, const bool *reachable, size_t delta);

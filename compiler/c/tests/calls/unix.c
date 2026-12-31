@@ -1,4 +1,7 @@
+#include "base/arena.h"
+#include "driver/host.h"
 #include "runtime.h"
+#include "source/text.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <locale.h>
@@ -9,6 +12,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <wctype.h>
+
 #ifdef __APPLE__
 #include <xlocale.h>
 #endif

@@ -1,9 +1,18 @@
 #include "path.h"
 #include "brought.h"
-#include "condition.h"
+#include "checker.h"
+#include "generics.h"
 #include "lang.h"
 #include "scope.h"
+#include "sema/check/names.h"
 #include "sema/check/reflection.h"
+#include "sema/program/checked.h"
+#include "sema/program/lang.h"
+#include "sema/program/program.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
+#include "when.h"
 #include <stdlib.h>
 
 // Whether `n`, a name, is one that the body or its generics declare, which no other place has.

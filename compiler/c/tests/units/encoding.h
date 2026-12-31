@@ -1,5 +1,11 @@
 #pragma once
-#include "codegen/image.h"
+#include "base/arena.h"
+#include "sema/hir/hir.h"
+#include "sema/mir/mir.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "source/text.h"
+#include "syntax/node.h"
 
 // A test calls what encodes an instruction. `IS` compares what it wrote with bytes written down
 // from an assembler, and empties the buffer.

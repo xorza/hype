@@ -1,4 +1,8 @@
 #include "dump.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/parser.h"
+#include "syntax/token.h"
 #include <string.h>
 
 static const char *const nodes[] = {
@@ -92,7 +96,6 @@ static const char *const roles[] = {
     [R_DOCS] = "docs",
     [R_WHEN] = "when",
     [R_ITEMS] = "items",
-    [R_KEY] = "key",
     [R_VALUE] = "value",
     [R_CONDITION] = "condition",
     [R_ATTRIBUTES] = "attributes",

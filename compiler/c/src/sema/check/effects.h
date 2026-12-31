@@ -1,5 +1,11 @@
 #pragma once
-#include "sema/resolve/traits.h"
+#include "expect.h"
+#include "sema/hir/hir.h"
+#include "sema/program/checked.h"
+#include "sema/program/program.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "syntax/node.h"
 
 bool is_effect(const Trait *trait);
 bool operation(const Function *f);

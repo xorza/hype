@@ -1,6 +1,16 @@
+#include "base/arena.h"
 #include "command.h"
+#include "files.h"
+#include "graph.h"
+#include "host.h"
+#include "metrics.h"
 #include "prepare.h"
+#include "programs.h"
+#include "sema/hir/hir.h"
 #include "sema/mir/mir.h"
+#include "sema/program/checked.h"
+#include "sema/program/program.h"
+#include "source/text.h"
 #include <stdlib.h>
 
 static bool build(Memory *memory, const Command *command, const Request *requests,

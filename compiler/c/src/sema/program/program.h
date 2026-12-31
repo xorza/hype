@@ -1,15 +1,18 @@
 #pragma once
+#include "base/arena.h"
 #include "manifest/manifest.h"
+#include "source/text.h"
+#include "syntax/node.h"
+#include "syntax/token.h"
 #include "target/platform.h"
 
 typedef struct Module Module;
-typedef struct Scope Scope;
 struct Module {
     // The one of the file that is read, with the errors in it: `options` has the manifest's.
     Syntax *syntax;
     const char *name;
     const Node *root;
-    Scope *scope;
+    struct Scope *scope;
     // Its place among all of the program, in the order that the sources give.
     size_t index;
     Module *next;

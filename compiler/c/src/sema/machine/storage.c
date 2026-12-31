@@ -1,5 +1,11 @@
 #include "storage.h"
+#include "base/arena.h"
 #include "base/bytes.h"
+#include "sema/program/checked.h"
+#include "sema/program/intrinsic.h"
+#include "sema/program/ty.h"
+#include "sema/types/layout.h"
+#include "source/text.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>

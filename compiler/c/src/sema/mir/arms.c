@@ -1,4 +1,13 @@
+#include "arms.h"
+#include "base/arena.h"
 #include "lower.h"
+#include "mir.h"
+#include "sema/hir/hir.h"
+#include "sema/program/ty.h"
+#include "sema/types/instance.h"
+#include "sema/types/type.h"
+#include "sema/types/variance.h"
+#include "syntax/node.h"
 #include <assert.h>
 #include <string.h>
 

@@ -1,7 +1,7 @@
 #pragma once
-
 #include "loans.h"
-#include "sema/resolve/traits.h"
+#include "sema/mir/mir.h"
+#include "sema/program/checked.h"
 
 // Holds what each impl gives for an associated type to the bounds of it that write a reference.
 void check_associated_regions(const Checked *checked);

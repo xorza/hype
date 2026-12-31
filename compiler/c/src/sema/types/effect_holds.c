@@ -1,5 +1,12 @@
 #include "effect_holds.h"
+#include "base/arena.h"
+#include "instance.h"
 #include "regions.h"
+#include "sema/check/effects.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/traits.h"
+#include "type.h"
 #include <assert.h>
 
 bool declares_effect(const Function *f, const Trait *effect) {

@@ -1,4 +1,5 @@
 #include "units.h"
+#include "base/arena.h"
 #include <stdlib.h>
 
 int main(void) {

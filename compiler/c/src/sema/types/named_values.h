@@ -1,5 +1,8 @@
 #pragma once
-#include "sema/drive/check.h"
+#include "sema/program/checked.h"
+#include "sema/program/ty.h"
+#include "sema/resolve/checker.h"
+#include "syntax/node.h"
 
 typedef struct ValueRef ValueRef;
 typedef Type (*TypeReader)(Checker *c, const Node *at);

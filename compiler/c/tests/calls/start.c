@@ -1,5 +1,10 @@
 #include "base/bytes.h"
 #include "calls.h"
+#include "sema/machine/storage.h"
+#include "sema/program/ty.h"
+#include "source/text.h"
+#include "target/platform.h"
+#include <string.h>
 
 Word give_bytes(Storage *s, Text bytes, size_t alignment) {
     const Layout layout = laid_out(bytes.length, alignment);
