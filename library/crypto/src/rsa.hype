@@ -5,6 +5,7 @@
 
 use bigmod.{Modulus, Nat}
 use core.mem.Secret
+use core.timing.even_timing
 use cryptobyte.{SEQUENCE, String}
 use hash.{Hash, SIZE_MAX}
 use hash_name.HashName
@@ -178,6 +179,10 @@ impl PrivateKey {
     /// The key of an `RSAPrivateKey` of RFC 8017 in ASN.1's DER, or `None` where it is none, or one that is not used: its
     /// public key is not, it has more than two primes, or they are not each of half the bits of the modulus.
     export fn from_der(der: &[u8]) -> Option<PrivateKey> {
+        even_timing(|| PrivateKey.checked(der))
+    }
+
+    fn checked(der: &[u8]) -> Option<PrivateKey> {
         mut input = String.new(der)
         mut key = String.new(input.read_asn1(SEQUENCE)?)
         let version = key.read_asn1_integer()?
@@ -300,25 +305,27 @@ impl PrivateKey {
 
     /// The RSA private key operation. It checks the result to defend against errors in the CRT computation.
     fn decrypt(self: &Self, ciphertext: &Bytes) -> Option<Signature> {
-        let n = &self.public_key.n
-        let p = &self.p.value
-        let q = &self.q.value
-        let c = Nat.from_bytes(ciphertext.as_slice(), n)?
+        even_timing(|| {
+            let n = &self.public_key.n
+            let p = &self.p.value
+            let q = &self.q.value
+            let c = Nat.from_bytes(ciphertext.as_slice(), n)?
 
-        // m = c ^ Dp mod p
-        let m = Secret(value: c.mod(p).exp(self.d_p.value.as_slice(), p))
-        // m2 = c ^ Dq mod q
-        let m2 = Secret(value: c.mod(q).exp(self.d_q.value.as_slice(), q))
-        // m = m - m2 mod p
-        let m = Secret(value: m.value.sub(&m2.value.mod(p), p))
-        // m = m * Qinv mod p
-        let m = Secret(value: m.value.mul(&self.q_inv.value, p))
-        // m = m * q mod N
-        let m = m.value.expanded_for(n).mul(&q.as_nat().expanded_for(n), n)
-        // m = m + m2 mod N
-        let m = m.add(&m2.value.expanded_for(n), n)
+            // m = c ^ Dp mod p
+            let m = Secret(value: c.mod(p).exp(self.d_p.value.as_slice(), p))
+            // m2 = c ^ Dq mod q
+            let m2 = Secret(value: c.mod(q).exp(self.d_q.value.as_slice(), q))
+            // m = m - m2 mod p
+            let m = Secret(value: m.value.sub(&m2.value.mod(p), p))
+            // m = m * Qinv mod p
+            let m = Secret(value: m.value.mul(&self.q_inv.value, p))
+            // m = m * q mod N
+            let m = m.value.expanded_for(n).mul(&q.as_nat().expanded_for(n), n)
+            // m = m + m2 mod N
+            let m = m.add(&m2.value.expanded_for(n), n)
 
-        self.public_key.signature_if_right(&m, &c)
+            self.public_key.signature_if_right(&m, &c)
+        })
     }
 }
 

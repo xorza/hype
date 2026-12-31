@@ -7,6 +7,7 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/ecdh/ecdh.go
 
 use core.mem.Secret
+use core.timing.even_timing
 use edwards25519.field.Element
 use key_bytes.KeyBytes
 use nistec.Point
@@ -78,27 +79,29 @@ impl PrivateKey {
     ///
     /// For X25519, this only checks the scalar length.
     export fn from_bytes(curve: Curve, key: &[u8]) -> Option<PrivateKey> {
-        if key.len() != scalar_len(curve) {
-            return None
-        }
-        let public_key = match curve {
-            .X25519 => {
-                // We don't check for the all-zero public key here because the scalar is never zero because of clamping, and
-                // the basepoint is not the identity in the prime-order subgroup(s).
-                mut basepoint = Array<u8, 32>.filled(0)
-                basepoint[0] = 9
-                KeyBytes.from_slice(&x25519_scalar_mult(key, &basepoint))
-            },
-            .P256 => public_key_of<P256Point>(key)?,
-            .P384 => public_key_of<P384Point>(key)?,
-        }
-        Some(
-            PrivateKey(
-                curve:,
-                key: Secret(value: KeyBytes.from_slice(key)),
-                public_key: PublicKey(curve:, key: public_key),
-            ),
-        )
+        even_timing(|| {
+            if key.len() != scalar_len(curve) {
+                return None
+            }
+            let public_key = match curve {
+                .X25519 => {
+                    // We don't check for the all-zero public key here because the scalar is never zero because of clamping, and
+                    // the basepoint is not the identity in the prime-order subgroup(s).
+                    mut basepoint = Array<u8, 32>.filled(0)
+                    basepoint[0] = 9
+                    KeyBytes.from_slice(&x25519_scalar_mult(key, &basepoint))
+                },
+                .P256 => public_key_of<P256Point>(key)?,
+                .P384 => public_key_of<P384Point>(key)?,
+            }
+            Some(
+                PrivateKey(
+                    curve:,
+                    key: Secret(value: KeyBytes.from_slice(key)),
+                    public_key: PublicKey(curve:, key: public_key),
+                ),
+            )
+        })
     }
 
     export fn as_bytes(self: &Self) -> &[u8] {
@@ -112,23 +115,25 @@ impl PrivateKey {
     /// What this side shares with the one that has the private key of `remote`, or `None` where that is of another curve, or
     /// was made by an attacker so that the secret is known.
     export fn ecdh(self: &Self, remote: &PublicKey) -> Option<SharedSecret> {
-        if self.curve != remote.curve {
-            return None
-        }
-        let bytes = match self.curve {
-            .X25519 => {
-                mut point = Array<u8, 32>.filled(0)
-                point.as_mut_slice().copy_from(remote.as_bytes())
-                let out = Secret(value: x25519_scalar_mult(self.as_bytes(), &point))
-                if is_zero(&out.value) {
-                    return None // low order point
-                }
-                Secret(value: KeyBytes.from_slice(&out.value))
-            },
-            .P256 => shared_secret<P256Point>(self.as_bytes(), remote.as_bytes())?,
-            .P384 => shared_secret<P384Point>(self.as_bytes(), remote.as_bytes())?,
-        }
-        Some(SharedSecret(bytes: bytes.move()))
+        even_timing(|| {
+            if self.curve != remote.curve {
+                return None
+            }
+            let bytes = match self.curve {
+                .X25519 => {
+                    mut point = Array<u8, 32>.filled(0)
+                    point.as_mut_slice().copy_from(remote.as_bytes())
+                    let out = Secret(value: x25519_scalar_mult(self.as_bytes(), &point))
+                    if is_zero(&out.value) {
+                        return None // low order point
+                    }
+                    Secret(value: KeyBytes.from_slice(&out.value))
+                },
+                .P256 => shared_secret<P256Point>(self.as_bytes(), remote.as_bytes())?,
+                .P384 => shared_secret<P384Point>(self.as_bytes(), remote.as_bytes())?,
+            }
+            Some(SharedSecret(bytes: bytes.move()))
+        })
     }
 }
 

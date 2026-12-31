@@ -29,6 +29,7 @@ What the package is and what differs from Go is in its [`README.md`](README.md),
 - **Each part of a key is a `Secret` of `core.mem`, which wipes it as it ends**: in each private key, `SharedSecret`, `SharedKey`, cipher and digest, and where a function holds the bytes of a key, a code or a seed, or a number made of one, in a variable. [rustls](https://docs.rs/rustls/latest/rustls/crypto/struct.SharedSecret.html) erases what it holds too, and Go does not.
   - What an expression works with goes with its frame, and a value leaves its bytes where it was moved from.
   - A digest does so whatever its text, as an `Hmac` is made of them. Refused: a mark on those of a secret, which somebody forgets.
+- **Each public function that computes with a private key or agrees on a secret runs in `even_timing`**, whole and not the parts that hold the secret, so what is changed in one stays covered. The two writes of the bit are not to be measured beside an Ed25519 signature of 22 us on Apple's ARM.
 - **ChaCha20 is computed eight blocks at a time**, by `Simd`, which takes [half the time](../../docs/research/2026-12-30-chacha20.md) of one after the other.
   - Cost: a text of a few bytes takes as long as one of 448.
 - **`constant_time_compare` of `hype.crypto` is for every program**, as Go's [`crypto/subtle`](https://pkg.go.dev/crypto/subtle#ConstantTimeCompare) is: `hype.tls` holds the end of a handshake to what it is to be by it, and who checks a token needs it as much.

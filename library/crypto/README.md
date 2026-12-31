@@ -44,6 +44,9 @@ The files, the functions, their names and their order are Go's, but for:
   that Go makes of such an overlap are gone.
 - **Each part of a key is a `Secret` of `core.mem`, which is wiped as it ends**: a key, a shared secret, a cipher, what a hash holds of its text, and
   the numbers that a function makes of them. Go leaves them to its collector. What a move left behind stays.
+- **What is done with a private key runs in `even_timing` of `core.timing`**, as does the agreement on a secret, so an ARM processor is told that each
+  instruction is to take the same time whatever its data is. A cipher, a MAC and a hash go without, as they are called for each text: a program that wants it
+  for them puts the call in `even_timing` too. In Go a program asks for all of it by itself.
 - **The hash of a digest that is signed is a `HashName`**, for PKCS #1, PSS and ECDSA, as Go's `crypto.Hash`, but with neither MD5 nor SHA-1.
 - **A key of RSA is read of its ASN.1 here**, which is `crypto/x509`'s in Go, and `Hmac.verify` stands for `hmac.Equal`.
 - **A signature of ECDSA is a type of its own**, `ecdsa.Signature`, as it is of RSA, and `constant_time_compare` gives a `bool`.

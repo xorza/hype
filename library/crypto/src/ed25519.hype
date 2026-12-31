@@ -4,6 +4,7 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/ed25519/ed25519.go
 
 use core.mem.Secret
+use core.timing.even_timing
 use edwards25519.Point
 use edwards25519.scalar.Scalar
 use edwards25519.scalarmult.{scalar_base_mult, var_time_double_scalar_base_mult}
@@ -45,21 +46,23 @@ impl PrivateKey {
 
     /// The key of the 32 bytes that RFC 8032 calls the private key.
     export fn from_seed(seed: &Array<u8, SEED_SIZE>) -> PrivateKey {
-        mut h = Secret(value: Array<u8, SIZE512>.filled(0))
-        mut hs = Digest.new()
-        hs.write(seed)
-        hs.finish(&mut h.value)
+        even_timing(|| {
+            mut h = Secret(value: Array<u8, SIZE512>.filled(0))
+            mut hs = Digest.new()
+            hs.write(seed)
+            hs.finish(&mut h.value)
 
-        let s = Secret(value: Scalar.from_bytes_with_clamping(&h.value[..32]))
-        let a = scalar_base_mult(&s.value)
-        mut prefix = Secret(value: Array<u8, 32>.filled(0))
-        prefix.value.as_mut_slice().copy_from(&h.value[32..])
-        PrivateKey(
-            seed: Secret(value: *seed),
-            public_key: PublicKey(a:, a_bytes: a.bytes()),
-            s: s.move(),
-            prefix: prefix.move(),
-        )
+            let s = Secret(value: Scalar.from_bytes_with_clamping(&h.value[..32]))
+            let a = scalar_base_mult(&s.value)
+            mut prefix = Secret(value: Array<u8, 32>.filled(0))
+            prefix.value.as_mut_slice().copy_from(&h.value[32..])
+            PrivateKey(
+                seed: Secret(value: *seed),
+                public_key: PublicKey(a:, a_bytes: a.bytes()),
+                s: s.move(),
+                prefix: prefix.move(),
+            )
+        })
     }
 
     export fn seed(self: &Self) -> &Array<u8, SEED_SIZE> {
@@ -71,16 +74,18 @@ impl PrivateKey {
     }
 
     export fn sign(self: &Self, message: &[u8]) -> Array<u8, SIGNATURE_SIZE> {
-        let r = Secret(value: hash_to_scalar(&[&self.prefix.value, message]))
-        let r_bytes = scalar_base_mult(&r.value).bytes()
+        even_timing(|| {
+            let r = Secret(value: hash_to_scalar(&[&self.prefix.value, message]))
+            let r_bytes = scalar_base_mult(&r.value).bytes()
 
-        let k = hash_to_scalar(&[&r_bytes, &self.public_key.a_bytes, message])
-        let s = k.multiply_add(&self.s.value, &r.value)
+            let k = hash_to_scalar(&[&r_bytes, &self.public_key.a_bytes, message])
+            let s = k.multiply_add(&self.s.value, &r.value)
 
-        mut signature = Array<u8, SIGNATURE_SIZE>.filled(0)
-        (&mut signature[..32]).copy_from(&r_bytes)
-        (&mut signature[32..]).copy_from(&s.bytes())
-        signature
+            mut signature = Array<u8, SIGNATURE_SIZE>.filled(0)
+            (&mut signature[..32]).copy_from(&r_bytes)
+            (&mut signature[32..]).copy_from(&s.bytes())
+            signature
+        })
     }
 }
 
