@@ -82,3 +82,9 @@ src/main.hype:28:26: error: expected `i32`, found `extern fn(&Str, &mut Str) -> 
 src/main.hype:29:45: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer, an `extern fn` or an `Option` of one, not `Option<i32>`
         fcntl(1, 0, find(None), Some(path), Some(1_i32)).drop()
                                             ^^^^^^^^^^^
+src/main.hype:35:26: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
+fn of_wrong(f: extern fn(&Str, i32) -> i32, g: extern fn() -> &Str) -> i32 {
+                         ^^^^
+src/main.hype:35:63: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
+fn of_wrong(f: extern fn(&Str, i32) -> i32, g: extern fn() -> &Str) -> i32 {
+                                                              ^^^^

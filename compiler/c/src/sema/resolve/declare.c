@@ -44,12 +44,14 @@ bool c_field(Type type) {
     }
     return c_type(type);
 }
-void external_type(Checker *c, const Node *at, Type type) {
-    if (type.kind != UNKNOWN && !c_type(type)) {
-        check_error(c, at,
-                    "an `extern` function takes and returns only numbers, `bool`, raw pointers, an "
-                    "`extern fn`, an `Option` of one and a `@layout(c)` struct");
+bool external_type(Checker *c, const Node *at, Type type) {
+    if (type.kind == UNKNOWN || c_type(type)) {
+        return type.kind != UNKNOWN;
     }
+    check_error(c, at,
+                "an `extern` function takes and returns only numbers, `bool`, raw pointers, an "
+                "`extern fn`, an `Option` of one and a `@layout(c)` struct");
+    return false;
 }
 Checker signature_context(Checked *checked, Function *f) {
     return (Checker){.checked = checked,
@@ -226,7 +228,7 @@ static size_t declare(Checker *c, Function *f) {
                        .slot = i + 1};
         check_receiver(c, f, params, i);
         if (external) {
-            external_type(c, required(params, R_TY), b->type);
+            (void)external_type(c, required(params, R_TY), b->type);
         }
         // The language's name is told of as one, and declares nothing.
         if (f->unread_signature || reserved_name(b->name)) {
@@ -248,7 +250,7 @@ static size_t declare(Checker *c, Function *f) {
         check_intrinsic(f, c->checked->program->library[LIBRARY_CORE]);
     }
     if (external && f->result.kind != UNIT && f->result.kind != NEVER) {
-        external_type(c, child(n, R_RET), f->result);
+        (void)external_type(c, child(n, R_RET), f->result);
     }
     if (test || (main_function && !external)) {
         check_entry(c, f, at);

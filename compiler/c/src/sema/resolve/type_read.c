@@ -70,7 +70,7 @@ static Type function_type(Checker *c, const Node *n) {
     f->params = NEW(c->arena, Binding, f->arity + effects_named(c->module, child(n, R_EFFECTS)));
     bool valid = f->result.kind != UNKNOWN;
     if (n->kind == N_EXTERN_FN_TYPE && f->result.kind != UNIT && f->result.kind != NEVER) {
-        external_type(c, required(n, R_RET), f->result);
+        valid = external_type(c, required(n, R_RET), f->result);
     }
     for (size_t i = 0; params; i++, params = params->next) {
         const bool named = params->kind == N_PARAM;
@@ -85,8 +85,8 @@ static Type function_type(Checker *c, const Node *n) {
             name = id.data;
         }
         Type type = read_type(c, named ? required(params, R_TY) : params);
-        if (n->kind == N_EXTERN_FN_TYPE) {
-            external_type(c, params, type);
+        if (n->kind == N_EXTERN_FN_TYPE && !external_type(c, params, type)) {
+            valid = false;
         }
         f->params[i] =
             (Binding){.at = at, .name = name, .type = type, .function = f, .slot = i + 1};

@@ -5,7 +5,9 @@
 #include "syntax/node.h"
 
 bool c_field(Type type);
-void external_type(Checker *c, const Node *at, Type type);
+// Whether `type` is one that C has, as it is told of at `at` where it is not. One that is unknown
+// is told of already.
+bool external_type(Checker *c, const Node *at, Type type);
 // As `signature`, for one that calls nothing.
 void read_signature(Checked *checked, Function *f);
 

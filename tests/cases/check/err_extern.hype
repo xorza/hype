@@ -35,3 +35,10 @@ fn past(path: *u8, pair: Pair) {
         fcntl(1, 0, find(None), Some(path), Some(1_i32)).drop()
     }
 }
+
+// A type of a function that C has none of is wrong as a whole: what its value is given and gives is
+// not told of.
+fn of_wrong(f: extern fn(&Str, i32) -> i32, g: extern fn() -> &Str) -> i32 {
+    let _shown: i32 = g()
+    f(true)
+}
