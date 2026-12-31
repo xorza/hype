@@ -284,14 +284,9 @@ struct Trait {
     Function *methods, *functions;
     Implementation *impls, **impl_tail, *initial;
     ObjectType *objects;
-    // The bound that was last followed to this trait, and the next trait that it leads to.
-    const Bound *reached_by;
-    Trait *next_reached;
-    // `order` is of an effect among those of the program, and `read_by` the last question of what a
-    // type holds that read the trait.
+    // `order` is its place among the effects of the program, or among the traits, and `read_by` the
+    // last question of what a type holds that read it.
     size_t order, read_by;
-    // Whether it builds on more traits than one may, and is the one that is told of.
-    bool builds_on_too_many, cut;
     Solution **solutions;
 };
 

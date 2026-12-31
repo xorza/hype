@@ -330,31 +330,43 @@ void supertraits(Checker *c, Trait *trait) {
     own->next = g.params[0]->bounds;
     g.params[0]->bounds = own;
 }
+// The traits of the program while what they build on is settled, each at its `order`.
+typedef struct {
+    Trait *trait;
+    // The bound that was last followed to it.
+    const Bound *reached_by;
+    bool has_too_many;
+} TraitRow;
+typedef struct {
+    TraitRow *rows;
+    // Those that one bound leads to, with room for all.
+    const Trait **reached;
+    size_t count;
+} Traits;
 // Whether a bound leads to `to`, by the bounds of its trait and of theirs.
-static bool leads_to(const Bound *bound, const Trait *to) {
-    Trait *last = bound->trait;
-    last->reached_by = bound;
-    last->next_reached = NULL;
-    for (const Trait *t = last; t; t = t->next_reached) {
-        if (t == to) {
+static bool leads_to(const Traits *traits, const Bound *bound, const Trait *to) {
+    size_t count = 0;
+    traits->rows[bound->trait->order].reached_by = bound;
+    traits->reached[count++] = bound->trait;
+    for (size_t i = 0; i < count; ++i) {
+        if (traits->reached[i] == to) {
             return true;
         }
-        for (const Bound *b = t->supers; b; b = b->next) {
-            if (b->trait->reached_by != bound) {
-                last->next_reached = b->trait;
-                last = b->trait;
-                last->reached_by = bound;
-                last->next_reached = NULL;
+        for (const Bound *b = traits->reached[i]->supers; b; b = b->next) {
+            TraitRow *row = &traits->rows[b->trait->order];
+            if (row->reached_by != bound) {
+                row->reached_by = bound;
+                traits->reached[count++] = b->trait;
             }
         }
     }
     return false;
 }
-static void find_circles(Checker *c, Trait *trait) {
+static void find_circles(Checker *c, const Traits *traits, Trait *trait) {
     const Item *item = trait->item;
     bool circular = false;
     for (Bound *b = trait->supers; b; b = b->next) {
-        b->circular = leads_to(b, trait);
+        b->circular = leads_to(traits, b, trait);
         circular = circular || b->circular;
     }
     if (circular) {
@@ -385,27 +397,23 @@ static bool has_too_many_supertraits(Arena *arena, const Trait *trait) {
 // Takes what each trait with too many that it builds on builds on. One that builds on such a trait
 // has them too: it is told of the innermost, and what is left of the others is asked again. No
 // circle is left, so there is an innermost one.
-static void cut_long(Checker *c, Trait *const *traits, size_t count) {
-    for (size_t i = 0; i < count; ++i) {
-        traits[i]->builds_on_too_many = true;
+static void cut_long(Checker *c, const Traits *traits) {
+    for (size_t i = 0; i < traits->count; ++i) {
+        traits->rows[i].has_too_many = true;
     }
     for (bool found = true; found;) {
         found = false;
-        for (size_t i = 0; i < count; ++i) {
-            traits[i]->builds_on_too_many =
-                traits[i]->builds_on_too_many && has_too_many_supertraits(c->arena, traits[i]);
+        for (size_t i = 0; i < traits->count; ++i) {
+            TraitRow *row = &traits->rows[i];
+            row->has_too_many = row->has_too_many && has_too_many_supertraits(c->arena, row->trait);
         }
-        for (size_t i = 0; i < count; ++i) {
-            Trait *trait = traits[i];
-            bool innermost = trait->builds_on_too_many;
+        for (size_t i = 0; i < traits->count; ++i) {
+            Trait *trait = traits->rows[i].trait;
+            bool innermost = traits->rows[i].has_too_many;
             for (const Bound *b = trait->supers; b; b = b->next) {
-                innermost = innermost && !b->trait->builds_on_too_many;
+                innermost = innermost && !traits->rows[b->trait->order].has_too_many;
             }
-            trait->cut = innermost;
-        }
-        for (size_t i = 0; i < count; ++i) {
-            Trait *trait = traits[i];
-            if (!trait->cut) {
+            if (!innermost) {
                 continue;
             }
             found = true;
@@ -437,30 +445,33 @@ void settle_supertraits(Checker *c) {
             }
         }
     }
-    Trait **traits = (Trait **)NEW(c->arena, Trait *, count);
-    count = 0;
+    Arena scratch = {.memory = c->arena->memory};
+    Traits traits = {.rows = NEW(&scratch, TraitRow, count),
+                     .reached = (const Trait **)NEW(&scratch, const Trait *, count)};
     for (Package *p = c->checked->program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             for (const Item *item = m->scope->first; item; item = item->next) {
                 if (item->node->kind == N_TRAIT) {
-                    traits[count++] = item->value.trait;
+                    item->value.trait->order = traits.count;
+                    traits.rows[traits.count++] = (TraitRow){.trait = item->value.trait};
                 }
             }
         }
     }
     for (size_t i = 0; i < count; ++i) {
-        find_circles(c, traits[i]);
+        find_circles(c, &traits, traits.rows[i].trait);
     }
     for (size_t i = 0; i < count; ++i) {
-        cut_circles(traits[i]);
+        cut_circles(traits.rows[i].trait);
     }
-    cut_long(c, traits, count);
+    cut_long(c, &traits);
     for (size_t i = 0; i < count; ++i) {
-        settle_bounds(c->arena, traits[i]);
+        settle_bounds(c->arena, traits.rows[i].trait);
     }
     for (size_t i = 0; i < count; ++i) {
-        settle_objects(c->arena, traits[i]);
+        settle_objects(c->arena, traits.rows[i].trait);
     }
+    arena_clear(&scratch);
 }
 static Function *new_method(Checker *c, const Node *n, const char *prefix, Generics args,
                             Type owner) {
