@@ -1273,6 +1273,7 @@ test "the headers of an answer go on with another request, and say nothing of th
 }
 
 comptime UNPACKS: ClientLimits = ClientLimits(packing: .Any)
+comptime HELLO_BY_ZSTD = "28b52ffd200529000068656c6c6f"
 comptime ASKED_PACKED = "GET / HTTP/1.1\r\nhost: a\r\naccept-encoding: zstd, gzip\r\n\r\n"
 
 fn read_hex(heap: Heap, text: &Str) -> Vec<u8> {
@@ -1301,7 +1302,7 @@ test "a client that unpacks gives what was packed" fn{Random, Tasks}(
     let none = Format.Gzip.pack(heap, "".as_bytes(), .Fast)?
     // It gives more than is read of it at once, and less than `read` takes.
     let long = Format.Gzip.pack(heap, &Vec.filled(heap, 1000, 120_u8)?, .Fast)?
-    let hello_by_zstd = read_hex(heap, "28b52ffd200529000068656c6c6f")
+    let hello_by_zstd = read_hex(heap, HELLO_BY_ZSTD)
     let long_by_zstd = read_hex(heap, "28b52ffd60e802431f0078")
     let gzip = "content-encoding: gzip\r\nx: y\r\n"
     let zstd = "content-encoding: zstd\r\nx: y\r\n"
@@ -1355,7 +1356,7 @@ test "what is packed wrongly, cut short, or longer than it may be is an error" f
     let bad = HttpError.Malformed(.BadPacking)
     let gzip = "content-encoding: gzip\r\n"
     let zstd = "content-encoding: zstd\r\n"
-    let hello_by_zstd = read_hex(heap, "28b52ffd200529000068656c6c6f")
+    let hello_by_zstd = read_hex(heap, HELLO_BY_ZSTD)
     let long_by_zstd = read_hex(heap, "28b52ffd60e9024b1f0078")
     // It asks for 9 MiB to be kept, of the 8 that it may.
     let far_by_zstd = read_hex(heap, "28b52ffd006929000068656c6c6f")
@@ -1556,4 +1557,76 @@ test "the connection that nobody used for the longest makes room for another" fn
         assert(ports[3] != ports[1])
         Ok(())
     })
+}
+
+test "a packed body that finds no memory gives that error from there on" fn{Random, Tasks}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let hello = Format.Gzip.pack(heap, "hello".as_bytes(), .Fast)?
+    let by_zstd = read_hex(heap, HELLO_BY_ZSTD)
+    let trust = Trust.of(Authorities.new(heap))
+    let config = ClientConfig.new(heap, &trust)
+    for (coding:, body:) in &[(coding: "gzip", body: &hello), (coding: "zstd", body: &by_zstd)] {
+        mut failed_reads = 0_usize
+        FailingAlloc.each(heap, |alloc| {
+            mut said: Result<(), HttpError> = Ok(())
+            there(
+                at_home(
+                    heap,
+                    CALM,
+                    80,
+                    async |listener| served(
+                        heap,
+                        listener,
+                        .Plain,
+                        ServerLimits(),
+                        async |request| {
+                            mut request = request.move()
+                            request.answer_headers.add("content-encoding", *coding) catch why {
+                                panic("${why}")
+                            }
+                            request.move().answer(Status.OK, *body).await().drop()
+                        },
+                        async |_| {
+                            let client = Client.new(heap, alloc, &config, UNPACKS)
+                            said = by_letters(alloc, &client, &mut failed_reads).await()
+                            client.move().close()
+                            Ok(())
+                        },
+                    ).await(),
+                ),
+            )
+            if said is Err(error) {
+                assert(error == .OutOfMemory)
+                fail OutOfMemory()
+            }
+            Ok(())
+        })
+        assert(failed_reads > 0)
+    }
+    Ok(())
+}
+
+/// Reads `hello` a letter at a time, and once more after an error, which is to be the same.
+async fn by_letters<A: Alloc>{Web}(
+    alloc: A,
+    client: &Client<A>,
+    failed_reads: &mut usize,
+) -> Result<(), HttpError> {
+    let url = Url.parse(alloc, "http://a/") catch _ { fail .OutOfMemory }
+    let answer = client.get(&url).await()?
+    defer answer.move().close()
+    mut letter = [0_u8]
+    for wanted in "hello".as_bytes() {
+        let read = answer.body.read(&mut letter).await()
+        if read is Err(why) {
+            *failed_reads += 1
+            assert(answer.body.read(&mut letter).await() == Err(why))
+            fail why
+        }
+        assert(read == Ok(1))
+        assert(letter[0] == *wanted)
+    }
+    assert(answer.body.read(&mut letter).await()? == 0)
+    Ok(())
 }

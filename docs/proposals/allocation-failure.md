@@ -62,11 +62,7 @@ fn String.from<T: Show>(alloc: A, value: T) -> Result<String<A>, OutOfMemory>
 
 What is left, the change itself being made.
 
-1. **Each n that may fail is tried**, by `core.failing_alloc`, which refuses the nth block, or the nth and all after it, and holds a run to giving back what it took, as Zig's `checkAllAllocationFailures`. The connections of `http` are left, and with them what a sweep of the heap found and no test holds yet:
-   - An answer of HTTP/1.1 whose head finds no memory is given up, and nothing goes out behind it.
-   - A connection of HTTP/2 for whose requests there is no room ends, and its client does not wait for its time.
-   - A body whose unpacked bytes find no memory gives that error from there on, and none of the next bytes.
-2. **The costs are measured against those of `c8e63e89d`**: the size of `hype`, its time to check and build itself, and the time of the gate. An increase that is not reasonable is mended before the merge.
+1. **The costs are measured against those of `c8e63e89d`**: the size of `hype`, its time to check and build itself, and the time of the gate. An increase that is not reasonable is mended before the merge.
 
 ## Found
 

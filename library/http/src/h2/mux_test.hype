@@ -24,6 +24,7 @@ use std.net.Net
 use std.net.stream.{Listener, Stream}
 use std.random.Random
 use std.tasks.Tasks
+use std.usage.Usage
 use test_world.{CALM, at_home, served, served_telling}
 use tls.client_config.ClientConfig
 use tls.server_config.ServerConfig
@@ -1106,4 +1107,51 @@ test "what a connection that ended had is asked over one more" fn{Random, Tasks}
             ).await()
         },
     )
+}
+
+test "a connection for whose requests there is no room ends at once, and its client is told" fn{
+    Random,
+    Tasks,
+    Usage,
+}(
+    heap: Heap,
+) -> Result<(), OutOfMemory> {
+    let trust = trust_in_it(heap)?
+    let known = ClientConfig.new(heap, &trust)
+    let told = Mutex.new(String.new(heap))
+    // A server has room for what a handler holds, and that is more than it is given below.
+    let held = Array<u8, 0x18_0000>.filled(1)
+    at_home(heap, CALM, 443, async |listener| {
+        served_telling(
+            heap,
+            listener,
+            .Tls(&ServerConfig.new{Clock, Random}(heap, certificate(heap)?)?),
+            ServerLimits(),
+            |refused| there(told.lock(|told| told.append("${refused.error};"))),
+            async move |request| {
+                assert(held[request.path().len()] == 1)
+                request.move().answer(Status.OK, &[]).await().drop()
+            },
+            async |_| {
+                let usage = Usage.heap() else { panic("a test counts its heap") }
+                Usage.limit_heap(usage.mapped_max + 0x10_0000)
+                let start = Clock.now()
+                let client = Client.new(heap, heap, &known, ClientLimits())
+                let url = Url.parse(heap, "https://a/") catch why { panic("${why}") }
+                match client.get(&url).await() {
+                    Ok(answer) => {
+                        answer.move().close()
+                        panic("there was room")
+                    },
+                    Err(why) => assert(why == .CutOff),
+                }
+                assert(Clock.now() - start < Duration.from_s(1))
+                client.move().close()
+                Usage.limit_heap(!0_u64)
+                Ok(())
+            },
+        ).await()
+    })?
+    assert(told.lock(|told| String.from(heap, &*told))?.as_str() == "there is no more memory;")
+    Ok(())
 }

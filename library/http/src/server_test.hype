@@ -556,9 +556,11 @@ async fn give_back<A: Alloc>{Web}(alloc: A, request: Request<A>) -> Result<(), H
 test "what a connection holds is of the allocator that the server is given" fn{Random, Tasks}(
     heap: Heap,
 ) {
-    let says = "POST / HTTP/1.1\r\nhost: a\r\nconnection: close\r\ncontent-length: 5\r\n\r\nabcde"
-    let hears =
-        "HTTP/1.1 200 OK\r\nx-is: back\r\nDATEcontent-length: 5\r\nconnection: close\r\n\r\nabcde"
+    let says =
+        "POST / HTTP/1.1\r\nhost: a\r\ncontent-length: 5\r\n\r\nabcdePOST / HTTP/1.1\r\nhost: a\r\nconnection: close\r\ncontent-length: 3\r\n\r\nfgh"
+    let first = "HTTP/1.1 200 OK\r\nx-is: back\r\nDATEcontent-length: 5\r\n\r\nabcde"
+    let second =
+        "HTTP/1.1 200 OK\r\nx-is: back\r\nDATEcontent-length: 3\r\nconnection: close\r\n\r\nfgh"
     mut run_count = 0_usize
     FailingAlloc.each(heap, |alloc| {
         run_count += 1
@@ -581,9 +583,13 @@ test "what a connection holds is of the allocator that the server is given" fn{R
                         let tcp = connected().await()
                         tcp.write{Net}(says.as_bytes()).await().drop()
                         let date = "date: Sat, 01 Jan 2000 00:00:00 GMT\r\n"
-                        let expected = there(hears.replace(heap, "DATE", date))
+                        let first = there(first.replace(heap, "DATE", date))
+                        let second = there(second.replace(heap, "DATE", date))
+                        let both = there(String.from(heap, "${first}${second}"))
                         let heard = heard(heap, &tcp, 1000).await()
-                        is_answered = heard == expected
+                        is_answered = heard == both
+                        // An answer with no memory for it is given up whole, and nothing goes out behind it.
+                        assert(is_answered || heard == first || heard.is_empty())
                         tcp.move().close{Net}()
                         stop.close()
                     },

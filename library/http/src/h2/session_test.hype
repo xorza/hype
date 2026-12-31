@@ -1,6 +1,8 @@
 @when(test) module
 
+use core.alloc.Alloc
 use core.cmp.min
+use core.failing_alloc.FailingAlloc
 use error.{HttpError, Malformed}
 use h2.session.{Role, Session}
 use h2.stream.{Inbound, WINDOW}
@@ -1140,4 +1142,98 @@ test "whatever comes in whatever pieces, one end bears it" fn(
     talk.session.break_off(.CutOff)
     assert(talk.session.end() is Some(_))
     Ok(())
+}
+
+/// Hands each end what the other has to say, until neither has more.
+fn exchange<A: Alloc>(client: &mut Session<A>, server: &mut Session<A>) {
+    loop {
+        let asked = client.take_out()
+        assert(server.hear(&asked, START) == asked.len())
+        let answered = server.take_out()
+        assert(client.hear(&answered, START) == answered.len())
+        if asked.is_empty() && answered.is_empty() {
+            return
+        }
+    }
+}
+
+/// How many bytes there are of a body, which is an error where there is none and no end of it.
+fn count_read<A: Alloc>(session: &mut Session<A>, nth: usize) -> Result<usize, HttpError> {
+    mut room = Array<u8, 10>.filled(0)
+    let read = session.read(nth, &mut room) else { fail .CutOff }
+    read
+}
+
+/// Has a client ask with a body and be answered with one, headers behind both. It is an error where either end has no memory.
+fn talked<A: Alloc>(
+    heap: Heap,
+    client: &mut Session<A>,
+    server: &mut Session<A>,
+) -> Result<(), HttpError> {
+    let headers = headers_of(heap, "x: y")?
+    let sum = headers_of(heap, "sum: 5")?
+    exchange(client, server)
+    let place = client.reserve()? else { fail .CutOff }
+    let ask = RequestHead(
+        method: .Post,
+        scheme: .Https,
+        target: "/a",
+        host: "b",
+        headers: headers.view(),
+        takes_packed: false,
+        length: .Unknown,
+    )
+    client.ask(place, &ask)?
+    assert(client.put(place, "abc".as_bytes())? == 3)
+    client.finish(place, Some(sum.view()))?
+    exchange(client, server)
+    let next = server.next_request() else { fail .CutOff }
+    let next = next.move() else { fail .CutOff }
+    let (nth:, asked:) = match next.move() {
+        .Asked(nth:, asked:) => (nth:, asked: asked.move()),
+        .Refused(error) => fail error,
+    }
+    assert(asked.target.as_str() == "/a")
+    assert(asked.headers.get("x") == Some("y"))
+    assert(count_read(server, nth)? == 3)
+    assert(count_read(server, nth)? == 0)
+    assert(server.trailers(nth, heap)?.get("sum") == Some("5"))
+    let reply = ReplyHead(status: Status.OK, headers: headers.view(), length: .Unknown, now: START)
+    server.reply(nth, &reply)?
+    assert(server.put(nth, "de".as_bytes())? == 2)
+    server.finish(nth, Some(sum.view()))?
+    server.close(nth)
+    exchange(client, server)
+    let head = client.answer(place) else { fail .CutOff }
+    let head = head.move()?
+    assert(head.status == Status.OK)
+    assert(count_read(client, place)? == 2)
+    assert(count_read(client, place)? == 0)
+    assert(client.trailers(place, heap)?.get("sum") == Some("5"))
+    client.close(place)
+    exchange(client, server)
+    for end in &[client.end(), server.end()] {
+        if *end is Some(error) {
+            fail error
+        }
+    }
+    Ok(())
+}
+
+test "where either end finds no memory the request fails, and the client does not wait for more" fn(
+    heap: Heap,
+) {
+    FailingAlloc.each(heap, |alloc| {
+        mut client = Session.new(alloc, .Client, MessageLimits())?
+        mut server = Session.new(alloc, .Server, MessageLimits())?
+        let talked = talked(heap, &mut client, &mut server)
+        if talked is Ok(_) {
+            return Ok(())
+        }
+        exchange(&mut client, &mut server)
+        // It is told by its own error, by its stream, or by the end of the connection, which one that has ended closes.
+        let is_ended = client.end() is Some(_) || server.end() is Some(_)
+        assert(talked != Err(.CutOff) || is_ended || client.answer(0) is Some(Err(_)))
+        fail OutOfMemory()
+    })
 }
